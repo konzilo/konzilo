@@ -35,11 +35,18 @@ describe('the locks of the editor\'s forms', () => {
 
   const answerOf = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
 
-  const running = async ({ clock = { at: Date.parse('2026-11-23T10:00:00Z') }, waitAtMost = 300, record = null, site = null } = {}) => {
+  // `files`: the source's files by path, each its text, or a function that gives it.
+  const running = async ({ clock = { at: Date.parse('2026-11-23T10:00:00Z') }, waitAtMost = 300, record = null, site = null, files = {} } = {}) => {
     const asked = [];
     const get = async (url, { headers }) => {
       const { pathname } = new URL(url);
       asked.push(pathname);
+      if (pathname.startsWith('/api/v1/repos/org/source/contents/')) {
+        const path = decodeURIComponent(pathname.slice('/api/v1/repos/org/source/contents/'.length));
+        if (!Object.hasOwn(files, path)) return answerOf({}, 404);
+        const text = typeof files[path] === 'function' ? files[path]() : files[path];
+        return answerOf({ type: 'file', content: Buffer.from(text).toString('base64') });
+      }
       const person = PEOPLE[headers.authorization];
       if (pathname === '/api/v1/user') return person ? answerOf({ login: person.login, full_name: person.full_name, is_admin: false }) : answerOf({}, 401);
       if (pathname === '/api/v1/repos/org/source') return person ? answerOf({ permissions: { push: person.push, pull: true } }) : answerOf({}, 404);
@@ -209,6 +216,47 @@ describe('the locks of the editor\'s forms', () => {
       assert.equal((await hold(form, 'anna', TAB_A)).status, 200, form);
     }
     assert.equal((await locks('ebba', TAB_B)).body.locks.length, 2, 'an Editor sees them held all the same');
+  }));
+
+  // A coming version of a legal page is an Admin's, as a change to the page is (ADR 0098): its
+  // form is read from the source as it stands, with the legal pages the site settings choose.
+  const version = (versionOf) => `---\nversionOf: ${versionOf}\ntitle: As it will read\nstatus: draft\n---\nText.\n`;
+  const LEGAL = {
+    site: { languages: [{ tag: 'en-GB', locale: 'en_GB', main: true }], types: { page: { collection: 'pages' }, article: { collection: 'articles' } } },
+    files: {
+      'settings.json': JSON.stringify({ legalPages: { privacyPolicy: 'aaaaaaaaaaaa' } }),
+      'pages-coming/cccccccccccc.md': version('aaaaaaaaaaaa'),
+      'pages-coming/dddddddddddd.md': version('bbbbbbbbbbbb'),
+    },
+  };
+
+  test('gives a coming version of a legal page to an Admin alone, and any other coming version to an Editor', withService(LEGAL, async ({ hold }) => {
+    const editor = await hold('pages-coming/cccccccccccc', 'ebba', TAB_B);
+    assert.equal(editor.status, 403);
+    assert.deepEqual(editor.body, { adminOnly: true });
+    assert.equal((await hold('pages-coming/cccccccccccc', 'ebba', TAB_B, { takeOver: 'true' })).status, 403, 'no takeover either');
+    assert.equal((await hold('pages-coming/cccccccccccc', 'anna', TAB_A)).status, 200);
+    assert.equal((await hold('pages-coming/dddddddddddd', 'ebba', TAB_B)).status, 200, 'a coming version of another page');
+    assert.equal((await hold('pages-coming/eeeeeeeeeeee', 'ebba', TAB_B)).status, 200, 'one the source holds no file of');
+    assert.equal((await hold('pages/aaaaaaaaaaaa', 'ebba', TAB_C)).status, 200, 'the page\'s own form is as it was');
+  }));
+
+  test('reads a coming version in each language of a site in several, and asks the source of no form that is no coming version', withService({
+    site: { languages: [{ tag: 'en-GB', locale: 'en_GB', main: true }, { tag: 'sv-SE', locale: 'sv_SE' }], types: { page: { collection: 'pages' } } },
+    files: { 'settings.json': LEGAL.files['settings.json'], 'pages-coming/sv-SE/cccccccccccc.md': version('aaaaaaaaaaaa') },
+  }, async ({ hold, asked }) => {
+    assert.equal((await hold('pages-coming/cccccccccccc', 'ebba', TAB_B)).status, 403);
+    asked.length = 0;
+    assert.equal((await hold('pages/cccccccccccc', 'ebba', TAB_B)).status, 200);
+    assert.equal((await hold('other-coming/cccccccccccc', 'ebba', TAB_B)).status, 200, 'no type\'s coming versions');
+    assert.deepEqual(asked.filter((path) => path.includes('/contents/')), []);
+  }));
+
+  test('gives a coming version\'s form to an Editor where the source cannot be read, since the build refuses a legal page\'s that an Editor pushed', withService({
+    site: LEGAL.site,
+    files: { ...LEGAL.files, 'settings.json': () => { throw new Error('Forgejo is away'); } },
+  }, async ({ hold }) => {
+    assert.equal((await hold('pages-coming/cccccccccccc', 'ebba', TAB_B)).status, 200);
   }));
 
   // What the last build recorded of a post made from a data source, and of one whose source the site
