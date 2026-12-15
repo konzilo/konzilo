@@ -468,7 +468,8 @@ async function withShareCache(siteFolder, work) {
 // out, which the service enforces. A coming version shared is written in its post's place
 // (ADR 0098): the page is the post's, at the post's address, and the documents are those the
 // post's content file names once it is written from the coming version, which the ledger of the
-// build keeps under the post, named by the coming version's entry there. `source`, `content`: as repositories.js gives them.
+// build keeps under the post, named by the coming version's entry there. `source`, `content`: as
+// repositories.js gives them.
 // `siteFolder`: the site's code. `roles`: as roles.js gives it. `intake`, `astro`: as
 // intakeCommand() and astroBuild() give them. Gives a function of { id, path }, the link's ID and
 // the post's source file, which gives { pages, headers, address, documents }: the folder of its
@@ -500,7 +501,8 @@ export function shareBuild({ source, content, siteFolder, roles, intake, astro, 
     const folder = join(built, DOCUMENTS_FOLDER);
     for (const name of existsSync(folder) ? readdirSync(folder) : []) if (!named.has(`/${DOCUMENTS_FOLDER}/${name}`)) rmSync(join(folder, name), { recursive: true, force: true });
     for (const file of FOR_THE_WEB_SERVER) rmSync(join(built, file), { force: true });
-    // The page of what is shared: the post's own, or that of the post written from the coming version.
+    // The page of what is shared: the post's own, or that of the post written from the coming
+    // version.
     const page = ran.report.posts.find((post) => post.fromVersion === path) ?? ran.report.posts.find(({ file }) => file === path);
     return { pages: built, headers, address: page?.address ?? null, documents: documents.filter(({ address }) => named.has(address)) };
   };
