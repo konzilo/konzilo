@@ -1,5 +1,6 @@
 // What publishing looks like to an editor (ADR 0031): a field in a post's form, and a page that
-// lists every post. Both are React, since that is what Sveltia takes, with their styles on the
+// lists every post, and after them, in a part of their own, every coming version (ADR 0098). Both
+// are React, since that is what Sveltia takes, with their styles on the
 // elements, and both write nothing: the field never calls its owner's `onChange`, so it leaves
 // nothing in a post's file.
 
@@ -12,7 +13,7 @@ import { labelShown, sourceFailureShown } from '../sources/client.js';
 import { momentShown } from '../submissions/client.js';
 import { zoneNote } from '../time-zone.js';
 import { languageOf, usePaneLocale } from '../form-language.js';
-import { filesOf, inPane, readStatus, statusWords, watchedStatus } from './status.js';
+import { everyFile, filesOf, inPane, readStatus, statusWords, watchedStatus } from './status.js';
 
 // Each tone's colour, defined once in tones.css, in Sveltia's theme.
 const TONES = { good: 'var(--konzilo-tone-good)', busy: 'var(--konzilo-tone-busy)', bad: 'var(--konzilo-tone-bad)', quiet: 'var(--konzilo-tone-quiet)' };
@@ -21,6 +22,13 @@ const DOT = (tone) => ({ flex: 'none', width: 10, height: 10, borderRadius: '50%
 const LIST = { margin: '4px 0 8px 18px', padding: 0, font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
 const CELL = { padding: '8px 12px', verticalAlign: 'top', textAlign: 'start', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
 const ORDER = { failed: 0, 'being-published': 1, scheduled: 2, 'held-back': 2, live: 3, draft: 4 };
+const HEADING = { margin: '12px 0 4px', font: '600 15px/1.3 system-ui, sans-serif' };
+// The heading of the coming versions' part, which names its table.
+const COMING_HEADING = 'konzilo-publishing-coming';
+// Where a coming version stands among its post's: one with a moment by it, then one that is on
+// its way with none that is known, and a draft, or one with no post, last.
+const comingPlace = ({ status, at }) => (status === 'draft' || status === 'no-post' ? 2 : at ? 0 : 1);
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 // A trigger's tick, which says it in words too, unseen.
 const TICK = (happened) => ({ display: 'inline-block', width: '1.2em', color: happened ? TONES.good : TONES.quiet, fontWeight: 600 });
 
@@ -76,7 +84,7 @@ export function publishingField({ site, credential = signedInCredential }) {
     if (!id) return shown(h('p', { style: LINE }, say('publishing.notSaved')));
     if (status === undefined) return shown(null);
     if (status === null) return shown(h('p', { style: LINE }, say('publishing.unknown')));
-    const posts = inPane(filesOf(status.posts, entry.get('collection'), id), locale);
+    const posts = inPane(filesOf(everyFile(status), entry.get('collection'), id), locale);
     // A save the service has not seen yet, of a post, or a translation, it has never heard of.
     if (posts.length === 0) return shown(h(PostStatus, { post: { status: 'being-published', stillShown: false }, site }));
     return shown(posts.map((post) => h(PostStatus, { key: post.file, post, site, withLanguage: posts.length > 1 })));
@@ -91,7 +99,19 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
     const status = useStatus(credential);
     if (status === undefined) return null;
     if (status === null) return h('p', { style: { ...LINE, padding: 16 } }, say('publishing.unknown'));
-    const posts = [...status.posts].sort((a, b) => ORDER[a.status] - ORDER[b.status] || String(a.title ?? a.file).localeCompare(String(b.title ?? b.file)));
+    const ranked = (list) => [...list].sort((a, b) => ORDER[a.status] - ORDER[b.status] || String(a.title ?? a.file).localeCompare(String(b.title ?? b.file)));
+    const posts = ranked(status.posts);
+    // Each coming version (ADR 0098), which is no post: a post's together, by the post's title, in
+    // the order of their moments, drafts last. One that failed stands among the posts too, with
+    // the failures, named as a coming version of its post.
+    const coming = [...(status.coming ?? [])].sort((a, b) => String(a.title ?? a.file).localeCompare(String(b.title ?? b.file)) || comingPlace(a) - comingPlace(b) || byText(a.at ?? '', b.at ?? '') || byText(a.file, b.file));
+    const listed = ranked([...status.posts, ...coming.filter((one) => one.status === 'failed')]);
+    // Who saved a coming version last, and when: the moment alone where Forgejo has no record of
+    // the account, and a dash, said in words to a screen reader, where the save cannot be told.
+    const savedShown = ({ saved }) => {
+      if (!saved?.moment) return [h('span', { key: 'dash', 'aria-hidden': true }, '—'), h('span', { key: 'words', style: UNSEEN }, say('publishing.savedUnknown'))];
+      return saved.account ? say('publishing.savedBy', { moment: momentShown(saved.moment), account: saved.account.name }) : momentShown(saved.moment);
+    };
     const others = [...status.others.refusals, ...status.others.warnings];
     // Each incoming feed that could not be read, until a read succeeds, and each post made from one
     // that the build refused as the feed reader wrote it, by its item (ADR 0079).
@@ -140,10 +160,19 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
         h('ul', { style: LIST }, others.map((refusal) => h('li', { key: refusal.message ?? `${refusal.file}:${refusal.reason}` }, fileRefusalShown(refusal))))) : null,
       h('table', { style: { borderCollapse: 'collapse', width: '100%' } },
         h('thead', null, h('tr', null, h('th', { style: CELL }, say('publishing.title')), h('th', { style: CELL }, say('publishing.status')))),
-        h('tbody', null, posts.map((post) => {
+        h('tbody', null, listed.map((post) => {
+          const title = post.title ?? post.file;
           return h('tr', { key: post.file, style: { borderTop: '1px solid rgba(128, 128, 128, 0.3)' } },
-            h('td', { style: CELL }, h('a', { href: entryOf(post) }, post.title ?? post.file)),
+            h('td', { style: CELL }, h('a', { href: entryOf(post) }, post.versionOf !== undefined ? say('publishing.comingOf', { title }) : title)),
             h('td', { style: CELL }, h(PostStatus, { post, site, withLanguage: languageOf(post) !== null })));
-        }))));
+        }))),
+      coming.length > 0 ? h('section', { 'data-coming': '' },
+        h('h3', { id: COMING_HEADING, style: { ...HEADING, margin: '24px 0 4px' } }, say('publishing.coming')),
+        h('table', { 'aria-labelledby': COMING_HEADING, style: { borderCollapse: 'collapse', width: '100%' } },
+          h('thead', null, h('tr', null, h('th', { style: CELL }, say('publishing.comingPost')), h('th', { style: CELL }, say('publishing.status')), h('th', { style: CELL }, say('publishing.lastSaved')))),
+          h('tbody', null, coming.map((version) => h('tr', { key: version.file, style: { borderTop: '1px solid rgba(128, 128, 128, 0.3)' } },
+            h('td', { style: CELL }, h('a', { href: entryOf(version) }, version.title ?? version.file)),
+            h('td', { style: CELL }, h(PostStatus, { post: version, site, withLanguage: languageOf(version) !== null })),
+            h('td', { style: CELL }, savedShown(version))))))) : null);
   };
 }

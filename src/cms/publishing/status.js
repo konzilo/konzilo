@@ -26,6 +26,11 @@ export async function readStatus({ credential, get = globalThis.fetch.bind(globa
   }
 }
 
+// Every file the service tells the publish status of: the posts', and the coming versions', which
+// it answers apart (ADR 0098), so that a list of posts holds none and a coming version's form
+// finds its own.
+export const everyFile = (status) => [...status.posts, ...(status.coming ?? [])];
+
 // A post's files: one, or one for each language, by the ID they share.
 export const filesOf = (posts, collection, id) => posts.filter(({ file }) => file === `${collection}/${id}.md` || (file.startsWith(`${collection}/`) && file.endsWith(`/${id}.md`)));
 
@@ -51,7 +56,7 @@ export function watchStatus({ read, changed, hidden = () => globalThis.document?
       const status = await read();
       if (closed) return;
       changed(status);
-      if (status?.posts?.some(({ status: one }) => one === 'being-published')) pace = soon;
+      if (status?.posts && everyFile(status).some(({ status: one }) => one === 'being-published')) pace = soon;
     }
     timer = wait(look, pace);
   };
@@ -81,14 +86,26 @@ export function watchedStatus(options) {
   };
 }
 
-const where = ({ stillShown }) => say(stillShown ? 'publishing.stillShown' : 'publishing.notShown');
+// Where a failure leaves things: a coming version's leaves its post as it is (ADR 0098), and a
+// post's leaves the last version on the site, or nothing.
+const where = ({ stillShown, versionOf }) => (versionOf !== undefined ? say('publishing.versionLeft') : say(stillShown ? 'publishing.stillShown' : 'publishing.notShown'));
 // Each refusal or warning in the interface language, with what it names in the post.
 const reasonsOf = (list = []) => list.map(refusalShown);
 
 // What a status says: its `tone`, `good`, `busy`, `bad` or `quiet`, its `words`, and any `details`;
 // for a post that waits for its triggers, `rows`, each trigger on each row in `words`, and whether
-// it has `happened` (ADR 0076), each moment among them by `inWords`, as a refusal names one.
+// it has `happened` (ADR 0076), each moment among them by `inWords`, as a refusal names one. A
+// coming version's status says what a post's does, and, of its own, that it waits for its post, or
+// has none (ADR 0098).
 export function statusWords(status, moment = (at) => new Date(at).toLocaleString(languageTag()), inWords = momentInZone(languageTag())) {
+  // What the check of the waiting posts found would refuse it, at its moment, or, where nothing
+  // known tells that, as the site stands now (ADR 0031): the words that follow its status's, its
+  // tone and each refusal.
+  const foreseen = status.foreseen ?? [];
+  const foreseenAt = foreseen[0]?.at ?? null;
+  const ahead = foreseen.length > 0 ? ` ${foreseenAt ? say('publishing.willBeRefused', { at: moment(foreseenAt) }) : say('publishing.wouldBeRefused')}` : '';
+  const waiting = { tone: foreseen.length > 0 ? 'bad' : 'quiet', details: reasonsOf(foreseen) };
+  const rowsOf = (triggers) => triggers.map((row) => row.map((trigger) => ({ words: triggerWords(trigger, interfaceLanguage(), inWords), happened: trigger.happened === true })));
   switch (status.status) {
     case 'live': {
       const warnings = reasonsOf(status.warnings);
@@ -97,21 +114,17 @@ export function statusWords(status, moment = (at) => new Date(at).toLocaleString
     case 'failed':
       return { tone: 'bad', words: `${say('publishing.failed')} ${where(status)}`, details: status.refusals ? reasonsOf(status.refusals) : [wordsShown(status.reason)] };
     case 'scheduled': {
-      // What the check of the waiting posts found would refuse it, at its moment, or, where
-      // nothing known tells that, as the site stands now (ADR 0031).
-      const foreseen = status.foreseen ?? [];
-      const at = foreseen[0]?.at ?? null;
-      const ahead = foreseen.length > 0 ? ` ${at ? say('publishing.willBeRefused', { at: moment(at) }) : say('publishing.wouldBeRefused')}` : '';
-      const said = { tone: foreseen.length > 0 ? 'bad' : 'quiet', details: reasonsOf(foreseen) };
-      if (status.triggers) {
-        return {
-          ...said,
-          words: `${status.at ? say('publishing.triggersAt', { at: moment(status.at) }) : say('publishing.triggers')}${ahead}`,
-          rows: status.triggers.map((row) => row.map((trigger) => ({ words: triggerWords(trigger, interfaceLanguage(), inWords), happened: trigger.happened === true }))),
-        };
-      }
-      return { ...said, words: `${say('publishing.scheduled', { at: moment(status.at) })}${ahead}` };
+      if (status.triggers) return { ...waiting, words: `${status.at ? say('publishing.triggersAt', { at: moment(status.at) }) : say('publishing.triggers')}${ahead}`, rows: rowsOf(status.triggers) };
+      return { ...waiting, words: `${say('publishing.scheduled', { at: moment(status.at) })}${ahead}` };
     }
+    case 'waiting-for-post': {
+      // A coming version whose post is not published: it goes out once the post is, at its own
+      // moment where that is still ahead, or by its triggers.
+      if (status.triggers) return { ...waiting, words: `${say('publishing.versionWaitsTriggers')}${ahead}`, rows: rowsOf(status.triggers) };
+      return { ...waiting, words: `${status.at ? say('publishing.versionWaitsAt', { at: moment(status.at) }) : say('publishing.versionWaits')}${ahead}` };
+    }
+    case 'no-post':
+      return { tone: 'quiet', words: say('publishing.versionNoPost'), details: [] };
     case 'held-back': {
       // A member its publishing set holds back, naming the member that holds it and why, a coming
       // version by its post's title, as one (ADR 0098), and how to let it go out alone where its own

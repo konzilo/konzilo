@@ -1,0 +1,131 @@
+// The *Publishing* page's part of the coming versions (ADR 0098), drawn on a React of a few lines
+// from what the service answers: each coming version by its post's title, leading to its form, with
+// its status, what would refuse it and who saved it last, after the posts, of which none is a
+// coming version; a failed one among the posts too, named as a coming version of its post; and no
+// part where the site has none.
+
+import assert from 'node:assert/strict';
+import { afterEach, describe, test } from 'node:test';
+
+import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { publishingPage } from '../src/cms/publishing/view.js';
+import { aReact, find, textOf } from './lib/react.js';
+
+const SITE = 'https://www.example.com';
+const OFFER = { file: 'articles/aaaaaaaaaaaa.md', id: 'aaaaaaaaaaaa', title: 'The offer', status: 'live', address: '/the-offer/', warnings: [] };
+const PRICES = { file: 'articles/bbbbbbbbbbbb.md', id: 'bbbbbbbbbbbb', title: 'Prices', status: 'live', address: '/prices/', warnings: [] };
+const coming = (id, fields) => ({ file: `articles-coming/${id}.md`, id, type: 'article', title: 'The offer', versionOf: 'aaaaaaaaaaaa', stillShown: false, dateByMoment: false, saved: null, ...fields });
+const EBBA = { moment: '2026-12-04T08:00:00Z', account: { login: 'ebba', name: 'Ebba Editor' } };
+
+const waits = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+afterEach(() => {
+  Object.assign(globalThis, waits);
+  delete globalThis.fetch;
+  delete globalThis.__SVELTIA_CMS_REACT__;
+  useInterfaceLanguage('en');
+});
+
+// The page as it draws what the service answers, `status`.
+async function drawn(status, language = 'en') {
+  useInterfaceLanguage(language);
+  const { react, draw } = aReact();
+  globalThis.__SVELTIA_CMS_REACT__ = react;
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ others: { refusals: [], warnings: [] }, ...status }) });
+  // The page asks again in a while, which a drawing once has no while for.
+  Object.assign(globalThis, { setTimeout: () => null, clearTimeout: () => {} });
+  return draw(publishingPage({ site: SITE, collectionOf: (folder) => folder, credential: () => 'token anna' }));
+}
+
+const partOf = (tree) => find(tree, (element) => element.type === 'section' && element.props['data-coming'] !== undefined)[0];
+const rowsOf = (table) => find(table, (element) => element.type === 'tr').filter((row) => find(row, (cell) => cell.type === 'td').length > 0).map((row) => find(row, (cell) => cell.type === 'td'));
+
+describe('the Publishing page\'s part of the coming versions', () => {
+  test('lists each coming version by its post\'s title, leading to its form, with its status and who saved it last, after the posts', async () => {
+    const tree = await drawn({
+      posts: [OFFER],
+      coming: [
+        coming('cccccccccccc', { status: 'draft', saved: { moment: '2026-12-02T08:00:00Z', account: null } }),
+        coming('dddddddddddd', { status: 'scheduled', at: '2027-01-01T08:00:00Z', saved: EBBA }),
+      ],
+    });
+    const part = partOf(tree);
+    const [heading] = find(part, (element) => element.type === 'h3');
+    assert.equal(textOf(heading), 'Coming versions');
+    const [table] = find(part, (element) => element.type === 'table');
+    assert.equal(table.props['aria-labelledby'], heading.props.id, 'the table is named by the heading above it');
+    assert.deepEqual(find(table, (element) => element.type === 'th').map(textOf), ['Post', 'Status', 'Last saved']);
+    const rows = rowsOf(table);
+    assert.deepEqual(rows.map(([post]) => [textOf(post), find(post, (element) => element.type === 'a')[0].props.href]), [
+      ['The offer', '#/collections/articles-coming/entries/dddddddddddd'],
+      ['The offer', '#/collections/articles-coming/entries/cccccccccccc'],
+    ], 'a post\'s in the order of their moments, a draft last');
+    assert.match(textOf(rows[0][1]), /^Scheduled: goes live .*2027/);
+    assert.equal(textOf(rows[1][1]), 'A draft, which is not on the site.');
+    assert.match(textOf(rows[0][2]), /^4 December 2026 at \d\d:00 by Ebba Editor$/);
+    assert.match(textOf(rows[1][2]), /^2 December 2026 at \d\d:00$/, 'the moment alone where Forgejo has no record of the account');
+    const all = find(tree, (element) => element.type === 'table');
+    assert.equal(all.length, 2);
+    assert.equal(all[1].props['aria-labelledby'], heading.props.id, 'after the posts');
+    assert.deepEqual(rowsOf(all[0]).map(([title]) => textOf(title)), ['The offer'], 'no coming version among the posts');
+  });
+
+  // An empty cell for what is not known holds an em dash (The Chicago Manual of Style, on empty cells), and
+  // says so in words to a screen reader.
+  test('holds a dash where the last save cannot be told, which a screen reader is told in words', async () => {
+    const tree = await drawn({ posts: [OFFER], coming: [coming('cccccccccccc', { status: 'draft', saved: null })] });
+    const [[, , saved]] = rowsOf(find(partOf(tree), (element) => element.type === 'table')[0]);
+    const [dash, words] = find(saved, (element) => element.type === 'span');
+    assert.deepEqual([textOf(dash), dash.props['aria-hidden']], ['—', true]);
+    assert.equal(textOf(words), 'Not known');
+    assert.equal(words.props.style.clip, 'rect(0 0 0 0)', 'unseen');
+  });
+
+  test('is not there where the site has no coming version', async () => {
+    assert.equal(partOf(await drawn({ posts: [OFFER], coming: [] })), undefined);
+    assert.equal(partOf(await drawn({ posts: [OFFER] })), undefined);
+  });
+
+  test('shows what would refuse a scheduled coming version at its moment', async () => {
+    const foreseen = [{ field: 'title', reason: 'give it a title', foreseen: true, at: '2027-01-01T08:00:00Z' }];
+    const tree = await drawn({ posts: [OFFER], coming: [coming('dddddddddddd', { status: 'scheduled', at: '2027-01-01T08:00:00Z', foreseen })] });
+    const [[, status]] = rowsOf(find(partOf(tree), (element) => element.type === 'table')[0]);
+    assert.match(textOf(status), /^Scheduled: goes live .* It will be refused on .*:the field title: give it a title$/);
+  });
+
+  test('puts a failed coming version among the posts too, with the failures, named as a coming version of its post', async () => {
+    const refusals = [{ field: 'title', reason: 'give it a title' }];
+    const tree = await drawn({ posts: [PRICES, OFFER], coming: [coming('dddddddddddd', { status: 'failed', refusals }), coming('cccccccccccc', { status: 'draft' })] });
+    const [posts, versions] = find(tree, (element) => element.type === 'table');
+    const rows = rowsOf(posts);
+    assert.deepEqual(rows.map(([title]) => textOf(title)), ['Coming version of ‘The offer’', 'Prices', 'The offer'], 'the failures first');
+    assert.equal(find(rows[0][0], (element) => element.type === 'a')[0].props.href, '#/collections/articles-coming/entries/dddddddddddd');
+    assert.equal(textOf(rows[0][1]), 'Could not be published. The post is left as it is.the field title: give it a title');
+    assert.equal(rowsOf(versions).length, 2, 'and in its own part with the others');
+  });
+
+  test('lists the versions of each post together, the posts by their titles, and a version in a language with its language', async () => {
+    const tree = await drawn({
+      posts: [],
+      coming: [
+        { ...coming('cccccccccccc', { status: 'waiting-for-post', at: null }), file: 'articles-coming/sv-SE/cccccccccccc.md', title: 'Priser' },
+        { ...coming('eeeeeeeeeeee', { status: 'draft' }), file: 'articles-coming/en-GB/eeeeeeeeeeee.md', title: 'An offer' },
+        { ...coming('dddddddddddd', { status: 'being-published' }), file: 'articles-coming/en-GB/dddddddddddd.md', title: 'An offer' },
+      ],
+    });
+    const rows = rowsOf(find(partOf(tree), (element) => element.type === 'table')[0]);
+    assert.deepEqual(rows.map(([post, status]) => [textOf(post), textOf(status)]), [
+      ['An offer', 'English (UK): Being published, which takes at most about a minute.'],
+      ['An offer', 'English (UK): A draft, which is not on the site.'],
+      ['Priser', 'Swedish (Sweden): Waits for its post to be published.'],
+    ]);
+  });
+
+  test('says it in Swedish', async () => {
+    const tree = await drawn({ posts: [OFFER], coming: [coming('dddddddddddd', { status: 'failed', reason: { name: 'failure.not-built', values: {}, reason: 'the site could not be built' }, saved: EBBA })] }, 'sv');
+    const part = partOf(tree);
+    assert.equal(textOf(find(part, (element) => element.type === 'h3')[0]), 'Kommande versioner');
+    assert.deepEqual(find(part, (element) => element.type === 'th').map(textOf), ['Inlägg', 'Status', 'Senast sparad']);
+    assert.match(textOf(rowsOf(part)[0][2]), /^4 december 2026 kl\. \d\d:00 av Ebba Editor$/);
+    assert.equal(textOf(rowsOf(find(tree, (element) => element.type === 'table')[0])[0][0]), 'Kommande version av ”The offer”');
+  });
+});

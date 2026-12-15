@@ -44,6 +44,17 @@ describe('what a pane\'s header says of its language', () => {
     assert.deepEqual(paneState(pane({ id: undefined }), status()), { tone: 'quiet', words: 'Not saved yet' });
   });
 
+  // ADR 0098: a coming version's form holds its languages side by side, each with its own status.
+  test('shows a coming version\'s own status in its form, and that it waits for its post', () => {
+    const coming = (state, more = {}) => ({ file: `articles-coming/sv-SE/${ID}.md`, status: state, stillShown: false, versionOf: 'aaaaaaaaaaaa', ...more });
+    const one = (state, more) => paneState(pane({ collection: 'articles-coming' }), { ...status(file('sv-SE', 'live', { warnings: [] })), coming: [coming(state, more)] });
+    assert.deepEqual(one('draft'), { tone: 'quiet', words: 'Draft' });
+    assert.deepEqual(one('waiting-for-post', { at: null }), { tone: 'quiet', words: 'Waits for its post' });
+    assert.deepEqual(one('waiting-for-post', { at: '2999-01-01T08:00:00Z', foreseen: [{ at: '2999-01-01T08:00:00Z', reason: 'narrow' }] }), { tone: 'bad', words: 'Waits for its post, will be refused' });
+    assert.deepEqual(one('no-post'), { tone: 'quiet', words: 'Has no post' });
+    assert.deepEqual(paneState(pane(), { ...status(file('sv-SE', 'live', { warnings: [] })), coming: [coming('draft')] }), { tone: 'good', words: 'Live' }, 'the post\'s own form shows the post\'s');
+  });
+
   test('says a language disabled for the post is disabled, offering to enable it where the form may be changed', () => {
     assert.deepEqual(paneState(pane({ on: false }), status()), { off: true, turnOn: true });
     assert.deepEqual(paneState(pane({ on: false, readonly: true }), status()), { off: true, turnOn: false });
