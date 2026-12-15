@@ -407,16 +407,39 @@ describe('the field Published with', () => {
     assert.equal(await refusalAtSave(publishedWith('dddddddddddd', 'articles'), { 'group-status': { status: 'draft', publishedWith: { added: [], removed: ['gggggggggggg'] } } }), null);
   });
 
-  test('stops a save that picks a coming version gone out meanwhile, naming it by its post', async () => {
-    standing(sets());
-    const { atSave } = publishedWith('dddddddddddd', 'articles');
-    STANDING.posts.find((one) => one.file === 'articles-coming/cccccccccccc.md').wentOut = true;
-    let refusal = null;
-    try {
-      await atSave({ 'group-status': { status: 'draft', publishedWith: { added: ['cccccccccccc'], removed: [] } } });
-    } catch (error) {
-      refusal = error.message;
-    }
-    assert.equal(refusal, 'The coming version of ‘The offer’ has gone out already, so it cannot be published with this post. Take it out of the publishing set.');
+  // As the service answers it (ADR 0098): a coming version among `coming`, by its post's title,
+  // and once it has gone out, in no list but `wentOut` while its file stands, and in none once the
+  // builder's save has removed it.
+  const PICKED = { file: 'articles-coming/cccccccccccc.md', status: 'draft', stillShown: false, id: 'cccccccccccc', type: 'article', title: 'The offer', versionOf: 'aaaaaaaaaaaa' };
+  const BEFORE = { ...STANDING, posts: STANDING.posts.filter(({ versionOf }) => !versionOf), coming: [PICKED] };
+  const OUT = { ...BEFORE, coming: [], wentOut: [{ file: PICKED.file, status: 'went-out', post: 'articles/aaaaaaaaaaaa.md' }] };
+  const BROUGHT_IN = { ...BEFORE, coming: [] };
+  const picking = (one) => ({ 'group-status': { status: 'draft', publishedWith: { added: [one], removed: [] } } });
+
+  test('stops a save that picks a coming version gone out meanwhile, naming it by its post, while its file stands and once it is brought into its post', async () => {
+    standing(sets(), BEFORE);
+    const member = publishedWith('dddddddddddd', 'articles');
+    await member.draw();
+    standing(sets(), OUT);
+    assert.equal(await refusalAtSave(member, picking('cccccccccccc')), 'The coming version of ‘The offer’ has gone out already, so it cannot be published with this post. Take it out of the publishing set.');
+    standing(sets(), BROUGHT_IN);
+    assert.equal(await refusalAtSave(member, picking('cccccccccccc')), 'The coming version of ‘The offer’ has gone out or been deleted since it was picked, so it cannot be published with this post. Take it out of the publishing set.');
+  });
+
+  test('stops a save that picks a post deleted meanwhile, naming it as the field showed it, and lets a save through where the service does not answer', async () => {
+    standing(sets(), BEFORE);
+    const member = publishedWith('dddddddddddd', 'articles');
+    await member.draw();
+    standing(sets(), { ...BEFORE, posts: BEFORE.posts.filter(({ file }) => file !== 'articles/bbbbbbbbbbbb.md') });
+    assert.equal(await refusalAtSave(member, picking('bbbbbbbbbbbb')), '‘A draft’ has been deleted since it was picked, so it cannot be published with this post. Take it out of the publishing set.');
+    globalThis.fetch = async () => json({}, 502);
+    assert.equal(await refusalAtSave(member, picking('bbbbbbbbbbbb')), null);
+  });
+
+  test('lets a save through that picks a post or a coming version the service knows and that has not gone out', async () => {
+    standing(sets(), BEFORE);
+    const member = publishedWith('dddddddddddd', 'articles');
+    assert.equal(await refusalAtSave(member, picking('cccccccccccc')), null);
+    assert.equal(await refusalAtSave(member, picking('bbbbbbbbbbbb')), null);
   });
 });

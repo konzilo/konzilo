@@ -1624,6 +1624,8 @@
   "publishedWith.version": "Coming version of ‘{title}’",
   "publishedWith.takeVersionOutOf": "Take the coming version of ‘{title}’ out of the publishing set",
   "publishedWith.versionWentOut": "The coming version of ‘{title}’ has gone out already, so it cannot be published with this post. Take it out of the publishing set.",
+  "publishedWith.gone": "‘{post}’ has been deleted since it was picked, so it cannot be published with this post. Take it out of the publishing set.",
+  "publishedWith.versionGone": "The coming version of ‘{title}’ has gone out or been deleted since it was picked, so it cannot be published with this post. Take it out of the publishing set.",
   "publishedWith.adminOnly": "This publishing set holds a coming version of a legal page, so only an Admin can change it.",
   "form.excerpt": "Excerpt",
   "form.image": "Featured image",

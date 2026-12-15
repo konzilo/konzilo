@@ -11,10 +11,11 @@
 // field picks and takes out is its value, { added, removed }, which changes the form, so that Save
 // may be pressed, and which the post's file never holds (groups/source.js); once the post is saved,
 // it is written to the file of sets by a commit of its own (save.js), so that no other post's
-// source file is written. Save is stopped where a post picked has gone out meanwhile, naming it.
-// Revert Changes and Clear forget what was picked. Where the file of sets cannot be saved, the
-// editor is told so, and the field is given back what it held once Sveltia has taken the post as
-// saved, which changes the form again, so that Save may be pressed once more.
+// source file is written. Save is stopped where a post picked has gone out meanwhile, or is no
+// more known to the service, naming it. Revert Changes and Clear forget what was picked. Where the
+// file of sets cannot be saved, the editor is told so, and the field is given back what it held
+// once Sveltia has taken the post as saved, which changes the form again, so that Save may be
+// pressed once more.
 //
 // "Published with" asks the service and the source before it can say what it holds, and stands
 // meanwhile in the room it most often takes once it has read, saying that it reads, with its
@@ -50,10 +51,13 @@ const changesIn = (value) => {
 
 // A member's name as the field shows it, `named` as memberNamed() gives it: a post's title, and a
 // coming version as one of its post, by the post's title (ADR 0098); what its button to take it out
-// says to a screen reader; and the refusal at Save of one that has gone out meanwhile.
+// says to a screen reader; and the refusal at Save of one that has gone out meanwhile, and of one
+// the service no longer knows: a post deleted, and a coming version gone out into its post's own
+// file or deleted, which cannot be told apart once its file is gone.
 const shownAs = ({ title, version }) => (version ? say('publishedWith.version', { title }) : title);
 const takeOutWords = ({ title, version }) => (version ? say('publishedWith.takeVersionOutOf', { title }) : say('publishedWith.takeOutOf', { post: title }));
 const wentOutWords = ({ title, version }) => (version ? say('publishedWith.versionWentOut', { title }) : say('publishedWith.wentOut', { post: title }));
+const goneWords = ({ title, version }) => (version ? say('publishedWith.versionGone', { title }) : say('publishedWith.gone', { post: title }));
 
 // What each form's save is to write, from its field's value as Save is pressed, by the form, until
 // the save is over.
@@ -174,9 +178,10 @@ export function registerPublishingSets(CMS, config) {
       h('label', { htmlFor: forID }, say('form.translationsTogether')));
   });
 
-  // At Save, a post picked that has gone out meanwhile stops it, naming the post, and so does a
-  // change by anyone but an Admin to a set with a legal page's coming version; else what the
-  // field holds is kept for the save to write once it is over.
+  // At Save, a post picked that has gone out meanwhile, or that the service no longer knows, stops
+  // it, naming the post as the field showed it, and so does a change by anyone but an Admin to a
+  // set with a legal page's coming version; else what the field holds is kept for the save to
+  // write once it is over. Where the service does not answer, nothing is known to stop it by.
   CMS.registerEventListener({
     name: 'preSave',
     handler: async ({ entry }) => {
@@ -184,9 +189,13 @@ export function registerPublishingSets(CMS, config) {
       saving.delete(form);
       const changes = changesIn(postValues(entry.get('data'))[PUBLISHED_WITH]);
       if (changes.added.length === 0 && changes.removed.length === 0) return;
-      const posts = postsKnown(await readStatus({ credential: signedInCredential }));
+      const status = await readStatus({ credential: signedInCredential });
+      const posts = postsKnown(status);
+      const named = (one) => memberNamed(new Map([...(lastRead(signedInCredential, POSTS) ?? []), ...posts]), one);
       const out = changes.added.find((one) => posts.get(one)?.wentOut);
-      if (out) refuseAtSave(wentOutWords(memberNamed(posts, out)));
+      if (out) refuseAtSave(wentOutWords(named(out)));
+      const gone = status === null ? undefined : changes.added.find((one) => !posts.has(one));
+      if (gone) refuseAtSave(goneWords(named(gone)));
       // A legal page's coming version is picked by an Admin alone, and a set that holds one is
       // changed by an Admin alone (ADR 0098), as the source's file of sets stands at the save.
       const adminOnly = (one) => posts.get(one)?.adminOnly === true;

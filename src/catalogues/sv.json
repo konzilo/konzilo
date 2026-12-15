@@ -1624,6 +1624,8 @@
   "publishedWith.version": "Kommande version av ”{title}”",
   "publishedWith.takeVersionOutOf": "Ta bort den kommande versionen av ”{title}” ur publiceringsgruppen",
   "publishedWith.versionWentOut": "Den kommande versionen av ”{title}” har redan gått ut, så den kan inte publiceras med det här inlägget. Ta bort den ur publiceringsgruppen.",
+  "publishedWith.gone": "”{post}” har raderats sedan det valdes, så det kan inte publiceras med det här inlägget. Ta bort det ur publiceringsgruppen.",
+  "publishedWith.versionGone": "Den kommande versionen av ”{title}” har gått ut eller raderats sedan den valdes, så den kan inte publiceras med det här inlägget. Ta bort den ur publiceringsgruppen.",
   "publishedWith.adminOnly": "Den här publiceringsgruppen innehåller en kommande version av en juridisk sida, så bara en Admin kan ändra den.",
   "form.excerpt": "Utdrag",
   "form.image": "Utvald bild",
