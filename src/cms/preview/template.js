@@ -11,6 +11,7 @@
 // is what Sveltia takes, with its styles on the elements, since the pane is a document of Sveltia's
 // own.
 
+import { isComingFolder } from '../../format/coming-version.js';
 import { say } from '../interface-language.js';
 import { signedInCredential } from '../credential.js';
 import { postValues } from '../groups/values.js';
@@ -70,10 +71,13 @@ export function stoppedWords({ to, how, where }) {
 // where it says nothing: `address`, the page the frame may show, and `marked`, the blocks the
 // page marks, as the pane's client has them, and `structured`, whether the body is the structure
 // field's. A draft drawn with its refused blocks marked needs no word that the page is the last
-// good one, and none at all where the field tells each refusal in place.
-export function refusedWords({ address, marked }, structured) {
+// good one, and none at all where the field tells each refusal in place. `coming`: whether the
+// form is a coming version's, whose refusal leaves its post as it is, which the page below is,
+// and no earlier page of the version (ADR 0098).
+export function refusedWords({ address, marked }, structured, coming = false) {
   if (marked.length > 0) return structured ? null : 'preview.refusedMarked';
-  return address === null ? 'preview.refusedNoPage' : 'preview.refused';
+  if (address === null) return 'preview.refusedNoPage';
+  return coming ? 'preview.refusedVersion' : 'preview.refused';
 }
 
 // The collections whose body is the structure field's, by their names, from the editor's
@@ -207,7 +211,7 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
     // and the window can each draw it.
     const notes = [];
     if (state.phase === 'off') notes.push({ key: 'off', role: 'alert', look: NOTE, text: say('preview.off') });
-    const refused = state.refusals.length > 0 ? refusedWords(state, structured.has(collection)) : null;
+    const refused = state.refusals.length > 0 ? refusedWords(state, structured.has(collection), isComingFolder(collection)) : null;
     if (refused !== null) notes.push({ key: 'refused', role: 'alert', look: NOTE, text: say(refused), items: state.refusals.map((refusal, at) => ({ key: `${at}:${refusal.field?.name ?? refusal.field}:${refusal.name ?? refusal.reason}`, text: refusalShown(refusal) })) });
     if (state.leads !== null) notes.push({ key: 'leads', role: 'status', look: QUIET, text: state.leads.loop ? say('preview.leadsRound', state.leads) : say('preview.leads', state.leads) });
     // Waiting for the first page, until the frame has drawn it, so that nothing blank stands

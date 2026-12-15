@@ -59,8 +59,8 @@ describe('a collection for each type\'s coming versions', () => {
     assert.deepEqual(config.collections.map(({ name }) => name), [...grouped, 'articles-coming', 'pages-coming', 'canvases-coming', 'reports-coming']);
   });
 
-  test('has no pane of the live preview and no choice of a post leads to it', () => {
-    assert.deepEqual(config.konzilo.preview.collections, ['articles', 'pages', 'canvases', 'reports']);
+  test('has a pane of the live preview, as its type\'s collection has, and no choice of a post leads to it', () => {
+    assert.deepEqual(config.konzilo.preview.collections, ['articles', 'pages', 'canvases', 'reports', 'articles-coming', 'pages-coming', 'canvases-coming', 'reports-coming']);
     const relations = JSON.stringify(config.collections).match(/"collection":"[^"]+"/g) ?? [];
     assert.deepEqual(relations.filter((one) => one.includes('-coming')), []);
   });
