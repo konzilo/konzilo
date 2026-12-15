@@ -1,7 +1,8 @@
 // What publishing looks like to an editor (ADR 0031): a field in a post's form, and a page that
 // lists every post. Both are React, since that is what Sveltia takes, with their styles on the
 // elements, and both write nothing: the field never calls its owner's `onChange`, so it leaves
-// nothing in a post's file.
+// nothing in a post's file. Until the field has read a saved post's status it stands in one line
+// that says it reads (reading.js), so that nothing under it in the form moves.
 
 import { newTabLink, UNSEEN } from '../admin-page.js';
 import { languageName, say, sayParts } from '../interface-language.js';

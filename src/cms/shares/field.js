@@ -3,7 +3,9 @@
 // personal link with its recipient and when each browser opened it, makes one of a kind the server
 // allows, an open link shown this once with a button that copies it, or a personal link for one
 // e-mail address, which the service mails there, where the site sends mail, and revokes one; a
-// legal page's links are an Admin's alone, and an Editor is told so in place of them. It is React,
+// legal page's links are an Admin's alone, and an Editor is told so in place of them. Until it has
+// read a saved post's links it stands as for a post with none yet, saying that it reads, with its
+// controls switched off (reading.js), so that nothing under it in the form moves. It is React,
 // since that is what Sveltia takes, with its styles on its elements, and it writes nothing: it
 // never calls its owner's `onChange`, so it leaves nothing in a post's file.
 

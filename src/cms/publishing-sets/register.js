@@ -13,6 +13,10 @@
 // Revert Changes and Clear forget what was picked. Where the file of sets cannot be saved, the
 // editor is told so, and the field is given back what it held once Sveltia has taken the post as
 // saved, which changes the form again, so that Save may be pressed once more.
+//
+// "Published with" asks the service and the source before it can say what it holds, and stands
+// meanwhile in the room it most often takes once it has read, saying that it reads, with its
+// picker switched off (reading.js), so that nothing under it in the form moves when it has read.
 
 import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
