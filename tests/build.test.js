@@ -37,6 +37,8 @@ const description = {
   language: 'en_GB',
   types: { story: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph'], fields: {} } },
 };
+// What gives an intake's command the clock a test names (lib/intake-clock.js).
+const intakeClock = new URL('./lib/intake-clock.js', import.meta.url).href;
 // Git LFS is the builder's, and no file here needs it.
 const noLfs = async (program, args, options) => (args[0] === 'lfs' ? { stdout: '' } : run(program, args, options));
 // A document's original as the source repository holds it, its pointer, and its object, which
@@ -386,13 +388,15 @@ describe('a build', () => {
   });
 
   test('takes a scheduled post once its moment has passed', async () => {
-    const moment = new Date(Math.ceil((Date.now() + 2000) / 1000) * 1000).toISOString().replace('.000', '');
+    const moment = '2031-03-01T08:00:00Z';
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first', { status: 'scheduled', date: moment }), 'articles/bbbbbbbbbbbb.md': post('second') });
-    const record = await site.build()();
-    assert.equal(new Date(record.next).getTime(), new Date(moment).getTime());
+    // The intake at a clock of the test's, so that one build stands a second before the moment and
+    // the next at it, and neither waits for a time to pass.
+    const at = (clock) => intakeCommand({ program: join(core, 'bin/konzilo-intake.js'), siteFolder: site.siteFolder, contentFolder: site.content.folder, environment: { PATH: process.env.PATH, HOME: site.root, KONZILO_TEST_NOW: clock, NODE_OPTIONS: `--import=${intakeClock}` }, limit: ENDS_WITHIN });
+    const record = await site.build({ intake: at('2031-03-01T07:59:59Z') })();
+    assert.equal(record.next, moment);
     assert.equal(statusOf(site, 'articles/aaaaaaaaaaaa.md').status, 'scheduled');
-    await new Promise((go) => setTimeout(go, Math.max(0, new Date(moment) - Date.now()) + 50));
-    const later = await site.build()();
+    const later = await site.build({ intake: at(moment) })();
     assert.equal(later.next, null);
     assert.equal(statusOf(site, 'articles/aaaaaaaaaaaa.md').status, 'live');
     assert.deepEqual(statusOf(site, 'articles/aaaaaaaaaaaa.md').warnings, [], 'it went live at the moment it waited for');

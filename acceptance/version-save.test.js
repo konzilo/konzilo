@@ -71,6 +71,8 @@ describe('a coming version that has gone out', () => {
   };
   // A file made, as `login`, and the commit that made it.
   const make = async (login, path, text) => (await api(`${repository()}/contents/${path}?sudo=${login}`, { method: 'POST', body: JSON.stringify({ content: Buffer.from(text).toString('base64'), message: 'A save' }) })).commit.sha;
+  // A file saved anew, as `login`, and the commit that saved it.
+  const change = async (login, path, text) => (await api(`${repository()}/contents/${path}?sudo=${login}`, { method: 'PUT', body: JSON.stringify({ content: Buffer.from(text).toString('base64'), sha: (await fileOf(path)).sha, message: 'A save' }) })).commit.sha;
   const remove = async (login, path) => api(`${repository()}/contents/${path}?sudo=${login}`, { method: 'DELETE', body: JSON.stringify({ sha: (await fileOf(path)).sha, message: 'A deletion' }) });
   const onTheSite = async (address) => {
     const answer = await get(`${site.origin.site}${address}`);
@@ -124,16 +126,19 @@ describe('a coming version that has gone out', () => {
     const words = 'The lantern is lit from this moment on.';
     const post = await fileOf(path);
     const address = addressOf(post.text);
-    // Five seconds before the start of a minute, at which the service's clock asks for the build,
-    // and far enough ahead for the build of the save to see it waiting.
-    const moment = new Date(Math.ceil((Date.now() + 75_000) / 60_000) * 60_000 - 5000).toISOString().replace('.000Z', 'Z');
-    const made = await make('ebba', version, comingOf(post.text, id, { status: 'scheduled', moment, dateByMoment: true }, words));
-    const waits = await buildOf(made);
+    // Scheduled for a moment years ahead, which no build reaches, it waits.
+    const AHEAD = '2031-03-01T08:00:00Z';
+    const waits = await buildOf(await make('ebba', version, comingOf(post.text, id, { status: 'scheduled', moment: AHEAD, dateByMoment: true }, words)));
     assert.equal(waits.posts[version].state, 'waiting');
-    assert.equal(waits.posts[version].at, moment);
+    assert.equal(waits.posts[version].at, AHEAD);
     assert.ok(!(await onTheSite(address)).includes(words), 'visitors read the post as it was published until the moment');
     assert.equal((await fileOf(path)).sha, post.sha, 'and nothing is saved before it');
 
+    // Saved again for a moment near at hand, five seconds before the start of a minute, at which the
+    // service's clock asks for a build: it goes out as from that moment, whether the build of this
+    // save finds the moment ahead or passed.
+    const moment = new Date(Math.ceil((Date.now() + 15_000) / 60_000) * 60_000 - 5000).toISOString().replace('.000Z', 'Z');
+    const made = await change('ebba', version, comingOf(post.text, id, { status: 'scheduled', moment, dateByMoment: true }, words));
     await until('the version on the site', async () => (await onTheSite(address)).includes(words), 300_000);
     const saved = await saveThatRemoved(version);
     assert.equal(saved.message.trim(), `Bring a coming version that went out into its post\n\n${path}: ${version} went out at ${moment}, saved last by ebba`);
