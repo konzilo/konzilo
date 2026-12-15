@@ -272,13 +272,12 @@ export function postFieldsFrom(version, own) {
 // file gave stays as `own`, which the ledger goes on by for what it remembers of that file. The
 // post's date is the version's own, or, where the version says so, the moment it went out, and one
 // the version holds no date for stays dated as it was; its key, its ID, its type, its language and
-// the translation set it is of stay the post's. What marks a
-// post as a feed's or a source's is read in no coming version. A post that the moment of its own
-// publishing set dates stays dated by it where the version holds the date the post's own file held
-// then, as it does through a save of its own file (ADR 0084): the post's date stays when the
-// version goes out, and is the same once the version is in the post's own file. A field held the
-// same in every language is aligned once every coming version that is on has replaced its post
-// (alike.js).
+// the translation set it is of stay the post's. What marks a post as a feed's or a source's is read
+// in no coming version. A post that the moment of its own publishing set dates stays dated by it
+// where the version holds the date the post's own file held then, as it does through a save of its
+// own file (ADR 0084): the post's date stays when the version goes out, and is the same once the
+// version is in the post's own file. A field held the same in every language is aligned once every
+// coming version that is on has replaced its post (alike.js).
 function replace(post, version, run) {
   const fields = postFieldsFrom(version.fields, post.fields);
   post.own = { path: post.path, hash: post.hash, fields: post.fields, title: post.title, dated: post.dated, published: publishedMoment(post, run) };
