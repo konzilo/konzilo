@@ -5,7 +5,8 @@
 // the patched Sveltia tells it of each new form it makes there, `konziloNewForm` (patches.json),
 // which the core then marks as its own and fills, as Sveltia fills a form from a draft backup.
 // Where the form it is begun from held unsaved changes that it took, a draft backup of the new
-// form is kept at once, so that they are in the browser's keeping before anything is typed.
+// form is kept at once, so that they are in the browser's keeping before anything is typed; else
+// the new form counts as unchanged until something is written in it, and keeps none.
 //
 // And where a person lands who leaves a coming version's form: Sveltia's way back from a form, its
 // way on after a deletion and the read-only line's way back all lead to the list of the form's
@@ -53,9 +54,14 @@ async function fill(draft, { post, from, values, locales, keep }) {
   const on = copied(draft.currentLocales) ?? {};
   const currentLocales = Object.fromEntries(Object.keys(on).map((locale) => [locale, locales && Object.hasOwn(locales, locale) ? locales[locale] === true : on[locale]]));
   await hands.restore(draft, { currentLocales, currentSlugs: copied(draft.currentSlugs), currentValues, files: {}, pendingEntries: [] });
-  if (!keep) return;
-  draft.interacted = true;
-  await hands.saveBackup(draft);
+  if (keep) {
+    draft.interacted = true;
+    await hands.saveBackup(draft);
+    return;
+  }
+  // What it was filled with is where it starts from, so that a form left with nothing written in
+  // it leaves no draft backup to be offered at the next beginning.
+  for (const locale of Object.keys(currentValues)) draft.originalValues[locale] = copied(draft.currentValues[locale]);
 }
 
 /**

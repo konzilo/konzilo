@@ -190,8 +190,9 @@ describe('field groups in Sveltia', () => {
 
   after(() => site?.close());
 
-  // The form's sections, in order, by their places in the post's values.
-  const sections = () => page.evaluate(() => [...document.querySelectorAll('section.field[data-key-path]')].map((one) => one.dataset.keyPath).filter((key) => !key.includes('.')));
+  // The form's sections that take room, in order, by their places in the post's values: the list
+  // of a post's coming versions takes none in the form of a post that has none to show (ADR 0098).
+  const sections = () => page.evaluate(() => [...document.querySelectorAll('section.field[data-key-path]')].filter((one) => one.getClientRects().length > 0).map((one) => one.dataset.keyPath).filter((key) => !key.includes('.')));
   // A group holds the fields by these labels, and has one menu.
   const holds = async (name, labels) => {
     for (const label of labels) assert.equal(await group(name).getByText(label, { exact: true }).count() > 0, true, `${name} holds ${label}`);
@@ -519,7 +520,7 @@ describe('the interface language in Sveltia', () => {
       ['canvases', ['group-name', 'group-status', 'body', 'teaser', 'search', 'sharing', 'structured', 'otherAddresses']],
     ]) {
       await openNew(page, collection);
-      const sections = await page.evaluate(() => [...document.querySelectorAll('section.field[data-key-path]')].map((one) => one.dataset.keyPath).filter((key) => !key.includes('.')));
+      const sections = await page.evaluate(() => [...document.querySelectorAll('section.field[data-key-path]')].filter((one) => one.getClientRects().length > 0).map((one) => one.dataset.keyPath).filter((key) => !key.includes('.')));
       assert.deepEqual(sections, order, collection);
       const name = page.locator('section.field[data-key-path="group-name"]');
       for (const label of ['Titel', 'Brödsmula', 'Slug']) await name.getByText(label, { exact: true }).first().waitFor();
@@ -1053,7 +1054,9 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
     // without the marks Sveltia keeps a name apart with, which nobody sees.
     const read = async (locator) => (await locator.innerText()).replace(/[\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();
     const title = async () => (await page.title()).replace(/[\u2066-\u2069]/g, '');
-    const sections = () => page.evaluate(() => [...document.querySelectorAll('section.field[data-key-path]')].map((one) => one.dataset.keyPath).filter((key) => !key.includes('.')));
+    // The form's sections that take room: the list of a post's coming versions takes none in the
+  // form of a post that has none to show (ADR 0098).
+  const sections = () => page.evaluate(() => [...document.querySelectorAll('section.field[data-key-path]')].filter((one) => one.getClientRects().length > 0).map((one) => one.dataset.keyPath).filter((key) => !key.includes('.')));
 
     // A Swedish site, with fields of its own on the article, and a type of its own called FAQ,
     // which has a field of one of their names too, and a required question.
