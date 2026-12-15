@@ -1372,6 +1372,8 @@
   "comingVersion.dateSetWhenOut": "Datumet sätts när den här versionen går ut.",
   "comingVersion.scheduledAhead": "En schemalagd kommande version går ut vid sin tidpunkt, och den behöver ligga i framtiden. Ändra tidpunkten, eller välj en annan status.",
   "comingVersion.sameMoment": "”{other}”, en annan kommande version av det här inlägget, är schemalagd till samma tidpunkt, och bara en av dem kan ersätta inlägget då. Ändra tidpunkten för en av dem.",
+  "comingVersion.dateAfterMoment": "”{date}” säger {dateValue}, som ligger efter ”{moment}”, {momentValue}, då den här versionen går ut, och dess inlägg skulle lämna webbplatsen fram till det datumet. Ge versionen ett datum som inte är senare än tidpunkten, eller datera inlägget till tidpunkten då den här versionen går ut.",
+  "comingVersion.dateAhead": "”{date}” säger {dateValue}, som ligger framåt i tiden, medan ”{status}” säger {published}, och den här versionen går ut vid nästa bygge: dess inlägg skulle lämna webbplatsen fram till det datumet. Ge versionen ett datum som inte är senare än nu, eller datera inlägget till tidpunkten då den här versionen går ut.",
   "postStatus.newVersion": "Ny kommande version",
   "postStatus.unpublish": "Avpublicera",
   "postStatus.cancel": "Avbryt",

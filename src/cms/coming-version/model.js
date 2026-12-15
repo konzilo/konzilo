@@ -2,9 +2,9 @@
 // type as the source holds them, and the check at Save of a moment another coming version of the
 // same post has.
 
-import { VERSION_MOMENT, VERSION_OF } from '../../format/coming-version.js';
+import { DATE_BY_MOMENT, VERSION_MOMENT, VERSION_OF } from '../../format/coming-version.js';
 import { momentOf } from '../../format/moment.js';
-import { postHead, SCHEDULED, textOf } from '../../format/post-status.js';
+import { postHead, PUBLISHED, SCHEDULED, textOf } from '../../format/post-status.js';
 import { triggersGiven } from '../../format/triggers.js';
 import { frontMatterOf } from '../groups/source.js';
 import { filesOf, inPane, paneLanguageOf } from '../publishing/status.js';
@@ -57,6 +57,25 @@ export function otherAtMoment(others, { id, versionOf, moment }) {
 // A post's publish status that says that nothing of it is on the site: it is a draft, it waits,
 // or its publishing set holds it back. A coming version of it goes out only once it is published.
 const UNPUBLISHED = new Set(['draft', 'scheduled', 'held-back']);
+
+/**
+ * Where a coming version's form dates its post after the moment the version goes out, which the
+ * intake refuses at that moment, since the post would be published with a date ahead and leave
+ * the site until then: { date, moment }, each to the second in UTC, `moment` the one it goes out
+ * at, its own where it is scheduled for a moment alone and now where it is published; or null where
+ * they agree, a date at the moment among them, and where the moment is not known at Save: a draft,
+ * one that waits for triggers, one that dates its post by the moment it goes out, and one with no
+ * date.
+ * @param {object} values the form's values in one language
+ * @param {string} now the moment of the Save, as an ISO 8601 text
+ */
+export function dateAfterOut(values, now) {
+  if (values[DATE_BY_MOMENT] === true) return null;
+  const date = momentOf(values.date ?? '');
+  if (!date) return null;
+  const moment = values.status === SCHEDULED && !triggersGiven(values.triggers) ? momentOf(values[VERSION_MOMENT] ?? '') : values.status === PUBLISHED ? momentOf(now) : null;
+  return moment && Date.parse(date) > Date.parse(moment) ? { date, moment } : null;
+}
 
 /**
  * The post a coming version is of, as the publish status says of it, `status` what the service

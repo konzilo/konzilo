@@ -15,9 +15,11 @@
 // out by its triggers or with a publishing set has its date from no source file, and a coming
 // version with none would date it anew.
 //
-// At Save, a coming version scheduled for a moment alone is stopped where another coming version of
-// the same post, in the same language, is scheduled for that moment, naming the other, as the
-// source holds it: only one of them could replace the post then.
+// At Save, a coming version is stopped where its date lies after the moment it goes out, as far as
+// the form knows that moment, naming the two fields that disagree, since the build would refuse it
+// then; and one scheduled for a moment alone is stopped where another coming version of the same
+// post, in the same language, is scheduled for that moment, naming the other, as the source holds
+// it: only one of them could replace the post then.
 //
 // The fields' settings in the configuration (config.js):
 //   collection: <name>   the collection of the type's posts, in which the post's form is
@@ -28,14 +30,15 @@ import { triggersGiven } from '../../format/triggers.js';
 import { signedInCredential } from '../credential.js';
 import { ownLanguage, usePaneLocale } from '../form-language.js';
 import { postValues } from '../groups/values.js';
-import { say, sayParts } from '../interface-language.js';
+import { languageTag, say, sayParts } from '../interface-language.js';
 import { useReadOnly, useReadOnlyWhy } from '../lock/read-only.js';
 import { plain } from '../plain.js';
 import { readStatus } from '../publishing/status.js';
 import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
 import { aboutLanguage, refuseAtSave } from '../refusals.js';
 import { sourceOf, sourceReader } from '../source.js';
-import { languageOfPane, otherAtMoment, postKnown, versionsIn } from './model.js';
+import { momentInZone } from '../../trigger-words.js';
+import { dateAfterOut, languageOfPane, otherAtMoment, postKnown, versionsIn } from './model.js';
 import { DATE_BY_MOMENT_WIDGET, VERSION_DATE_WIDGET, VERSION_OF_WIDGET } from './widget.js';
 
 const TEXT = { margin: '4px 0', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
@@ -137,19 +140,31 @@ export function registerComingVersion(CMS, config) {
       h('label', { htmlFor: forID }, plain(field.get('label'))));
   });
 
-  // At Save, a coming version scheduled for a moment alone, in each language by itself, against
-  // the other coming versions of its type the source holds in that language. A source that cannot
-  // be read stops nothing: of two that go out at one moment the build takes one (ADR 0098).
+  // At Save, each language by itself: its date against the moment it goes out (ADR 0098), in the
+  // reader's own time zone, which the words name; and a coming version scheduled for a moment
+  // alone against the other coming versions of its type the source holds in that language. A source
+  // that cannot be read stops nothing: of two that go out at one moment the build takes one.
   const versions = new Map((config.collections ?? []).filter((one) => one.fields?.some((made) => made.widget === VERSION_OF_WIDGET)).map((one) => [one.name, one]));
+  const fieldLabel = (name) => say(`form.${name}`);
   CMS.registerEventListener({
     name: 'preSave',
     handler: async ({ entry }) => {
       const collection = versions.get(entry.get('collection'));
-      if (!collection || !source) return;
+      if (!collection) return;
       const forms = [
         { language: ownLanguage(entry, config.i18n ?? null), data: entry.get('data') },
         ...[...(entry.get('i18n')?.entries() ?? [])].map(([language, held]) => ({ language, data: held?.get?.('data') })),
       ];
+      const shown = momentInZone(languageTag());
+      for (const { language, data: held } of forms) {
+        const after = dateAfterOut(postValues(held) ?? {}, new Date().toISOString());
+        if (after === null) continue;
+        const named = { date: fieldLabel('date'), dateValue: shown(after.date) };
+        refuseAtSave(aboutLanguage(language, postValues(held).status === SCHEDULED
+          ? say('comingVersion.dateAfterMoment', { ...named, moment: fieldLabel('moment'), momentValue: shown(after.moment) })
+          : say('comingVersion.dateAhead', { ...named, status: fieldLabel('status'), published: fieldLabel('published') })));
+      }
+      if (!source) return;
       for (const { language, data: held } of forms) {
         const data = postValues(held);
         if (data?.status !== SCHEDULED || triggersGiven(data.triggers) || !data[VERSION_MOMENT]) continue;

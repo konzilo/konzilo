@@ -14,6 +14,7 @@ import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { setReadOnly } from '../src/cms/lock/read-only.js';
 import { registerPublishingSets } from '../src/cms/publishing-sets/register.js';
 import { PUBLISHED_WITH_WIDGET } from '../src/cms/publishing-sets/widget.js';
+import { momentInZone } from '../src/trigger-words.js';
 import { aReact, find, textOf } from './lib/react.js';
 
 const FORGEJO = 'https://git.example.com/api/v1';
@@ -317,6 +318,46 @@ describe('the check at Save of a coming version scheduled for a moment', () => {
     const entry = entryOf({ path: 'articles-coming/en-GB/cccccccccccc.md', data: scheduled, others: { 'sv-SE': scheduled } });
     const refusal = await refusalOf(() => editor(IN_TWO).atSave(entry));
     assert.equal(refusal, 'Swedish (Sweden): ‘Erbjudandet, öppnat’, another coming version of this post, is scheduled for the same moment, and only one of them can replace the post then. Change the moment of one of them.');
+  });
+
+  // The intake refuses a coming version dated after the moment it goes out, at that moment, since
+  // its post would be published with a date ahead and leave the site until then (ADR 0098): the
+  // form stops it at Save where it knows that moment, naming the two fields that disagree.
+  const at = (moment) => momentInZone('en-GB')(moment);
+  const AFTER = '2999-12-02T09:00:00Z';
+  test('stops one scheduled for a moment whose date lies after that moment, naming the date and the moment', async () => {
+    service({ files: { 'articles-coming': [] } });
+    const late = { versionOf: 'aaaaaaaaaaaa', 'group-status': { status: 'scheduled', moment: MOMENT, date: AFTER } };
+    assert.equal(await refusalOf(() => editor().atSave(entryOf({ data: late }))), `‘Date’ says ${at(AFTER)}, which lies after ‘Moment’, ${at(MOMENT)}, when this version goes out, and its post would leave the site until that date. Give it a date no later than the moment, or date the post by the moment this version goes out.`);
+    const atTheMoment = { versionOf: 'aaaaaaaaaaaa', 'group-status': { status: 'scheduled', moment: MOMENT, date: '2999-12-01T09:00:00.000Z' } };
+    assert.equal(await refusalOf(() => editor().atSave(entryOf({ data: atTheMoment }))), null, 'a date at the moment is taken');
+  });
+
+  test('stops one set to published whose date lies ahead, naming the date and the status', async () => {
+    service({ files: { 'articles-coming': [] } });
+    const ahead = { versionOf: 'aaaaaaaaaaaa', 'group-status': { status: 'published', date: AFTER } };
+    assert.equal(await refusalOf(() => editor().atSave(entryOf({ data: ahead }))), `‘Date’ says ${at(AFTER)}, which lies ahead, while ‘Status’ says Published, and this version goes out at the next build: its post would leave the site until that date. Give it a date no later than now, or date the post by the moment this version goes out.`);
+    const before = { versionOf: 'aaaaaaaaaaaa', 'group-status': { status: 'published', date: POST_DATE } };
+    assert.equal(await refusalOf(() => editor().atSave(entryOf({ data: before }))), null);
+  });
+
+  test('lets through a draft, one that dates its post by the moment it goes out, one that waits for triggers and one with no date', async () => {
+    service({ files: { 'articles-coming': [] } });
+    const triggers = [[{ moment: MOMENT }, { published: [[{ words: 'launch' }]], since: POST_DATE }]];
+    for (const values of [
+      { status: 'draft', date: AFTER },
+      { status: 'scheduled', moment: MOMENT, dateByMoment: true, date: AFTER },
+      { status: 'published', dateByMoment: true, date: AFTER },
+      { status: 'scheduled', triggers, date: AFTER },
+      { status: 'scheduled', moment: MOMENT },
+    ]) assert.equal(await refusalOf(() => editor().atSave(entryOf({ data: { versionOf: 'aaaaaaaaaaaa', 'group-status': values } }))), null, JSON.stringify(values));
+  });
+
+  test('names the language whose date lies after its moment, on a site in two', async () => {
+    service({ files: { 'articles-coming/en-GB': [], 'articles-coming/sv-SE': [] } });
+    const late = { versionOf: 'aaaaaaaaaaaa', 'group-status': { status: 'scheduled', moment: MOMENT, date: AFTER } };
+    const refusal = await refusalOf(() => editor(IN_TWO).atSave(entryOf({ path: 'articles-coming/en-GB/cccccccccccc.md', data: scheduled, others: { 'sv-SE': late } })));
+    assert.match(refusal, /^Swedish \(Sweden\): ‘Date’ says /);
   });
 
   test('lets the save through where the source cannot be read, since the build takes the later file of the two', async () => {

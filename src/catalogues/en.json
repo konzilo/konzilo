@@ -1372,6 +1372,8 @@
   "comingVersion.dateSetWhenOut": "The date is set when this version goes out.",
   "comingVersion.scheduledAhead": "A scheduled coming version goes out at its moment, which needs to lie ahead. Change the moment, or choose another status.",
   "comingVersion.sameMoment": "‘{other}’, another coming version of this post, is scheduled for the same moment, and only one of them can replace the post then. Change the moment of one of them.",
+  "comingVersion.dateAfterMoment": "‘{date}’ says {dateValue}, which lies after ‘{moment}’, {momentValue}, when this version goes out, and its post would leave the site until that date. Give it a date no later than the moment, or date the post by the moment this version goes out.",
+  "comingVersion.dateAhead": "‘{date}’ says {dateValue}, which lies ahead, while ‘{status}’ says {published}, and this version goes out at the next build: its post would leave the site until that date. Give it a date no later than now, or date the post by the moment this version goes out.",
   "postStatus.newVersion": "New coming version",
   "postStatus.unpublish": "Unpublish",
   "postStatus.cancel": "Cancel",
