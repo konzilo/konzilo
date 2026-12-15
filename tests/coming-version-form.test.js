@@ -136,17 +136,17 @@ describe('what stands under a coming version\'s fields', () => {
 
 describe('the post a coming version is of, as the publish status says of it', () => {
   const status = { posts: [
-    { file: 'articles/aaaaaaaaaaaa.md', title: 'The offer', date: '2026-10-01T08:00:00.000Z' },
-    { file: 'pages/en-GB/bbbbbbbbbbbb.md', title: 'Terms', date: '2026-01-01T00:00:00Z' },
-    { file: 'pages/sv-SE/bbbbbbbbbbbb.md', title: 'Villkor' },
-    { file: 'pages/cccccccccccc.md' },
+    { file: 'articles/aaaaaaaaaaaa.md', status: 'live', title: 'The offer', date: '2026-10-01T08:00:00.000Z' },
+    { file: 'pages/en-GB/bbbbbbbbbbbb.md', status: 'live', title: 'Terms', date: '2026-01-01T00:00:00Z' },
+    { file: 'pages/sv-SE/bbbbbbbbbbbb.md', status: 'draft', title: 'Villkor' },
+    { file: 'pages/cccccccccccc.md', status: 'being-published' },
   ] };
 
-  test('is known by its title and the date its content file holds, in the language of the form\'s pane', () => {
-    assert.deepEqual(postKnown(status, { collection: 'articles', id: 'aaaaaaaaaaaa', language: null }), { title: 'The offer', date: '2026-10-01T08:00:00Z' });
-    assert.deepEqual(postKnown(status, { collection: 'pages', id: 'bbbbbbbbbbbb', language: 'sv-SE' }), { title: 'Villkor', date: null });
-    assert.deepEqual(postKnown(status, { collection: 'pages', id: 'bbbbbbbbbbbb', language: 'en-GB' }), { title: 'Terms', date: '2026-01-01T00:00:00Z' });
-    assert.deepEqual(postKnown(status, { collection: 'pages', id: 'cccccccccccc', language: null }), { title: 'cccccccccccc', date: null }, 'by its ID where no build has read its title');
+  test('is known by its title, the date its content file holds and whether nothing of it is published, in the language of the form\'s pane', () => {
+    assert.deepEqual(postKnown(status, { collection: 'articles', id: 'aaaaaaaaaaaa', language: null }), { title: 'The offer', date: '2026-10-01T08:00:00Z', unpublished: false });
+    assert.deepEqual(postKnown(status, { collection: 'pages', id: 'bbbbbbbbbbbb', language: 'sv-SE' }), { title: 'Villkor', date: null, unpublished: true });
+    assert.deepEqual(postKnown(status, { collection: 'pages', id: 'bbbbbbbbbbbb', language: 'en-GB' }), { title: 'Terms', date: '2026-01-01T00:00:00Z', unpublished: false });
+    assert.deepEqual(postKnown(status, { collection: 'pages', id: 'cccccccccccc', language: null }), { title: 'cccccccccccc', date: null, unpublished: false }, 'by its ID where no build has read its title, and as published while that is not known');
   });
 
   test('is not known where the source holds no file of it, in its type\'s collection and the pane\'s language', () => {

@@ -98,10 +98,10 @@ const where = ({ stillShown, versionOf }) => (versionOf !== undefined ? say('pub
 const reasonsOf = (list = []) => list.map(refusalShown);
 
 // A status in a word or two, where there is no room for its sentence, a pane's header and a row
-// of a post's coming versions: a coming version's is a post's and two of its own, that it waits for
-// its post, that it has none, and that it has gone out and is its post (ADR 0098). One whose tone warns, a scheduled one the check
-// foresees refused and one held back that will stay held at its moment, says so in words too,
-// never by a colour alone.
+// of a post's coming versions: a coming version's is a post's and more of its own, that it waits
+// for its post, a draft too, that it has none, and that it has gone out and is its post (ADR 0098).
+// One whose tone warns, a scheduled one the check foresees refused and one held back that will
+// stay held at its moment, says so in words too, never by a colour alone.
 const SHORT = { 'went-out': 'paneState.wentOut', live: 'paneState.live', 'being-published': 'paneState.being', failed: 'paneState.failed', scheduled: 'paneState.scheduled', 'held-back': 'paneState.heldBack', draft: 'paneState.draft', 'waiting-for-post': 'paneState.waitsForPost', 'no-post': 'paneState.noPost' };
 const WARNED = { scheduled: 'paneState.scheduledWarned', 'held-back': 'paneState.heldBackWarned', 'waiting-for-post': 'paneState.waitsForPostWarned' };
 
@@ -109,6 +109,7 @@ const WARNED = { scheduled: 'paneState.scheduledWarned', 'held-back': 'paneState
 // has it, and its short words.
 export function shortWords(status) {
   const { tone } = statusWords(status);
+  if (status.status === 'draft' && status.waitsForPost) return { tone, words: say('paneState.draftWaitsForPost') };
   return { tone, words: say((tone === 'bad' && WARNED[status.status]) || SHORT[status.status] || SHORT['being-published']) };
 }
 
@@ -163,6 +164,8 @@ export function statusWords(status, moment = (at) => new Date(at).toLocaleString
       return { tone: holds.length > 0 ? 'bad' : 'quiet', words: `${words}${alone}${ahead}`, details: holds.flatMap((one) => reasonsOf(one.refusals)) };
     }
     case 'draft':
+      // A coming version's draft whose post is not published, which will wait for it (ADR 0098).
+      if (status.waitsForPost) return { tone: 'quiet', words: say('publishing.versionDraftWaits'), details: [] };
       return { tone: 'quiet', words: say(status.stillShown ? 'publishing.draftShown' : 'publishing.draft'), details: [] };
     default:
       return { tone: 'busy', words: say(status.stillShown ? 'publishing.beingShown' : 'publishing.being'), details: [] };

@@ -141,6 +141,18 @@ describe('what says that a form is a coming version\'s', () => {
     assert.equal(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa')))[0], 'This is a coming version of ‘The offer’.');
   });
 
+  // A coming version restored from the Deleted page, whose post is a draft, waits for it once it
+  // is set to go out (ADR 0098).
+  test('says that it goes out only once its post is published, where its post is not', async () => {
+    for (const status of ['draft', 'scheduled', 'held-back']) {
+      service({ status: { ...STATUS, posts: STATUS.posts.map((one) => (one.file === 'articles/aaaaaaaaaaaa.md' ? { ...one, status } : one)) } });
+      const tree = await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa'));
+      assert.deepEqual(lines(tree), ['This is a coming version of ‘The offer’.', 'Its post is not published, so this version goes out only once the post is.'], status);
+    }
+    useInterfaceLanguage('sv');
+    assert.deepEqual(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa')))[1], 'Dess inlägg är inte publicerat, så den här versionen går ut först när inlägget har publicerats.');
+  });
+
   test('says that its post is no more where the source holds no such post, and that it then never goes out', async () => {
     service();
     assert.deepEqual(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf('zzzzzzzzzzzz'))), ['The post this is a coming version of is not there, so this version never goes out.']);

@@ -2,7 +2,8 @@
 //
 // What says that the form is a coming version's stands above its fields: a field whose value is
 // the ID of its post, which names the post by its title, as a link to the post's form, and says
-// that visitors read the post as it is published until the version goes out, or, once it has gone
+// that visitors read the post as it is published until the version goes out, or, where nothing of
+// the post is published, that the version goes out only once the post is, or, once it has gone
 // out, that it is now the post. It asks the service
 // for the title, and stands meanwhile in the room it takes once it has read, saying that it reads
 // (reading.js), so that nothing under it in the form moves.
@@ -95,7 +96,8 @@ export function registerComingVersion(CMS, config) {
     if (post === null) return h('div', { ref: host, className: 'konzilo-version-of' }, h('p', { style: TEXT }, say('comingVersion.ofUnread')), until);
     if (post.known === null) return h('div', { ref: host, className: 'konzilo-version-of' }, h('p', { style: TEXT, 'data-no-post': '' }, say('comingVersion.noPost')));
     const link = h('a', { key: 'post', href: `#/collections/${encodeURIComponent(collection)}/entries/${encodeURIComponent(id)}` }, post.known.title);
-    return h('div', { ref: host, className: 'konzilo-version-of' }, h('p', { style: TEXT }, ...sayParts('comingVersion.of', { post: link })), until);
+    const waits = post.known.unpublished ? h('p', { style: TEXT, 'data-waits-for-post': '' }, say('comingVersion.waitsForPost')) : until;
+    return h('div', { ref: host, className: 'konzilo-version-of' }, h('p', { style: TEXT }, ...sayParts('comingVersion.of', { post: link })), waits);
   });
 
   CMS.registerFieldType(VERSION_DATE_WIDGET, function KonziloVersionDate(props) {

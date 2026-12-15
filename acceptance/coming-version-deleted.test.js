@@ -293,6 +293,7 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         assert.match(restored, /^status: "?draft"?$/m, 'a draft, where it was published');
         assert.match(restored, new RegExp(`^versionOf: "?${unpublished.id}"?$`, 'm'));
         await anna.page.locator('.konzilo-version-of').getByText(`This is a coming version of ‘${unpublished.title}’.`).waitFor({ timeout: BUILT_WITHIN });
+        assert.equal(await anna.page.locator('.konzilo-version-of [data-waits-for-post]').textContent(), 'Its post is not published, so this version goes out only once the post is.', 'its form says that it waits for its post');
         assert.equal(await anna.page.getByRole('radio', { name: 'Draft' }).isChecked(), true);
 
         // A person who leaves its form lands in its post's form, which lists it, though the post
@@ -300,21 +301,19 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         await leaveVersion(anna.page);
         await landsIn(anna.page, `#/collections/articles/entries/${unpublished.id}`);
         await anna.page.waitForFunction((title) => [...document.querySelectorAll('input')].some((one) => one.value === title), unpublished.title, { timeout: WITHIN });
-        await listed(anna.page, thrown).getByRole('link', { name: 'Draft', exact: true }).waitFor({ timeout: WITHIN });
+        await listed(anna.page, thrown).waitFor({ timeout: WITHIN });
         assert.equal(await anna.page.locator('[data-key-path="group-status.status"]').getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
 
-        // Published again while its post is not, it says that it waits for its post.
+        // Once a build has read it, a draft that says it will wait for its post, which is not
+        // published: on the Publishing page, named by its post there too, and in its post's form.
         await toList(anna.page);
-        const held = await fileOf(thrown.path);
-        await changeAs('ebba', [{ operation: 'update', path: thrown.path, sha: held.sha, content: base64(held.text.replace(/^status: .*$/m, 'status: published')) }]);
         const record = await built();
-        assert.equal(record.posts[thrown.path].why, 'post-unpublished');
+        assert.equal(record.posts[thrown.path].state, 'off', 'a draft, which goes nowhere');
         const waiting = await onPublishing(anna.page, thrown);
-        await waiting.getByText('Waits for its post to be published.').waitFor({ timeout: BUILT_WITHIN });
+        await waiting.getByText('A draft. Its post is not published, so once this version is scheduled or published, it waits for its post.').waitFor({ timeout: BUILT_WITHIN });
         assert.equal(await waiting.getByRole('link', { name: unpublished.title }).count(), 1, 'named by its post there too');
-        // And so does the list in its post's form.
         await openForm(anna.page, 'articles', unpublished.id);
-        await listed(anna.page, thrown).getByRole('link', { name: /^Waits for its post/ }).waitFor({ timeout: BUILT_WITHIN });
+        await listed(anna.page, thrown).filter({ hasText: 'Draft, waits for its post' }).waitFor({ timeout: BUILT_WITHIN });
         await toList(anna.page);
       });
 

@@ -56,18 +56,22 @@ export function otherAtMoment(others, { id, versionOf, moment }) {
   return others.find((other) => other.id !== id && other.versionOf === versionOf && other.status === SCHEDULED && other.triggers === null && other.moment === at) ?? null;
 }
 
+// A post's publish status that says that nothing of it is on the site: it is a draft, it waits,
+// or its publishing set holds it back. A coming version of it goes out only once it is published.
+const UNPUBLISHED = new Set(['draft', 'scheduled', 'held-back']);
+
 /**
  * The post a coming version is of, as the publish status says of it, `status` what the service
- * answers: { title, date }, its title, its ID where the last build read none, and the date its
- * content file holds, to the second in UTC, null where that build wrote none; or null where the
- * source holds no file of the post.
+ * answers: { title, date, unpublished }, its title, its ID where the last build read none, the date
+ * its content file holds, to the second in UTC, null where that build wrote none, and whether
+ * nothing of it is published; or null where the source holds no file of the post.
  * @param {object} status
  * @param {{ collection: string, id: string, language: string | null }} post the collection of its
  *   type, its ID, and on a site in several languages the tag of the language its file is in
  */
 export function postKnown(status, { collection, id, language }) {
   const [file] = inPane(filesOf(status?.posts ?? [], collection, id), language);
-  return file ? { title: file.title ?? id, date: momentOf(file.date ?? '') } : null;
+  return file ? { title: file.title ?? id, date: momentOf(file.date ?? ''), unpublished: UNPUBLISHED.has(file.status) } : null;
 }
 
 // The language of a form's pane as a tag of the site's, by what Sveltia calls the pane, `pane`, and

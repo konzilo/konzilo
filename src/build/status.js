@@ -43,15 +43,18 @@ export function publishStatus(record, file, version) {
 // `versionOf`, the ID of the post it names, where a build has read one: a draft's, a scheduled
 // one's, held back, being published and failed, as a post has, and two more, `waiting-for-post`,
 // while its post is not published, with its own moment where that is still ahead, and `no-post`,
-// where no source file is its post's. Null for one that has gone out, at that version of its file,
-// since it then is its post.
+// where no source file is its post's. A draft whose post, in its language, the build read and did
+// not publish has `waitsForPost`, since it will wait for its post once it is set to go out. Null
+// for one that has gone out, at that version of its file, since it then is its post.
 export function comingVersionStatus(record, file, version) {
   const said = publishStatus(record, file, version);
   const post = record?.posts?.[file] ?? null;
   const about = post?.version === version ? post : null;
   if (said.status === 'live' || about?.why === REPLACED) return null;
   const status = said.status === 'scheduled' && about?.why === POST_UNPUBLISHED ? 'waiting-for-post' : said.status === 'draft' && about?.why === NO_POST ? 'no-post' : said.status;
-  return { ...said, status, ...(post?.versionOf ? { versionOf: post.versionOf } : {}) };
+  const own = post?.versionOf ? record.posts[postFileOf(file, post.versionOf)] : undefined;
+  const waits = status === 'draft' && own !== undefined && own.state !== 'live';
+  return { ...said, status, ...(waits ? { waitsForPost: true } : {}), ...(post?.versionOf ? { versionOf: post.versionOf } : {}) };
 }
 
 // The source file of the post a coming version's file `file` is, once it has gone out, by a build's

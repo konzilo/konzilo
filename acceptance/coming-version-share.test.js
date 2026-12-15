@@ -222,8 +222,9 @@ describe('a share link of a coming version', () => {
     await standing.getByText('Unpublished. The post is now a draft.').waitFor({ timeout: 60_000 });
     const [unpublished] = await (await api(`/commits?path=${OTHER}&limit=1`)).json();
     assert.equal(unpublished.commit.message.trim(), 'Unpublish reports “a0c000000002”');
-    // The form of the post, now a draft, goes on listing its coming version.
-    await editor.page.locator(`section.field[data-key-path="konzilo-coming-versions"] li[data-version="${OTHER_VERSION_ID}"]`).getByRole('link', { name: 'Draft', exact: true }).waitFor({ timeout: 60_000 });
+    // The form of the post, now a draft, goes on listing its coming version, a draft, which once
+    // the build has read the post unpublished says that it will wait for it.
+    await editor.page.locator(`section.field[data-key-path="konzilo-coming-versions"] li[data-version="${OTHER_VERSION_ID}"]`).getByRole('link', { name: /^Draft/ }).waitFor({ timeout: 60_000 });
 
     await until('the report off the public site', async () => (await onTheSite('/reports/the-interim-report/')).status === 404);
     await until('the link ended', async () => (await opening(secret)).status === 403);

@@ -152,6 +152,19 @@ describe('a coming version\'s publish status', () => {
     assert.deepEqual({ status: due.status, at: due.at, triggers: due.triggers }, { status: 'waiting-for-post', at: null, triggers });
   });
 
+  // A draft goes nowhere, but one whose post is not published will wait for it once it is set to
+  // go out, as a coming version restored from the Deleted page may (ADR 0098).
+  test('is a draft that will wait for its post, while its post is not published, in its language', () => {
+    const own = (fields) => ({ ...record({ posts: { [FILE]: post(fields), [COMING]: version({}) } }) });
+    for (const fields of [{ state: 'off' }, { state: 'waiting', at: '2999-01-01T00:00:00Z' }, { state: 'refused', refusals: [] }]) {
+      const draft = comingVersionStatus(own(fields), COMING, 'v1');
+      assert.deepEqual({ status: draft.status, waitsForPost: draft.waitsForPost }, { status: 'draft', waitsForPost: true }, JSON.stringify(fields));
+    }
+    assert.equal(Object.hasOwn(comingVersionStatus(own({}), COMING, 'v1'), 'waitsForPost'), false, 'not while its post is published');
+    const inSwedish = { posts: { 'articles/sv-SE/aaaaaaaaaaaa.md': post({ state: 'off' }), [FILE]: post(), 'articles-coming/sv-SE/cccccccccccc.md': version({}) }, reason: null, release: { held: {} } };
+    assert.equal(comingVersionStatus(inSwedish, 'articles-coming/sv-SE/cccccccccccc.md', 'v1').waitsForPost, true);
+  });
+
   test('says that it has no post, where no source file is its post\'s', () => {
     assert.equal(comingVersionStatus(built({ why: 'no-post', versionOf: 'gone00000000' }), COMING, 'v1').status, 'no-post');
   });

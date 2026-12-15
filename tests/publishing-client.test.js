@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { languageOf } from '../src/cms/form-language.js';
-import { everyFile, filesOf, inPane, readStatus, statusWords, watchStatus } from '../src/cms/publishing/status.js';
+import { everyFile, filesOf, inPane, readStatus, shortWords, statusWords, watchStatus } from '../src/cms/publishing/status.js';
 
 describe('what a status says', () => {
   test('live, with what to look at', () => {
@@ -206,6 +206,13 @@ describe('what a coming version\'s status says', () => {
 
   test('that it has gone out and is now the post, of one whose file still stands', () => {
     assert.deepEqual(statusWords({ file: 'articles-coming/cccccccccccc.md', status: 'went-out', post: 'articles/aaaaaaaaaaaa.md' }), { tone: 'good', words: 'Has gone out, and is now the post.', details: [] });
+  });
+
+  test('that a draft whose post is not published will wait for its post, in its sentence and in its short words', () => {
+    const draft = version({ status: 'draft', waitsForPost: true });
+    assert.deepEqual(statusWords(draft), { tone: 'quiet', words: 'A draft. Its post is not published, so once this version is scheduled or published, it waits for its post.', details: [] });
+    assert.deepEqual(shortWords(draft), { tone: 'quiet', words: 'Draft, waits for its post' });
+    assert.deepEqual(shortWords(version({ status: 'draft' })), { tone: 'quiet', words: 'Draft' });
   });
 
   test('that it has no post, and never goes live', () => {
