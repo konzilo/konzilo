@@ -722,15 +722,15 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // whole, so the set is a group of its own there, under the status.
       // A coming version holds the moment it goes out apart from the post's date (ADR 0098): the
       // moment under the status, with the triggers, shown while it is scheduled, and then the date,
-      // each with its label, since both stand there at once, and the choice that dates the post by
-      // the moment the version goes out, while which the date's field takes nothing and reads the
-      // post's date from the collection of its type where its file holds none
-      // (coming-version/register.js).
+      // each with its label, since both stand there at once. Before the date stands the choice
+      // that dates the post by the moment the version goes out, as what changes a control stands
+      // before it: while it is on, the date's field takes nothing. Where the file holds no date,
+      // the field reads the post's from the collection of its type (coming-version/register.js).
       status: () => {
         const moment = { name: VERSION_MOMENT, label: say('moment'), widget: 'datetime', required: false, input_timezone: 'local', output_utc: true, hiddenWhen: 'notScheduledByMoment', ...within(TRANSLATED) };
         const dated = date && [
-          { ...date, widget: VERSION_DATE_WIDGET, collection: type.collection },
           { name: DATE_BY_MOMENT, label: say('dateByMoment'), widget: DATE_BY_MOMENT_WIDGET, required: false, labelled: false, ...within(TRANSLATED) },
+          { ...date, widget: VERSION_DATE_WIDGET, collection: type.collection },
         ];
         const own = (coming ? [status, moment, triggers, ...(dated || [])] : [status, date && { ...date, labelled: false, hiddenWhen: 'scheduledByTriggers' }, triggers]).filter(Boolean);
         const label = date ? say('groupStatus') : say('status');

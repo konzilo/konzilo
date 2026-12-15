@@ -77,7 +77,7 @@ describe('the form of a coming version', () => {
     assert.deepEqual(shape('articles-coming'), [
       'versionOf',
       ['group-name', ['title', 'breadcrumb', 'slug']],
-      ['group-status', ['status', 'moment', 'triggers', 'date', 'dateByMoment', 'publishedWith']],
+      ['group-status', ['status', 'moment', 'triggers', 'dateByMoment', 'date', 'publishedWith']],
       ...shape('articles').slice(shape('articles').indexOf('konzilo-shares') + 1),
     ]);
     assert.deepEqual(shape('pages-coming').slice(3), shape('pages').slice(shape('pages').indexOf('konzilo-shares') + 1));
@@ -105,7 +105,7 @@ describe('the form of a coming version', () => {
     assert.equal(group(collection('articles').fields, 'group-status').fields.find((one) => one.name === 'triggers').momentIn, undefined);
   });
 
-  test('holds the post\'s date, always in sight and labelled, with the choice to date the post by the moment the version goes out, off at first', () => {
+  test('holds the post\'s date, always in sight and labelled, and before it the choice to date the post by the moment the version goes out, off at first', () => {
     const { fields } = group(collection('articles-coming').fields, 'group-status');
     const date = fields.find((one) => one.name === 'date');
     assert.deepEqual(date, { name: 'date', label: 'Date', widget: 'konzilo-version-date', required: false, input_timezone: 'local', output_utc: true, collection: 'articles' });
@@ -126,7 +126,7 @@ describe('the form of a coming version', () => {
     const { fields } = collection('articles-coming', inTwo);
     const status = group(fields, 'group-status');
     assert.equal(status.i18n, true);
-    assert.deepEqual(status.fields.map((one) => [one.name, one.i18n]), [['status', true], ['moment', true], ['triggers', true], ['date', true], ['dateByMoment', true]]);
+    assert.deepEqual(status.fields.map((one) => [one.name, one.i18n]), [['status', true], ['moment', true], ['triggers', true], ['dateByMoment', true], ['date', true]]);
     assert.deepEqual(group(fields, 'group-set').fields.map((one) => one.name), ['publishedWith', 'translationsTogether']);
   });
 

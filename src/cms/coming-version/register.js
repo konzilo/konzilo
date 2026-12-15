@@ -33,7 +33,7 @@ import { readStatus } from '../publishing/status.js';
 import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
 import { aboutLanguage, refuseAtSave } from '../refusals.js';
 import { sourceOf, sourceReader } from '../source.js';
-import { otherAtMoment, postKnown, versionsIn } from './model.js';
+import { languageOfPane, otherAtMoment, postKnown, versionsIn } from './model.js';
 import { DATE_BY_MOMENT_WIDGET, VERSION_DATE_WIDGET, VERSION_OF_WIDGET } from './widget.js';
 
 const TEXT = { margin: '4px 0', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
@@ -48,6 +48,7 @@ export function registerComingVersion(CMS, config) {
   const h = React.createElement;
   const { api, repository, branch } = sourceOf(config);
   const source = api ? sourceReader({ api, repository, branch, credential: signedInCredential }) : null;
+  const languages = config.i18n?.locales ?? [];
 
   // The post a form is a coming version of, as the service knows it in the language of the form's
   // pane: [host, post], `host` the ref of the field's outermost element, and `post` undefined
@@ -55,7 +56,8 @@ export function registerComingVersion(CMS, config) {
   // holds no such post, and else { known: { title, date } }. What the form last read of the post
   // is given at once.
   function usePost(collection, id) {
-    const [host, language] = usePaneLocale(React);
+    const [host, pane] = usePaneLocale(React);
+    const language = languageOfPane(pane, languages);
     const [answer, setAnswer] = React.useState(undefined);
     const place = { collection, id, language: language ?? null };
     React.useEffect(() => {

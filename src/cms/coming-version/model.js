@@ -69,3 +69,9 @@ export function postKnown(status, { collection, id, language }) {
   const [file] = inPane(filesOf(status?.posts ?? [], collection, id), language);
   return file ? { title: file.title ?? id, date: momentOf(file.date ?? '') } : null;
 }
+
+// The language of a form's pane as a tag of the site's, by what Sveltia calls the pane, `pane`, and
+// the site's languages, `languages`, none on a site in one: undefined until the pane is known, and
+// null on a site in one language, whose one pane Sveltia gives a name of its own, and whose files
+// are in no language's folder.
+export const languageOfPane = (pane, languages) => (pane === undefined ? undefined : languages.includes(pane) ? pane : null);

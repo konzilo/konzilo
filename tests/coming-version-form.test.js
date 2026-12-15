@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { notedAlike } from '../src/cms/alike.js';
 import { cmsConfig } from '../src/cms/config.js';
-import { otherAtMoment, versionsIn } from '../src/cms/coming-version/model.js';
+import { languageOfPane, otherAtMoment, postKnown, versionsIn } from '../src/cms/coming-version/model.js';
 import { hiddenBy } from '../src/cms/groups/menu.js';
 import { sourceFormat } from '../src/cms/groups/source.js';
 import { othersAtSave, rowsOf, writtenTo } from '../src/cms/schedule/model.js';
@@ -131,5 +131,34 @@ describe('what stands under a coming version\'s fields', () => {
     const [versionOf] = fieldsOf(notedAlike(cmsConfig(twoLanguages(), place)));
     assert.equal(versionOf.name, 'versionOf');
     assert.equal(versionOf.hint_localized, undefined);
+  });
+});
+
+describe('the post a coming version is of, as the publish status says of it', () => {
+  const status = { posts: [
+    { file: 'articles/aaaaaaaaaaaa.md', title: 'The offer', date: '2026-10-01T08:00:00.000Z' },
+    { file: 'pages/en-GB/bbbbbbbbbbbb.md', title: 'Terms', date: '2026-01-01T00:00:00Z' },
+    { file: 'pages/sv-SE/bbbbbbbbbbbb.md', title: 'Villkor' },
+    { file: 'pages/cccccccccccc.md' },
+  ] };
+
+  test('is known by its title and the date its content file holds, in the language of the form\'s pane', () => {
+    assert.deepEqual(postKnown(status, { collection: 'articles', id: 'aaaaaaaaaaaa', language: null }), { title: 'The offer', date: '2026-10-01T08:00:00Z' });
+    assert.deepEqual(postKnown(status, { collection: 'pages', id: 'bbbbbbbbbbbb', language: 'sv-SE' }), { title: 'Villkor', date: null });
+    assert.deepEqual(postKnown(status, { collection: 'pages', id: 'bbbbbbbbbbbb', language: 'en-GB' }), { title: 'Terms', date: '2026-01-01T00:00:00Z' });
+    assert.deepEqual(postKnown(status, { collection: 'pages', id: 'cccccccccccc', language: null }), { title: 'cccccccccccc', date: null }, 'by its ID where no build has read its title');
+  });
+
+  test('is not known where the source holds no file of it, in its type\'s collection and the pane\'s language', () => {
+    assert.equal(postKnown(status, { collection: 'articles', id: 'zzzzzzzzzzzz', language: null }), null);
+    assert.equal(postKnown(status, { collection: 'pages', id: 'aaaaaaaaaaaa', language: null }), null);
+    assert.equal(postKnown(status, { collection: 'pages', id: 'bbbbbbbbbbbb', language: 'de-DE' }), null);
+  });
+
+  test('the language of a form\'s pane is one of the site\'s, and none on a site in one, whatever Sveltia calls its one pane', () => {
+    assert.equal(languageOfPane('sv-SE', ['en-GB', 'sv-SE']), 'sv-SE');
+    assert.equal(languageOfPane('_default', []), null);
+    assert.equal(languageOfPane(null, ['en-GB', 'sv-SE']), null);
+    assert.equal(languageOfPane(undefined, []), undefined, 'not known until the field is drawn');
   });
 });
