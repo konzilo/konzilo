@@ -138,7 +138,7 @@ describe('the link to the live preview', () => {
       await openArticle(page);
       const headline = page.getByRole('textbox', { name: 'Main headline', exact: true });
       await headline.fill(`${ARTICLE_TITLE}, not saved`);
-      const question = page.getByRole('dialog', { name: 'Leave the form for the live preview?' });
+      const question = page.getByRole('alertdialog', { name: 'Leave the form for the live preview?' });
       await linkIn(page).click();
       await question.waitFor();
       await question.getByRole('button', { name: 'Stay' }).click();
