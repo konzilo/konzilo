@@ -16,7 +16,7 @@ import { join, relative } from 'node:path';
 import { pageLanguage } from '../astro/languages.js';
 import { insertAddress, NOW, sceneKey, shownWith } from '../cms/preview/paths.js';
 import { formulasIn } from '../format/body.js';
-import { postFileOf } from '../format/coming-version.js';
+import { comingOrder, postFileOf } from '../format/coming-version.js';
 import { DOCUMENT } from '../format/documents.js';
 import { POST } from '../format/field-kinds.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
@@ -85,10 +85,8 @@ const waitedFor = (report) => (report && WAITS.has(report.state) && report.at ? 
 // names, or null where it names none (ADR 0098).
 const isVersion = (report) => report.versionOf !== undefined;
 const postFileFor = (version) => (version.versionOf === null ? null : postFileOf(version.file, version.versionOf));
-// Where a coming version stands among its post's: one with a moment by it, then one on its way
-// whose moment nothing tells, and a draft last.
-const rankOf = ({ status, at }) => (status === DRAFT ? 2 : at ? 0 : 1);
-const inOrder = (a, b) => rankOf(a) - rankOf(b) || (a.at ?? '').localeCompare(b.at ?? '') || (a.file < b.file ? -1 : 1);
+// Where a coming version stands among its post's (comingOrder()), by its status as a page shows it.
+const inOrder = comingOrder(({ status, at, file }) => ({ key: file, draft: status === DRAFT, at }));
 
 // A refusal as the pane and a page of the gate's show it: by its field or its block, with its
 // name and values, which they show in the interface language, with the texts it carries where a

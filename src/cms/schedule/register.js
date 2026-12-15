@@ -205,7 +205,8 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
     const heldInDate = !(Array.isArray(plain(values.triggers)) && plain(values.triggers).length > 0);
     // A moment alone, or none yet: the field above holds it, and two buttons add others.
     if (heldInDate) return readOnly ? null : h('div', { ref: host, className: 'konzilo-schedule konzilo-schedule-adding' }, adding(0), adding(null));
-    return h('div', { ref: host, className: 'konzilo-schedule', 'aria-describedby': `${forID}-about` },
+    // A group named by the field's label, which a screen reader meets with the note on it.
+    return h('div', { ref: host, className: 'konzilo-schedule', role: 'group', 'aria-labelledby': `${forID}-label`, 'aria-describedby': `${forID}-about` },
       h('p', { className: 'konzilo-schedule-note', id: `${forID}-about` }, say('schedule.about'), ' ', zoneNote(timeZone)),
       rows.map((row, r) => h(React.Fragment, { key: r },
         r > 0 ? h('p', { className: 'konzilo-schedule-joint' }, say('schedule.and')) : null,

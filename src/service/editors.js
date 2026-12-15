@@ -24,7 +24,8 @@ import { publishStatus, wentOutAs } from '../build/status.js';
 import { accountsControl } from '../accounts/control.js';
 import { localeTextIn } from '../catalogues.js';
 import { accessTo, accountName, CREDENTIAL, mayWrite, organisationTeams } from '../forgejo.js';
-import { comingFolder, VERSION_OF } from '../format/coming-version.js';
+import { VERSION_OF } from '../format/coming-version.js';
+import { placesIn } from '../format/places.js';
 import { sourceOfPost } from '../format/source-post.js';
 import { UTC } from '../format/time-zone.js';
 import { givenId } from '../intake/chosen-posts.js';
@@ -272,7 +273,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // the preview's host by whoever holds one. The *Share links* page names each link's post by its
   // title, as the list of titles has it, a coming version's link by its post's.
   // A coming version of a declared type's post is shared as a post is, by its own file (ADR 0098).
-  const isVersionFile = (file) => file.endsWith('.md') && Object.values(site()?.types ?? {}).some(({ collection }) => comingFolder(collection) === file.split('/')[0]);
+  const isVersionFile = (file) => site() !== null && placesIn(site())(file)?.version !== undefined;
   const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, timeZone: () => site()?.timeZone ?? UTC, personOf, isPost: (file) => isPost(file) || isVersionFile(file), versionPosts: (id) => coming.postsOf(id), readSource, deliver, mailStart: mailbox?.start, postTitles: () => titles.postTitles(), now, warn }) : null;
 
   // The forms of the posts made from a feed's item, which only the feed reader changes (ADR 0079):
@@ -295,10 +296,11 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // where the form is in the folder of no type's coming versions.
   const versionFilesOf = (form) => {
     const described = site();
+    if (described === null) return [];
+    const placed = placesIn(described);
     const [folder, ...rest] = form.split('/');
-    if (!Object.values(described?.types ?? {}).some(({ collection }) => comingFolder(collection) === folder)) return [];
     const tags = described.languages?.length > 1 ? described.languages.map(({ tag }) => tag) : [null];
-    return tags.map((tag) => [folder, ...(tag ? [tag] : []), `${rest.join('/')}.md`].join('/'));
+    return tags.map((tag) => [folder, ...(tag ? [tag] : []), `${rest.join('/')}.md`].join('/')).filter((path) => placed(path)?.version !== undefined);
   };
 
   // The form of the post a coming version's form is, once the version has gone out, as the last

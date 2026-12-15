@@ -209,6 +209,10 @@ describe('the date in a coming version\'s form', () => {
     assert.equal(input.props.readOnly, true);
     assert.deepEqual(lines(tree), ['The date is set when this version goes out.']);
     assert.deepEqual(changes, [], 'and it is given no date from its post');
+    // A screen reader meets the note with the field, in a group named by the field's label.
+    const [group] = find(tree, (element) => element.props.className === 'konzilo-version-date');
+    const [note] = find(tree, (element) => element.type === 'p');
+    assert.deepEqual([group.props.role, group.props['aria-labelledby'], group.props['aria-describedby']], ['group', 'field-label', note.props.id]);
   });
 
   test('is given the date the post has on the site where the form holds none', async () => {

@@ -30,6 +30,19 @@ export const POST_UNPUBLISHED = 'post-unpublished';
 export const NO_POST = 'no-post';
 export const REPLACED = 'replaced';
 
+// The order a post's coming versions stand in, wherever they are listed: one with a moment by it,
+// earliest first, then one on its way whose moment nothing tells, then a draft, each of a kind by
+// its key. `placed(one)` tells it of each, { draft, at, key }: whether it is a draft, the moment it
+// goes out, or null where none is known, and a key that tells it from the others, its file or its
+// ID. Gives a comparator.
+const RANK = { moment: 0, untold: 1, draft: 2 };
+const rankOf = ({ draft, at }) => (draft ? RANK.draft : at ? RANK.moment : RANK.untold);
+const textOrder = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+export const comingOrder = (placed) => (a, b) => {
+  const [one, other] = [placed(a), placed(b)];
+  return rankOf(one) - rankOf(other) || textOrder(one.at ?? '', other.at ?? '') || textOrder(one.key, other.key);
+};
+
 // The source file of the post a coming version names: in its type's collection, beside the folder
 // the coming version's file `file` is in, in the same language's folder, under the ID `versionOf`.
 export function postFileOf(file, versionOf) {

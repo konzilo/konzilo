@@ -5,7 +5,7 @@
 
 import { stringify } from 'yaml';
 
-import { COMING_SUFFIX, isComingFolder } from '../format/coming-version.js';
+import { placesIn } from '../format/places.js';
 
 const empty = (value) => value === null || value === undefined || value === ''
   || (Array.isArray(value) && value.length === 0)
@@ -38,13 +38,18 @@ export const draftBodyLine = (fields) => partsOf(fields).before.split('\n').leng
 
 const NAME = /^[A-Za-z0-9_-]+$/;
 
-// The type whose post, or whose post's coming version (ADR 0098), the source file at `path` is, by
-// its first folder: the type's collection, or the folder of its coming versions. Undefined for any
-// other file.
+// The post or the coming version (ADR 0098) the source file at `path` is, by where it lies, as
+// placesIn() places it: { id, type, language }, or undefined for any other file.
+const fileOf = (site, path) => {
+  const place = placesIn(site)(path);
+  return place?.post ?? place?.version;
+};
+
+// The type whose post, or whose post's coming version, the source file at `path` is. Undefined for
+// any other file.
 export function typeOfFile(site, path) {
-  const [folder] = path.split('/');
-  const collection = isComingFolder(folder) ? folder.slice(0, -COMING_SUFFIX.length) : folder;
-  return Object.values(site.types).find((type) => type.collection === collection);
+  const file = fileOf(site, path);
+  return file === undefined ? undefined : site.types[file.type];
 }
 
 // Why a path is no post's source file on this site, nor a coming version's, or null: a post of any
@@ -53,15 +58,9 @@ export function typeOfFile(site, path) {
 // the folder of its type's coming versions, on its post's page.
 export function pathProblem(path, site) {
   if (typeof path !== 'string') return 'a draft needs a path';
-  const parts = path.split('/');
-  const collection = parts.shift();
-  if (!typeOfFile(site, collection)) return `no type keeps its posts in ${collection}`;
-  const file = parts.pop() ?? '';
-  if (!file.endsWith('.md') || !NAME.test(file.slice(0, -'.md'.length))) return `${file} is no post's file`;
-  const several = site.languages.length > 1;
-  if (parts.length !== (several ? 1 : 0)) return `${path} is not where a post's file lies`;
-  if (several && !site.languages.some(({ tag }) => tag === parts[0])) return `${parts[0]} is no language of this site`;
-  return null;
+  const file = fileOf(site, path);
+  if (file === undefined) return `${path} is where no post's file of this site lies, nor a coming version's`;
+  return NAME.test(file.id) ? null : `${file.id} is no post's ID`;
 }
 
 const IMAGE = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;

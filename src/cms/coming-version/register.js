@@ -116,8 +116,10 @@ export function registerComingVersion(CMS, config) {
     });
     const Datetime = CMS.getFieldType('datetime')?.control;
     if (!Datetime) return null;
+    // While it takes nothing, a group named by the field's label, which a screen reader meets with
+    // the note that says so.
     const note = `${forID}-set`;
-    return h('div', { ref: host, className: 'konzilo-version-date', ...(byMoment ? { 'aria-describedby': note } : {}) },
+    return h('div', { ref: host, className: 'konzilo-version-date', ...(byMoment ? { role: 'group', 'aria-labelledby': `${forID}-label`, 'aria-describedby': note } : {}) },
       h(Datetime, byMoment ? { ...props, value: '', onChange: () => {}, readonly: true } : props),
       byMoment ? h('p', { id: note, className: 'konzilo-group-hint' }, say('comingVersion.dateSetWhenOut')) : null);
   });

@@ -15,13 +15,13 @@
 // cannot give takes the rest of the answer with it.
 
 import { comingVersionStatus, wentOutAs } from '../build/status.js';
-import { comingFolder, DATE_BY_MOMENT, VERSION_MOMENT, VERSION_OF } from '../format/coming-version.js';
+import { comingFolder, comingOrder, DATE_BY_MOMENT, VERSION_MOMENT, VERSION_OF } from '../format/coming-version.js';
 import { momentOf } from '../format/moment.js';
-import { DRAFT, SCHEDULED } from '../format/post-status.js';
+import { placesIn } from '../format/places.js';
+import { DRAFT, postHead, SCHEDULED } from '../format/post-status.js';
 import { givenId } from '../intake/chosen-posts.js';
 import { branchHead } from '../forgejo.js';
 import { postParts } from '../intake/source.js';
-import { placesIn, postHead } from './source-files.js';
 
 // The branch the editor saves to.
 const BRANCH = 'main';
@@ -40,15 +40,9 @@ function versionIn(bytes) {
   return { ...head, versionOf: givenId(fields[VERSION_OF]), moment: head.status === SCHEDULED ? momentOf(fields[VERSION_MOMENT]) : null, dateByMoment: fields[DATE_BY_MOMENT] === true };
 }
 
-// Where a coming version stands in the order of a post's: by the earliest moment one of its
-// languages goes out at, then one that is no draft whose moment nothing tells, and a draft last.
-const DRAFTS = 2;
-const UNTOLD = 1;
-function placeOf({ languages }) {
-  const moments = languages.map(({ moment }) => moment).filter(Boolean).sort();
-  if (moments.length > 0) return [0, moments[0]];
-  return [languages.every(({ draft }) => draft) ? DRAFTS : UNTOLD, ''];
-}
+// Where a coming version stands in the order of a post's (comingOrder()): by the earliest moment
+// one of its languages goes out at, and as a draft where each of its languages is one.
+const placeOf = ({ id, languages }) => ({ key: id, draft: languages.every(({ draft }) => draft), at: languages.map(({ moment }) => moment).filter(Boolean).sort()[0] ?? null });
 
 // `ask(path)`: Forgejo's answer for the source repository, by a credential that reads it, which
 // throws where Forgejo answers otherwise. `tree()`: each file in the source as it stands, with its
@@ -199,9 +193,8 @@ export function comingVersions({ ask, tree, site, record, lastSaves, warn = cons
         versions.set(place.id, one);
       }
       const placedOf = new Map([...versions.values()].map((one) => [one.id, placeOf(one)]));
-      const before = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
       return [...versions.values()]
-        .sort((a, b) => before(placedOf.get(a.id)[0], placedOf.get(b.id)[0]) || before(placedOf.get(a.id)[1], placedOf.get(b.id)[1]) || before(a.id, b.id))
+        .sort(comingOrder((one) => placedOf.get(one.id)))
         .map((one) => ({ ...one, languages: one.languages.sort((a, b) => tags.indexOf(a.language) - tags.indexOf(b.language)).map(({ draft, ...language }) => language) }));
     },
   };

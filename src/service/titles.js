@@ -14,10 +14,12 @@ import { headingAnchorOf } from '../format/body.js';
 import { breadcrumbOf } from '../format/article-parts.js';
 import { DOCUMENT, documentAddress, entryOriginals, entrySlug, entryTitle, originalType } from '../format/documents.js';
 import { labelLeadingTo, menuFile } from '../format/menus.js';
+import { placesIn } from '../format/places.js';
+import { postHead, textOf } from '../format/post-status.js';
 import { otherAddressesIn } from '../intake/post-file.js';
 import { postParts } from '../intake/source.js';
 import { reader as siteReader } from '../intake/reader.js';
-import { placesIn, postHead, sourceFiles, textOf } from './source-files.js';
+import { sourceFiles } from './source-files.js';
 
 // The text of a part of Markdown's tree, its marks left out.
 const plain = (nodes) => nodes.map((node) => (typeof node.value === 'string' && node.type !== 'html' ? node.value : plain(node.children ?? []))).join('');

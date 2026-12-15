@@ -4,13 +4,10 @@
 
 import { VERSION_MOMENT, VERSION_OF } from '../../format/coming-version.js';
 import { momentOf } from '../../format/moment.js';
-import { DRAFT, POST_STATUSES, SCHEDULED } from '../../format/post-status.js';
+import { postHead, SCHEDULED, textOf } from '../../format/post-status.js';
 import { triggersGiven } from '../../format/triggers.js';
 import { frontMatterOf } from '../groups/source.js';
 import { filesOf, inPane } from '../publishing/status.js';
-
-// A text a file gives, of digits alone a number to YAML and still the text; or null.
-const textOf = (value) => (typeof value === 'number' ? String(value) : typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
 
 // What a coming version's source file says of when it goes out: { title, versionOf, status, moment,
 // triggers }, `title` its own, null where it gives none, `versionOf` the ID of its post, `status` a
@@ -18,10 +15,11 @@ const textOf = (value) => (typeof value === 'number' ? String(value) : typeof va
 // `triggers` its rows, or null where it has none.
 export function versionHead(text) {
   const fields = frontMatterOf(text);
+  const { title, status } = postHead(fields);
   return {
-    title: textOf(fields.title),
+    title,
     versionOf: textOf(fields[VERSION_OF]),
-    status: POST_STATUSES.includes(fields.status) ? fields.status : DRAFT,
+    status,
     moment: momentOf(fields[VERSION_MOMENT] ?? ''),
     triggers: triggersGiven(fields.triggers) ? fields.triggers : null,
   };

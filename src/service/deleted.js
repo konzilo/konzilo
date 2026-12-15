@@ -19,10 +19,10 @@ import { branchHead, commitsFrom, filesAt } from '../forgejo.js';
 import { comingFolder, postFileOf, VERSION_OF } from '../format/coming-version.js';
 import { DOCUMENT_LIBRARY_FOLDER, documentEntryFiles } from '../format/documents.js';
 import { IMAGE_LIBRARY_FOLDER, mediaOriginal } from '../format/masters.js';
+import { textOf } from '../format/post-status.js';
 import { savedIn, VERSION_WRITER } from '../format/version-save.js';
 import { givenId } from '../intake/chosen-posts.js';
 import { postParts } from '../intake/source.js';
-import { textOf } from './source-files.js';
 
 // The branch the editor saves to.
 export const BRANCH = 'main';

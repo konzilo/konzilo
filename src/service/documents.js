@@ -14,11 +14,12 @@
 import { VERSION_OF } from '../format/coming-version.js';
 import { DOCUMENT, DOCUMENTS_FOLDER, readDocumentEntry } from '../format/documents.js';
 import { lfsObject } from '../format/lfs.js';
-import { PUBLISHED, SCHEDULED } from '../format/post-status.js';
+import { placesIn } from '../format/places.js';
+import { postHead, PUBLISHED, SCHEDULED } from '../format/post-status.js';
 import { givenId } from '../intake/chosen-posts.js';
 import { idsNamed } from '../intake/post-names.js';
 import { postParts } from '../intake/source.js';
-import { placesIn, postHead, sourceFiles } from './source-files.js';
+import { sourceFiles } from './source-files.js';
 
 // The statuses whose posts hold a document: what a published post names is public, and what a
 // scheduled one names will be.
