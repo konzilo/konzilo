@@ -34,7 +34,7 @@ Technical choices of the intake's part, which no convention settles; Thomas may 
 Checked against its craft's convention:
 
 - **The words of the refusals and warnings** a coming version gives, in both catalogues, follow those a post gives for the same fault: the fault first, in lower case, then what to do about it after a semicolon, in British English and in Swedish ([ADR 0066](0066-translate-the-editors-texts-through-catalogues-in-an-interface-language-of-its-own.md)).
-- **The key `moment` is named in a refusal by a label,** *Moment*, in Swedish *Tidpunkt*, the word a trigger's moment has in the form.
+- **The key `moment` is named in a refusal by a label,** *Moment*, in Swedish *Tidpunkt*, the word the catalogues have for a trigger of that kind, *A moment*, *En tidpunkt*.
 
 ## Context
 
