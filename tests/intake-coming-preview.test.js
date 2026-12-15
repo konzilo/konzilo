@@ -111,6 +111,55 @@ describe('a coming version of a post the preview alone shows', () => {
   });
 });
 
+// A share link's build of a coming version asks for it as a live preview does, by the one rule of
+// the intake (ADRs 0032, 0098): what a share link's run shares is asked for as its post.
+describe('a coming version asked for by a live preview and one a share link\'s run shares', () => {
+  const frontmatter = (text) => Object.fromEntries(text.split('---\n')[1].trim().split('\n').map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 2)]));
+  const triggers = [[{ published: [[{ type: 'story' }]], since: '2026-11-05T00:00:00Z' }]];
+  const asked = (files) => preview(files, { coming: VERSION });
+  const shared = (files) => run(files, site, { now: NOW, share: VERSION });
+
+  test('are their posts alike, whatever their status, over one that went out by itself', () => {
+    for (const fields of [{ status: 'draft' }, { status: 'scheduled', moment: AHEAD }, { status: 'scheduled', triggers }, { status: 'published' }]) {
+      const files = { [POST]: post(), [VERSION]: version(fields), [SECOND]: version({ status: 'published' }, 'The offer has closed.') };
+      for (const result of [asked(files), shared(files)]) {
+        assert.deepEqual(result.refusals, [], JSON.stringify(fields));
+        assert.equal(bodyOf(written(result)[FILE]), 'The offer is open.', JSON.stringify(fields));
+        assert.equal(stateOf(result, VERSION).state, 'live');
+        assert.equal(stateOf(result, POST).fromVersion, VERSION);
+        assert.deepEqual({ state: stateOf(result, SECOND).state, why: stateOf(result, SECOND).why }, { state: 'off', why: 'replaced' });
+      }
+    }
+  });
+
+  test('wait for a post that is not on, and say so', () => {
+    const files = { [POST]: post({ status: 'draft' }), [VERSION]: version({ status: 'draft' }) };
+    for (const result of [run(files, site, { now: NOW, preview: [VERSION], coming: VERSION }), shared(files)]) {
+      assert.equal(written(result)[FILE], undefined);
+      assert.deepEqual({ state: stateOf(result, VERSION).state, why: stateOf(result, VERSION).why }, { state: 'waiting', why: 'post-unpublished' });
+    }
+  });
+
+  test('are asked for as nothing where the site refuses them, or they name no post', () => {
+    for (const result of [asked({ [POST]: post(), [VERSION]: version({ status: 'draft', title: '' }) }), shared({ [POST]: post(), [VERSION]: version({ status: 'draft', title: '' }) })]) {
+      assert.equal(stateOf(result, VERSION).state, 'refused');
+      assert.equal(bodyOf(written(result)[FILE]), 'No offer is open.');
+    }
+    for (const result of [asked({ [VERSION]: version({ status: 'published' }) }), shared({ [VERSION]: version({ status: 'published' }) })]) {
+      assert.deepEqual({ state: stateOf(result, VERSION).state, why: stateOf(result, VERSION).why }, { state: 'off', why: 'no-post' });
+      assert.equal(written(result)[FILE], undefined);
+    }
+  });
+
+  test('differ in one thing: the preview\'s is its post from the moment the run stands at, and the share\'s from the moment it waits for', () => {
+    const files = { [POST]: post(), [VERSION]: version({ status: 'scheduled', moment: AHEAD, dateByMoment: true, date: undefined }) };
+    assert.equal(frontmatter(written(asked(files))[FILE]).date, '2026-11-03T12:00:00Z');
+    assert.equal(frontmatter(written(shared(files))[FILE]).date, AHEAD);
+    // At the version's moment, where the pane and the toolbar's entry show it, the two agree.
+    assert.equal(frontmatter(written(preview(files, { now: new Date(AHEAD), coming: VERSION }))[FILE]).date, AHEAD);
+  });
+});
+
 describe('the check ahead of a coming version that waits for triggers nothing tells the moment of', () => {
   // An article published from a day ahead on, which nothing scheduled is.
   const triggers = [[{ published: [[{ type: 'story' }]], since: '2026-11-05T00:00:00Z' }]];

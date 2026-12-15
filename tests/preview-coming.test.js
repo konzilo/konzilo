@@ -5,7 +5,7 @@
 // for; and the timeline and what a page is built from name a post's coming versions.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, beforeEach, describe, test } from 'node:test';
@@ -222,6 +222,32 @@ describe('a coming version in the runs', () => {
     assert.deepEqual(await preview.postPage(SECOND), { address: '/the-offer-is-open/?konzilo-version=articles-coming%2Fdddddddddddd', moment: AHEAD, title: 'The offer', refusals: [] });
     files[VERSION] = version({ versionOf: 'none' });
     assert.equal((await runner().postPage(VERSION)).address, null);
+  });
+
+  test('a coming version whose post is gone is asked for as nothing: no page of its own, in the pane and in a tab, and every other page as it is', async () => {
+    files['articles/bbbbbbbbbbbb.md'] = sourcePost(fields({ title: 'Another', slug: 'another' }), 'Another page.');
+    const before = runner();
+    await before.show(null);
+    assert.equal((await before.postPage(VERSION)).address, `/offer/${ASKED}`);
+    // The post is deleted, and its coming version restored from the Deleted page, which stays. The
+    // content folder's ledger remembers the post, and its address.
+    delete files[POST];
+    for (const fields of [{}, { status: 'scheduled', moment: AHEAD }, { status: 'published' }]) {
+      files[VERSION] = version(fields);
+      const preview = runner();
+      await preview.refresh();
+      assert.equal(preview.coming('articles-coming/cccccccccccc'), VERSION, 'the file is one the preview holds');
+      assert.deepEqual(await preview.postPage(VERSION), { address: null, moment: null, title: 'The offer', refusals: [] }, 'which the gate answers as a post the preview does not hold');
+      assert.deepEqual(await preview.take({ path: VERSION, fields: versionFields({ ...fields, body: 'The offer opens on Monday.' }) }), { address: null, refusals: [], moment: null });
+      await preview.show(null, VERSION);
+      assert.equal(existsSync(join(content, PAGE)), false, 'its post has no page');
+      assert.equal(preview.at('/offer/', null, VERSION), null);
+      assert.equal(preview.notFoundAt('/offer/', null, VERSION), null);
+      assert.match(read('articles/another.md'), /Another page\./);
+      assert.equal(preview.at('/another/', null, VERSION).file, 'articles/bbbbbbbbbbbb.md');
+      assert.deepEqual(preview.timeline().map(({ at }) => at), [null], 'and it stands at no moment of the timeline');
+      assert.deepEqual(preview.waiting(), []);
+    }
   });
 
   test('gives the pane the preview\'s own page of a post of a type without an address for its coming version', async () => {

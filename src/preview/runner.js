@@ -570,9 +570,9 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     //
     // A coming version's draft, by the version's own path, gives its post's page, drawn from the
     // draft: the address names the version as asked for (VERSION_PARAMETER), at the moment the
-    // version goes out, now for a draft, and the refusals are the version's. A post's own draft
-    // names the post's own file so where a coming version would be the post at its moment, so
-    // that the page is the form's (ADR 0098).
+    // version goes out, now for a draft, and the refusals are the version's; the address is null
+    // where it names no post that is there. A post's own draft names the post's own file so where
+    // a coming version would be the post at its moment, so that the page is the form's (ADR 0098).
     //
     // A draft whose every refusal stands on a block of its body is drawn all the same
     // (refused-draft.js): its page is of its body with each block the page marks stood in for, as
@@ -604,7 +604,10 @@ export function previewRunner({ site: described, source, content, adminHost = nu
           const scene = sceneOf(path, runAt(null).result) ?? { moment: null, coming: null, post: path };
           const { result } = runAt(scene.moment, scene.coming);
           const refusals = result.refusals.filter(({ file }) => file === path).map((one) => shownRefusal(one, first));
-          return { address: shownWith(addressIn(result, site, scene.post), scene.coming), refusals, moment: scene.moment };
+          // A coming version whose post is not there has no page, as postPage() says of a saved
+          // one, whatever address the ledger remembers of a post that is gone.
+          const there = scene.post === path || result.posts.some(({ file }) => file === scene.post);
+          return { address: there ? shownWith(addressIn(result, site, scene.post), scene.coming) : null, refusals, moment: scene.moment };
         };
         const asWritten = await answered(body);
         // The site's answer to the body last asked about, and whether that was the draft's own, as

@@ -61,6 +61,41 @@ test('it shows no other coming version of the post that is not out, and no draft
   assert.equal(stateOf(result, OTHER).state, 'waiting');
 });
 
+test('it lets out no coming version of a post that is a draft, which a live preview shows as published, and a draft post that is shared is shown with none of its own', () => {
+  const DRAFT = 'articles/bbbbbbbbbbbb.md';
+  const PASSED = 'articles-coming/eeeeeeeeeeee.md';
+  const SET_OUT = 'articles-coming/ffffffffffff.md';
+  const ELSEWHERE = 'articles-coming/cdcdcdcdcdcd.md';
+  const ofDraft = (fields, body) => sourcePost({ title: 'A draft', slug: 'a-draft', versionOf: 'bbbbbbbbbbbb', ...fields }, body);
+  const files = {
+    [POST]: post(),
+    [VERSION]: version({ status: 'draft' }),
+    [DRAFT]: sourcePost({ title: 'A draft', slug: 'a-draft', status: 'draft' }, 'Not yet.'),
+    [PASSED]: ofDraft({ status: 'scheduled', moment: '2026-11-01T08:00:00Z' }, 'Its moment has come.'),
+    [SET_OUT]: ofDraft({ status: 'published' }, 'Set to published.'),
+    'articles/abababababab.md': sourcePost({ title: 'Another', slug: 'another', status: 'published', date: PUBLISHED }, 'Another page.'),
+    [ELSEWHERE]: sourcePost({ title: 'Another', slug: 'another', versionOf: 'abababababab', status: 'draft', date: PUBLISHED }, 'Another page, rewritten.'),
+  };
+  // A live preview shows the draft post as published, and so as the coming version that went out last.
+  const previewed = run(files, site, { now: new Date(NOW), preview: Object.keys(files) });
+  assert.equal(bodyOf(written(previewed)['articles/a-draft.md']), 'Set to published.');
+  // A share link's run of another post's coming version shows nothing of the draft post.
+  const { result } = shared(files, VERSION);
+  assert.deepEqual(result.refusals, []);
+  assert.deepEqual(postFiles(result).sort(), ['articles/another.md', FILE]);
+  assert.equal(bodyOf(written(result)[FILE]), 'The offer is open.');
+  assert.equal(bodyOf(written(result)['articles/another.md']), 'Another page.', 'and no draft coming version of another post');
+  assert.equal(stateOf(result, ELSEWHERE).state, 'off');
+  for (const file of [PASSED, SET_OUT]) assert.deepEqual({ state: stateOf(result, file).state, why: stateOf(result, file).why }, { state: 'waiting', why: 'post-unpublished' }, file);
+  // And a share link's run of the draft post itself shows the post as it is saved.
+  const own = shared(files, DRAFT).result;
+  assert.deepEqual(own.refusals, []);
+  assert.equal(bodyOf(written(own)['articles/a-draft.md']), 'Not yet.');
+  assert.equal(Object.hasOwn(stateOf(own, DRAFT), 'fromVersion'), false);
+  for (const file of [PASSED, SET_OUT]) assert.deepEqual({ state: stateOf(own, file).state, why: stateOf(own, file).why }, { state: 'waiting', why: 'post-unpublished' }, file);
+  assert.equal(bodyOf(written(own)[FILE]), 'No offer is open.', 'and no draft coming version of a published post');
+});
+
 test('it is the post in the share\'s run whatever other coming version of the post has gone out', () => {
   const files = {
     [POST]: post(),
