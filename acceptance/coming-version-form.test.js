@@ -225,8 +225,8 @@ describe('a coming version\'s form, in Compose', () => {
         assert.equal(await notice.getByRole('link', { name: post.title }).getAttribute('href'), `#/collections/articles/entries/${post.id}`);
         assert.equal(await page.getByRole('radio', { name: 'Draft' }).isChecked(), true);
         assert.equal(await moment.count(), 0, 'no moment while it is a draft');
-        await date.waitFor({ timeout: WITHIN });
-        await page.waitForFunction((input) => input.value !== '', await date.elementHandle(), { timeout: WITHIN });
+        // The field as it stands at each look, since Sveltia may draw the form anew meanwhile.
+        await page.waitForFunction(() => (document.querySelector('[data-key-path="group-status.date"] input[type="datetime-local"]')?.value ?? '') !== '', null, { timeout: WITHIN });
         assert.ok((await date.inputValue()).startsWith(post.date.slice(0, 16)), `${await date.inputValue()} is ${post.date}`);
         await count.filter({ hasText: '1 problem on the page' }).waitFor({ timeout: WITHIN });
 

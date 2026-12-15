@@ -96,11 +96,13 @@ export function registerComingVersion(CMS, config) {
     const held = plain(value) ?? '';
     const versionOf = String(postValues(entry?.get?.('data'))?.[VERSION_OF] ?? '');
     const [host, post] = usePost(plain(field.get('collection')), versionOf);
-    // The date the post has on the site, where the form holds none and may be given one.
+    // The date the post has on the site, where the form holds none and may be given one: given
+    // at each drawing that finds the form without one, since Sveltia may draw a form anew from its
+    // file after the field was first drawn, and what it was given then goes.
     const given = !byMoment && !readOnly && held === '' ? post?.known?.date ?? null : null;
     React.useEffect(() => {
       if (given !== null) onChange(given);
-    }, [given]);
+    });
     const Datetime = CMS.getFieldType('datetime')?.control;
     if (!Datetime) return null;
     const note = `${forID}-set`;

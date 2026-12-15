@@ -192,6 +192,19 @@ describe('the date in a coming version\'s form', () => {
     assert.deepEqual(changes, [POST_DATE]);
   });
 
+  // Sveltia may draw a form anew from its file while the form's lock is asked for, and what the
+  // field was given then goes.
+  test('is given the date again at its next drawing while the form still holds none', async () => {
+    service();
+    const { props, changes } = dateOf('', {});
+    const { drawn } = editor();
+    await drawn(VERSION_DATE_WIDGET, props);
+    await drawn(VERSION_DATE_WIDGET, props);
+    assert.deepEqual(changes, [POST_DATE, POST_DATE]);
+    await drawn(VERSION_DATE_WIDGET, { ...props, value: POST_DATE });
+    assert.deepEqual(changes, [POST_DATE, POST_DATE], 'and no more once it holds it');
+  });
+
   test('is left empty where the service says no date of the post, and in a form that is read-only', async () => {
     service({ status: { ...STATUS, posts: STATUS.posts.map(({ date, ...one }) => one) } });
     const undated = dateOf('', {});
