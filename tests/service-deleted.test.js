@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { buildControl } from '../src/build/record.js';
+import { saveMessage } from '../src/format/version-save.js';
 import { deletableIn } from '../src/service/deleted.js';
 import { editorsService } from '../src/service/editors.js';
 import { siteSteps } from '../src/service/steps.js';
@@ -120,7 +121,7 @@ describe('the deleted posts, terms and image library entries', () => {
         const withFiles = searchParams.get('files') !== 'false';
         const shown = list.slice((page - 1) * limit, page * limit).map((one) => ({
           sha: one.sha,
-          commit: { author: { name: 'Someone Else', date: one.date }, committer: { name: 'Someone Else', date: one.date } },
+          commit: { message: one.message ?? 'A save', author: { name: 'Someone Else', date: one.date }, committer: { name: 'Someone Else', date: one.date } },
           parents: one.parent ? [{ sha: one.parent }] : [],
           ...(withFiles ? { files: Object.entries(one.files).map(([filename, text]) => ({ filename, status: text === undefined ? 'removed' : 'modified' })) } : {}),
         }));
@@ -185,11 +186,11 @@ describe('the deleted posts, terms and image library entries', () => {
     assert.equal(answer.headers.get('cache-control'), 'no-store');
     assert.deepEqual(answer.body, {
       deleted: [
-        { path: AGAIN, collection: 'articles', commit: 'c8', moment: '2026-11-08T08:00:00Z', account: null, last: { commit: 'c7', text: '---\ntitle: Again, restored\n---\n' }, along: [] },
-        { path: IMAGE, collection: 'image-library', commit: 'c7', moment: '2026-11-07T08:00:05Z', account: { login: 'anna', name: 'Anna Admin' }, last: { commit: 'c6', text: '{ "src": "/media/meadow.jpg", "alt": "A meadow" }' }, along: [PICTURE] },
-        { path: SHARED, collection: 'image-library', commit: 'c7', moment: '2026-11-07T08:00:05Z', account: { login: 'anna', name: 'Anna Admin' }, last: { commit: 'c6', text: '{ "src": "/media/shared.jpg", "alt": "Shared" }' }, along: [] },
-        { path: TOPIC, collection: 'topics', commit: 'c5', moment: '2026-11-05T08:00:00Z', account: null, last: { commit: 'c4', text: '{ "name": "Meadows" }' }, along: [] },
-        { path: ARTICLE, collection: 'articles', commit: 'c4', moment: '2026-11-04T08:00:05Z', account: { login: 'ebba', name: 'Ebba Editor' }, last: { commit: 'c3', text: '---\ntitle: The meadow in May\nstatus: published\n---\nGrass.\n' }, along: [] },
+        { path: AGAIN, kind: 'post', collection: 'articles', commit: 'c8', moment: '2026-11-08T08:00:00Z', account: null, last: { commit: 'c7', text: '---\ntitle: Again, restored\n---\n' }, along: [] },
+        { path: IMAGE, kind: 'image', collection: 'image-library', commit: 'c7', moment: '2026-11-07T08:00:05Z', account: { login: 'anna', name: 'Anna Admin' }, last: { commit: 'c6', text: '{ "src": "/media/meadow.jpg", "alt": "A meadow" }' }, along: [PICTURE] },
+        { path: SHARED, kind: 'image', collection: 'image-library', commit: 'c7', moment: '2026-11-07T08:00:05Z', account: { login: 'anna', name: 'Anna Admin' }, last: { commit: 'c6', text: '{ "src": "/media/shared.jpg", "alt": "Shared" }' }, along: [] },
+        { path: TOPIC, kind: 'term', collection: 'topics', commit: 'c5', moment: '2026-11-05T08:00:00Z', account: null, last: { commit: 'c4', text: '{ "name": "Meadows" }' }, along: [] },
+        { path: ARTICLE, kind: 'post', collection: 'articles', commit: 'c4', moment: '2026-11-04T08:00:05Z', account: { login: 'ebba', name: 'Ebba Editor' }, last: { commit: 'c3', text: '---\ntitle: The meadow in May\nstatus: published\n---\nGrass.\n' }, along: [] },
       ],
       more: false,
     });
@@ -248,6 +249,67 @@ describe('the deleted posts, terms and image library entries', () => {
     assert.deepEqual(body.deleted.map(({ path, last }) => [path, last.text]), [[ARTICLE, '---\ntitle: THE MEADOW\n---\nGrass.\n']]);
   }));
 
+  // Coming versions (ADR 0098): one an editor deleted is listed, named by its post, and so is one
+  // the version writer removed since its post was deleted; one whose file went because it went
+  // out, into its post's own file, was never deleted, and is in no list.
+  const OFFER = 'articles/aaaaaaaaaaaa.md';
+  const CLOSED = 'articles/bbbbbbbbbbbb.md';
+  const version = (id) => `articles-coming/${id.repeat(12)}.md`;
+  const comingVersion = (post, title, status = 'draft') => `---\ntitle: ${title}\nversionOf: ${post}\nstatus: ${status}\n---\n`;
+  const coming = () => ({
+    commits: [
+      { sha: 'c1', date: '2026-12-01T08:00:00Z', files: {
+        [OFFER]: '---\ntitle: The offer\nstatus: published\n---\n',
+        [CLOSED]: '---\ntitle: The issue\nstatus: published\n---\n',
+        [version('1')]: comingVersion('aaaaaaaaaaaa', 'The offer, thrown away'),
+        [version('2')]: comingVersion('aaaaaaaaaaaa', 'The offer in May', 'published'),
+        [version('3')]: comingVersion('aaaaaaaaaaaa', 'The offer in April', 'published'),
+        [version('4')]: comingVersion('bbbbbbbbbbbb', 'The issue, closed', 'scheduled'),
+        [version('5')]: comingVersion('aaaaaaaaaaaa', 'The offer, by hand'),
+        [version('6')]: comingVersion('zzzzzzzzzzzz', 'Of no post'),
+      } },
+      { sha: 'c2', date: '2026-12-02T08:00:00Z', files: { [version('1')]: undefined } },
+      { sha: 'c3', date: '2026-12-03T08:00:00Z', message: saveMessage({ brought: [{ post: OFFER, version: version('2'), out: '2026-12-03T07:59:00.000Z', by: 'ebba' }], replaced: [{ post: OFFER, version: version('3') }] }), files: { [OFFER]: '---\ntitle: The offer in May\nstatus: published\n---\n', [version('2')]: undefined, [version('3')]: undefined } },
+      { sha: 'c4', date: '2026-12-04T08:00:00Z', files: { [CLOSED]: undefined } },
+      { sha: 'c5', date: '2026-12-04T08:01:00Z', message: saveMessage({ gone: [version('4')] }), files: { [version('4')]: undefined } },
+      // Anyone may write the version writer's words: a save of an editor's own is a deletion.
+      { sha: 'c6', date: '2026-12-05T08:00:00Z', message: saveMessage({ brought: [{ post: OFFER, version: version('5'), out: '2026-12-05T07:59:00.000Z', by: 'anna' }] }), files: { [version('5')]: undefined } },
+      { sha: 'c7', date: '2026-12-06T08:00:00Z', files: { [version('6')]: undefined } },
+    ],
+    feed: [
+      push(1, 'konzilo', '', '2026-12-01T08:00:05Z', 'c1', '0000000000000000000000000000000000000000'),
+      push(2, 'ebba', 'Ebba Editor', '2026-12-02T08:00:05Z', 'c2', 'c1'),
+      push(3, 'version-writer', 'version-writer', '2026-12-03T08:00:05Z', 'c3', 'c2'),
+      push(4, 'anna', 'Anna Admin', '2026-12-04T08:00:05Z', 'c4', 'c3'),
+      push(5, 'version-writer', 'version-writer', '2026-12-04T08:01:05Z', 'c5', 'c4'),
+      push(6, 'ebba', 'Ebba Editor', '2026-12-05T08:00:05Z', 'c6', 'c5'),
+      push(7, 'ebba', 'Ebba Editor', '2026-12-06T08:00:05Z', 'c7', 'c6'),
+    ],
+  });
+
+  test('lists a coming version an editor deleted and one removed with its post, each named by its post, and none that went out', withService({ source: coming() }, async ({ deleted }) => {
+    const { status, body } = await deleted('ebba');
+    assert.equal(status, 200);
+    assert.deepEqual(body.deleted.map(({ path, kind, collection, account, versionOf = null, withPost = false }) => ({ path, kind, collection, by: account?.login ?? null, versionOf, withPost })), [
+      { path: version('6'), kind: 'version', collection: 'articles-coming', by: 'ebba', versionOf: { id: 'zzzzzzzzzzzz', title: null, post: 'gone' }, withPost: false },
+      { path: version('5'), kind: 'version', collection: 'articles-coming', by: 'ebba', versionOf: { id: 'aaaaaaaaaaaa', title: 'The offer in May', post: 'there' }, withPost: false },
+      { path: version('4'), kind: 'version', collection: 'articles-coming', by: 'version-writer', versionOf: { id: 'bbbbbbbbbbbb', title: 'The issue', post: 'deleted' }, withPost: true },
+      { path: CLOSED, kind: 'post', collection: 'articles', by: 'anna', versionOf: null, withPost: false },
+      { path: version('1'), kind: 'version', collection: 'articles-coming', by: 'ebba', versionOf: { id: 'aaaaaaaaaaaa', title: 'The offer in May', post: 'there' }, withPost: false },
+    ], 'the two that went out, the one that is the post and the one before it, are in no row');
+    assert.equal(body.more, false);
+  }));
+
+  test('lists a type\'s coming versions alone where they are chosen, a page at a time, counting none that went out', withService({ source: coming(), perPage: 2 }, async ({ deleted }) => {
+    const first = await deleted('ebba', { collection: 'articles-coming' });
+    assert.deepEqual(first.body.deleted.map(({ path }) => path), [version('6'), version('5')]);
+    assert.equal(first.body.more, true);
+    const second = await deleted('ebba', { collection: 'articles-coming', page: '2' });
+    assert.deepEqual(second.body.deleted.map(({ path }) => path), [version('4'), version('1')]);
+    assert.equal(second.body.more, false, 'the two that went out make no third page');
+    assert.deepEqual((await deleted('ebba', { collection: 'articles' })).body.deleted.map(({ path }) => path), [CLOSED]);
+  }));
+
   test('lists one type at a time, and a page at a time', withService({ perPage: 2 }, async ({ deleted }) => {
     assert.deepEqual((await deleted('anna', { collection: 'articles' })).body.deleted.map(({ path }) => path), [AGAIN, ARTICLE]);
     assert.deepEqual((await deleted('anna', { collection: 'authors' })).body, { deleted: [], more: false });
@@ -300,7 +362,8 @@ describe('which source files are posts, terms and image library entries', () => 
     assert.deepEqual(deletable('topics/aaaaaaaaaaaa.json'), { collection: 'topics', kind: 'term' });
     assert.deepEqual(deletable('image-library/aaaaaaaaaaaa.json'), { collection: 'image-library', kind: 'image' });
     assert.deepEqual(deletable('document-library/aaaaaaaaaaaa.json'), { collection: 'document-library', kind: 'document' });
-    for (const path of ['articles/aaaaaaaaaaaa.json', 'topics/aaaaaaaaaaaa.md', 'articles/.gitkeep', 'articles/en-GB/aaaaaaaaaaaa.md', 'menus/main.json', 'settings.json', 'media/meadow.jpg', 'redirects.json', 'start.page.md', 'other/aaaaaaaaaaaa.md']) {
+    assert.deepEqual(deletable('articles-coming/aaaaaaaaaaaa.md'), { collection: 'articles-coming', kind: 'version' }, 'a coming version, in the folder beside its type\'s');
+    for (const path of ['articles-coming/aaaaaaaaaaaa.json', 'topics-coming/aaaaaaaaaaaa.json', 'articles-coming/en-GB/aaaaaaaaaaaa.md', 'articles/aaaaaaaaaaaa.json', 'topics/aaaaaaaaaaaa.md', 'articles/.gitkeep', 'articles/en-GB/aaaaaaaaaaaa.md', 'menus/main.json', 'settings.json', 'media/meadow.jpg', 'redirects.json', 'start.page.md', 'other/aaaaaaaaaaaa.md']) {
       assert.equal(deletable(path), null, path);
     }
   });
@@ -311,6 +374,7 @@ describe('which source files are posts, terms and image library entries', () => 
     assert.deepEqual(deletable('topics/sv-SE/aaaaaaaaaaaa.json'), { collection: 'topics', kind: 'term' });
     assert.deepEqual(deletable('image-library/aaaaaaaaaaaa.json'), { collection: 'image-library', kind: 'image' }, 'the library is in one language');
     assert.deepEqual(deletable('document-library/aaaaaaaaaaaa.json'), { collection: 'document-library', kind: 'document' }, 'so is the document library');
-    for (const path of ['articles/aaaaaaaaaaaa.md', 'articles/de-DE/aaaaaaaaaaaa.md', 'image-library/sv-SE/aaaaaaaaaaaa.json', 'document-library/sv-SE/aaaaaaaaaaaa.json', 'documents/report-0123456789.pdf']) assert.equal(deletable(path), null, path);
+    assert.deepEqual(deletable('pages-coming/sv-SE/aaaaaaaaaaaa.md'), { collection: 'pages-coming', kind: 'version' });
+    for (const path of ['pages-coming/aaaaaaaaaaaa.md', 'articles/aaaaaaaaaaaa.md', 'articles/de-DE/aaaaaaaaaaaa.md', 'image-library/sv-SE/aaaaaaaaaaaa.json', 'document-library/sv-SE/aaaaaaaaaaaa.json', 'documents/report-0123456789.pdf']) assert.equal(deletable(path), null, path);
   });
 });

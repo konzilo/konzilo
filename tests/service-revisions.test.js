@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { buildControl } from '../src/build/record.js';
+import { saveMessage } from '../src/format/version-save.js';
 import { editorsService } from '../src/service/editors.js';
 import { openStore } from '../src/service/store.js';
 import { siteSteps } from '../src/service/steps.js';
@@ -69,7 +70,7 @@ describe('a form\'s revisions', () => {
       if (pathname === '/api/v1/repos/org/source') return person ? answerOf({ permissions: { push: person.push, pull: true } }) : answerOf({}, 404);
       // A private account's pushes the feed shows only to the instance's account, whose token
       // lists a push's commits too.
-      const feedOrPush = pathname.endsWith('/activities/feeds') || searchParams.has('sha');
+      const feedOrPush = pathname.endsWith('/activities/feeds') || (searchParams.has('sha') && !searchParams.has('path'));
       assert.equal(headers.authorization, feedOrPush ? 'token pushes-token' : 'token read-token', `${pathname} is asked with the service's own credential`);
       // No purge was made (ADR 0078).
       if (pathname === '/api/v1/repos/org/source/branches/konzilo-purges') return answerOf({}, 404);
@@ -83,7 +84,7 @@ describe('a form\'s revisions', () => {
         const page = Number(searchParams.get('page'));
         const limit = Number(searchParams.get('limit'));
         const path = searchParams.get('path');
-        if (searchParams.has('sha') && failing > 0) {
+        if (searchParams.has('sha') && !path && failing > 0) {
           failing -= 1;
           return answerOf({}, 502);
         }
@@ -91,7 +92,7 @@ describe('a form\'s revisions', () => {
         if (searchParams.has('sha')) list = list.slice(list.findIndex((one) => one.sha === searchParams.get('sha')));
         if (searchParams.has('not')) list = list.slice(0, list.findIndex((one) => one.sha === searchParams.get('not')));
         if (path) list = list.filter((one) => Object.hasOwn(one.files, path));
-        const shown = list.slice((page - 1) * limit, page * limit).map((one) => ({ sha: one.sha, commit: { author: { name: one.says, date: one.date }, committer: { name: one.says, date: one.date } } }));
+        const shown = list.slice((page - 1) * limit, page * limit).map((one) => ({ sha: one.sha, commit: { message: one.message ?? 'A save', author: { name: one.says, date: one.date }, committer: { name: one.says, date: one.date } } }));
         return answerOf(shown);
       }
       if (pathname.startsWith('/api/v1/repos/org/source/git/commits/')) {
@@ -221,6 +222,63 @@ describe('a form\'s revisions', () => {
       ['c2', [['name', 'The Lantern AB'], ['email', 'hello@lantern.example']]],
       ['c1', [['name', 'The Lantern AB'], ['country', 'SE'], ['email', 'hello@lantern.example']]],
     ]);
+  }));
+
+  // The save that brings a coming version into its post's file (ADR 0098) is the version writer's,
+  // and its message says which coming version went out, when, and who saved it last.
+  const VERSION = 'articles-coming/cccccccccccc.md';
+  const pushOf = (id, login, name, at, sha, before) => ({ id, op_type: 'commit_repo', act_user: { login, full_name: name }, created: at, content: JSON.stringify({ HeadCommit: { Sha1: sha }, CompareURL: `org/source/compare/${before}...${sha}` }) });
+  const wentOut = ({ writer = 'version-writer', by = 'anna' } = {}) => ({
+    commits: [
+      { sha: 'c1', says: 'x', date: '2026-11-01T08:00:00Z', files: { [FILE]: 'title: The offer\n' } },
+      { sha: 'c2', says: 'x', date: '2026-11-02T08:00:00Z', files: { [VERSION]: 'title: The offer in May\nversionOf: aaaaaaaaaaaa\n' } },
+      { sha: 'c3', says: 'x', date: '2026-11-03T08:00:00Z', files: { [VERSION]: 'title: The offer in June\nversionOf: aaaaaaaaaaaa\n' } },
+      { sha: 'c4', says: 'x', date: '2026-11-04T08:00:00Z', message: saveMessage({ brought: [{ post: FILE, version: VERSION, out: '2026-11-04T07:59:30.000Z', by }] }), files: { [FILE]: 'title: The offer in June\n', [VERSION]: undefined } },
+    ],
+    feed: [
+      pushOf(1, 'ebba', 'Ebba Editor', '2026-11-01T08:00:05Z', 'c1', '0000000000000000000000000000000000000000'),
+      pushOf(2, 'ebba', 'Ebba Editor', '2026-11-02T08:00:05Z', 'c2', 'c1'),
+      pushOf(3, 'anna', 'Anna Admin', '2026-11-03T08:00:05Z', 'c3', 'c2'),
+      pushOf(4, writer, writer, '2026-11-04T08:00:05Z', 'c4', 'c3'),
+    ],
+  });
+
+  test('says of the save that brought a coming version into its post when the version went out, and who saved the version last', withService({ source: wentOut() }, async ({ revisions }) => {
+    const { body } = await revisions('ebba', { path: FILE });
+    assert.deepEqual(body.revisions, [
+      { commit: 'c4', moment: '2026-11-04T08:00:05Z', account: { login: 'version-writer', name: 'version-writer' }, text: 'title: The offer in June\n', wentOut: { at: '2026-11-04T07:59:30.000Z', by: { login: 'anna', name: 'Anna Admin' } } },
+      { commit: 'c1', moment: '2026-11-01T08:00:05Z', account: { login: 'ebba', name: 'Ebba Editor' }, text: 'title: The offer\n' },
+    ]);
+  }));
+
+  test('names no one where the save\'s message names none, and the login alone where the coming version\'s history has no such account', async () => {
+    await withService({ source: wentOut({ by: null }) }, async ({ revisions }) => {
+      assert.deepEqual((await revisions('ebba', { path: FILE })).body.revisions[0].wentOut, { at: '2026-11-04T07:59:30.000Z', by: null });
+    })();
+    await withService({ source: wentOut({ by: 'olle' }) }, async ({ revisions }) => {
+      assert.deepEqual((await revisions('ebba', { path: FILE })).body.revisions[0].wentOut, { at: '2026-11-04T07:59:30.000Z', by: { login: 'olle', name: 'olle' } });
+    })();
+  });
+
+  test('takes a save with the version writer\'s words for the save of whoever pushed it', withService({ source: wentOut({ writer: 'ebba' }) }, async ({ revisions }) => {
+    const [latest] = (await revisions('ebba', { path: FILE })).body.revisions;
+    assert.deepEqual(latest, { commit: 'c4', moment: '2026-11-04T08:00:05Z', account: { login: 'ebba', name: 'ebba' }, text: 'title: The offer in June\n' });
+  }));
+
+  test('says of the version writer\'s removal of a coming version whose post was deleted that it went with its post', withService({ source: {
+    commits: [
+      { sha: 'c1', says: 'x', date: '2026-11-01T08:00:00Z', files: { [FILE]: 'title: The offer\n', [VERSION]: 'title: The offer in May\nversionOf: aaaaaaaaaaaa\n' } },
+      { sha: 'c2', says: 'x', date: '2026-11-02T08:00:00Z', files: { [FILE]: undefined } },
+      { sha: 'c3', says: 'x', date: '2026-11-02T08:01:00Z', message: saveMessage({ gone: [VERSION] }), files: { [VERSION]: undefined } },
+    ],
+    feed: [
+      pushOf(1, 'ebba', 'Ebba Editor', '2026-11-01T08:00:05Z', 'c1', '0000000000000000000000000000000000000000'),
+      pushOf(2, 'ebba', 'Ebba Editor', '2026-11-02T08:00:05Z', 'c2', 'c1'),
+      pushOf(3, 'version-writer', 'version-writer', '2026-11-02T08:01:05Z', 'c3', 'c2'),
+    ],
+  } }, async ({ revisions }) => {
+    const [latest] = (await revisions('ebba', { path: VERSION })).body.revisions;
+    assert.deepEqual(latest, { commit: 'c3', moment: '2026-11-02T08:01:05Z', account: { login: 'version-writer', name: 'version-writer' }, text: null, withPost: true });
   }));
 
   test('learns a push recorded after an earlier answer, and asks the feed only for what is new', withService({}, async ({ revisions, source, asked }) => {
