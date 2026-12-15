@@ -9,14 +9,7 @@
 import { made, madeButton } from '../elements.js';
 import { languageName, say } from '../interface-language.js';
 import { signedInCredential } from '../credential.js';
-import { everyFile, filesOf, inPane, readStatus, statusWords, watchedStatus } from './status.js';
-
-// A coming version's form shows its own file's status, a post's and two of its own: that it waits
-// for its post, and that it has none (ADR 0098).
-const SHORT = { live: 'paneState.live', 'being-published': 'paneState.being', failed: 'paneState.failed', scheduled: 'paneState.scheduled', 'held-back': 'paneState.heldBack', draft: 'paneState.draft', 'waiting-for-post': 'paneState.waitsForPost', 'no-post': 'paneState.noPost' };
-// A status whose tone warns, a scheduled post the check foresees refused and one held back that
-// will stay held at its moment, says so in words too, never by the dot's colour alone.
-const WARNED = { scheduled: 'paneState.scheduledWarned', 'held-back': 'paneState.heldBackWarned', 'waiting-for-post': 'paneState.waitsForPostWarned' };
+import { everyFile, filesOf, inPane, readStatus, shortWords, watchedStatus } from './status.js';
 
 /**
  * What a pane's header says, from the pane's facts, { several, mode, locale, on, saved, readonly,
@@ -33,10 +26,8 @@ export function paneState({ several, mode, locale, on, saved, readonly, collecti
   if (!status) return null;
   const [post] = inPane(filesOf(everyFile(status), collection, id), locale);
   // A save the service has not seen yet.
-  const shown = post ?? { status: 'being-published', stillShown: false };
-  const { tone } = statusWords(shown);
-  const words = (tone === 'bad' && WARNED[shown.status]) || SHORT[shown.status] || SHORT['being-published'];
-  return { tone, words: say(words) };
+  // A coming version's form shows its own file's status (ADR 0098), in its short words.
+  return shortWords(post ?? { status: 'being-published', stillShown: false });
 }
 
 // The publish status every pane header shows, read while one is drawn and kept for the next.

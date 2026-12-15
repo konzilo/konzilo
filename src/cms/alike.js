@@ -10,6 +10,7 @@ import { sameValue } from '../format/alike.js';
 import { VERSION_OF_WIDGET } from './coming-version/widget.js';
 import { GROUP_WIDGET } from './groups/widget.js';
 import { postValues } from './groups/values.js';
+import { COMING_VERSIONS_WIDGET } from './post-status/widget.js';
 import { PUBLISHING_WIDGET } from './publishing/widget.js';
 import { SHARES_WIDGET } from './shares/widget.js';
 import { languageOfPath } from './form-language.js';
@@ -27,10 +28,10 @@ export function differingAlike(forms, fields, main) {
   return fields.filter((field) => others.some(({ data }) => !sameValue(field.type, first[field.name], data?.[field.name]))).map((field) => field.label);
 }
 
-// What holds nothing in a post's file, how it stands on the site and its share links, which is
-// written nowhere; what names a coming version's post, which nobody writes by hand; and the core's
-// group, which says where it is written itself (groups/register.js).
-const SAYS_NOTHING = new Set([GROUP_WIDGET, PUBLISHING_WIDGET, SHARES_WIDGET, VERSION_OF_WIDGET]);
+// What holds nothing in a post's file, how it stands on the site, its coming versions and its
+// share links, which is written nowhere; what names a coming version's post, which nobody writes
+// by hand; and the core's group, which says where it is written itself (groups/register.js).
+const SAYS_NOTHING = new Set([GROUP_WIDGET, PUBLISHING_WIDGET, COMING_VERSIONS_WIDGET, SHARES_WIDGET, VERSION_OF_WIDGET]);
 
 /**
  * `config`, Sveltia's configuration, with each field held the same in every language that Sveltia

@@ -37,11 +37,18 @@ export const standsPublished = ({ saved, live }) => saved === PUBLISHED || (save
  * @param {string} form.path the key path of the status
  */
 export function savedStatus({ draft, entries, locale, path }) {
-  const opened = draft?.originalEntry;
-  if (!opened) return null;
-  const content = (entries.find(({ id }) => id === opened.id) ?? opened).locales?.[locale]?.content;
+  const content = savedContent({ draft, entries, locale });
   if (!content) return null;
   return POST_STATUSES.includes(content[path]) ? content[path] : DRAFT;
+}
+
+// What a post's file holds in a language, as Sveltia read it, flat, or null for a post never
+// saved and for a language with no file: by the entry Sveltia holds now, else by the entry the
+// form was opened from.
+export function savedContent({ draft, entries, locale }) {
+  const opened = draft?.originalEntry;
+  if (!opened) return null;
+  return (entries.find(({ id }) => id === opened.id) ?? opened).locales?.[locale]?.content ?? null;
 }
 
 /**
