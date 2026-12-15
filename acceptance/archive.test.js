@@ -656,7 +656,7 @@ describe('the archive', () => {
       service: differences(rows(join(whole.folder, 'service/service.sqlite')), rows(join(copy.folder, 'service/service.sqlite'))),
       forgejo: differences(rows(join(whole.folder, 'forgejo/forgejo.db'), forgejo), rows(join(copy.folder, 'forgejo/forgejo.db'), forgejo)),
     };
-    const madeByTheStart = /^(?:builder|preview-reader|service-reader|feed-reader|migrator|source-[a-z0-9-]+|roles|service-roles|service-pushes|purge|accounts)-[0-9a-f]{8}$/;
+    const madeByTheStart = /^(?:builder|preview-reader|service-reader|feed-reader|migrator|version-writer|source-[a-z0-9-]+|roles|service-roles|service-pushes|purge|accounts)-[0-9a-f]{8}$/;
     const tokens = found.forgejo.access_token;
     if (tokens) {
       assert.deepEqual(tokens.gone, [], 'no token gone');
@@ -708,6 +708,23 @@ describe('the archive', () => {
     assert.deepEqual(revisionsNow.map(({ account }) => account?.login), ['anna', 'ebba', 'anna'], 'the History names who saved it after the move, from Forgejo\'s feed');
     assert.equal((await b.sendForm('After the move')).outcome, 'sent');
     assert.deepEqual((await b.submissions()).sort(), ['After the move', 'Before the move']);
+
+    // A coming version that goes out after the move is brought into its post's own file by the
+    // version writer, whose credential the start made anew, as it made every machine account's
+    // (ADR 0098).
+    const coming = 'articles-coming/c0c000000001.md';
+    await b.change('anna', 'A coming version after the move', [{ operation: 'create', path: coming, content: base64(article('the-harbour', { versionOf: 'a0c000000001' }, 'Moved, and its coming version gone out.')) }]);
+    await until('the coming version brought into its post\'s file', async () => (await b.fileOf(coming)) === null, 300_000);
+    assert.match((await b.fileOf(held.published)).text, /Moved, and its coming version gone out\./);
+    assert.doesNotMatch((await b.fileOf(held.published)).text, /^versionOf:/m);
+    const broughtIn = await b.head();
+    const byTheWriter = await until('the version writer in the History', async () => {
+      const [latest] = (await b.service(`/_konzilo/revisions?path=${encodeURIComponent(held.published)}`, { credential: anna })).body.revisions ?? [];
+      return latest?.commit === broughtIn && latest.account;
+    }, 60_000);
+    assert.equal(byTheWriter.login, 'version-writer');
+    await until('a build of the version writer\'s save', () => b.record().source === broughtIn, 300_000);
+    assert.match(await b.onTheSite('/the-harbour/'), /Moved, and its coming version gone out\./);
 
     const before = (await b.fileOf(held.sourcePost)).text;
     const ran = await b.service('/_konzilo/sources/register/run', { credential: anna, method: 'POST' });
