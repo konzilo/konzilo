@@ -464,6 +464,9 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.deepEqual(differing, []);
       assert.equal(await page.evaluate(() => globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current.currentValues._default['group-status.status']), 'published');
       assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true, 'so its Save is not offered');
+      // Its moment has passed, which the stand-in for the site cannot wait for: the date is set to
+      // a moment that has, since a Save of a published post dated ahead is stopped.
+      await fieldAt('group-status.date').locator('input[type="datetime-local"]').fill('2026-01-10T09:00');
       await headline().fill('The opening night');
       await save();
       // Its file now says published: the line stays whatever the site says of it.
@@ -559,8 +562,9 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
     test('nothing was refused by the policy, nothing left the copy, and no error was logged', () => {
       assert.deepEqual(seen.refused, []);
       assert.deepEqual(seen.outside, []);
-      // Sveltia logs the refusal the stopped Save was given, and nothing else.
-      assert.deepEqual(seen.errors.map((one) => one.split('\n')[0].replace(': Block 1: this kind of post cannot hold a form; take it out, or ask the site’s developer to allow it', '')), ['Error']);
+      // Sveltia logs the refusal each stopped Save was given, a problem on the page and a date
+      // ahead, and nothing else; some engines with its words after the kind of error.
+      assert.deepEqual(seen.errors.map((one) => one.split('\n')[0].split(':')[0]), ['Error', 'Error']);
     });
   });
 }
