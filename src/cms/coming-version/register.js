@@ -50,7 +50,6 @@ export function registerComingVersion(CMS, config) {
   const h = React.createElement;
   const { api, repository, branch } = sourceOf(config);
   const source = api ? sourceReader({ api, repository, branch, credential: signedInCredential }) : null;
-  const languages = config.i18n?.locales ?? [];
 
   // The post a form is a coming version of, as the service knows it in the language of the form's
   // pane: [host, post], `host` the ref of the field's outermost element, and `post` undefined
@@ -59,7 +58,7 @@ export function registerComingVersion(CMS, config) {
   // is given at once.
   function usePost(collection, id) {
     const [host, pane] = usePaneLocale(React);
-    const language = languageOfPane(pane, languages);
+    const language = languageOfPane(pane);
     const [answer, setAnswer] = React.useState(undefined);
     const place = { collection, id, language: language ?? null };
     React.useEffect(() => {

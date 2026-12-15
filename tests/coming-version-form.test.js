@@ -12,6 +12,7 @@ import { notedAlike } from '../src/cms/alike.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { languageOfPane, otherAtMoment, postKnown, versionsIn } from '../src/cms/coming-version/model.js';
 import { hiddenBy } from '../src/cms/groups/menu.js';
+import { inPane } from '../src/cms/publishing/status.js';
 import { sourceFormat } from '../src/cms/groups/source.js';
 import { othersAtSave, rowsOf, writtenTo } from '../src/cms/schedule/model.js';
 import { notedMoments } from '../src/cms/time-zone.js';
@@ -155,10 +156,15 @@ describe('the post a coming version is of, as the publish status says of it', ()
     assert.equal(postKnown(status, { collection: 'pages', id: 'bbbbbbbbbbbb', language: 'de-DE' }), null);
   });
 
-  test('the language of a form\'s pane is one of the site\'s, and none on a site in one, whatever Sveltia calls its one pane', () => {
-    assert.equal(languageOfPane('sv-SE', ['en-GB', 'sv-SE']), 'sv-SE');
-    assert.equal(languageOfPane('_default', []), null);
-    assert.equal(languageOfPane(null, ['en-GB', 'sv-SE']), null);
-    assert.equal(languageOfPane(undefined, []), undefined, 'not known until the field is drawn');
+  test('the language of a form\'s pane is one of the site\'s, and none on a site in one, whatever Sveltia calls its one pane, by the rule the pane\'s files are found by', () => {
+    assert.equal(languageOfPane('sv-SE'), 'sv-SE');
+    assert.equal(languageOfPane('_default'), null);
+    assert.equal(languageOfPane(null), null);
+    assert.equal(languageOfPane(undefined), undefined, 'not known until the field is drawn');
+    const files = [{ file: 'pages/en-GB/bbbbbbbbbbbb.md' }, { file: 'pages/sv-SE/bbbbbbbbbbbb.md' }];
+    for (const pane of ['sv-SE', '_default', null]) {
+      const language = languageOfPane(pane);
+      assert.deepEqual(inPane(files, pane), language === null ? files : files.filter(({ file }) => file.split('/')[1] === language), String(pane));
+    }
   });
 });

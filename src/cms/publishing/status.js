@@ -37,10 +37,17 @@ export const filesOf = (posts, collection, id) => posts.filter(({ file }) => fil
 // A post's file's language, by its folder, for what reads a post's status.
 export { languageOf };
 
-// A post's files a form's pane shows, by the pane's language tag: those in it, since each
-// translation's status is its own, or every one where the pane has no language, as the one pane of
-// a site in one language, which Sveltia gives a name that is no language's.
-export const inPane = (files, locale) => (locale && locale !== ONE_LANGUAGE ? files.filter((one) => languageOf(one) === locale) : files);
+// The language a form's pane shows, by what Sveltia calls the pane, `locale`: its tag, or null where
+// the pane has none, as the one pane of a site in one language, which Sveltia gives a name that is
+// no language's.
+export const paneLanguageOf = (locale) => (locale && locale !== ONE_LANGUAGE ? locale : null);
+
+// A post's files a form's pane shows, by what Sveltia calls the pane: those in its language, since
+// each translation's status is its own, or every one where the pane has no language.
+export const inPane = (files, locale) => {
+  const language = paneLanguageOf(locale);
+  return language === null ? files : files.filter((one) => languageOf(one) === language);
+};
 
 // Whether something is on its way in what the service answered of how publishing stands.
 const onItsWay = (status) => Boolean(status?.posts) && everyFile(status).some(({ status: one }) => one === 'being-published');

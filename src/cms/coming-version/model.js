@@ -7,7 +7,7 @@ import { momentOf } from '../../format/moment.js';
 import { postHead, SCHEDULED, textOf } from '../../format/post-status.js';
 import { triggersGiven } from '../../format/triggers.js';
 import { frontMatterOf } from '../groups/source.js';
-import { filesOf, inPane } from '../publishing/status.js';
+import { filesOf, inPane, paneLanguageOf } from '../publishing/status.js';
 
 // What a coming version's source file says of when it goes out: { title, versionOf, status, moment,
 // triggers }, `title` its own, null where it gives none, `versionOf` the ID of its post, `status` a
@@ -72,8 +72,8 @@ export function postKnown(status, { collection, id, language }) {
   return file ? { title: file.title ?? id, date: momentOf(file.date ?? ''), unpublished: UNPUBLISHED.has(file.status) } : null;
 }
 
-// The language of a form's pane as a tag of the site's, by what Sveltia calls the pane, `pane`, and
-// the site's languages, `languages`, none on a site in one: undefined until the pane is known, and
-// null on a site in one language, whose one pane Sveltia gives a name of its own, and whose files
-// are in no language's folder.
-export const languageOfPane = (pane, languages) => (pane === undefined ? undefined : languages.includes(pane) ? pane : null);
+// The language of a form's pane as a tag of the site's, by what Sveltia calls the pane, `pane`, as
+// inPane() finds the pane's files (paneLanguageOf()): undefined until the pane is known, and null on
+// a site in one language, whose one pane Sveltia gives a name of its own, and whose files are in no
+// language's folder.
+export const languageOfPane = (pane) => (pane === undefined ? undefined : paneLanguageOf(pane));
