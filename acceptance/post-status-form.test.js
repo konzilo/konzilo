@@ -412,6 +412,23 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.ok(id);
     });
 
+    test('a Save of a published post dated ahead is stopped, in words that say the page would leave the site and name New coming version, and goes through once the date has passed', async () => {
+      await published('The date');
+      await status().getByText('Published', { exact: true }).waitFor();
+      const date = fieldAt('group-status.date').locator('input[type="datetime-local"]');
+      await date.fill('2999-01-01T09:00');
+      await notice().first().waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      const stopped = page.getByRole('alertdialog');
+      await stopped.getByText('Saved like this, the page would leave the site, so nothing has been saved. Your text is still here. What to change:').waitFor();
+      await stopped.getByText(/^The post is published, but its date, 1 January 2999 at 09:00.*, lies ahead, so the page would leave the site until then\. To change the page from a day ahead, choose ‘New coming version’\. Otherwise set the date to a moment that has passed\.$/).waitFor();
+      await stopped.getByRole('button', { name: 'OK' }).click();
+      assert.equal(await notice().count(), 0, 'nothing is saved');
+      await date.fill('2020-01-01T09:00');
+      await save();
+      await status().getByText('Published', { exact: true }).waitFor();
+    });
+
     test('nothing was refused by the policy, nothing left the copy, and no error was logged', () => {
       assert.deepEqual(seen.refused, []);
       assert.deepEqual(seen.outside, []);

@@ -35,7 +35,7 @@ import { DRAFT, PUBLISHED, SCHEDULED } from '../../format/post-status.js';
 import { languageOfPane } from '../coming-version/model.js';
 import { signedInCredential } from '../credential.js';
 import { made } from '../elements.js';
-import { paneLocaleOf } from '../form-language.js';
+import { ownLanguage, paneLocaleOf } from '../form-language.js';
 import { postValues } from '../groups/values.js';
 import { fileIn, ONE_LANGUAGE } from '../history/language.js';
 import { languageName, say } from '../interface-language.js';
@@ -44,13 +44,13 @@ import { plain } from '../plain.js';
 import { filesOf, inPane, lookNow, readStatus, shortWords, watchedStatus } from '../publishing/status.js';
 import { ask, choose } from '../question.js';
 import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
-import { wordsShown } from '../refusals.js';
+import { aboutLanguage, momentValue, refuseAtSave, wordsShown } from '../refusals.js';
 import { sourceOf } from '../source.js';
 import { momentShown } from '../submissions/client.js';
 import { beginVersion, registerBeginning, showsVersion } from './begin.js';
 import { readComingVersions, unsettled } from './client.js';
-import { maybeOut, rowsOf, savedContent, savedStatus, standsPublished, waitingOnce } from './model.js';
-import { copied, forms, markWentOut, showsForm, STATUS_PATH, sveltia } from './standing.js';
+import { leavesByDate, maybeOut, rowsOf, savedContent, savedStatus, standsPublished, waitingOnce } from './model.js';
+import { copied, forms, markWentOut, publishedInForm, showsForm, STATUS_PATH, sveltia } from './standing.js';
 import { unpublishPost } from './unpublish.js';
 import { COMING_VERSIONS_WIDGET, STATUS_WIDGET } from './widget.js';
 import './status.css';
@@ -119,6 +119,30 @@ export function registerPostStatus(CMS, config, { lock }) {
       saveSeen();
       // Once more when Sveltia has brought its entries up to the save.
       setTimeout(saveSeen, 300);
+    },
+  });
+
+  // A post that stands published leaves the site by no save from its form: one dated ahead would,
+  // until its date, so its Save is stopped, in each language that stands published, in words that
+  // name the way to change the page from a day ahead. A coming version's date is its post's, which
+  // its own form checks.
+  CMS.registerEventListener({
+    name: 'preSave',
+    handler: ({ entry }) => {
+      if (versionsOf.includes(entry.get('collection'))) return;
+      const held = [
+        { language: ownLanguage(entry, config.i18n ?? null), data: entry.get('data') },
+        ...[...(entry.get('i18n')?.entries() ?? [])].map(([language, one]) => ({ language, data: one?.get?.('data') })),
+      ];
+      const now = new Date().toISOString();
+      for (const { language, data } of held) {
+        const { status, date } = postValues(data) ?? {};
+        if (!leavesByDate({ published: publishedInForm(language), status, date, now })) continue;
+        refuseAtSave(
+          aboutLanguage(language, wordsShown({ name: 'postStatus.dateAhead', values: { date: momentValue(date), newVersion: say('postStatus.newVersion') } })),
+          say('postStatus.dateAheadAbove'),
+        );
+      }
     },
   });
 

@@ -63,6 +63,18 @@ export function maybeOut({ saved, date, triggers, now }) {
   return Boolean(moment) && moment <= momentOf(now);
 }
 
+/**
+ * Whether a save would take a post that stands published off the site by its date: it is saved as
+ * published with a date that lies ahead, and the site shows a post from its date on (ADR 0031).
+ * @param {{ published: boolean, status: string, date: *, now: string }} post whether it stands
+ *   published in its form, the status and the date the save writes, and the moment of the save
+ */
+export function leavesByDate({ published, status, date, now }) {
+  if (!published || status !== PUBLISHED) return false;
+  const moment = momentOf(date ?? '');
+  return Boolean(moment) && moment > momentOf(now);
+}
+
 // Of the status group, what a new coming version takes from what it is begun from: the post's
 // date, and from another coming version its choice to date the post by the moment it goes out.
 // Its status is a draft's, and it has no moment, no triggers and no publishing set of its own yet.

@@ -89,16 +89,22 @@ function editor() {
   const { react, draw } = aReact();
   globalThis.__SVELTIA_CMS_REACT__ = react;
   const widgets = {};
+  const listeners = [];
   const Select = (props) => react.createElement('select', { 'data-sveltia': '', value: props.value }, props.field.get('options').map((one) => react.createElement('option', { key: one.value, value: one.value }, one.label)));
   registerPostStatus({
     registerFieldType: (name, widget) => { widgets[name] = widget; },
-    registerEventListener: () => {},
+    registerEventListener: (listener) => { listeners.push(listener); },
     getFieldType: (name) => (name === 'select' ? { control: Select } : undefined),
   }, CONFIG, { lock: { beforeSave: async () => null } });
   const field = (settings) => ({ get: (key) => settings[key] });
   return {
     status: ({ entry, draft }) => draw(() => react.createElement(widgets['konzilo-status'], { value: draft.currentValues._default[STATUS], onChange: () => {}, field: field(statusField), forID: 'status', entry, keyPath: STATUS })),
     list: ({ entry }) => draw(() => react.createElement(widgets['konzilo-coming-versions'], { field: field({ label: 'Coming versions', posts: 'articles', versions: 'articles-coming' }), forID: 'list', entry })),
+    // The checks at Save, of an entry as Sveltia hands one to `preSave`, on a site in one language.
+    atSave: async ({ collection = 'articles', id = POST, data }) => {
+      const entry = { get: (key) => ({ collection, slug: id, path: `${collection}/${id}.md`, data })[key] };
+      for (const { name, handler } of listeners) if (name === 'preSave') await handler({ entry });
+    },
   };
 }
 
@@ -195,6 +201,54 @@ describe('a post that went out at its moment', () => {
       assert.equal(form.draft.currentValues._default[STATUS], 'scheduled');
       assert.equal(publishedInForm(null), false);
     }
+  });
+});
+
+// A published post dated ahead leaves the site until its date (ADR 0031), which a save from its
+// form must not do with no question: the form offers the status no choice that would say so.
+describe('a Save of a post that stands published', () => {
+  const stopped = async (drawn, data, of = {}) => {
+    try {
+      await drawn.atSave({ data, ...of });
+      return null;
+    } catch (error) {
+      return { reason: error.message, above: globalThis.__KONZILO_REFUSAL_WORDS__?.(error.message) };
+    }
+  };
+
+  test('is stopped where its date lies ahead, in words that say the page would leave the site until then and name New coming version', async () => {
+    service();
+    const drawn = editor();
+    await drawn.status(formOf({ saved: 'published' }));
+    const refusal = await stopped(drawn, { status: 'published', date: AHEAD, title: 'The offer' });
+    assert.match(refusal.reason, /^The post is published, but its date, 1 January 2999 at .+, lies ahead, so the page would leave the site until then\. To change the page from a day ahead, choose ‘New coming version’\. Otherwise set the date to a moment that has passed\.$/);
+    assert.equal(refusal.above, 'Saved like this, the page would leave the site, so nothing has been saved. Your text is still here. What to change:');
+  });
+
+  test('goes through where its date has passed, and where it has none', async () => {
+    service();
+    const drawn = editor();
+    await drawn.status(formOf({ saved: 'published' }));
+    assert.equal(await stopped(drawn, { status: 'published', date: PASSED }), null);
+    assert.equal(await stopped(drawn, { status: 'published' }), null);
+  });
+
+  test('is stopped for a post that went out at its moment, whose form holds the status published', async () => {
+    service({ status: liveStatus('live') });
+    const drawn = editor();
+    await drawn.status(formOf({ saved: 'scheduled' }));
+    assert.notEqual(await stopped(drawn, { status: 'published', date: AHEAD }), null);
+  });
+
+  test('is left to the status\'s own checks for a draft that is to be published and for a scheduled post, and to a coming version\'s for one', async () => {
+    service();
+    const drawn = editor();
+    await drawn.status(formOf({ saved: 'draft' }));
+    assert.equal(await stopped(drawn, { status: 'published', date: AHEAD }), null, 'a new post dated ahead waits for its date, as it always has');
+    await drawn.status(formOf({ saved: 'scheduled', date: AHEAD }));
+    assert.equal(await stopped(drawn, { status: 'scheduled', date: AHEAD }), null);
+    await drawn.status(formOf({ saved: 'published', collection: 'articles-coming', id: 'cccccccccccc' }));
+    assert.equal(await stopped(drawn, { status: 'published', date: AHEAD, versionOf: POST }, { collection: 'articles-coming', id: 'cccccccccccc' }), null);
   });
 });
 

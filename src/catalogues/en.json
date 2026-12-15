@@ -1400,6 +1400,8 @@
   "postStatus.notUnpublishedLaterAt": "This post was saved on {moment}, after you opened it, so it was not unpublished. Reload the form to see the latest save.",
   "postStatus.notUnpublishedLaterUnnamed": "This post has been saved since you opened it, so it was not unpublished. Reload the form to see the latest save.",
   "postStatus.notUnpublishedGone": "This post has been deleted since you opened it, so there is nothing to unpublish.",
+  "postStatus.dateAheadAbove": "Saved like this, the page would leave the site, so nothing has been saved. Your text is still here. What to change:",
+  "postStatus.dateAhead": "The post is published, but its date, {date}, lies ahead, so the page would leave the site until then. To change the page from a day ahead, choose ‘{newVersion}’. Otherwise set the date to a moment that has passed.",
   "settings.search.label": "Search and sharing",
   "settings.search.description": "What search engines and social networks show of the site’s pages: the title tag, the meta description and the sharing card of each, made from its teaser where its type has one, and else from the templates below, its structured data type, and the publisher behind the site. A template is text with variables, such as {{ post.title }}; each part lists those it may use.",
   "settings.search.separator.label": "Separator",

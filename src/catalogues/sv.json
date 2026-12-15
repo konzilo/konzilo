@@ -1400,6 +1400,8 @@
   "postStatus.notUnpublishedLaterAt": "Inlägget sparades {moment}, efter att du öppnade det, så det avpublicerades inte. Läs in formuläret igen för att se det senast sparade.",
   "postStatus.notUnpublishedLaterUnnamed": "Inlägget har sparats sedan du öppnade det, så det avpublicerades inte. Läs in formuläret igen för att se det senast sparade.",
   "postStatus.notUnpublishedGone": "Inlägget har raderats sedan du öppnade det, så det finns inget att avpublicera.",
+  "postStatus.dateAheadAbove": "Sparad så här skulle sidan försvinna från webbplatsen, så inget har sparats. Din text finns kvar. Det här behöver ändras:",
+  "postStatus.dateAhead": "Inlägget är publicerat, men datumet, {date}, ligger i framtiden, så sidan skulle försvinna från webbplatsen till dess. Välj ”{newVersion}” för att ändra sidan från en dag längre fram. Ange annars ett datum som har passerat.",
   "settings.search.label": "Sökning och delning",
   "settings.search.description": "Det som sökmotorer och sociala nätverk visar av webbplatsens sidor: titeltaggen, metabeskrivningen och delningskortet för var och en, gjorda av dess puff där dess typ har en, och annars av mallarna nedan, dess typ av strukturerad data, och utgivaren bakom webbplatsen. En mall är text med variabler, till exempel {{ post.title }}; varje del listar de variabler den får använda.",
   "settings.search.separator.label": "Avgränsare",
