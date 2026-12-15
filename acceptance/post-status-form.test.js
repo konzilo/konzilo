@@ -235,7 +235,14 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await arrivedAt(new RegExp(`/collections/articles/entries/${post}$`), () => page.getByRole('button', { name: 'Cancel Editing' }).click());
       await status().getByText('Published', { exact: true }).waitFor();
       assert.equal(await name().inputValue(), 'The offer');
-      assert.equal(await page.getByText('Restore Draft').count(), 0);
+      // Once the form's lock is answered, Sveltia looks for a draft backup to offer: the form
+      // keeps none, so none is offered.
+      await newVersion().and(page.locator(':enabled')).waitFor();
+      assert.equal(await page.evaluate(async () => {
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        return (await globalThis.konziloForms.backupOf(draft)) ?? null;
+      }), null, 'the form keeps no draft backup');
+      assert.equal(await page.getByRole('dialog', { name: 'Restore Draft' }).count(), 0);
       // The list names the coming version by how it stands and its own title, and who saved it
       // last, and its link opens it.
       const row = list().getByRole('listitem');
@@ -571,8 +578,9 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
 
 // A site in two languages, in Sveltia on its test repository, which keeps its files in the
 // browser's own file system in Chromium and in Firefox: a post is put there, published in English
-// and a draft in Swedish, before the editor starts. Playwright's WebKit keeps the test repository in
-// memory alone, where nothing can be put before it starts, so it is left out.
+// and a draft in Swedish, before the editor starts, and the stand-in for Forgejo reads and writes
+// there. Playwright's WebKit keeps the test repository in memory alone, where nothing can be put
+// before it starts, so it is left out.
 for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => name !== 'webkit')) {
   describe(`how a post stands in its form on a site in two languages, in ${engineName}`, () => {
     let site;
@@ -589,6 +597,8 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       return (await (await folder.getFileHandle(parts.at(-1))).getFile()).text();
     }, path.split('/'));
     const post = (title, standing) => `---\ntitle: ${title}\nheadline: ${title}\nslug: the-offer\nstatus: ${standing}\ndate: 2026-10-01T08:00:00Z\n---\nText.\n`;
+    // What was asked of Forgejo to change: the files of each commit.
+    const commits = [];
 
     before(async () => {
       const config = cmsConfig(twoLanguages(), { forgejo: FORGEJO, repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
@@ -599,7 +609,32 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       await context.route('**/_konzilo/status', (route) => route.fulfill({ json: { posts: [file('en-GB', 'The offer', 'live'), file('sv-SE', 'Erbjudandet', 'draft')], coming: [], others: { refusals: [], warnings: [] }, reason: null, at: '2026-12-01T12:00:00Z' } }));
       await context.route((url) => url.pathname === '/_konzilo/coming-versions', (route) => route.fulfill({ json: { versions: [] } }));
       await context.route((url) => url.pathname.startsWith('/_konzilo/locks/'), (route) => (route.request().method() === 'PUT' ? route.fulfill({ json: { since: '2026-12-01T12:00:00Z' } }) : route.continue()));
-      await context.route(`${FORGEJO}/api/v1/**`, (route) => route.fulfill({ json: [] }));
+      // Forgejo as a stand-in over the test repository: a file is read from it, and a commit
+      // written into it, as Forgejo would write it into the source the editor reads.
+      const CONTENTS = '/api/v1/repos/a/b/contents';
+      await context.route(`${FORGEJO}/api/v1/**`, async (route) => {
+        const { pathname } = new URL(route.request().url());
+        if (route.request().method() === 'POST' && pathname === CONTENTS) {
+          const { files } = JSON.parse(route.request().postData());
+          commits.push(files.map(({ path }) => path));
+          await page.evaluate(async (written) => {
+            for (const { path, content } of written) {
+              const parts = path.split('/');
+              let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('sveltia-cms-test');
+              for (const one of parts.slice(0, -1)) folder = await folder.getDirectoryHandle(one);
+              const writable = await (await folder.getFileHandle(parts.at(-1))).createWritable();
+              await writable.write(new TextDecoder().decode(Uint8Array.from(atob(content), (one) => one.charCodeAt(0))));
+              await writable.close();
+            }
+          }, files);
+          return route.fulfill({ status: 201, json: {} });
+        }
+        if (route.request().method() === 'GET' && pathname.startsWith(`${CONTENTS}/`)) {
+          const text = await fileAt(decodeURIComponent(pathname.slice(CONTENTS.length + 1))).catch(() => null);
+          return text === null ? route.fulfill({ status: 404, json: {} }) : route.fulfill({ json: { content: Buffer.from(text).toString('base64'), sha: 'the-version-read' } });
+        }
+        return route.fulfill({ json: [] });
+      });
       await page.evaluate(async (files) => {
         const top = await (await navigator.storage.getDirectory()).getDirectoryHandle('sveltia-cms-test', { create: true });
         for (const [path, held] of Object.entries(files)) {
@@ -669,6 +704,30 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       assert.deepEqual([english.title, swedish.title], ['The offer, rewritten', 'Erbjudandet']);
       // The post's own files are as they were.
       assert.equal(frontMatterOf(await fileAt(`articles/en-GB/${ID}.md`)).title, 'The offer');
+      assert.deepEqual(seen.outside, []);
+      assert.deepEqual(seen.refused, []);
+    });
+
+    test('Unpublish, confirmed, takes the translation of its pane off the site and no other, and says so in that pane alone', async () => {
+      const swedish = await fileAt(`articles/sv-SE/${ID}.md`);
+      await page.evaluate((id) => {
+        window.location.hash = `#/collections/articles/entries/${id}`;
+      }, ID);
+      const english = status('en-GB').getByRole('button', { name: 'Unpublish', exact: true });
+      await english.and(page.locator(':enabled')).waitFor();
+      if (!await status('sv-SE').isVisible()) await page.getByRole('radio', { name: /Swedish/ }).last().click();
+      await status('sv-SE').getByRole('radio', { name: 'Draft', exact: true }).waitFor();
+      await english.click();
+      await question().getByRole('heading', { name: 'Unpublish ‘The offer’ in English (UK)?' }).waitFor();
+      await question().getByRole('button', { name: 'Unpublish', exact: true }).click();
+      await status('en-GB').getByRole('radio', { name: 'Draft', exact: true }).waitFor();
+      assert.equal(await status('en-GB').getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
+      await status('en-GB').getByText('Unpublished. The translation is now a draft.').waitFor();
+      assert.equal(await status('sv-SE').getByText('Unpublished.').count(), 0, 'nothing is said in the other pane');
+      await page.waitForFunction(() => document.activeElement?.closest('.pane[data-locale="en-GB"] [data-key-path="group-status.status"]') && document.activeElement.getAttribute('aria-checked') === 'true');
+      assert.deepEqual(commits, [[`articles/en-GB/${ID}.md`]], 'one commit, of the English file alone');
+      assert.equal(frontMatterOf(await fileAt(`articles/en-GB/${ID}.md`)).status, 'draft');
+      assert.equal(await fileAt(`articles/sv-SE/${ID}.md`), swedish, 'the Swedish file is as it was');
       assert.deepEqual(seen.outside, []);
       assert.deepEqual(seen.refused, []);
     });

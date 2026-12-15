@@ -248,7 +248,14 @@ describe('how a post stands in its form, in Compose', () => {
         await toPost();
         await status().getByText('Published', { exact: true }).waitFor();
         assert.equal(await headline().inputValue(), title);
-        assert.equal(await page.getByText('Restore Draft').count(), 0);
+        // Once the form's lock is answered, Sveltia looks for a draft backup to offer: the form
+        // keeps none, so none is offered.
+        await actsOn();
+        assert.equal(await page.evaluate(async () => {
+          const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+          return (await globalThis.konziloForms.backupOf(draft)) ?? null;
+        }), null, 'the form keeps no draft backup');
+        assert.equal(await page.getByRole('dialog', { name: 'Restore Draft' }).count(), 0);
         const row = list().locator(`li[data-version="${first}"]`);
         await row.getByRole('link', { name: `Draft: ‘${title}’`, exact: true }).waitFor({ timeout: WITHIN });
         await row.getByText(new RegExp(`^Last saved .* by ${ebba}\\.$`)).waitFor({ timeout: 60_000 });

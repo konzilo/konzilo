@@ -80,8 +80,9 @@ const saveSeen = () => {
   for (const listener of [...drawnFields]) listener();
 };
 
-// What an unpublishing left to say in the form it reopened, by the form, and the form whose status
-// then takes the focus, since the act that had it is gone.
+// What an unpublishing left to say in the form it reopened, by the form and the language of the
+// pane it was done in, and the status that then takes the focus there, since the act that had it is
+// gone: on a site in several languages the other pane's status is another translation's.
 let told = null;
 let focusIn = null;
 
@@ -280,7 +281,8 @@ export function registerPostStatus(CMS, config, { lock }) {
     const { store, draft, pane, language, saved } = form;
     const status = useStatus(drawn && !isVersion && id !== '' && saved === SCHEDULED);
     const { published, reading } = isVersion ? { published: false, reading: false } : standingOf(form, status, { collection, id });
-    const key = `${collection}/${id}`;
+    // This status, by its form and the language of its pane.
+    const place = `${collection}/${id} ${pane}`;
 
     // A post that went out holds the status published in its form from then on, in each language
     // that did, and one that went out by its triggers the date the site gave it in their place
@@ -311,7 +313,7 @@ export function registerPostStatus(CMS, config, { lock }) {
     // The status's choices take the focus in the form an unpublishing reopened, at the one chosen,
     // since the act that had it is gone (WCAG 2.4.3).
     React.useEffect(() => {
-      if (focusIn !== key || published || !host.current) return;
+      if (focusIn !== place || published || !host.current) return;
       focusIn = null;
       host.current.querySelector('[role="radio"][aria-checked="true"], input:checked, select, button, input')?.focus();
     });
@@ -428,8 +430,8 @@ export function registerPostStatus(CMS, config, { lock }) {
           await sveltia().restore(next, { currentLocales: locales, currentSlugs: copied(next.currentSlugs), currentValues: { ...before, [pane]: { ...before[pane], [STATUS_PATH]: DRAFT } }, files: {}, pendingEntries: [] });
           next.interacted = true;
         }
-        told = { form: key, words: unpublishedWords(language) };
-        focusIn = key;
+        told = { place, words: unpublishedWords(language) };
+        focusIn = place;
         announce(told.words);
         lookNow();
         saveSeen();
@@ -477,7 +479,7 @@ export function registerPostStatus(CMS, config, { lock }) {
     return h('div', { ref: host, className: 'konzilo-status' },
       Select ? h(Select, props) : null,
       isVersion && id !== '' && mayBegin ? h('div', { className: 'konzilo-status-acts' }, act(say('postStatus.newVersion'), beginFromThis, 'new-version')) : null,
-      told?.form === key && saved === DRAFT ? h('p', { className: 'konzilo-group-hint', 'data-unpublished': '' }, told.words) : null,
+      told?.place === place && saved === DRAFT ? h('p', { className: 'konzilo-group-hint', 'data-unpublished': '' }, told.words) : null,
       refused);
   });
 
