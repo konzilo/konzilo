@@ -158,7 +158,8 @@ export function releaseVersionsByTriggers(run) {
  * which the ledger keeps.
  */
 export function takeVersionsOut(run) {
-  const due = run.source.versions.filter((version) => version.due && !run.versionRefusals.has(version.path));
+  const shared = sharedVersion(run);
+  const due = run.source.versions.filter((version) => (version.due || version === shared) && !run.versionRefusals.has(version.path));
   for (const versions of groupBy(due, (version) => version.post.key).values()) {
     const [{ post }] = versions;
     if (!post.on || run.refused.has(post.key)) {
@@ -170,7 +171,7 @@ export function takeVersionsOut(run) {
     }
     const out = versions.filter((version) => version.on);
     for (const version of out) version.outAt ??= version.kept?.out ?? run.nowText;
-    out.sort((a, b) => (a.outAt === b.outAt ? (a.path < b.path ? -1 : 1) : a.outAt < b.outAt ? -1 : 1));
+    out.sort((a, b) => (a === shared ? 1 : b === shared ? -1 : a.outAt === b.outAt ? (a.path < b.path ? -1 : 1) : a.outAt < b.outAt ? -1 : 1));
     const last = out.pop();
     for (const version of out) {
       version.replaced = true;
@@ -178,6 +179,20 @@ export function takeVersionsOut(run) {
     }
     if (last) replace(post, last, run);
   }
+}
+
+// The coming version a share link's run shares (ADR 0032), which is on in it whatever its own
+// status, its moment, its triggers and its publishing set say, and is its post whatever other
+// coming version of the post is on: as from the moment it waits for, where one is known, so that a
+// post it dates by that moment is shown with the date it will have, and else as from now. One that
+// has no post, or that is refused, is shared as nothing, and so is one whose post is not published,
+// which has no place to show it in.
+function sharedVersion(run) {
+  const version = run.share === null ? undefined : run.source.versions.find((one) => one.path === run.share);
+  if (!version?.post || run.versionRefusals.has(version.path)) return undefined;
+  if (!version.on) version.outAt = typeof version.waiting === 'string' ? version.waiting : undefined;
+  Object.assign(version, { on: true, waiting: undefined, awaits: false, heldBack: undefined });
+  return version;
 }
 
 /**
