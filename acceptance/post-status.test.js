@@ -172,19 +172,20 @@ describe('how a post stands in its form, in Compose', () => {
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await notice().first().waitFor({ timeout: WITHIN });
       };
-      // The form the editor arrives at by `act`, once the form shown before it has gone.
-      const arrivedAt = async (pattern, act) => {
+      // The form the editor arrives at by `act`, once the form shown before it has gone and `ready`
+      // is shown, its name by default.
+      const arrivedAt = async (pattern, act, ready = name()) => {
         await page.evaluate(() => {
           for (const field of document.querySelectorAll('section.field')) field.dataset.left = '';
         });
         await act();
         await page.waitForFunction((source) => new RegExp(source).test(window.location.hash), pattern.source, { timeout: WITHIN });
         await page.locator('section.field[data-left]').first().waitFor({ state: 'detached', timeout: WITHIN });
-        await name().waitFor({ timeout: WITHIN });
+        await ready.waitFor({ timeout: WITHIN });
       };
-      const go = (address) => arrivedAt(new RegExp(`${address.slice(1)}$`), () => page.evaluate((to) => {
+      const go = (address, ready) => arrivedAt(new RegExp(`${address.slice(1)}$`), () => page.evaluate((to) => {
         window.location.hash = to;
-      }, address));
+      }, address), ready);
       const toPost = () => arrivedAt(new RegExp(`/collections/articles/entries/${pub}$`), () => page.getByRole('button', { name: 'Cancel Editing' }).click());
       // The acts, once the tab holds the form's lock and they are on.
       const actsOn = () => newVersion().and(page.locator(':enabled')).waitFor({ timeout: WITHIN });
@@ -344,6 +345,8 @@ describe('how a post stands in its form, in Compose', () => {
         // its form has the three choices, which take the focus, a status message says so once, and
         // the change stays in the form, unsaved.
         await headline().fill(`${title}, not saved`);
+        // Pressed by the keyboard, which leaves the focus on the act: a click does not in Safari.
+        await unpublish().focus();
         let goOn;
         const held = new Promise((go) => {
           goOn = go;
@@ -352,7 +355,7 @@ describe('how a post stands in its form, in Compose', () => {
           if (route.request().method() === 'POST') await held;
           return route.continue();
         });
-        await unpublish().click();
+        await page.keyboard.press('Enter');
         await question().getByText(/ The changes in this form that are not saved stay in the form, unsaved\.$/).waitFor();
         await question().getByRole('button', { name: 'Unpublish', exact: true }).click();
         await page.waitForFunction(() => document.activeElement?.dataset.act === 'unpublish' && document.activeElement.getAttribute('aria-disabled') === 'true', null, { timeout: WITHIN });
@@ -404,10 +407,12 @@ describe('how a post stands in its form, in Compose', () => {
         // A legal page's own form is the Editor's to change, and what becomes of the page on the
         // site an Admin's alone: once the service has answered for the form's lock, the line stands
         // with neither act.
-        await go(`#/collections/pages/entries/${legalPage}`);
+        // A page has no main headline, so its title is no working name.
+        const pageTitle = page.getByRole('textbox', { name: 'Title', exact: true });
+        await go(`#/collections/pages/entries/${legalPage}`, pageTitle);
         await status().getByRole('group', { name: 'Status' }).getByText('Published', { exact: true }).waitFor({ timeout: WITHIN });
         await page.waitForFunction(() => document.querySelector('.konzilo-status') !== null && document.querySelector('.konzilo-status button') === null, null, { timeout: WITHIN });
-        assert.equal(await name().isEditable(), true, 'the form is the Editor\'s to change');
+        assert.equal(await pageTitle.isEditable(), true, 'the form is the Editor\'s to change');
         assert.equal(await status().getByRole('button').count(), 0);
         await status().getByText('Published', { exact: true }).waitFor();
 
