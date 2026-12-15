@@ -197,7 +197,10 @@ export function postFieldsFrom(version, own) {
 // file gave stays as `own`, which the ledger goes on by for what it remembers of that file. The
 // post's date is the version's own, or, where the version says so, the moment it went out; its key,
 // its ID, its type, its language and the translation set it is of stay the post's. What marks a
-// post as a feed's or a source's is read in no coming version.
+// post as a feed's or a source's is read in no coming version. A post that the moment of its own
+// publishing set dates stays dated by it where the version holds the date the post's own file held
+// then, as it does through a save of its own file (ADR 0084): the post's date stays when the
+// version goes out, and is the same once the version is in the post's own file.
 function replace(post, version, run) {
   const fields = postFieldsFrom(version.fields, post.fields);
   post.own = { path: post.path, hash: post.hash, fields: post.fields, title: post.title, dated: post.dated, published: publishedMoment(post, run) };
@@ -206,13 +209,24 @@ function replace(post, version, run) {
   version.first = version.kept?.out === undefined;
   Object.assign(post, { path: version.path, hash: version.hash, fields, body: version.body, bodyLine: version.bodyLine, title: version.title, alikeWarnings: version.alikeWarnings });
   post.versionDated = version.fields[DATE_BY_MOMENT] === true;
-  post.dated = post.versionDated ? version.outAt : undefined;
-  post.setKept = false;
+  const setAt = post.versionDated ? null : setMomentFor(post, fields, run);
+  post.dated = post.versionDated ? version.outAt : setAt ?? undefined;
+  post.setKept = setAt !== null;
   post.setDated = false;
   // One that went out with its publishing set later than by itself waited, and has nothing to say.
   post.passed = version.setDated ? undefined : version.passed;
   post.passedTriggers = version.setDated ? undefined : version.passedTriggers;
   post.momentField = version.momentField ?? VERSION_MOMENT;
+}
+
+// The moment of the publishing set a post went out with, where the date its coming version holds,
+// in `fields`, is the post's own moment from then: the set's of this run, where the post goes out
+// with one in it, else the one the ledger keeps. Null where no set's moment dates the post.
+function setMomentFor(post, fields, run) {
+  const kept = run.ledger.posts[post.key];
+  const own = momentOf(fields.date ?? '') ?? kept?.taken ?? run.nowText;
+  if (typeof post.setAt === 'string') return post.ownAt === own ? post.setAt : null;
+  return kept?.publishedWith?.own === own ? kept.publishedWith.at : null;
 }
 
 // Whether a coming version is what its post is written from in this run.

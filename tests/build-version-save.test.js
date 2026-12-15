@@ -487,6 +487,72 @@ describe('a build that took a coming version out', () => {
     assert.equal(site.asked().length, 2, 'an editor\'s save of the post asks, as ever');
     assert.match(site.published()['articles/offer.md'], /"name":"The harbour at dawn"/);
   });
+
+  describe('with a publishing set', () => {
+    const PRESS = 'articles/pressrelease.md';
+    const SETS = 'publishing-sets.json';
+    const LATER = '2026-11-10T09:00:00Z';
+    const sets = (...lists) => `${JSON.stringify({ sets: lists.map((ids) => ({ members: ids.map((id) => ({ post: id })) })) }, null, 2)}\n`;
+    const press = (fields = {}) => sourcePost({ title: 'The press release', slug: 'press', status: 'scheduled', date: LATER, ...fields }, 'Text.');
+    const dateOf = (file) => /^date: (.*)$/m.exec(file)[1];
+    const said = (record) => [...record.refusals, ...record.warnings, ...Object.values(record.posts).flatMap((one) => [...one.refusals, ...one.warnings])].map(({ name }) => name);
+    // The build of the save: the site as it stood before it, and nothing new said.
+    const sameAfterSave = async (site, out) => {
+      assert.equal(site.saves.length, 1);
+      const before = site.published();
+      const release = site.live.current();
+      const next = await site.build();
+      assert.equal(next.source, site.head(), 'the build read what the save left');
+      assert.equal(site.published()['articles/offer.md'], before['articles/offer.md']);
+      assert.deepEqual(site.published(), before);
+      assert.equal(site.live.current(), release, 'no new release');
+      assert.deepEqual(said(next), said(out).filter((name) => !name.startsWith('warning.version-')), 'and nothing new is said');
+      return next;
+    };
+
+    for (const dateByMoment of [false, true]) {
+      test(`a coming version that went out with a publishing set leaves its post's date as it was through the save, with the dating key ${dateByMoment ? 'on' : 'off'}`, async () => {
+        const site = newSite({ [POST]: post() });
+        await site.build();
+        site.commit('edith', { [SETS]: sets(['cccccccccccc', 'pressrelease']), [VERSION]: version({ status: 'scheduled', moment: MOMENT, ...(dateByMoment ? { dateByMoment: true } : {}) }), [PRESS]: press() });
+        const out = await site.build();
+        assert.equal(out.posts[VERSION].state, 'live');
+        assert.equal(out.posts[VERSION].out, LATER, 'it went out at the set\'s moment');
+        assert.equal(dateOf(site.published()['articles/offer.md']), dateByMoment ? LATER : PUBLISHED);
+        assert.equal(dateOf(site.shown(POST)), dateByMoment ? LATER : PUBLISHED);
+        const next = await sameAfterSave(site, out);
+        assert.equal(next.posts[PRESS].state, 'live');
+      });
+    }
+
+    for (const dateByMoment of [false, true]) {
+      test(`a post its own publishing set dated keeps its date when a coming version that holds the date of the post's own file goes out, and through the save, with the dating key ${dateByMoment ? 'on' : 'off'}`, async () => {
+        // The post went out with the press release, dated by the set's moment, later than its own.
+        const site = newSite({ [SETS]: sets(['aaaaaaaaaaaa', 'pressrelease']), [POST]: post({ status: 'scheduled' }), [PRESS]: press() });
+        await site.build();
+        assert.equal(dateOf(site.published()['articles/offer.md']), LATER);
+        assert.deepEqual(site.ledger().posts.aaaaaaaaaaaa.publishedWith, { posts: ['pressrelease'], at: LATER, own: PUBLISHED });
+        // Its coming version holds the date the post's own file holds.
+        site.commit('edith', { [VERSION]: version({ status: 'published', ...(dateByMoment ? { dateByMoment: true } : {}) }) });
+        const out = await site.build();
+        assert.equal(out.posts[VERSION].state, 'live');
+        const dated = dateOf(site.published()['articles/offer.md']);
+        assert.equal(dated, dateByMoment ? out.posts[VERSION].out : LATER, 'the set\'s moment dates the post still, where the coming version holds the date the post\'s own file held');
+        assert.equal(dateOf(site.shown(POST)), dateByMoment ? out.posts[VERSION].out : PUBLISHED);
+        await sameAfterSave(site, out);
+      });
+    }
+
+    test('a coming version that went out in one publishing set with its own post leaves the post dated by the set\'s moment, and through the save', async () => {
+      const site = newSite({ [SETS]: sets(['cccccccccccc', 'aaaaaaaaaaaa']), [POST]: post({ status: 'scheduled' }), [VERSION]: version({ status: 'scheduled', moment: LATER }) });
+      const out = await site.build();
+      assert.equal(out.posts[VERSION].state, 'live');
+      assert.equal(out.posts[VERSION].out, LATER);
+      assert.equal(dateOf(site.published()['articles/offer.md']), LATER, 'as a member of a set is, where the coming version holds the date the post\'s own file held');
+      assert.equal(dateOf(site.shown(POST)), PUBLISHED);
+      await sameAfterSave(site, out);
+    });
+  });
 });
 
 describe('the version writer\'s save through Forgejo', () => {
