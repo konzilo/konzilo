@@ -124,6 +124,13 @@ describe('what a post\'s form shows of its set', () => {
     assert.deepEqual(memberNamed(posts, 'unknownunkno'), { title: 'unknownunkno', version: false }, 'and a member nothing is known of by its ID');
   });
 
+  test('knows the coming versions the service tells apart from the posts, each file named by its post\'s title there', () => {
+    const posts = postsKnown({ posts: status.posts, coming: [{ file: 'pages-coming/dddddddddddd.md', title: 'Press', type: 'page', versionOf: 'bbbbbbbbbbbb' }] });
+    assert.deepEqual(posts.get('dddddddddddd'), { id: 'dddddddddddd', title: 'Press', type: 'page', collection: 'pages-coming', wentOut: false, versionOf: 'bbbbbbbbbbbb' });
+    assert.deepEqual(memberNamed(posts, 'dddddddddddd'), { title: 'Press', version: true });
+    assert.equal(posts.size, 4);
+  });
+
   test('lists the file\'s members with what is picked and without what is taken out, and none that has gone out', () => {
     const posts = postsKnown(status);
     assert.deepEqual(membersShown({ others: ['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], added: ['cccccccccccc'], removed: ['bbbbbbbbbbbb'], posts }), ['cccccccccccc']);

@@ -3,10 +3,11 @@
 
 // The posts the service knows, one to an ID, from the publish status of each file: its title, its
 // type, the collection its form is in, and whether it has gone out once, in any language. A coming
-// version is one of them, by its own ID, with the ID of the post it names, `versionOf` (ADR 0098).
+// version is one of them, by its own ID, with the ID of the post it names, `versionOf`, whether the
+// service tells its file among the posts' or among the coming versions', `coming` (ADR 0098).
 export function postsKnown(status) {
   const posts = new Map();
-  for (const one of status?.posts ?? []) {
+  for (const one of [...(status?.posts ?? []), ...(status?.coming ?? [])]) {
     const id = one.file.split('/').at(-1).replace(/\.md$/, '');
     const known = posts.get(id);
     posts.set(id, {
