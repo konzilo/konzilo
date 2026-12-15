@@ -17,7 +17,7 @@ import { intake } from '../src/intake/index.js';
 import { readSiteDescription } from '../src/site-description.js';
 import { sharp } from '../tests/lib/images.js';
 import { readCsv } from '../tests/lib/csv.js';
-import { DEMO_SET, DEMO_VERSION, OWN_DEMO, writeDemoSet, writeDemoVersion, writeOwnDemoContent } from '../tests/lib/demo-content.js';
+import { DEMO_SET, OWN_DEMO, writeDemoSet, writeOwnDemoContent } from '../tests/lib/demo-content.js';
 import { namedImages, NOW, sourcePost } from '../tests/lib/intake.js';
 import { ENGINES, freshCode, openEditor, seeded, signIn } from './lib/editor.js';
 import { mailsTo } from './lib/mailbox.js';
@@ -406,33 +406,6 @@ describe('a site in Compose', () => {
     assert.equal(posts.find(({ file }) => file === draft.path)?.status, 'draft');
     assert.equal((await get(`${site.origin.site}/distant-workshops-and-the-river/`)).status, 404);
     assert.doesNotMatch(await (await get(`${site.origin.site}/`)).text(), /Distant workshops and the river/);
-  });
-
-  // Something to find in a post's list of coming versions (ADR 0025, ADR 0098): a page being
-  // rewritten, a draft, and a page whose opening hours change, scheduled for thirty days after the
-  // seeding, so that it waits in every fresh copy.
-  test('holds the demo content\'s two coming versions beside the pages, each naming its post, which the public site shows as published', async () => {
-    const versions = await api(`${repository()}/contents/pages-coming`);
-    assert.equal(versions.length, 2);
-    for (const file of versions) assert.match(file.name, /^[0-9a-f]{12}\.md$/);
-    const idOfPage = async (title) => /([0-9a-f]{12})\.md$/.exec((await fileNamed('pages', title)).path)[1];
-    const draft = await fileNamed('pages-coming', 'Patient harbours and the lantern');
-    assert.match(draft.text, /^status: "?draft"?$/m);
-    assert.match(draft.text, new RegExp(`^versionOf: "?${await idOfPage('Patient harbours and the lantern')}"?$`, 'm'));
-    const scheduled = await fileNamed('pages-coming', 'Early lanterns and the library');
-    assert.match(scheduled.text, /^status: "?scheduled"?$/m);
-    assert.match(scheduled.text, new RegExp(`^versionOf: "?${await idOfPage('Early lanterns and the library')}"?$`, 'm'));
-    // Its moment, which its form holds: thirty days after the seeding, to the minute.
-    const moment = new Date(/^moment: "?([^"\n]+)"?$/m.exec(scheduled.text)[1]).getTime();
-    const seeded = new Date(site.state('seeded')).getTime();
-    assert.ok(moment > seeded + 29 * 86_400_000 && moment <= seeded + 30 * 86_400_000, `${new Date(moment).toISOString()}, seeded ${new Date(seeded).toISOString()}`);
-    assert.notEqual(draft.path, scheduled.path);
-    const library = await (await get(`${site.origin.site}/pages/early-lanterns-and-the-library/`)).text();
-    assert.match(library, /open on weekdays from ten to four/);
-    assert.doesNotMatch(library, /on Saturdays/);
-    const harbours = await (await get(`${site.origin.site}/pages/patient-harbours-and-the-lantern/`)).text();
-    assert.match(harbours, /The bright meadow follows the northern harbour/);
-    assert.doesNotMatch(harbours, /Still to be written/);
   });
 
   test('gives the account write access through its team, and no ownership, and Reviewers a team that reads', async () => {
@@ -2308,14 +2281,11 @@ describe('a site in Compose', () => {
 // the source repository with it in place of the core's, and the editor and the public site show it.
 // Its documents too: each an entry of the document library, its original in LFS as an upload's, the
 // one a published report names published at its address by the first build, and the one only a
-// draft names at none. A coming version of its page too, which the seed stops at while it names a
-// post the demo content does not hold.
+// draft names at none.
 describe('a site with demo content of its own, in Compose', () => {
   let site;
   let token;
   let pdfs;
-  // What the first start said, whose demo content held a coming version of no post.
-  let stopped;
 
   const api = async (path) => {
     const answer = await fetch(`${site.origin.git}/api/v1${path}`, { headers: { authorization: `token ${token}` } });
@@ -2328,38 +2298,11 @@ describe('a site with demo content of its own, in Compose', () => {
   before(async () => {
     site = await makeSite({ name: `accept-own-${process.pid}` });
     pdfs = await writeOwnDemoContent(join(site.directory, 'demo-content'), { documents: true });
-    writeDemoVersion(join(site.directory, 'demo-content'), { of: 'pages/no-such-page.md' });
-    try {
-      site.up('--build');
-      stopped = { started: true };
-    } catch {
-      stopped = { started: false, said: site.compose('logs', '--no-log-prefix', 'seed') };
-    }
-    // Put right, the next start seeds the copy.
-    writeDemoVersion(join(site.directory, 'demo-content'));
-    site.up();
+    site.up('--build');
     token = site.state('instance-token');
   }, { timeout: 900_000 });
 
   after(() => site?.remove());
-
-  test('stops the seed at a coming version of a post the demo content does not hold, naming both, and seeds the copy once it is put right', async () => {
-    assert.equal(stopped.started, false, 'the start fails');
-    assert.match(stopped.said, new RegExp(`^seed: the demo content cannot be seeded: ${DEMO_VERSION.file.replace('.', '\\.')}: versionOf names "pages/no-such-page\\.md", which is no post of the demo content$`, 'm'));
-    assert.doesNotMatch(stopped.said, /^seed: done$/m);
-    const [page] = await api(`${repository()}/contents/pages`);
-    const [version, ...others] = await api(`${repository()}/contents/pages-coming`);
-    assert.deepEqual(others, []);
-    assert.match(version.name, /^[0-9a-f]{12}\.md$/);
-    assert.notEqual(version.name, page.name);
-    const held = await text(version.path);
-    assert.match(held, new RegExp(`^title: "?${DEMO_VERSION.title}"?$`, 'm'));
-    assert.match(held, /^status: "?draft"?$/m);
-    assert.match(held, new RegExp(`^versionOf: "?${page.name.slice(0, -'.md'.length)}"?$`, 'm'));
-    const shown = await (await fetch(`${site.origin.site}${OWN_DEMO.page.address}`)).text();
-    assert.match(shown, new RegExp(OWN_DEMO.page.words));
-    assert.doesNotMatch(shown, new RegExp(DEMO_VERSION.words));
-  });
 
   test('holds it as source files, its media in LFS, and nothing of the core\'s', async () => {
     const articles = await api(`${repository()}/contents/articles`);

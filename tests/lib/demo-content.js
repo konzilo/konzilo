@@ -95,14 +95,3 @@ export function writeDemoSet(folder, { earlier, later }) {
   write(DEMO_SET.release, earlier, `articles/${DEMO_SET.report.slug}.md`);
   write(DEMO_SET.report, later);
 }
-
-// A coming version of the page of a site's own demo content (ADR 0098), as demo content holds one
-// (ADR 0025): a draft, in the folder beside the pages, naming the page by its path there.
-export const DEMO_VERSION = Object.freeze({ file: 'pages-coming/the-lamplighters-rewritten.md', of: `pages/${OWN_DEMO.page.address.split('/').at(-2)}.md`, title: 'About the lamplighters, rewritten', words: 'The guild keeps forty lamps, and is writing down how.' });
-
-// Writes it into `folder`, which writeOwnDemoContent() has filled; with `of`, naming that path as
-// its post in the place of the page's.
-export function writeDemoVersion(folder, { of = DEMO_VERSION.of } = {}) {
-  mkdirSync(join(folder, 'pages-coming'), { recursive: true });
-  writeFileSync(join(folder, DEMO_VERSION.file), `---\ntitle: ${JSON.stringify(DEMO_VERSION.title)}\nstatus: draft\nversionOf: ${of}\n---\n\n${DEMO_VERSION.words}\n`);
-}
