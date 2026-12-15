@@ -1,6 +1,6 @@
 # ADR 0067: Draw the live preview's page again under a view transition, and keep its scroll
 
-**Date:** 2026-11-10, amended 2026-11-11 and 2026-12-13 · **Status:** Accepted. Settled by Thomas: the preview draws a page again without an empty frame, keeping the scroll, on every site with no script of its own, and a browser without view transitions reloads it on a white frame, with the scroll kept (2026-11-10). The rest is a technical choice; Thomas may veto.
+**Date:** 2026-11-10, amended 2026-11-11, 2026-12-13 and 2026-12-15 · **Status:** Accepted. Settled by Thomas: the preview draws a page again without an empty frame, keeping the scroll, on every site with no script of its own, and a browser without view transitions reloads it on a white frame, with the scroll kept (2026-11-10). The rest is a technical choice; Thomas may veto.
 
 ## Decision
 
@@ -10,6 +10,7 @@
 - **The guard lets a page replace itself with its own address,** the same path and query, sent by no form, and stops all else as [ADR 0032](0032-preview-live-beside-the-form-and-share-a-draft-through-a-secret-link.md) has it.
 - **A browser without view transitions across documents,** or whose session storage is closed to the frame, reloads on the white behind the frame ([ADR 0064](0064-let-the-preview-stand-where-an-editor-wants-it-and-show-a-field-its-block-and-back.md)), and a reload keeps the scroll.
 - **A page with refused blocks marked is drawn again as any other** (2026-12-13). What marks them is in the page as it is read, in a script last in its body, which takes itself out as it runs ([ADR 0032](0032-preview-live-beside-the-form-and-share-a-draft-through-a-secret-link.md)), and runs before the page has been read whole: the marks are drawn, and what stands in for a block never drawn has its height, by the time the page goes back to where it was scrolled to. The page that goes keeps the marks it has until it is gone, whatever its pane tells it of the answer the new page is drawn for.
+- **A page shown with a coming version is drawn again with it** (2026-12-15). The source file asked for as its post is named in the page's address, in its query ([ADR 0098](0098-keep-a-coming-version-of-a-published-post-as-a-source-file-of-its-own-which-replaces-its-post-when-it-goes-out.md)), and the page replaces itself with its own address, query and all: the page that comes is asked for with the same file, in the pane beside a coming version's form and in a tab alike, and no page is drawn again as the post without it.
 - **Every site has it,** with no script of its own, in the pane and in a window of its own alike, since both frame the same page.
 
 ## Why
