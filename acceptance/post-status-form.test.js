@@ -89,6 +89,14 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await page.locator('section.field[data-left]').first().waitFor({ state: 'detached' });
       await name().waitFor();
     };
+    // One file of the test repository, by its path, where the engine keeps them in the browser's
+    // own file system: Playwright's WebKit keeps them in memory alone, where none is read.
+    const readable = engineName !== 'webkit';
+    const fileAt = (path) => page.evaluate(async (parts) => {
+      let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('sveltia-cms-test');
+      for (const one of parts.slice(0, -1)) folder = await folder.getDirectoryHandle(one);
+      return (await (await folder.getFileHandle(parts.at(-1))).getFile()).text();
+    }, path.split('/'));
     const statusOf = (id, title, more = {}) => ({ file: `articles/${id}.md`, version: 'v1', status: 'live', stillShown: true, id, type: 'article', title, address: '/the-offer/', ...more });
     const versionOf = (id, standing, more = {}) => ({ id, collection: 'articles-coming', languages: [{ language: null, file: `articles-coming/${id}.md`, version: 'v1', status: standing, moment: null, dateByMoment: false, saved: { moment: '2026-12-14T15:10:00Z', account: { login: 'ebba', name: 'Ebba Editor' } }, ...more }] });
     // A published article, saved through its form, and its ID.
@@ -387,6 +395,48 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await status().getByText('Published', { exact: true }).waitFor();
       assert.equal(await status().getByRole('radio').count(), 0);
       assert.equal(await headline().inputValue(), 'The opening night');
+    });
+
+    test('a post that went out by its triggers holds the date the site gave it and no triggers, with nothing counted as changed, and its next save writes them with the status', async () => {
+      await openNew(page, 'articles');
+      await name().fill('The sequel');
+      await headline().fill('The sequel');
+      await status().getByRole('radio', { name: 'Scheduled', exact: true }).click();
+      await fieldAt('group-status.date').locator('input[type="datetime-local"]').fill('2999-01-01T09:00');
+      const group = page.locator('section.field[data-key-path="group-status"]');
+      await group.getByRole('button', { name: '+ Or another trigger', exact: true }).click();
+      await group.getByRole('group', { name: 'Trigger 2 on row 1' }).getByRole('combobox', { name: 'Type', exact: true }).selectOption('article');
+      await save();
+      const id = await idShown();
+      const held = () => page.evaluate(() => {
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        const [was, is] = [draft.originalValues._default, draft.currentValues._default];
+        return {
+          status: is['group-status.status'],
+          date: is['group-status.date'],
+          triggers: Object.keys(is).filter((key) => key.startsWith('group-status.triggers')),
+          differing: [...new Set([...Object.keys(was), ...Object.keys(is)])].filter((key) => JSON.stringify(was[key]) !== JSON.stringify(is[key])),
+        };
+      });
+      assert.notDeepEqual((await held()).triggers, [], 'its file holds triggers, and no date');
+      // The site says that it is live, dated by the moment its triggers came to hold.
+      service.posts = [...service.posts, statusOf(id, 'The sequel', { address: '/the-sequel/', date: '2026-11-21T08:00:00Z' })];
+      await toList();
+      await go(`#/collections/articles/entries/${id}`);
+      await status().getByRole('group', { name: 'Status' }).getByText('Published', { exact: true }).waitFor();
+      await newVersion().and(page.locator(':enabled')).waitFor();
+      assert.deepEqual(await held(), { status: 'published', date: '2026-11-21T08:00:00Z', triggers: [], differing: [] });
+      assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true, 'so its Save is not offered');
+      await headline().fill('The sequel, changed');
+      await save();
+      if (readable) {
+        const file = frontMatterOf(await fileAt(`articles/${id}.md`));
+        assert.deepEqual([file.status, file.date, file.triggers, file.headline], ['published', '2026-11-21T08:00:00Z', undefined, 'The sequel, changed']);
+      }
+      await toList();
+      await go(`#/collections/articles/entries/${id}`);
+      await status().getByText('Published', { exact: true }).waitFor();
+      assert.deepEqual(await held(), { status: 'published', date: '2026-11-21T08:00:00Z', triggers: [], differing: [] });
     });
 
     test('a Save stopped by a problem of a published post names New coming version, and the coming version begun from it saves as a draft', async () => {

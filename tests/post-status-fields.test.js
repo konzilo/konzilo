@@ -175,6 +175,18 @@ describe('a post that went out at its moment', () => {
     assert.equal(publishedInForm(null), true, 'a check at Save takes it as published');
   });
 
+  test('holds, where it went out by its triggers, the date the site gave it and no triggers, in what it was opened with too, so that its next save leaves its date and its address', async () => {
+    service({ status: { ...liveStatus('live'), posts: [{ ...liveStatus('live').posts[0], date: '2026-11-21T08:00:00Z' }] } });
+    const form = formOf({ saved: 'scheduled', date: '' });
+    const triggers = { 'group-status.triggers.0.0.published.0.0.type': 'article', 'group-status.triggers.0.0.since': '2026-11-20T10:00:00Z' };
+    for (const held of [form.draft.currentValues._default, form.draft.originalValues._default, form.draft.originalEntry.locales._default.content]) Object.assign(held, triggers);
+    const tree = await editor().status(form);
+    assert.deepEqual(lines(tree), ['Published']);
+    for (const held of [form.draft.currentValues._default, form.draft.originalValues._default]) {
+      assert.deepEqual(held, { [STATUS]: 'published', 'group-status.date': '2026-11-21T08:00:00Z', 'group-name.title': 'The offer' });
+    }
+  });
+
   test('stands in the room of the line, saying that it reads, with its acts switched off, until the service has said', async () => {
     const { answer } = service({ status: liveStatus('live'), held: true });
     const form = formOf({ saved: 'scheduled' });

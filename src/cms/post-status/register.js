@@ -49,7 +49,7 @@ import { sourceOf } from '../source.js';
 import { momentShown } from '../submissions/client.js';
 import { beginVersion, registerBeginning, showsVersion } from './begin.js';
 import { readComingVersions, unsettled } from './client.js';
-import { leavesByDate, maybeOut, rowsOf, savedContent, savedStatus, standsPublished, waitingOnce } from './model.js';
+import { leavesByDate, maybeOut, rowsOf, savedContent, savedStatus, standsPublished, waitingOnce, wentOutValues } from './model.js';
 import { copied, forms, markWentOut, publishedInForm, showsForm, STATUS_PATH, sveltia } from './standing.js';
 import { unpublishPost } from './unpublish.js';
 import { COMING_VERSIONS_WIDGET, STATUS_WIDGET } from './widget.js';
@@ -268,9 +268,10 @@ export function registerPostStatus(CMS, config, { lock }) {
     const { published, reading } = isVersion ? { published: false, reading: false } : standingOf(form, status, { collection, id });
     const key = `${collection}/${id}`;
 
-    // A post that went out at its moment holds the status published in its form from then on, in
-    // each language that did, with nothing counted as changed; a check at Save is told which form
-    // is open; and where a person lands who leaves a coming version's form, which post it names.
+    // A post that went out holds the status published in its form from then on, in each language
+    // that did, and one that went out by its triggers the date the site gave it in their place
+    // (wentOutValues()), with nothing counted as changed; a check at Save is told which form is
+    // open; and where a person lands who leaves a coming version's form, which post it names.
     React.useEffect(() => {
       if (!drawn) return;
       showsForm(isVersion ? null : store);
@@ -279,13 +280,18 @@ export function registerPostStatus(CMS, config, { lock }) {
       const entries = sveltia()?.entries() ?? [];
       const files = filesOf(status.posts, collection, id);
       for (const locale of Object.keys(draft.currentValues ?? {})) {
-        if (savedStatus({ draft, entries, locale, path: STATUS_PATH }) !== SCHEDULED || inPane(files, locale)[0]?.status !== 'live') continue;
+        const [file] = inPane(files, locale);
+        if (savedStatus({ draft, entries, locale, path: STATUS_PATH }) !== SCHEDULED || file?.status !== 'live') continue;
         markWentOut(draft, locale);
         if (draft.currentValues[locale]?.[STATUS_PATH] !== SCHEDULED) continue;
         // What the form was opened with is given anew, whole, since Sveltia tells unsaved changes
         // by what it first read of that, and first, so that it finds the two alike.
-        if (draft.originalValues?.[locale]) draft.originalValues[locale] = { ...copied(draft.originalValues[locale]), [STATUS_PATH]: PUBLISHED };
-        draft.currentValues[locale][STATUS_PATH] = PUBLISHED;
+        if (draft.originalValues?.[locale]) draft.originalValues[locale] = wentOutValues(copied(draft.originalValues[locale]), file.date);
+        // What the form holds, a value at a time, as Sveltia writes a form's values over others.
+        const held = draft.currentValues[locale];
+        const next = wentOutValues(copied(held), file.date);
+        for (const [key, value] of Object.entries(next)) if (held[key] !== value) held[key] = value;
+        for (const key of Object.keys(held)) if (!Object.hasOwn(next, key)) delete held[key];
       }
     });
     // The status takes the focus in the form an unpublishing reopened.

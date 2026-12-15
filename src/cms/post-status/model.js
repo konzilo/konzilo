@@ -64,6 +64,26 @@ export function maybeOut({ saved, date, triggers, now }) {
 }
 
 /**
+ * What the form of a post that went out holds in a language from then on, which its next save
+ * writes: the status published; and, for one that went out by its triggers, whose file holds no
+ * date, the date the site gave it, the moment the triggers came to hold, with the triggers gone.
+ * Its content file and its address then stay as they are, since a published post is dated by its
+ * file, and its triggers are read of a scheduled post alone. A post that went out at a moment
+ * alone holds that moment as its date already.
+ * @param {object} values what the form holds in the language, flat
+ * @param {string | undefined} date the date the post's content file holds, as the publish status
+ *   tells it, undefined for a type with no date
+ * @returns {object} the form's values, flat
+ */
+export function wentOutValues(values, date) {
+  const triggers = `${STATUS_GROUP}.triggers`;
+  const byTriggers = Object.keys(values).some((key) => key.startsWith(`${triggers}.`));
+  const kept = Object.fromEntries(Object.entries(values).filter(([key]) => !byTriggers || !within(key, triggers)));
+  const moment = byTriggers ? momentOf(date ?? '') : null;
+  return { ...kept, ...(moment ? { [`${STATUS_GROUP}.date`]: moment } : {}), [`${STATUS_GROUP}.status`]: PUBLISHED };
+}
+
+/**
  * Whether a save would take a post that stands published off the site by its date: it is saved as
  * published with a date that lies ahead, and the site shows a post from its date on (ADR 0031).
  * @param {{ published: boolean, status: string, date: *, now: string }} post whether it stands
