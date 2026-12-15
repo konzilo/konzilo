@@ -415,7 +415,6 @@ export function registerHistory(CMS, config) {
         const item = made('li', 'konzilo-history-revision', list);
         item.dataset.commit = revision.commit;
         const when = made('p', 'konzilo-history-when', item);
-        if (revision.wentOut) item.dataset.wentOut = '';
         const time = made('time', '', when, whenWords(revision));
         time.dateTime = whenOf(revision);
         made('p', 'konzilo-history-who', item, whoWords(revision));
