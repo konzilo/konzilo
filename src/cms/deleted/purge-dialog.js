@@ -9,9 +9,8 @@
 
 import { say } from '../interface-language.js';
 import { momentValue, wordsShown } from '../refusals.js';
-import { DOCUMENT_LIBRARY_FOLDER } from '../../format/documents.js';
-import { IMAGE_LIBRARY_FOLDER } from '../../format/masters.js';
 import { fetchedEntry } from './client.js';
+import { purgeWords } from './words.js';
 
 const react = () => globalThis.__SVELTIA_CMS_REACT__;
 // How often a purge that waits or runs is looked at again.
@@ -19,17 +18,19 @@ const LOOK = 2000;
 // What this tab purged, said once after it loads again.
 const PURGED_KEY = 'konzilo-purged';
 
-// The purge this tab asked for, { id, title }, kept in the tab's storage from the moment it starts,
-// since every tab that saw it coming loads again once it is done (lock/register.js), before this
-// page may have seen it done.
-const asked = (purge, title) => {
+// The purge this tab asked for, { id, title, version }, `title` what was written to confirm it and
+// `version` whether it was of a coming version, kept in the tab's storage from the moment it
+// starts, since every tab that saw it coming loads again once it is done (lock/register.js),
+// before this page may have seen it done.
+const asked = (purge, title, version) => {
   try {
-    globalThis.sessionStorage?.setItem(PURGED_KEY, JSON.stringify({ id: purge.id, title }));
+    globalThis.sessionStorage?.setItem(PURGED_KEY, JSON.stringify({ id: purge.id, title, version }));
   } catch { /* Nothing said after the page loads again, then. */ }
 };
 
 // What this tab purged before it loaded again, by `purge`, the last purge as the service tells it
-// to an Admin: its entry's name, where it is the purge this tab asked for and is done, else null.
+// to an Admin: { title, version }, as the tab kept them, where it is the purge this tab asked for
+// and is done, else null.
 // What the tab kept goes once that purge has ended, and is said for as long as the page is open.
 let purgedLast;
 export function purgedBefore(purge) {
@@ -45,7 +46,7 @@ export function purgedBefore(purge) {
   try {
     globalThis.sessionStorage?.removeItem(PURGED_KEY);
   } catch { /* Said once all the same. */ }
-  purgedLast = purge.state === 'done' ? kept.title : null;
+  purgedLast = purge.state === 'done' ? { title: kept.title, version: kept.version === true } : null;
   return purgedLast;
 }
 
@@ -61,25 +62,21 @@ function formShown({ form, name, since }, collectionOf) {
 const FAILED = { 'not-deleted': 'deleted.purgeFailed-not-deleted', 'not-found': 'deleted.purgeFailed-not-found', unanswered: 'deleted.purgeFailed-unanswered', unfinished: 'deleted.purgeFailed-unfinished' };
 const failedWords = (reason) => say(FAILED[reason] ?? 'deleted.purgeFailed-broke');
 
-// What goes with a library entry, in words, by its library; a post's or a term's is `deleted.purgeWhat`.
-const PURGE_WHAT = { [IMAGE_LIBRARY_FOLDER]: 'deleted.purgeWhatImage', [DOCUMENT_LIBRARY_FOLDER]: 'deleted.purgeWhatDocument' };
-
-// A deleted entry as the dialog purges it, `row` as the *Deleted* page lists it: what it is
-// called, what goes, and how it is confirmed and asked for, kept for the page from the moment it
-// starts.
-function entrySubject(row, service, collectionOf) {
-  const { title } = row;
-  const values = { title, collection: collectionOf(row.collection)?.label ?? row.collection };
+// A deleted entry as the dialog purges it, `row` as the *Deleted* page lists and names it: what it
+// is called, what goes, and how it is confirmed and asked for, kept for the page from the moment it
+// starts. A coming version is confirmed by its post's title (words.js).
+function entrySubject(row, service) {
+  const { heading, during, what, write, written, version } = purgeWords(row);
   return {
-    heading: wordsShown({ name: 'deleted.purgeTitle', values }),
-    during: wordsShown({ name: 'deleted.purgeOf', values }),
-    what: say(PURGE_WHAT[row.collection] ?? 'deleted.purgeWhat'),
+    heading,
+    during,
+    what,
     noWayBack: say('deleted.purgeNoWayBack'),
-    write: wordsShown({ name: 'deleted.purgeWrite', values: { title } }),
-    matches: (written) => written.trim() === title.trim(),
+    write,
+    matches: (given) => given.trim() === written.trim(),
     start: async (course) => {
       const answer = await service.start(row.path, course);
-      if (answer.purge?.id && !answer.busy) asked(answer.purge, title);
+      if (answer.purge?.id && !answer.busy) asked(answer.purge, written, version);
       return answer;
     },
     failed: (purge) => failedWords(purge?.reason),
@@ -108,7 +105,7 @@ export function PurgeDialog({ row = null, subject: given = null, started = null,
   const [purge, setPurge] = useState(started);
   const [said, setSaid] = useState(null);
   const ours = useRef(started?.id ?? null);
-  const [subject] = useState(() => given ?? (row ? entrySubject(row, service, collectionOf) : unfinishedSubject()));
+  const [subject] = useState(() => given ?? (row ? entrySubject(row, service) : unfinishedSubject()));
 
   // The focus goes back where it was once the dialog has gone, as what is behind a modal dialog
   // takes none while it is open.

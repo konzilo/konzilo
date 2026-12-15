@@ -27,10 +27,11 @@ import { PUBLISHING_WIDGET } from '../publishing/widget.js';
 import { PUBLISHED_WITH_WIDGET } from '../publishing-sets/widget.js';
 import { sourceOf } from '../source.js';
 import { latestSaveOf, revisionsOf } from './client.js';
-import { compareForms, restoredValues } from './compare.js';
+import { VERSION_OF_WIDGET } from '../coming-version/widget.js';
+import { compareForms, isComingVersion, restoredValues } from './compare.js';
 import { bodiesBetween, wordsBetween } from './differences.js';
 import { draftIn, fileIn, ONE_LANGUAGE, paneLanguage } from './language.js';
-import { accountWords, choiceWords, latestWords, savedWords, withMoment } from './words.js';
+import { choiceWords, latestWords, whenOf, whenWords, whoWords, withMoment } from './words.js';
 import './history.css';
 
 const button = (words, parent, act, label) => madeButton('konzilo-history-button', words, parent, act, label);
@@ -94,7 +95,7 @@ export function registerHistory(CMS, config) {
       const option = (field.options ?? []).find((one) => (typeof one === 'object' ? one?.value : one) === value);
       if (typeof option?.label === 'string') return option.label;
     }
-    if (['relation', 'konzilo-authors'].includes(field?.widget) && typeof value === 'string') return entryTitle(value);
+    if (['relation', 'konzilo-authors', VERSION_OF_WIDGET].includes(field?.widget) && typeof value === 'string') return entryTitle(value);
     if (field?.widget === 'datetime' && !Number.isNaN(Date.parse(value))) return new Date(value).toLocaleString(languageTag(), MOMENT);
     return String(value);
   };
@@ -361,7 +362,7 @@ export function registerHistory(CMS, config) {
       label: choiceWords(revision),
       values: revision.values,
       restoreWords: withMoment('history.restoreOne', revision.moment),
-      restore: () => restore(form, revision.values, withMoment('history.restored', revision.moment)),
+      restore: () => restore(form, revision.values, withMoment(isComingVersion(form.fields) ? 'history.restoredVersion' : 'history.restored', revision.moment)),
     })),
   ];
 
@@ -398,6 +399,10 @@ export function registerHistory(CMS, config) {
       list.setAttribute('aria-label', say('history.list'));
       const choices = choicesOf(form, revisions);
       const compare = (id) => openComparison({ form, choices: choicesOf(form, revisions), from: id, to: 'form' });
+      // The revision that brought a coming version into the post is compared with the one before
+      // it, which shows what the version changed (ADR 0098), where the panel has read that one.
+      const before = (revision) => revisions.slice(revisions.indexOf(revision) + 1).find(({ values }) => values) ?? null;
+      const compareBefore = (revision) => openComparison({ form, choices: choicesOf(form, revisions), from: before(revision).commit, to: revision.commit });
       kept.forEach(({ at }, index) => {
         const item = made('li', 'konzilo-history-revision konzilo-history-replaced', list);
         made('p', 'konzilo-history-when', item, withMoment('history.replaced', at));
@@ -410,16 +415,18 @@ export function registerHistory(CMS, config) {
         const item = made('li', 'konzilo-history-revision', list);
         item.dataset.commit = revision.commit;
         const when = made('p', 'konzilo-history-when', item);
-        const time = made('time', '', when, savedWords(revision.moment));
-        time.dateTime = revision.moment;
-        made('p', 'konzilo-history-who', item, accountWords(revision.account));
+        if (revision.wentOut) item.dataset.wentOut = '';
+        const time = made('time', '', when, whenWords(revision));
+        time.dateTime = whenOf(revision);
+        made('p', 'konzilo-history-who', item, whoWords(revision));
         if (revision.status) made('p', 'konzilo-history-status', item, say('history.status', { status: revision.status }));
         if (!revision.values) {
           made('p', 'konzilo-history-note', item, revision.unreadable ? say('history.unreadable') : say('history.removedFile'));
           continue;
         }
         const ways = made('div', 'konzilo-history-ways', item);
-        button(say('history.compare'), ways, () => compare(revision.commit), withMoment('history.compareOne', revision.moment));
+        if (revision.wentOut && before(revision)) button(say('history.compare'), ways, () => compareBefore(revision), withMoment('history.compareWentOut', revision.wentOut.at));
+        else button(say('history.compare'), ways, () => compare(revision.commit), withMoment('history.compareOne', revision.moment));
         if (mayRestore()) {
           const choice = choices.find(({ id }) => id === revision.commit);
           button(say('history.restore'), ways, () => choice.restore(), choice.restoreWords);

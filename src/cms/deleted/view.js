@@ -1,6 +1,8 @@
-// The *Deleted* page (ADR 0077): the posts, terms and library entries deleted from the
-// source, newest deletion first, each with what its last save called it, its type, when it was
-// deleted and the account that pushed the deletion, a type at a time where one is chosen. A deleted
+// The *Deleted* page (ADR 0077): the posts, coming versions, terms and library entries deleted
+// from the source, newest deletion first, each with what its last save called it, its type, when it
+// was deleted and the account that pushed the deletion, a type at a time where one is chosen. A
+// coming version is named by its post's title, as a coming version, and its row says where its
+// post is deleted too (ADR 0098). A deleted
 // entry opens read-only, at its last revision, beside its revisions, which compare as a form's do,
 // and *Restore* saves it again, as a draft, under its own ID, and opens its form. An Admin also
 // purges one for good, from its row or as it is read, and finishes a purge that is unfinished
@@ -9,11 +11,12 @@
 
 import { signedInCredential } from '../credential.js';
 import { languageTag, say } from '../interface-language.js';
-import { momentValue, wordsShown } from '../refusals.js';
+import { wordsShown } from '../refusals.js';
 import { latestSaveOf, revisionsOf } from '../history/client.js';
-import { accountWords, choiceWords, savedWords, withMoment } from '../history/words.js';
+import { choiceWords, whenOf, whenWords, whoWords, withMoment } from '../history/words.js';
 import { deletedPages, entryTitle } from './client.js';
 import { PurgeDialog, purgedBefore, purgesWords, UnfinishedPurge } from './purge-dialog.js';
+import { byWords, lineWords, nameOf, postNote, purgedWords, purgeWords, restoreNotes } from './words.js';
 import { purgeService } from './purge.js';
 import { idOf, restoreDeleted } from './restore.js';
 import { sourceOf } from '../source.js';
@@ -28,7 +31,9 @@ const sveltia = () => globalThis.konziloSveltia;
 const MOMENT = { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' };
 const momentShown = (at) => new Date(at).toLocaleString(languageTag(), MOMENT);
 
-// An entry's last revision read as its form reads its file, and what it is called there.
+// An entry's last revision read as its form reads its file, and what it is called: `title`, by what
+// its last revision calls it, a coming version by its post's title, and `written`, what confirms
+// its purge (words.js).
 async function named(row, collectionOf) {
   let values = null;
   try {
@@ -36,7 +41,7 @@ async function named(row, collectionOf) {
   } catch {
     values = null;
   }
-  return { ...row, values, title: entryTitle({ values, collection: collectionOf(row.collection), path: row.path }) };
+  return { ...row, values, ...nameOf(row, entryTitle({ values, collection: collectionOf(row.collection), path: row.path })) };
 }
 
 // Opens a restored entry's form, once Sveltia has fetched it, as it fetches what another tab saved;
@@ -105,12 +110,14 @@ function DeletedList({ collection, collectionOf, onOpen, admin, onPurge }) {
         h('th', { scope: 'col' }, say('deleted.when')),
         h('th', { scope: 'col' }, say('deleted.who')),
         admin ? h('th', { scope: 'col' }, say('deleted.purgeColumn')) : null)),
-      h('tbody', null, shown.deleted.map((row) => h('tr', { key: row.path, 'data-path': row.path },
-        h('th', { scope: 'row' }, h('button', { type: 'button', className: 'konzilo-deleted-open', onClick: () => onOpen(row) }, row.title)),
+      h('tbody', null, shown.deleted.map((row, at) => h('tr', { key: row.path, 'data-path': row.path },
+        h('th', { scope: 'row' },
+          h('button', { type: 'button', className: 'konzilo-deleted-open', 'aria-describedby': postNote(row) ? `konzilo-deleted-also-${at}` : undefined, onClick: () => onOpen(row) }, row.title),
+          postNote(row) ? h('span', { id: `konzilo-deleted-also-${at}`, className: 'konzilo-deleted-also' }, postNote(row)) : null),
         h('td', null, collectionOf(row.collection)?.label ?? row.collection),
         h('td', null, h('time', { dateTime: row.moment }, momentShown(row.moment))),
-        h('td', null, row.account ? row.account.name : say('deleted.unknownAccount')),
-        admin ? h('td', null, h('button', { type: 'button', className: 'konzilo-deleted-button konzilo-purge-open', 'aria-label': wordsShown({ name: 'deleted.purgeOne', values: { title: row.title } }), onClick: () => onPurge(row) }, say('deleted.purge'))) : null)))),
+        h('td', null, byWords(row)),
+        admin ? h('td', null, h('button', { type: 'button', className: 'konzilo-deleted-button konzilo-purge-open', 'aria-label': purgeWords(row).one, onClick: () => onPurge(row) }, say('deleted.purge'))) : null)))),
     shown.more ? h('button', { type: 'button', className: 'konzilo-deleted-button', onClick: older }, say('deleted.older')) : null);
 }
 
@@ -146,8 +153,8 @@ function Revisions({ row, fields, history }) {
     state.failed ? h('p', { className: 'konzilo-deleted-state', role: 'alert' }, say('history.failed')) : null,
     state.failed ? h('button', { type: 'button', className: 'konzilo-deleted-button', onClick: () => load(state) }, say('history.retry')) : null,
     h('ol', { className: 'konzilo-history-list', 'aria-label': say('history.list') }, state.revisions.map((revision) => h('li', { key: revision.commit, className: 'konzilo-history-revision', 'data-commit': revision.commit },
-      h('p', { className: 'konzilo-history-when' }, h('time', { dateTime: revision.moment }, savedWords(revision.moment))),
-      h('p', { className: 'konzilo-history-who' }, accountWords(revision.account)),
+      h('p', { className: 'konzilo-history-when' }, h('time', { dateTime: whenOf(revision) }, whenWords(revision))),
+      h('p', { className: 'konzilo-history-who' }, whoWords(revision)),
       revision.status ? h('p', { className: 'konzilo-history-status' }, say('history.status', { status: revision.status })) : null,
       !revision.values ? h('p', { className: 'konzilo-history-note' }, revision.unreadable ? say('history.unreadable') : say('history.removedFile')) : null,
       revision.values && revision.commit !== row.last.commit && readable.some(({ commit }) => commit === row.last.commit)
@@ -158,7 +165,7 @@ function Revisions({ row, fields, history }) {
 
 // Whether a deleted entry was a post made from a feed, which only its feed brings back (ADR 0079).
 const fromFeed = (row) => {
-  if (!row.path.endsWith('.md') || typeof row.last?.text !== 'string') return false;
+  if (row.kind !== 'post' || typeof row.last?.text !== 'string') return false;
   try {
     return isFeedPost(frontMatterOf(row.last.text));
   } catch {
@@ -218,16 +225,14 @@ function DeletedEntry({ row, collection, history, lock, api, repository, branch,
       if (!gone.current) setState({ restoring: false, said: say('deleted.restoreFailed'), alert: true });
     }
   };
-  const kind = collection?.label ?? row.collection;
-  const line = row.account
-    ? wordsShown({ name: 'deleted.line', values: { collection: kind, moment: momentValue(row.moment), account: row.account.name } })
-    : wordsShown({ name: 'deleted.lineUnknown', values: { collection: kind, moment: momentValue(row.moment) } });
+  const line = lineWords(row, collection?.label ?? row.collection);
+  const notes = keptFromRestore(row) ? [keptFromRestore(row)] : restoreNotes(row);
   return h('article', { className: 'konzilo-deleted-entry', 'aria-labelledby': 'konzilo-deleted-title' },
     h('div', { className: 'konzilo-deleted-ways' },
       h('button', { type: 'button', className: 'konzilo-deleted-button', onClick: onBack }, say('deleted.back'))),
     h('h2', { id: 'konzilo-deleted-title', ref: heading, tabIndex: -1 }, row.title),
     h('p', { className: 'konzilo-deleted-line' }, line),
-    h('p', { className: 'konzilo-deleted-note' }, keptFromRestore(row) ?? say('deleted.restoreWords')),
+    notes.map((note, at) => h('p', { key: at, className: 'konzilo-deleted-note' }, note)),
     keptFromRestore(row) && !admin ? null : h('div', { className: 'konzilo-deleted-ways' },
       keptFromRestore(row) ? null : h('button', { type: 'button', className: 'konzilo-deleted-button konzilo-deleted-restore', disabled: state.restoring, onClick: restore }, say('deleted.restore')),
       admin ? h('button', { type: 'button', className: 'konzilo-deleted-button konzilo-purge-open', onClick: () => onPurge(row) }, say('deleted.purge')) : null),
@@ -282,7 +287,7 @@ export function deletedPage({ config, history, lock }) {
       back.current = null;
     }, [opened]);
     return h('div', { className: 'konzilo-deleted' },
-      purged ? h('p', { className: 'konzilo-deleted-told', role: 'status' }, wordsShown({ name: 'deleted.purgedNow', values: { title: purged } })) : null,
+      purged ? h('p', { className: 'konzilo-deleted-told', role: 'status' }, purgedWords(purged)) : null,
       purging ? h(PurgeDialog, { key: purging.path, row: purging, service: purges, collectionOf, onClose: purgeClosed }) : null,
       h('div', { hidden: opened !== null },
         admin && standing.purge?.state === 'unfinished' ? h(UnfinishedPurge, { purge: standing.purge, service: purges, collectionOf }) : null,

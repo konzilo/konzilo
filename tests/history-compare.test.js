@@ -215,3 +215,22 @@ test('keeps only the post\'s own status and date as they are, and restores a fie
   const notAPost = [{ name: 'event', widget: 'object', label: 'Event', fields: [{ name: 'status', widget: 'string' }, { name: 'date', widget: 'datetime' }] }];
   assert.deepEqual(restoredValues({ fields: notAPost, current: { 'event.status': 'a', 'event.date': 'x' }, revision: { 'event.status': 'b', 'event.date': 'y' } }), { 'event.status': 'b', 'event.date': 'y' });
 });
+
+// A coming version's form (ADR 0098) holds its moment apart from the post's date, and the choice to
+// date the post by that moment: a restore leaves each as the form holds it, with its status.
+test('keeps a coming version\'s status, moment, dating choice and date as they are', () => {
+  const fields = [
+    { name: 'versionOf', widget: 'konzilo-version-of', label: 'Coming version' },
+    { name: 'group-status', widget: 'konzilo-group', label: 'Status and date', fields: [
+      { name: 'status', widget: 'select', label: 'Status' },
+      { name: 'moment', widget: 'datetime', label: 'Moment' },
+      { name: 'triggers', widget: 'konzilo-schedule', label: 'Triggers' },
+      { name: 'dateByMoment', widget: 'konzilo-date-by-moment', label: 'Date the post by the moment this version goes out' },
+      { name: 'date', widget: 'konzilo-version-date', label: 'Date' },
+    ] },
+    { name: 'body', widget: 'konzilo-body', label: 'Body' },
+  ];
+  const current = { versionOf: 'aaaaaaaaaaaa', 'group-status.status': 'scheduled', 'group-status.moment': '2027-03-01T08:00:00Z', 'group-status.dateByMoment': true, body: 'Now.' };
+  const revision = { versionOf: 'aaaaaaaaaaaa', 'group-status.status': 'draft', 'group-status.moment': '2027-01-01T08:00:00Z', 'group-status.dateByMoment': false, 'group-status.date': '2026-12-03T08:00:00Z', body: 'Then.' };
+  assert.deepEqual(restoredValues({ fields, current, revision }), { ...current, body: 'Then.' });
+});
