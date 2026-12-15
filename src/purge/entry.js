@@ -1,7 +1,10 @@
-// A purge of a deleted post, term, image library entry or document library entry (ADR 0078): every
-// revision of its source file goes from the source repository's history, and every content file the
-// builds made from it from the content repository's, with the rules that led to it or from or to an
-// address it had (ADR 0036); for an image library entry, its original, and for a document library
+// A purge of a deleted post, coming version, term, image library entry or document library entry
+// (ADR 0078): every revision of its source file goes from the source repository's history, and
+// every content file the builds made from it from the content repository's, with the rules that
+// led to it or from or to an address it had (ADR 0036); for a post, every revision of each coming
+// version of it whose file is gone, deleted or brought into the post's own file once it had gone
+// out (ADR 0098); for a coming version, which has no content file and no address of its own, what
+// the content's ledger remembered of it; for an image library entry, its original, and for a document library
 // entry, every original any revision of it named and its covers, each unless another entry or a
 // file in the current source names the same one (ADR 0055, ADR 0063), with the masters made of
 // them and the LFS objects no commit names any longer. A document's addresses go on answering that
@@ -19,6 +22,7 @@ import { createHash } from 'node:crypto';
 import { parse as parseYaml } from 'yaml';
 
 import { termSlug } from '../format/addresses.js';
+import { comingFolder, VERSION_OF } from '../format/coming-version.js';
 import { documentAddress, documentEntryFiles, documentFile, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_TYPES, DOCUMENTS_FOLDER, documentOfAddress, entrySlug, factsFile, ORIGINAL_FOLDERS } from '../format/documents.js';
 import { lfsObject } from '../format/lfs.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER, mediaOriginal } from '../format/masters.js';
@@ -75,15 +79,40 @@ const exists = async (git, object) => {
   }
 };
 
-// The addresses a post's own file gives it beside its own, `otherAddresses`.
-function otherAddressesOf(bytes) {
+// What a post's or a coming version's file holds in its front matter, or nothing where it cannot
+// be read.
+function frontMatterOf(bytes) {
   const [, head] = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---/.exec(Buffer.from(bytes).toString('utf8')) ?? [];
   try {
-    const given = parseYaml(head ?? '')?.otherAddresses;
-    return Array.isArray(given) ? given.map((one) => one?.address).filter((one) => typeof one === 'string') : [];
+    const read = parseYaml(head ?? '');
+    return read !== null && typeof read === 'object' ? read : {};
   } catch {
-    return [];
+    return {};
   }
+}
+
+// The addresses a post's own file gives it beside its own, `otherAddresses`.
+function otherAddressesOf(bytes) {
+  const given = frontMatterOf(bytes).otherAddresses;
+  return Array.isArray(given) ? given.map((one) => one?.address).filter((one) => typeof one === 'string') : [];
+}
+
+// A coming version's key in the content's ledger: its source file's path without its extension.
+const versionKey = (path) => path.replace(/\.md$/, '');
+
+// The coming versions of the post at `path`, of the type whose collection is `collection`, whose
+// files are gone from the branch, deleted or brought into the post's file once they had gone out:
+// each file in the folder of the type's coming versions, in the post's language's folder, that
+// named the post in any revision.
+async function comingVersionsOf(git, { path, collection }) {
+  const id = idOf(path);
+  const folder = path.split('/').slice(0, -1).join('/').replace(collection, comingFolder(collection));
+  const versions = (await versionsBelow(git, comingFolder(collection), null)).filter(([one]) => one.split('/').slice(0, -1).join('/') === folder && one.endsWith('.md'));
+  const read = await blobsOf(git, versions.map(([, blob]) => blob));
+  const naming = new Set(versions.filter(([, blob]) => read.has(blob) && String(frontMatterOf(read.get(blob))[VERSION_OF] ?? '') === id).map(([one]) => one));
+  const gone = [];
+  for (const one of naming) if (!await exists(git, `${BRANCH}:${one}`)) gone.push(one);
+  return gone;
 }
 
 // An address as rules are matched by, or null for one that is no address on the site.
@@ -186,8 +215,9 @@ function documentRulesWithout(bytes, addresses) {
   return changed ? json({ ...read, rules }) : null;
 }
 
-// What goes from the source: the entry's file, the originals only it names, the addresses a post's
-// own file gave it, and the slugs a term or a document had. A document's slugs are no addresses it
+// What goes from the source: the entry's file, a post's coming versions whose files are gone, the
+// originals only it names, the addresses a post's own file gave it, and the slugs a term or a
+// document had. A document's slugs are no addresses it
 // was live at, which the content's ledger alone tells (ledgerPlan()). `originalObjects`: the LFS
 // objects of the originals that go, `{ oid, size }`, of which those no commit names once the history
 // is rewritten go from Forgejo too.
@@ -202,6 +232,8 @@ async function sourcePlan(git, entry) {
   const slugs = new Set();
   const originalObjects = [];
   if (kind === 'post') for (const bytes of read) for (const address of otherAddressesOf(bytes)) addresses.add(addressKey(address));
+  const coming = kind === 'post' ? await comingVersionsOf(git, entry) : kind === 'version' ? [path] : [];
+  for (const one of coming) drop.add(one);
   if (kind === 'term') {
     for (const bytes of read) {
       const slug = slugOfTerm(bytes);
@@ -222,7 +254,7 @@ async function sourcePlan(git, entry) {
     }
   }
   addresses.delete(null);
-  return { drop, addresses, slugs, originalObjects: [...new Map(originalObjects.map((one) => [one.oid, one])).values()] };
+  return { drop, addresses, slugs, versions: new Set(coming.map(versionKey)), originalObjects: [...new Map(originalObjects.map((one) => [one.oid, one])).values()] };
 }
 
 // What the content repository's ledgers say of the entry: the paths of its files and the addresses
@@ -255,7 +287,9 @@ async function ledgerPlan(git, entry) {
 // The ledger without the entry, and with an Admin's file named by its new version where the
 // purge changed it: its new text, or null where nothing changes. A document stays in it, live
 // nowhere, with the addresses it was live at, so that each answers that it is gone (ADR 0036).
-function ledgerWithout(bytes, { kind, key, id, files }) {
+// `versions`: the keys of the coming versions that go, the entry itself or a post's, of which the
+// ledger then remembers nothing, nor of any that names the post that goes.
+function ledgerWithout(bytes, { kind, key, id, files, versions }) {
   const ledger = readJson(bytes);
   if (ledger === null || typeof ledger !== 'object') return null;
   let changed = false;
@@ -265,7 +299,9 @@ function ledgerWithout(bytes, { kind, key, id, files }) {
       changed = true;
     }
   };
-  if (kind === 'post') for (const part of ['posts', 'awaited', 'released']) without(part, key);
+  if (kind === 'post') for (const part of ['posts', 'awaited', 'released', 'videos']) without(part, key);
+  const named = kind === 'post' ? Object.entries(ledger.versions ?? {}).filter(([, held]) => held?.post === key).map(([one]) => one) : [];
+  for (const one of new Set([...versions, ...named])) for (const part of ['versions', 'videos']) without(part, one);
   if (kind === 'term') without('terms', id);
   if (kind === 'document') without('entries', id);
   const document = kind === 'document' ? ledger.documents?.[id] : null;
@@ -377,7 +413,7 @@ async function entryPlan({ source, content, entry, before }) {
       return false;
     },
     change: (path, bytes) => {
-      if (path === POST_IDS_FILE) return ledgerWithout(bytes, { kind: entry.kind, key: ledger.key, id, files });
+      if (path === POST_IDS_FILE) return ledgerWithout(bytes, { kind: entry.kind, key: ledger.key, id, files, versions: plan.versions });
       if (path === REDIRECTS_FILE) return entry.kind === 'document' ? documentRulesWithout(bytes, addresses) : rulesWithout(bytes, { names, kind: entry.kind, addresses });
       return null;
     },
@@ -396,7 +432,7 @@ async function entryPlan({ source, content, entry, before }) {
   return { source: sourceRules, content: contentRules, outcome };
 }
 
-// Purges `entry`, { path, kind, collection }, `kind` one of `post`, `term`, `image` and
+// Purges `entry`, { path, kind, collection }, `kind` one of `post`, `version`, `term`, `image` and
 // `document`, as `by`, { login, name }, at `at`, as purgeHistories() does, which takes `tries`,
 // `sleep` and `noted`. Gives { source, content, record, outcome, paths, sourceObjects,
 // contentObjects, addresses }, the first four as purgeHistories() gives them, and in `outcome` and
