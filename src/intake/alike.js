@@ -7,6 +7,13 @@
 // written per language, as a file saved while the field was held the same in each does, takes the
 // main language's value until it is saved with its own, and is warned of, where it would otherwise
 // be refused. A post with no file in the main language keeps its own values.
+//
+// A post written from its coming version (ADR 0098) is aligned as it is then written: the main
+// language's values are those of what the post is written from in the main language, its coming
+// version there once that has gone out and its own file until then, and a translation written from
+// a coming version holds that version's file's own values where a post holds its own file's. A
+// coming version that waits, or is a draft, gives no other file anything. So the site reads the
+// same once a coming version is in its post's own file.
 
 import { isUnset, sameValue } from '../format/alike.js';
 import { isOwnField } from '../format/field-kinds.js';
@@ -18,14 +25,25 @@ import { say } from './words.js';
 // reason }, which its content file's warnings take.
 export function alignTranslations(run) {
   if (!run.several) return;
-  alignAmong(run.source.posts, translationSetOf);
-  // A coming version's languages, its files under one ID in its type's folder of them, are aligned
-  // among themselves, as those of a whole post of its own (ADR 0098).
-  alignAmong(run.source.versions, (version) => `${version.type.name}\n${version.id}`);
+  alignAmong(run.source.posts);
 }
 
-// Aligns the translations of each set, `setOf(post)` naming a post's.
-function alignAmong(posts, setOf) {
+/**
+ * Aligns again the translations of each post that a coming version has replaced in some language,
+ * once the coming versions that are on have replaced their posts, each as it is now written.
+ */
+export function alignReplaced(run) {
+  if (!run.several) return;
+  const replaced = new Set(run.source.posts.filter((post) => post.version).map(setOf));
+  if (replaced.size > 0) alignAmong(run.source.posts.filter((post) => replaced.has(setOf(post))));
+}
+
+const setOf = translationSetOf;
+
+// Aligns the translations of each set. What a translation's file holds itself stays as its
+// `given`, which a later alignment reads; a post written from its coming version holds the
+// version's.
+function alignAmong(posts) {
   const mains = new Map();
   for (const post of posts) {
     if (post.language?.main && !post.gone && !post.unreadable && !mains.has(setOf(post))) mains.set(setOf(post), post);
@@ -34,10 +52,11 @@ function alignAmong(posts, setOf) {
     if (post.gone || post.unreadable || !post.language || post.language.main) continue;
     const main = mains.get(setOf(post));
     if (!main || main.type.name !== post.type.name) continue;
-    const fields = { ...post.fields };
+    const given = post.version ? post.fields : post.given ?? post.fields;
+    const fields = { ...given };
     const warnings = [];
     for (const field of post.type.fields.filter(isOwnField)) {
-      const own = post.fields[field.name];
+      const own = given[field.name];
       const first = main.fields[field.name];
       if (!field.translated) {
         if (!isUnset(own) && !sameValue(field.type, first, own)) warnings.push({ field: field.name, reason: say('warning.alike-differs', { language: { language: main.language.tag } }) });
@@ -48,6 +67,7 @@ function alignAmong(posts, setOf) {
         warnings.push({ field: field.name, reason: say('warning.translation-lacks', { language: { language: main.language.tag } }) });
       }
     }
+    if (!post.version) post.given = given;
     post.fields = fields;
     post.alikeWarnings = warnings;
   }

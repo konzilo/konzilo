@@ -200,14 +200,16 @@ export function postFieldsFrom(version, own) {
 // post as a feed's or a source's is read in no coming version. A post that the moment of its own
 // publishing set dates stays dated by it where the version holds the date the post's own file held
 // then, as it does through a save of its own file (ADR 0084): the post's date stays when the
-// version goes out, and is the same once the version is in the post's own file.
+// version goes out, and is the same once the version is in the post's own file. A field held the
+// same in every language is aligned once every coming version that is on has replaced its post
+// (alike.js).
 function replace(post, version, run) {
   const fields = postFieldsFrom(version.fields, post.fields);
   post.own = { path: post.path, hash: post.hash, fields: post.fields, title: post.title, dated: post.dated, published: publishedMoment(post, run) };
   post.version = version;
   // Whether this is the build it goes out in, whose moment is then the post's last change.
   version.first = version.kept?.out === undefined;
-  Object.assign(post, { path: version.path, hash: version.hash, fields, body: version.body, bodyLine: version.bodyLine, title: version.title, alikeWarnings: version.alikeWarnings });
+  Object.assign(post, { path: version.path, hash: version.hash, fields, body: version.body, bodyLine: version.bodyLine, title: version.title, alikeWarnings: undefined });
   post.versionDated = version.fields[DATE_BY_MOMENT] === true;
   const setAt = post.versionDated ? null : setMomentFor(post, fields, run);
   post.dated = post.versionDated ? version.outAt : setAt ?? undefined;

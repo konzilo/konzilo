@@ -553,6 +553,87 @@ describe('a build that took a coming version out', () => {
       await sameAfterSave(site, out);
     });
   });
+
+  describe('on a site in several languages, of a field held the same in every language', () => {
+    const edition = { label: 'Edition', type: 'string', control: 'select', options: ['first', 'second'] };
+    const inTwo = { languages: ['en_GB', 'sv_SE'], images: description.images, types: { story: { ...description.types.story, address: { en_GB: '/{slug}/', sv_SE: '/sv/{slug}/' }, fields: { ...description.types.story.fields, edition } } } };
+    const ENGLISH = 'articles/en-GB/aaaaaaaaaaaa.md';
+    const SWEDISH = 'articles/sv-SE/aaaaaaaaaaaa.md';
+    const COMING_ENGLISH = 'articles-coming/en-GB/cccccccccccc.md';
+    const COMING_SWEDISH = 'articles-coming/sv-SE/cccccccccccc.md';
+    const swedish = { title: 'Erbjudandet', slug: 'erbjudandet' };
+    const editionOf = (file) => /^edition: "(.*)"$/m.exec(file)?.[1];
+    const editions = (site) => ({ english: editionOf(site.published()['articles/en-GB/offer.md']), swedish: editionOf(site.published()['articles/sv-SE/erbjudandet.md']) });
+    const warnings = (record) => Object.values(record.posts).flatMap((one) => one.warnings).map(({ name, field }) => ({ name, field: field?.name ?? field }));
+    // The build of the save: the site as it stood before it, and the same said of it.
+    const sameAfterSave = async (site, out) => {
+      assert.deepEqual(site.warned, []);
+      assert.equal(site.saves.length, 1);
+      const before = site.published();
+      const release = site.live.current();
+      const next = await site.build();
+      assert.equal(next.source, site.head(), 'the build read what the save left');
+      assert.deepEqual(editions(site), { english: editionOf(before['articles/en-GB/offer.md']), swedish: editionOf(before['articles/sv-SE/erbjudandet.md']) });
+      assert.deepEqual(site.published(), before);
+      assert.equal(site.live.current(), release, 'no new release');
+      assert.deepEqual(warnings(next), warnings(out), 'and the same is said of it');
+    };
+
+    test('a coming version that went out in another language than the main one alone leaves the field as the post holds it in the main language, before the save and after it', async () => {
+      const site = newSite({ [ENGLISH]: post({ edition: 'first' }), [SWEDISH]: post({ ...swedish, edition: 'first' }, 'Inget erbjudande är öppet.') }, inTwo);
+      await site.build();
+      site.commit('edith', { [COMING_SWEDISH]: version({ ...swedish, edition: 'second', status: 'published' }, 'Erbjudandet är öppet.') });
+      const out = await site.build();
+      assert.equal(out.posts[COMING_SWEDISH].state, 'live');
+      assert.match(site.published()['articles/sv-SE/erbjudandet.md'], /Erbjudandet är öppet\./);
+      assert.deepEqual(editions(site), { english: 'first', swedish: 'first' }, 'the main language\'s post holds the field, as for a post\'s own file');
+      assert.deepEqual(warnings(out), [{ name: 'warning.alike-differs', field: 'edition' }]);
+      assert.deepEqual(out.posts[COMING_SWEDISH].warnings.map(({ name }) => name), ['warning.alike-differs'], 'said of the coming version\'s file');
+      await sameAfterSave(site, out);
+    });
+
+    test('a coming version that went out in the main language alone gives the field to the post in every language, before the save and after it', async () => {
+      const site = newSite({ [ENGLISH]: post({ edition: 'first' }), [SWEDISH]: post({ ...swedish, edition: 'first' }, 'Inget erbjudande är öppet.') }, inTwo);
+      await site.build();
+      site.commit('edith', { [COMING_ENGLISH]: version({ edition: 'second', status: 'published' }) });
+      const out = await site.build();
+      assert.equal(out.posts[COMING_ENGLISH].state, 'live');
+      assert.deepEqual(editions(site), { english: 'second', swedish: 'second' });
+      assert.match(site.published()['articles/sv-SE/erbjudandet.md'], /Inget erbjudande är öppet\./);
+      assert.deepEqual(warnings(out), [{ name: 'warning.alike-differs', field: 'edition' }]);
+      assert.deepEqual(out.posts[SWEDISH].warnings.map(({ name }) => name), ['warning.alike-differs'], 'said of the Swedish post\'s own file, which holds another value');
+      await sameAfterSave(site, out);
+    });
+
+    test('a coming version that went out in one language while the main language\'s is a draft takes nothing from the draft', async () => {
+      const site = newSite({ [ENGLISH]: post({ edition: 'first' }), [SWEDISH]: post({ ...swedish, edition: 'first' }, 'Inget erbjudande är öppet.') }, inTwo);
+      await site.build();
+      site.commit('edith', {
+        [COMING_ENGLISH]: version({ edition: 'second', status: 'draft', translationsTogether: false }),
+        [COMING_SWEDISH]: version({ ...swedish, edition: 'first', status: 'published', translationsTogether: false }, 'Erbjudandet är öppet.'),
+      });
+      const out = await site.build();
+      assert.equal(out.posts[COMING_SWEDISH].state, 'live');
+      assert.deepEqual(editions(site), { english: 'first', swedish: 'first' }, 'nothing of a draft is public');
+      assert.deepEqual(warnings(out), []);
+      await sameAfterSave(site, out);
+      assert.notEqual(site.shown(COMING_ENGLISH), null, 'the draft stays');
+    });
+
+    test('a coming version that went out in every language gives the field as its main language\'s file holds it, before the save and after it', async () => {
+      const site = newSite({ [ENGLISH]: post({ edition: 'first' }), [SWEDISH]: post({ ...swedish, edition: 'first' }, 'Inget erbjudande är öppet.') }, inTwo);
+      await site.build();
+      site.commit('edith', {
+        [COMING_ENGLISH]: version({ edition: 'second', status: 'published' }),
+        [COMING_SWEDISH]: version({ ...swedish, edition: 'second', status: 'published' }, 'Erbjudandet är öppet.'),
+      });
+      const out = await site.build();
+      assert.deepEqual([out.posts[COMING_ENGLISH].state, out.posts[COMING_SWEDISH].state], ['live', 'live']);
+      assert.deepEqual(editions(site), { english: 'second', swedish: 'second' });
+      assert.deepEqual(warnings(out), []);
+      await sameAfterSave(site, out);
+    });
+  });
 });
 
 describe('the version writer\'s save through Forgejo', () => {

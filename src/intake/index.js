@@ -21,7 +21,7 @@ import { POST_IDS_FILE } from '../format/write.js';
 import { valueShown } from '../refusals.js';
 import { siteDescription, TRANSLATION_KEY_PATTERN } from '../site-description.js';
 import { addressWanted, allOthers, copiedOthers, earlier, holdAddresses, oldAddressesOf } from './addresses.js';
-import { alignTranslations } from './alike.js';
+import { alignReplaced, alignTranslations } from './alike.js';
 import { failedVersions, readVersions, releaseVersionsByTriggers, takeVersionsOut, versionMoments, versionRefusals, versionReports } from './coming-versions.js';
 import { readDatasets } from './datasets.js';
 import { climb, contextFor, handsFor } from './hands.js';
@@ -177,6 +177,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
   releaseVersionsByTriggers(run);
   holdSets(run);
   takeVersionsOut(run);
+  alignReplaced(run);
   for (const post of run.source.posts) previewStateOf(post, run);
   chooseStartPage(run);
   for (const post of run.source.posts) if (post.on) checkPost(post, run);
