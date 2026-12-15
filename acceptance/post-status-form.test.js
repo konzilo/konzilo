@@ -168,6 +168,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.equal(await status().getByRole('radio').count(), 0, 'no select');
       await newVersion().and(page.locator(':enabled')).waitFor();
       assert.deepEqual(await group.getByRole('button').evaluateAll((all) => all.map((one) => one.textContent)), ['New coming version', 'Unpublish']);
+      assert.equal(await group.evaluate((one) => document.getElementById(one.getAttribute('aria-describedby'))?.textContent), 'Published', 'the group is described by the line');
       // The keyboard reaches each: the tab key goes from the one to the other, and Enter presses.
       await newVersion().focus();
       // Safari's Tab key passes buttons by unless the system is set to full keyboard access, and
@@ -227,7 +228,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       // last, and its link opens it.
       const row = list().getByRole('listitem');
       await row.getByRole('link', { name: 'Draft: ‘The offer, rewritten’', exact: true }).waitFor();
-      assert.match(await row.textContent(), /^Draft: ‘The offer, rewritten’ Last saved .*2026.* by Ebba Editor\.$/);
+      assert.match(await row.textContent(), /^Draft: ‘The offer, rewritten’\. Last saved .*2026 at \d{2}:\d{2} \S+ by Ebba Editor\.$/);
       assert.equal(await list().getByRole('list', { name: 'Coming versions' }).count(), 1);
       await arrivedAt(new RegExp(`/collections/articles-coming/entries/${version}$`), () => row.getByRole('link').click());
       assert.equal(await name().inputValue(), 'The offer, rewritten');

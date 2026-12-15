@@ -15,10 +15,14 @@
 // unsaved stays in it. Where the coming versions cannot be read, it says what may be so. It holds
 // no React.
 
-import { languageName, say } from '../interface-language.js';
+import { languageName, languageTag, say } from '../interface-language.js';
 import { shortWords } from '../publishing/status.js';
-import { momentShown } from '../submissions/client.js';
 import { hasVersionIn, heldWith, waitingOnce } from './model.js';
+
+// A moment, naming its time zone, as the live preview's toolbar names one: 1 March 2031 at 09:00
+// CET.
+const MOMENT = { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' };
+const momentShown = (at) => new Date(at).toLocaleString(languageTag(), MOMENT);
 
 /**
  * How a coming version is named, as rowsOf() gives it, in the language of the pane: { link,

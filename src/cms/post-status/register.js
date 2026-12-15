@@ -247,6 +247,8 @@ export function registerPostStatus(CMS, config, { lock }) {
     const why = useReadOnlyWhy(React);
     const adminsPage = useAdminsPage(React);
     const [busy, setBusy] = React.useState(false);
+    // The act that reads what its question needs, before it asks: it shows that it is working.
+    const [working, setWorking] = React.useState(null);
     const [refusal, setRefusal] = React.useState(null);
     // An act that is asking, or reading before it asks, is not begun a second time by a second
     // press, as of Enter held down.
@@ -318,7 +320,8 @@ export function registerPostStatus(CMS, config, { lock }) {
       const now = store?.current;
       if (!now) return;
       const modified = modifiedNow();
-      const listed = await readComingVersions({ collection, post: id, credential: signedInCredential }) ?? lastRead(signedInCredential, versionsRead(collection, id)) ?? [];
+      setWorking('new-version');
+      const listed = await readComingVersions({ collection, post: id, credential: signedInCredential }).finally(() => setWorking(null)) ?? lastRead(signedInCredential, versionsRead(collection, id)) ?? [];
       const fromPost = { from: 'post' };
       const chosen = await choose({
         title: say('postStatus.beginTitle', { title: titleOf(id, collection) }),
@@ -379,11 +382,12 @@ export function registerPostStatus(CMS, config, { lock }) {
       const now = store?.current;
       if (!now) return;
       const modified = modifiedNow();
+      setWorking('unpublish');
       const [listed, settings, sets] = await Promise.all([
         readComingVersions({ collection, post: id, credential: signedInCredential }),
         readSettings(),
         readSetsFile({ api, repository, branch, credential: signedInCredential }).catch(() => null),
-      ]);
+      ]).finally(() => setWorking(null));
       const question = unpublishQuestion({ title: titleOf(id, collection), language, page: pageOf({ address: plain(field.get('address')) !== false, settings, id }), versions: listed, sets, modified });
       const yes = await ask({
         ...question,
@@ -437,16 +441,18 @@ export function registerPostStatus(CMS, config, { lock }) {
     };
 
     // An act stands switched off while the form's lock is asked for and while the publish status is
-    // read, before anything is pressed; while an unpublishing is under way both acts are held, said
-    // to be so and still reached by the keyboard, so that the one pressed keeps the focus, and a
-    // press does nothing (APG, focusability of disabled controls).
+    // read, before anything is pressed; while an act reads before its question, and while an
+    // unpublishing is under way, both acts are held, said to be so and still reached by the
+    // keyboard, so that the one pressed keeps the focus, and a press does nothing (APG,
+    // focusability of disabled controls); the one that reads, or saves, shows that it is working.
     const act = (words, onClick, name) => h('button', {
       key: name,
       type: 'button',
       className: 'konzilo-part-button',
       'data-act': name,
       disabled: lockAsked || reading,
-      'aria-disabled': busy ? 'true' : undefined,
+      'aria-disabled': busy || working !== null ? 'true' : undefined,
+      'aria-busy': working === name || (busy && name === 'unpublish') ? 'true' : undefined,
       onClick: once(onClick),
     }, words);
     const mayBegin = !adminsPage && (!readOnly || lockAsked || ONLY_READ.has(why));
@@ -457,8 +463,11 @@ export function registerPostStatus(CMS, config, { lock }) {
     if (published || reading) {
       const label = (plain(field.get('options')) ?? []).find((one) => one?.value === PUBLISHED)?.label ?? PUBLISHED;
       const acts = [mayBegin ? act(say('postStatus.newVersion'), begin, 'new-version') : null, mayUnpublish ? act(say('postStatus.unpublish'), unpublish, 'unpublish') : null].filter(Boolean);
-      return h('div', { ref: host, className: 'konzilo-status', role: 'group', 'aria-labelledby': `${forID}-label`, ...busyWhile(reading) },
-        reading ? readingLine(say('publishing.reading'), { style: LINE, room: label }) : h('p', { style: LINE, className: 'konzilo-status-line', 'data-status': PUBLISHED }, label),
+      // The group is named by the status's label and described by the line, which a screen reader
+      // then says as the keyboard reaches an act in it.
+      const line = `${forID}-line`;
+      return h('div', { ref: host, className: 'konzilo-status', role: 'group', 'aria-labelledby': `${forID}-label`, ...(reading ? busyWhile(reading) : { 'aria-describedby': line }) },
+        reading ? readingLine(say('publishing.reading'), { style: LINE, room: label }) : h('p', { id: line, style: LINE, className: 'konzilo-status-line', 'data-status': PUBLISHED }, label),
         acts.length > 0 ? h('div', { className: 'konzilo-status-acts' }, acts) : null,
         refused);
     }
@@ -524,12 +533,15 @@ export function registerPostStatus(CMS, config, { lock }) {
       }
       globalThis.location.hash = row.href;
     };
-    return shown(h('ul', { className: 'konzilo-coming-versions-list', 'aria-label': plain(field.get('label')) },
+    // A list for a screen reader too, which a list whose marks its style takes away is not in every
+    // browser; each row the link, and who saved it last parted from it by a full stop, as the
+    // choice of what to begin from parts them.
+    return shown(h('ul', { className: 'konzilo-coming-versions-list', role: 'list', 'aria-label': plain(field.get('label')) },
       rowsOf(versions, form.language).map((row) => {
         const { link, saved } = rowWords(row, form.language);
         return h('li', { key: row.id, 'data-version': row.id },
           h('a', { href: row.href, onClick: open(row) }, link),
-          saved === '' ? null : ' ',
+          saved === '' ? null : '. ',
           saved === '' ? null : h('span', { className: 'konzilo-coming-versions-saved' }, saved));
       })));
   });

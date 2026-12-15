@@ -121,6 +121,9 @@ describe('the status of a post in its form', () => {
     assert.deepEqual(acts(tree), [['New coming version', false], ['Unpublish', false]]);
     const [group] = find(tree, (element) => element.props.role === 'group');
     assert.equal(group.props['aria-labelledby'], 'status-label', 'the line and its acts are a group named by the status\'s label');
+    assert.equal(typeof group.props['aria-describedby'], 'string');
+    const [line] = find(tree, (element) => element.type === 'p' && element.props.id === group.props['aria-describedby']);
+    assert.equal(textOf(line), 'Published', 'and described by the line, which a screen reader then says as the group is reached');
   });
 
   test('says it in the interface language', async () => {
@@ -304,6 +307,25 @@ describe('the acts of a published post, by the form\'s lock', () => {
   });
 });
 
+// An act that asks the service before its question shows that it is working, and an act under way
+// holds both acts, marked so for a screen reader and left where the keyboard has them, so that the
+// focus stays on the act that was pressed.
+describe('an act under way', () => {
+  const button = (tree, act) => find(tree, (element) => element.type === 'button' && element.props['data-act'] === act)[0];
+
+  test('shows that it is working while it reads, and holds both acts, still reached by the keyboard', async () => {
+    service({ held: true });
+    const form = formOf({ saved: 'published' });
+    const drawn = editor();
+    void button(await drawn.status(form), 'new-version').props.onClick();
+    const working = await drawn.status(form);
+    assert.deepEqual(['new-version', 'unpublish'].map((act) => {
+      const { props } = button(working, act);
+      return [act, props['aria-disabled'], props['aria-busy'], props.disabled];
+    }), [['new-version', 'true', 'true', false], ['unpublish', 'true', undefined, false]]);
+  });
+});
+
 describe('the status of a coming version in its form', () => {
   test('is the select with its three choices, with New coming version under it, whatever its own status', async () => {
     service();
@@ -362,6 +384,9 @@ describe('the list of a post\'s coming versions', () => {
     assert.deepEqual(listed[2].slice(0, 1).concat(listed[2][2]), ['Draft: ‘The offer, rewritten’', null], 'by its own title where it has one, as two drafts may stand alike');
     const [list] = find(tree, (element) => element.type === 'ul');
     assert.equal(list.props['aria-label'], 'Coming versions');
+    assert.equal(list.props.role, 'list', 'a list for a screen reader too, whose style takes its marks away');
+    const [first] = find(tree, (element) => element.type === 'li');
+    assert.match(textOf(first), /^Scheduled, .*2031 at \d{2}:\d{2} \S+\. Last saved .*2026 at \d{2}:\d{2} \S+ by Anna Admin\.$/, 'the link and who saved it last parted by a full stop, each moment naming its time zone');
   });
 
   test('says in words that a scheduled one will be refused', async () => {
