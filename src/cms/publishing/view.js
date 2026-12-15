@@ -2,11 +2,13 @@
 // lists every post, and after them, in a part of their own, every coming version (ADR 0098). Both
 // are React, since that is what Sveltia takes, with their styles on the
 // elements, and both write nothing: the field never calls its owner's `onChange`, so it leaves
-// nothing in a post's file.
+// nothing in a post's file. Until the field has read a saved post's status it stands in one line
+// that says it reads (reading.js), so that nothing under it in the form moves.
 
 import { newTabLink, UNSEEN } from '../admin-page.js';
 import { languageName, say, sayParts } from '../interface-language.js';
 import { signedInCredential } from '../credential.js';
+import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
 import { fileRefusalShown, wordsShown } from '../refusals.js';
 import { failureShown } from '../feeds/client.js';
 import { labelShown, sourceFailureShown } from '../sources/client.js';
@@ -14,6 +16,7 @@ import { momentShown } from '../submissions/client.js';
 import { zoneNote } from '../time-zone.js';
 import { languageOf, usePaneLocale } from '../form-language.js';
 import { everyFile, filesOf, inPane, readStatus, statusWords, watchedStatus } from './status.js';
+import { PUBLISHING_WIDGET } from './widget.js';
 
 // Each tone's colour, defined once in tones.css, in Sveltia's theme.
 const TONES = { good: 'var(--konzilo-tone-good)', busy: 'var(--konzilo-tone-busy)', bad: 'var(--konzilo-tone-bad)', quiet: 'var(--konzilo-tone-quiet)' };
@@ -80,11 +83,20 @@ export function publishingField({ site, credential = signedInCredential }) {
     // since each is its own (ADR 0042).
     const [host, locale] = usePaneLocale(react());
     const id = entry?.get('slug');
-    const shown = (made) => h('div', { ref: host }, made);
+    const collection = entry?.get('collection');
+    const shown = (made, reading = false) => h('div', { ref: host, ...busyWhile(reading) }, made);
     if (!id) return shown(h('p', { style: LINE }, say('publishing.notSaved')));
-    if (status === undefined) return shown(null);
-    if (status === null) return shown(h('p', { style: LINE }, say('publishing.unknown')));
-    const posts = inPane(filesOf(everyFile(status), entry.get('collection'), id), locale);
+    // The status of the post's files, or of a coming version's in its own form (ADR 0098), as
+    // read, and until this drawing of the field has read, as the form last read it, which a form
+    // drawn anew shows at once (reading.js).
+    const kept = `${PUBLISHING_WIDGET} ${collection}/${id}`;
+    const read = status ? filesOf(everyFile(status), collection, id) : status;
+    if (read) keepRead(credential, kept, read);
+    const files = read === undefined ? lastRead(credential, kept) : read;
+    // Until it has read, it stands in the one line it most often takes once it has.
+    if (files === undefined) return shown(readingLine(say('publishing.reading'), { style: LINE }), true);
+    if (files === null) return shown(h('p', { style: LINE }, say('publishing.unknown')));
+    const posts = inPane(files, locale);
     // A save the service has not seen yet, of a post, or a translation, it has never heard of.
     if (posts.length === 0) return shown(h(PostStatus, { post: { status: 'being-published', stillShown: false }, site }));
     return shown(posts.map((post) => h(PostStatus, { key: post.file, post, site, withLanguage: posts.length > 1 })));
