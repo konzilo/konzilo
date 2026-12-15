@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { cmsConfig } from '../src/cms/config.js';
+import { versionHead } from '../src/cms/coming-version/model.js';
 import { copyDemoContent } from '../src/demo-content.js';
 import { demoSource, idOf } from '../src/demo-source.js';
 import { intake } from '../src/intake/index.js';
@@ -354,6 +356,24 @@ describe('a coming version in demo content, as a whole post of its type', () => 
     assert.deepEqual(said, ['articles-coming/lamps-with-a-picture.md: publishedWith is read as none, since demo content sets no coming version to be published with other posts']);
   });
 
+  test('is no member of a set a post names it in either, the path read as one to no post, with a line naming the post', () => {
+    const lines = [];
+    const marked = demoWith({
+      ...SETTINGS,
+      [STORY]: file({ title: '"Lamps along the quay"', date: PUBLISHED }, 'Every lamp on the quay is lit by hand at dusk.'),
+      'articles/the-press-release.md': file({ title: '"The press release"', status: 'draft', publishedWith: '[articles-coming/lamps-anew.md]' }, 'The lamps are lit anew.'),
+      'articles-coming/lamps-anew.md': file({ title: '"Lamps along the quay"', status: 'draft', versionOf: STORY }, 'Every lamp on the quay is lit anew.'),
+    });
+    try {
+      const seeded = demoSource(articles, join(marked, 'demo-content'), { now: BEFORE, warn: (line) => lines.push(line) });
+      assert.equal(seeded.some(({ path }) => path === 'publishing-sets.json'), false);
+      assert.equal(seeded.filter(({ path }) => path.startsWith('articles-coming/')).length, 1, 'the coming version is seeded all the same');
+      assert.deepEqual(lines, ['articles/the-press-release.md: publishedWith names "articles-coming/lamps-anew.md", which is no post of the demo content, so it is left out of the publishing set']);
+    } finally {
+      rmSync(marked, { recursive: true, force: true });
+    }
+  });
+
   test('of a child page holds its post\'s parent, by its ID', () => {
     const { fields } = versionOf('pages-coming');
     assert.equal(fields.slug, '"its-keepers"');
@@ -505,6 +525,32 @@ describe('the core\'s demo content', () => {
       assert.equal(written(out, HARBOURS), published(HARBOURS));
     });
   }
+
+  // The editor's form of a page's coming version (ADR 0098), which opens a seeded one as it opens
+  // one it saved: its collection, and what its own reading of a coming version's file finds.
+  test('seeds each where its form opens it and as its form saves one: in the folder of its type\'s collection of coming versions, under an ID, with the form\'s keys alone, its post, its status and its moment as the form reads them', () => {
+    const now = new Date('2026-12-15T09:30:10Z');
+    const source = demoSource(template, core, { now });
+    const form = cmsConfig(template, { forgejo: 'http://localhost:4403', repository: 'lantern/source', clientId: 'the-client', site: 'http://localhost:4401', preview: 'http://localhost:4404' }).collections.find(({ name }) => name === 'pages-coming');
+    const keys = form.fields.flatMap((field) => (field.name.startsWith('group-') && field.fields ? field.fields.map(({ name }) => name) : [field.name]));
+    for (const key of ['versionOf', 'status', 'moment', 'dateByMoment', 'date']) assert.ok(keys.includes(key), key);
+    const seeded = source.filter(({ path }) => /-coming\//.test(path));
+    assert.equal(seeded.length, 2);
+    const read = seeded.map(({ path, content }) => {
+      assert.match(path, new RegExp(`^${form.folder}/[0-9a-f]{12}\\.${form.extension}$`));
+      const held = Object.keys(frontmatter(content));
+      assert.deepEqual(held.filter((key) => !keys.includes(key)), [], `${path} holds nothing its form does not`);
+      for (const key of ['title', 'slug', 'status', 'versionOf', 'date']) assert.ok(held.includes(key), `${path} holds ${key}`);
+      assert.equal(held.includes('dateByMoment'), false, 'the post keeps its date');
+      const head = versionHead(content);
+      assert.ok(source.some((one) => one.path === `pages/${head.versionOf}.md`), `${path} names a page of the same seeding`);
+      return head;
+    });
+    assert.deepEqual(read.map(({ title, versionOf, status, moment, triggers }) => ({ title, versionOf, status, moment, triggers })).sort((a, b) => (a.status < b.status ? -1 : 1)), [
+      { title: 'Patient harbours and the lantern', versionOf: pageId('patient-harbours-and-the-lantern'), status: 'draft', moment: null, triggers: null },
+      { title: 'Early lanterns and the library', versionOf: pageId('early-lanterns-and-the-library'), status: 'scheduled', moment: '2027-01-14T09:30:00Z', triggers: null },
+    ]);
+  });
 
   test('gives its coming versions the same IDs at every seeding', () => {
     const paths = (now) => demoSource(template, core, { now }).map(({ path }) => path).filter((path) => path.startsWith('pages-coming/'));
