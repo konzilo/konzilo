@@ -3,6 +3,10 @@
 // timeline, now or a later moment at which something goes out, each written into the preview's
 // own content folder when its dev server is to show it. One run at a time, since a run reads what
 // the last one at its moment left.
+//
+// A post is shown as the coming version that went out last by the moment shown (ADR 0098), and one
+// source file may be asked for as its post beside the moment, `coming`: a coming version's, a
+// draft's too, which is then its post, or a post's own, which no coming version then replaces.
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -10,8 +14,9 @@ import { availableParallelism } from 'node:os';
 import { join, relative } from 'node:path';
 
 import { pageLanguage } from '../astro/languages.js';
-import { insertAddress, momentKey, NOW } from '../cms/preview/paths.js';
+import { insertAddress, NOW, sceneKey, shownWith } from '../cms/preview/paths.js';
 import { formulasIn } from '../format/body.js';
+import { postFileOf } from '../format/coming-version.js';
 import { DOCUMENT } from '../format/documents.js';
 import { POST } from '../format/field-kinds.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
@@ -26,7 +31,7 @@ import { intake } from '../intake/index.js';
 import { idsNamed } from '../intake/post-names.js';
 import { reader } from '../intake/reader.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE, siteDescription } from '../site-description.js';
-import { draftBodyLine, draftFile, pathProblem, unsavedImage } from './draft.js';
+import { draftBodyLine, draftFile, pathProblem, typeOfFile, unsavedImage } from './draft.js';
 import { drawnAround } from './refused-draft.js';
 
 // How long a draft nobody has touched stays on the preview.
@@ -40,11 +45,14 @@ const NAMED_IMAGE = /\/media\/([^\s)"'>?#\\]+)/g;
 // a site with many images is a matter of seconds, while their originals, up to 30 MB each, stay
 // few in memory.
 const MASTERS_AT_ONCE = Math.min(4, availableParallelism());
+// How many runs with a source file asked for as its post are kept, the latest used: a few, since
+// each is of one form's pane or one page chosen in a tab, and a run let go is made again.
+const ASKED_KEPT = 6;
 
 // The site's reader's tree of a body of the draft at `path`, which reads a `$` as its type's
 // bodies do, as the body check reads it.
 function treeFor(site, path) {
-  const type = Object.values(site.types).find(({ collection }) => collection === path.split('/')[0]);
+  const type = typeOfFile(site, path);
   const math = formulasIn(type?.elements);
   return (body) => reader.tree(body, { math });
 }
@@ -53,7 +61,7 @@ function treeFor(site, path) {
 // its fields of kind `document` name, each post its fields of the type `post` choose, and whatever
 // a link in its body leads to by ID, as post-names.js reads them.
 function draftNames(site, path, fields) {
-  const type = Object.values(site.types).find(({ collection }) => collection === path.split('/')[0]);
+  const type = typeOfFile(site, path);
   const documentFields = (type?.fields ?? []).filter(({ kind }) => kind === DOCUMENT || kind === POST).map(({ name }) => name);
   return idsNamed(fields, typeof fields.body === 'string' ? fields.body : '', documentFields);
 }
@@ -70,6 +78,17 @@ const idOfPath = (path) => path.split('/').at(-1).replace(/\.[^.]*$/, '');
 // A post that waits for a moment: its own, or its publishing set's, which holds it back till then
 // (ADR 0084).
 const WAITS = new Set(['waiting', 'held-back']);
+// The moment a post or a coming version waits for, as the intake reports it, or null.
+const waitedFor = (report) => (report && WAITS.has(report.state) && report.at ? report.at : null);
+
+// Whether what the intake reports is a coming version's file, and the source file of the post it
+// names, or null where it names none (ADR 0098).
+const isVersion = (report) => report.versionOf !== undefined;
+const postFileFor = (version) => (version.versionOf === null ? null : postFileOf(version.file, version.versionOf));
+// Where a coming version stands among its post's: one with a moment by it, then one on its way
+// whose moment nothing tells, and a draft last.
+const rankOf = ({ status, at }) => (status === DRAFT ? 2 : at ? 0 : 1);
+const inOrder = (a, b) => rankOf(a) - rankOf(b) || (a.at ?? '').localeCompare(b.at ?? '') || (a.file < b.file ? -1 : 1);
 
 // A refusal as the pane and a page of the gate's show it: by its field or its block, with its
 // name and values, which they show in the interface language, with the texts it carries where a
@@ -108,6 +127,10 @@ const previewAddress = (held, addressless) => held?.address ?? (addressless && h
 // the path's first folder: the toolbar and the pane both ask it.
 const addresslessFile = (site, path) => Object.values(site.types).some((type) => type.collection === path.split('/')[0] && type.address === null);
 
+// The address the post whose source file is `file` has in a run, as previewAddress() gives it, or
+// null for no post.
+const addressIn = (result, site, file) => (file === null ? null : previewAddress(result.ledger.posts[keyOfPath(file)], addresslessFile(site, file)));
+
 // Each page in the preview by its address, as a run at a moment left them: a post's, { kind:
 // 'post', file, title, status, at, refusals }, with `heldBy` where its publishing set holds it back
 // (ADR 0084), and a term's, { kind: 'term', file, title, refusals }. A refused post is at the address its kept page has and at the one it would have,
@@ -115,17 +138,26 @@ const addresslessFile = (site, path) => Object.values(site.types).some((type) =>
 // content file. `waiting`: what each post waits for now, by its source file: { at, assumed,
 // untimed }, `assumed` where its moment takes what the timeline knows nothing of as on time, and
 // `untimed` where nothing known tells when it goes out (ADR 0076).
-function pagesOf(result, waiting, site) {
+//
+// A post that has coming versions has them too, `coming`, as `versions` holds them by the post's
+// source file, each { file, title, status, at, shown }, `shown` where the page is drawn from it in
+// this run: the one its post is written from, or the one asked for, `asked`, that the site refuses,
+// whose refusals are then the page's (ADR 0098).
+function pagesOf(result, { waiting, versions }, site, asked) {
   const pages = new Map();
   const notFound = new Map();
   const refusals = Object.groupBy(result.refusals.filter(({ file }) => file !== undefined), ({ file }) => file);
   for (const { file, title, address } of result.termPages) pages.set(keyOf(address), { kind: 'term', file, title, refusals: [] });
-  const posts = [...result.posts].sort((a, b) => Number(a.state !== 'refused') - Number(b.state !== 'refused'));
+  const drawnFrom = new Map(result.posts.filter((one) => isVersion(one) && (one.state === 'live' || (one.state === 'refused' && one.file === asked))).map((one) => [postFileFor(one), one]));
+  const posts = result.posts.filter((one) => !isVersion(one)).sort((a, b) => Number(a.state !== 'refused') - Number(b.state !== 'refused'));
   for (const post of posts) {
     const { file, title, state, address, wanted } = post;
     const waits = waiting.get(file) ?? {};
     const status = statusOf(post.status, waits.at ?? null, waits.untimed);
-    const about = { kind: 'post', file, title, status, at: status === SCHEDULED ? waits.at ?? null : null, ...(status === SCHEDULED && waits.assumed ? { assumed: true } : {}), refusals: state === 'refused' ? (refusals[file] ?? []).map((one) => shownRefusal(one)) : [], ...(post.heldBy ? { heldBy: post.heldBy } : {}) };
+    const from = drawnFrom.get(file) ?? null;
+    const listed = (versions.get(file) ?? []).map((one) => ({ ...one, shown: one.file === from?.file }));
+    const refused = from?.state === 'refused' ? from.file : state === 'refused' ? file : null;
+    const about = { kind: 'post', file, title, status, at: status === SCHEDULED ? waits.at ?? null : null, ...(status === SCHEDULED && waits.assumed ? { assumed: true } : {}), refusals: refused === null ? [] : (refusals[refused] ?? []).map((one) => shownRefusal(one)), ...(post.heldBy ? { heldBy: post.heldBy } : {}), ...(listed.length > 0 ? { coming: listed } : {}) };
     const inserted = addresslessFile(site, file) ? [previewAddress(result.ledger.posts[keyOfPath(file)], true)] : [];
     for (const at of state === 'refused' ? [address, wanted, ...inserted] : state === 'live' ? [address, ...inserted] : []) if (at) pages.set(keyOf(at), about);
     if (post.notFound) notFound.set(post.notFound, about);
@@ -184,7 +216,8 @@ export function draftProblem(site, { path, fields, images: given = [] } = {}) {
 // `components`: the site's check of what its components hold, as intake/component-checks.js
 // gives it, or null. `warn`: where a run that broke is told of.
 //
-// A moment is null for now, or a later moment on the timeline, as the intake writes one.
+// A moment is null for now, or a later moment on the timeline, as the intake writes one. `coming`
+// is the source file asked for as its post beside it, or null.
 export function previewRunner({ site: described, source, content, adminHost = null, publicHosts = [], now = () => new Date(), images: imagesOf = imagesFrom, components = null, warn = console.error }) {
   const site = siteDescription(described);
   const drafts = new Map();
@@ -192,10 +225,10 @@ export function previewRunner({ site: described, source, content, adminHost = nu
   // new to read reads nothing.
   let changes = 0;
   let input = null;
-  // Each moment's last run, by its key: what it was made from, the intake's result, its pages,
-  // its version and the ledger its next run goes on from.
+  // Each moment's last run, by its key, and that of each moment with a file asked for: what it was
+  // made from, the intake's result, its pages, its version and the ledger its next run goes on from.
   const runs = new Map();
-  // What the content folder holds: a moment's key and version, or null.
+  // What the content folder holds: a run's key and version, or null.
   let held = null;
   let images = { key: null, of: () => null };
   // Every image the content folder has held since the preview began.
@@ -267,10 +300,10 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     input = { from, files, drafts: [...drafts.keys()], images: await imagesFor(namedOriginals(originals, naming), source.head()), documents: await documentsFor(namedDocumentOriginals(naming)) };
   };
 
-  // The ledger a moment's run goes on from: its own last one, else now's, else the one the
-  // content folder holds from before.
-  const ledgerFor = (key) => {
-    const last = runs.get(key) ?? runs.get(NOW);
+  // The ledger a run goes on from: its own last one, else its moment's, else now's, else the one
+  // the content folder holds from before.
+  const ledgerFor = (key, moment) => {
+    const last = runs.get(key) ?? runs.get(sceneKey(moment)) ?? runs.get(NOW);
     if (last) return last.result.ledger;
     const file = join(content, POST_IDS_FILE);
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
@@ -282,14 +315,37 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     .filter(({ state, at, untimed }) => (WAITS.has(state) && at) || untimed)
     .map(({ file, at, assumed = false, untimed = false }) => [file, { at, assumed, untimed }]));
 
-  // The run at `moment`, made again where what is read has changed since, or, now's, where a
-  // moment it waited for has come.
-  const runAt = (moment) => {
-    const key = momentKey(moment);
+  // Each post's coming versions now, by the post's source file, in their order: { file, title,
+  // status, at }, the title the version's own, the status as a page shows a post's, and the moment
+  // one waits for, with `assumed` and `untimed` as a post has them.
+  const comingNow = () => {
+    const waiting = waitingNow();
+    const byPost = new Map();
+    for (const version of (runs.get(NOW)?.result.posts ?? []).filter(isVersion)) {
+      const post = postFileFor(version);
+      if (post === null) continue;
+      const waits = waiting.get(version.file) ?? {};
+      const status = statusOf(version.status, waits.at ?? null, waits.untimed);
+      byPost.set(post, [...(byPost.get(post) ?? []), { file: version.file, title: version.title, status, at: status === SCHEDULED ? waits.at ?? null : null, ...(status === SCHEDULED && waits.assumed ? { assumed: true } : {}), ...(status === SCHEDULED && waits.untimed ? { untimed: true } : {}) }]);
+    }
+    for (const listed of byPost.values()) listed.sort(inOrder);
+    return byPost;
+  };
+
+  // The run at `moment`, with `coming` asked for as its post, made again where what is read has
+  // changed since, or, now's, where a moment it waited for has come.
+  const runAt = (moment, coming = null) => {
+    const key = sceneKey(moment, coming);
     const last = runs.get(key);
     const clock = moment === null ? now() : new Date(moment);
-    if (last?.from === input.from && !(moment === null && last.result.next && new Date(last.result.next) <= clock)) return last;
-    const given = { files: input.files, site, now: clock, ledger: ledgerFor(key), images: input.images, documents: input.documents, adminHost, publicHosts, components, assume: now() };
+    if (last?.from === input.from && !(moment === null && last.result.next && new Date(last.result.next) <= clock)) {
+      if (coming !== null) {
+        runs.delete(key);
+        runs.set(key, last);
+      }
+      return last;
+    }
+    const given = { files: input.files, site, now: clock, ledger: ledgerFor(key, moment), images: input.images, documents: input.documents, adminHost, publicHosts, components, assume: now(), coming };
     // Every saved post, as it stands at this moment. Should its check break on one, the preview
     // goes on as it was before it showed them, with the drafts someone looks at alone.
     let result;
@@ -299,12 +355,20 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       warn(`The preview could not show every saved post, and shows those published and the drafts being edited: ${error.message}`);
       result = intake({ ...given, preview: input.drafts });
     }
-    const made = { from: input.from, result, version: versionOf(result) };
+    const made = { from: input.from, moment, coming, result, version: versionOf(result) };
+    runs.delete(key);
     runs.set(key, made);
-    if (moment === null) {
-      // Only the moments on the timeline are kept.
+    if (moment === null && coming === null) {
+      // Only the moments on the timeline are kept, and of the runs with a file asked for, those
+      // whose file is still there.
       const later = new Set(timelineOf(result).map(({ at }) => at));
-      for (const one of runs.keys()) if (one !== NOW && !later.has(one)) runs.delete(one);
+      const there = new Set(result.posts.map(({ file }) => file));
+      for (const [one, { moment: at, coming: file }] of runs) if ((at !== null && !later.has(at)) || (file !== null && !there.has(file))) runs.delete(one);
+    }
+    if (coming !== null) {
+      // The latest used alone, but for the one the content folder holds.
+      const asked = [...runs].filter(([one, { coming: file }]) => file !== null && one !== held?.key).map(([one]) => one);
+      for (const one of asked.slice(0, Math.max(0, asked.length - ASKED_KEPT))) runs.delete(one);
     }
     return made;
   };
@@ -312,14 +376,33 @@ export function previewRunner({ site: described, source, content, adminHost = nu
   const pagesAt = (key) => {
     const made = runs.get(key);
     if (!made) return null;
-    made.pages ??= pagesOf(made.result, waitingNow(), site);
+    made.pages ??= pagesOf(made.result, { waiting: waitingNow(), versions: comingNow() }, site, made.coming);
     return made.pages;
   };
 
-  const prepared = async (moment) => {
+  const prepared = async (moment, coming = null) => {
     if (input === null) await gather();
     runAt(null);
-    return moment === null ? runs.get(NOW) : runAt(moment);
+    return moment === null && coming === null ? runs.get(NOW) : runAt(moment, coming);
+  };
+
+  // What the page of the source file at `path` is shown as, by now's run `now`: { moment, coming,
+  // post }, the moment it goes out, null for now, the file asked for as its post there, and its
+  // post's source file. A post's own: at its moment, with nothing asked for but where a coming
+  // version would be the post then, and its own file is asked for. A coming version's: asked for,
+  // at its moment, or its post's where that is later, now for a draft. Null for a file now's run
+  // does not hold.
+  const sceneOf = (path, now) => {
+    const own = now.posts.find(({ file }) => file === path);
+    if (!own) return null;
+    if (isVersion(own)) {
+      const post = postFileFor(own);
+      const moments = [waitedFor(own), waitedFor(now.posts.find(({ file }) => file === post))].filter(Boolean).sort();
+      return { moment: moments.at(-1) ?? null, coming: path, post };
+    }
+    const moment = waitedFor(own);
+    const replaced = (moment === null ? now : runAt(moment).result).posts.some((one) => isVersion(one) && one.state === 'live' && postFileFor(one) === path);
+    return { moment, coming: replaced ? path : null, post: path };
   };
 
   const inTurn = (work) => {
@@ -328,15 +411,23 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     return turn;
   };
 
+  // A post or a coming version as the timeline names it: by its title and its source file, a
+  // coming version by its post's title, with `versionOf`, the post's ID.
+  const namedIn = (result) => {
+    const titles = new Map(result.posts.filter((one) => !isVersion(one)).map(({ file, title }) => [file, title]));
+    return ({ title, file, versionOf }) => (versionOf === undefined ? { title, file } : { title: titles.get(postFileFor({ file, versionOf })) ?? title, file, versionOf });
+  };
+
   // The later moments at which something goes out, from now's run, each with what goes out then:
-  // the posts, and the rows of each dataset, where any do.
+  // the posts and the coming versions, and the rows of each dataset, where any do.
   function timelineOf(result) {
+    const named = namedIn(result);
     const waiting = result.posts.filter(({ state, at }) => WAITS.has(state) && at);
     const rows = (result.datasets ?? []).flatMap(({ name, label, waiting: moments }) => moments.map(({ at, rows: count }) => ({ at, name, label, rows: count })));
     const moments = [...new Set([...waiting.map(({ at }) => at), ...rows.map(({ at }) => at)])].sort();
     return moments.map((at) => {
       const datasets = rows.filter((one) => one.at === at).map(({ name, label, rows: count }) => ({ name, label, rows: count }));
-      return { at, posts: waiting.filter((post) => post.at === at).map(({ title, file, assumed }) => ({ title, file, ...(assumed ? { assumed: true } : {}) })), ...(datasets.length > 0 ? { datasets } : {}) };
+      return { at, posts: waiting.filter((post) => post.at === at).map((post) => ({ ...named(post), ...(post.assumed ? { assumed: true } : {}) })), ...(datasets.length > 0 ? { datasets } : {}) };
     });
   }
 
@@ -355,13 +446,21 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     // goes out, { at, posts, datasets }, each post that goes out then by its title and its source
     // file, and `assumed` where it goes out then only if what the timeline knows nothing of happens
     // on time; and, where rows go out then, each dataset by its name and label with how many rows
-    // of it go out, `datasets`, left out where none do.
+    // of it go out, `datasets`, left out where none do. A scheduled coming version is among the
+    // posts of its moment, by its post's title and its own source file, with `versionOf`, its
+    // post's ID (ADR 0098).
     timeline: () => [{ at: null, posts: [] }, ...(runs.has(NOW) ? timelineOf(runs.get(NOW).result) : [])],
 
     // The posts that wait for triggers nothing known tells the moment of, which are not on the
     // timeline: each by its title and its source file, with its triggers in their rows, each ticked
-    // where it has happened (ADR 0076).
-    waiting: () => (runs.get(NOW)?.result.posts ?? []).filter(({ untimed }) => untimed).map(({ title, file, triggers }) => ({ title, file, triggers })),
+    // where it has happened (ADR 0076). A coming version that waits so stands among them, by its
+    // post's title, with `versionOf`.
+    waiting() {
+      const result = runs.get(NOW)?.result;
+      if (!result) return [];
+      const named = namedIn(result);
+      return result.posts.filter(({ untimed }) => untimed).map((post) => ({ ...named(post), triggers: post.triggers }));
+    },
 
     // The moment on the timeline that a moment asked for stands at: the last at or before it, now
     // for one passed, or for anything that is not a moment.
@@ -373,25 +472,34 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       return chosen;
     },
 
-    // The run at `moment` brought up to what is read, without writing it, and its version: what
-    // the content folder holds while it shows that moment.
-    prepare: (moment) => inTurn(async () => (await prepared(moment)).version),
+    // The source file asked for as its post, by its path without `.md`, as an address names it
+    // (VERSION_PARAMETER): the file, where it is a post's or a coming version's that now's run
+    // holds, and null for anything else.
+    coming(asked) {
+      if (typeof asked !== 'string' || !runs.has(NOW)) return null;
+      const file = `${asked}.md`;
+      return runs.get(NOW).result.posts.some((post) => post.file === file) ? file : null;
+    },
 
-    // The last version made at `moment`, or null.
-    version: (moment) => runs.get(momentKey(moment))?.version ?? null,
+    // The run at `moment`, with `coming` asked for as its post, brought up to what is read, without
+    // writing it, and its version: what the content folder holds while it shows that.
+    prepare: (moment, coming = null) => inTurn(async () => (await prepared(moment, coming)).version),
 
-    // Whether the content folder holds the last version made at `moment`.
-    shows: (moment) => held !== null && held.key === momentKey(moment) && held.version === runs.get(held.key)?.version,
+    // The last version made at `moment`, with `coming` asked for, or null.
+    version: (moment, coming = null) => runs.get(sceneKey(moment, coming))?.version ?? null,
 
-    // The content folder made to show `moment`, from what was last read: { changed }, whether
+    // Whether the content folder holds the last version made at `moment`, with `coming` asked for.
+    shows: (moment, coming = null) => held !== null && held.key === sceneKey(moment, coming) && held.version === runs.get(held.key)?.version,
+
+    // The content folder made to show `moment`, with `coming` asked for, from what was last read: { changed }, whether
     // any file a page is built from was written or removed. Every image the folder has held
     // stays as long as the preview runs, whatever moment it shows and whatever names it now: a
     // page that a browser still holds may ask for it, and the dev server, which takes a while
     // to read a change, may still be drawing a page from an entry as it was, which an image gone
     // from under it breaks with an error its overlay shows over the page.
-    show: (moment) => inTurn(async () => {
-      const key = momentKey(moment);
-      const { result, version } = await prepared(moment);
+    show: (moment, coming = null) => inTurn(async () => {
+      const key = sceneKey(moment, coming);
+      const { result, version } = await prepared(moment, coming);
       if (held?.version === version) {
         held = { key, version };
         return { changed: false };
@@ -402,26 +510,30 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       return { changed: [...written, ...removed].some((path) => path !== POST_IDS_FILE) };
     }),
 
-    // What the page at `path` in the preview is built from at `moment`, as its last run left
-    // it, a list's later pages too: a post, { kind: 'post', file, title, status, at, refusals },
+    // What the page at `path` in the preview is built from at `moment`, with `coming` asked for, as
+    // its last run left it, a list's later pages too: a post, { kind: 'post', file, title, status, at, refusals },
     // its status `published`, `draft` or `scheduled` while its moment `at` has not come now, and
     // each reason it cannot be published, as take() gives them, with `marked`, as take() gives
     // it, where the post's page is of a draft drawn with blocks of its body stood in for, the
     // last good page of a draft that can no longer be drawn so among them; a term, { kind:
     // 'term', file, title, refusals }; or null, for a page built from many posts or from
-    // settings, or none.
-    at: (path, moment = null) => {
-      const pages = pagesAt(momentKey(moment))?.pages;
+    // settings, or none. A post that has coming versions has them too, `coming`, in their order,
+    // each { file, title, status, at, shown }, the title its own, `shown` where the page is drawn
+    // from it, whose draft's marks are then the page's, and whose refusals are where it is asked
+    // for and the site refuses it (ADR 0098).
+    at: (path, moment = null, coming = null) => {
+      const pages = pagesAt(sceneKey(moment, coming))?.pages;
       const about = pages ? pageKeys(path).map((key) => pages.get(key)).find(Boolean) ?? null : null;
-      const marked = about?.kind === 'post' ? drafts.get(about.file)?.marked ?? [] : [];
+      const from = about?.kind === 'post' ? about.coming?.find(({ shown }) => shown)?.file ?? about.file : null;
+      const marked = from === null ? [] : drafts.get(from)?.marked ?? [];
       return marked.length > 0 ? { ...about, marked } : about;
     },
 
     // What the 404 page at `path` is built from at `moment`, a page that nothing else answers: the
     // post an Admin chose for it, in the language whose prefix `path` is below, the main
     // language's below none, as at() gives a post, or null where none serves.
-    notFoundAt(path, moment = null) {
-      const notFound = pagesAt(momentKey(moment))?.notFound;
+    notFoundAt(path, moment = null, coming = null) {
+      const notFound = pagesAt(sceneKey(moment, coming))?.notFound;
       if (!notFound) return null;
       const language = pageLanguage(path, site.languages);
       return notFound.get(language === null || language.main ? NOT_FOUND_FILE : `${NOT_FOUND_FOLDER}/${language.tag}.md`) ?? null;
@@ -431,19 +543,22 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     // the main language's file where the post is not written in the language of `file`: { address,
     // moment, title, refusals }, as take() gives them, `address` the one its page would have where
     // the site cannot publish it, or null where it has none; or null where nothing saved is there.
+    // A coming version's file gives its post's page with that version, by the post's title, and
+    // null for its address where it names no post that is there (ADR 0098).
     postPage: (file) => inTurn(async () => {
-      const now = await prepared(null);
+      const now = (await prepared(null)).result;
       const main = site.languages.find((language) => language.main) ?? site.languages[0];
       const parts = file.split('/');
       const inMain = site.languages.length > 1 && parts.length === 3 ? `${parts[0]}/${main.tag}/${parts[2]}` : file;
-      const own = [file, inMain].map((one) => now.result.posts.find((post) => post.file === one)).find(Boolean);
+      const own = [file, inMain].map((one) => now.posts.find((post) => post.file === one)).find(Boolean);
       if (!own) return null;
-      const moment = WAITS.has(own.state) && own.at ? own.at : null;
-      const { result } = moment === null ? now : runAt(moment);
+      const scene = sceneOf(own.file, now);
+      const { result } = runAt(scene.moment, scene.coming);
       const at = result.posts.find((post) => post.file === own.file) ?? own;
+      const post = result.posts.find((one) => one.file === scene.post) ?? null;
       const refusals = at.state === 'refused' ? result.refusals.filter((one) => one.file === own.file).map((one) => shownRefusal(one)) : [];
-      const address = previewAddress(result.ledger.posts[keyOfPath(own.file)], addresslessFile(site, own.file)) ?? at.wanted ?? null;
-      return { address, moment, title: at.title, refusals };
+      const address = addressIn(result, site, post?.file ?? null) ?? post?.wanted ?? null;
+      return { address: shownWith(address, scene.coming), moment: scene.moment, title: post?.title ?? at.title, refusals };
     }),
 
     // Takes one draft, and gives what its pane shows: { address, refusals, moment, marked }, its
@@ -452,6 +567,12 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     // or its block, with its name and values, which the pane shows in the interface language, and
     // with what the body check gave of it (shownRefusal()), at
     // `moment`, the one it goes out at, or null, now, where it is out already or has none.
+    //
+    // A coming version's draft, by the version's own path, gives its post's page, drawn from the
+    // draft: the address names the version as asked for (VERSION_PARAMETER), at the moment the
+    // version goes out, now for a draft, and the refusals are the version's. A post's own draft
+    // names the post's own file so where a coming version would be the post at its moment, so
+    // that the page is the form's (ADR 0098).
     //
     // A draft whose every refusal stands on a block of its body is drawn all the same
     // (refused-draft.js): its page is of its body with each block the page marks stood in for, as
@@ -480,11 +601,10 @@ export function previewRunner({ site: described, source, content, adminHost = nu
           changes += 1;
           await gather({ asRead: read });
           read = true;
-          const own = runAt(null).result.posts.find(({ file }) => file === path);
-          const moment = WAITS.has(own?.state) && own.at ? own.at : null;
-          const { result } = moment === null ? runs.get(NOW) : runAt(moment);
+          const scene = sceneOf(path, runAt(null).result) ?? { moment: null, coming: null, post: path };
+          const { result } = runAt(scene.moment, scene.coming);
           const refusals = result.refusals.filter(({ file }) => file === path).map((one) => shownRefusal(one, first));
-          return { address: previewAddress(result.ledger.posts[keyOfPath(path)], addresslessFile(site, path)), refusals, moment };
+          return { address: shownWith(addressIn(result, site, scene.post), scene.coming), refusals, moment: scene.moment };
         };
         const asWritten = await answered(body);
         // The site's answer to the body last asked about, and whether that was the draft's own, as
@@ -550,8 +670,8 @@ export async function firstRun(runner, { told = console.log, warn = console.erro
 // site's code is in `folder`, with its packages installed, from where its description is read
 // again, with the components it takes, and the check of what they hold, as the builder reads them,
 // and the runs begin. The rest as previewRunner() takes it. Until then a draft's problem is
-// answered by `described`, take(), refresh() and postPage() wait, and at() and notFoundAt() know no
-// page.
+// answered by `described`, take(), refresh() and postPage() wait, at() and notFoundAt() know no
+// page, and coming() no file.
 // `ready` gives the runs, or why there are none.
 export function runnerOncePrepared({ described, prepared, folder, ...options }) {
   let runner = null;
@@ -565,15 +685,16 @@ export function runnerOncePrepared({ described, prepared, folder, ...options }) 
     problem: (draft) => draftProblem(described, draft),
     take: async (draft) => (await ready).take(draft),
     refresh: async () => (await ready).refresh(),
-    prepare: async (moment) => (await ready).prepare(moment),
-    show: async (moment) => (await ready).show(moment),
+    prepare: async (moment, coming) => (await ready).prepare(moment, coming),
+    show: async (moment, coming) => (await ready).show(moment, coming),
     timeline: () => (runner === null ? [{ at: null, posts: [] }] : runner.timeline()),
     waiting: () => (runner === null ? [] : runner.waiting()),
     moment: (asked) => (runner === null ? null : runner.moment(asked)),
-    version: (moment) => (runner === null ? null : runner.version(moment)),
-    shows: (moment) => (runner === null ? false : runner.shows(moment)),
-    at: (path, moment) => (runner === null ? null : runner.at(path, moment)),
-    notFoundAt: (path, moment) => (runner === null ? null : runner.notFoundAt(path, moment)),
+    coming: (asked) => (runner === null ? null : runner.coming(asked)),
+    version: (moment, coming) => (runner === null ? null : runner.version(moment, coming)),
+    shows: (moment, coming) => (runner === null ? false : runner.shows(moment, coming)),
+    at: (path, moment, coming) => (runner === null ? null : runner.at(path, moment, coming)),
+    notFoundAt: (path, moment, coming) => (runner === null ? null : runner.notFoundAt(path, moment, coming)),
     postPage: async (file) => (await ready).postPage(file),
   };
 }

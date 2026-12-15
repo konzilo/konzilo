@@ -16,12 +16,13 @@ const tick = (ms = 5) => new Promise((resolve) => {
 function made({ hold = 50, fails = () => false } = {}) {
   const log = [];
   let held = null;
+  const named = (moment, coming = null) => `${moment ?? 'now'}${coming === null ? '' : ` with ${coming}`}`;
   const runner = {
-    shows: (moment) => held === (moment ?? 'now'),
-    show: async (moment) => {
+    shows: (moment, coming) => held === named(moment, coming),
+    show: async (moment, coming) => {
       if (fails(moment)) throw new Error('it broke');
-      log.push(`show ${moment ?? 'now'}`);
-      held = moment ?? 'now';
+      log.push(`show ${named(moment, coming)}`);
+      held = named(moment, coming);
       return { changed: true };
     },
   };
@@ -175,5 +176,32 @@ describe('the stage', () => {
       throw new Error('this page broke');
     }), /this page broke/);
     assert.equal(await stage.at(null, async () => 'next'), 'next');
+  });
+
+  // A source file asked for as its post is shown as another moment is: the folder shows a moment
+  // with it or without it, never both (ADR 0098).
+  test('shows a moment with a file asked for apart from the moment without it, each in its turn', async () => {
+    const { stage, log } = made();
+    const VERSION = 'articles-coming/cccccccccccc.md';
+    await stage.at(null, async () => {});
+    assert.equal(stage.ready(null, VERSION), false);
+    log.length = 0;
+    const one = work(log, 'the tab');
+    const first = stage.at(null, one.run);
+    const second = stage.at(null, async () => {
+      log.push('the pane');
+      return 'the pane';
+    }, VERSION);
+    await tick(20);
+    assert.deepEqual(log, ['the tab begins'], 'the folder stays while a page of it is drawn');
+    one.end();
+    assert.equal(await first, 'the tab');
+    assert.equal(await second, 'the pane');
+    assert.deepEqual(log, ['the tab begins', 'the tab ends', `show now with ${VERSION}`, 'reloaded', 'the pane']);
+    assert.equal(stage.ready(null, VERSION), true);
+    assert.equal(stage.ready(null), false);
+    stage.ask(null);
+    await tick(20);
+    assert.equal(stage.ready(null), true);
   });
 });
