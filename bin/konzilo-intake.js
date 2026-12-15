@@ -24,7 +24,8 @@
 //             among it, so that given one moment it writes the same bytes on any day
 // --share     the source file of the post a share link shows, by its path in the checkout,
 //             which is written as it is saved, now, whatever its own status and moment, as
-//             a share link's build has it beside what is published (ADR 0032)
+//             a share link's build has it beside what is published (ADR 0032); a coming
+//             version's file is written in its post's place (ADR 0098)
 // --foresee   write nothing, and report what would refuse each scheduled post that waits, as
 //             the site will stand at its moment, with every post out by then, or, for one whose
 //             moment nothing known tells, as the site stands now (ADR 0031): the builder's check

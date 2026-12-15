@@ -239,7 +239,6 @@ describe('a share link of a coming version', () => {
       assert.equal(await page.getByText(REVISED_WORDS).count(), 0, engine);
     };
     for (const [engine, { page }] of strangers) await publishedPage(engine, page);
-    assert.equal((await opening(link.split('#')[1])).status, 403, 'and the link opens nothing more');
 
     // The version writer's save brings the coming version into its post's file and removes its own,
     // and the build of that save leaves the link as it was.
@@ -255,6 +254,7 @@ describe('a share link of a coming version', () => {
     assert.ok((await onTheSite(ADDRESS)).text.includes(REVISED_WORDS));
     for (const [engine, { page }] of strangers) await publishedPage(engine, page);
     assert.deepEqual((await linksOf(VERSION_ID)).map(({ state }) => state), ['published']);
+    assert.equal((await opening(link.split('#')[1])).status, 403, 'and the link opens nothing more');
 
     // The lead is to the post's public page, which now reads as the coming version did.
     const { page } = strangers.values().next().value;

@@ -65,7 +65,9 @@ const STATUSES = new Set(POST_STATUSES);
 // it would once published. A run at a moment of the timeline is a run with that `now`.
 // `share`: in a share link's build, the path of the one source file it shares, which is shown as it
 // is saved, now, whatever its own status and moment, as a draft a live preview shows is, and is so
-// among `preview` whether or not that names it (ADR 0032).
+// among `preview` whether or not that names it (ADR 0032). A coming version's file shared is shown
+// in its post's place, whatever its own status, moment, triggers and publishing set
+// (coming-versions.js, ADR 0098).
 // `datasetFiles`: the datasets' content files the content folder holds now, each { path, contents },
 // so that a scheduled row published already is not taken as first read with its moment passed;
 // none where left out, as in a live preview.

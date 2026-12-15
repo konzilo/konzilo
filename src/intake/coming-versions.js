@@ -9,6 +9,9 @@
 // It is no post of its own: it is in no list of the run's posts, so nothing links to it or chooses
 // it, it holds no address, and its going out is no publishing that another post's trigger waits
 // for. While its post is not on the site's way by its own file, it waits, whatever its status.
+//
+// In a share link's run (ADR 0032) the one coming version shared is on whatever its status, and is
+// its post in that run, so that the link shows it in its post's place.
 
 import { DATE_BY_MOMENT, NO_POST, POST_UNPUBLISHED, REPLACED, VERSION_MOMENT, VERSION_OF } from '../format/coming-version.js';
 import { FEED_ITEM, isFeedPost } from '../format/feed-post.js';
@@ -155,7 +158,8 @@ export function releaseVersionsByTriggers(run) {
  * refused before its content was read, waits for its post, `why`. Of several of one post that are
  * on, the one that went out last is the post, of two at one moment the one whose file's path sorts
  * last, and each other is `replaced`. One published is out from the build that first took it so,
- * which the ledger keeps.
+ * which the ledger keeps. The coming version a share link's run shares is on whatever its own
+ * state, and is its post whichever other went out.
  */
 export function takeVersionsOut(run) {
   const shared = sharedVersion(run);
