@@ -137,7 +137,7 @@ const content = resolve(parsed.values.content ?? process.env.KONZILO_CONTENT ?? 
 // coming version last, which the save's message names: what that account could not have saved
 // gains nothing by it, and no message counts but one the version writer pushed. Such a file is as
 // the save wrote it while no migration step has saved it since, and then names the coming version's
-// file it was brought in from, `version`, by which what the videos' services said of the coming
+// file it was brought in from, `versionFile`, by which what the videos' services said of the coming
 // version is the post's (src/intake/videos.js).
 function lastChanges(admins, reviewers, pushers) {
   const shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: checkout, encoding: 'utf8' }).trim();
@@ -175,7 +175,7 @@ function lastChanges(admins, reviewers, pushers) {
   const saved = savesOf(new Set(Object.values(brought)));
   for (const [path, hash] of Object.entries(brought)) {
     const said = saved.get(hash)?.find(({ post }) => post === path);
-    if (said) changes[path] = { ...(said.by === MIGRATOR ? migrators : changeBy(said.by)), ...(migrated.has(path) ? {} : { version: said.version }) };
+    if (said) changes[path] = { ...(said.by === MIGRATOR ? migrators : changeBy(said.by)), ...(migrated.has(path) ? {} : { versionFile: said.version }) };
   }
   for (const [path, hash] of Object.entries(feedReaders)) {
     if (path.endsWith('.md') && releasedAt(hash, path)) changes[path].released = true;

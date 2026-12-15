@@ -6,6 +6,10 @@
 // its entry of the ledger are the post's, and what refuses it is the version's alone. Of several
 // that are on, the one that went out last is the post.
 //
+// A coming version's date may not lie after the moment it goes out: its post would be published
+// with a date ahead, and a published post dated ahead waits for its date, off the site. One that
+// would go out so is refused at that moment, and its post stays as it is.
+//
 // It is no post of its own: it is in no list of the run's posts, so nothing links to it or chooses
 // it, it holds no address, and its going out is no publishing that another post's trigger waits
 // for. While its post is not on the site's way by its own file, it waits, whatever its status.
@@ -22,7 +26,7 @@ import { SOURCE_ITEM } from '../format/source-post.js';
 import { TRIGGERS, triggersGiven } from '../format/triggers.js';
 import { givenId } from './chosen-posts.js';
 import { heldByOf } from './publishing-sets.js';
-import { groupBy, ofPost } from './run.js';
+import { groupBy, isLive, ofPost, stateOf } from './run.js';
 import { heldChange, heldReason, sourceHolding } from './source-accounts.js';
 import { publishedMoment, scheduleOf, shownTriggers } from './triggers.js';
 import { fieldValued, say } from './words.js';
@@ -89,7 +93,7 @@ function ownStateOf(version, run) {
   }
   const { status = DRAFT } = version.fields;
   if (status === DRAFT || status === null) return undefined;
-  if (status !== PUBLISHED && status !== SCHEDULED) return refuse(run, version, { field: 'status', reason: say('refusal.status', { status: String(status) }) });
+  if (status !== PUBLISHED && status !== SCHEDULED) return refuse(run, version, { field: 'status', reason: say('refusal.version-status', { status: String(status) }) });
   version.due = true;
   if (status === PUBLISHED) {
     version.on = true;
@@ -171,6 +175,10 @@ export function releaseVersionsByTriggers(run) {
 export function takeVersionsOut(run) {
   const one = askedVersion(run);
   const asked = (version) => version === one;
+  // A share link's run has no moment but now, so what it shares is its post as from the moment it
+  // waits for, where one is known, so that a post it dates by that moment is shown with the date
+  // it will have, and else as from now. A live preview stands at the moment it shows.
+  if (one && run.coming === null && !one.on) one.outAt = typeof one.waiting === 'string' ? one.waiting : undefined;
   const due = run.source.versions.filter((version) => (version.due || asked(version)) && !run.versionRefusals.has(version.path));
   for (const versions of groupBy(due, (version) => version.post.key).values()) {
     const [{ post }] = versions;
@@ -189,7 +197,13 @@ export function takeVersionsOut(run) {
       version.on = true;
       version.outAt ??= version.kept?.out ?? run.nowText;
     }
-    out.sort((a, b) => (asked(a) !== asked(b) ? (asked(a) ? 1 : -1) : a.outAt === b.outAt ? (a.path < b.path ? -1 : 1) : a.outAt < b.outAt ? -1 : 1));
+    // One dated after the moment it goes out stays where it is, and the run is made again
+    // without it (failedVersions()).
+    for (const version of out.splice(0)) {
+      if (datedAfter(version)) refuseDate(version, run);
+      else out.push(version);
+    }
+    out.sort(byGoingOut(asked));
     const last = out.pop();
     for (const version of out) {
       version.replaced = true;
@@ -199,22 +213,39 @@ export function takeVersionsOut(run) {
   }
 }
 
+// The order in which the coming versions of one post that are on replace one another, the last of
+// them being the post: by the moment each went out, of two at one moment by their files' paths, and
+// the one that is asked for, `asked(version)`, after every other.
+const byGoingOut = (asked) => (a, b) => {
+  if (asked(a) !== asked(b)) return asked(a) ? 1 : -1;
+  if (a.outAt !== b.outAt) return a.outAt < b.outAt ? -1 : 1;
+  return a.path < b.path ? -1 : 1;
+};
+
 // The one coming version that is asked for as its post in this run, or undefined: the one a live
 // preview asks for, `run.coming`, or the one a share link's run shares, `run.share` (ADR 0032). It
 // is on whatever its own status, its moment, its triggers and its publishing set say, a draft too,
 // and is its post whatever other coming version of the post is on. One that has no post, or that
 // is refused, is asked for as nothing.
-//
-// A live preview stands at the moment it shows, and what it asks for is its post from that moment.
-// A share link's run has no moment but now, so what it shares is its post as from the moment it
-// waits for, where one is known, so that a post it dates by that moment is shown with the date it
-// will have, and else as from now.
 function askedVersion(run) {
   const path = run.coming ?? run.share;
   const version = path === null ? undefined : run.source.versions.find((one) => one.path === path);
-  if (!version?.post || run.versionRefusals.has(version.path)) return undefined;
-  if (run.coming === null && !version.on) version.outAt = typeof version.waiting === 'string' ? version.waiting : undefined;
-  return version;
+  return version?.post && !run.versionRefusals.has(version.path) ? version : undefined;
+}
+
+// Whether a coming version holds a date of its own that lies after the moment it goes out. One
+// that dates its post by that moment holds none that counts.
+function datedAfter(version) {
+  if (version.fields[DATE_BY_MOMENT] === true || !given(version.fields.date)) return false;
+  const date = momentOf(version.fields.date);
+  return date !== null && date > version.outAt;
+}
+
+// Refuses a coming version dated after the moment it goes out, at that moment.
+function refuseDate(version, run) {
+  version.on = false;
+  version.refusedOut = true;
+  refuse(run, version, { field: 'date', reason: say('refusal.version-date-after', { date: { moment: momentOf(version.fields.date) }, moment: { moment: version.outAt } }) });
 }
 
 // A coming version that waits for its post, which is not published: one that is due, and the one
@@ -239,14 +270,14 @@ export function postFieldsFrom(version, own) {
 // The post read from its coming version from here on: its file's path, by which what refuses it and
 // what it is warned of name the version, its fields, its body and its title. What the post's own
 // file gave stays as `own`, which the ledger goes on by for what it remembers of that file. The
-// post's date is the version's own, or, where the version says so, the moment it went out; its key,
-// its ID, its type, its language and the translation set it is of stay the post's. What marks a
-// post as a feed's or a source's is read in no coming version. A post that the moment of its own
-// publishing set dates stays dated by it where the version holds the date the post's own file held
-// then, as it does through a save of its own file (ADR 0084): the post's date stays when the
-// version goes out, and is the same once the version is in the post's own file. A field held the
-// same in every language is aligned once every coming version that is on has replaced its post
-// (alike.js).
+// post's date is the version's own, or, where the version says so, the moment it went out, and one
+// the version holds no date for stays dated as it was; its key, its ID, its type, its language and
+// the translation set it is of stay the post's. What marks a post as a feed's or a source's is read
+// in no coming version. A post that the moment of its own publishing set dates stays dated by it
+// where the version holds the date the post's own file held then, as it does through a save of its
+// own file (ADR 0084): the post's date stays when the version goes out, and is the same once the
+// version is in the post's own file. A field held the same in every language is aligned once every
+// coming version that is on has replaced its post (alike.js).
 function replace(post, version, run) {
   const fields = postFieldsFrom(version.fields, post.fields);
   post.own = { path: post.path, hash: post.hash, fields: post.fields, title: post.title, dated: post.dated, published: publishedMoment(post, run) };
@@ -255,9 +286,15 @@ function replace(post, version, run) {
   version.first = version.kept?.out === undefined;
   Object.assign(post, { path: version.path, hash: version.hash, fields, body: version.body, bodyLine: version.bodyLine, title: version.title, alikeWarnings: undefined });
   post.versionDated = version.fields[DATE_BY_MOMENT] === true;
-  const setAt = post.versionDated ? null : setMomentFor(post, fields, run);
-  post.dated = post.versionDated ? version.outAt : setAt ?? undefined;
-  post.setKept = setAt !== null;
+  if (post.versionDated || given(fields.date)) {
+    const setAt = post.versionDated ? null : setMomentFor(post, fields, run);
+    post.dated = post.versionDated ? version.outAt : setAt ?? undefined;
+    post.setKept = setAt !== null;
+  } else {
+    // The date it has by its own file, where no other moment dates it.
+    post.dated ??= momentOf(post.own.fields.date ?? '') ?? undefined;
+    post.keepsDate = true;
+  }
   post.setDated = false;
   // One that went out with its publishing set later than by itself waited, and has nothing to say.
   post.passed = version.setDated ? undefined : version.passed;
@@ -275,15 +312,16 @@ function setMomentFor(post, fields, run) {
   return kept?.publishedWith?.own === own ? kept.publishedWith.at : null;
 }
 
-// Whether a coming version is what its post is written from in this run.
-const isLive = (version, run) => version.post?.version === version && Boolean(version.post.written) && !run.refused.has(version.post.key);
-
 /**
- * The coming versions that were their posts and were refused as them: each by its file's path, with
- * its refusals, which name it. The run is made again without each, so that its post is written from
- * the coming version before it, or from the post's own file.
+ * The coming versions that were their posts and were refused as them, and those refused as they
+ * would have gone out, for a date after that moment: each by its file's path, with its refusals,
+ * which name it. The run is made again without each, so that its post is written from the coming
+ * version before it, or from the post's own file, and its publishing set is held by it.
  */
-export const failedVersions = (run) => run.source.posts.filter((post) => post.version && run.refused.has(post.key)).map((post) => [post.version.path, run.refused.get(post.key)]);
+export const failedVersions = (run) => [
+  ...run.source.posts.filter((post) => post.version && run.refused.has(post.key)).map((post) => [post.version.path, run.refused.get(post.key)]),
+  ...run.source.versions.filter((version) => version.refusedOut).map((version) => [version.path, run.versionRefusals.get(version.path)]),
+];
 
 /**
  * What the ledger keeps of the coming versions, `versions`, by each one's file's path without its
@@ -320,7 +358,8 @@ export function versionsLedger(run) {
  * of the post it names, null where it names none; `why`, where it waits for its post or is off for
  * having none or for being replaced (format/coming-version.js); `out`, the moment it went out, once
  * it has, with `wentOut`; `by`, the account that saved it last, where its post is written from it
- * and one is known; and its triggers as a post's are shown. It has no address and nothing shows it as
+ * and one is known; `postDate`, the date its post keeps, where its post is written from it and it
+ * holds none; and its triggers as a post's are shown. It has no address and nothing shows it as
  * a post.
  */
 export function versionReports(run) {
@@ -336,7 +375,7 @@ export function versionReports(run) {
       id: version.id,
       type: version.type.name,
       title: version.title ?? version.id,
-      state: refused ? 'refused' : live ? 'live' : held ? 'held-back' : waits ? 'waiting' : 'off',
+      state: stateOf({ refused, live, heldBack: held, waits }),
       status: STATUSES.has(version.fields.status) ? version.fields.status : DRAFT,
       at: version.waiting ?? null,
       versionOf: version.versionOf,
@@ -346,6 +385,8 @@ export function versionReports(run) {
       // The account that saved it last, where one is known, which the save that brings it into its
       // post's own file names.
       ...(live && run.changes?.[version.path]?.by ? { by: run.changes[version.path].by } : {}),
+      // The date its post keeps, where the version's file holds none, which that save writes.
+      ...(live && version.post.keepsDate ? { postDate: version.post.written.date } : {}),
       ...(version.triggers && !refused ? { triggers: shownTriggers(version, run), ...(version.assumed ? { assumed: true } : {}), ...(version.awaits && version.holdsAt === null ? { untimed: true } : {}) } : {}),
       address: null,
       shown: false,

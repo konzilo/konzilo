@@ -26,8 +26,10 @@
 
 import { embedOf, VIDEO_FACTS } from '../format/embeds.js';
 import rules from '../format/rules.json' with { type: 'json' };
+import { versionKeyOf } from '../format/coming-version.js';
 import { DRAFT } from '../format/post-status.js';
 import { reader as siteReader } from './reader.js';
+import { ownOf } from './run.js';
 import { readSource } from './source.js';
 import { say } from './words.js';
 
@@ -67,7 +69,7 @@ export function videosIn(body, reader = siteReader) {
 // intake takes it: a post's file that the version writer's save wrote, bringing a coming version
 // into it, is asked nothing, since the coming version was.
 export function videosToAsk({ files, site, ledger, changes = {} }) {
-  const known = (post) => [ledger?.videos?.[post.key]?.source, ledger?.posts?.[post.key]?.source].includes(post.hash) || Boolean(changes?.[post.path]?.version);
+  const known = (post) => [ledger?.videos?.[post.key]?.source, ledger?.posts?.[post.key]?.source].includes(post.hash) || Boolean(changes?.[post.path]?.versionFile);
   const source = readSource(files, site);
   return [...source.posts, ...source.versions]
     .filter((post) => post.hash && !known(post))
@@ -152,8 +154,8 @@ export function keptVideos(post, run) {
   if (asked && asked.source === post.hash) return asked;
   const kept = run.ledger.videos?.[post.key];
   if (kept && kept.source === post.hash) return kept;
-  const version = post.path === undefined ? undefined : run.changes?.[post.path]?.version;
-  const brought = typeof version === 'string' ? run.ledger.videos?.[version.replace(/\.md$/, '')] : undefined;
+  const versionFile = post.path === undefined ? undefined : run.changes?.[post.path]?.versionFile;
+  const brought = typeof versionFile === 'string' ? run.ledger.videos?.[versionKeyOf(versionFile)] : undefined;
   return brought ? { source: post.hash, videos: brought.videos } : null;
 }
 
@@ -182,7 +184,7 @@ export function videoFactsOf(post, run, published) {
 // source file, and each coming version in source that has any, by its file's path without its
 // extension (ADR 0098).
 export function videosLedger(run) {
-  const entries = [...run.source.posts.filter((post) => !post.gone).map((post) => (post.own ? { key: post.key, hash: post.own.hash } : post)), ...run.source.versions]
+  const entries = [...run.source.posts.filter((post) => !post.gone).map((post) => ({ key: post.key, path: ownOf(post).path, hash: ownOf(post).hash })), ...run.source.versions]
     .map((post) => [post.key, keptVideos(post, run)])
     .filter(([, kept]) => kept !== null && Object.keys(kept.videos ?? {}).length > 0);
   return Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));

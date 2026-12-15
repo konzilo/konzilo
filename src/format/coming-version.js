@@ -30,6 +30,10 @@ export const POST_UNPUBLISHED = 'post-unpublished';
 export const NO_POST = 'no-post';
 export const REPLACED = 'replaced';
 
+// A coming version's key, in the ledger and wherever the intake keeps something by it: its source
+// file's path without its extension, which is no post's key.
+export const versionKeyOf = (file) => file.replace(/\.md$/, '');
+
 // The source file of the post a coming version names: in its type's collection, beside the folder
 // the coming version's file `file` is in, in the same language's folder, under the ID `versionOf`.
 export function postFileOf(file, versionOf) {

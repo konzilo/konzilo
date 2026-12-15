@@ -7,6 +7,7 @@ import { constants, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { versionKeyOf } from '../format/coming-version.js';
 import { DOCUMENTS_FOLDER } from '../format/documents.js';
 import { keyOfPath, POST_IDS_FILE } from '../format/write.js';
 import { grantsAny, mergedGranted } from '../granted.js';
@@ -113,8 +114,8 @@ const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { 
 // adminPaths() of format/admin-path.js gives them, which the release's rules lead to the editor
 // (ADR 0093); none where it is switched off. `bringIn`: the save that brings each coming version
 // that has gone out into its post's own source file, as versionSave() of version-save.js gives it,
-// made once a build has left its release current, with what that build read (ADR 0098); none where
-// the builder makes none.
+// made once a build has left its release current, with what that build read and who pushed each
+// commit, as `roles` wrote it (ADR 0098); none where the builder makes none.
 //
 // A build whose intake or site's build took too long runs once more from the start, since what
 // holds a command up, Node's deadlock as it exits (nodejs/node#67596), comes by chance; its line in
@@ -163,12 +164,13 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
 
   // The coming versions that went out, brought into their posts' own files, once the build's
   // record says what is live. A save that cannot be made fails no build: the intake's rule gives
-  // the same site with it and without, and the next build makes it. One refused since a file has
-  // changed since the build read it is left for the build that reads that change.
-  const bringingIn = async ({ report, versions }) => {
+  // the same site with it and without, and the next build makes it, which the service's clock asks
+  // for while the source stands as this build read it (service/editors.js). One refused since a
+  // file has changed since the build read it is left for the build that reads that change.
+  const bringingIn = async ({ report, versions, pushers }) => {
     if (!bringIn) return;
     try {
-      const answer = await bringIn({ folder: source.folder, versions, report });
+      const answer = await bringIn({ folder: source.folder, versions, report, pushers });
       if (answer.conflict) warn('The coming versions that went out were not brought into their posts\' files, since a file has been saved since the build read it; the next build brings them');
     } catch (error) {
       warn(`The coming versions that went out could not be brought into their posts' files, and the next build tries again: ${error.message}`);
@@ -282,11 +284,12 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
 
     let versions;
     let report;
+    let held;
     try {
       versions = await source.versions();
       const awaited = await source.commitsOf(head, previous?.source ?? null);
       await content.prepare();
-      const held = await roles.read({ source, awaited });
+      held = await roles.read({ source, awaited });
       const ran = await intake(source.folder, held, confirmed(), { granted: mergedGranted(grants) });
       report = ran.report;
       if (ran.status === STOPPED_BY_GUARD) {
@@ -319,7 +322,7 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
         const unindexed = indexed ? false : await indexing();
         await pushing();
         const record = finish({ source: head, report, versions, release: { ...previous.release, source: head, held: heldBy(postsFrom(report, versions)) }, unindexed });
-        await bringingIn({ report, versions });
+        await bringingIn({ report, versions, pushers: held.pushers });
         return record;
       }
     } catch (error) {
@@ -352,7 +355,7 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
     await pushing();
     if (purged) purges.done();
     const record = finish({ source: head, report, versions, release: { name, at: now().toISOString(), source: head, fingerprint, held: heldBy(postsFrom(report, versions)) }, unindexed });
-    await bringingIn({ report, versions });
+    await bringingIn({ report, versions, pushers: held.pushers });
     return record;
   };
 
@@ -496,7 +499,7 @@ export function shareBuild({ source, content, siteFolder, roles, intake, astro, 
     // The documents the post names, as the ledger of its build says, a coming version's under the
     // post it is shown as, and nothing else in their folder, whatever put it there.
     const ledger = JSON.parse(readFileSync(join(shared, POST_IDS_FILE), 'utf8'));
-    const named = new Set((ledger.posts?.[ledger.versions?.[path.slice(0, -'.md'.length)]?.post ?? keyOfPath(path)]?.names?.documents ?? []).map((name) => `/${DOCUMENTS_FOLDER}/${name}`));
+    const named = new Set((ledger.posts?.[ledger.versions?.[versionKeyOf(path)]?.post ?? keyOfPath(path)]?.names?.documents ?? []).map((name) => `/${DOCUMENTS_FOLDER}/${name}`));
     const documents = releaseDocuments(given('_documents'), (file) => statSync(join(built, file), { throwIfNoEntry: false })?.isFile() === true);
     const folder = join(built, DOCUMENTS_FOLDER);
     for (const name of existsSync(folder) ? readdirSync(folder) : []) if (!named.has(`/${DOCUMENTS_FOLDER}/${name}`)) rmSync(join(folder, name), { recursive: true, force: true });

@@ -81,6 +81,27 @@ const SUBMISSIONS_AT_ONCE = 50;
 
 export const nextMinute = (at) => 60_000 - (at % 60_000);
 
+// How many builds the clock asks for, for one commit of the source, to have a coming version that
+// went out brought into its post's own file where the save of it was not made.
+const BRING_IN_TRIES = 5;
+
+// Whether a build's record holds a coming version its post is written from, which the builder's
+// save brings into the post's own file and removes (ADR 0098).
+const tookVersionOut = (record) => Object.values(record.posts ?? {}).some((post) => post.versionOf !== undefined && post.state === 'live');
+
+// The builds asked for to have a save made that was not: `again(source)` whether one more may be
+// asked for while the source stands at the commit `source`, counted anew for each commit.
+function bringInTries() {
+  let counted = { source: null, times: 0 };
+  return {
+    again(source) {
+      if (counted.source !== source) counted = { source, times: 0 };
+      counted.times += 1;
+      return counted.times <= BRING_IN_TRIES;
+    },
+  };
+}
+
 // A page of pictures would ask Forgejo once for each, about the same person, so an answer holds a
 // moment: long enough for that page, and short enough that a person taken off the site is told no.
 const ANSWER_HOLDS = 30_000;
@@ -125,6 +146,7 @@ const PICTURE_HOLDS = 3600;
 export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), mailbox = null, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, steps = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // When the service started, from which a data source that has never succeeded is counted stale.
   const started = now();
+  const bringing = bringInTries();
   // What Forgejo answers `ask(credential)` for the one holding a credential, which an answer holds
   // a moment, by its credential.
   const heldLately = (ask) => {
@@ -791,7 +813,11 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
 
     // What the clock asks for, at the start of each minute: a build when a scheduled moment has
     // passed, and when the source stands at a commit no build has read, as after a webhook that
-    // never came, since Forgejo does not send one again.
+    // never came, since Forgejo does not send one again. And a build while the last one took a
+    // coming version out and the source stands where it read it: the save that brings the version
+    // into its post's own file was not made, and the build asked for makes it (ADR 0098), a few
+    // times at most for one commit of the source, so that a save that never comes about makes no
+    // builds on end.
     async tick() {
       const record = control.record();
       if (!record) return;
@@ -804,6 +830,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
         if (!answer.ok) throw new Error(`Forgejo answered ${answer.status}`);
         const { commit } = await answer.json();
         if (commit?.id && commit.id !== record.source) control.request();
+        else if (commit?.id && tookVersionOut(record) && bringing.again(record.source)) control.request();
       } catch (error) {
         warn(`The service could not see where the source stands: ${error.message}`);
       }
