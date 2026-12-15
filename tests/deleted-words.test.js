@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 
-import { byWords, lineWords, nameOf, postNote, purgedWords, purgeWords, restoreNotes } from '../src/cms/deleted/words.js';
+import { adminsAlone, byWords, lineWords, nameOf, postNote, purgedWords, purgeWords, restoreNotes } from '../src/cms/deleted/words.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 
 before(() => useInterfaceLanguage('en'));
@@ -46,6 +46,15 @@ test('says what a restore of a coming version does, and what it waits for', () =
   assert.deepEqual(rest, []);
   assert.deepEqual(restoreNotes(withPost).slice(1), ['Its post is deleted too. Until the post is restored, a restored coming version has no post to replace, and says so.']);
   assert.deepEqual(restoreNotes(version({ versionOf: { id: null, title: null, post: 'gone' } })).slice(1), ['Its post is no longer there, so a restored coming version has no post to replace, and says so.']);
+});
+
+test('says of a coming version of a legal page, to whoever the service marks it for, that only an Admin restores it', () => {
+  assert.equal(adminsAlone(version()), null);
+  assert.equal(adminsAlone(POST), null);
+  assert.equal(adminsAlone({ ...version(), adminOnly: true }), 'It is shown read-only, as it was last saved. It is a coming version of a legal page, so only an Admin can restore it.');
+  useInterfaceLanguage('sv');
+  assert.equal(adminsAlone({ ...version(), adminOnly: true }), 'Den visas skrivskyddad, som den senast sparades. Den är en kommande version av en juridisk sida, så bara en Admin kan återställa den.');
+  useInterfaceLanguage('en');
 });
 
 test('words a purge by what goes: a post with its coming versions, and a coming version alone, confirmed by its post\'s title', () => {

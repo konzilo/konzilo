@@ -1,7 +1,9 @@
 // A post's publishing set in Sveltia (ADR 0084): two fields last in the status group, after the
 // triggers. "Published with" lists the other posts this one is published with, each a link to its
 // form with a button that takes it out, and picks others, of any type, by title, among posts that
-// have never gone out, a coming version among them, named as one by its post's title (ADR 0098); on a post that has gone out it says why it is offered nothing. "Publish the
+// have never gone out, a coming version among them, named as one by its post's title (ADR 0098),
+// but a legal page's, which an Admin alone picks, as an Admin alone changes a set that holds one; on
+// a post that has gone out it says why it is offered nothing. "Publish the
 // translations together", on a site in several languages alone, uncouples a post's translations,
 // on by default, and is written to the post's source file only while it is off.
 //
@@ -130,13 +132,16 @@ export function registerPublishingSets(CMS, config) {
     // A saved post whose form says published has most often gone out, and is then offered nothing.
     if (reading && id && postValues(entry?.get('data')).status === 'published') return h('div', { className: 'konzilo-published-with', ...busyWhile(true) }, readingLine(say('publishedWith.reading'), { style: QUIET, room: say('publishedWith.free') }));
     if (posts.get(id)?.wentOut) return h('p', { style: QUIET, 'data-free': '' }, say('publishedWith.free'));
-    const offers = !readOnly || lockAsked;
     const changes = changesIn(value);
     const members = membersShown({ others, ...changes, posts });
+    // A set that holds a legal page's coming version is an Admin's alone to change, as the coming
+    // version is (ADR 0098): anyone else is shown it, with nothing to change it by, and why.
+    const adminsSet = members.some((one) => posts.get(one)?.adminOnly);
+    const offers = (!readOnly || lockAsked) && !adminsSet;
     // A member as it is named: a post by its title, and a coming version by its post's, as one
     // (ADR 0098).
     const titleOf = (one) => shownAs(memberNamed(posts, one));
-    const offered = [...posts.values()].filter((one) => one.id !== id && !one.wentOut && !members.includes(one.id)).map((one) => ({ ...one, title: titleOf(one.id) })).sort((a, b) => a.title.localeCompare(b.title));
+    const offered = [...posts.values()].filter((one) => one.id !== id && !one.wentOut && !one.adminOnly && !members.includes(one.id)).map((one) => ({ ...one, title: titleOf(one.id) })).sort((a, b) => a.title.localeCompare(b.title));
     const change = (next) => onChange(next.added.length === 0 && next.removed.length === 0 ? '' : next);
     const take = (one) => change({ added: changes.added.filter((other) => other !== one), removed: others.includes(one) ? [...new Set([...changes.removed, one])] : changes.removed });
     const add = () => {
@@ -156,6 +161,7 @@ export function registerPublishingSets(CMS, config) {
           h('option', { value: '' }, say('publishedWith.choose')),
           offered.map((one) => h('option', { key: one.id, value: one.id }, types[one.type] ? say('publishedWith.option', { title: one.title, type: types[one.type] }) : one.title))),
         h('button', { type: 'button', className: 'konzilo-part-add', disabled: !chosen || lockAsked, onClick: add }, say('publishedWith.add'))),
+      adminsSet ? h('p', { style: QUIET, 'data-admin-only': '' }, say('publishedWith.adminOnly')) : null,
       h('p', { style: QUIET }, say('publishedWith.about')));
   });
 
@@ -168,7 +174,8 @@ export function registerPublishingSets(CMS, config) {
       h('label', { htmlFor: forID }, say('form.translationsTogether')));
   });
 
-  // At Save, a post picked that has gone out meanwhile stops it, naming the post; else what the
+  // At Save, a post picked that has gone out meanwhile stops it, naming the post, and so does a
+  // change by anyone but an Admin to a set with a legal page's coming version; else what the
   // field holds is kept for the save to write once it is over.
   CMS.registerEventListener({
     name: 'preSave',
@@ -177,11 +184,19 @@ export function registerPublishingSets(CMS, config) {
       saving.delete(form);
       const changes = changesIn(postValues(entry.get('data'))[PUBLISHED_WITH]);
       if (changes.added.length === 0 && changes.removed.length === 0) return;
-      if (changes.added.length > 0) {
-        const posts = postsKnown(await readStatus({ credential: signedInCredential }));
-        const out = changes.added.find((one) => posts.get(one)?.wentOut);
-        if (out) refuseAtSave(wentOutWords(memberNamed(posts, out)));
+      const posts = postsKnown(await readStatus({ credential: signedInCredential }));
+      const out = changes.added.find((one) => posts.get(one)?.wentOut);
+      if (out) refuseAtSave(wentOutWords(memberNamed(posts, out)));
+      // A legal page's coming version is picked by an Admin alone, and a set that holds one is
+      // changed by an Admin alone (ADR 0098), as the source's file of sets stands at the save.
+      const adminOnly = (one) => posts.get(one)?.adminOnly === true;
+      const id = entry.get('slug');
+      let held = false;
+      if (!changes.added.some(adminOnly) && source.api && id && [...posts.values()].some((one) => one.adminOnly)) {
+        const sets = await readSetsFile(source).catch(() => null);
+        held = sets !== null && othersOf(sets, id).some(adminOnly);
       }
+      if (held || changes.added.some(adminOnly)) refuseAtSave(say('publishedWith.adminOnly'));
       saving.set(form, changes);
     },
   });

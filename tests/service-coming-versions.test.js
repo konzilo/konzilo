@@ -75,7 +75,13 @@ describe('the service\'s answers of coming versions', () => {
       const person = PEOPLE[headers.authorization];
       if (pathname === '/api/v1/user') return person ? answerOf({ login: person.login, full_name: person.full_name, is_admin: false }) : answerOf({}, 401);
       if (pathname === '/api/v1/repos/org/source') return person ? answerOf({ permissions: { push: person.push, pull: true } }) : answerOf({}, 404);
+      if (pathname === '/api/v1/orgs/org/teams') return answerOf([{ id: 1, name: 'admins' }]);
+      if (pathname === '/api/v1/teams/1/members') return answerOf([{ login: 'anna' }]);
       const below = pathname.slice('/api/v1/repos/org/source'.length);
+      if (below.startsWith('/contents/')) {
+        const text = files()[decodeURIComponent(below.slice('/contents/'.length))];
+        return text === undefined ? answerOf({}, 404) : answerOf({ type: 'file', content: Buffer.from(text).toString('base64') });
+      }
       if (below === '/branches/main') return answerOf({ name: 'main', commit: { id: head() } });
       if (below === '/branches/konzilo-purges') return answerOf({}, 404);
       if (below === '/git/trees/main' || below === `/git/trees/${head()}`) return answerOf({ tree: Object.entries(files()).map(([path, text]) => ({ path, type: 'blob', sha: blobOf(text) })), truncated: false });
@@ -108,6 +114,7 @@ describe('the service\'s answers of coming versions', () => {
       forgejo: 'http://forgejo',
       repository: 'org/source',
       token: 'read-token',
+      rolesToken: 'roles-token',
       control,
       site: () => site,
       isPost: (file) => file.endsWith('.md') && collections.includes(file.split('/')[0]),
@@ -217,6 +224,15 @@ describe('the service\'s answers of coming versions', () => {
       assert.deepEqual(shown.find(({ file }) => file === 'articles-coming/ffffffffffff.md'), { file: 'articles-coming/ffffffffffff.md', status: 'being-published', title: 'The offer', versionOf: 'aaaaaaaaaaaa' });
       assert.deepEqual(shown.find(({ file }) => file === 'articles-coming/gggggggggggg.md'), { file: 'articles-coming/gggggggggggg.md', status: 'being-published', title: 'Of no post', versionOf: 'gone00000000' }, 'by its own title where the last build read no such post');
       assert.deepEqual(shown.find(({ file }) => file === DRAFT), { file: DRAFT, status: 'being-published', title: 'The offer', versionOf: 'aaaaaaaaaaaa' });
+    }));
+
+    test('mark a coming version of a legal page as an Admin\'s alone to an Editor, and to an Admin not at all', withService({}, async ({ built, status, save }) => {
+      built({ [OFFER]: OFFER_BUILT });
+      const marks = async (who) => (await status(who)).body.coming.map(({ file, adminOnly = false }) => [file, adminOnly]);
+      assert.deepEqual(await marks('ebba'), [[DRAFT, false], [SCHEDULED, false], [LATER, false]], 'on a site with no legal page');
+      save({ sha: 'c5', by: 'anna', at: '2026-12-05T08:00:00Z', files: { 'settings.json': JSON.stringify({ legalPages: { privacyPolicy: 'aaaaaaaaaaaa' } }), 'articles-coming/ffffffffffff.md': post({ title: 'Another, reworked', status: 'draft', versionOf: 'bbbbbbbbbbbb' }) } });
+      assert.deepEqual(await marks('ebba'), [[DRAFT, true], [SCHEDULED, true], [LATER, true], ['articles-coming/ffffffffffff.md', false]]);
+      assert.deepEqual(await marks('anna'), [[DRAFT, false], [SCHEDULED, false], [LATER, false], ['articles-coming/ffffffffffff.md', false]]);
     }));
 
     test('say who saved each coming version last, and when, by the account of its push', withService({}, async ({ built, status }) => {

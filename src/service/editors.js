@@ -273,7 +273,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // title, as the list of titles has it, a coming version's link by its post's.
   // A coming version of a declared type's post is shared as a post is, by its own file (ADR 0098).
   const isVersionFile = (file) => file.endsWith('.md') && Object.values(site()?.types ?? {}).some(({ collection }) => comingFolder(collection) === file.split('/')[0]);
-  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, timeZone: () => site()?.timeZone ?? UTC, personOf, isPost: (file) => isPost(file) || isVersionFile(file), readSource, deliver, mailStart: mailbox?.start, postTitles: () => titles.postTitles(), now, warn }) : null;
+  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, timeZone: () => site()?.timeZone ?? UTC, personOf, isPost: (file) => isPost(file) || isVersionFile(file), versionPosts: (id) => coming.postsOf(id), readSource, deliver, mailStart: mailbox?.start, postTitles: () => titles.postTitles(), now, warn }) : null;
 
   // The forms of the posts made from a feed's item, which only the feed reader changes (ADR 0079):
   // `<collection>/<ID>`, as the lock names a form, a translation's its entry's.
@@ -334,6 +334,34 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       warn(`Whether the form ${form} is a legal page's coming version could not be read: ${error.message}`);
       return false;
     }
+  };
+
+  // A legal page's coming version is an Admin's alone, as a change to the page is (ADR 0098,
+  // ADR 0052), wherever one is listed: each of `listed` that `legalOf(one)` says is one, by the ID of
+  // the post it names, is marked `adminOnly` for one who is no Admin, as the lock of its form
+  // answers such a one. `settings()`: the text of the site settings as the source stands, read only
+  // where a coming version is listed. A source that cannot be read marks none, since the build
+  // refuses a legal page's coming version that anyone but an Admin pushed.
+  const adminsAlone = async (listed, credential, postOfOne, settings = () => readSource('settings.json')) => {
+    if (!listed.some((one) => postOfOne(one) !== null)) return listed;
+    try {
+      const text = await settings();
+      const legal = chosenIn(text === null ? null : JSON.parse(text)).legalPages;
+      if (!listed.some((one) => legal.includes(postOfOne(one)))) return listed;
+      const person = await personOf(credential);
+      if (person === null || await person.admin()) return listed;
+      return listed.map((one) => (legal.includes(postOfOne(one)) ? { ...one, adminOnly: true } : one));
+    } catch (error) {
+      warn(`Which coming versions are a legal page's could not be read: ${error.message}`);
+      return listed;
+    }
+  };
+  // The site settings' text, read once for each version of their file.
+  let settingsRead = { version: null, text: null };
+  const settingsAt = async (version) => {
+    if (version === undefined) return null;
+    if (settingsRead.version !== version) settingsRead = { version, text: await readSource('settings.json') };
+    return settingsRead.text;
   };
 
   // The locks of the editor's forms (ADR 0073). A tab asks for them all, and the call is held open
@@ -501,7 +529,8 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
 
   // The deleted posts, coming versions, terms and library entries (ADR 0077), to whoever may
   // write, who may open their forms: a page at a time, newest deletion first, of one collection
-  // where it is named.
+  // where it is named. A coming version of a legal page is marked `adminOnly` for one who is no
+  // Admin (ADR 0098).
   const answerDeleted = async (incoming, outgoing, searchParams) => {
     incoming.resume();
     if (incoming.method !== 'GET') return answerMethods(incoming, outgoing, ['GET']);
@@ -511,7 +540,9 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     if (!Number.isInteger(page) || page < 1 || (collection !== null && !/^[\w-]{1,64}$/.test(collection))) return answerJson(outgoing, 400, {});
     try {
       const found = await history.deleted({ page, collection, deletable: deletable() });
-      return answerJson(outgoing, 200, { ...found, deleted: found.deleted.map((row) => {
+      // A deleted coming version of a legal page is an Admin's alone to restore.
+      const rows = await adminsAlone(found.deleted, incoming.headers.authorization, (row) => (row.kind === 'version' ? row.versionOf?.id ?? null : null));
+      return answerJson(outgoing, 200, { ...found, deleted: rows.map((row) => {
         const fromSource = deletedFromSource(row);
         return fromSource ? { ...row, fromSource } : row;
       }) });
@@ -780,9 +811,11 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
         const failingSources = store && site() ? sourcesFailing({ records: sourceRecords(store), site: site(), record, now: now(), since: started }) : [];
         // Each save a migration step could not bring forward, by its file, until one is (ADR 0091).
         // `coming`: each coming version's publish status, apart from the posts', which hold none,
-        // and `wentOut`: each coming version's file that still stands though the version has gone
-        // out and is its post (ADR 0098).
-        return answerJson(outgoing, 200, { posts, coming: await coming.every(standing), wentOut: coming.out(standing), others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [] }, feeds: failing, sources: failingSources, steps: [...stepFailures.values()], reason: record?.reason ?? null, at: record?.at ?? null });
+        // a legal page's marked as an Admin's alone for anyone else, and `wentOut`: each coming
+        // version's file that still stands though the version has gone out and is its post
+        // (ADR 0098).
+        const listed = await adminsAlone(await coming.every(standing), incoming.headers.authorization, (one) => one.versionOf ?? null, () => settingsAt(standing['settings.json']));
+        return answerJson(outgoing, 200, { posts, coming: listed, wentOut: coming.out(standing), others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [] }, feeds: failing, sources: failingSources, steps: [...stepFailures.values()], reason: record?.reason ?? null, at: record?.at ?? null });
       }
       if (pathname === '/_konzilo/thumbnail') return answerPicture(incoming, outgoing, searchParams.get('of'));
       if (pathname === SUBMISSIONS || pathname.startsWith(`${SUBMISSIONS}/`)) return answerSubmissions(incoming, outgoing, pathname.slice(SUBMISSIONS.length), searchParams);

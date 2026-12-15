@@ -85,7 +85,7 @@ describe('share links', () => {
     // The source's branch, its files and their contents, as the list of titles reads them.
     if (titlesBreak && pathname.startsWith('/api/v1/repos/org/source/branches/')) return answerOf({ message: 'down' }, 500);
     if (pathname === '/api/v1/repos/org/source/branches/main') return answerOf({ commit: { id: 'head' } });
-    if (pathname === '/api/v1/repos/org/source/git/trees/head') return answerOf({ tree: Object.keys(files).map((path) => ({ path, type: 'blob', sha: versionOf(path) })), truncated: false });
+    if (pathname === '/api/v1/repos/org/source/git/trees/head' || pathname === '/api/v1/repos/org/source/git/trees/main') return answerOf({ tree: Object.keys(files).map((path) => ({ path, type: 'blob', sha: versionOf(path) })), truncated: false });
     if (pathname === '/api/v1/repos/org/source/git/blobs') {
       const shas = new URL(url).searchParams.get('shas').split(',');
       return answerOf(Object.keys(files).filter((path) => shas.includes(versionOf(path))).map((path) => ({ sha: versionOf(path), content: Buffer.from(files[path]).toString('base64') })));
@@ -1089,6 +1089,8 @@ describe('share links', () => {
     const refused = await make(LEGAL_VERSION);
     assert.equal(refused.status, 403);
     assert.deepEqual(refused.body, { adminOnly: true });
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=e1b2c3d4e5f6')).body, { adminOnly: true }, 'an Editor is told so before any link of it is made, by the post its file names');
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=e1b2c3d4e5f6', { headers: ADMIN })).body.shares, []);
     const made = await make(LEGAL_VERSION, ADMIN);
     assert.equal(made.status, 201);
     assert.deepEqual((await ask('GET', '/_konzilo/shares?post=e1b2c3d4e5f6')).body, { adminOnly: true });

@@ -4,7 +4,8 @@
 // The posts the service knows, one to an ID, from the publish status of each file: its title, its
 // type, the collection its form is in, and whether it has gone out once, in any language. A coming
 // version is one of them, by its own ID, with the ID of the post it names, `versionOf`, whether the
-// service tells its file among the posts' or among the coming versions', `coming` (ADR 0098).
+// service tells its file among the posts' or among the coming versions', `coming` (ADR 0098), and
+// with `adminOnly` where the service marks it as an Admin's alone, a legal page's, for the one asking.
 export function postsKnown(status) {
   const posts = new Map();
   for (const one of [...(status?.posts ?? []), ...(status?.coming ?? [])]) {
@@ -17,6 +18,7 @@ export function postsKnown(status) {
       collection: one.file.split('/')[0],
       wentOut: Boolean(known?.wentOut || one.wentOut),
       ...(known?.versionOf !== undefined || one.versionOf !== undefined ? { versionOf: known?.versionOf ?? one.versionOf } : {}),
+      ...(known?.adminOnly || one.adminOnly ? { adminOnly: true } : {}),
     });
   }
   return posts;

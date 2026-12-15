@@ -138,6 +138,20 @@ export function comingVersions({ ask, tree, site, record, lastSaves, warn = cons
     // `held`: the source's files where they are read already, else read here.
     every: async (held) => (await read(held ?? await tree())).map(({ entry }) => entry),
 
+    // The IDs of the posts the coming version `id` names, in each of its languages, as the source
+    // stands, none where the source holds no coming version of that ID: what tells whose a coming
+    // version is before any build has read it.
+    async postsOf(id) {
+      const described = site();
+      if (described === null) return [];
+      const placed = placesIn(described);
+      const files = Object.entries(await tree()).filter(([path]) => placed(path)?.version?.id === id).map(([, version]) => version);
+      const unread = files.filter((version) => !known.has(version));
+      const blobs = unread.length === 0 ? [] : await (await ask(`/git/blobs?shas=${unread.join(',')}`)).json();
+      const read = new Map((Array.isArray(blobs) ? blobs : []).filter(Boolean).map(({ sha, content }) => [sha, versionIn(Buffer.from(content ?? '', 'base64'))]));
+      return [...new Set(files.map((version) => (known.get(version) ?? read.get(version))?.versionOf ?? null).filter((post) => post !== null))];
+    },
+
     // Each coming version's file of the source as `held` has it that has gone out, in the order of
     // the files: { file, status: 'went-out', post }, `post` the source file of the post it is from
     // the build that took it out, which its form says while its file still stands.

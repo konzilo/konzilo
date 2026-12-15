@@ -16,7 +16,7 @@ import { latestSaveOf, revisionsOf } from '../history/client.js';
 import { choiceWords, whenOf, whenWords, whoWords, withMoment } from '../history/words.js';
 import { deletedPages, entryTitle } from './client.js';
 import { PurgeDialog, purgedBefore, purgesWords, UnfinishedPurge } from './purge-dialog.js';
-import { byWords, lineWords, nameOf, postNote, purgedWords, purgeWords, restoreNotes } from './words.js';
+import { adminsAlone, byWords, lineWords, nameOf, postNote, purgedWords, purgeWords, restoreNotes } from './words.js';
 import { purgeService } from './purge.js';
 import { idOf, restoreDeleted } from './restore.js';
 import { sourceOf } from '../source.js';
@@ -178,8 +178,9 @@ const fromFeed = (row) => {
 const fromSource = (row) => (row.fromSource && typeof row.fromSource === 'object' ? row.fromSource : null);
 
 // Why a deleted entry cannot be restored here, as a note says it, or null where it can: a post made
-// from a feed, or from a data source.
+// from a feed, or from a data source, and, by anyone but an Admin, a legal page's coming version.
 function keptFromRestore(row) {
+  if (adminsAlone(row)) return adminsAlone(row);
   if (fromFeed(row)) return say('deleted.fromFeed');
   const source = fromSource(row);
   return source ? wordsShown({ name: 'deleted.fromSource', values: { source: { field: source.label } } }) : null;

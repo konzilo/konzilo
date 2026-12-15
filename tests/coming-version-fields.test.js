@@ -340,10 +340,10 @@ describe('the field Published with', () => {
   }
   const withSets = (file) => ({ '': [{ name: 'publishing-sets.json' }], 'publishing-sets.json': file });
   // The service, and Forgejo with the file of publishing sets.
-  function standing(file) {
+  function standing(file, status = STANDING) {
     const held = withSets(file);
     globalThis.fetch = async (address) => {
-      if (address === '/_konzilo/status') return json(STANDING);
+      if (address === '/_konzilo/status') return json(status);
       if (address.startsWith(`${FORGEJO}/repos/site/source/contents?`)) return json([{ name: 'publishing-sets.json', type: 'file' }]);
       if (address.startsWith(`${FORGEJO}/repos/site/source/contents/publishing-sets.json?`)) return json({ content: Buffer.from(held['publishing-sets.json']).toString('base64'), sha: 'a' });
       return json({}, 404);
@@ -363,6 +363,48 @@ describe('the field Published with', () => {
     assert.deepEqual(links(tree), [['A draft', '#/collections/articles/entries/bbbbbbbbbbbb'], ['Coming version of ‘The offer’', '#/collections/articles-coming/entries/cccccccccccc']]);
     const taking = find(tree, (element) => element.type === 'button' && element.props['aria-label']).map((button) => button.props['aria-label']);
     assert.deepEqual(taking, ['Take ‘A draft’ out of the publishing set', 'Take the coming version of ‘The offer’ out of the publishing set']);
+  });
+
+  // A legal page's coming version is an Admin's alone (ADR 0098), which the service marks for an
+  // Editor, as it answers the lock of its form.
+  const LEGAL = { ...STANDING, coming: [{ file: 'pages-coming/gggggggggggg.md', status: 'draft', stillShown: false, type: 'page', title: 'Privacy', versionOf: 'hhhhhhhhhhhh', adminOnly: true }] };
+  const refusalAtSave = async (field, data) => {
+    try {
+      await field.atSave(data);
+      return null;
+    } catch (error) {
+      return error.message;
+    }
+  };
+
+  test('offers an Editor no coming version of a legal page', async () => {
+    standing(sets(), LEGAL);
+    const tree = await publishedWith('dddddddddddd', 'articles').draw();
+    assert.deepEqual(find(tree, (element) => element.type === 'option').map(textOf), ['Choose a post', 'A draft (Article)', 'Coming version of ‘Terms’ (Page)', 'Coming version of ‘The offer’ (Article)']);
+  });
+
+  test('shows an Editor a publishing set that holds a coming version of a legal page with nothing to change it by, and says why', async () => {
+    standing(sets('dddddddddddd', 'gggggggggggg', 'bbbbbbbbbbbb'), LEGAL);
+    const tree = await publishedWith('dddddddddddd', 'articles').draw();
+    assert.deepEqual(links(tree), [['A draft', '#/collections/articles/entries/bbbbbbbbbbbb'], ['Coming version of ‘Privacy’', '#/collections/pages-coming/entries/gggggggggggg']]);
+    assert.deepEqual(find(tree, (element) => ['button', 'select'].includes(element.type)), [], 'no button to take one out, and nothing to pick among');
+    assert.ok(lines(tree).includes('This publishing set holds a coming version of a legal page, so only an Admin can change it.'));
+  });
+
+  test('stops an Editor\'s save that changes a publishing set with a coming version of a legal page in it, or picks one', async () => {
+    const words = 'This publishing set holds a coming version of a legal page, so only an Admin can change it.';
+    standing(sets('dddddddddddd', 'gggggggggggg', 'bbbbbbbbbbbb'), LEGAL);
+    const member = publishedWith('dddddddddddd', 'articles');
+    assert.equal(await refusalAtSave(member, { 'group-status': { status: 'draft', publishedWith: { added: [], removed: ['bbbbbbbbbbbb'] } } }), words);
+    assert.equal(await refusalAtSave(member, { 'group-status': { status: 'draft', publishedWith: { added: ['cccccccccccc'], removed: [] } } }), words);
+    assert.equal(await refusalAtSave(member, { 'group-status': { status: 'draft' } }), null, 'a save that leaves the set as it is goes through');
+    standing(sets(), LEGAL);
+    const alone = publishedWith('dddddddddddd', 'articles');
+    assert.equal(await refusalAtSave(alone, { 'group-status': { status: 'draft', publishedWith: { added: ['gggggggggggg'], removed: [] } } }), words);
+    assert.equal(await refusalAtSave(alone, { 'group-status': { status: 'draft', publishedWith: { added: ['bbbbbbbbbbbb'], removed: [] } } }), null);
+    // An Admin, whom the service marks none for, changes it as any set.
+    standing(sets('dddddddddddd', 'gggggggggggg'), { ...LEGAL, coming: LEGAL.coming.map(({ adminOnly, ...one }) => one) });
+    assert.equal(await refusalAtSave(publishedWith('dddddddddddd', 'articles'), { 'group-status': { status: 'draft', publishedWith: { added: [], removed: ['gggggggggggg'] } } }), null);
   });
 
   test('stops a save that picks a coming version gone out meanwhile, naming it by its post', async () => {
