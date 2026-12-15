@@ -16,7 +16,7 @@ import { join, relative } from 'node:path';
 import { pageLanguage } from '../astro/languages.js';
 import { insertAddress, NOW, sceneKey, shownWith } from '../cms/preview/paths.js';
 import { formulasIn } from '../format/body.js';
-import { comingOrder, postFileOf } from '../format/coming-version.js';
+import { comingOrder, isComingFolder, postFileOf } from '../format/coming-version.js';
 import { DOCUMENT } from '../format/documents.js';
 import { POST } from '../format/field-kinds.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
@@ -284,6 +284,24 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       if (moment - touched <= KEPT) continue;
       drafts.delete(path);
       changes += 1;
+    }
+    // A coming version's draft stands over its file as that was saved when the draft was first
+    // read here. Once the file is saved anew, as by the version's going out, which makes it its
+    // post and no thing of its own (ADR 0098), or removed, the form it came from is older than the
+    // latest save, which it cannot be saved over (ADR 0073), and the draft goes, so that the
+    // preview shows what was saved. A draft taken anew stands over the file as it is then.
+    const moved = input === null || !input.from.startsWith(`${source.head()}\n`);
+    if (moved || [...drafts].some(([path, { base }]) => base === undefined && isComingFolder(path.split('/')[0]))) {
+      const files = new Map(saved().map(({ path, contents }) => [path, contents]));
+      for (const [path, draft] of drafts) {
+        if (!isComingFolder(path.split('/')[0])) continue;
+        const standing = files.get(path) ?? null;
+        if (draft.base === undefined) draft.base = standing;
+        else if (draft.base !== standing) {
+          drafts.delete(path);
+          changes += 1;
+        }
+      }
     }
     const from = `${source.head()}\n${changes}`;
     if (from === input?.from) return;

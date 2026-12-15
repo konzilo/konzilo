@@ -63,13 +63,14 @@ describe('a coming version in the runs', () => {
   let content;
   let files;
   let moment;
+  let head;
 
   const runner = (described = site) => previewRunner({
     site: described,
     content,
     now: () => new Date(moment),
     images: async () => namedImages(),
-    source: { refresh: async () => {}, head: () => 'a-commit', files: () => Object.entries(files).map(([path, contents]) => ({ path, contents })), originals: () => [] },
+    source: { refresh: async () => {}, head: () => head, files: () => Object.entries(files).map(([path, contents]) => ({ path, contents })), originals: () => [] },
   });
   const read = (path) => readFileSync(join(content, path), 'utf8');
 
@@ -78,6 +79,7 @@ describe('a coming version in the runs', () => {
     folders.push(content);
     files = { [POST]: post(), [VERSION]: version() };
     moment = '2026-11-03T12:00:00Z';
+    head = 'a-commit';
   });
 
   test('a tab at now shows the post as it is published, and no draft coming version', async () => {
@@ -202,6 +204,29 @@ describe('a coming version in the runs', () => {
     await preview.refresh();
     const [listed] = preview.at('/offer/').coming;
     assert.deepEqual(listed.heldBy && { file: listed.heldBy.file, title: listed.heldBy.title, why: listed.heldBy.why }, { file: 'articles/bbbbbbbbbbbb.md', title: 'The press release', why: 'draft' });
+  });
+
+  // A form of a coming version that was open as it went out holds a draft the preview took, of a
+  // version that is now its post (ADR 0098).
+  test('lets go of a coming version\'s draft once its file is saved anew, as by its going out, so that a tab at now shows the post as the version that went out, and lists it no more', async () => {
+    const preview = runner();
+    await preview.take({ path: VERSION, fields: versionFields({ body: 'The offer, as the open form holds it.' }) });
+    files[VERSION] = version({ status: 'published' });
+    head = 'another-commit';
+    await preview.refresh();
+    await preview.show(null);
+    assert.match(read(PAGE), /The offer is open\./, 'the version as it went out, not the draft of it');
+    assert.equal(Object.hasOwn(preview.at('/offer/'), 'coming'), false);
+  });
+
+  test('keeps a coming version\'s draft over its file while that file is as it was when the draft was taken', async () => {
+    const preview = runner();
+    await preview.take({ path: VERSION, fields: versionFields({ status: 'published', body: 'The offer, as the open form holds it.' }) });
+    files[POST] = post({}, 'Another save of the post.');
+    head = 'another-commit';
+    await preview.refresh();
+    await preview.show(null);
+    assert.match(read(PAGE), /The offer, as the open form holds it\./);
   });
 
   test('lists no coming version that has gone out now, which is the post: its page is then the post\'s own, and one still to come stays listed', async () => {
