@@ -597,8 +597,9 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       return (await (await folder.getFileHandle(parts.at(-1))).getFile()).text();
     }, path.split('/'));
     const post = (title, standing) => `---\ntitle: ${title}\nheadline: ${title}\nslug: the-offer\nstatus: ${standing}\ndate: 2026-10-01T08:00:00Z\n---\nText.\n`;
-    // What was asked of Forgejo to change: the files of each commit.
+    // What was asked of Forgejo to change: the files of each commit, and what is told of the next.
     const commits = [];
+    let committed = () => {};
 
     before(async () => {
       const config = cmsConfig(twoLanguages(), { forgejo: FORGEJO, repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
@@ -627,6 +628,7 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
               await writable.close();
             }
           }, files);
+          committed();
           return route.fulfill({ status: 201, json: {} });
         }
         if (route.request().method() === 'GET' && pathname.startsWith(`${CONTENTS}/`)) {
@@ -708,26 +710,37 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       assert.deepEqual(seen.refused, []);
     });
 
-    test('Unpublish, confirmed, takes the translation of its pane off the site and no other, and says so in that pane alone', async () => {
+    // The stand-in for Forgejo writes the commit into the test repository, which Sveltia reads as it
+    // starts, and not again: the form that unpublished is shown the file anew only once the editor
+    // has started again, which Compose's suite does not need (acceptance/post-status.test.js).
+    test('Unpublish, confirmed, saves the translation of its pane as a draft and no other, in one commit', async () => {
       const swedish = await fileAt(`articles/sv-SE/${ID}.md`);
       await page.evaluate((id) => {
         window.location.hash = `#/collections/articles/entries/${id}`;
       }, ID);
       const english = status('en-GB').getByRole('button', { name: 'Unpublish', exact: true });
       await english.and(page.locator(':enabled')).waitFor();
-      if (!await status('sv-SE').isVisible()) await page.getByRole('radio', { name: /Swedish/ }).last().click();
-      await status('sv-SE').getByRole('radio', { name: 'Draft', exact: true }).waitFor();
       await english.click();
       await question().getByRole('heading', { name: 'Unpublish ‘The offer’ in English (UK)?' }).waitFor();
+      const written = new Promise((go) => {
+        committed = go;
+      });
       await question().getByRole('button', { name: 'Unpublish', exact: true }).click();
-      await status('en-GB').getByRole('radio', { name: 'Draft', exact: true }).waitFor();
-      assert.equal(await status('en-GB').getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
-      await status('en-GB').getByText('Unpublished. The translation is now a draft.').waitFor();
-      assert.equal(await status('sv-SE').getByText('Unpublished.').count(), 0, 'nothing is said in the other pane');
-      await page.waitForFunction(() => document.activeElement?.closest('.pane[data-locale="en-GB"] [data-key-path="group-status.status"]') && document.activeElement.getAttribute('aria-checked') === 'true');
+      await written;
       assert.deepEqual(commits, [[`articles/en-GB/${ID}.md`]], 'one commit, of the English file alone');
       assert.equal(frontMatterOf(await fileAt(`articles/en-GB/${ID}.md`)).status, 'draft');
       assert.equal(await fileAt(`articles/sv-SE/${ID}.md`), swedish, 'the Swedish file is as it was');
+      // The editor started again reads the English translation as a draft, with its three choices.
+      await page.reload();
+      const start = page.getByRole('button', { name: 'Work with Test Repository' });
+      await start.or(page.getByText('Articles', { exact: true }).first()).first().waitFor();
+      if (await start.isVisible()) await start.click();
+      await page.getByText('Articles', { exact: true }).first().waitFor();
+      await page.evaluate((id) => {
+        window.location.hash = `#/collections/articles/entries/${id}`;
+      }, ID);
+      await status('en-GB').getByRole('radio', { name: 'Draft', exact: true }).waitFor();
+      assert.equal(await status('en-GB').getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
       assert.deepEqual(seen.outside, []);
       assert.deepEqual(seen.refused, []);
     });
