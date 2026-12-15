@@ -1,12 +1,13 @@
 // The fields above a post's body that ask the service before they can say what they hold, in real
 // Sveltia on its test repository, with no Compose, in the three browser engines: *Published with*
 // (ADR 0084), *Share links* (ADR 0032) and, on a type of the site's own, *Publishing* (ADR 0031).
-// With the publish status, the file of publishing sets and the post's share links each answered
-// late, a saved post's form shows each field in its place from its first drawing, with a line that
-// says it is reading, its controls switched off, and marked busy, and the top of the body's field
-// stands in one place from the form's first drawing until every field has read; and a form drawn
-// anew by a choice of where the preview stands shows at once what was last read. The service, the
-// live preview and Forgejo are this test's own stand-ins.
+// With the publish status, the file of publishing sets, the post's share links and the form's lock
+// each answered late, a saved post's form shows each field in its place from its first drawing,
+// with a line that says it is reading, its controls switched off, and marked busy; each field
+// keeps the room it is first drawn in until all have read, and in a form whose other fields take
+// their room at once the body's field stands in one place in it; and a form drawn anew by a choice
+// of where the preview stands shows at once what was last read. The service, the live preview and
+// Forgejo are this test's own stand-ins.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
