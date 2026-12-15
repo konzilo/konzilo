@@ -17,6 +17,7 @@ export const TAB_PAGES = Object.freeze({
   notStarted: { title: 'previewTab.notStartedTitle', says: 'previewTab.notStarted' },
   preparing: { title: 'previewTab.preparingTitle', says: 'previewTab.preparing' },
   postRefused: { title: 'previewTab.postRefusedTitle', says: 'previewTab.postRefused' },
+  versionRefused: { title: 'previewTab.versionRefusedTitle', says: 'previewTab.versionRefused' },
   postMissing: { title: 'previewTab.postMissingTitle', says: 'previewTab.postMissing' },
 });
 

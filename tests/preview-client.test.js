@@ -554,6 +554,20 @@ describe('the pane\'s client', () => {
       assert.deepEqual(states.at(-1).stopped, { to: '/x/?a=1#b', how: 'link', where: { status: 200, redirect: null, loop: false } });
     });
 
+    // A page shown with a source file asked for as its post (ADR 0098): where a link on it leads
+    // is asked with the same file, so that the dev server goes on showing what the pane shows.
+    test('asks where a link goes with the file the pane\'s page is shown with', async () => {
+      answers.draft = [json(200, { address: '/a/?konzilo-version=articles-coming%2Fcccccccccccc', refusals: [] })];
+      const one = client();
+      one.update(draft('A'));
+      await run();
+      assert.equal(states.at(-1).address, '/a/?konzilo-version=articles-coming%2Fcccccccccccc');
+      one.stopped({ to: `${ORIGIN}/x/?a=1#b`, how: 'link' });
+      assert.deepEqual(states.at(-1).stopped, { to: '/x/?a=1#b', how: 'link', where: null });
+      await fire(one);
+      assert.deepEqual(lookups(), ['/a/?konzilo-version=articles-coming%2Fcccccccccccc', '/x/?a=1&konzilo-version=articles-coming%2Fcccccccccccc']);
+    });
+
     test('adds what it finds there', async () => {
       answers.where = [json(200, { status: 200, redirect: { status: 302, to: '/y/' }, loop: false })];
       const one = client();

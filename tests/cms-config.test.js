@@ -335,12 +335,13 @@ test('lets an Admin choose a page as the start page, as the page for addresses n
 });
 
 // The live preview's pane beside every post's form, a post of a type without an address on a page
-// of the preview's own, its body drawn by the site's design (ADR 0082).
-test('shows the live preview beside the form of every type, those without an address too', () => {
+// of the preview's own, its body drawn by the site's design (ADR 0082), and beside the form of each
+// type's coming versions (ADR 0098).
+test('shows the live preview beside the form of every type, those without an address too, and of its coming versions', () => {
   const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
   declared.types.callout = { label: 'Callout', plural: 'Callouts', collection: 'callouts', elements: ['paragraph'] };
   const made = cmsConfig(siteDescription(declared), { ...place, preview: 'http://localhost:4404' });
-  assert.deepEqual(made.konzilo.preview, { origin: 'http://localhost:4404', collections: ['articles', 'pages', 'canvases', 'reports', 'callouts'], starts: { en_GB: '/' } });
+  assert.deepEqual(made.konzilo.preview, { origin: 'http://localhost:4404', collections: ['articles', 'pages', 'canvases', 'reports', 'callouts', 'articles-coming', 'pages-coming', 'canvases-coming', 'reports-coming', 'callouts-coming'], starts: { en_GB: '/' } });
 });
 
 // The editor's link to the live preview leads elsewhere than a post's form to the start page, in
@@ -926,7 +927,7 @@ test('says where the live preview is, and which collections have pages to show t
   const given = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: 'http://localhost:3' });
   const withPages = Object.values(description.types).filter((type) => type.address).map((type) => type.collection);
   const { groups: _groups, collectionGroups: _listed, forms: _forms, search: _search, services: _services, languages: _languages, adminPaths: _adminPaths, ...konzilo } = given.konzilo;
-  assert.deepEqual(konzilo, { language: 'en', timeZone: 'UTC', preview: { origin: 'http://localhost:3', collections: withPages, starts: { en_GB: '/' } }, shares: true });
+  assert.deepEqual(konzilo, { language: 'en', timeZone: 'UTC', preview: { origin: 'http://localhost:3', collections: [...withPages, ...withPages.map((collection) => `${collection}-coming`)], starts: { en_GB: '/' } }, shares: true });
   assert.ok(withPages.length > 0);
   const { groups: _none, collectionGroups: _shown, forms: _taken, search: _searched, services: _declared, languages: _named, adminPaths: _paths, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
   assert.deepEqual(without, { language: 'en', timeZone: 'UTC' });

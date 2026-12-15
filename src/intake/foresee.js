@@ -18,14 +18,18 @@
 // A coming version that waits is checked as a post is, at its moment or its set's, in a run in
 // which it has replaced its post, and what would refuse it is kept under its own file, its post
 // told nothing (ADR 0098). One that would hold a member back is named by its post's title, with
-// `versionOf`, the post's ID.
+// `versionOf`, the post's ID. One that waits for triggers nothing known tells the moment of is
+// checked as the site stands now, in a run in which it is asked for as its post, as a live preview
+// shows it where it is chosen.
 
+import { isComingFolder } from '../format/coming-version.js';
 import { SCHEDULED } from '../format/post-status.js';
 import { intake } from './index.js';
 import { postParts } from './source.js';
 
-// Each scheduled post's source file, by what its frontmatter says.
-const scheduledFiles = (files) => files.filter(({ path, contents }) => typeof contents === 'string' && path.endsWith('.md') && postParts(contents).fields?.status === SCHEDULED).map(({ path }) => path);
+// Each scheduled post's source file, by what its frontmatter says, and no coming version's, which
+// is shown only where it is asked for.
+const scheduledFiles = (files) => files.filter(({ path, contents }) => typeof contents === 'string' && path.endsWith('.md') && !isComingFolder(path.split('/')[0]) && postParts(contents).fields?.status === SCHEDULED).map(({ path }) => path);
 
 // The refusals of the posts `files` in a run, each flagged as foreseen, with the moment it was
 // reckoned at, `at`, null for a post whose moment the timeline cannot place.
@@ -49,8 +53,14 @@ export function foresee(options) {
   const clock = typeof options.now === 'function' ? options.now() : options.now;
   const given = { ...options, now: clock, assume: clock, preview: [], share: null };
   const found = {};
-  const timeline = intake({ ...given, preview: scheduledFiles(options.files) });
+  const shown = scheduledFiles(options.files);
+  const timeline = intake({ ...given, preview: shown });
   foreseenIn(timeline, new Set(timeline.posts.filter(({ untimed, state }) => untimed && state !== 'waiting').map(({ file }) => file)), null, found);
+  // A coming version that waits so is asked for, each in a run of its own, since at most one is
+  // its post at a time.
+  for (const { file } of timeline.posts.filter(({ versionOf, untimed, state }) => versionOf !== undefined && untimed && state === 'waiting')) {
+    foreseenIn(intake({ ...given, preview: shown, coming: file }), new Set([file]), null, found);
+  }
   const waiting = timeline.posts.filter(({ state, at, status }) => at && ((state === 'waiting' && status === SCHEDULED) || state === 'held-back'));
   let ledger = options.ledger ?? null;
   for (const at of [...new Set(waiting.map(({ at: moment }) => moment))].sort()) {

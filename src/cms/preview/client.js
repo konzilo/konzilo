@@ -2,7 +2,7 @@
 // after a pause, the newest alone, and what the pane should show, as one state (ADR 0032).
 
 import { marksOnPage } from './marked-blocks.js';
-import { DRAFT_PATH, MOMENT_PARAMETER, SESSION_PATH, WAITS_LONG, WHERE_PATH } from './paths.js';
+import { DRAFT_PATH, MOMENT_PARAMETER, SESSION_PATH, shownWith, VERSION_PARAMETER, WAITS_LONG, WHERE_PATH } from './paths.js';
 
 // A pause in typing, not a pause in thought: long enough to skip the keys between words.
 const PAUSE = 500;
@@ -23,7 +23,8 @@ export function atMoment(address, moment) {
 // `origin`: the preview's. `credential()`: the editor's own, for Forgejo. `changed(state)`:
 // { phase, address, refusals, marked, leads, stopped, moment, longWait, drawn }, where `phase` is
 // `opening` while the session and the first page are asked for, `shown` or `off`;
-// `address` is the page the frame may show, which is never one that redirects; `marked` is each
+// `address` is the page the frame may show, which is never one that redirects, and which names
+// the source file asked for as its post where the page is shown with one (VERSION_PARAMETER); `marked` is each
 // block the page marks as refused, { path, count, before }, as the preview answers them, where
 // the draft is drawn with its refused blocks stood in for, and else none; `leads` says
 // where the draft's own address leads when it does: { address, status, to, loop }; `stopped`
@@ -190,7 +191,10 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       stoppedTimer = later(() => become({ stopped: null }), STOPPED_FOR);
       // What a form is sent to only takes what is sent, and has nothing to say to a look.
       if (!here || how === 'form') return;
-      whereFrom(`${url.pathname}${url.search}`).then((where) => {
+      // Asked with the source file the pane's page is shown with as its post, where its address
+      // names one (ADR 0098), so that the preview goes on showing what the pane shows.
+      const file = state.address === null ? null : new URL(state.address, origin).searchParams.get(VERSION_PARAMETER);
+      whereFrom(shownWith(`${url.pathname}${url.search}`, file)).then((where) => {
         if (turn === stoppedTurn && state.stopped !== null) become({ stopped: { ...stopped, where } });
       });
     },

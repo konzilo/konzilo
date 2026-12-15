@@ -15,6 +15,14 @@ test('a refused draft that is not drawn has the last good page named above it, o
   assert.equal(refusedWords({ address: null, marked: [] }, true), 'preview.refusedNoPage');
 });
 
+// A refused coming version leaves its post as it is, which is the page below it (ADR 0098).
+test('a refused coming version that is not drawn has its post\'s page, without it, named above it', () => {
+  assert.equal(refusedWords({ address: '/a/', marked: [] }, false, true), 'preview.refusedVersion');
+  assert.equal(refusedWords({ address: null, marked: [] }, false, true), 'preview.refusedNoPage');
+  assert.equal(refusedWords({ address: '/a/', marked }, false, true), 'preview.refusedMarked');
+  assert.equal(refusedWords({ address: '/a/', marked }, true, true), null);
+});
+
 test('a draft drawn with its refused blocks marked has no note in a body of the structure field, and one that says what to change in any other', () => {
   assert.equal(refusedWords({ address: '/a/', marked }, true), null);
   assert.equal(refusedWords({ address: '/a/', marked }, false), 'preview.refusedMarked');

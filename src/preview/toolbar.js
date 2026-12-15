@@ -12,10 +12,17 @@
 // kept in the tab's own storage, and told the gate by a cookie of the preview's host, written
 // before each page the tab goes to, and before the page is asked for again where the gate was
 // told another tab's. A new tab starts at now, but for one opened at a moment its address names.
+//
+// On a post's page it lists the post's coming versions (ADR 0098), each a link to the page with
+// that version: a scheduled one by its moment, a draft by its own title. A page shown with a coming
+// version says which, with its status, and leads to that version's form. The version asked for is
+// the page's, by its address, and not the tab's: the address goes on naming it, and a link on the
+// page leads on without it.
 
 import { interfaceLanguageTag, labelIn, text } from '../catalogues.js';
-import { MOMENT_PARAMETER, momentKey, NOW } from '../cms/preview/paths.js';
+import { MOMENT_PARAMETER, momentKey, NOW, postPageAddress } from '../cms/preview/paths.js';
 import { heldWords, holderWords } from '../cms/publishing/held.js';
+import { isComingFolder } from '../format/coming-version.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from '../format/post-status.js';
 import { waitedFor } from '../trigger-words.js';
 
@@ -24,6 +31,13 @@ const STATUSES = Object.freeze({
   [PUBLISHED]: 'previewTab.toolbar.published',
   [DRAFT]: 'previewTab.toolbar.draft',
   [SCHEDULED]: 'previewTab.toolbar.scheduled',
+});
+
+// A coming version's status as the toolbar says it on a page shown with it, by its text's name.
+const VERSION_STATUSES = Object.freeze({
+  [PUBLISHED]: 'previewTab.toolbar.versionPublished',
+  [DRAFT]: 'previewTab.toolbar.versionDraft',
+  [SCHEDULED]: 'previewTab.toolbar.versionScheduled',
 });
 
 // Where a scheduled post's moment goes in its status, which the page fills in its reader's own
@@ -57,12 +71,25 @@ const entryOf = (adminOrigin, file) => {
 // for triggers nothing known tells the moment of, as the runner gives them, which the toolbar lists
 // apart from the timeline, each with what it waits for, its moments marked for the page to fill in
 // its reader's own zone, named (ADR 0076).
-export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ at: null, posts: [] }], moment = null, asked = NOW, cookie = null, waiting = [] }) {
+// A post's coming versions, `about.coming`, are listed, `versions`, each { href, label, at, current },
+// a link to the page with it, its label holding `{moment}` where its moment `at` goes, and
+// `current` where the page is shown with it: the status is then that version's, and the link
+// leads to its form. `coming`: the source file the page's address asks for as its post, or null,
+// and `path`: the page's address without it, which `without` leads back to where a coming version
+// was asked for (ADR 0098).
+export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ at: null, posts: [] }], moment = null, asked = NOW, cookie = null, waiting = [], coming = null, path = null }) {
   let says;
   let waitsFor = null;
   let link;
   let tone = 'other';
-  if (about?.kind === 'post') {
+  const shown = about?.kind === 'post' ? about.coming?.find((one) => one.shown) ?? null : null;
+  if (shown !== null) {
+    tone = Object.hasOwn(VERSION_STATUSES, shown.status) ? shown.status : DRAFT;
+    const words = tone === SCHEDULED && !shown.at ? 'previewTab.toolbar.versionWaits' : tone === SCHEDULED && shown.assumed ? 'previewTab.toolbar.versionScheduledAssumed' : VERSION_STATUSES[tone];
+    says = text(language, words, { moment: MOMENT_PLACE });
+    waitsFor = tone === SCHEDULED ? shown.at ?? null : null;
+    link = { href: entryOf(adminOrigin, shown.file), text: text(language, 'previewTab.toolbar.editPost') };
+  } else if (about?.kind === 'post') {
     tone = Object.hasOwn(STATUSES, about.status) ? about.status : DRAFT;
     // A post that waits for triggers: at a moment the rest is taken to come by, or at none known.
     const words = tone === SCHEDULED && !about.at ? 'previewTab.toolbar.waits' : tone === SCHEDULED && about.assumed ? 'previewTab.toolbar.scheduledAssumed' : STATUSES[tone];
@@ -96,9 +123,12 @@ export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ 
     show: text(language, 'previewTab.toolbar.show'),
     moments: timeline.map(({ at, posts, datasets = [] }) => (at === null
       ? { value: NOW, at: null, label: text(language, 'previewTab.toolbar.now') }
-      : { value: at, at, label: text(language, 'previewTab.toolbar.goesOut', { moment: MOMENT_PLACE, posts: [...posts.map(({ title, assumed }) => (assumed ? text(language, 'previewTab.toolbar.assumed', { post: title }) : title)), ...datasets.map((one) => rowsGoingOut(one, language))].join(', ') }) })),
+      : { value: at, at, label: text(language, 'previewTab.toolbar.goesOut', { moment: MOMENT_PLACE, posts: [...posts.map((post) => goingOut(post, language)), ...datasets.map((one) => rowsGoingOut(one, language))].join(', ') }) })),
     waitingLabel: text(language, 'previewTab.toolbar.waiting'),
-    waiting: waiting.map(({ title, triggers }) => text(language, 'previewTab.toolbar.waitsFor', { post: title, triggers: waitedFor(triggers, language, WAITED_MOMENT) })),
+    waiting: waiting.map(({ title, triggers, versionOf }) => text(language, versionOf === undefined ? 'previewTab.toolbar.waitsFor' : 'previewTab.toolbar.versionWaitsFor', { post: title, triggers: waitedFor(triggers, language, WAITED_MOMENT) })),
+    versionsLabel: text(language, 'previewTab.toolbar.coming'),
+    versions: about?.kind === 'post' ? (about.coming ?? []).map((one) => ({ href: postPageAddress(one.file), ...versionLabel(one, language), current: one.shown === true })) : [],
+    without: coming !== null && path !== null && isComingFolder(coming.split('/')[0]) ? { href: path, text: text(language, 'previewTab.toolbar.comingOff') } : null,
     chosen: momentKey(moment),
     asked,
     momentLabel: text(language, 'previewTab.toolbar.moment'),
@@ -107,6 +137,23 @@ export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ 
     now: NOW,
     cookie,
   };
+}
+
+// A post that goes out at a moment, as the timeline names it: by its title, a coming version by
+// its post's, as one (ADR 0098), and with what its moment is taken on where it is.
+function goingOut({ title, assumed, versionOf }, language) {
+  const named = versionOf === undefined ? title : text(language, 'previewTab.toolbar.version', { post: title });
+  return assumed ? text(language, 'previewTab.toolbar.assumed', { post: named }) : named;
+}
+
+// A coming version as its post's page lists it, { label, at }: a scheduled one by its moment,
+// `{moment}` in its label, which the page fills in from `at`; one that waits for triggers nothing
+// known tells the moment of by that; a draft by its own title, which tells one draft from another;
+// and one set to published by that.
+function versionLabel({ status, at, title }, language) {
+  if (status === SCHEDULED) return at ? { label: MOMENT_PLACE, at } : { label: text(language, 'previewTab.toolbar.comingWaits'), at: null };
+  if (status === PUBLISHED) return { label: text(language, 'previewTab.toolbar.published'), at: null };
+  return { label: text(language, 'previewTab.toolbar.comingDraft', { title }), at: null };
 }
 
 // The rows of a dataset that go out at a moment, as the timeline lists them after its posts: the
@@ -214,6 +261,10 @@ select { max-width: 12rem; margin: 0; padding: 2px 4px; border: 1px solid #64748
 .show { padding: 2px 8px; border-radius: 4px; background: #334155; cursor: pointer; }
 .waiting { flex-basis: 100%; max-width: 32rem; padding: 0 0 4px 36px; font-size: 13px; }
 .waiting ul { margin: 2px 0 0; padding-left: 18px; }
+.coming { flex-basis: 100%; max-width: 32rem; padding: 0 0 4px 36px; font-size: 13px; }
+.coming ul { margin: 2px 0 0; padding-left: 18px; }
+.coming a { white-space: normal; }
+.coming a[aria-current="true"] { font-weight: 700; }
 .tab { display: grid; place-items: center; width: 24px; height: 48px; background: #1e293b; box-shadow: 0 4px 16px rgb(0 0 0 / 0.35); cursor: pointer; }
 .tab[data-edge="left"] { border-radius: 0 8px 8px 0; }
 .tab[data-edge="right"] { border-radius: 8px 0 0 8px; }
@@ -236,7 +287,7 @@ select { max-width: 12rem; margin: 0; padding: 2px 4px; border: 1px solid #64748
   const says = make('span', { class: 'says', 'data-tone': given.tone }, status);
   const bar = make('div', { class: 'bar' }, grip, says);
   if (given.link) {
-    const link = make('a', { href: given.link.href, draggable: 'false' }, given.link.text);
+    const link = make('a', { class: 'edit', href: given.link.href, draggable: 'false' }, given.link.text);
     bar.append(link);
   }
   // The timeline, each moment in the reader's own form and time zone, named, with what goes out
@@ -261,6 +312,16 @@ select { max-width: 12rem; margin: 0; padding: 2px 4px; border: 1px solid #64748
     bar.append(make('div', { class: 'waiting' },
       make('span', { id: 'waiting' }, given.waitingLabel),
       make('ul', { 'aria-labelledby': 'waiting' }, ...given.waiting.map((words) => make('li', {}, filled(words))))));
+  }
+  // The post's coming versions, each a link to the page with it, a scheduled one by its moment in
+  // the reader's own form and time zone, named, the one the page is shown with marked as the
+  // current one; and, where one was asked for, the way back to the page without it.
+  if (given.versions.length > 0) {
+    const entry = ({ href, label, at, current }) => make('a', { href, draggable: 'false', ...(current ? { 'aria-current': 'true' } : {}) }, at === null ? label : label.replace('{moment}', new Date(at).toLocaleString(given.language, MOMENT)));
+    bar.append(make('div', { class: 'coming' },
+      make('span', { id: 'coming' }, given.versionsLabel),
+      make('ul', { 'aria-labelledby': 'coming' }, ...given.versions.map((one) => make('li', {}, entry(one)))),
+      ...(given.without ? [make('a', { class: 'without', href: given.without.href, draggable: 'false' }, given.without.text)] : [])));
   }
   const tab = make('button', { type: 'button', class: 'tab', 'aria-label': given.show, hidden: '' },
     icon('<svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1l6 6-6 6"/></svg>'));

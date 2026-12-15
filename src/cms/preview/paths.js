@@ -56,11 +56,28 @@ export const READY_MESSAGE = 'konzilo-preview-ready';
 // What an address names the moment of the site's timeline it is shown at by, null being now: the
 // pane's frame's, at the moment the post being edited goes out, and a tab's opened at it.
 export const MOMENT_PARAMETER = 'konzilo-moment';
+// What an address names the one source file by that is asked for as its post (ADR 0098), by the
+// file without `.md`: a coming version's, which is then its post on that page, whatever its own
+// status and moment, as the pane beside its form shows it and a tab where it is chosen in the
+// toolbar; or a post's own, which is then the post whatever coming version has gone out, as the
+// pane beside the post's own form shows it. An address that names none shows each post as the
+// coming version that went out last by its moment.
+export const VERSION_PARAMETER = 'konzilo-version';
+// The address of a page with the source file `file` asked for as its post, or as it is for none.
+export function shownWith(address, file) {
+  if (address === null || address === undefined || file === null || file === undefined) return address ?? null;
+  const url = new URL(address, 'http://preview');
+  url.searchParams.set(VERSION_PARAMETER, file.replace(/\.md$/, ''));
+  return `${url.pathname}${url.search}${url.hash}`;
+}
 // Now, as a moment is named where it is a value or a key: in an address, a tab's cookie, the
 // toolbar's choice, and what the preview keeps of each moment.
 export const NOW = 'now';
 // What a moment is known by, null being now.
 export const momentKey = (moment) => moment ?? NOW;
+// What the preview shows at once is known by: a moment, and the source file asked for as its post,
+// `coming`, where one is.
+export const sceneKey = (moment, coming = null) => (coming === null ? momentKey(moment) : `${momentKey(moment)} ${coming}`);
 // How long a page is waited for before the pane, and a tab of the live preview, say more of the
 // wait: a second, the limit of a wait that keeps someone's flow of thought (Nielsen), whether the
 // dev server is starting or already answers.

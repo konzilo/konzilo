@@ -5,6 +5,8 @@
 
 import { stringify } from 'yaml';
 
+import { COMING_SUFFIX, isComingFolder } from '../format/coming-version.js';
+
 const empty = (value) => value === null || value === undefined || value === ''
   || (Array.isArray(value) && value.length === 0)
   || (typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0);
@@ -36,14 +38,24 @@ export const draftBodyLine = (fields) => partsOf(fields).before.split('\n').leng
 
 const NAME = /^[A-Za-z0-9_-]+$/;
 
-// Why a path is no post's source file on this site, or null: a post of any type, in its
-// collection's folder, in its language's on a site in several, has a preview, one without an
-// address on a page of the preview's own (INSERT_PATH).
+// The type whose post, or whose post's coming version (ADR 0098), the source file at `path` is, by
+// its first folder: the type's collection, or the folder of its coming versions. Undefined for any
+// other file.
+export function typeOfFile(site, path) {
+  const [folder] = path.split('/');
+  const collection = isComingFolder(folder) ? folder.slice(0, -COMING_SUFFIX.length) : folder;
+  return Object.values(site.types).find((type) => type.collection === collection);
+}
+
+// Why a path is no post's source file on this site, nor a coming version's, or null: a post of any
+// type, in its collection's folder, in its language's on a site in several, has a preview, one
+// without an address on a page of the preview's own (INSERT_PATH), and so has a coming version, in
+// the folder of its type's coming versions, on its post's page.
 export function pathProblem(path, site) {
   if (typeof path !== 'string') return 'a draft needs a path';
   const parts = path.split('/');
   const collection = parts.shift();
-  if (!Object.values(site.types).some((type) => type.collection === collection)) return `no type keeps its posts in ${collection}`;
+  if (!typeOfFile(site, collection)) return `no type keeps its posts in ${collection}`;
   const file = parts.pop() ?? '';
   if (!file.endsWith('.md') || !NAME.test(file.slice(0, -'.md'.length))) return `${file} is no post's file`;
   const several = site.languages.length > 1;

@@ -1,6 +1,6 @@
 // The live preview's runner, as a suite that runs the real gate before a small site of its own
 // has it: nothing to read, a timeline of now and the moments in `timeline`, each one's
-// `{ at, posts }`, the posts in `waiting` waiting off it, every page built from what `built` holds at its path, as the real runner's
+// `{ at, posts }`, no source file asked for as its post, the posts in `waiting` waiting off it, every page built from what `built` holds at its path, as the real runner's
 // at() gives it, or from nothing, at every moment, the 404 page from `notFound`, every draft
 // taken, with no address, and a saved post's page from what `posts` holds by its source file, as
 // the real runner's postPage() gives it, or none. The content folder shows whichever moment it
@@ -16,6 +16,7 @@ export const runnerStandIn = ({ built = {}, posts = {}, notFound = null, timelin
     timeline: () => [{ at: null, posts: [] }, ...timeline],
     waiting: () => waiting,
     moment: (asked) => (Number.isNaN(Date.parse(asked)) ? null : timeline.filter(({ at }) => at <= asked).at(-1)?.at ?? null),
+    coming: () => null,
     prepare: async (moment) => `version-${moment ?? 'now'}`,
     version: (moment) => `version-${moment ?? 'now'}`,
     shows: (moment) => held === (moment ?? 'now'),

@@ -1106,8 +1106,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // The link to the live preview leads elsewhere than a post's form to the start page, in the
       // editor's language where the site has it, else in the main language, the first, and from a
       // saved post's form, until the pane has shown its page, to the post in that language's folder
-      // on a site in several (ADR 0032).
-      ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).map((type) => type.collection), starts: Object.fromEntries(description.languages.map(({ locale, prefix }) => [locale, prefix === null ? '/' : `/${prefix}/`])), ...(description.languages.length > 1 ? { folders: Object.fromEntries(description.languages.map(({ locale, tag }) => [locale, tag])) } : {}) } }),
+      // on a site in several (ADR 0032). A type's coming versions have the pane too, which draws
+      // the post's page from the version's form (ADR 0098).
+      ...(preview === null ? {} : { preview: { origin: preview, collections: [...Object.values(description.types).map((type) => type.collection), ...Object.values(description.types).map((type) => comingFolder(type.collection))], starts: Object.fromEntries(description.languages.map(({ locale, prefix }) => [locale, prefix === null ? '/' : `/${prefix}/`])), ...(description.languages.length > 1 ? { folders: Object.fromEntries(description.languages.map(({ locale, tag }) => [locale, tag])) } : {}) } }),
       ...(Object.keys(components).length === 0 ? {} : { components }),
       ...(Object.keys(description.forms ?? {}).length === 0 ? {} : { forms: true }),
       // The datasets the site declares, which the *Datasets* page shows and saves (ADR 0077): each

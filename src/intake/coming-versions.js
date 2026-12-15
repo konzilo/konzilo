@@ -10,8 +10,9 @@
 // it, it holds no address, and its going out is no publishing that another post's trigger waits
 // for. While its post is not on the site's way by its own file, it waits, whatever its status.
 //
-// In a share link's run (ADR 0032) the one coming version shared is on whatever its status, and is
-// its post in that run, so that the link shows it in its post's place.
+// One coming version may be asked for as its post, and is then on whatever its status, and its
+// post in that run: the one a live preview asks for, and the one a share link's run shares, so
+// that the link shows it in its post's place (ADR 0032).
 
 import { DATE_BY_MOMENT, NO_POST, POST_UNPUBLISHED, REPLACED, VERSION_MOMENT, VERSION_OF } from '../format/coming-version.js';
 import { FEED_ITEM, isFeedPost } from '../format/feed-post.js';
@@ -158,24 +159,37 @@ export function releaseVersionsByTriggers(run) {
  * refused before its content was read, waits for its post, `why`. Of several of one post that are
  * on, the one that went out last is the post, of two at one moment the one whose file's path sorts
  * last, and each other is `replaced`. One published is out from the build that first took it so,
- * which the ledger keeps. The coming version a share link's run shares is on whatever its own
- * state, and is its post whichever other went out.
+ * which the ledger keeps.
+ *
+ * In a live preview (ADR 0032) a post the preview alone shows, a draft, is published for the
+ * coming versions the preview shows, `run.preview`, and for no other, so that a share link's build
+ * shows the post it shares as it is saved. The one coming version that is asked for as its post
+ * (askedVersion()), in a live preview or by a share link's run, is its post whatever its own state
+ * and whatever else has gone out; and where a live preview asks for the post's own file,
+ * `run.coming`, no coming version replaces it.
  */
 export function takeVersionsOut(run) {
-  const shared = sharedVersion(run);
-  const due = run.source.versions.filter((version) => (version.due || version === shared) && !run.versionRefusals.has(version.path));
+  const one = askedVersion(run);
+  const asked = (version) => version === one;
+  const due = run.source.versions.filter((version) => (version.due || asked(version)) && !run.versionRefusals.has(version.path));
   for (const versions of groupBy(due, (version) => version.post.key).values()) {
     const [{ post }] = versions;
+    const shown = (version) => asked(version) || !post.forPreview || run.preview.has(version.path);
     if (!post.on || run.refused.has(post.key)) {
-      for (const version of versions) {
-        version.on = false;
-        version.why = POST_UNPUBLISHED;
-      }
+      for (const version of versions) waitForPost(version);
       continue;
     }
-    const out = versions.filter((version) => version.on);
-    for (const version of out) version.outAt ??= version.kept?.out ?? run.nowText;
-    out.sort((a, b) => (a === shared ? 1 : b === shared ? -1 : a.outAt === b.outAt ? (a.path < b.path ? -1 : 1) : a.outAt < b.outAt ? -1 : 1));
+    for (const version of versions) if (!shown(version)) waitForPost(version);
+    const out = versions.filter((version) => shown(version) && (version.on || asked(version)));
+    if (post.path === run.coming) {
+      for (const version of out) version.on = false;
+      continue;
+    }
+    for (const version of out) {
+      version.on = true;
+      version.outAt ??= version.kept?.out ?? run.nowText;
+    }
+    out.sort((a, b) => (asked(a) !== asked(b) ? (asked(a) ? 1 : -1) : a.outAt === b.outAt ? (a.path < b.path ? -1 : 1) : a.outAt < b.outAt ? -1 : 1));
     const last = out.pop();
     for (const version of out) {
       version.replaced = true;
@@ -185,18 +199,29 @@ export function takeVersionsOut(run) {
   }
 }
 
-// The coming version a share link's run shares (ADR 0032), which is on in it whatever its own
-// status, its moment, its triggers and its publishing set say, and is its post whatever other
-// coming version of the post is on: as from the moment it waits for, where one is known, so that a
-// post it dates by that moment is shown with the date it will have, and else as from now. One that
-// has no post, or that is refused, is shared as nothing, and so is one whose post is not published,
-// which has no place to show it in.
-function sharedVersion(run) {
-  const version = run.share === null ? undefined : run.source.versions.find((one) => one.path === run.share);
+// The one coming version that is asked for as its post in this run, or undefined: the one a live
+// preview asks for, `run.coming`, or the one a share link's run shares, `run.share` (ADR 0032). It
+// is on whatever its own status, its moment, its triggers and its publishing set say, a draft too,
+// and is its post whatever other coming version of the post is on. One that has no post, or that
+// is refused, is asked for as nothing.
+//
+// A live preview stands at the moment it shows, and what it asks for is its post from that moment.
+// A share link's run has no moment but now, so what it shares is its post as from the moment it
+// waits for, where one is known, so that a post it dates by that moment is shown with the date it
+// will have, and else as from now.
+function askedVersion(run) {
+  const path = run.coming ?? run.share;
+  const version = path === null ? undefined : run.source.versions.find((one) => one.path === path);
   if (!version?.post || run.versionRefusals.has(version.path)) return undefined;
-  if (!version.on) version.outAt = typeof version.waiting === 'string' ? version.waiting : undefined;
-  Object.assign(version, { on: true, waiting: undefined, awaits: false, heldBack: undefined });
+  if (run.coming === null && !version.on) version.outAt = typeof version.waiting === 'string' ? version.waiting : undefined;
   return version;
+}
+
+// A coming version that waits for its post, which is not published: one that is due, and the one
+// that is asked for, which has no place to be shown in.
+function waitForPost(version) {
+  version.on = false;
+  version.why = POST_UNPUBLISHED;
 }
 
 /**
