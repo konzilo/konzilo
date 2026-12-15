@@ -31,9 +31,9 @@ const HOLDER = 'cvholder0000';
 const UNPUBLISHED = 'cvunpubl0000';
 const WAITING = 'cvwaiting000';
 const coming = (id) => `articles-coming/${id}.md`;
-// A body the site refuses: a form it does not declare.
-const REFUSED = '::form{name="no-such-form"}';
-const REFUSAL = /the site declares no form ‘no-such-form’/;
+// A body the site refuses: a form, which an article does not take.
+const REFUSED = '::form{name="contact"}';
+const REFUSAL = /this kind of post cannot hold /;
 
 describe('the coming versions\' publish status, and their part of the Publishing page', () => {
   let site;
@@ -173,11 +173,11 @@ describe('the coming versions\' publish status, and their part of the Publishing
       assert.deepEqual({ status: draft.status, title: draft.title, versionOf: draft.versionOf, type: draft.type, id: draft.id }, { status: 'draft', title: TITLE, versionOf: post.id, type: 'article', id: DRAFT });
       const scheduled = comingIn(answer, SCHEDULED);
       assert.deepEqual({ status: scheduled.status, at: new Date(scheduled.at).toISOString() }, { status: 'scheduled', at: new Date(FIRST).toISOString() });
-      assert.deepEqual(scheduled.foreseen.map(({ name, foreseen }) => ({ name, foreseen })), [{ name: 'refusal.form-name', foreseen: true }]);
+      assert.deepEqual(scheduled.foreseen.map(({ name, foreseen }) => ({ name, foreseen })), [{ name: 'refusal.element-not-taken', foreseen: true }]);
       const held = comingIn(answer, HELD);
       assert.deepEqual({ status: held.status, holder: held.heldBy.id, why: held.heldBy.why }, { status: 'held-back', holder: HOLDER, why: 'draft' });
       const failed = comingIn(answer, FAILED);
-      assert.deepEqual({ status: failed.status, refusals: failed.refusals.map(({ name }) => name) }, { status: 'failed', refusals: ['refusal.form-name'] });
+      assert.deepEqual({ status: failed.status, refusals: failed.refusals.map(({ name }) => name) }, { status: 'failed', refusals: ['refusal.element-not-taken'] });
       const waiting = comingIn(answer, WAITING);
       assert.deepEqual({ status: waiting.status, at: new Date(waiting.at).toISOString(), versionOf: waiting.versionOf }, { status: 'waiting-for-post', at: new Date(FIRST).toISOString(), versionOf: UNPUBLISHED });
       for (const one of answer.coming) assert.equal(one.saved.account.login, 'ebba', one.file);

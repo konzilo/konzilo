@@ -696,6 +696,15 @@ test('passes the list of titles to the service for editors, on the admin host', 
   assert.ok(matcher.includes('/_konzilo/titles'));
 });
 
+// A post's coming versions (ADR 0098) are the service for editors', which the post's form asks on
+// the admin host.
+test('passes a post\'s coming versions to the service for editors, on the admin host', () => {
+  const caddyfile = read('compose/web/Caddyfile');
+  const admin = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_ADMIN}'), caddyfile.indexOf(':{$KONZILO_PORT_PREVIEW}'));
+  const matcher = /@service path (.*)$/m.exec(admin)?.[1].split(' ') ?? [];
+  assert.ok(matcher.includes('/_konzilo/coming-versions'));
+});
+
 // What the Redirects page lists beside the site's rules (ADR 0036) is the service for editors',
 // which the page asks on the admin host.
 test('passes what the Redirects page lists to the service for editors, on the admin host', () => {
