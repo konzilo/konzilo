@@ -159,14 +159,21 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
 
   // The account `login` that saved the coming version at `version` last before the version
   // writer's save `commit` removed its file, { login, name }, its name as the push of its newest
-  // save of that file has it, else its login; kept once it is found, since a commit never changes.
+  // save of that file has it, else its login, as where that file's history cannot be read; kept
+  // once it is found, since a commit never changes.
   const savers = new Map();
   const saverOf = async (version, commit, login) => {
     const key = `${commit}:${version}`;
     if (savers.has(key)) return savers.get(key);
-    const before = (await (await ask(`/commits?sha=${encodeURIComponent(commit)}&path=${encodeURIComponent(version)}&limit=${perPage}&page=1&${LIST}`)).json()).filter(({ sha }) => sha !== commit);
-    const pushes = await saved(before.map(({ sha, commit: one }) => ({ sha, date: one?.committer?.date ?? one?.author?.date ?? null })), { learnt: true, wait: false });
-    const found = before.map(({ sha }) => pushes[sha].account).find((account) => account?.login === login);
+    let found;
+    try {
+      const before = (await (await ask(`/commits?sha=${encodeURIComponent(commit)}&path=${encodeURIComponent(version)}&limit=${perPage}&page=1&${LIST}`)).json()).filter(({ sha }) => sha !== commit);
+      const pushes = await saved(before.map(({ sha, commit: one }) => ({ sha, date: one?.committer?.date ?? one?.author?.date ?? null })), { learnt: true, wait: false });
+      found = before.map(({ sha }) => pushes[sha].account).find((account) => account?.login === login);
+    } catch (error) {
+      // The revisions are given all the same, the account by its login.
+      warn(`Who saved the coming version ${version} last could not be read: ${error.message}`);
+    }
     if (found) savers.set(key, found);
     return found ?? { login, name: login };
   };
@@ -177,7 +184,7 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
   // version's file, since its post was deleted; else nothing.
   const writtenBy = async (path, commit, message) => {
     const said = savedIn(message);
-    const brought = said.brought.find(({ post }) => post === path);
+    const brought = said.brought.find(({ post, out }) => post === path && !Number.isNaN(Date.parse(out)));
     if (brought) return { wentOut: { at: brought.out, by: brought.by === null ? null : await saverOf(brought.version, commit, brought.by) } };
     return said.gone.includes(path) ? { withPost: true } : {};
   };

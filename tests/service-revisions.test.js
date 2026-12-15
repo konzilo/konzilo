@@ -52,7 +52,8 @@ describe('a form\'s revisions', () => {
 
   const answerOf = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
 
-  const running = async ({ source = history(), perPage, now, onSleep, pushFails = 0, storeFile = null, steps = null } = {}) => {
+  // With `versionFails`, Forgejo cannot list a file's commits from a commit just now.
+  const running = async ({ source = history(), perPage, now, onSleep, pushFails = 0, storeFile = null, steps = null, versionFails = false } = {}) => {
     const asked = [];
     // A push's commits Forgejo cannot list just now, this many times.
     let failing = pushFails;
@@ -84,6 +85,7 @@ describe('a form\'s revisions', () => {
         const page = Number(searchParams.get('page'));
         const limit = Number(searchParams.get('limit'));
         const path = searchParams.get('path');
+        if (searchParams.has('sha') && path && versionFails) return answerOf({}, 502);
         if (searchParams.has('sha') && !path && failing > 0) {
           failing -= 1;
           return answerOf({}, 502);
@@ -259,6 +261,12 @@ describe('a form\'s revisions', () => {
       assert.deepEqual((await revisions('ebba', { path: FILE })).body.revisions[0].wentOut, { at: '2026-11-04T07:59:30.000Z', by: { login: 'olle', name: 'olle' } });
     })();
   });
+
+  test('gives the revisions with the login alone where the coming version\'s own history cannot be read', withService({ source: wentOut(), versionFails: true }, async ({ revisions }) => {
+    const { status, body } = await revisions('ebba', { path: FILE });
+    assert.equal(status, 200);
+    assert.deepEqual(body.revisions[0].wentOut, { at: '2026-11-04T07:59:30.000Z', by: { login: 'anna', name: 'anna' } });
+  }));
 
   test('takes a save with the version writer\'s words for the save of whoever pushed it', withService({ source: wentOut({ writer: 'ebba' }) }, async ({ revisions }) => {
     const [latest] = (await revisions('ebba', { path: FILE })).body.revisions;
