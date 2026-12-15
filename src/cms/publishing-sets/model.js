@@ -2,7 +2,8 @@
 // the file of sets say. It holds no React.
 
 // The posts the service knows, one to an ID, from the publish status of each file: its title, its
-// type, the collection its form is in, and whether it has gone out once, in any language.
+// type, the collection its form is in, and whether it has gone out once, in any language. A coming
+// version is one of them, by its own ID, with the ID of the post it names, `versionOf` (ADR 0098).
 export function postsKnown(status) {
   const posts = new Map();
   for (const one of status?.posts ?? []) {
@@ -14,6 +15,7 @@ export function postsKnown(status) {
       type: known?.type ?? one.type ?? null,
       collection: one.file.split('/')[0],
       wentOut: Boolean(known?.wentOut || one.wentOut),
+      ...(known?.versionOf !== undefined || one.versionOf !== undefined ? { versionOf: known?.versionOf ?? one.versionOf } : {}),
     });
   }
   return posts;
@@ -24,4 +26,13 @@ export function postsKnown(status) {
 export function membersShown({ others, added = [], removed = [], posts }) {
   const out = new Set(removed);
   return [...new Set([...others, ...added])].filter((id) => !out.has(id) && !posts.get(id)?.wentOut);
+}
+
+// How a member is named, by its ID, among `posts`, as postsKnown() gives them: { title, version },
+// a post by its title, and a coming version by its post's, as one, `version`, or by its own where
+// its post is not known; a member nothing is known of by its ID.
+export function memberNamed(posts, id) {
+  const member = posts.get(id);
+  if (member?.versionOf === undefined) return { title: member?.title ?? id, version: false };
+  return { title: posts.get(member.versionOf)?.title ?? member.title, version: true };
 }

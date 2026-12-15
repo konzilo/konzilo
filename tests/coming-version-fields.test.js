@@ -12,6 +12,8 @@ import { DATE_BY_MOMENT_WIDGET, VERSION_DATE_WIDGET, VERSION_OF_WIDGET } from '.
 import { useGroups } from '../src/cms/groups/values.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { setReadOnly } from '../src/cms/lock/read-only.js';
+import { registerPublishingSets } from '../src/cms/publishing-sets/register.js';
+import { PUBLISHED_WITH_WIDGET } from '../src/cms/publishing-sets/widget.js';
 import { aReact, find, textOf } from './lib/react.js';
 
 const FORGEJO = 'https://git.example.com/api/v1';
@@ -278,5 +280,74 @@ describe('the check at Save of a coming version scheduled for a moment', () => {
     service();
     globalThis.fetch = async () => json({}, 500);
     assert.equal(await refusalOf(() => editor().atSave(entryOf({ data: scheduled }))), null);
+  });
+});
+
+// A coming version is a member of a publishing set by its own ID, and is named among the members,
+// and among what may be picked, by its post's title, as one.
+describe('the field Published with', () => {
+  const STANDING = {
+    posts: [
+      ...STATUS.posts,
+      { file: 'articles/dddddddddddd.md', status: 'draft', stillShown: false, type: 'article', title: 'The press release' },
+      { file: 'articles-coming/cccccccccccc.md', status: 'draft', stillShown: false, type: 'article', title: 'The offer, opened', versionOf: 'aaaaaaaaaaaa' },
+      { file: 'pages-coming/eeeeeeeeeeee.md', status: 'draft', stillShown: false, type: 'page', title: 'Terms, as they will read', versionOf: 'ffffffffffff' },
+      { file: 'pages/ffffffffffff.md', status: 'live', stillShown: true, type: 'page', title: 'Terms', wentOut: true },
+    ],
+    others: { refusals: [], warnings: [] },
+  };
+  const sets = (...members) => JSON.stringify({ sets: [{ members: members.map((post) => ({ post })) }] });
+
+  function publishedWith(id, collection) {
+    const { react, draw } = aReact();
+    globalThis.__SVELTIA_CMS_REACT__ = react;
+    const widgets = {};
+    const listeners = [];
+    registerPublishingSets({ registerFieldType: (name, widget) => { widgets[name] = widget; }, registerEventListener: (listener) => listeners.push(listener) }, CONFIG);
+    const field = { get: (key) => ({ types: [{ name: 'article', label: 'Article' }, { name: 'page', label: 'Page' }] })[key] };
+    const entry = (data = {}) => entryOf({ id, collection, data });
+    return {
+      draw: () => draw(() => react.createElement(widgets[PUBLISHED_WITH_WIDGET], { value: '', onChange: () => {}, entry: entry({ status: 'draft' }), field, forID: 'set' })),
+      atSave: async (data) => { for (const { name, handler } of listeners) if (name === 'preSave') await handler({ entry: entry(data) }); },
+    };
+  }
+  const withSets = (file) => ({ '': [{ name: 'publishing-sets.json' }], 'publishing-sets.json': file });
+  // The service, and Forgejo with the file of publishing sets.
+  function standing(file) {
+    const held = withSets(file);
+    globalThis.fetch = async (address) => {
+      if (address === '/_konzilo/status') return json(STANDING);
+      if (address.startsWith(`${FORGEJO}/repos/site/source/contents?`)) return json([{ name: 'publishing-sets.json', type: 'file' }]);
+      if (address.startsWith(`${FORGEJO}/repos/site/source/contents/publishing-sets.json?`)) return json({ content: Buffer.from(held['publishing-sets.json']).toString('base64'), sha: 'a' });
+      return json({}, 404);
+    };
+  }
+
+  test('offers a coming version what it offers a post that has not gone out, with other posts\' coming versions named by their posts', async () => {
+    standing(sets());
+    const tree = await publishedWith('cccccccccccc', 'articles-coming').draw();
+    const options = find(tree, (element) => element.type === 'option').map(textOf);
+    assert.deepEqual(options, ['Choose a post', 'A draft (Article)', 'Coming version of ‘Terms’ (Page)', 'The press release (Article)']);
+  });
+
+  test('names a coming version among a post\'s set by its post\'s title, as one, leading to its own form', async () => {
+    standing(sets('dddddddddddd', 'cccccccccccc', 'bbbbbbbbbbbb'));
+    const tree = await publishedWith('dddddddddddd', 'articles').draw();
+    assert.deepEqual(links(tree), [['A draft', '#/collections/articles/entries/bbbbbbbbbbbb'], ['Coming version of ‘The offer’', '#/collections/articles-coming/entries/cccccccccccc']]);
+    const taking = find(tree, (element) => element.type === 'button' && element.props['aria-label']).map((button) => button.props['aria-label']);
+    assert.deepEqual(taking, ['Take ‘A draft’ out of the publishing set', 'Take the coming version of ‘The offer’ out of the publishing set']);
+  });
+
+  test('stops a save that picks a coming version gone out meanwhile, naming it by its post', async () => {
+    standing(sets());
+    const { atSave } = publishedWith('dddddddddddd', 'articles');
+    STANDING.posts.find((one) => one.file === 'articles-coming/cccccccccccc.md').wentOut = true;
+    let refusal = null;
+    try {
+      await atSave({ 'group-status': { status: 'draft', publishedWith: { added: ['cccccccccccc'], removed: [] } } });
+    } catch (error) {
+      refusal = error.message;
+    }
+    assert.equal(refusal, 'The coming version of ‘The offer’ has gone out already, so it cannot be published with this post. Take it out of the publishing set.');
   });
 });

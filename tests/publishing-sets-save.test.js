@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { changedSets, othersOf, readSets } from '../src/format/publishing-sets.js';
-import { membersShown, postsKnown } from '../src/cms/publishing-sets/model.js';
+import { memberNamed, membersShown, postsKnown } from '../src/cms/publishing-sets/model.js';
 import { readSetsFile, saveSetOf, saveSets } from '../src/cms/publishing-sets/save.js';
 import { pause, rulesForgejo, SIGNED_IN, SOURCE } from './lib/rules-forgejo.js';
 
@@ -108,6 +108,20 @@ describe('what a post\'s form shows of its set', () => {
     const posts = postsKnown(status);
     assert.deepEqual(posts.get('aaaaaaaaaaaa'), { id: 'aaaaaaaaaaaa', title: 'Rapporten', type: 'article', collection: 'articles', wentOut: true });
     assert.deepEqual(posts.get('bbbbbbbbbbbb'), { id: 'bbbbbbbbbbbb', title: 'Press', type: 'page', collection: 'pages', wentOut: false });
+  });
+
+  // A coming version is a member by its own ID, and is named by its post's title, as one (ADR 0098).
+  test('knows a coming version as one, by the post it names, and names it by its post\'s title', () => {
+    const posts = postsKnown({ posts: [
+      ...status.posts,
+      { file: 'pages-coming/dddddddddddd.md', title: 'Press, as it will read', type: 'page', versionOf: 'bbbbbbbbbbbb' },
+      { file: 'pages-coming/eeeeeeeeeeee.md', title: 'Of a post that is gone', type: 'page', versionOf: 'zzzzzzzzzzzz' },
+    ] });
+    assert.deepEqual(posts.get('dddddddddddd'), { id: 'dddddddddddd', title: 'Press, as it will read', type: 'page', collection: 'pages-coming', wentOut: false, versionOf: 'bbbbbbbbbbbb' });
+    assert.deepEqual(memberNamed(posts, 'dddddddddddd'), { title: 'Press', version: true });
+    assert.deepEqual(memberNamed(posts, 'bbbbbbbbbbbb'), { title: 'Press', version: false });
+    assert.deepEqual(memberNamed(posts, 'eeeeeeeeeeee'), { title: 'Of a post that is gone', version: true }, 'by its own where its post is not known');
+    assert.deepEqual(memberNamed(posts, 'unknownunkno'), { title: 'unknownunkno', version: false }, 'and a member nothing is known of by its ID');
   });
 
   test('lists the file\'s members with what is picked and without what is taken out, and none that has gone out', () => {
