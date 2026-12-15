@@ -30,6 +30,7 @@ import { TRIGGERS } from './format/triggers.js';
 import { FEED_ITEM, ORIGINAL_ADDRESS } from './format/feed-post.js';
 import { VIDEO_FACTS } from './format/embeds.js';
 import { SOURCE_ITEM } from './format/source-post.js';
+import { COMING_SUFFIX, DATE_BY_MOMENT, isComingFolder, VERSION_MOMENT, VERSION_OF } from './format/coming-version.js';
 import { PARTS } from './refusals.js';
 import { coreSettingsGroups, groupsFor, settingsGroups } from './settings-groups.js';
 import { isSiteFile, siteJson } from './site-repository.js';
@@ -161,8 +162,9 @@ export const SEO_PARTS = Object.freeze({
 // declares: what a key nothing declares is told from, which the intake warns of and leaves out
 // (ADR 0027). A key the core comes to read from a post's source file is added here. `parent` is
 // read in a hierarchical type alone, and the search and sharing fields' groups where the type has
-// them (sourceKeysOf()).
-export const SOURCE_KEYS = Object.freeze(['title', 'slug', 'status', 'date', TRIGGERS, OTHER_ADDRESSES, TRANSLATION_KEY, TRANSLATIONS_TOGETHER, ORIGINAL_ADDRESS, FEED_ITEM, SOURCE_ITEM]);
+// them (sourceKeysOf()). The last three are a coming version's: the post it is of, the moment it
+// goes out, and whether that moment dates the post (format/coming-version.js).
+export const SOURCE_KEYS = Object.freeze(['title', 'slug', 'status', 'date', TRIGGERS, OTHER_ADDRESSES, TRANSLATION_KEY, TRANSLATIONS_TOGETHER, ORIGINAL_ADDRESS, FEED_ITEM, SOURCE_ITEM, VERSION_OF, VERSION_MOMENT, DATE_BY_MOMENT]);
 
 // Every key a post of `type` may hold in its source file: the core's own, and each of its fields
 // by its name, the search and sharing fields by their three groups and by the single `seo` map
@@ -1736,6 +1738,10 @@ function fieldOf(name, field, path, taxonomies, languages, problems) {
     problems.push(`${path}: a source file marks a post made from a data source under this name; give the field another`);
     return null;
   }
+  if (name === VERSION_OF || name === VERSION_MOMENT || name === DATE_BY_MOMENT) {
+    problems.push(`${path}: a coming version's source file keeps ${name === VERSION_OF ? 'the post it is of' : name === VERSION_MOMENT ? 'the moment it goes out' : 'whether that moment dates its post'} under this name; give the field another`);
+    return null;
+  }
   if (Object.hasOwn(SEO_PARTS, name)) {
     problems.push(`${path}: a source file keeps a group of the search and sharing fields under this name; give the field another`);
     return null;
@@ -2252,6 +2258,10 @@ function collectionOf(collection, path, collections, problems) {
   }
   if (collection === MEDIA_FOLDER) {
     problems.push(`${path}: ${MEDIA_FOLDER} is where the masters go; give the collection another name`);
+    return collection;
+  }
+  if (isComingFolder(collection)) {
+    problems.push(`${path}: a folder whose name ends in ${COMING_SUFFIX} is where a type's coming versions are kept; give the collection another name`);
     return collection;
   }
   if (Object.hasOwn(siteCollections, collection)) problems.push(`${path}: ${collection} is the collection of ${siteCollections[collection]}`);

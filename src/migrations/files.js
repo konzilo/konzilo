@@ -9,6 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { parseDocument } from 'yaml';
 
 import { isObject } from '../checks.js';
+import { comingFolder } from '../format/coming-version.js';
 import { csvLine, datasetNameOf, recordsOf } from '../format/datasets.js';
 import { postParts } from '../intake/source.js';
 
@@ -20,7 +21,8 @@ export const SETTINGS = 'settings.json';
 const MENUS = 'menus';
 
 // Where a source file stands in `site` (as checked), as a step asks for it: { kind, of, language,
-// id }, `of` the type, the taxonomy, the menu or the dataset by name, none for the settings,
+// id }, `of` the type, a post's and a post's coming version's alike, the taxonomy, the menu or the
+// dataset by name, none for the settings,
 // `language` the tag of its language's folder, or of the site's one language, none for the
 // settings and a dataset, which hold every language; or null for a file no step is given.
 export function placeOf(path, site) {
@@ -45,7 +47,8 @@ export function placeOf(path, site) {
     const at = inLanguage(rest, '.json');
     return at && { kind: 'menus', of: at.id, ...at };
   }
-  const type = Object.entries(site.types).find(([, one]) => one.collection === folder);
+  // A type's coming versions are posts of the type to a step, each by its own ID (ADR 0098).
+  const type = Object.entries(site.types).find(([, one]) => one.collection === folder || comingFolder(one.collection) === folder);
   if (type) {
     const at = inLanguage(rest, '.md');
     return at && { kind: 'posts', of: type[0], ...at };

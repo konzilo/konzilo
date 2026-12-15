@@ -706,3 +706,13 @@ describe('the admin path', () => {
     assert.equal(siteDescription(several).adminPath, '/admin');
   });
 });
+
+test('keeps the folder of a type\'s coming versions, and the names a coming version\'s source file holds its own keys under, from a site', () => {
+  const post = (more = {}) => ({ label: 'Post', plural: 'Posts', collection: 'posts', address: '/{slug}/', elements: ['paragraph'], ...more });
+  const read = (declared) => siteDescription({ language: 'en_GB', types: { post: post() }, ...declared });
+  assert.throws(() => read({ types: { post: post({ collection: 'posts-coming' }) } }), /types\.post\.collection: a folder whose name ends in -coming is where a type's coming versions are kept; give the collection another name/);
+  assert.throws(() => read({ taxonomies: { tag: { label: 'Tag', plural: 'Tags', collection: 'tags-coming' } } }), /taxonomies\.tag\.collection: a folder whose name ends in -coming is where a type's coming versions are kept/);
+  for (const [name, holds] of [['versionOf', 'the post it is of'], ['moment', 'the moment it goes out'], ['dateByMoment', 'whether that moment dates its post']]) {
+    assert.throws(() => read({ types: { post: post({ fields: { [name]: { label: 'A field', type: 'string', control: 'string' } } }) } }), (error) => error.message.includes(`types.post.fields.${name}: a coming version's source file keeps ${holds} under this name; give the field another`) || assert.fail(error.message), name);
+  }
+});

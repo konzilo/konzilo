@@ -22,6 +22,7 @@ import { valueShown } from '../refusals.js';
 import { siteDescription, TRANSLATION_KEY_PATTERN } from '../site-description.js';
 import { addressWanted, allOthers, copiedOthers, earlier, holdAddresses, oldAddressesOf } from './addresses.js';
 import { alignTranslations } from './alike.js';
+import { failedVersions, readVersions, takeVersionsOut, versionMoments, versionRefusals, versionReports, versionsLedger } from './coming-versions.js';
 import { readDatasets } from './datasets.js';
 import { climb, contextFor, handsFor } from './hands.js';
 import { emptyLedger, lapsedOf, ledgerFile, nextLedger, normalLedger, withReleased } from './ledger.js';
@@ -73,6 +74,11 @@ const STATUSES = new Set(POST_STATUSES);
 // timeline knows nothing of is taken to happen by the latest of its post's own moments, where that
 // is after it (ADR 0076).
 //
+// A coming version of a post is a source file of its own, in the folder beside its type's
+// collection, and one that is on replaces its post (coming-versions.js, ADR 0098). One refused as
+// its post is refused alone: the run is made again without it, so that its post is written from the
+// coming version before it, or from the post's own file.
+//
 // Returns { files, refusals, warnings, keep, ledger, posts, termPages, next }: `keep`, the
 // paths of the content files that stay though no file here writes them, a refused post's own
 // and what it names, and what a refused settings file names; `posts`, what became of each
@@ -85,7 +91,8 @@ const STATUSES = new Set(POST_STATUSES);
 // triggers has them too, `triggers`, in their rows, each ticked where it has happened, its
 // `terms`, `assumed` where its moment `at` takes what the timeline knows nothing of as
 // happening on time, and `untimed` where nothing known tells when they will hold, which a live
-// preview shows as it shows a draft.
+// preview shows as it shows a draft. `posts` holds each coming version's file too, after the posts',
+// as versionReports() gives it, told from a post's by its `versionOf`.
 //
 // A post a trigger counted as published that is refused, or held back by its publishing set, in the
 // end published nothing: the run is made again without it, until every post that went out by its
@@ -100,10 +107,17 @@ export function intake(options) {
   const excluded = new Set();
   // Each member refused once the sets were reckoned, by its key, with its refusals.
   const refusedBefore = new Map();
+  // Each coming version refused as its post, by its file's path, with its refusals.
+  const failed = new Map();
   // The datasets stand apart from the posts, so they are read once, whatever the runs below make.
   const datasets = readDatasets(options.files, site, { now: clock, ledger: normalLedger(options.ledger ?? null), changes, preview: options.preview, datasetFiles: options.datasetFiles });
   for (;;) {
-    const run = intakeOnce({ ...options, changes, site, now: clock }, excluded, refusedBefore);
+    const run = intakeOnce({ ...options, changes, site, now: clock }, excluded, refusedBefore, failed);
+    const refusedAsPosts = failedVersions(run);
+    if (refusedAsPosts.length > 0) {
+      for (const [path, refusals] of refusedAsPosts) failed.set(path, refusals);
+      continue;
+    }
     const unpublished = [...run.counted].filter((key) => (run.refused.has(key) || run.posts.get(key)?.heldBack) && !excluded.has(key));
     const holding = refusedInSets(run).filter((key) => !refusedBefore.has(key));
     if (unpublished.length === 0 && holding.length === 0) return assemble(run, datasets);
@@ -112,7 +126,7 @@ export function intake(options) {
   }
 }
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, components = null, assume = null }, excluded, refusedBefore) {
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, components = null, assume = null }, excluded, refusedBefore, failedVersionsBefore) {
   const run = {
     site,
     now: clock,
@@ -132,6 +146,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     assume,
     excluded,
     refusedBefore,
+    failedVersions: failedVersionsBefore,
     refused: new Map(),
     warnings: [],
     refusals: [],
@@ -154,16 +169,21 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
   run.postsById = groupBy(run.source.posts, (post) => post.id);
   for (const post of run.source.posts) ownStateOf(post, run);
   for (const post of run.source.posts) keepRefusedBefore(post, run);
+  readVersions(run);
   reckonWholes(run);
   releaseByTriggers(run);
   holdSets(run);
+  takeVersionsOut(run);
   for (const post of run.source.posts) previewStateOf(post, run);
   chooseStartPage(run);
   for (const post of run.source.posts) if (post.on) checkPost(post, run);
   copiedOthers(run);
   settle(run);
   // The posts whose publishing released another, which must be published themselves.
-  run.counted = new Set(run.source.posts.filter((post) => post.triggers && post.on && !post.out).flatMap((post) => post.happened.flat().filter(({ by, at }) => by && at <= post.dated).map(({ by }) => by.key)));
+  // A post read from its coming version went out at the moment its own file's triggers gave it,
+  // and a coming version at the moment its own did.
+  const wentOutAt = (post) => (post.own ? post.own.dated : post.dated) ?? post.outAt;
+  run.counted = new Set([...run.source.posts, ...run.source.versions].filter((post) => post.triggers && post.on && !post.out).flatMap((post) => post.happened.flat().filter(({ by, at }) => by && at <= wentOutAt(post)).map(({ by }) => by.key)));
   return run;
 }
 
@@ -546,7 +566,7 @@ function writePost(post, run) {
   for (const problem of problems) refuse(run, post, inBody(problem, post));
   if (problems.length > 0) return;
   const date = post.dated ?? momentOf(post.fields.date ?? '') ?? taken;
-  const fields = fieldsOf(post, context, { date, modified: 'PENDING', ...(post.setDated || post.setKept ? { setDate: date } : {}) });
+  const fields = fieldsOf(post, context, { date, modified: 'PENDING', ...(post.setDated || post.setKept || post.versionDated ? { setDate: date } : {}) });
   for (const problem of fields.problems) refuse(run, post, problem);
   if (fields.problems.length > 0) return;
   const lines = [['title', JSON.stringify(post.title)], ...startPlace(post), ...fields.lines];
@@ -568,18 +588,21 @@ function writePost(post, run) {
   const videos = videoFactsOf(post, run, post.type.fields.some((field) => field.name === 'date') ? date : taken);
   if (videos.line) lines.push(videos.line);
   const first = !previous?.published;
-  const modified = previous?.published === published ? previous.modified : first ? date : run.nowText;
+  // A post's last change is the moment its coming version went out, in the build it goes out in.
+  const changed = post.version?.first ? post.version.outAt : first ? date : run.nowText;
+  const modified = previous?.published === published ? previous.modified : changed;
   const finished = lines.map(([key, value]) => [key, value === 'PENDING' ? modified : value]);
   post.written = {
     path,
     contents: fileText(finished, body),
     published,
+    date,
     modified,
     taken,
     embeds,
     warnings: [
-      ...(post.passed && !post.setDated ? [{ field: post.momentField ?? 'date', reason: say('warning.scheduled-passed', { moment: { moment: post.passed } }) }] : []),
-      ...(post.passedTriggers && !post.setDated ? [{ field: TRIGGERS, reason: say('warning.triggers-passed', { moment: { moment: post.passedTriggers } }) }] : []),
+      ...(post.passed && !post.setDated ? [{ field: post.momentField ?? 'date', reason: say(post.version ? 'warning.version-passed' : 'warning.scheduled-passed', { moment: { moment: post.passed } }) }] : []),
+      ...(post.passedTriggers && !post.setDated ? [{ field: TRIGGERS, reason: say(post.version ? 'warning.version-triggers-passed' : 'warning.triggers-passed', { moment: { moment: post.passedTriggers } }) }] : []),
       ...droppedWarnings(post),
       ...(post.alikeWarnings ?? []),
       ...(post.copyWarnings ?? []),
@@ -677,12 +700,14 @@ function assemble(run, datasets) {
     if (run.refused.has(post.key) || !post.written) continue;
     for (const warning of post.written.warnings) run.warnings.push(ofPost(post, warning));
   }
-  const next = [...source.posts.map((post) => post.waiting), datasets.next].filter(Boolean).sort()[0] ?? null;
+  const next = [...source.posts.map((post) => post.waiting), ...versionMoments(run), datasets.next].filter(Boolean).sort()[0] ?? null;
   const updated = nextLedger(run, settings, datasets.ledger);
   for (const [path, contents] of masters) if (contents !== undefined) files.set(path, contents);
   for (const [path, file] of documents) files.set(path, file);
   files.set(POST_IDS_FILE, ledgerFile(updated));
-  const refusals = [...run.refusals, ...source.posts.flatMap((post) => run.refused.get(post.key) ?? [])];
+  const refusals = [...run.refusals, ...source.posts.flatMap((post) => run.refused.get(post.key) ?? []), ...versionRefusals(run)];
+  // What a post's own source file gave, where the post is read from its coming version.
+  const ownOf = (post) => post.own ?? post;
   return {
     // A document's file comes as the seam gives it, its contents a function that reads them, with
     // its hash, by which the content folder's writer leaves the same bytes alone.
@@ -691,13 +716,13 @@ function assemble(run, datasets) {
     warnings: run.warnings,
     keep: [...keep].sort(),
     ledger: updated,
-    posts: source.posts.filter((post) => !post.gone).map((post) => ({
-      file: post.path,
+    posts: [...source.posts.filter((post) => !post.gone).map((post) => ({
+      file: ownOf(post).path,
       id: post.id,
       type: post.type.name,
-      title: post.title ?? post.id,
+      title: ownOf(post).title ?? post.id,
       state: run.refused.has(post.key) ? 'refused' : post.written ? 'live' : post.heldBack ? 'held-back' : post.waiting || post.awaits ? 'waiting' : 'off',
-      status: STATUSES.has(post.fields.status) ? post.fields.status : DRAFT,
+      status: STATUSES.has(ownOf(post).fields.status) ? ownOf(post).fields.status : DRAFT,
       at: post.waiting ?? null,
       // The member of its publishing set that holds it back, and why (ADR 0084).
       // A live preview shows one held by a draft or a refusal from now, as it shows a draft.
@@ -719,7 +744,7 @@ function assemble(run, datasets) {
       ...(sourceHolding(post, run) ? { source: sourceHolding(post, run) } : {}),
       // The post the 404 page is written from, by its content file, in its language.
       ...(post.written?.notFound ? { notFound: post.written.path } : {}),
-    })),
+    })), ...versionReports(run)],
     // What became of each declared dataset, and the moments its rows wait for (datasets.js).
     datasets: datasets.datasets,
     termPages: [...(run.termPages ?? [])].map(([key, { term, tag, address }]) => ({ file: termSourceIn(term, tag), title: tag ? nameIn(term, tag) || term.label : term.label, address, ...(run.termOld?.get(key) ? { oldAddresses: [...run.termOld.get(key)].sort() } : {}) })),

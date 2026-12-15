@@ -1,0 +1,261 @@
+// Coming versions in the intake (ADR 0098): a coming version is a source file of its own that names
+// its post, and it is taken as a post is, by its status, its moment or its triggers. A draft is
+// off; a scheduled one waits for its moment, which it holds apart from its date, or for its
+// triggers; a published one is on. One that is on replaces its post: the post is read from the
+// version's file from then on, under the post's own key, so that its content file, its address and
+// its entry of the ledger are the post's, and what refuses it is the version's alone. Of several
+// that are on, the one that went out last is the post.
+//
+// It is no post of its own: it is in no list of the run's posts, so nothing links to it or chooses
+// it, it holds no address, and its going out is no publishing that another post's trigger waits
+// for. While its post is not on the site's way by its own file, it waits, whatever its status.
+
+import { DATE_BY_MOMENT, NO_POST, POST_UNPUBLISHED, REPLACED, VERSION_MOMENT, VERSION_OF } from '../format/coming-version.js';
+import { FEED_ITEM, isFeedPost } from '../format/feed-post.js';
+import { momentOf } from '../format/moment.js';
+import { DRAFT, POST_STATUSES, PUBLISHED, SCHEDULED } from '../format/post-status.js';
+import { SOURCE_ITEM } from '../format/source-post.js';
+import { TRIGGERS, triggersGiven } from '../format/triggers.js';
+import { givenId } from './chosen-posts.js';
+import { groupBy, ofPost } from './run.js';
+import { heldChange, heldReason, sourceHolding } from './source-accounts.js';
+import { publishedMoment, scheduleOf, shownTriggers } from './triggers.js';
+import { fieldValued, say } from './words.js';
+
+const STATUSES = new Set(POST_STATUSES);
+
+const given = (value) => value !== undefined && value !== null && value !== '';
+
+function refuse(run, version, details) {
+  const list = run.versionRefusals.get(version.path) ?? [];
+  list.push(ofPost(version, details));
+  run.versionRefusals.set(version.path, list);
+}
+
+// The post a coming version names: the post of its type with that ID, in its language's folder on a
+// site in several, or null where no source file is that post's.
+function postOf(version, run) {
+  if (version.versionOf === null) return null;
+  const post = run.posts.get(version.tag ? `${version.tag}/${version.versionOf}` : version.versionOf);
+  return post && !post.gone && post.type === version.type ? post : null;
+}
+
+/**
+ * Each coming version's own state, once every post's own is known: `versionOf`, the ID it names,
+ * and `post`, the post, where there is one; `on`, where it is published, or scheduled with its
+ * moment come, with `outAt`, that moment; `waiting`, the moment it waits for; `triggers`, where it
+ * waits for more than a moment, which are reckoned with the posts'; `due`, where it is scheduled
+ * or published; and `why`, where it is off for having no post. What refuses it is kept by its
+ * path, `run.versionRefusals`, with what refused it in an earlier run of this one,
+ * `run.failedVersions`.
+ */
+export function readVersions(run) {
+  run.versionRefusals = new Map(run.failedVersions);
+  for (const version of run.source.versions) ownStateOf(version, run);
+}
+
+function ownStateOf(version, run) {
+  version.on = false;
+  version.versionOf = givenId(version.fields[VERSION_OF]);
+  // Nothing a Reviewer changed goes on the site, nor what a source's account changed, which writes
+  // no coming version (source-accounts.js).
+  const held = heldChange(run.changes?.[version.path]);
+  if (held) return refuse(run, version, { reason: heldReason(held, version.path) });
+  if (version.unreadable) return refuse(run, version, { reason: version.unreadable.reason, line: version.unreadable.line });
+  const post = postOf(version, run);
+  if (!post) {
+    version.why = NO_POST;
+    return undefined;
+  }
+  version.post = post;
+  // What the ledger keeps of it, while its file names the same post.
+  const kept = run.ledger.versions?.[version.key];
+  version.kept = kept?.post === post.key ? kept : null;
+  // A post made from a feed or from a data source is its feed's or its source's alone, and has none.
+  if (isFeedPost(post.fields) || run.ledger.posts[post.key]?.fromFeed === true || sourceHolding(post, run)) {
+    return refuse(run, version, { reason: say('refusal.version-post-made', { title: post.title ?? post.id }) });
+  }
+  // A legal page's coming version is an Admin's alone, as a change to the page is, whatever its status.
+  const pushed = run.changes?.[version.path];
+  if (run.chosen.legalPages.includes(post.id) && pushed?.admin === false) {
+    return refuse(run, version, { reason: say('refusal.admin-legal-version', { by: pushed.by ?? say('about.someone') }) });
+  }
+  const { status = DRAFT } = version.fields;
+  if (status === DRAFT || status === null) return undefined;
+  if (status !== PUBLISHED && status !== SCHEDULED) return refuse(run, version, { field: 'status', reason: say('refusal.status', { status: String(status) }) });
+  version.due = true;
+  if (status === PUBLISHED) {
+    version.on = true;
+    return undefined;
+  }
+  let moment;
+  if (triggersGiven(version.fields[TRIGGERS])) {
+    const schedule = scheduleOf(version, run, { moment: VERSION_MOMENT, both: 'refusal.triggers-moment', refuse: (details) => refuse(run, version, details) });
+    if (schedule.refused) return undefined;
+    if (schedule.rows) {
+      version.triggers = schedule.rows;
+      version.triggersKey = schedule.key;
+      return undefined;
+    }
+    moment = schedule.moment;
+    version.momentField = TRIGGERS;
+  } else {
+    moment = given(version.fields[VERSION_MOMENT]) ? momentOf(version.fields[VERSION_MOMENT]) : undefined;
+  }
+  if (moment === null) return refuse(run, version, { field: VERSION_MOMENT, reason: say('refusal.field-moment', { field: fieldValued(version.type, VERSION_MOMENT), value: String(version.fields[VERSION_MOMENT]) }) });
+  if (moment === undefined) return refuse(run, version, { field: 'status', reason: say('refusal.scheduled-moment') });
+  // One seen waiting for its moment goes out at it with nothing to say; one whose moment had passed
+  // when it was first read goes out at once, and says so, as a scheduled post does (ADR 0069).
+  if (new Date(moment) > run.now || version.kept?.awaited === moment) version.awaited = moment;
+  if (new Date(moment) > run.now) {
+    version.waiting = moment;
+    return undefined;
+  }
+  if (!version.awaited) version.passed = moment;
+  version.on = true;
+  version.outAt = moment;
+  return undefined;
+}
+
+// A coming version whose triggers have come to hold is on from the moment they did, and one whose
+// have not waits, for the moment they will where it is known, as a scheduled post does (ADR 0076).
+function byTriggers(version, run) {
+  const at = version.holdsAt;
+  if (at === null || at > run.nowText) {
+    version.waiting = at;
+    version.awaits = true;
+    version.awaited = version.triggersKey;
+    return;
+  }
+  version.outAt = at;
+  if (version.kept?.awaited === version.triggersKey || at === run.nowText) version.awaited = version.triggersKey;
+  else version.passedTriggers = at;
+  version.on = true;
+}
+
+/**
+ * Lets each coming version that is on replace its post, once every post's place on the site's way
+ * is known, by its own state, its triggers and its publishing set. A coming version whose post is
+ * not on the site's way by the post's own file, a draft, one that waits or is held back, or one
+ * refused before its content was read, waits for its post, `why`. Of several of one post that are
+ * on, the one that went out last is the post, of two at one moment the one whose file's path sorts
+ * last, and each other is `replaced`. One published is out from the build that first took it so,
+ * which the ledger keeps.
+ */
+export function takeVersionsOut(run) {
+  for (const version of run.source.versions) if (version.triggers) byTriggers(version, run);
+  const due = run.source.versions.filter((version) => version.due && !run.versionRefusals.has(version.path));
+  for (const versions of groupBy(due, (version) => version.post.key).values()) {
+    const [{ post }] = versions;
+    if (!post.on || run.refused.has(post.key)) {
+      for (const version of versions) {
+        version.on = false;
+        version.why = POST_UNPUBLISHED;
+      }
+      continue;
+    }
+    const out = versions.filter((version) => version.on);
+    for (const version of out) version.outAt ??= version.kept?.out ?? run.nowText;
+    out.sort((a, b) => (a.outAt === b.outAt ? (a.path < b.path ? -1 : 1) : a.outAt < b.outAt ? -1 : 1));
+    const last = out.pop();
+    for (const version of out) {
+      version.replaced = true;
+      version.why = REPLACED;
+    }
+    if (last) replace(post, last, run);
+  }
+}
+
+// The post read from its coming version from here on: its file's path, by which what refuses it and
+// what it is warned of name the version, its fields, its body and its title. What the post's own
+// file gave stays as `own`, which the ledger goes on by for what it remembers of that file. The
+// post's date is the version's own, or, where the version says so, the moment it went out; its key,
+// its ID, its type, its language and the translation set it is of stay the post's. What marks a
+// post as a feed's or a source's is read in no coming version.
+function replace(post, version, run) {
+  const { [FEED_ITEM]: _feed, [SOURCE_ITEM]: _source, translationKey: _set, ...fields } = version.fields;
+  if (given(post.fields.translationKey)) fields.translationKey = post.fields.translationKey;
+  post.own = { path: post.path, hash: post.hash, fields: post.fields, title: post.title, dated: post.dated, published: publishedMoment(post, run) };
+  post.version = version;
+  // Whether this is the build it goes out in, whose moment is then the post's last change.
+  version.first = version.kept?.out === undefined;
+  Object.assign(post, { path: version.path, hash: version.hash, fields, body: version.body, bodyLine: version.bodyLine, title: version.title, alikeWarnings: version.alikeWarnings });
+  post.versionDated = version.fields[DATE_BY_MOMENT] === true;
+  post.dated = post.versionDated ? version.outAt : undefined;
+  post.setKept = false;
+  post.setDated = false;
+  post.passed = version.passed;
+  post.passedTriggers = version.passedTriggers;
+  post.momentField = version.momentField ?? VERSION_MOMENT;
+}
+
+// Whether a coming version is what its post is written from in this run.
+const isLive = (version, run) => version.post?.version === version && Boolean(version.post.written) && !run.refused.has(version.post.key);
+
+/**
+ * The coming versions that were their posts and were refused as them: each by its file's path, with
+ * its refusals, which name it. The run is made again without each, so that its post is written from
+ * the coming version before it, or from the post's own file.
+ */
+export const failedVersions = (run) => run.source.posts.filter((post) => post.version && run.refused.has(post.key)).map((post) => [post.version.path, run.refused.get(post.key)]);
+
+/**
+ * What the ledger keeps of the coming versions, `versions`, by each one's file's path without its
+ * extension, while the file stands: `post`, the key of the post it names; `awaited`, what a
+ * scheduled one was seen waiting for, its moment or its triggers by their hash; and, once it has
+ * gone out, `out`, the moment it did, with `triggers`, the hash of the triggers it went out by,
+ * where it did, by which it stays out while it keeps them. One the ledger has nothing to keep of
+ * has no entry.
+ */
+export function versionsLedger(run) {
+  const entries = [];
+  for (const version of run.source.versions) {
+    if (!version.post) continue;
+    const out = version.replaced || isLive(version, run);
+    const entry = {
+      post: version.post.key,
+      ...(version.awaited ? { awaited: version.awaited } : {}),
+      ...(out ? { out: version.outAt, ...(version.triggers ? { triggers: version.triggersKey } : {}) } : {}),
+    };
+    if (Object.keys(entry).length > 1) entries.push([version.key, entry]);
+  }
+  return Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+/**
+ * What became of each coming version's source file, as the intake reports a post's: its `file`,
+ * its own `id`, its `type` and `title`; its `state`, `refused`, `live`, where its post is written
+ * from it, `waiting` or `off`; its own `status`; `at`, the moment it waits for; `versionOf`, the ID
+ * of the post it names, null where it names none; `why`, where it waits for its post or is off for
+ * having none or for being replaced (format/coming-version.js); `out`, the moment it went out, once
+ * it has; and its triggers as a post's are shown. It has no address and nothing shows it as a post.
+ */
+export function versionReports(run) {
+  return run.source.versions.map((version) => {
+    const refused = run.versionRefusals.has(version.path);
+    const live = !refused && isLive(version, run);
+    const why = refused || live ? undefined : version.why;
+    const waits = Boolean(version.waiting) || Boolean(version.awaits) || why === POST_UNPUBLISHED;
+    return {
+      file: version.path,
+      id: version.id,
+      type: version.type.name,
+      title: version.title ?? version.id,
+      state: refused ? 'refused' : live ? 'live' : waits ? 'waiting' : 'off',
+      status: STATUSES.has(version.fields.status) ? version.fields.status : DRAFT,
+      at: version.waiting ?? null,
+      versionOf: version.versionOf,
+      ...(why ? { why } : {}),
+      ...(live || version.replaced ? { out: version.outAt } : {}),
+      ...(version.triggers && !refused ? { triggers: shownTriggers(version, run), ...(version.assumed ? { assumed: true } : {}), ...(version.awaits && version.holdsAt === null ? { untimed: true } : {}) } : {}),
+      address: null,
+      shown: false,
+    };
+  });
+}
+
+// The moments the coming versions wait for, among which the next build's is.
+export const versionMoments = (run) => run.source.versions.filter((version) => !run.versionRefusals.has(version.path)).map((version) => version.waiting);
+
+// Every refusal of a coming version, in the order of their files.
+export const versionRefusals = (run) => run.source.versions.flatMap((version) => run.versionRefusals.get(version.path) ?? []);

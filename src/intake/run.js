@@ -12,7 +12,8 @@ export function groupBy(list, by) {
   return groups;
 }
 
-export const aboutPost = (post) => ({ id: post.id, type: post.type.name, title: post.title ?? post.id });
+// A post read from its coming version is named as the version, by the version's own ID (ADR 0098).
+export const aboutPost = (post) => ({ id: (post.version ?? post).id, type: post.type.name, title: post.title ?? post.id });
 
 // A refusal or a warning of a post, which names a field, given by its name, by its label too.
 export const ofPost = (post, details) => named({ post: aboutPost(post), file: post.path, ...details, ...(typeof details.field === 'string' ? { field: fieldNamed(post.type, details.field) } : {}) });

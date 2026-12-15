@@ -15,6 +15,11 @@
 // not at all while one of them has none (ADR 0084), as every post outside the set sees it. Inside
 // the set, a member waits for another's own moment, since the set goes out whole in one build, a
 // chain of its members in it, and is never held by itself.
+//
+// A coming version's triggers are reckoned with the posts' (ADR 0098): it waits for a post's
+// publishing as a post does, never for that of the post it is a version of, and its own going out
+// is no publishing that anything waits for. A post a coming version dated by the moment it went out
+// is published, as a trigger counts it, at the date it had before.
 
 import { holdsAt, kindOf, latestMoment, meets, momentAlone, readTriggers, TRIGGERS } from '../format/triggers.js';
 import { momentOf } from '../format/moment.js';
@@ -36,16 +41,19 @@ const given = (value) => value !== undefined && value !== null && value !== '';
 /**
  * A scheduled post's triggers from its source file, which gives them: { moment } for a moment
  * alone, which is a scheduled post as it always was; { rows, key } for others, `key` naming them
- * in the ledger; or { refused: true }, the post refused here.
+ * in the ledger; or { refused: true }, the post refused here. A coming version's are read the same
+ * way, `own` saying what differs: `moment`, the key it holds a moment of its own under, `both`,
+ * the refusal of one that holds that and triggers, and `refuse(details)`, which refuses it.
  */
-export function scheduleOf(post, run) {
-  if (given(post.fields.date)) {
-    refuse(run, post, { field: TRIGGERS, reason: say('refusal.triggers-date') });
+export function scheduleOf(post, run, own = {}) {
+  const { moment = 'date', both = 'refusal.triggers-date', refuse: refuseIt = (details) => refuse(run, post, details) } = own;
+  if (given(post.fields[moment])) {
+    refuseIt({ field: TRIGGERS, reason: say(both) });
     return { refused: true };
   }
   const read = readTriggers(post.fields[TRIGGERS], { types: Object.keys(run.site.types) });
   if (read.problem) {
-    refuse(run, post, { field: TRIGGERS, reason: PROBLEMS[read.problem](read.value) });
+    refuseIt({ field: TRIGGERS, reason: PROBLEMS[read.problem](read.value) });
     return { refused: true };
   }
   const alone = momentAlone(read.rows);
@@ -72,6 +80,24 @@ function termsOf(post, run) {
 const ownMoment = (post, run) => post.dated ?? momentOf(post.fields.date ?? '') ?? run.ledger.posts[post.key]?.taken ?? run.nowText;
 
 /**
+ * The moment a post on the site's way is published, as a trigger of another post counts it: its
+ * own, but, while its date is the moment a coming version gave it by going out, the date it had
+ * before, which the ledger keeps, since a coming version's going out is no publishing (ADR 0098).
+ */
+export function publishedMoment(post, run) {
+  const own = ownMoment(post, run);
+  const kept = run.ledger.posts[post.key]?.versionDate;
+  return kept && kept.at === own && momentOf(kept.before ?? '') === kept.before ? kept.before : own;
+}
+
+// The triggers a post went out by before and the moment it did, { triggers, at }, as the ledger
+// keeps them, a post's among `released` and a coming version's in its own entry.
+const releasedBefore = (post, run) => {
+  if (post.versionOf === undefined) return run.ledger.released?.[post.key];
+  return post.kept?.triggers ? { triggers: post.kept.triggers, at: post.kept.out } : undefined;
+};
+
+/**
  * The moment each scheduled post's triggers came, or come, to hold, by every post's publishing as
  * it stands at `run.now`, with what is still to come: `holdsAt` on each post with `triggers`, null
  * where nothing known will make them hold; `out`, the moment it went out at by the ledger, where it
@@ -80,7 +106,7 @@ const ownMoment = (post, run) => post.dated ?? momentOf(post.fields.date ?? '') 
  * refused, or `run.excluded` names, publishes nothing that counts.
  */
 export function reckonTriggers(run) {
-  const waiting = run.source.posts.filter((post) => post.triggers);
+  const waiting = [...run.source.posts, ...run.source.versions].filter((post) => post.triggers);
   if (waiting.length === 0) return;
   // What publishes nothing that counts: a post refused or gone, and, outside its own set, one
   // `run.excluded` names.
@@ -90,11 +116,11 @@ export function reckonTriggers(run) {
   const moments = new Map();
   for (const post of run.source.posts) {
     if (post.triggers || !counts(post)) continue;
-    const moment = post.on ? ownMoment(post, run) : post.waiting ?? null;
+    const moment = post.on ? publishedMoment(post, run) : post.waiting ?? null;
     if (moment) moments.set(post.key, moment);
   }
   for (const post of waiting) {
-    const held = run.ledger.released?.[post.key];
+    const held = releasedBefore(post, run);
     if (held?.triggers === post.triggersKey && momentOf(held.at ?? '') === held.at) post.out = held.at;
     moments.set(post.key, post.out ?? null);
   }
@@ -121,7 +147,7 @@ export function reckonTriggers(run) {
     if (typeof trigger.moment === 'string') return { at: trigger.moment };
     let first = null;
     for (const { post: other, terms } of candidates) {
-      if (other.id === post.id || other.tag !== post.tag) continue;
+      if (other.id === (post.versionOf ?? post.id) || other.tag !== post.tag) continue;
       const at = publishedAt(other, post);
       if (at === null || at < trigger.since) continue;
       if (!meets(trigger.published, { type: other.type.name, title: other.title ?? '', terms, at }, trigger.since)) continue;

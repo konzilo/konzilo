@@ -50,6 +50,7 @@ const CORE_LABELS = Object.freeze({
   status: 'form.status',
   parent: 'form.parent',
   date: 'form.date',
+  moment: 'form.moment',
   triggers: 'form.triggers',
   excerpt: 'form.excerpt',
   image: 'form.image',
