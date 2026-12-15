@@ -46,8 +46,10 @@ const STATUSES = new Set(POST_STATUSES);
 // `files`: the source files, each { path, contents }. `site`: the site description, as
 // declared or as checked. `now`: a Date or a function that gives one. `ledger`: the
 // previous `.post-ids.json`, parsed, or null. `changes`: who last changed what, by a
-// source file's path, { by, admin, reviewer, feedReader, released }, `released` where the feed
-// reader released a post made from a feed by a change since, which the last change came after; a
+// source file's path, { by, admin, reviewer, feedReader, released, version }, `released` where the feed
+// reader released a post made from a feed by a change since, which the last change came after, and
+// `version` the coming version's file that the version writer's save brought into a post's file,
+// while the file is as that save wrote it (ADR 0098); a
 // path it does not name is not held to a role. A change by a data source's account, `source-<name>`,
 // is held to what its source writes (source-accounts.js).
 // `images(path)`: what an original below `media/` is, as images.js gives it. `documents(path)`: what

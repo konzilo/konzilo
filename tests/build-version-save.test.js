@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -37,6 +37,9 @@ const description = {
     page: { label: 'Page', plural: 'Pages', collection: 'pages', address: '/pages/{slug}/', elements: ['paragraph'] },
   },
 };
+// What stands in for the videos' services in the intake's command, so that nothing it asks reaches
+// the network (lib/services-stand-in.js).
+const standIn = new URL('./lib/services-stand-in.js', import.meta.url).href;
 const noLfs = async (program, args, options) => (args[0] === 'lfs' ? { stdout: '' } : run(program, args, options));
 
 const POST = 'articles/aaaaaaaaaaaa.md';
@@ -123,7 +126,11 @@ describe('a build that took a coming version out', () => {
         return { admins: join(rolesFolder, 'admins.json'), reviewers: join(rolesFolder, 'reviewers.json'), pushers: join(rolesFolder, 'pushers.json') };
       },
     };
-    const intake = intakeCommand({ program: join(core, 'bin/konzilo-intake.js'), siteFolder, contentFolder: content.folder, environment: { PATH: process.env.PATH, HOME: root }, limit: ENDS_WITHIN });
+    // What each video's service answers, by the video's address, and each address the intake asked.
+    const answers = join(root, 'answers.json');
+    const asked = join(root, 'asked.txt');
+    writeFileSync(answers, '{}');
+    const intake = intakeCommand({ program: join(core, 'bin/konzilo-intake.js'), siteFolder, contentFolder: content.folder, environment: { PATH: process.env.PATH, HOME: root, KONZILO_TEST_ANSWERS: answers, KONZILO_TEST_ASKED: asked, NODE_OPTIONS: `--import=${standIn}` }, limit: ENDS_WITHIN });
     // Forgejo's save of many files in one commit, each against the version it was read at, a file
     // with no text removed, refused where the branch holds another version of any, as its contents
     // API refuses one.
@@ -167,6 +174,8 @@ describe('a build that took a coming version out', () => {
       failSaves: (error) => {
         failing = error;
       },
+      answer: (given) => writeFileSync(answers, JSON.stringify(given)),
+      asked: () => (existsSync(asked) ? readFileSync(asked, 'utf8').split('\n').filter(Boolean) : []),
       head: () => git(remote.source, 'rev-parse', 'main').trim(),
       // The source's file at `path` as the branch holds it, or null where it holds none.
       shown: (path) => {
@@ -443,6 +452,40 @@ describe('a build that took a coming version out', () => {
     assert.match(before['articles/offer.md'], new RegExp(`^date: ${moment}$`, 'm'));
     await site.build();
     assert.deepEqual(site.published(), before);
+  });
+
+  test('a coming version whose body embeds a video is brought in with what the video\'s service said of it, and the build of the save asks no service and makes no release', async () => {
+    const VIMEO = 'https://vimeo.com/76979871';
+    const answer = (title) => ({ [VIMEO]: { body: { title, thumbnail_url: 'https://i.vimeocdn.com/video/1.jpg', upload_date: '2013-10-15 14:08:29' } } });
+    const withVideos = { ...description, types: { ...description.types, story: { ...description.types.story, elements: ['paragraph', 'embed'] } } };
+    const site = newSite({ [POST]: post() }, withVideos);
+    site.answer(answer('The harbour at dusk'));
+    await site.build();
+    site.commit('edith', { [VERSION]: version({ status: 'scheduled', moment: MOMENT }, `The offer is open.\n\n${VIMEO}`) });
+    const out = await site.build();
+    assert.equal(out.posts[VERSION].state, 'live');
+    assert.equal(site.asked().length, 1, 'the coming version\'s save asked the service');
+    assert.equal(site.saves.length, 1);
+    const before = site.published();
+    assert.match(before['articles/offer.md'], /\nvideoFacts: \[\{"address":"https:\/\/vimeo\.com\/76979871","name":"The harbour at dusk",/);
+    const release = site.live.current();
+
+    // What the service would say now shows in the content file if it is asked again.
+    site.answer(answer('The harbour at dawn'));
+    const next = await site.build();
+    assert.equal(next.source, site.head(), 'the build read what the save left');
+    assert.equal(site.asked().length, 1, 'the save is no save of an editor\'s, and asks nothing');
+    assert.deepEqual(site.published(), before);
+    assert.equal(site.live.current(), release, 'no new release');
+    assert.deepEqual(next.posts[POST].warnings, []);
+    assert.deepEqual(site.ledger().videos, { aaaaaaaaaaaa: { source: createHash('sha256').update(site.shown(POST)).digest('hex'), videos: { [VIMEO]: { name: 'The harbour at dusk', thumbnailUrl: 'https://i.vimeocdn.com/video/1.jpg', uploadDate: '2013-10-15' } } } }, 'the ledger keeps them by the post\'s own file from then on');
+
+    await site.build();
+    assert.equal(site.asked().length, 1, 'and no later build of the post unchanged asks');
+    site.commit('edith', { [POST]: site.shown(POST).replace('The offer is open.', 'The offer is still open.') });
+    await site.build();
+    assert.equal(site.asked().length, 2, 'an editor\'s save of the post asks, as ever');
+    assert.match(site.published()['articles/offer.md'], /"name":"The harbour at dawn"/);
   });
 });
 

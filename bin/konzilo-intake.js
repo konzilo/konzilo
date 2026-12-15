@@ -34,7 +34,8 @@
 // structured data, once for each save of a post: for a post published or scheduled whose source
 // file the ledger does not know, at the service's oEmbed endpoint, each no
 // longer than the time limit, and hands what they say to the intake (src/intake/videos.js,
-// ADR 0090). With --foresee or --share it asks nothing, and the facts the ledger kept stand, and
+// ADR 0090). The version writer's save of a post's file is no such save, and asks nothing
+// (ADR 0098). With --foresee or --share it asks nothing, and the facts the ledger kept stand, and
 // so it does where KONZILO_VIDEO_SERVICES is `off`, which keeps a build from asking anything outside
 // the site, as a test's local copy does.
 //
@@ -133,7 +134,10 @@ const content = resolve(parsed.values.content ?? process.env.KONZILO_CONTENT ?? 
 // counts as the migrator's, as an Admin's. The version writer's save of a post's file, which brings
 // a coming version that went out into it (ADR 0098), counts as a save by the account that saved the
 // coming version last, which the save's message names: what that account could not have saved
-// gains nothing by it, and no message counts but one the version writer pushed.
+// gains nothing by it, and no message counts but one the version writer pushed. Such a file is as
+// the save wrote it while no migration step has saved it since, and then names the coming version's
+// file it was brought in from, `version`, by which what the videos' services said of the coming
+// version is the post's (src/intake/videos.js).
 function lastChanges(admins, reviewers, pushers) {
   const shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: checkout, encoding: 'utf8' }).trim();
   if (shallow !== 'false') throw new Error('a shallow clone cannot say who last changed a file; give the intake the whole history');
@@ -170,7 +174,7 @@ function lastChanges(admins, reviewers, pushers) {
   const saved = savesOf(new Set(Object.values(brought)));
   for (const [path, hash] of Object.entries(brought)) {
     const said = saved.get(hash)?.find(({ post }) => post === path);
-    if (said) changes[path] = said.by === MIGRATOR ? migrators : changeBy(said.by);
+    if (said) changes[path] = { ...(said.by === MIGRATOR ? migrators : changeBy(said.by)), ...(migrated.has(path) ? {} : { version: said.version }) };
   }
   for (const [path, hash] of Object.entries(feedReaders)) {
     if (path.endsWith('.md') && releasedAt(hash, path)) changes[path].released = true;
@@ -224,7 +228,7 @@ try {
   // Only the build that takes up a save asks a video's service: neither the check of the waiting
   // posts nor a share link's build.
   const asking = !parsed.values.foresee && parsed.values.share === undefined && process.env.KONZILO_VIDEO_SERVICES !== 'off';
-  const asked = asking ? await askVideoFacts(videosToAsk({ files, site, ledger })) : new Map();
+  const asked = asking ? await askVideoFacts(videosToAsk({ files, site, ledger, changes })) : new Map();
   const videos = (key) => asked.get(key) ?? null;
   const given = { files, site, now, ledger, changes, images, documents: documentsIn(checkout), videos, adminHost, publicHosts, components, datasetFiles: datasets };
   if (parsed.values.foresee) {
