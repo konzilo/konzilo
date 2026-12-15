@@ -561,7 +561,9 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       coming,
       path,
     });
-    if (about?.refusals.length > 0) return page(outgoing, 200, TAB_PAGES.postRefused, { values: { title: about.title }, items: about.refusals.map((one) => refusalIn(language, one)), toolbar: toolbarFor(200), headers: more });
+    // A refused coming version that is asked for is named as one, by its post's title (ADR 0098).
+    const refused = about?.coming?.some((one) => one.shown) ? TAB_PAGES.versionRefused : TAB_PAGES.postRefused;
+    if (about?.refusals.length > 0) return page(outgoing, 200, refused, { values: { title: about.title }, items: about.refusals.map((one) => refusalIn(language, one)), toolbar: toolbarFor(200), headers: more });
     try {
       await dev.ensure();
     } catch (error) {

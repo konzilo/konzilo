@@ -3,8 +3,9 @@
 // it is published, with its coming versions listed in the toolbar and no link to a form; a
 // scheduled one's entry, which shows the page as the version has it at its moment, with a post
 // scheduled before it out too, and its moment on the timeline, named by its post's title; and a
-// draft's entry, which shows the page with that draft on and no other. As an Editor meets it: the
-// toolbar's link on a page shown with a coming version, which leads to the version's form; the
+// draft's entry, which shows the page with that draft on and no other. As an Editor meets it: a
+// saved draft the site refuses, named with its refusal where its entry leads, and the toolbar's
+// link there, which leads to the version's form; the
 // pane beside that form, which draws the post's page from the form, at the post's address, a
 // refused component marked on it and counted beside Save, while the public page stays as it is;
 // and the pane beside the post's own form, which shows the post as that form holds it, also while
@@ -209,18 +210,18 @@ describe('a coming version in the live preview', () => {
           assert.equal(await answeredAt(page, of.earlierAddress), 200);
           await tabShows(page, of.earlierTitle);
 
-          // The draft's entry: the page with that draft on, now, and the second draft on nowhere.
+          // A draft's entry: the page with that draft on, now, and the other draft on nowhere.
           await page.goto(`${site.origin.preview}${of.address}`);
           await tabShows(page, of.open);
-          await listed(page).filter({ hasText: of.draftTitle }).click();
-          await tabShows(page, of.soon);
+          await listed(page).filter({ hasText: of.secondTitle }).click();
+          await tabShows(page, of.closed);
           assert.equal(new URL(page.url()).pathname, of.address);
           const chosen = await toolbarOn(page);
           assert.equal(chosen.says, 'Draft coming version');
           assert.equal(chosen.moment, 'now');
-          assert.deepEqual(chosen.coming, current(1));
+          assert.deepEqual(chosen.coming, current(2));
           assert.equal(chosen.edits, 0);
-          assert.equal(await page.getByText(of.closed).count(), 0, 'the second draft is not on');
+          assert.equal(await page.getByText(of.soon).count(), 0, 'the other draft is not on');
           assert.equal(await page.getByText(of.open).count(), 0);
 
           // And back to the page without it: the post as it is published.
@@ -244,15 +245,20 @@ describe('a coming version in the live preview', () => {
           await signIn(session, site, seeded(site, 'ebba'));
           await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
 
-          // In a tab of the live preview, signed in to Forgejo already: the draft's page, and from
-          // it the draft's form, in the same tab.
+          // In a tab of the live preview, signed in to Forgejo already: the entry of the draft the
+          // site refuses, for the section it holds, leads to a page that names the refusal, by the
+          // post's title, and from it the toolbar leads to the draft's form, in the same tab.
           const page = await session.context.newPage();
           // A form left with changes unsaved asks first, and the test leaves it.
           page.on('dialog', (dialog) => dialog.accept());
           await page.goto(`${site.origin.preview}${of.address}`);
           await tabShows(page, of.published, STARTS_WITHIN);
           await listed(page).filter({ hasText: of.draftTitle }).click();
-          await tabShows(page, of.soon);
+          await tabShows(page, 'This coming version cannot be published yet');
+          assert.equal(new URL(page.url()).pathname, of.address);
+          assert.match(await page.locator('main').textContent(), new RegExp(`what is saved of this coming version of ‘${of.title}’`));
+          assert.equal(await page.locator('main li').count(), 1, 'its one refusal');
+          assert.equal((await toolbarOn(page)).says, 'Draft coming version');
           const form = `${site.origin.admin}/#/collections/articles-coming/entries/${of.draft}`;
           assert.equal(await toolbar(page).getByRole('link', { name: 'Edit this page' }).getAttribute('href'), form);
           await toolbar(page).getByRole('link', { name: 'Edit this page' }).click();

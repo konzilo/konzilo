@@ -1641,6 +1641,22 @@ describe('the preview\'s gate', () => {
       });
     });
 
+    test('a saved coming version the site refuses is named with each refusal where it is asked for, by its post\'s title, as a coming version', async () => {
+      const session = await as('code-writer');
+      sourceFiles = [VERSION];
+      built[`/a-page/ with ${VERSION}`] = { ...A_PAGE_POST, refusals: [{ field: null, name: 'refusal.title-empty', values: {}, reason: 'the title is empty' }], coming: listed('draft') };
+      const path = `/a-page/?${NAMED}`;
+      const shown = await visit(path, session);
+      assert.equal(shown.status, 200);
+      const html = await shown.clone().text();
+      assert.ok(html.includes(text('sv', 'previewTab.versionRefusedTitle')), html);
+      assert.ok(html.includes(text('sv', 'previewTab.versionRefused', { title: 'Erbjudandet' })), html);
+      assert.ok(html.includes(`<li>${text('sv', 'refusal.title-empty')}</li>`), html);
+      assert.deepEqual(asked, [], 'the dev server is asked nothing');
+      const { region } = await regionIn(shown, path);
+      assert.equal(region.querySelector('a.edit').href, `${ADMIN}/#/collections/articles-coming/entries/cccccccccccc`);
+    });
+
     test('a Reviewer sees the same list, and no link to a form', async () => {
       const session = await as('code-reviewer');
       built['/a-page/'] = { ...A_PAGE_POST, coming: listed() };

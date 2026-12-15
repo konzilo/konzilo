@@ -789,6 +789,8 @@
   "previewTab.notStarted": "Something stopped the preview as it started. Try again in a moment.",
   "previewTab.postRefusedTitle": "This page cannot be published yet",
   "previewTab.postRefused": "The site cannot publish what is saved of ‘{title}’, so there is no page to show here. What to change:",
+  "previewTab.versionRefusedTitle": "This coming version cannot be published yet",
+  "previewTab.versionRefused": "The site cannot publish what is saved of this coming version of ‘{title}’, so the page is not shown with it here. What to change:",
   "previewTab.problems.one": "{count} problem",
   "previewTab.problems.other": "{count} problems",
   "previewTab.postMissingTitle": "No page for this post",

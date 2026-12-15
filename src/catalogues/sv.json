@@ -789,6 +789,8 @@
   "previewTab.notStarted": "Något stoppade liveförhandsvisningen när den startade. Försök igen om en stund.",
   "previewTab.postRefusedTitle": "Sidan kan inte publiceras än",
   "previewTab.postRefused": "Webbplatsen kan inte publicera det som är sparat av ”{title}”, så det finns ingen sida att visa här. Det här behöver ändras:",
+  "previewTab.versionRefusedTitle": "Den här kommande versionen kan inte publiceras än",
+  "previewTab.versionRefused": "Webbplatsen kan inte publicera det som är sparat av den här kommande versionen av ”{title}”, så sidan visas inte med den här. Det här behöver ändras:",
   "previewTab.problems.one": "{count} problem",
   "previewTab.problems.other": "{count} problem",
   "previewTab.postMissingTitle": "Ingen sida för det här inlägget",
