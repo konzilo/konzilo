@@ -13,6 +13,7 @@ import { demoSource, sourceFrom } from '../src/demo-source.js';
 import { imagesFrom } from '../src/intake/images.js';
 import { intake } from '../src/intake/index.js';
 import { videosToAsk } from '../src/intake/videos.js';
+import { isComingFolder } from '../src/format/coming-version.js';
 import { VIDEO_FACTS } from '../src/format/embeds.js';
 import { siteDescription } from '../src/site-description.js';
 import { BODY_HEAD, contentFormat, exampleFile, markedExamples, siteOf } from './lib/content-format.js';
@@ -156,9 +157,11 @@ describe('the published demo content, as source files, through the intake and th
     const path = join(folder, name);
     return statSync(path).isDirectory() ? walk(path) : [path];
   });
-  // A draft of the demo content publishes nothing, so nothing gives it back.
+  // A draft of the demo content publishes nothing, so nothing gives it back, and neither does a
+  // coming version of a post, a draft or one that waits for a moment after the seeding.
   const drafted = (path) => path.endsWith('.md') && isDraft(readPost(readFileSync(path, 'utf8')).fields);
-  const expected = new Map(walk(demo).filter((path) => !drafted(path)).map((path) => [relative(demo, path), readFileSync(path)]));
+  const coming = (path) => isComingFolder(relative(demo, path).split('/')[0]);
+  const expected = new Map(walk(demo).filter((path) => !drafted(path) && !coming(path)).map((path) => [relative(demo, path), readFileSync(path)]));
 
   const source = demoSource(site, demo).map(({ path, content }) => ({ path, contents: content }));
   // The services of the demo's videos answer what its content keeps of them, as they answered when
@@ -174,7 +177,7 @@ describe('the published demo content, as source files, through the intake and th
     images: await imagesFrom(source.filter(({ path }) => path.startsWith('media/'))),
   });
 
-  test('gives back every file but a draft, byte for byte where the format decides the bytes', async () => {
+  test('gives back every file but a draft and a coming version, byte for byte where the format decides the bytes', async () => {
     const result = await once();
     assert.deepEqual(result.refusals, []);
     assert.deepEqual(result.warnings, []);
