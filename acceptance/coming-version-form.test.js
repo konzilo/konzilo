@@ -200,9 +200,10 @@ describe('a coming version\'s form, in Compose', () => {
         assert.ok(listed.includes('Articles'));
         assert.deepEqual(listed.filter((one) => /coming version/i.test(one)), []);
         await page.getByRole('button', { name: 'Create Entry or Assets' }).click();
-        await page.getByRole('menuitem', { name: 'Article', exact: true }).waitFor({ timeout: WITHIN });
-        const offered = (await page.getByRole('menuitem').allInnerTexts()).map((one) => one.trim());
-        assert.ok(offered.includes('Article'), offered.join(', '));
+        // Each by its collection's singular label, as Sveltia sets it in a phrase.
+        await page.getByRole('menuitem', { name: /^article$/i }).waitFor({ timeout: WITHIN });
+        const offered = (await page.getByRole('menuitem').allInnerTexts()).map((one) => one.trim().toLowerCase());
+        assert.ok(offered.includes('article'), offered.join(', '));
         assert.deepEqual(offered.filter((one) => /coming version/i.test(one)), []);
         await page.keyboard.press('Escape');
         await go(page, `#/search/${encodeURIComponent(`Coming in ${engine}`)}`);
