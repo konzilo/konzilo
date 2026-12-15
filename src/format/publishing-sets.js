@@ -8,7 +8,7 @@
 //
 // Each member is an object that names what it is by its one key, a post by its ID, which is every
 // translation's, so that something other than a post could join a set later beside it without
-// renaming anything. A post's translations go out together too, unless an Editor uncouples them by
+// renaming anything. A coming version of a post is named as a post is, by its own ID (ADR 0098). A post's translations go out together too, unless an Editor uncouples them by
 // `translationsTogether: false` in the post's source file, absent meaning coupled. The editor and
 // the intake both read and write the file here.
 

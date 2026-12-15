@@ -538,3 +538,65 @@ describe('an image document', () => {
     assert.match(reasonIn('sv', found), /PNG/);
   });
 });
+
+// ADR 0098: a coming version is a source file of its own beside its post, and what it names goes
+// public when it goes out, since a document and a master are public by what a content file names,
+// and the post's content file is written from the version from then on.
+describe('a document a coming version names', () => {
+  const VERSION = 'reports-coming/cccccccccccc.md';
+  const MOMENT = '2026-11-10T08:00:00Z';
+  const coming = (fields = {}) => report({ versionOf: 'aaaaaaaaaaaa', status: 'scheduled', moment: MOMENT, ...fields });
+  const at = (text) => new Date(text);
+  const history = (...steps) => {
+    let ledger = null;
+    return steps.map(([files, now]) => {
+      const result = build(files, { ledger, now: at(now) });
+      ledger = JSON.parse(written(result)['.post-ids.json']);
+      return result;
+    });
+  };
+  const paths = (result) => result.files.map(({ path }) => path).filter((path) => path.startsWith('documents/') || path.startsWith('media/'));
+  const rules = (result) => JSON.parse(written(result)['redirects.json']).rules;
+  const THE_DOCUMENT = ['documents/annual-report-2026.json', 'documents/annual-report-2026.pdf', 'media/annual-report-2026-cover-a1b2c3d4e5.webp'];
+
+  test('that only a scheduled coming version names is written nowhere before the version\'s moment, and is public at its address from it, its cover with it', () => {
+    const files = { [THE_POST]: report({}), [VERSION]: coming({ file: ANNUAL }) };
+    const [before, after] = history([files, '2026-11-09T12:00:00Z'], [files, '2026-11-10T08:00:20Z']);
+    assert.deepEqual(paths(before), []);
+    assert.equal(before.ledger.documents, undefined, 'it has been live at no address, which answers as an address never live does');
+    assert.deepEqual(rules(before), []);
+    assert.deepEqual(paths(after), THE_DOCUMENT);
+    assert.equal(frontmatter(written(after)['reports/annual.md']).file, '"/documents/annual-report-2026.pdf"');
+    assert.deepEqual(after.ledger.documents[ANNUAL], { address: '/documents/annual-report-2026.pdf', addresses: ['/documents/annual-report-2026.pdf'] });
+    assert.deepEqual(after.refusals, []);
+  });
+
+  test('that the published post names and its coming version does not stays public until the version goes out, and answers as a withdrawn document after it', () => {
+    const files = { [THE_POST]: report({ file: ANNUAL }), [VERSION]: coming({}) };
+    const [before, after] = history([files, '2026-11-09T12:00:00Z'], [files, '2026-11-10T08:00:20Z']);
+    assert.deepEqual(paths(before), THE_DOCUMENT);
+    assert.deepEqual(rules(before), []);
+    assert.deepEqual(paths(after), []);
+    assert.deepEqual(after.ledger.documents[ANNUAL], { address: null, addresses: ['/documents/annual-report-2026.pdf'] });
+    assert.deepEqual(rules(after), [{ from: '/documents/annual-report-2026.pdf', status: 410 }]);
+    assert.deepEqual(after.keep.filter((path) => path.startsWith('documents/')), [], 'nothing holds on to it');
+  });
+
+  test('that a draft coming version names, or one refused at its moment, stays private, and what the post names stays public', () => {
+    const drafted = build({ [THE_POST]: report({ file: ANNUAL }), [VERSION]: coming({ status: 'draft', file: ANNEX }) });
+    assert.deepEqual(paths(drafted), THE_DOCUMENT);
+    const files = { [THE_POST]: report({ file: ANNUAL }), [VERSION]: coming({ file: ANNEX, title: '<b>Refused</b>' }) };
+    const [, refused] = history([files, '2026-11-09T12:00:00Z'], [files, '2026-11-10T08:00:20Z']);
+    assert.deepEqual([...new Set(refused.refusals.map(({ file }) => file))], [VERSION]);
+    assert.deepEqual(paths(refused), THE_DOCUMENT);
+    assert.equal(refused.ledger.documents[ANNEX], undefined);
+  });
+
+  test('that a coming version names, and that is no document of the library any more, refuses the version alone, under its own path', () => {
+    const files = { [THE_POST]: report({ file: ANNUAL }), [VERSION]: coming({ file: 'd0c0000000ff' }) };
+    const [, after] = history([files, '2026-11-09T12:00:00Z'], [files, '2026-11-10T08:00:20Z']);
+    assert.deepEqual(after.refusals.map(({ file, name, field }) => ({ file, name, field: field?.name })), [{ file: VERSION, name: 'refusal.document-gone', field: 'file' }]);
+    assert.deepEqual(paths(after), THE_DOCUMENT);
+  });
+});
+

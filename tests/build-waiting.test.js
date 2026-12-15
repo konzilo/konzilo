@@ -83,6 +83,26 @@ describe('the check of the waiting posts', () => {
     assert.deepEqual(publishStatus(control.record(), WAITING, 'w1'), { ...publishStatus(recordOf('x'), WAITING, 'w1') }, 'once its cause is put right, scheduled alone');
   });
 
+  test('keeps what would refuse a waiting coming version under the version\'s own path, and nothing on its post (ADR 0098)', async () => {
+    const version = 'articles-coming/cccccccccccc.md';
+    const refusal = { ...REFUSAL, file: version };
+    const waiting = { id: 'cccccccccccc', type: 'story', title: 'Another', state: 'waiting', at: MOMENT, versionOf: 'bbbbbbbbbbbb', address: null, shown: false, version: 'c1', refusals: [], warnings: [] };
+    const control = newControl(recordOf('2026-11-03T12:00:01.000Z', { posts: { [LIVE]: recordOf('x').posts[LIVE], [version]: waiting } }));
+    const check = waitingCheck({ control, foresee: async () => ({ [version]: [refusal] }) });
+    assert.equal(check.due(), true);
+    await check.run();
+    const status = publishStatus(control.record(), version, 'c1');
+    assert.deepEqual({ status: status.status, at: status.at, foreseen: status.foreseen }, { status: 'scheduled', at: MOMENT, foreseen: [refusal] });
+    assert.equal(control.record().posts[LIVE].foreseen, undefined);
+    assert.equal(publishStatus(control.record(), LIVE, 'v1').foreseen, undefined);
+
+    const held = { ...waiting, state: 'held-back', heldBy: { file: LIVE, id: 'bbbbbbbbbbbb', type: 'story', title: 'Another', why: 'moment', at: MOMENT } };
+    const hold = { hold: true, foreseen: true, at: MOMENT, holder: { file: 'articles/dddddddddddd.md', title: 'Third' }, refusals: [] };
+    const other = newControl(recordOf('2026-11-03T12:00:01.000Z', { posts: { [version]: held } }));
+    await waitingCheck({ control: other, foresee: async () => ({ [version]: [hold] }) }).run();
+    assert.deepEqual({ status: publishStatus(other.record(), version, 'c1').status, foreseen: publishStatus(other.record(), version, 'c1').foreseen }, { status: 'held-back', foreseen: [hold] });
+  });
+
   test('tells whether it is due without reading the whole record again while the record stays as it was', () => {
     const control = newControl(recordOf('2026-11-03T12:00:01.000Z'));
     const file = join(folder, `control-${count}`, 'published.json');

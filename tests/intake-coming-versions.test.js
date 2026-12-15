@@ -420,8 +420,8 @@ describe('on a site in several languages', () => {
   const svPost = sourcePost({ title: 'Erbjudandet', slug: 'erbjudandet', status: 'published', date: PUBLISHED }, 'Inget erbjudande är öppet.');
   const svVersion = (fields) => sourcePost({ title: 'Erbjudandet', slug: 'erbjudandet', versionOf: 'aaaaaaaaaaaa', date: PUBLISHED, ...fields }, 'Erbjudandet är öppet.');
 
-  test('a coming version\'s file of one language replaces the post\'s file of that language alone', () => {
-    const files = { [EN]: post(), [SV]: svPost, [VERSION_EN]: version({ status: 'draft' }), [VERSION_SV]: svVersion({ status: 'published' }) };
+  test('a coming version\'s file of one language, uncoupled from the others, replaces the post\'s file of that language alone', () => {
+    const files = { [EN]: post(), [SV]: svPost, [VERSION_EN]: version({ status: 'draft', translationsTogether: false }), [VERSION_SV]: svVersion({ status: 'published', translationsTogether: false }) };
     const [result] = history([files, '2026-11-03T12:00:00Z', { site: inTwo }]);
     assert.equal(bodyOf(written(result)['articles/en-GB/offer.md']), 'No offer is open.');
     assert.equal(bodyOf(written(result)['articles/sv-SE/erbjudandet.md']), 'Erbjudandet är öppet.');

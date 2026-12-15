@@ -5,6 +5,7 @@ import { momentInZone, triggerWords } from '../../trigger-words.js';
 import { languageOf } from '../form-language.js';
 import { interfaceLanguage, languageTag, say } from '../interface-language.js';
 import { refusalShown, wordsShown } from '../refusals.js';
+import { heldWords, holderWords } from './held.js';
 
 const STATUS_PATH = '/_konzilo/status';
 // While something is on its way it is worth asking often, and otherwise a change comes from
@@ -110,15 +111,17 @@ export function statusWords(status, moment = (at) => new Date(at).toLocaleString
       return { ...said, words: `${say('publishing.scheduled', { at: moment(status.at) })}${ahead}` };
     }
     case 'held-back': {
-      // A member its publishing set holds back, naming the member that holds it and why, and how to
-      // let it go out alone where its own translation, a draft, holds it; and what the check of the
-      // waiting posts found would hold it at the set's moment (ADR 0084).
-      const { why, title, translation } = status.heldBy ?? {};
-      const holder = say(translation ? 'publishing.holderTranslation' : 'publishing.holder', { title: title ?? '' });
-      const words = why === 'moment' && status.at ? say('publishing.heldMoment', { at: moment(status.at), holder }) : say(why === 'refused' ? 'publishing.heldRefused' : why === 'triggers' ? 'publishing.heldTriggers' : 'publishing.heldDraft', { holder });
+      // A member its publishing set holds back, naming the member that holds it and why, a coming
+      // version by its post's title, as one (ADR 0098), and how to let it go out alone where its own
+      // translation, a draft, holds it; and what the check of the waiting posts found would hold it
+      // at the set's moment (ADR 0084).
+      const heldBy = status.heldBy ?? {};
+      const { why, translation } = heldBy;
+      const named = (holder) => say(holderWords(holder), { title: holder.title ?? '' });
+      const words = say(heldWords({ why, at: status.at }), { holder: named(heldBy), ...(status.at ? { at: moment(status.at) } : {}) });
       const alone = translation && why === 'draft' ? ` ${say('publishing.uncouple', { choice: say('form.translationsTogether') })}` : '';
       const holds = (status.foreseen ?? []).filter((one) => one.hold);
-      const ahead = holds.length > 0 ? ` ${say('publishing.willBeHeld', { at: moment(holds[0].at), holder: say('publishing.holder', { title: holds[0].holder?.title ?? '' }) })}` : '';
+      const ahead = holds.length > 0 ? ` ${say('publishing.willBeHeld', { at: moment(holds[0].at), holder: named(holds[0].holder ?? {}) })}` : '';
       return { tone: holds.length > 0 ? 'bad' : 'quiet', words: `${words}${alone}${ahead}`, details: holds.flatMap((one) => reasonsOf(one.refusals)) };
     }
     case 'draft':

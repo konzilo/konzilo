@@ -1,7 +1,8 @@
 // What the document library asks of the service (ADR 0063), with what Sveltia signed in with: each
-// entry's title, its file's size and the published and scheduled posts that name it, as the service
-// reads them from the source (src/service/documents.js); and what the editor makes of that: what the
-// list says of an entry beside its title, and the refusal of a deletion while a post names one.
+// entry's title, its file's size and the published and scheduled posts that name it, coming versions
+// among them, as the service reads them from the source (src/service/documents.js); and what the
+// editor makes of that: what the list says of an entry beside its title, and the refusal of a
+// deletion while a post or a coming version names one.
 
 import { DOCUMENT_LIBRARY_FOLDER, documentSizeText } from '../../format/documents.js';
 import { languageTag, say } from '../interface-language.js';
@@ -27,8 +28,12 @@ export function documentsFrom({ credential, ask = fetching() }) {
 
 const listed = (words) => new Intl.ListFormat(languageTag(), { type: 'conjunction' }).format(words);
 
-// A post as a sentence names it: its title, and that it is scheduled where it is.
-const postWords = ({ title, status }) => say(status === 'scheduled' ? 'document.postScheduled' : 'document.postPublished', { title });
+// A post as a sentence names it: its title, and that it is scheduled where it is; a coming version
+// by its post's title, as one (ADR 0098).
+function postWords({ title, status, versionOf }) {
+  if (versionOf !== undefined) return say(status === 'scheduled' ? 'document.versionScheduled' : 'document.versionPublished', { title });
+  return say(status === 'scheduled' ? 'document.postScheduled' : 'document.postPublished', { title });
+}
 
 // What the list says of an entry beside its title: its file's size, where it is known, and the
 // published and scheduled posts that name it, or that none does.

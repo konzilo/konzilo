@@ -158,6 +158,16 @@ describe('the list of titles', () => {
       ],
     });
   }));
+  // A coming version is no post of its own (ADR 0098): no link and no chosen post may name it.
+  test('lists no coming version, whatever its status, also where every post is asked for', withService({
+    files: { ...SOURCE, 'articles-coming/hhhhhhhhhhhh.md': post({ title: 'The harbour, rebuilt', status: 'scheduled', moment: '2026-12-24T08:00:00Z', versionOf: 'aaaaaaaaaaaa' }), 'notes-coming/iiiiiiiiiiii.md': post({ title: 'A note, corrected', status: 'published', versionOf: 'dddddddddddd' }) },
+  }, async ({ titles }) => {
+    for (const query of ['', '?posts=every']) {
+      const answer = await titles('ebba', 'GET', query);
+      assert.deepEqual(answer.body.titles.filter(({ id }) => ['hhhhhhhhhhhh', 'iiiiiiiiiiii'].includes(id)), [], query);
+    }
+  }));
+
   // What a post's field of the type `post` chooses among (ADR 0088), which a type without an address
   // may be.
   test('lists the posts of a type without an address too where every post is asked for, with no address and no headings', withService({}, async ({ titles }) => {

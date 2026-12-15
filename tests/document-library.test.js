@@ -119,6 +119,16 @@ describe('deleting a document library entry', () => {
     assert.equal(deletionRefusal({ documents: [ANNEX], unread: unread.slice(0, 1) }, ['document-library/d0c000000002']), '”Annex” raderades inte, eftersom det inte går att se om ett inlägg nämner det så länge de här filerna inte kan läsas: reports/ffffffffffff.md. Rätta dem först.');
   });
 
+  test('is refused while a scheduled coming version names the document, naming its post as a coming version', () => {
+    const named = { id: 'd0c000000004', title: 'Prospectus', size: null, names: [{ id: 'cccccccccccc', type: 'report', title: 'The offer', status: 'scheduled', versionOf: 'aaaaaaaaaaaa' }, { id: 'dddddddddddd', type: 'report', title: 'Terms', status: 'published', versionOf: 'bbbbbbbbbbbb' }] };
+    useInterfaceLanguage('en');
+    assert.equal(deletionRefusal({ documents: [named], unread: [] }, ['document-library/d0c000000004']), '‘Prospectus’ was not deleted, since a published or scheduled post names it: a coming version of ‘The offer’ (scheduled) and a coming version of ‘Terms’. Take the document out of them first.');
+    assert.equal(aboutWords(named), 'Named by a coming version of ‘The offer’ (scheduled) and a coming version of ‘Terms’');
+    useInterfaceLanguage('sv');
+    assert.equal(aboutWords(named), 'Nämns av en kommande version av ”The offer” (schemalagd) och en kommande version av ”Terms”');
+    useInterfaceLanguage('en');
+  });
+
   test('goes on where only a draft names it, or nothing does', () => {
     assert.equal(deletionRefusal({ documents: [ANNUAL, ANNEX], unread: [] }, ['document-library/d0c000000002']), null);
     assert.equal(deletionRefusal({ documents: [ANNUAL, ANNEX], unread: [] }, ['document-library/gone00000000']), null);

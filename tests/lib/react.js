@@ -2,9 +2,11 @@
 // for in what it drew.
 
 // A React of a few lines: elements as plain objects, a component's own elements drawn in place,
-// and the hooks `useState`, `useRef` and `useEffect`, each held by the order it is called in, as a
-// page whose components are drawn in the same order each time calls them. A ref is never set,
-// since nothing is drawn in a document: it holds what it was first given.
+// and the hooks `useState`, `useRef`, `useEffect` and `useSyncExternalStore`, each held by the
+// order it is called in, as a page whose components are drawn in the same order each time calls
+// them. A ref is never set, since nothing is drawn in a document: it holds what it was first
+// given. A state set to what it holds draws nothing again, an effect given no keys runs after
+// every drawing, and a store is read as it stands at each drawing.
 export function aReact() {
   const slots = [];
   const effects = [];
@@ -17,8 +19,9 @@ export function aReact() {
       at += 1;
       if (!(slot in slots)) slots[slot] = first;
       return [slots[slot], (next) => {
-        slots[slot] = typeof next === 'function' ? next(slots[slot]) : next;
-        changed = true;
+        const was = slots[slot];
+        slots[slot] = typeof next === 'function' ? next(was) : next;
+        if (!Object.is(was, slots[slot])) changed = true;
       }];
     },
     useRef(first) {
@@ -31,13 +34,14 @@ export function aReact() {
       const slot = at;
       at += 1;
       const was = slots[slot];
-      if (was && keys.every((key, index) => key === was.keys[index])) return;
+      if (was && keys && keys.every((key, index) => key === was.keys[index])) return;
       slots[slot] = { keys };
       effects.push(() => {
         was?.cleanup?.();
         slots[slot].cleanup = run();
       });
     },
+    useSyncExternalStore: (subscribe, read) => read(),
   };
   const drawn = (node) => {
     if (node === null || node === undefined || node === false || typeof node !== 'object') return node;
