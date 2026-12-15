@@ -196,7 +196,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Build request**: The flag that starts a site's build; requests written during a build give one more build. _Avoid_: trigger, queue.
 
-**Publish status**: What a post shows its editor: *being published*, *live*, with any warning, *failed*, with each refusal, or, for a scheduled post, *scheduled*, with each *foreseen refusal*, what the check after each build found would refuse it at its moment, or as the site stands now where nothing tells its moment; or *held back*, whatever its own status, for a member its publishing set holds back, naming the member that holds it and why. _Avoid_: build status.
+**Publish status**: What a post shows its editor: *being published*, *live*, with any warning, *failed*, with each refusal, or, for a scheduled post, *scheduled*, with each *foreseen refusal*, what the check after each build found would refuse it at its moment, or as the site stands now where nothing tells its moment; or *held back*, whatever its own status, for a member its publishing set holds back, naming the member that holds it and why. A coming version has one under its own path, a post's but never *live*, since one that has gone out is its post, and two of its own: that it *waits for its post*, while its post is not published, and that it *has no post*. _Avoid_: build status.
 
 **Build log**: The file where each build adds one line of JSON as it ends. _Avoid_: build history.
 

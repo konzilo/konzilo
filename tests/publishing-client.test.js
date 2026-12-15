@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { languageOf } from '../src/cms/form-language.js';
-import { filesOf, inPane, readStatus, statusWords, watchStatus } from '../src/cms/publishing/status.js';
+import { everyFile, filesOf, inPane, readStatus, statusWords, watchStatus } from '../src/cms/publishing/status.js';
 
 describe('what a status says', () => {
   test('live, with what to look at', () => {
@@ -175,6 +175,50 @@ describe('what a status says', () => {
   });
 });
 
+// ADR 0098: a coming version's status is a post's, in a post's words, but for what is its own.
+describe('what a coming version\'s status says', () => {
+  const moment = (at) => `<${at}>`;
+  const version = (fields) => ({ file: 'articles-coming/cccccccccccc.md', versionOf: 'aaaaaaaaaaaa', title: 'The offer', stillShown: false, ...fields });
+
+  test('what a post\'s says, as a draft, scheduled, held back and being published', () => {
+    assert.equal(statusWords(version({ status: 'draft' })).words, 'A draft, which is not on the site.');
+    assert.equal(statusWords(version({ status: 'scheduled', at: '2027-01-01T08:00:00Z' }), moment).words, 'Scheduled: goes live <2027-01-01T08:00:00Z>.');
+    assert.equal(statusWords(version({ status: 'held-back', at: null, heldBy: { title: 'The press release', why: 'draft', at: null } }), moment).words, 'Held back: waits for its publishing set, since ‘The press release’ is still a draft.');
+    assert.equal(statusWords(version({ status: 'being-published' })).words, 'Being published, which takes at most about a minute.');
+  });
+
+  test('that a failed one leaves the post as it is, with each refusal', () => {
+    const failed = statusWords(version({ status: 'failed', refusals: [{ field: 'title', reason: 'give it a title' }] }));
+    assert.deepEqual(failed, { tone: 'bad', words: 'Could not be published. The post is left as it is.', details: ['the field title: give it a title'] });
+  });
+
+  test('that it waits for its post, with the moment it then goes live at the earliest, or its triggers, and what would refuse it', () => {
+    assert.deepEqual(statusWords(version({ status: 'waiting-for-post', at: null }), moment), { tone: 'quiet', words: 'Waits for its post to be published.', details: [] });
+    assert.equal(statusWords(version({ status: 'waiting-for-post', at: '2027-01-01T08:00:00Z' }), moment).words, 'Waits for its post to be published, and goes live <2027-01-01T08:00:00Z> at the earliest.');
+    const triggers = [[{ moment: '2027-01-01T08:00:00Z', happened: false }]];
+    const byTriggers = statusWords(version({ status: 'waiting-for-post', at: null, triggers }), moment);
+    assert.equal(byTriggers.words, 'Waits for its post to be published, and goes live once a trigger on each row has happened.');
+    assert.equal(byTriggers.rows.length, 1);
+    const foreseen = [{ field: 'title', reason: 'give it a title', foreseen: true, at: '2027-01-01T08:00:00Z' }];
+    const refused = statusWords(version({ status: 'waiting-for-post', at: '2027-01-01T08:00:00Z', foreseen }), moment);
+    assert.deepEqual(refused, { tone: 'bad', words: 'Waits for its post to be published, and goes live <2027-01-01T08:00:00Z> at the earliest. It will be refused on <2027-01-01T08:00:00Z>:', details: ['the field title: give it a title'] });
+  });
+
+  test('that it has no post, and never goes live', () => {
+    assert.deepEqual(statusWords(version({ status: 'no-post', versionOf: 'gone00000000' })), { tone: 'quiet', words: 'Its post is no longer there, so it never goes live.', details: [] });
+  });
+});
+
+describe('the files a form looks for its own among', () => {
+  test('are the posts\' and the coming versions\', so that a coming version\'s form finds its status', () => {
+    const status = { posts: [{ file: 'articles/aaaaaaaaaaaa.md' }], coming: [{ file: 'articles-coming/cccccccccccc.md' }, { file: 'articles-coming/sv-SE/dddddddddddd.md' }] };
+    assert.deepEqual(filesOf(everyFile(status), 'articles-coming', 'cccccccccccc').map(({ file }) => file), ['articles-coming/cccccccccccc.md']);
+    assert.deepEqual(filesOf(everyFile(status), 'articles-coming', 'dddddddddddd').map(({ file }) => file), ['articles-coming/sv-SE/dddddddddddd.md']);
+    assert.deepEqual(filesOf(everyFile(status), 'articles', 'aaaaaaaaaaaa').map(({ file }) => file), ['articles/aaaaaaaaaaaa.md']);
+    assert.deepEqual(everyFile({ posts: [{ file: 'articles/aaaaaaaaaaaa.md' }] }), [{ file: 'articles/aaaaaaaaaaaa.md' }]);
+  });
+});
+
 describe('a post\'s files', () => {
   const posts = [{ file: 'articles/aaa.md' }, { file: 'articles/sv-SE/bbb.md' }, { file: 'articles/en-GB/bbb.md' }, { file: 'pages/aaa.md' }, { file: 'articles/xaaa.md' }];
 
@@ -195,6 +239,12 @@ describe('a post\'s files', () => {
     assert.deepEqual(inPane(files, 'en-GB').map(({ file }) => file), ['articles/en-GB/bbb.md']);
     assert.deepEqual(inPane(files, 'de-DE'), [], 'a translation not saved yet');
     assert.deepEqual(inPane(files, null), files);
+  });
+
+  // Sveltia names the one pane of a site in one language `_default`, which is no language's tag.
+  test('are every one in the one pane of a site in one language, whose files are in no language\'s folder', () => {
+    const files = filesOf(posts, 'articles', 'aaa');
+    assert.deepEqual(inPane(files, '_default').map(({ file }) => file), ['articles/aaa.md']);
   });
 });
 
@@ -253,6 +303,14 @@ describe('watching', () => {
     assert.equal(told.length, 2);
     watch.close();
     assert.deepEqual(time.waited(), []);
+  });
+
+  test('asks often while a coming version is on its way too', async () => {
+    const time = clock();
+    const watch = watchStatus({ read: async () => ({ posts: [{ status: 'live' }], coming: [{ status: 'being-published' }] }), changed: () => {}, wait: time.wait, stopWaiting: time.stopWaiting, hidden: () => false, soon: 1, later: 2 });
+    await settled();
+    assert.deepEqual(time.waited(), [1]);
+    watch.close();
   });
 
   test('asks nothing while the page is hidden', async () => {
