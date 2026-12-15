@@ -6,7 +6,8 @@
 // version at its post's address, with the document the version alone names, which no public
 // address answers, while the public page shows the post as it is published. A save of the coming
 // version is shown at the link after the next build. A link of another coming version ends when
-// its post is unpublished. And once the first coming version has gone out, its link answers that
+// its post is unpublished, by *Unpublish* in the post's form, whose list then goes on naming the
+// coming version. And once the first coming version has gone out, its link answers that
 // what was shared is published, leading to the post's public address, both while its file still
 // stands and once the save that brings it into its post's file has removed it. Neither the web
 // server's log nor the service's holds the link's secret or the coming version.
@@ -206,7 +207,24 @@ describe('a share link of a coming version', () => {
     const secret = otherLink.split('#')[1];
     assert.equal((await opening(secret)).status, 303, 'it opens while its post is published');
 
-    await save(OTHER, other('draft'));
+    // The Admin unpublishes the report, by the act in its form, which asks first.
+    assert.ok(editor, 'the Admin is signed in');
+    await editor.page.goto(`${site.origin.admin}/#/collections/reports/entries/a0c000000002`);
+    const standing = editor.page.locator('[data-key-path="group-status.status"]');
+    const unpublish = standing.getByRole('button', { name: 'Unpublish', exact: true });
+    await unpublish.and(editor.page.locator(':enabled')).waitFor({ timeout: 60_000 });
+    await unpublish.click();
+    const question = editor.page.locator('dialog.konzilo-question[open]');
+    await question.getByRole('heading', { name: 'Unpublish ‘The interim report’?' }).waitFor({ timeout: 30_000 });
+    // Its coming version is a draft, which waits for nothing, so the question counts none.
+    await question.getByText('Its page leaves the site within about a minute, and its address then answers that the page is not found. The post stays here as a draft, and can be published again.', { exact: true }).waitFor();
+    await question.getByRole('button', { name: 'Unpublish', exact: true }).click();
+    await standing.getByText('Unpublished. The post is now a draft.').waitFor({ timeout: 60_000 });
+    const [unpublished] = await (await api(`/commits?path=${OTHER}&limit=1`)).json();
+    assert.equal(unpublished.commit.message.trim(), 'Unpublish reports “a0c000000002”');
+    // The form of the post, now a draft, goes on listing its coming version.
+    await editor.page.locator(`section.field[data-key-path="konzilo-coming-versions"] li[data-version="${OTHER_VERSION_ID}"]`).getByRole('link', { name: 'Draft', exact: true }).waitFor({ timeout: 60_000 });
+
     await until('the report off the public site', async () => (await onTheSite('/reports/the-interim-report/')).status === 404);
     await until('the link ended', async () => (await opening(secret)).status === 403);
     const { page } = strangers.get('chromium') ?? {};

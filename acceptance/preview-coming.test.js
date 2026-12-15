@@ -5,7 +5,8 @@
 // scheduled before it out too, and its moment on the timeline, named by its post's title; and a
 // draft's entry, which shows the page with that draft on and no other. As an Editor meets it: a
 // saved draft the site refuses, named with its refusal where its entry leads, and the toolbar's
-// link there, which leads to the version's form; the
+// link there, which leads to the version's form, from which the way back leads to the post's form,
+// where the post's coming versions are listed; the
 // pane beside that form, which draws the post's page from the form, at the post's address, a
 // refused component marked on it and counted beside Save, while the public page stays as it is;
 // and the pane beside the post's own form, which shows the post as that form holds it, also while
@@ -265,6 +266,20 @@ describe('a coming version in the live preview', () => {
           await page.waitForURL(form);
           const headline = page.getByRole('textbox', { name: 'Main headline', exact: true });
           await headline.waitFor({ timeout: ON_THE_PAGE });
+          assert.equal(await headline.inputValue(), of.soon);
+
+          // Sveltia's way back from that form leads to the post's form, in a tab that came to the
+          // coming version from the live preview: it says that the post is published, and lists
+          // the post's coming versions, by which the draft's form opens again.
+          await page.getByRole('button', { name: 'Cancel Editing' }).click();
+          await page.waitForFunction((hash) => window.location.hash === hash, `#/collections/articles/entries/${of.post}`, { timeout: ON_THE_PAGE });
+          await page.waitForFunction((words) => [...document.querySelectorAll('input')].some((input) => input.value === words), of.published, { timeout: ON_THE_PAGE });
+          await page.locator('[data-key-path="group-status.status"]').getByRole('group', { name: 'Status' }).getByText('Published', { exact: true }).waitFor({ timeout: ON_THE_PAGE });
+          const versions = page.locator('section.field[data-key-path="konzilo-coming-versions"]');
+          for (const id of [of.scheduled, of.draft, of.second]) await versions.locator(`li[data-version="${id}"]`).waitFor({ timeout: ON_THE_PAGE });
+          await versions.locator(`li[data-version="${of.draft}"]`).getByRole('link').click();
+          await page.waitForFunction((hash) => window.location.hash === hash, `#/collections/articles-coming/entries/${of.draft}`, { timeout: ON_THE_PAGE });
+          await page.waitForFunction((words) => [...document.querySelectorAll('input')].some((input) => input.value === words), of.soon, { timeout: ON_THE_PAGE });
           assert.equal(await headline.inputValue(), of.soon);
 
           // Its pane: the post's page, drawn from the form, at the post's address, with the refused

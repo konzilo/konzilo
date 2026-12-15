@@ -9,8 +9,8 @@
 // published post names *New coming version*, and the coming version begun from it saves as a
 // draft; *Unpublish* asks first and saves nothing on no, and on yes the post is a draft, its form
 // has the three choices, its page leaves the site at the next build, and its scheduled coming
-// version waits for its post; and a post that went out at its moment has the line, and a change
-// to it saves with no choice of status, as published.
+// version waits for its post, which its list and the *Publishing* page say; and a post that went
+// out at its moment has the line, and a change to it saves with no choice of status, as published.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -325,6 +325,15 @@ describe('how a post stands in its form, in Compose', () => {
         assert.equal((await siteOnce(live.address, (answered) => answered === 404)).status, 404);
         assert.equal((await statusOnce(`articles-coming/${waiting}.md`, (one) => one.status === 'waiting-for-post'))?.status, 'waiting-for-post');
         await list().locator(`li[data-version="${waiting}"]`).getByRole('link', { name: /^Waits for its post/ }).waitFor({ timeout: 60_000 });
+        // And so does the Publishing page, in its part of the coming versions, by the post's title.
+        await page.evaluate(() => {
+          window.location.hash = '#/collections/articles';
+        });
+        await name().waitFor({ state: 'detached', timeout: WITHIN });
+        await page.getByRole('radio', { name: 'Publishing' }).click({ timeout: WITHIN });
+        const waits = page.getByRole('table', { name: 'Coming versions' }).locator('tr', { has: page.locator(`a[href="#/collections/articles-coming/entries/${waiting}"]`) });
+        await waits.getByText(/^Waits for its post to be published, and goes live .+ at the earliest\.$/).waitFor({ timeout: 60_000 });
+        assert.equal(await waits.getByRole('link').textContent(), title);
 
         // A post that went out at its moment, whose file still says scheduled, has the line, and
         // a change to it saves with no choice of status, as published.
