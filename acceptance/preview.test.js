@@ -14,6 +14,7 @@ import { idOf } from '../src/demo-source.js';
 import { sharp } from '../tests/lib/images.js';
 import { ENGINES, freshCode, openEditor, openNew, seeded, signIn, throughForgejo } from './lib/editor.js';
 import { framesWhile, isBlank } from './lib/frames.js';
+import { readOfPage, showing } from './lib/pane-page.js';
 import { makeSite } from './lib/site.js';
 
 const POST = 'Northern islands and the meadow';
@@ -161,6 +162,9 @@ describe('the live preview', () => {
   // The toolbar's choice of a moment, by its name, and the moment it shows, chosen as a keyboard
   // chooses it: the list, then its button.
   const momentChoice = (page) => page.getByRole('region', { name: 'Live preview' }).getByRole('combobox', { name: 'The site at' });
+  // The timeline's moment of the demo content's scheduled coming version, thirty days after the
+  // seeding, named by its post (ADR 0025, ADR 0098), which comes before the suite's own.
+  const DEMO_VERSION = /^\d{1,2} [A-Z][a-z]+ \d{4} at \d\d:\d\d CES?T: Early lanterns and the library$/;
   const chooseMoment = async (page, moment) => {
     const choice = momentChoice(page);
     await choice.waitFor({ timeout: ON_THE_PAGE });
@@ -314,7 +318,8 @@ describe('the live preview', () => {
       assert.equal(await momentChoice(page).inputValue(), 'now');
       // The timeline, each moment in the reader's own time zone, with what goes out then.
       const options = await momentChoice(page).locator('option').evaluateAll((all) => all.map((one) => one.textContent));
-      assert.deepEqual(options, ['Now', `1 March 2099 at 09:00 CET: ${SCHEDULED}`, `1 June 2099 at 10:00 CEST: ${FURTHER}`]);
+      assert.match(options[1], DEMO_VERSION);
+      assert.deepEqual(options.toSpliced(1, 1), ['Now', `1 March 2099 at 09:00 CET: ${SCHEDULED}`, `1 June 2099 at 10:00 CEST: ${FURTHER}`]);
       assert.equal((await page.goto(`${site.origin.preview}/the-harbours-to-come/`)).status(), 404);
 
       // At the scheduled post's moment, in every list, page and feed that will hold it, and still
@@ -1012,7 +1017,8 @@ describe('the live preview', () => {
           assert.equal(await momentChoice(page).inputValue(), 'now');
           assert.equal(await page.locator('aside.recommended-reading').getByText(SCHEDULED, { exact: true }).count(), 0);
           const options = await momentChoice(page).locator('option').evaluateAll((all) => all.map((one) => one.textContent));
-          assert.deepEqual(options, ['Now', `1 March 2099 at 09:00 CET: ${SCHEDULED}`, `1 June 2099 at 10:00 CEST: ${FURTHER}`]);
+          assert.match(options[1], DEMO_VERSION);
+          assert.deepEqual(options.toSpliced(1, 1), ['Now', `1 March 2099 at 09:00 CET: ${SCHEDULED}`, `1 June 2099 at 10:00 CEST: ${FURTHER}`]);
           await chooseMoment(page, FURTHER_AT);
           await shownIn(page, null, () => page.locator('aside.recommended-reading').getByText(FURTHER, { exact: true }));
           assert.equal(await momentChoice(page).inputValue(), FURTHER_AT);
@@ -1050,7 +1056,15 @@ describe('the live preview', () => {
           const date = page.locator('[data-key-path="group-status.date"] input[type="datetime-local"]');
           await date.scrollIntoViewIfNeeded();
           await date.fill('2099-08-01T09:00');
-          await frameOf(page).locator('aside.recommended-reading').getByText(FURTHER, { exact: true }).waitFor({ timeout: ON_THE_PAGE * 2 });
+          // The page is drawn again at the new moment, which is where Playwright's Firefox at times
+          // loses the pane's frame, and a wait of its own then ends as for words that never came:
+          // so the page is looked at by one reading at a time that waits for nothing, until it
+          // holds (acceptance/lib/pane-page.js).
+          const further = () => readOfPage(frameOf(page), frameOf(page).locator('aside.recommended-reading').getByText(FURTHER, { exact: true }), showing);
+          for (const deadline = Date.now() + ON_THE_PAGE * 2; await further() !== 1;) {
+            assert.ok(Date.now() < deadline, 'the page never showed what goes out before the new moment');
+            await new Promise((go) => setTimeout(go, 250));
+          }
           assert.equal(await momentInPane(), '2099-08-01T09:00:00Z');
           // The link is in the form's toolbar, wherever the preview stands.
           const live = page.getByRole('link', { name: 'Live preview', exact: true });

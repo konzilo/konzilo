@@ -10,6 +10,7 @@ import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { cmsConfig } from '../src/cms/config.js';
 import { demoSource, sourceFrom } from '../src/demo-source.js';
+import { isComingFolder } from '../src/format/coming-version.js';
 import { writeContent } from '../src/intake/content-folder.js';
 import { deletion, intake } from '../src/intake/index.js';
 import { siteDescription } from '../src/site-description.js';
@@ -1468,16 +1469,19 @@ describe('source files as the editing tool writes them', () => {
     assert.match(page.content, /\n!\[A flow\]\(\/media\/a-flow-0123456789\.webp "width=632"\)\\\nThe flow\n$/);
   });
 
-  // A draft publishes nothing, so what the intake writes gives back all but the draft.
-  test('come back from what the intake writes, as the same source, but for a draft', () => {
+  // A draft publishes nothing, and neither does a coming version that has not gone out, so what the
+  // intake writes gives back all but the draft and the coming versions.
+  test('come back from what the intake writes, as the same source, but for a draft and the coming versions', () => {
     const files = source.map(({ path, content }) => ({ path, contents: content }));
     const result = intake({ files, site: description, now: NOW, images: namedImages() });
     const published = result.files.filter(({ path }) => path !== '.post-ids.json' && path !== 'consent.json').map(({ path, contents }) => ({ path, content: contents }));
     const again = sourceFrom(description, published);
     const texts = (list) => list.filter(({ path }) => !path.startsWith('media/')).map(({ path, content }) => [path, content]);
-    const drafts = source.filter(({ content }) => /^status: "draft"$/m.test(content));
+    const versions = source.filter(({ path }) => isComingFolder(path.split('/')[0]));
+    assert.equal(versions.length, 2, 'the demo content\'s coming versions');
+    const drafts = source.filter((file) => !versions.includes(file) && /^status: "draft"$/m.test(file.content));
     assert.equal(drafts.length, 1, 'the demo content\'s draft');
-    assert.deepEqual(texts(again), texts(source.filter((file) => !drafts.includes(file))));
+    assert.deepEqual(texts(again), texts(source.filter((file) => !drafts.includes(file) && !versions.includes(file))));
   });
 
   test('the form an editor saves in keeps a group\'s part per type under `types`, as the settings file does', () => {
