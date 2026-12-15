@@ -14,6 +14,11 @@
 // A member a publishing set holds back until the set's moment is checked at that moment, whatever
 // its own status, and where another member would be refused then, it is told so as a foreseen hold,
 // naming that member and what would refuse it (ADR 0084).
+//
+// A coming version that waits is checked as a post is, at its moment or its set's, in a run in
+// which it has replaced its post, and what would refuse it is kept under its own file, its post
+// told nothing (ADR 0098). One that would hold a member back is named by its post's title, with
+// `versionOf`, the post's ID.
 
 import { SCHEDULED } from '../format/post-status.js';
 import { intake } from './index.js';
@@ -31,9 +36,9 @@ function foreseenIn(result, files, at, found) {
   }
   for (const post of result.posts) {
     if (!files.has(post.file) || post.state !== 'held-back' || post.heldBy?.why !== 'refused') continue;
-    const { file, title } = post.heldBy;
+    const { file, title, versionOf } = post.heldBy;
     const refusals = result.refusals.filter((refusal) => refusal.file === file).map(({ field = null, block = null, name, values, texts, reason }) => ({ field, block, name, values, ...(texts ? { texts } : {}), reason }));
-    (found[post.file] ??= []).push({ hold: true, foreseen: true, at, holder: { file, title }, refusals });
+    (found[post.file] ??= []).push({ hold: true, foreseen: true, at, holder: { file, title, ...(versionOf === undefined ? {} : { versionOf }) }, refusals });
   }
 }
 

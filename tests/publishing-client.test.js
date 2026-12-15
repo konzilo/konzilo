@@ -44,6 +44,18 @@ describe('what a status says', () => {
     assert.deepEqual(foreseen.details, ['the field title: give it a title']);
   });
 
+  test('held back by a coming version, which is named by its post\'s title as one, and by one that waits for its post (ADR 0098)', () => {
+    const moment = (at) => `<${at}>`;
+    const heldBy = (why, fields = {}) => ({ file: 'articles-coming/cccccccccccc.md', id: 'cccccccccccc', type: 'story', title: 'The offer', why, at: null, versionOf: 'aaaaaaaaaaaa', ...fields });
+    assert.equal(statusWords({ status: 'held-back', at: null, heldBy: heldBy('draft') }, moment).words, 'Held back: waits for its publishing set, since the coming version of ‘The offer’ is still a draft.');
+    assert.equal(statusWords({ status: 'held-back', at: '2026-11-10T09:00:00Z', heldBy: heldBy('moment', { at: '2026-11-10T09:00:00Z' }) }, moment).words, 'Held back: goes live <2026-11-10T09:00:00Z> with its publishing set, when the coming version of ‘The offer’ is due.');
+    assert.equal(statusWords({ status: 'held-back', at: null, heldBy: heldBy('post-unpublished') }, moment).words, 'Held back: waits for its publishing set, since the coming version of ‘The offer’ waits for its post to be published.');
+    const translation = statusWords({ status: 'held-back', at: null, heldBy: heldBy('draft', { translation: true, title: 'Erbjudandet' }) }, moment);
+    assert.equal(translation.words, 'Held back: waits for its publishing set, since its translation ‘Erbjudandet’ is still a draft. To let it go out alone, turn off ‘Publish the translations together’ on the post.');
+    const foreseen = statusWords({ status: 'held-back', at: '2026-11-10T09:00:00Z', heldBy: heldBy('moment', { at: '2026-11-10T09:00:00Z' }), foreseen: [{ hold: true, foreseen: true, at: '2026-11-10T09:00:00Z', holder: { file: 'articles-coming/cccccccccccc.md', title: 'The offer', versionOf: 'aaaaaaaaaaaa' }, refusals: [{ field: 'title', reason: 'give it a title' }] }] }, moment);
+    assert.match(foreseen.words, /It will be held back on <2026-11-10T09:00:00Z>, since the coming version of ‘The offer’ will be refused:$/);
+  });
+
   test('each refusal and warning in the interface language, by what it names in the post', () => {
     const refusals = [
       { field: 'title', name: 'refusal.title-empty', values: {}, reason: 'the site cannot publish a post without a title; give it one' },
