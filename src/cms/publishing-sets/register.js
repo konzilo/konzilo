@@ -28,6 +28,7 @@ import { plain } from '../plain.js';
 import { readStatus } from '../publishing/status.js';
 import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
 import { refuseAtSave } from '../refusals.js';
+import { useShownStatus } from '../shown-status.js';
 import { sourceOf } from '../source.js';
 import { isComingFolder } from '../../format/coming-version.js';
 import { othersOf, PUBLISHED_WITH } from '../../format/publishing-sets.js';
@@ -97,6 +98,8 @@ export function registerPublishingSets(CMS, config) {
     // controls stand meanwhile, switched off (read-only.js).
     const lockAsked = useLockAsked(React);
     const id = entry?.get('slug') ?? '';
+    // The status the form shows, which a post that went out at its moment is shown by too.
+    const shownStatus = useShownStatus(React, entry);
     // What this drawing of the field has read, and until it has, what the post's form last read.
     const [answer, setAnswer] = React.useState(undefined);
     const [chosen, setChosen] = React.useState('');
@@ -134,10 +137,10 @@ export function registerPublishingSets(CMS, config) {
     // published alone, with nothing to pick among.
     const reading = known === undefined;
     const { posts, others } = known ?? { posts: new Map(), others: [] };
-    // A saved post whose form says published has most often gone out, and is then offered nothing.
-    // A coming version's form that says published has not: once one has gone out, its form is its
-    // post's, and locked.
-    if (reading && id && !isComingFolder(entry?.get('collection')) && postValues(entry?.get('data')).status === 'published') return h('div', { className: 'konzilo-published-with', ...busyWhile(true) }, readingLine(say('publishedWith.reading'), { style: QUIET, room: say('publishedWith.free') }));
+    // A saved post whose form shows it published has most often gone out, and is then offered
+    // nothing. A coming version's form that says published has not: once one has gone out, its
+    // form is its post's, and locked.
+    if (reading && id && !isComingFolder(entry?.get('collection')) && shownStatus.status === 'published') return h('div', { className: 'konzilo-published-with', ...busyWhile(true) }, readingLine(say('publishedWith.reading'), { style: QUIET, room: say('publishedWith.free') }));
     if (posts.get(id)?.wentOut) return h('p', { style: QUIET, 'data-free': '' }, say('publishedWith.free'));
     const changes = changesIn(value);
     const members = membersShown({ others, ...changes, posts });

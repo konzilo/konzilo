@@ -347,6 +347,58 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await stoodStill({ whole: true });
     });
 
+    // A post that went out at its moment, whose file still says scheduled, is shown published once
+    // the status is read (ADR 0098): the fields that follow the status stand as a published post's
+    // from the first, and none comes or goes.
+    test('a saved post that went out at its moment, whose file still says scheduled, keeps the room of a published post\'s fields while the status is read, and its form stands wholly still', async () => {
+      // Saved scheduled for a minute ago: the form takes a moment that lies ahead at Save, so the
+      // page's clock stands a day back while it saves.
+      const at = await page.evaluate(() => {
+        const then = new Date(Date.now() - 60_000);
+        const two = (number) => String(number).padStart(2, '0');
+        return `${then.getFullYear()}-${two(then.getMonth() + 1)}-${two(then.getDate())}T${two(then.getHours())}:${two(then.getMinutes())}`;
+      });
+      const id = await saved('pages', async () => {
+        await page.getByRole('textbox', { name: 'Title', exact: true }).fill('The launch');
+        await page.getByRole('radio', { name: 'Scheduled' }).click();
+        await fieldAt('group-status.date').locator('input[type="datetime-local"]').fill(at);
+        await page.evaluate(() => {
+          const Real = Date;
+          const back = (now) => now - 86_400_000;
+          window.konziloRealDate = Real;
+          window.Date = class extends Real {
+            constructor(...given) {
+              super(...(given.length > 0 ? given : [back(Real.now())]));
+            }
+
+            static now() {
+              return back(Real.now());
+            }
+          };
+        });
+      });
+      await page.evaluate(() => {
+        window.Date = window.konziloRealDate;
+      });
+      service.posts = [...service.posts, statusOf('pages', id, 'page', 'The launch', { status: 'live', stillShown: true, wentOut: true, address: '/the-launch/' })];
+      const held = holdBack();
+      await open('pages', id);
+
+      await set().getByText('Reading the publishing set…').waitFor();
+      assert.equal(await set().getByRole('combobox').count(), 0, 'it offers nothing');
+      await links().getByText('A published post is shared by its address on the site.').waitFor();
+      assert.equal(await fieldAt('group-status.triggers').count(), 0, 'no triggers');
+      await held.asked('the lock', 'the status', 'the sets');
+
+      held.letGo();
+      await noneBusy();
+      await set().getByText(FREE).waitFor();
+      await fieldAt('group-status.status').locator('button:enabled').first().waitFor();
+      assert.deepEqual(await fieldAt('group-status.status').getByRole('button').evaluateAll((all) => all.map((one) => one.textContent)), ['New coming version', 'Unpublish'], 'shown published');
+      assert.equal(await fieldAt('group-status.triggers').count(), 0);
+      await stoodStill({ whole: true });
+    });
+
     test('has asked nothing outside, and broken no policy', () => {
       assert.deepEqual(seen.outside, []);
       assert.deepEqual(seen.refused, []);

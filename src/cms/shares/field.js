@@ -1,5 +1,5 @@
 // The *Share links* field in a post's form (ADR 0032): beside the post's status, offered while the
-// post is a draft or scheduled, it lists the post's links, each marked where its build failed, a
+// form shows the post a draft or scheduled (shown-status.js), it lists the post's links, each marked where its build failed, a
 // personal link with its recipient and when each browser opened it, makes one of a kind the server
 // allows, an open link shown this once with a button that copies it, or a personal link for one
 // e-mail address, which the service mails there, where the site sends mail, and revokes one; a
@@ -14,10 +14,10 @@
 
 import { isComingFolder } from '../../format/coming-version.js';
 import { signedInCredential } from '../credential.js';
-import { postValues } from '../groups/values.js';
 import { say } from '../interface-language.js';
 import { plain } from '../plain.js';
 import { useReadOnlyWhy } from '../lock/read-only.js';
+import { useShownStatus } from '../shown-status.js';
 import { busyWhile, keepRead, lastRead, readingLine, roomOf } from '../reading.js';
 import { momentShown } from '../submissions/client.js';
 import { kindsOffered, makeShare, openingsShown, readShares, revokeShare, sharesHint, shareShown, sharedPaths, sharingOffered, SHARE_KINDS, usualHint } from './client.js';
@@ -53,7 +53,8 @@ export function sharesField({ credential = signedInCredential } = {}) {
     const id = entry?.get('slug');
     const collection = entry?.get('collection');
     const languages = plain(field?.get('languages')) ?? [];
-    const { status = '' } = postValues(entry?.get('data'));
+    // The status the form shows, which a post that went out at its moment is shown by too.
+    const { status } = useShownStatus(react(), entry);
     // A coming version's form, by the collection it is in.
     const version = isComingFolder(collection);
     // A coming version that has gone out is its post, as the form's lock says (lock/keeper.js).
