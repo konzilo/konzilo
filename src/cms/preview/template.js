@@ -251,11 +251,14 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
     // Chosen, but not open: the window has been closed, or the browser would not open it.
     const closed = previewWindow.wanted() && !away && h('p', { role: 'status', style: QUIET }, say('preview.windowClosed'), ' ', h('button', { type: 'button', onClick: () => previewWindow.open() }, say('preview.windowOpen')));
 
+    // The frame is laid out wider and taller than what holds it, and only drawn smaller, so what
+    // holds it clips it and is no scroll container: whatever the page scrolls into view, nothing
+    // moves the page within the pane, where no scrollbar could bring a hidden edge of it back.
     return h('div', { style: { display: 'flex', flexDirection: 'column', height: '100vh' } },
       h('style', null, BUSY_STYLE),
       closed,
       away ? null : notes.map(noteIn),
-      h('div', { ref: holder, 'aria-busy': waiting ? 'true' : 'false', style: { position: 'relative', flex: '1 1 auto', overflow: 'hidden', minHeight: 0, background: '#fff' } }, frame, !away && passing && h('p', { role: 'status', style: PASSING }, passing.text)));
+      h('div', { ref: holder, 'aria-busy': waiting ? 'true' : 'false', style: { position: 'relative', flex: '1 1 auto', overflow: 'clip', minHeight: 0, background: '#fff' } }, frame, !away && passing && h('p', { role: 'status', style: PASSING }, passing.text)));
   };
 }
 
