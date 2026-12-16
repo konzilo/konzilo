@@ -14,11 +14,14 @@
 // The acts follow the form's lock (ADR 0073): a form read-only until its lock is answered for
 // keeps them, switched off; one that is read because another tab holds it offers *New coming
 // version*, which changes nothing in the post; and a form of an Admin's alone, a post made from a
-// feed or from a data source, and a form that can no longer be saved offer none.
+// feed or from a data source, and a form that can no longer be saved offer none. Nor does a legal
+// page's own form to anyone but an Admin, which the service says with the form's lock: the form is
+// open to an Editor, whose save of it the build refuses, and what becomes of the page on the site
+// is an Admin's alone.
 //
 // The list reads the post's coming versions from the service, as the publish status is read, and
-// shows each in the language of its pane: how it stands, in a word or two, with its moment, as a
-// link to its form, and who saved it last. A published post's stands from its first drawing in the
+// shows each in the language of its pane: how it stands, in a word or two, with its own title and
+// its moment, as a link to its form, and who saved it last (words.js). A published post's stands from its first drawing in the
 // room of the line that says it has none, saying that it reads (reading.js); a post that is not
 // published shows the list only where it has a coming version, which then waits for it.
 //
@@ -32,24 +35,25 @@ import { DRAFT, PUBLISHED, SCHEDULED } from '../../format/post-status.js';
 import { languageOfPane } from '../coming-version/model.js';
 import { signedInCredential } from '../credential.js';
 import { made } from '../elements.js';
-import { paneLocaleOf } from '../form-language.js';
+import { ownLanguage, paneLocaleOf } from '../form-language.js';
 import { postValues } from '../groups/values.js';
 import { fileIn, ONE_LANGUAGE } from '../history/language.js';
-import { languageName, say } from '../interface-language.js';
-import { useLockAsked, useReadOnly, useReadOnlyWhy } from '../lock/read-only.js';
+import { say } from '../interface-language.js';
+import { useAdminsPage, useLockAsked, useReadOnly, useReadOnlyWhy } from '../lock/read-only.js';
 import { plain } from '../plain.js';
-import { filesOf, inPane, lookNow, readStatus, shortWords, watchedStatus } from '../publishing/status.js';
+import { filesOf, inPane, lookNow, readStatus, watchedStatus } from '../publishing/status.js';
 import { ask, choose } from '../question.js';
 import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
-import { wordsShown } from '../refusals.js';
-import { sourceOf } from '../source.js';
-import { momentShown } from '../submissions/client.js';
-import { beginVersion, registerBeginning, showsVersion } from './begin.js';
+import { aboutLanguage, momentValue, refuseAtSave, wordsShown } from '../refusals.js';
+import { readSetsFile } from '../publishing-sets/save.js';
+import { sourceOf, sourceReader } from '../source.js';
+import { beginVersion, markVersionShown, registerBeginning } from './begin.js';
 import { readComingVersions, unsettled } from './client.js';
-import { maybeOut, rowsOf, savedContent, savedStatus, standsPublished, waitingOnce } from './model.js';
-import { copied, forms, markWentOut, showsForm, STATUS_PATH, sveltia } from './standing.js';
+import { leavesByDate, maybeOut, pageOf, rowsOf, savedContent, savedStatus, savedTitle, standsPublished, wentOutValues } from './model.js';
+import { copied, forms, markFormShown, markWentOut, publishedInForm, STATUS_PATH, sveltia } from './standing.js';
 import { unpublishPost } from './unpublish.js';
 import { COMING_VERSIONS_WIDGET, STATUS_WIDGET } from './widget.js';
+import { choiceWords, rowWords, unpublishedWords, unpublishQuestion } from './words.js';
 import './status.css';
 
 const LINE = { margin: '4px 0', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
@@ -76,8 +80,9 @@ const saveSeen = () => {
   for (const listener of [...drawnFields]) listener();
 };
 
-// What an unpublishing left to say in the form it reopened, by the form, and the form whose status
-// then takes the focus, since the act that had it is gone.
+// What an unpublishing left to say in the form it reopened, by the form and the language of the
+// pane it was done in, and the status that then takes the focus there, since the act that had it is
+// gone: on a site in several languages the other pane's status is another translation's.
 let told = null;
 let focusIn = null;
 
@@ -101,13 +106,26 @@ export function registerPostStatus(CMS, config, { lock }) {
   const h = React.createElement;
   const { api, repository, branch } = sourceOf(config);
   const languages = config.i18n?.locales ?? [];
+  const source = api ? sourceReader({ api, repository, branch, credential: signedInCredential }) : null;
+
+  // The site's settings as the source holds them, which tell the start page an Admin chose and the
+  // page for addresses not found, or null where they cannot be read.
+  const readSettings = async () => {
+    try {
+      const text = await source?.text('settings.json');
+      return text ? JSON.parse(text) : null;
+    } catch {
+      return null;
+    }
+  };
 
   // Each type's collection of coming versions, and the collection of the posts it is of, by the
   // status fields of the configuration.
   const statusIn = (collection) => collection.fields?.flatMap((one) => one.fields ?? [one]).find((one) => one.widget === STATUS_WIDGET) ?? null;
   const typed = (config.collections ?? []).map((one) => ({ name: one.name, versions: statusIn(one)?.versions })).filter(({ versions }) => versions);
   const versionsOf = [...new Set(typed.map(({ versions }) => versions))];
-  registerBeginning({ versions: versionsOf, postsOf: (versions) => typed.find((one) => one.versions === versions && one.name !== versions)?.name ?? versions });
+  const postsOf = (versions) => typed.find((one) => one.versions === versions && one.name !== versions)?.name ?? versions;
+  registerBeginning({ versions: versionsOf, postsOf });
 
   CMS.registerEventListener({
     name: 'postSave',
@@ -116,6 +134,30 @@ export function registerPostStatus(CMS, config, { lock }) {
       saveSeen();
       // Once more when Sveltia has brought its entries up to the save.
       setTimeout(saveSeen, 300);
+    },
+  });
+
+  // A post that stands published leaves the site by no save from its form: one dated ahead would,
+  // until its date, so its Save is stopped, in each language that stands published, in words that
+  // name the way to change the page from a day ahead. A coming version's date is its post's, which
+  // its own form checks.
+  CMS.registerEventListener({
+    name: 'preSave',
+    handler: ({ entry }) => {
+      if (versionsOf.includes(entry.get('collection'))) return;
+      const held = [
+        { language: ownLanguage(entry, config.i18n ?? null), data: entry.get('data') },
+        ...[...(entry.get('i18n')?.entries() ?? [])].map(([language, one]) => ({ language, data: one?.get?.('data') })),
+      ];
+      const now = new Date().toISOString();
+      for (const { language, data } of held) {
+        const { status, date } = postValues(data) ?? {};
+        if (!leavesByDate({ published: publishedInForm(language), status, date, now })) continue;
+        refuseAtSave(
+          aboutLanguage(language, wordsShown({ name: 'postStatus.dateAhead', values: { date: momentValue(date), newVersion: say('postStatus.newVersion') } })),
+          say('postStatus.dateAheadAbove'),
+        );
+      }
     },
   });
 
@@ -177,37 +219,35 @@ export function registerPostStatus(CMS, config, { lock }) {
     return { published, reading };
   }
 
-  // A row's words: how the coming version stands in the pane's language, with its moment where it
-  // has one, and who saved it last, where that is known.
-  const standsWords = ({ file }, language) => {
-    if (file === null) return say('postStatus.notInLanguage', { language: languageName(language) });
-    const { words } = shortWords(file);
-    return file.moment ? say('postStatus.rowMoment', { status: words, moment: momentShown(file.moment) }) : words;
-  };
-  const savedWords = ({ file }) => {
-    if (!file?.saved?.moment) return '';
-    return file.saved.account ? say('postStatus.saved', { moment: momentShown(file.saved.moment), account: file.saved.account.name }) : say('postStatus.savedAt', { moment: momentShown(file.saved.moment) });
-  };
-
   // What a coming version's entry holds, as Sveltia reads it from the source as it stands now, in
   // each language, and which languages it has; or null where the source holds no such entry.
   async function versionHeld(id) {
-    try {
-      await sveltia()?.refresh();
-    } catch (error) {
-      console.warn(`The source could not be read anew: ${error.message}`);
-    }
+    await readAnew();
     const entry = (sveltia()?.entries() ?? []).find(({ slug }) => slug === id);
     const held = Object.entries(entry?.locales ?? {}).filter(([, one]) => one?.content);
     if (held.length === 0) return null;
     return { values: Object.fromEntries(held.map(([locale, one]) => [locale, copied(one.content)])), locales: Object.fromEntries(Object.keys(entry.locales).map((locale) => [locale, Boolean(entry.locales[locale]?.content)])) };
   }
 
-  // The unsaved changes of `draft` go with what is begun from it: its draft backup is let go, so
-  // that its form opens again as it was last saved.
-  async function takenFrom(draft) {
-    await forms()?.letBackupGo(draft);
-    draft.interacted = false;
+  // Sveltia's entries, read anew from the source as it stands.
+  async function readAnew() {
+    try {
+      await sveltia()?.refresh();
+    } catch (error) {
+      console.warn(`The source could not be read anew: ${error.message}`);
+    }
+  }
+
+  // Begins a coming version of `post` from the form `draft` as it stands, `from` what that form is,
+  // the post or another coming version: what it holds unsaved, where `modified`, goes with the new
+  // one, and the form is left as it was last saved, its draft backup let go.
+  async function beginFromForm({ draft, collection, post, from, modified }) {
+    const taken = { values: copied(draft.currentValues), locales: copied(draft.currentLocales) };
+    if (modified) {
+      await forms()?.letBackupGo(draft);
+      draft.interacted = false;
+    }
+    beginVersion({ collection, post, from, ...taken, keep: modified });
   }
 
   CMS.registerFieldType(STATUS_WIDGET, function KonziloStatus(props) {
@@ -216,7 +256,10 @@ export function registerPostStatus(CMS, config, { lock }) {
     const readOnly = useReadOnly(React);
     const lockAsked = useLockAsked(React);
     const why = useReadOnlyWhy(React);
+    const adminsPage = useAdminsPage(React);
     const [busy, setBusy] = React.useState(false);
+    // The act that reads what its question needs, before it asks: it shows that it is working.
+    const [working, setWorking] = React.useState(null);
     const [refusal, setRefusal] = React.useState(null);
     // An act that is asking, or reading before it asks, is not begun a second time by a second
     // press, as of Enter held down.
@@ -238,39 +281,48 @@ export function registerPostStatus(CMS, config, { lock }) {
     const { store, draft, pane, language, saved } = form;
     const status = useStatus(drawn && !isVersion && id !== '' && saved === SCHEDULED);
     const { published, reading } = isVersion ? { published: false, reading: false } : standingOf(form, status, { collection, id });
-    const key = `${collection}/${id}`;
+    // This status, by its form and the language of its pane.
+    const place = `${collection}/${id} ${pane}`;
 
-    // A post that went out at its moment holds the status published in its form from then on, in
-    // each language that did, with nothing counted as changed; a check at Save is told which form
-    // is open; and where a person lands who leaves a coming version's form, which post it names.
+    // A post that went out holds the status published in its form from then on, in each language
+    // that did, and one that went out by its triggers the date the site gave it in their place
+    // (wentOutValues()), with nothing counted as changed; a check at Save is told which form is
+    // open; and where a person lands who leaves a coming version's form, which post it names.
     React.useEffect(() => {
       if (!drawn) return;
-      showsForm(isVersion ? null : store);
-      if (isVersion && id !== '') showsVersion({ collection, id, post: String(postValues(entry?.get?.('data'))?.[VERSION_OF] ?? '') });
+      markFormShown(isVersion ? null : store);
+      if (isVersion && id !== '') markVersionShown({ collection, id, post: String(postValues(entry?.get?.('data'))?.[VERSION_OF] ?? '') });
       if (isVersion || !draft || !status?.posts) return;
       const entries = sveltia()?.entries() ?? [];
       const files = filesOf(status.posts, collection, id);
       for (const locale of Object.keys(draft.currentValues ?? {})) {
-        if (savedStatus({ draft, entries, locale, path: STATUS_PATH }) !== SCHEDULED || inPane(files, locale)[0]?.status !== 'live') continue;
+        const [file] = inPane(files, locale);
+        if (savedStatus({ draft, entries, locale, path: STATUS_PATH }) !== SCHEDULED || file?.status !== 'live') continue;
         markWentOut(draft, locale);
         if (draft.currentValues[locale]?.[STATUS_PATH] !== SCHEDULED) continue;
         // What the form was opened with is given anew, whole, since Sveltia tells unsaved changes
         // by what it first read of that, and first, so that it finds the two alike.
-        if (draft.originalValues?.[locale]) draft.originalValues[locale] = { ...copied(draft.originalValues[locale]), [STATUS_PATH]: PUBLISHED };
-        draft.currentValues[locale][STATUS_PATH] = PUBLISHED;
+        if (draft.originalValues?.[locale]) draft.originalValues[locale] = wentOutValues(copied(draft.originalValues[locale]), file.date);
+        // What the form holds, a value at a time, as Sveltia writes a form's values over others.
+        const held = draft.currentValues[locale];
+        const next = wentOutValues(copied(held), file.date);
+        for (const [key, value] of Object.entries(next)) if (held[key] !== value) held[key] = value;
+        for (const key of Object.keys(held)) if (!Object.hasOwn(next, key)) delete held[key];
       }
     });
-    // The status takes the focus in the form an unpublishing reopened.
+    // The status's choices take the focus in the form an unpublishing reopened, at the one chosen,
+    // since the act that had it is gone (WCAG 2.4.3).
     React.useEffect(() => {
-      if (focusIn !== key || published || !host.current) return;
+      if (focusIn !== place || published || !host.current) return;
       focusIn = null;
-      host.current.querySelector('button, select, input, [tabindex]:not([tabindex="-1"])')?.focus();
+      host.current.querySelector('[role="radio"][aria-checked="true"], input:checked, select, button, input')?.focus();
     });
+    // An act refused keeps the focus, which the question gave back to it.
+    const refocus = (name) => host.current?.querySelector(`[data-act="${name}"]`)?.focus();
 
-    const title = () => {
-      const held = draft?.currentValues?.[pane]?.['group-name.title'] ?? postValues(entry?.get?.('data'))?.title;
-      return typeof held === 'string' && held.trim() !== '' ? held : id;
-    };
+    // A post as the questions of the acts name it: by its saved title, in a coming version's form
+    // the title of the post it is of, else by its ID.
+    const titleOf = (post, posts) => savedTitle({ entries: sveltia()?.entries() ?? [], collection: posts, id: post, locale: pane }) ?? post;
     const modifiedNow = () => Boolean(store?.current && sveltia()?.modified(store.current));
 
     // *New coming version*, in a post's form: asks what to begin from, the post as the form holds
@@ -280,15 +332,16 @@ export function registerPostStatus(CMS, config, { lock }) {
       const now = store?.current;
       if (!now) return;
       const modified = modifiedNow();
-      const listed = await readComingVersions({ collection, post: id, credential: signedInCredential }) ?? lastRead(signedInCredential, versionsRead(collection, id)) ?? [];
+      setWorking('new-version');
+      const listed = await readComingVersions({ collection, post: id, credential: signedInCredential }).finally(() => setWorking(null)) ?? lastRead(signedInCredential, versionsRead(collection, id)) ?? [];
       const fromPost = { from: 'post' };
       const chosen = await choose({
-        title: say('postStatus.beginTitle', { title: title() }),
+        title: say('postStatus.beginTitle', { title: titleOf(id, collection) }),
         words: modified ? `${say('postStatus.beginWords')} ${say('postStatus.beginUnsaved')}` : say('postStatus.beginWords'),
         legend: say('postStatus.beginFrom'),
         choices: [
           { words: say('postStatus.fromPost'), value: fromPost },
-          ...rowsOf(listed, language).map((row) => ({ words: say('postStatus.fromVersion', { version: [standsWords(row, language), savedWords(row)].filter(Boolean).join('. ') }), value: { from: 'version', id: row.id } })),
+          ...rowsOf(listed, language).map((row) => ({ words: choiceWords(row, language), value: { from: 'version', id: row.id } })),
           { words: say('postStatus.fromNothing'), value: { from: 'nothing' } },
         ],
         chosen: fromPost,
@@ -309,9 +362,7 @@ export function registerPostStatus(CMS, config, { lock }) {
         beginVersion({ collection: versions, post: id, from: 'version', ...held });
         return;
       }
-      const taken = { values: copied(now.currentValues), locales: copied(now.currentLocales) };
-      if (modified) await takenFrom(now);
-      beginVersion({ collection: versions, post: id, from: 'post', ...taken, keep: modified });
+      await beginFromForm({ draft: now, collection: versions, post: id, from: 'post', modified });
     };
 
     // *New coming version*, in a coming version's form: begun from that version as its form holds
@@ -322,37 +373,32 @@ export function registerPostStatus(CMS, config, { lock }) {
       if (!now || post === '') return;
       const modified = modifiedNow();
       if (modified && !await ask({
-        title: say('postStatus.beginTitle', { title: title() }),
+        title: say('postStatus.beginTitle', { title: titleOf(post, postsOf(versions)) }),
         words: say('postStatus.beginUnsavedVersion'),
         answers: [{ words: say('postStatus.cancel'), answer: false }, { words: say('postStatus.begin'), answer: true, first: true }],
       })) return;
-      const taken = { values: copied(now.currentValues), locales: copied(now.currentLocales) };
-      if (modified) await takenFrom(now);
-      beginVersion({ collection: versions, post, from: 'version', ...taken, keep: modified });
+      await beginFromForm({ draft: now, collection: versions, post, from: 'version', modified });
     };
 
-    // *Unpublish*: asks first, in words that say what leaves the site, what its address then
-    // answers and how many coming versions then wait, with the safe answer where the focus starts;
-    // then saves the post's file as a draft and opens that save in the form, with the form's
-    // unsaved changes still in it, unsaved.
+    // *Unpublish*: asks first, in words that say what a visitor then meets at the post's address,
+    // how many coming versions then wait and what they hold back, and that their share links end
+    // (words.js), with the safe answer where the focus starts; then saves the post's file as a
+    // draft and opens that save in the form, with the form's unsaved changes still in it, unsaved.
+    // What the question needs is read as the source and the service stand at the press.
     const unpublish = async () => {
       setRefusal(null);
       const now = store?.current;
       if (!now) return;
       const modified = modifiedNow();
-      const listed = await readComingVersions({ collection, post: id, credential: signedInCredential });
-      const waiting = listed === null ? null : waitingOnce(listed, language);
-      const waits = waiting === null ? say('postStatus.unpublishWaitsUnknown') : waiting === 1 ? say('postStatus.unpublishWaits.one') : waiting > 1 ? say('postStatus.unpublishWaits.other', { n: waiting }) : null;
-      const words = [
-        say(plain(field.get('address')) === false ? 'postStatus.unpublishNoPage' : 'postStatus.unpublishPage'),
-        waits,
-        language ? say('postStatus.unpublishOthers') : null,
-        say('postStatus.unpublishKept'),
-        modified ? say('postStatus.unpublishUnsaved') : null,
-      ].filter(Boolean).join(' ');
+      setWorking('unpublish');
+      const [listed, settings, sets] = await Promise.all([
+        readComingVersions({ collection, post: id, credential: signedInCredential }),
+        readSettings(),
+        readSetsFile({ api, repository, branch, credential: signedInCredential }).catch(() => null),
+      ]).finally(() => setWorking(null));
+      const question = unpublishQuestion({ title: titleOf(id, collection), language, page: pageOf({ address: plain(field.get('address')) !== false, settings, id }), versions: listed, sets, modified });
       const yes = await ask({
-        title: language ? say('postStatus.unpublishTitleIn', { title: title(), language: languageName(language) }) : say('postStatus.unpublishTitle', { title: title() }),
-        words,
+        ...question,
         answers: [{ words: say('postStatus.cancel'), answer: false, first: true }, { words: say('postStatus.unpublish'), answer: true, danger: true }],
       });
       if (!yes) return;
@@ -373,46 +419,59 @@ export function registerPostStatus(CMS, config, { lock }) {
         });
         if (result.refusal) {
           setRefusal(wordsShown(result.refusal));
+          refocus('unpublish');
           return;
         }
         // The save as the form's own, and what the form held unsaved over it, as unsaved changes.
-        try {
-          await sveltia()?.refresh();
-        } catch (error) {
-          console.warn(`The source could not be read anew: ${error.message}`);
-        }
+        await readAnew();
         await globalThis.konziloLatest?.(store);
         const next = store.current;
         if (modified && next) {
           await sveltia().restore(next, { currentLocales: locales, currentSlugs: copied(next.currentSlugs), currentValues: { ...before, [pane]: { ...before[pane], [STATUS_PATH]: DRAFT } }, files: {}, pendingEntries: [] });
           next.interacted = true;
         }
-        told = { form: key, words: say('postStatus.unpublished') };
-        focusIn = key;
+        told = { place, words: unpublishedWords(language) };
+        focusIn = place;
         announce(told.words);
         lookNow();
         saveSeen();
       } catch (error) {
         console.warn(`The post could not be unpublished: ${error.message}`);
         setRefusal(say('postStatus.notUnpublished'));
+        refocus('unpublish');
       } finally {
         setBusy(false);
       }
     };
 
-    // An act stands switched off while the form's lock is asked for, while the publish status is
-    // read, and while an unpublishing is under way.
-    const act = (words, onClick, name) => h('button', { key: name, type: 'button', className: 'konzilo-part-button', 'data-act': name, disabled: lockAsked || busy || reading, onClick: once(onClick) }, words);
-    const mayBegin = !readOnly || lockAsked || ONLY_READ.has(why);
-    const mayUnpublish = !readOnly || lockAsked;
+    // An act stands switched off while the form's lock is asked for and while the publish status is
+    // read, before anything is pressed; while an act reads before its question, and while an
+    // unpublishing is under way, both acts are held, said to be so and still reached by the
+    // keyboard, so that the one pressed keeps the focus, and a press does nothing (APG,
+    // focusability of disabled controls); the one that reads, or saves, shows that it is working.
+    const act = (words, onClick, name) => h('button', {
+      key: name,
+      type: 'button',
+      className: 'konzilo-part-button',
+      'data-act': name,
+      disabled: lockAsked || reading,
+      'aria-disabled': busy || working !== null ? 'true' : undefined,
+      'aria-busy': working === name || (busy && name === 'unpublish') ? 'true' : undefined,
+      onClick: once(onClick),
+    }, words);
+    const mayBegin = !adminsPage && (!readOnly || lockAsked || ONLY_READ.has(why));
+    const mayUnpublish = !adminsPage && (!readOnly || lockAsked);
     const refused = refusal ? h('p', { role: 'alert', className: 'konzilo-status-refusal' }, refusal) : null;
 
     if (!drawn) return h('div', { ref: host, className: 'konzilo-status' });
     if (published || reading) {
       const label = (plain(field.get('options')) ?? []).find((one) => one?.value === PUBLISHED)?.label ?? PUBLISHED;
       const acts = [mayBegin ? act(say('postStatus.newVersion'), begin, 'new-version') : null, mayUnpublish ? act(say('postStatus.unpublish'), unpublish, 'unpublish') : null].filter(Boolean);
-      return h('div', { ref: host, className: 'konzilo-status', role: 'group', 'aria-labelledby': `${forID}-label`, ...busyWhile(reading) },
-        reading ? readingLine(say('publishing.reading'), { style: LINE, room: label }) : h('p', { style: LINE, className: 'konzilo-status-line', 'data-status': PUBLISHED }, label),
+      // The group is named by the status's label and described by the line, which a screen reader
+      // then says as the keyboard reaches an act in it.
+      const line = `${forID}-line`;
+      return h('div', { ref: host, className: 'konzilo-status', role: 'group', 'aria-labelledby': `${forID}-label`, ...(reading ? busyWhile(reading) : { 'aria-describedby': line }) },
+        reading ? readingLine(say('publishing.reading'), { style: LINE, room: label }) : h('p', { id: line, style: LINE, className: 'konzilo-status-line', 'data-status': PUBLISHED }, label),
         acts.length > 0 ? h('div', { className: 'konzilo-status-acts' }, acts) : null,
         refused);
     }
@@ -420,7 +479,7 @@ export function registerPostStatus(CMS, config, { lock }) {
     return h('div', { ref: host, className: 'konzilo-status' },
       Select ? h(Select, props) : null,
       isVersion && id !== '' && mayBegin ? h('div', { className: 'konzilo-status-acts' }, act(say('postStatus.newVersion'), beginFromThis, 'new-version')) : null,
-      told?.form === key && saved === DRAFT ? h('p', { className: 'konzilo-group-hint', 'data-unpublished': '' }, told.words) : null,
+      told?.place === place && saved === DRAFT ? h('p', { className: 'konzilo-group-hint', 'data-unpublished': '' }, told.words) : null,
       refused);
   });
 
@@ -471,17 +530,19 @@ export function registerPostStatus(CMS, config, { lock }) {
       const hands = sveltia();
       if (!hands || hands.entries().some(({ slug }) => slug === row.id)) return;
       event.preventDefault();
-      try {
-        await hands.refresh();
-      } catch (error) {
-        console.warn(`The source could not be read anew: ${error.message}`);
-      }
+      await readAnew();
       globalThis.location.hash = row.href;
     };
-    return shown(h('ul', { className: 'konzilo-coming-versions-list', 'aria-label': plain(field.get('label')) },
-      rowsOf(versions, form.language).map((row) => h('li', { key: row.id, 'data-version': row.id },
-        h('a', { href: row.href, onClick: open(row) }, standsWords(row, form.language)),
-        savedWords(row) === '' ? null : ' ',
-        savedWords(row) === '' ? null : h('span', { className: 'konzilo-coming-versions-saved' }, savedWords(row))))));
+    // A list for a screen reader too, which a list whose marks its style takes away is not in every
+    // browser; each row the link, and who saved it last parted from it by a full stop, as the
+    // choice of what to begin from parts them.
+    return shown(h('ul', { className: 'konzilo-coming-versions-list', role: 'list', 'aria-label': plain(field.get('label')) },
+      rowsOf(versions, form.language).map((row) => {
+        const { link, saved } = rowWords(row, form.language);
+        return h('li', { key: row.id, 'data-version': row.id },
+          h('a', { href: row.href, onClick: open(row) }, link),
+          saved === '' ? null : '. ',
+          saved === '' ? null : h('span', { className: 'konzilo-coming-versions-saved' }, saved));
+      })));
   });
 }

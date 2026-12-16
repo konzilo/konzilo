@@ -122,6 +122,8 @@ export function comingVersions({ ask, tree, site, record, lastSaves, warn = cons
       return {
         place,
         said,
+        // Its own title, as its file holds it, else as the last build read it.
+        own: (said.unread ? status.title : said.title) || null,
         entry: { ...status, id: place.id, type: place.type, title, versionOf, dateByMoment: said.dateByMoment === true, saved: saved.get(path) ?? null },
       };
     });
@@ -142,25 +144,28 @@ export function comingVersions({ ask, tree, site, record, lastSaves, warn = cons
     // its form is in, and `languages` its files in the order of the site's languages, each as
     // every() gives it, with `language`, its tag, null on a site in one language, and `moment`, the
     // moment it goes out as far as is known, its status's, else its file's where it is scheduled,
-    // else null. They stand in the order of their moments, by the earliest of each one's languages,
-    // then those that are no draft whose moment nothing tells, and drafts last, alike by their IDs.
+    // else null, `draft`, whether its file says it is a draft, as its status says where the file
+    // cannot be read, and `ownTitle`, its own title, which tells it from the post's other coming
+    // versions, null where it has none. They stand in the order of their moments, by the earliest of each one's
+    // languages, then those that are no draft whose moment nothing tells, and drafts last, alike by
+    // their IDs.
     async of({ collection, post }) {
       const described = site();
       const [type] = Object.entries(described?.types ?? {}).find(([, one]) => one.collection === collection) ?? [];
       if (type === undefined) return null;
       const tags = described.languages.map(({ tag }) => tag);
       const versions = new Map();
-      for (const { place, said, entry } of await read(await tree())) {
+      for (const { place, said, own, entry } of await read(await tree())) {
         if (place.type !== type || entry.versionOf !== post) continue;
         const one = versions.get(place.id) ?? { id: place.id, collection: comingFolder(collection), languages: [] };
-        one.languages.push({ ...entry, language: place.language, moment: momentOf(entry.at ?? null) ?? said.moment ?? null, draft: said.unread ? entry.status === DRAFT : said.status === DRAFT });
+        one.languages.push({ ...entry, ownTitle: own, language: place.language, moment: momentOf(entry.at ?? null) ?? said.moment ?? null, draft: said.unread ? entry.status === DRAFT : said.status === DRAFT });
         versions.set(place.id, one);
       }
       const placedOf = new Map([...versions.values()].map((one) => [one.id, placeOf(one)]));
       const before = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
       return [...versions.values()]
         .sort((a, b) => before(placedOf.get(a.id)[0], placedOf.get(b.id)[0]) || before(placedOf.get(a.id)[1], placedOf.get(b.id)[1]) || before(a.id, b.id))
-        .map((one) => ({ ...one, languages: one.languages.sort((a, b) => tags.indexOf(a.language) - tags.indexOf(b.language)).map(({ draft, ...language }) => language) }));
+        .map((one) => ({ ...one, languages: one.languages.sort((a, b) => tags.indexOf(a.language) - tags.indexOf(b.language)) }));
     },
   };
 }

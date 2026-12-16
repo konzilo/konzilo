@@ -2,7 +2,8 @@
 // gives itself as it loads, `tab`, with what Sveltia signed in with.
 //
 // Gives { hold(form, { takeOver }), release(form), end(), locks(after, signal), watch(seen) }:
-// `hold` gives { held: true, since }, { holder: { name, since, yours } }, { adminOnly: true },
+// `hold` gives { held: true, since }, { holder: { name, since, yours } }, either with `adminsPage`
+// where the form is a legal page's own and whoever asks is no Admin (ADR 0098), { adminOnly: true },
 // { fromFeed: true } for a post made from a feed, which no form saves (ADR 0079), { fromSource:
 // { label } } for a post made from a data source, by the source's label, which no form saves either, { shut: true,
 // purge } while an Admin's purge waits, runs or is unfinished, `purge` how it stands (ADR 0078),
@@ -45,14 +46,20 @@ export function lockClient({ tab, credential, ask = (...args) => globalThis.fetc
     }
   };
 
+  const adminsPage = (answered) => (answered?.adminsPage === true ? { adminsPage: true } : {});
+
   const client = {
     async hold(form, { takeOver = false } = {}) {
       const answer = await call('PUT', lockOf(form), takeOver ? { takeOver: 'true' } : {});
       if (answer === null) return null;
-      if (answer.status === 200) return { held: true, since: (await json(answer))?.since ?? null };
+      if (answer.status === 200) {
+        const held = await json(answer);
+        return { held: true, since: held?.since ?? null, ...adminsPage(held) };
+      }
       if (answer.status === 409) {
-        const holder = (await json(answer))?.holder;
-        return holder ? { holder: { name: holder.name, since: holder.since, yours: holder.yours === true } } : null;
+        const other = await json(answer);
+        const holder = other?.holder;
+        return holder ? { holder: { name: holder.name, since: holder.since, yours: holder.yours === true }, ...adminsPage(other) } : null;
       }
       if (answer.status === 403) {
         const why = await json(answer);

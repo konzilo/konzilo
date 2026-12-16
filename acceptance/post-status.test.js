@@ -7,10 +7,14 @@
 // saved it, and its link opens it; one begun from another coming version holds that version's
 // fields, and one begun from nothing what a new form holds; a Save stopped by a problem of the
 // published post names *New coming version*, and the coming version begun from it saves as a
-// draft; *Unpublish* asks first and saves nothing on no, and on yes the post is a draft, its form
-// has the three choices, its page leaves the site at the next build, and its scheduled coming
-// version waits for its post, which its list and the *Publishing* page say; and a post that went
-// out at its moment has the line, and a change to it saves with no choice of status, as published.
+// draft; *Unpublish* asks first and saves nothing on no; a refusal is said as an alert, with the
+// focus on the act; on yes, with a change not saved, the acts are held while it saves, the focus
+// staying on the act, and then the post is a draft, its form has the three choices, which take the
+// focus, a status message says so once, the change stays in the form unsaved, its page leaves the
+// site at the next build, and its scheduled coming version waits for its post, which its list and
+// the *Publishing* page say; and a post that went out at its moment has the line, and a change to
+// it saves with no choice of status, as published; and a legal page's own form, which an Editor
+// may change, has the line and neither act for her.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -42,6 +46,8 @@ describe('how a post stands in its form, in Compose', () => {
   let token;
   let signedIn;
   let ebba;
+  // A published page an Admin chose as a legal page.
+  let legalPage;
 
   const get = async (url, init) => {
     try {
@@ -122,6 +128,13 @@ describe('how a post stands in its form, in Compose', () => {
       for (const id of [pub, out]) assert.equal((await statusOnce(`articles/${id}.md`, (one) => one.status === 'live'))?.status, 'live', `${id} is live`);
     }
 
+    // A page an Admin chooses as a legal page.
+    const [page] = (await api(`${repository()}/contents/pages`)).filter(({ name }) => name.endsWith('.md'));
+    legalPage = page.name.replace(/\.md$/, '');
+    const settings = await api(`${repository()}/contents/settings.json`);
+    const chosen = { ...JSON.parse(Buffer.from(settings.content, 'base64').toString()), legalPages: { privacyPolicy: legalPage } };
+    await api(`${repository()}/contents/settings.json?sudo=anna`, { method: 'PUT', body: JSON.stringify({ content: Buffer.from(`${JSON.stringify(chosen, null, 2)}\n`).toString('base64'), message: 'A save', sha: settings.sha }) });
+
     // The Editor signs in once, as she would, and every other tab of hers finds the sign-in.
     const session = await openEditor('chromium', site);
     try {
@@ -159,19 +172,20 @@ describe('how a post stands in its form, in Compose', () => {
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await notice().first().waitFor({ timeout: WITHIN });
       };
-      // The form the editor arrives at by `act`, once the form shown before it has gone.
-      const arrivedAt = async (pattern, act) => {
+      // The form the editor arrives at by `act`, once the form shown before it has gone and `ready`
+      // is shown, its name by default.
+      const arrivedAt = async (pattern, act, ready = name()) => {
         await page.evaluate(() => {
           for (const field of document.querySelectorAll('section.field')) field.dataset.left = '';
         });
         await act();
         await page.waitForFunction((source) => new RegExp(source).test(window.location.hash), pattern.source, { timeout: WITHIN });
         await page.locator('section.field[data-left]').first().waitFor({ state: 'detached', timeout: WITHIN });
-        await name().waitFor({ timeout: WITHIN });
+        await ready.waitFor({ timeout: WITHIN });
       };
-      const go = (address) => arrivedAt(new RegExp(`${address.slice(1)}$`), () => page.evaluate((to) => {
+      const go = (address, ready) => arrivedAt(new RegExp(`${address.slice(1)}$`), () => page.evaluate((to) => {
         window.location.hash = to;
-      }, address));
+      }, address), ready);
       const toPost = () => arrivedAt(new RegExp(`/collections/articles/entries/${pub}$`), () => page.getByRole('button', { name: 'Cancel Editing' }).click());
       // The acts, once the tab holds the form's lock and they are on.
       const actsOn = () => newVersion().and(page.locator(':enabled')).waitFor({ timeout: WITHIN });
@@ -235,9 +249,16 @@ describe('how a post stands in its form, in Compose', () => {
         await toPost();
         await status().getByText('Published', { exact: true }).waitFor();
         assert.equal(await headline().inputValue(), title);
-        assert.equal(await page.getByText('Restore Draft').count(), 0);
+        // Once the form's lock is answered, Sveltia looks for a draft backup to offer: the form
+        // keeps none, so none is offered.
+        await actsOn();
+        assert.equal(await page.evaluate(async () => {
+          const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+          return (await globalThis.konziloForms.backupOf(draft)) ?? null;
+        }), null, 'the form keeps no draft backup');
+        assert.equal(await page.getByRole('alertdialog', { name: 'Restore Draft' }).count(), 0);
         const row = list().locator(`li[data-version="${first}"]`);
-        await row.getByRole('link', { name: 'Draft', exact: true }).waitFor({ timeout: WITHIN });
+        await row.getByRole('link', { name: `Draft: ‘${title}’`, exact: true }).waitFor({ timeout: WITHIN });
         await row.getByText(new RegExp(`^Last saved .* by ${ebba}\\.$`)).waitFor({ timeout: 60_000 });
         assert.equal(await list().getByRole('list', { name: 'Coming versions' }).count(), 1);
         await arrivedAt(new RegExp(`/collections/articles-coming/entries/${first}$`), () => row.getByRole('link').click());
@@ -252,7 +273,7 @@ describe('how a post stands in its form, in Compose', () => {
         await newVersion().click();
         const from = question().getByRole('group', { name: 'Begin from' });
         await from.waitFor();
-        assert.deepEqual((await from.getByRole('radio').evaluateAll((all) => all.map((one) => one.closest('label').textContent))).map((words) => words.replace(/\. Last saved .*$/, '')), ['This post, as the form holds it', 'Coming version: Draft', 'Nothing, an empty form']);
+        assert.deepEqual((await from.getByRole('radio').evaluateAll((all) => all.map((one) => one.closest('label').textContent))).map((words) => words.replace(/\. Last saved .*$/, '')), ['This post, as the form holds it', `Draft: ‘${title}’`, 'Nothing, an empty form']);
         await from.getByRole('radio').nth(1).check();
         await arrivedAt(/\/collections\/articles-coming\/new$/, () => question().getByRole('button', { name: 'Begin', exact: true }).click());
         await page.getByText(`This is a coming version of ‘${title}’.`).waitFor({ timeout: WITHIN });
@@ -297,29 +318,64 @@ describe('how a post stands in its form, in Compose', () => {
         // no draft. On no nothing is saved.
         await saveAs('ebba', `articles-coming/${waiting}.md`, withFields(await textOf(pubPath), { versionOf: pub, title: `${title}, later`, status: 'scheduled', moment }));
         assert.equal((await statusOnce(`articles-coming/${waiting}.md`, (one) => one.status === 'scheduled'))?.status, 'scheduled');
-        await list().locator(`li[data-version="${waiting}"]`).getByRole('link', { name: /^Scheduled, .*2999/ }).waitFor({ timeout: 60_000 });
+        await list().locator(`li[data-version="${waiting}"]`).getByRole('link', { name: new RegExp(`^Scheduled: ‘${title}, later’, .*2999`) }).waitFor({ timeout: 60_000 });
         await actsOn();
         await unpublish().click();
         await question().getByRole('heading', { name: `Unpublish ‘${title}’?` }).waitFor();
-        await question().getByText('Its page leaves the site within about a minute, and its address then answers that the page is not found. One coming version of it then waits until the post is published again. The post stays here as a draft, and can be published again.', { exact: true }).waitFor();
+        await question().getByText('The page leaves the site within about a minute, and anyone who goes to its address is then told that the page is not found. One coming version of the post then waits until the post is published again. Open share links to the post’s coming versions end, and stay ended when the post is published again. The post stays here as a draft, and can be published again.', { exact: true }).waitFor();
         assert.equal(await question().getByRole('button', { name: 'Cancel', exact: true }).evaluate((one) => one === document.activeElement), true);
         await question().getByRole('button', { name: 'Cancel', exact: true }).click();
         await question().waitFor({ state: 'detached' });
         assert.equal((await lastCommit(pubPath)).sha, before.sha, 'nothing is saved on no');
         await status().getByText('Published', { exact: true }).waitFor();
 
-        // On yes the post is a draft, saved by the Editor, and its form has the three choices.
+        // A refusal is said under the acts, as an alert, and the focus stands on the act refused:
+        // here Forgejo refuses the commit.
+        const commits = (url) => url.href === `${site.origin.git}/api/v1${repository()}/contents`;
+        await page.route(commits, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 403, json: {} }) : route.continue()));
         await unpublish().click();
         await question().getByRole('button', { name: 'Unpublish', exact: true }).click();
+        await status().getByRole('alert').getByText('The post could not be unpublished just now. Nothing has been saved.').waitFor({ timeout: WITHIN });
+        assert.equal(await unpublish().evaluate((one) => one === document.activeElement), true, 'the focus stands on the act refused');
+        await page.unroute(commits);
+        assert.equal((await lastCommit(pubPath)).sha, before.sha, 'nothing is saved');
+
+        // On yes, with a change in the form that is not saved, the post is a draft, saved by the
+        // Editor: while it saves, both acts are held and the focus stays on the act pressed; then
+        // its form has the three choices, which take the focus, a status message says so once, and
+        // the change stays in the form, unsaved.
+        await headline().fill(`${title}, not saved`);
+        // Pressed by the keyboard, which leaves the focus on the act: a click does not in Safari.
+        await unpublish().focus();
+        let goOn;
+        const held = new Promise((go) => {
+          goOn = go;
+        });
+        await page.route(commits, async (route) => {
+          if (route.request().method() === 'POST') await held;
+          return route.continue();
+        });
+        await page.keyboard.press('Enter');
+        await question().getByText(/ The changes in this form that are not saved stay in the form, unsaved\.$/).waitFor();
+        await question().getByRole('button', { name: 'Unpublish', exact: true }).click();
+        await page.waitForFunction(() => document.activeElement?.dataset.act === 'unpublish' && document.activeElement.getAttribute('aria-disabled') === 'true', null, { timeout: WITHIN });
+        assert.equal(await newVersion().getAttribute('aria-disabled'), 'true');
+        goOn();
         await status().getByRole('radio', { name: 'Draft', exact: true }).waitFor({ timeout: 60_000 });
+        await page.unroute(commits);
         assert.equal(await status().getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
+        await page.waitForFunction(() => document.activeElement?.closest('[data-key-path="group-status.status"]') && document.activeElement.getAttribute('aria-checked') === 'true', null, { timeout: WITHIN });
         await status().getByText('Unpublished. The post is now a draft.').waitFor();
+        const told = page.getByRole('status').filter({ hasText: 'Unpublished. The post is now a draft.' });
+        await told.waitFor();
+        assert.equal(await told.count(), 1, 'said once');
         assert.equal(await status().getByRole('button').count(), 0);
-        assert.equal(frontMatterOf(await fileOnce(pubPath, (fields) => fields.status === 'draft')).status, 'draft');
+        const draftFile = frontMatterOf(await fileOnce(pubPath, (fields) => fields.status === 'draft'));
+        assert.deepEqual([draftFile.status, draftFile.headline], ['draft', title], 'nothing of what the form holds unsaved is saved');
         const unpublished = await lastCommit(pubPath);
         assert.notEqual(unpublished.sha, before.sha);
         assert.equal(unpublished.commit.message.trim(), `Unpublish articles “${pub}”`);
-        assert.equal(await headline().inputValue(), title, 'the form holds the post as it was last saved');
+        assert.equal(await headline().inputValue(), `${title}, not saved`, 'the change not saved stays in the form');
         // Its page leaves the site at the next build, and its scheduled coming version then waits
         // for its post, which its list says.
         assert.equal((await siteOnce(live.address, (answered) => answered === 404)).status, 404);
@@ -346,6 +402,18 @@ describe('how a post stands in its form, in Compose', () => {
         await save();
         const saved = frontMatterOf(await fileOnce(`articles/${out}.md`, (fields) => fields.status === 'published'));
         assert.deepEqual([saved.status, saved.headline], ['published', `${title}, changed`]);
+        await status().getByText('Published', { exact: true }).waitFor();
+
+        // A legal page's own form is the Editor's to change, and what becomes of the page on the
+        // site an Admin's alone: once the service has answered for the form's lock, the line stands
+        // with neither act.
+        // A page has no main headline, so its title is no working name.
+        const pageTitle = page.getByRole('textbox', { name: 'Title', exact: true });
+        await go(`#/collections/pages/entries/${legalPage}`, pageTitle);
+        await status().getByRole('group', { name: 'Status' }).getByText('Published', { exact: true }).waitFor({ timeout: WITHIN });
+        await page.waitForFunction(() => document.querySelector('.konzilo-status') !== null && document.querySelector('.konzilo-status button') === null, null, { timeout: WITHIN });
+        assert.equal(await pageTitle.isEditable(), true, 'the form is the Editor\'s to change');
+        assert.equal(await status().getByRole('button').count(), 0);
         await status().getByText('Published', { exact: true }).waitFor();
 
         assert.deepEqual(seen.refused, []);

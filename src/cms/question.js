@@ -1,10 +1,11 @@
 // The editor's one question in a dialog of its own, where Sveltia has none to ask with: before a
 // copy from another language writes over what a field holds (copy/register.js), before a form
 // with unsaved changes is left for the live preview (preview/live-link-register.js), and before a
-// post is unpublished (post-status/register.js). One dialog,
-// drawn in Sveltia's colours, so that it follows light and dark mode, its heading naming it and its
-// words describing it, each answer a button, where the focus starts on the one given, and Escape
-// answers none.
+// post is unpublished (post-status/register.js). Each is a confirmation, which interrupts the work
+// and asks for an answer before anything is done, so it is an alert dialog (WAI-ARIA Authoring
+// Practices, Alert Dialog), as Sveltia's own confirmations are: one dialog, drawn in Sveltia's
+// colours, so that it follows light and dark mode, its heading naming it and its words describing
+// it, each answer a button, where the focus starts on the one given, and Escape answers none.
 //
 // A question with one choice to make among several, such as what a new coming version begins
 // from, is asked by choose(): the choices are radio buttons in a group named by its legend, one
@@ -19,6 +20,7 @@ let actions = null;
 function questionDialog() {
   if (question) return question;
   question = made('dialog', 'konzilo-question');
+  question.setAttribute('role', 'alertdialog');
   question.setAttribute('aria-labelledby', 'konzilo-question-heading');
   question.setAttribute('aria-describedby', 'konzilo-question-words');
   made('h2', null, question, '').id = 'konzilo-question-heading';

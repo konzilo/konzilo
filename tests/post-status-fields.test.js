@@ -89,16 +89,22 @@ function editor() {
   const { react, draw } = aReact();
   globalThis.__SVELTIA_CMS_REACT__ = react;
   const widgets = {};
+  const listeners = [];
   const Select = (props) => react.createElement('select', { 'data-sveltia': '', value: props.value }, props.field.get('options').map((one) => react.createElement('option', { key: one.value, value: one.value }, one.label)));
   registerPostStatus({
     registerFieldType: (name, widget) => { widgets[name] = widget; },
-    registerEventListener: () => {},
+    registerEventListener: (listener) => { listeners.push(listener); },
     getFieldType: (name) => (name === 'select' ? { control: Select } : undefined),
   }, CONFIG, { lock: { beforeSave: async () => null } });
   const field = (settings) => ({ get: (key) => settings[key] });
   return {
     status: ({ entry, draft }) => draw(() => react.createElement(widgets['konzilo-status'], { value: draft.currentValues._default[STATUS], onChange: () => {}, field: field(statusField), forID: 'status', entry, keyPath: STATUS })),
     list: ({ entry }) => draw(() => react.createElement(widgets['konzilo-coming-versions'], { field: field({ label: 'Coming versions', posts: 'articles', versions: 'articles-coming' }), forID: 'list', entry })),
+    // The checks at Save, of an entry as Sveltia hands one to `preSave`, on a site in one language.
+    atSave: async ({ collection = 'articles', id = POST, data }) => {
+      const entry = { get: (key) => ({ collection, slug: id, path: `${collection}/${id}.md`, data })[key] };
+      for (const { name, handler } of listeners) if (name === 'preSave') await handler({ entry });
+    },
   };
 }
 
@@ -115,6 +121,9 @@ describe('the status of a post in its form', () => {
     assert.deepEqual(acts(tree), [['New coming version', false], ['Unpublish', false]]);
     const [group] = find(tree, (element) => element.props.role === 'group');
     assert.equal(group.props['aria-labelledby'], 'status-label', 'the line and its acts are a group named by the status\'s label');
+    assert.equal(typeof group.props['aria-describedby'], 'string');
+    const [line] = find(tree, (element) => element.type === 'p' && element.props.id === group.props['aria-describedby']);
+    assert.equal(textOf(line), 'Published', 'and described by the line, which a screen reader then says as the group is reached');
   });
 
   test('says it in the interface language', async () => {
@@ -169,6 +178,18 @@ describe('a post that went out at its moment', () => {
     assert.equal(publishedInForm(null), true, 'a check at Save takes it as published');
   });
 
+  test('holds, where it went out by its triggers, the date the site gave it and no triggers, in what it was opened with too, so that its next save leaves its date and its address', async () => {
+    service({ status: { ...liveStatus('live'), posts: [{ ...liveStatus('live').posts[0], date: '2026-11-21T08:00:00Z' }] } });
+    const form = formOf({ saved: 'scheduled', date: '' });
+    const triggers = { 'group-status.triggers.0.0.published.0.0.type': 'article', 'group-status.triggers.0.0.since': '2026-11-20T10:00:00Z' };
+    for (const held of [form.draft.currentValues._default, form.draft.originalValues._default, form.draft.originalEntry.locales._default.content]) Object.assign(held, triggers);
+    const tree = await editor().status(form);
+    assert.deepEqual(lines(tree), ['Published']);
+    for (const held of [form.draft.currentValues._default, form.draft.originalValues._default]) {
+      assert.deepEqual(held, { [STATUS]: 'published', 'group-status.date': '2026-11-21T08:00:00Z', 'group-name.title': 'The offer' });
+    }
+  });
+
   test('stands in the room of the line, saying that it reads, with its acts switched off, until the service has said', async () => {
     const { answer } = service({ status: liveStatus('live'), held: true });
     const form = formOf({ saved: 'scheduled' });
@@ -198,6 +219,54 @@ describe('a post that went out at its moment', () => {
   });
 });
 
+// A published post dated ahead leaves the site until its date (ADR 0031), which a save from its
+// form must not do with no question: the form offers the status no choice that would say so.
+describe('a Save of a post that stands published', () => {
+  const stopped = async (drawn, data, of = {}) => {
+    try {
+      await drawn.atSave({ data, ...of });
+      return null;
+    } catch (error) {
+      return { reason: error.message, above: globalThis.__KONZILO_REFUSAL_WORDS__?.(error.message) };
+    }
+  };
+
+  test('is stopped where its date lies ahead, in words that say the page would leave the site until then and name New coming version', async () => {
+    service();
+    const drawn = editor();
+    await drawn.status(formOf({ saved: 'published' }));
+    const refusal = await stopped(drawn, { status: 'published', date: AHEAD, title: 'The offer' });
+    assert.match(refusal.reason, /^The post is published, but its date, 1 January 2999 at .+, lies ahead, so the page would leave the site until then\. To change the page from a day ahead, choose ‘New coming version’\. Otherwise set the date to a moment that has passed\.$/);
+    assert.equal(refusal.above, 'Saved like this, the page would leave the site, so nothing has been saved. Your text is still here. What to change:');
+  });
+
+  test('goes through where its date has passed, and where it has none', async () => {
+    service();
+    const drawn = editor();
+    await drawn.status(formOf({ saved: 'published' }));
+    assert.equal(await stopped(drawn, { status: 'published', date: PASSED }), null);
+    assert.equal(await stopped(drawn, { status: 'published' }), null);
+  });
+
+  test('is stopped for a post that went out at its moment, whose form holds the status published', async () => {
+    service({ status: liveStatus('live') });
+    const drawn = editor();
+    await drawn.status(formOf({ saved: 'scheduled' }));
+    assert.notEqual(await stopped(drawn, { status: 'published', date: AHEAD }), null);
+  });
+
+  test('is left to the status\'s own checks for a draft that is to be published and for a scheduled post, and to a coming version\'s for one', async () => {
+    service();
+    const drawn = editor();
+    await drawn.status(formOf({ saved: 'draft' }));
+    assert.equal(await stopped(drawn, { status: 'published', date: AHEAD }), null, 'a new post dated ahead waits for its date, as it always has');
+    await drawn.status(formOf({ saved: 'scheduled', date: AHEAD }));
+    assert.equal(await stopped(drawn, { status: 'scheduled', date: AHEAD }), null);
+    await drawn.status(formOf({ saved: 'published', collection: 'articles-coming', id: 'cccccccccccc' }));
+    assert.equal(await stopped(drawn, { status: 'published', date: AHEAD, versionOf: POST }, { collection: 'articles-coming', id: 'cccccccccccc' }), null);
+  });
+});
+
 describe('the acts of a published post, by the form\'s lock', () => {
   const drawnAs = async (why, asked = false) => {
     service();
@@ -218,12 +287,42 @@ describe('the acts of a published post, by the form\'s lock', () => {
     }
   });
 
+  test('are none in a legal page\'s own form for anyone but an Admin, whether the tab holds the form or reads it, and the line stays', async () => {
+    for (const [readOnly, why] of [[false, 'editing'], [true, 'reading'], [true, 'asking']]) {
+      service();
+      const form = formOf({ saved: 'published' });
+      setReadOnly(readOnly, { why, adminsPage: true });
+      const tree = await editor().status(form);
+      assert.deepEqual(lines(tree), ['Published'], why);
+      assert.deepEqual(acts(tree), [], why);
+    }
+  });
+
   test('are New coming version alone in a form that is read because another tab holds it', async () => {
     assert.deepEqual(acts(await drawnAs('reading')), [['New coming version', false]]);
   });
 
   test('are none in a form that can no longer be saved', async () => {
     for (const why of ['takenOver', 'staleBackup', 'shut']) assert.deepEqual(acts(await drawnAs(why)), [], why);
+  });
+});
+
+// An act that asks the service before its question shows that it is working, and an act under way
+// holds both acts, marked so for a screen reader and left where the keyboard has them, so that the
+// focus stays on the act that was pressed.
+describe('an act under way', () => {
+  const button = (tree, act) => find(tree, (element) => element.type === 'button' && element.props['data-act'] === act)[0];
+
+  test('shows that it is working while it reads, and holds both acts, still reached by the keyboard', async () => {
+    service({ held: true });
+    const form = formOf({ saved: 'published' });
+    const drawn = editor();
+    void button(await drawn.status(form), 'new-version').props.onClick();
+    const working = await drawn.status(form);
+    assert.deepEqual(['new-version', 'unpublish'].map((act) => {
+      const { props } = button(working, act);
+      return [act, props['aria-disabled'], props['aria-busy'], props.disabled];
+    }), [['new-version', 'true', 'true', false], ['unpublish', 'true', undefined, false]]);
   });
 });
 
@@ -266,12 +365,12 @@ describe('the list of a post\'s coming versions', () => {
     assert.deepEqual(asked, [`/_konzilo/coming-versions?collection=articles&post=${POST}`]);
   });
 
-  test('lists each with how it stands, its moment where it has one, who saved it last, and a link to its form, in the order the service gives', async () => {
+  test('lists each with how it stands, its own title and its moment where it has them, who saved it last, and a link to its form, in the order the service gives', async () => {
     service({
       versions: [
         version('v1', 'scheduled', { moment: '2031-03-01T08:00:00Z', at: '2031-03-01T08:00:00Z', saved: { moment: '2026-12-14T15:10:00Z', account: { login: 'anna', name: 'Anna Admin' } } }),
         version('v2', 'waiting-for-post', { saved: { moment: '2026-12-14T15:10:00Z', account: null } }),
-        version('v3', 'draft'),
+        version('v3', 'draft', { ownTitle: 'The offer, rewritten' }),
       ],
     });
     const tree = await editor().list(formOf({ saved: 'published' }));
@@ -282,9 +381,12 @@ describe('the list of a post\'s coming versions', () => {
     assert.equal(listed[1][0], 'Waits for its post');
     assert.match(listed[1][2], /^Last saved .*2026.*\.$/);
     assert.doesNotMatch(listed[1][2], / by /);
-    assert.deepEqual(listed[2].slice(0, 1).concat(listed[2][2]), ['Draft', null]);
+    assert.deepEqual(listed[2].slice(0, 1).concat(listed[2][2]), ['Draft: ‘The offer, rewritten’', null], 'by its own title where it has one, as two drafts may stand alike');
     const [list] = find(tree, (element) => element.type === 'ul');
     assert.equal(list.props['aria-label'], 'Coming versions');
+    assert.equal(list.props.role, 'list', 'a list for a screen reader too, whose style takes its marks away');
+    const [first] = find(tree, (element) => element.type === 'li');
+    assert.match(textOf(first), /^Scheduled, .*2031 at \d{2}:\d{2} \S+\. Last saved .*2026 at \d{2}:\d{2} \S+ by Anna Admin\.$/, 'the link and who saved it last parted by a full stop, each moment naming its time zone');
   });
 
   test('says in words that a scheduled one will be refused', async () => {

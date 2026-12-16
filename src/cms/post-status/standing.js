@@ -23,7 +23,7 @@ export const copied = (value) => (value === undefined ? undefined : JSON.parse(J
 // Where Sveltia keeps the draft of the post's form the status field last drew, and none once a
 // form of another kind is drawn.
 let shown = null;
-export function showsForm(store) {
+export function markFormShown(store) {
   shown = store ?? null;
 }
 

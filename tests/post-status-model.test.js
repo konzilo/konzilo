@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { begunValues, landingOf, maybeOut, rowsOf, savedStatus, standsPublished, waitingOnce } from '../src/cms/post-status/model.js';
+import { begunValues, hasVersionIn, landingOf, maybeOut, oldBackupOf, pageOf, rowsOf, savedStatus, savedTitle, standsPublished, waitingOnce } from '../src/cms/post-status/model.js';
 
 const STATUS = 'group-status.status';
 
@@ -52,6 +52,32 @@ describe('whether a post stands published in its form', () => {
     assert.equal(maybeOut({ saved: 'scheduled', date: '2026-12-01T08:00:00Z', triggers: [[{ moment: '2026-12-01T08:00:00Z' }]], now }), false, 'triggers tell no moment known ahead');
     assert.equal(maybeOut({ saved: 'published', date: '2026-12-01T08:00:00Z', triggers: '', now }), false);
     assert.equal(maybeOut({ saved: 'scheduled', date: '', triggers: '', now }), false);
+  });
+});
+
+// A type's coming versions that are not yet saved share one draft backup, whichever post each is
+// begun from, so one left from an earlier beginning stands in the way of the next.
+describe('a draft backup left from an earlier beginning of a coming version', () => {
+  const backup = (post) => ({ currentValues: { 'en-GB': { versionOf: post, 'group-name.title': 'Left' }, 'sv-SE': { versionOf: post } } });
+
+  test('is offered where it is of the same post and the new one takes no unsaved changes with it', () => {
+    assert.equal(oldBackupOf({ backup: backup('aaaaaaaaaaaa'), post: 'aaaaaaaaaaaa', taking: false }), 'offer');
+    assert.equal(oldBackupOf({ backup: { currentValues: { _default: { versionOf: 12 } } }, post: '12', taking: false }), 'offer', 'an ID read as a number');
+  });
+
+  test('is let go where it is of another post, whose form it would make of the new one, or of none', () => {
+    assert.equal(oldBackupOf({ backup: backup('bbbbbbbbbbbb'), post: 'aaaaaaaaaaaa', taking: false }), 'let-go');
+    assert.equal(oldBackupOf({ backup: { currentValues: { _default: {} } }, post: 'aaaaaaaaaaaa', taking: false }), 'let-go');
+    assert.equal(oldBackupOf({ backup: {}, post: 'aaaaaaaaaaaa', taking: false }), 'let-go');
+  });
+
+  test('is let go where the new one takes unsaved changes with it, which are then in no other keeping', () => {
+    assert.equal(oldBackupOf({ backup: backup('aaaaaaaaaaaa'), post: 'aaaaaaaaaaaa', taking: true }), 'let-go');
+  });
+
+  test('is nothing to do anything with where there is none', () => {
+    assert.equal(oldBackupOf({ backup: null, post: 'aaaaaaaaaaaa', taking: false }), 'none');
+    assert.equal(oldBackupOf({ backup: undefined, post: 'aaaaaaaaaaaa', taking: true }), 'none');
   });
 });
 
@@ -158,20 +184,74 @@ describe('a post\'s coming versions, as its form lists them', () => {
     assert.deepEqual(rowsOf(two, 'en-GB').map(({ id, file: held }) => [id, held?.status ?? null]), [['v1', 'scheduled'], ['v2', 'draft']]);
   });
 
-  test('count as waiting, once the post is unpublished, those on their way out in that language: none that is a draft, has no post, or has no file in it', () => {
+  test('count as waiting, once the post is unpublished, those set to go out in that language: scheduled or published, and none that is a draft, was refused, has no post, or has no file in it', () => {
     assert.equal(waitingOnce(one, null), 1);
     assert.equal(waitingOnce(two, 'en-GB'), 1);
     assert.equal(waitingOnce(two, 'sv-SE'), 0);
     const more = [
       { id: 'a', languages: [file(null, 'held-back')] },
-      { id: 'b', languages: [file(null, 'being-published')] },
+      { id: 'b', languages: [file(null, 'being-published', { draft: false })] },
       { id: 'c', languages: [file(null, 'failed')] },
       { id: 'd', languages: [file(null, 'waiting-for-post')] },
       { id: 'e', languages: [file(null, 'no-post')] },
-      { id: 'f', languages: [file(null, 'draft')] },
+      { id: 'f', languages: [file(null, 'draft', { draft: true })] },
+      { id: 'g', languages: [file(null, 'being-published', { draft: true })] },
     ];
-    assert.equal(waitingOnce(more, null), 4);
+    assert.equal(waitingOnce(more, null), 3, 'one just saved as a draft is a draft');
     assert.equal(waitingOnce([], null), 0);
+  });
+
+  test('tell whether a post has a coming version in a language, whatever its status', () => {
+    assert.equal(hasVersionIn(one, null), true);
+    assert.equal(hasVersionIn(two, 'sv-SE'), true);
+    assert.equal(hasVersionIn([{ id: 'v2', collection: 'articles-coming', languages: [file('en-GB', 'draft')] }], 'sv-SE'), false);
+    assert.equal(hasVersionIn([], null), false);
+  });
+});
+
+// A post is named in the questions of its form's acts, and of its coming version's, by the title
+// the site knows it by, not by what a form holds unsaved.
+describe('the title a post is named by in the questions of the acts', () => {
+  const entry = (id, path, locale, content) => ({ id: `e-${id}-${locale}`, slug: id, locales: { [locale]: { path, content } } });
+  const entries = [
+    { id: 'e-a', slug: 'aaaaaaaaaaaa', locales: { 'en-GB': { path: 'articles/en-GB/aaaaaaaaaaaa.md', content: { 'group-name.title': 'The offer' } }, 'sv-SE': { path: 'articles/sv-SE/aaaaaaaaaaaa.md', content: { 'group-name.title': 'Erbjudandet' } } } },
+    entry('cccccccccccc', 'articles-coming/cccccccccccc.md', '_default', { 'group-name.title': 'The offer, rewritten', versionOf: 'aaaaaaaaaaaa' }),
+    entry('bbbbbbbbbbbb', 'pages/bbbbbbbbbbbb.md', '_default', { title: 'A page' }),
+    entry('dddddddddddd', 'articles/dddddddddddd.md', '_default', { 'group-name.title': '  ' }),
+  ];
+
+  test('is the title its saved file holds, in the language of the pane', () => {
+    assert.equal(savedTitle({ entries, collection: 'articles', id: 'aaaaaaaaaaaa', locale: 'sv-SE' }), 'Erbjudandet');
+    assert.equal(savedTitle({ entries, collection: 'articles', id: 'aaaaaaaaaaaa', locale: 'en-GB' }), 'The offer');
+    assert.equal(savedTitle({ entries, collection: 'pages', id: 'bbbbbbbbbbbb', locale: '_default' }), 'A page');
+  });
+
+  test('is none of a coming version\'s, nor where the post is not held, has no file in the language, or no title', () => {
+    assert.equal(savedTitle({ entries, collection: 'articles', id: 'cccccccccccc', locale: '_default' }), null);
+    assert.equal(savedTitle({ entries, collection: 'articles', id: 'eeeeeeeeeeee', locale: '_default' }), null);
+    assert.equal(savedTitle({ entries, collection: 'articles', id: 'aaaaaaaaaaaa', locale: 'de-DE' }), null);
+    assert.equal(savedTitle({ entries, collection: 'articles', id: 'dddddddddddd', locale: '_default' }), null);
+  });
+});
+
+// What the question at *Unpublish* says of the post's address: what a visitor meets there once
+// the page has left the site.
+describe('what a post\'s address shows once it is unpublished', () => {
+  const settings = { startPage: { page: 'aaaaaaaaaaaa' }, notFound: { page: 'bbbbbbbbbbbb' } };
+
+  test('is the page for addresses not found, for a post of a type with an address', () => {
+    assert.equal(pageOf({ address: true, settings, id: 'cccccccccccc' }), 'not-found');
+    assert.equal(pageOf({ address: true, settings: null, id: 'aaaaaaaaaaaa' }), 'not-found', 'where the settings cannot be read');
+    assert.equal(pageOf({ address: true, settings: { startPage: {} }, id: 'aaaaaaaaaaaa' }), 'not-found');
+  });
+
+  test('is the site\'s own start page, for the start page an Admin chose', () => {
+    assert.equal(pageOf({ address: true, settings, id: 'aaaaaaaaaaaa' }), 'own-start');
+  });
+
+  test('is nothing of an address for the page for addresses not found, which has none, and for a type with no address', () => {
+    assert.equal(pageOf({ address: true, settings, id: 'bbbbbbbbbbbb' }), 'none');
+    assert.equal(pageOf({ address: false, settings, id: 'cccccccccccc' }), 'none');
   });
 });
 

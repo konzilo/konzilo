@@ -241,14 +241,42 @@ describe('the locks of the editor\'s forms', () => {
     assert.equal((await hold('pages/aaaaaaaaaaaa', 'ebba', TAB_C)).status, 200, 'the page\'s own form is as it was');
   }));
 
-  test('reads a coming version in each language of a site in several, and asks the source of no form that is no coming version', withService({
+  // A legal page's own form is open to an Editor, whose save of it the build refuses (ADR 0052),
+  // and the acts that begin a coming version of it or unpublish it are an Admin's alone: the lock
+  // says so to anyone else, held or not.
+  test('tells anyone but an Admin, with a legal page\'s own form, that the page is an Admin\'s to publish', withService(LEGAL, async ({ hold }) => {
+    const editor = await hold('pages/aaaaaaaaaaaa', 'ebba', TAB_B);
+    assert.equal(editor.status, 200);
+    assert.deepEqual(editor.body, { held: true, since: '2026-11-23T10:00:00.000Z', adminsPage: true });
+    const other = await hold('pages/aaaaaaaaaaaa', 'nameless', TAB_C);
+    assert.equal(other.status, 409, 'another Editor, while the form is held');
+    assert.equal(other.body.adminsPage, true);
+    const admin = await hold('pages/aaaaaaaaaaaa', 'anna', TAB_A);
+    assert.equal(admin.status, 409);
+    assert.equal('adminsPage' in admin.body, false, 'an Admin is told nothing');
+    assert.deepEqual((await hold('pages/aaaaaaaaaaaa', 'anna', TAB_A, { takeOver: 'true' })).body, { held: true, since: '2026-11-23T10:00:00.000Z' });
+    assert.deepEqual((await hold('pages/bbbbbbbbbbbb', 'ebba', TAB_B)).body, { held: true, since: '2026-11-23T10:00:00.000Z' }, 'a page that is no legal page');
+  }));
+
+  test('gives a legal page\'s own form with nothing said where the source cannot be read, since the build refuses what anyone but an Admin pushed', withService({
+    site: LEGAL.site,
+    files: { ...LEGAL.files, 'settings.json': () => { throw new Error('Forgejo is away'); } },
+  }, async ({ hold }) => {
+    assert.deepEqual((await hold('pages/aaaaaaaaaaaa', 'ebba', TAB_B)).body, { held: true, since: '2026-11-23T10:00:00.000Z' });
+  }));
+
+  test('reads a coming version in each language of a site in several, and of a form that is no coming version reads the settings alone, and nothing for an Admin or for a form of no type', withService({
     site: { languages: [{ tag: 'en-GB', locale: 'en_GB', main: true }, { tag: 'sv-SE', locale: 'sv_SE' }], types: { page: { collection: 'pages' } } },
     files: { 'settings.json': LEGAL.files['settings.json'], 'pages-coming/sv-SE/cccccccccccc.md': version('aaaaaaaaaaaa') },
   }, async ({ hold, asked }) => {
     assert.equal((await hold('pages-coming/cccccccccccc', 'ebba', TAB_B)).status, 403);
     asked.length = 0;
     assert.equal((await hold('pages/cccccccccccc', 'ebba', TAB_B)).status, 200);
+    assert.deepEqual(asked.filter((path) => path.includes('/contents/')), ['/api/v1/repos/org/source/contents/settings.json']);
+    asked.length = 0;
+    assert.equal((await hold('pages/dddddddddddd', 'anna', TAB_A)).status, 200);
     assert.equal((await hold('other-coming/cccccccccccc', 'ebba', TAB_B)).status, 200, 'no type\'s coming versions');
+    assert.equal((await hold('terms/cccccccccccc', 'ebba', TAB_B)).status, 200, 'no type\'s posts');
     assert.deepEqual(asked.filter((path) => path.includes('/contents/')), []);
   }));
 

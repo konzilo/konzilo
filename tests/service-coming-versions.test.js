@@ -290,6 +290,32 @@ describe('the service\'s answers of coming versions', () => {
       assert.deepEqual((await versionsOf('?collection=articles&post=cccccccccccc')).body, { versions: [] }, 'none for a post that has none');
     }));
 
+    test('tell of each language whether its file says it is a draft, so that one saved since the last build is told by what it is saved as', withService({}, async ({ built, versionsOf, save }) => {
+      save({ sha: 'c5', by: 'anna', at: '2026-12-05T08:00:00Z', files: { 'articles-coming/ffffffffffff.md': post({ title: 'Just begun', status: 'draft', versionOf: 'aaaaaaaaaaaa' }) } });
+      built({
+        [OFFER]: OFFER_BUILT,
+        [DRAFT]: versionBuilt('cccccccccccc', 'The offer, reworked', { state: 'off' }),
+        [SCHEDULED]: versionBuilt('dddddddddddd', 'The offer, open', { state: 'waiting', at: '2027-01-01T08:00:00.000Z' }),
+      });
+      const { body } = await versionsOf('?collection=articles&post=aaaaaaaaaaaa');
+      assert.deepEqual(Object.fromEntries(body.versions.map(({ id, languages: [one] }) => [id, [one.status, one.draft]])), {
+        dddddddddddd: ['scheduled', false],
+        eeeeeeeeeeee: ['being-published', false],
+        cccccccccccc: ['draft', true],
+        ffffffffffff: ['being-published', true],
+      });
+    }));
+
+    test('give each language its own title, as its file holds it, apart from its post\'s, which names it elsewhere', withService({}, async ({ built, versionsOf }) => {
+      built({ [OFFER]: OFFER_BUILT, [DRAFT]: versionBuilt('cccccccccccc', 'The offer, reworked', { state: 'off' }) });
+      const { body } = await versionsOf('?collection=articles&post=aaaaaaaaaaaa');
+      assert.deepEqual(Object.fromEntries(body.versions.map(({ id, languages: [one] }) => [id, [one.ownTitle, one.title]])), {
+        dddddddddddd: ['The offer, open', 'The offer'],
+        eeeeeeeeeeee: ['The offer, closed', 'The offer'],
+        cccccccccccc: ['The offer, reworked', 'The offer'],
+      });
+    }));
+
     test('give each coming version its languages, in the site\'s order, each with its own status, and place it by the earliest of their moments', withService({
       site: TWO,
       source: [

@@ -7,14 +7,15 @@
 // that holds the form's unsaved changes, as a draft that names the post, while the post's form
 // opens again as it was last saved; begun from another coming version the new form holds that
 // version's fields, and from nothing what a new form holds; a person who leaves a coming version's
-// form lands in its post's form; a coming version's own form begins another from itself;
-// *Unpublish* asks first, with the safe answer where the focus starts, and saves nothing unless it
-// is confirmed; a post made from a feed has the line and no act; a post that went out at its moment
-// has the line, and its next save writes the status published; and a Save stopped by a problem of
-// a published post names *New coming version*, by which the work is put away as a draft; and on a
-// site in two languages each translation has its own line, *Unpublish* names the language of its
-// pane, and one coming version holds both languages. The service and Forgejo are this test's own
-// stand-ins.
+// form lands in its post's form; a coming version's own form begins another from itself; a draft
+// backup left from beginning a coming version of another post is let go, and one of the same post
+// offered over the filled form; *Unpublish* asks first, with the safe answer where the focus
+// starts, and saves nothing unless it is confirmed; a post made from a feed has the line and no
+// act; a post that went out at its moment has the line, and its next save writes the status
+// published; and a Save stopped by a problem of a published post names *New coming version*, by
+// which the work is put away as a draft; and on a site in two languages each translation has its
+// own line, *Unpublish* names the language of its pane, and one coming version holds both
+// languages. The service and Forgejo are this test's own stand-ins.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -89,6 +90,14 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await page.locator('section.field[data-left]').first().waitFor({ state: 'detached' });
       await name().waitFor();
     };
+    // One file of the test repository, by its path, where the engine keeps them in the browser's
+    // own file system: Playwright's WebKit keeps them in memory alone, where none is read.
+    const readable = engineName !== 'webkit';
+    const fileAt = (path) => page.evaluate(async (parts) => {
+      let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('sveltia-cms-test');
+      for (const one of parts.slice(0, -1)) folder = await folder.getDirectoryHandle(one);
+      return (await (await folder.getFileHandle(parts.at(-1))).getFile()).text();
+    }, path.split('/'));
     const statusOf = (id, title, more = {}) => ({ file: `articles/${id}.md`, version: 'v1', status: 'live', stillShown: true, id, type: 'article', title, address: '/the-offer/', ...more });
     const versionOf = (id, standing, more = {}) => ({ id, collection: 'articles-coming', languages: [{ language: null, file: `articles-coming/${id}.md`, version: 'v1', status: standing, moment: null, dateByMoment: false, saved: { moment: '2026-12-14T15:10:00Z', account: { login: 'ebba', name: 'Ebba Editor' } }, ...more }] });
     // A published article, saved through its form, and its ID.
@@ -142,10 +151,17 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       for (const choice of ['Draft', 'Scheduled', 'Published']) await choices.getByRole('radio', { name: choice, exact: true }).waitFor();
       assert.equal(await status().getByRole('button').count(), 0, 'no act in a new post\'s form');
       assert.equal(await list().isVisible(), false, 'and no list of coming versions');
+      const versionsRead = page.waitForResponse((answer) => answer.url().includes('/_konzilo/coming-versions?'));
       await save();
       await choices.getByRole('radio', { name: 'Draft', exact: true }).waitFor();
       assert.equal(await choices.getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
       assert.equal(await status().getByRole('button').count(), 0, 'no act in a draft\'s form');
+      // A draft with no coming version shows no list, once the list has read them and drawn what
+      // it read.
+      await versionsRead;
+      await page.evaluate(() => new Promise((drawn) => {
+        requestAnimationFrame(() => requestAnimationFrame(drawn));
+      }));
       assert.equal(await list().isVisible(), false);
 
       await choices.getByRole('radio', { name: 'Published', exact: true }).click();
@@ -159,12 +175,18 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.equal(await status().getByRole('radio').count(), 0, 'no select');
       await newVersion().and(page.locator(':enabled')).waitFor();
       assert.deepEqual(await group.getByRole('button').evaluateAll((all) => all.map((one) => one.textContent)), ['New coming version', 'Unpublish']);
-      // The keyboard reaches each: the tab key goes from the one to the other, and Enter presses.
+      assert.equal(await group.evaluate((one) => document.getElementById(one.getAttribute('aria-describedby'))?.textContent), 'Published', 'the group is described by the line');
+      // The keyboard reaches each, the Tab key going from the one to the other, and Enter presses
+      // the one it is on.
       await newVersion().focus();
       // Safari's Tab key passes buttons by unless the system is set to full keyboard access, and
       // takes them with the Option key.
       await page.keyboard.press(engineName === 'webkit' ? 'Alt+Tab' : 'Tab');
       assert.equal(await unpublish().evaluate((one) => one === document.activeElement), true);
+      await page.keyboard.press('Enter');
+      await question().getByRole('heading', { name: 'Unpublish ‘The offer’?' }).waitFor();
+      await page.keyboard.press('Escape');
+      await question().waitFor({ state: 'detached' });
       // The list, under the status group, says in a line that the post has none.
       await list().getByText('This post has no coming version.').waitFor();
       const order = await page.locator('section.field[data-key-path]').evaluateAll((all) => all.map((one) => one.dataset.keyPath).filter((key) => !key.includes('.')));
@@ -177,7 +199,8 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await name().fill('The offer, rewritten');
       await newVersion().click();
       const dialog = question();
-      await dialog.getByRole('heading', { name: 'New coming version of ‘The offer, rewritten’' }).waitFor();
+      // The post is named by its saved title, not by what the form holds unsaved.
+      await dialog.getByRole('heading', { name: 'New coming version of ‘The offer’' }).waitFor();
       await dialog.getByText('The coming version opens in a form of its own, as a draft. Nothing is saved until you save that form. This form holds changes that are not saved. A coming version begun from this post takes them with it, and this form goes back to what was last saved.').waitFor();
       const from = dialog.getByRole('group', { name: 'Begin from' });
       assert.deepEqual(await from.getByRole('radio').evaluateAll((all) => all.map((one) => [one.closest('label').textContent, one.checked])), [['This post, as the form holds it', true], ['Nothing, an empty form', false]]);
@@ -205,19 +228,26 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       version = await idShown();
       assert.ok(version, 'the coming version is saved');
       assert.match(await hash(), new RegExp(`/articles-coming/entries/${version}$`));
-      service.versions[post] = [versionOf(version, 'draft')];
+      service.versions[post] = [versionOf(version, 'draft', { ownTitle: 'The offer, rewritten' })];
 
       // Sveltia's way back from the form leads to the post's form, which holds what was last saved
       // and offers no draft backup.
       await arrivedAt(new RegExp(`/collections/articles/entries/${post}$`), () => page.getByRole('button', { name: 'Cancel Editing' }).click());
       await status().getByText('Published', { exact: true }).waitFor();
       assert.equal(await name().inputValue(), 'The offer');
-      assert.equal(await page.getByText('Restore Draft').count(), 0);
-      // The list names the coming version by how it stands and who saved it last, and its link
-      // opens it.
+      // Once the form's lock is answered, Sveltia looks for a draft backup to offer: the form
+      // keeps none, so none is offered.
+      await newVersion().and(page.locator(':enabled')).waitFor();
+      assert.equal(await page.evaluate(async () => {
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        return (await globalThis.konziloForms.backupOf(draft)) ?? null;
+      }), null, 'the form keeps no draft backup');
+      assert.equal(await page.getByRole('alertdialog', { name: 'Restore Draft' }).count(), 0);
+      // The list names the coming version by how it stands and its own title, and who saved it
+      // last, and its link opens it.
       const row = list().getByRole('listitem');
-      await row.getByRole('link', { name: 'Draft', exact: true }).waitFor();
-      assert.match(await row.textContent(), /^Draft Last saved .*2026.* by Ebba Editor\.$/);
+      await row.getByRole('link', { name: 'Draft: ‘The offer, rewritten’', exact: true }).waitFor();
+      assert.match(await row.textContent(), /^Draft: ‘The offer, rewritten’\. Last saved .*2026 at \d{2}:\d{2} \S+ by Ebba Editor\.$/);
       assert.equal(await list().getByRole('list', { name: 'Coming versions' }).count(), 1);
       await arrivedAt(new RegExp(`/collections/articles-coming/entries/${version}$`), () => row.getByRole('link').click());
       assert.equal(await name().inputValue(), 'The offer, rewritten');
@@ -231,7 +261,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const from = question().getByRole('group', { name: 'Begin from' });
       const choices = await from.getByRole('radio').evaluateAll((all) => all.map((one) => one.closest('label').textContent));
       assert.equal(choices.length, 3);
-      assert.match(choices[1], /^Coming version: Draft\. Last saved .*2026.* by Ebba Editor\.$/, 'named as the list names it');
+      assert.match(choices[1], /^Draft: ‘The offer, rewritten’\. Last saved .*2026.* by Ebba Editor\.$/, 'named as the list names it');
       // The arrow key moves the choice, as in any group of radio buttons.
       await page.keyboard.press('ArrowDown');
       assert.equal(await from.getByRole('radio').nth(1).isChecked(), true);
@@ -262,15 +292,78 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await page.waitForFunction(() => window.location.hash === '#/collections/articles');
     });
 
-    test('a coming version\'s own form begins another from itself, and leaving the new one leads to the post\'s form', async () => {
+    test('a coming version\'s own form begins another from itself, asking first where it holds unsaved changes, and leaving the new one leads to the post\'s form', async () => {
       await go(`#/collections/articles-coming/entries/${version}`);
       await status().getByRole('radiogroup', { name: 'Status' }).waitFor();
       await newVersion().and(page.locator(':enabled')).waitFor();
-      await arrivedAt(/\/collections\/articles-coming\/new$/, () => newVersion().click());
-      await page.waitForFunction(() => [...document.querySelectorAll('input')].some((one) => one.value === 'The offer, rewritten'));
-      assert.equal(await name().inputValue(), 'The offer, rewritten');
+      await name().fill('The offer, rewritten again');
+      await newVersion().click();
+      // The question names the post the version is of, by the post's saved title.
+      await question().getByRole('heading', { name: 'New coming version of ‘The offer’' }).waitFor();
+      await arrivedAt(/\/collections\/articles-coming\/new$/, () => question().getByRole('button', { name: 'Begin', exact: true }).click());
+      await page.waitForFunction(() => [...document.querySelectorAll('input')].some((one) => one.value === 'The offer, rewritten again'));
+      assert.equal(await name().inputValue(), 'The offer, rewritten again', 'with the unsaved change');
       await page.getByText('This is a coming version of ‘The offer’.').waitFor();
       await arrivedAt(new RegExp(`/collections/articles/entries/${post}$`), () => page.getByRole('button', { name: 'Cancel Editing' }).click());
+    });
+
+    // A type's coming versions that are not yet saved share one draft backup in Sveltia, whichever
+    // post each is begun from, so one may be left from an earlier beginning.
+    test('a draft backup left from beginning a coming version of another post is let go, and one of the same post is offered over the filled form', async () => {
+      // What the draft backup of the form shown holds, as the post each language names and its
+      // working name, or null where it has none.
+      const backup = () => page.evaluate(async () => {
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        const kept = await globalThis.konziloForms.backupOf(draft);
+        return kept ? Object.values(kept.currentValues).map((values) => [String(values.versionOf), values['group-name.title']]) : null;
+      });
+      const begin = () => arrivedAt(/\/collections\/articles-coming\/new$/, async () => {
+        await newVersion().click();
+        await question().getByRole('button', { name: 'Begin', exact: true }).click();
+      });
+      // A coming version begun from the post's form with an unsaved change, which is kept in a draft
+      // backup at once, and left unsaved.
+      const leftUnsaved = async (id, title) => {
+        await go(`#/collections/articles/entries/${id}`);
+        await newVersion().and(page.locator(':enabled')).waitFor();
+        await name().fill(title);
+        await begin();
+        await page.waitForFunction(async (wanted) => {
+          const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status'))?.current;
+          const kept = draft ? await globalThis.konziloForms.backupOf(draft) : null;
+          return JSON.stringify(kept ? Object.values(kept.currentValues).map((values) => [String(values.versionOf), values['group-name.title']]) : null) === wanted;
+        }, JSON.stringify([[id, title]]));
+        await toList();
+      };
+      const market = await published('The market');
+      const square = await published('The square');
+
+      // Begun from another post, the new form holds that post, and the backup is let go unoffered.
+      await leftUnsaved(market, 'The market, rewritten');
+      await go(`#/collections/articles/entries/${square}`);
+      await newVersion().and(page.locator(':enabled')).waitFor();
+      await begin();
+      await page.getByText('This is a coming version of ‘The square’.').waitFor();
+      await page.waitForFunction(() => [...document.querySelectorAll('input')].some((one) => one.value === 'The square'));
+      assert.equal(await backup(), null, 'the backup left is let go');
+      assert.equal(await page.getByRole('alertdialog', { name: 'Restore Draft' }).count(), 0, 'and not offered');
+      assert.equal(await name().inputValue(), 'The square');
+      await toList();
+
+      // Begun from the same post with nothing unsaved, the backup is offered over the filled form,
+      // and restoring it gives the work back.
+      await leftUnsaved(market, 'The market, rewritten');
+      await go(`#/collections/articles/entries/${market}`);
+      await newVersion().and(page.locator(':enabled')).waitFor();
+      await begin();
+      const offered = page.getByRole('alertdialog', { name: 'Restore Draft' });
+      await offered.waitFor();
+      await offered.getByRole('button', { name: 'Restore', exact: true }).click();
+      await offered.waitFor({ state: 'hidden' });
+      await page.waitForFunction(() => [...document.querySelectorAll('input')].some((one) => one.value === 'The market, rewritten'));
+      assert.equal(await name().inputValue(), 'The market, rewritten');
+      await page.getByText('This is a coming version of ‘The market’.').waitFor();
+      await save();
     });
 
     // Sveltia's way on after a deletion leads where its way back does. And a coming version may
@@ -316,14 +409,14 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
     });
 
     test('Unpublish asks first, saying what leaves the site, what its address then answers and how many coming versions then wait, with the safe answer where the focus starts, and saves nothing unless it is confirmed', async () => {
-      service.versions[post] = [versionOf('cvscheduled0', 'scheduled', { moment: '2031-03-01T08:00:00Z', at: '2031-03-01T08:00:00Z' }), versionOf(version, 'draft')];
+      service.versions[post] = [versionOf('cvscheduled0', 'scheduled', { moment: '2031-03-01T08:00:00Z', at: '2031-03-01T08:00:00Z', ownTitle: 'The offer, opened' }), versionOf(version, 'draft', { ownTitle: 'The offer, rewritten' })];
       await go(`#/collections/articles/entries/${post}`);
       await unpublish().and(page.locator(':enabled')).waitFor();
-      await list().getByRole('link', { name: /^Scheduled, .*2031/ }).waitFor();
+      await list().getByRole('link', { name: /^Scheduled: ‘The offer, opened’, .*2031/ }).waitFor();
       await unpublish().click();
       const dialog = question();
       await dialog.getByRole('heading', { name: 'Unpublish ‘The offer’?' }).waitFor();
-      await dialog.getByText('Its page leaves the site within about a minute, and its address then answers that the page is not found. One coming version of it then waits until the post is published again. The post stays here as a draft, and can be published again.', { exact: true }).waitFor();
+      await dialog.getByText('The page leaves the site within about a minute, and anyone who goes to its address is then told that the page is not found. One coming version of the post then waits until the post is published again. Open share links to the post’s coming versions end, and stay ended when the post is published again. The post stays here as a draft, and can be published again.', { exact: true }).waitFor();
       assert.deepEqual(await dialog.getByRole('button').evaluateAll((all) => all.map((one) => one.textContent)), ['Cancel', 'Unpublish']);
       assert.equal(await dialog.getByRole('button', { name: 'Cancel', exact: true }).evaluate((one) => one === document.activeElement), true, 'the focus starts on the answer that changes nothing');
       await page.keyboard.press('Enter');
@@ -378,6 +471,9 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.deepEqual(differing, []);
       assert.equal(await page.evaluate(() => globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current.currentValues._default['group-status.status']), 'published');
       assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true, 'so its Save is not offered');
+      // Its moment has passed, which the stand-in for the site cannot wait for: the date is set to
+      // a moment that has, since a Save of a published post dated ahead is stopped.
+      await fieldAt('group-status.date').locator('input[type="datetime-local"]').fill('2026-01-10T09:00');
       await headline().fill('The opening night');
       await save();
       // Its file now says published: the line stays whatever the site says of it.
@@ -389,8 +485,50 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.equal(await headline().inputValue(), 'The opening night');
     });
 
+    test('a post that went out by its triggers holds the date the site gave it and no triggers, with nothing counted as changed, and its next save writes them with the status', async () => {
+      await openNew(page, 'articles');
+      await name().fill('The sequel');
+      await headline().fill('The sequel');
+      await status().getByRole('radio', { name: 'Scheduled', exact: true }).click();
+      await fieldAt('group-status.date').locator('input[type="datetime-local"]').fill('2999-01-01T09:00');
+      const group = page.locator('section.field[data-key-path="group-status"]');
+      await group.getByRole('button', { name: '+ Or another trigger', exact: true }).click();
+      await group.getByRole('group', { name: 'Trigger 2 on row 1' }).getByRole('combobox', { name: 'Type', exact: true }).selectOption('article');
+      await save();
+      const id = await idShown();
+      const held = () => page.evaluate(() => {
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        const [was, is] = [draft.originalValues._default, draft.currentValues._default];
+        return {
+          status: is['group-status.status'],
+          date: is['group-status.date'],
+          triggers: Object.keys(is).filter((key) => key.startsWith('group-status.triggers')),
+          differing: [...new Set([...Object.keys(was), ...Object.keys(is)])].filter((key) => JSON.stringify(was[key]) !== JSON.stringify(is[key])),
+        };
+      });
+      assert.notDeepEqual((await held()).triggers, [], 'its file holds triggers, and no date');
+      // The site says that it is live, dated by the moment its triggers came to hold.
+      service.posts = [...service.posts, statusOf(id, 'The sequel', { address: '/the-sequel/', date: '2026-11-21T08:00:00Z' })];
+      await toList();
+      await go(`#/collections/articles/entries/${id}`);
+      await status().getByRole('group', { name: 'Status' }).getByText('Published', { exact: true }).waitFor();
+      await newVersion().and(page.locator(':enabled')).waitFor();
+      assert.deepEqual(await held(), { status: 'published', date: '2026-11-21T08:00:00Z', triggers: [], differing: [] });
+      assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true, 'so its Save is not offered');
+      await headline().fill('The sequel, changed');
+      await save();
+      if (readable) {
+        const file = frontMatterOf(await fileAt(`articles/${id}.md`));
+        assert.deepEqual([file.status, file.date, file.triggers, file.headline], ['published', '2026-11-21T08:00:00Z', undefined, 'The sequel, changed']);
+      }
+      await toList();
+      await go(`#/collections/articles/entries/${id}`);
+      await status().getByText('Published', { exact: true }).waitFor();
+      assert.deepEqual(await held(), { status: 'published', date: '2026-11-21T08:00:00Z', triggers: [], differing: [] });
+    });
+
     test('a Save stopped by a problem of a published post names New coming version, and the coming version begun from it saves as a draft', async () => {
-      const id = await published('The notice');
+      await published('The notice');
       await status().getByText('Published', { exact: true }).waitFor();
       const body = fieldAt('body');
       await body.scrollIntoViewIfNeeded();
@@ -409,22 +547,40 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await save();
       assert.match(await hash(), /\/articles-coming\/entries\/[0-9a-f]{12}$/);
       assert.equal(await status().getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
-      assert.ok(id);
+    });
+
+    test('a Save of a published post dated ahead is stopped, in words that say the page would leave the site and name New coming version, and goes through once the date has passed', async () => {
+      await published('The date');
+      await status().getByText('Published', { exact: true }).waitFor();
+      const date = fieldAt('group-status.date').locator('input[type="datetime-local"]');
+      await date.fill('2999-01-01T09:00');
+      await notice().first().waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      const stopped = page.getByRole('alertdialog');
+      await stopped.getByText('Saved like this, the page would leave the site, so nothing has been saved. Your text is still here. What to change:').waitFor();
+      await stopped.getByText(/^The post is published, but its date, 1 January 2999 at 09:00.*, lies ahead, so the page would leave the site until then\. To change the page from a day ahead, choose ‘New coming version’\. Otherwise set the date to a moment that has passed\.$/).waitFor();
+      await stopped.getByRole('button', { name: 'OK' }).click();
+      assert.equal(await notice().count(), 0, 'nothing is saved');
+      await date.fill('2020-01-01T09:00');
+      await save();
+      await status().getByText('Published', { exact: true }).waitFor();
     });
 
     test('nothing was refused by the policy, nothing left the copy, and no error was logged', () => {
       assert.deepEqual(seen.refused, []);
       assert.deepEqual(seen.outside, []);
-      // Sveltia logs the refusal the stopped Save was given, and nothing else.
-      assert.deepEqual(seen.errors.map((one) => one.split('\n')[0].replace(': Block 1: this kind of post cannot hold a form; take it out, or ask the site’s developer to allow it', '')), ['Error']);
+      // Sveltia logs the refusal each stopped Save was given, a problem on the page and a date
+      // ahead, and nothing else; some engines with its words after the kind of error.
+      assert.deepEqual(seen.errors.map((one) => one.split('\n')[0].split(':')[0]), ['Error', 'Error']);
     });
   });
 }
 
 // A site in two languages, in Sveltia on its test repository, which keeps its files in the
 // browser's own file system in Chromium and in Firefox: a post is put there, published in English
-// and a draft in Swedish, before the editor starts. Playwright's WebKit keeps the test repository in
-// memory alone, where nothing can be put before it starts, so it is left out.
+// and a draft in Swedish, before the editor starts, and the stand-in for Forgejo reads and writes
+// there. Playwright's WebKit keeps the test repository in memory alone, where nothing can be put
+// before it starts, so it is left out.
 for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => name !== 'webkit')) {
   describe(`how a post stands in its form on a site in two languages, in ${engineName}`, () => {
     let site;
@@ -441,17 +597,49 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       return (await (await folder.getFileHandle(parts.at(-1))).getFile()).text();
     }, path.split('/'));
     const post = (title, standing) => `---\ntitle: ${title}\nheadline: ${title}\nslug: the-offer\nstatus: ${standing}\ndate: 2026-10-01T08:00:00Z\n---\nText.\n`;
+    // What was asked of Forgejo to change: the files of each commit, and what is told of the next.
+    const commits = [];
+    let committed = () => {};
+    // What was asked of Forgejo, by method and path, which a failure names.
+    const askedOfForgejo = [];
 
     before(async () => {
       const config = cmsConfig(twoLanguages(), { forgejo: FORGEJO, repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
-      site = await openFieldPage({ engine, forgejo: FORGEJO, config: { ...config, backend: { name: 'test-repo' } } });
+      site = await openFieldPage({ engine, forgejo: FORGEJO, config: { ...config, backend: { ...config.backend, name: 'test-repo' } } });
       let context;
       ({ page, seen, context } = await site.newPage({ timeZone: 'UTC', viewport: { width: 1600, height: 1400 } }));
       const file = (tag, title, standing) => ({ file: `articles/${tag}/${ID}.md`, version: 'v1', status: standing, stillShown: standing === 'live', id: ID, type: 'article', title });
       await context.route('**/_konzilo/status', (route) => route.fulfill({ json: { posts: [file('en-GB', 'The offer', 'live'), file('sv-SE', 'Erbjudandet', 'draft')], coming: [], others: { refusals: [], warnings: [] }, reason: null, at: '2026-12-01T12:00:00Z' } }));
       await context.route((url) => url.pathname === '/_konzilo/coming-versions', (route) => route.fulfill({ json: { versions: [] } }));
       await context.route((url) => url.pathname.startsWith('/_konzilo/locks/'), (route) => (route.request().method() === 'PUT' ? route.fulfill({ json: { since: '2026-12-01T12:00:00Z' } }) : route.continue()));
-      await context.route(`${FORGEJO}/api/v1/**`, (route) => route.fulfill({ json: [] }));
+      // Forgejo as a stand-in over the test repository: a file is read from it, and a commit
+      // written into it, as Forgejo would write it into the source the editor reads.
+      const CONTENTS = '/api/v1/repos/a/b/contents';
+      await context.route(`${FORGEJO}/api/v1/**`, async (route) => {
+        const { pathname } = new URL(route.request().url());
+        askedOfForgejo.push(`${route.request().method()} ${pathname}`);
+        if (route.request().method() === 'POST' && pathname === CONTENTS) {
+          const { files } = JSON.parse(route.request().postData());
+          commits.push(files.map(({ path }) => path));
+          await page.evaluate(async (written) => {
+            for (const { path, content } of written) {
+              const parts = path.split('/');
+              let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('sveltia-cms-test');
+              for (const one of parts.slice(0, -1)) folder = await folder.getDirectoryHandle(one);
+              const writable = await (await folder.getFileHandle(parts.at(-1))).createWritable();
+              await writable.write(new TextDecoder().decode(Uint8Array.from(atob(content), (one) => one.charCodeAt(0))));
+              await writable.close();
+            }
+          }, files);
+          committed();
+          return route.fulfill({ status: 201, json: {} });
+        }
+        if (route.request().method() === 'GET' && pathname.startsWith(`${CONTENTS}/`)) {
+          const text = await fileAt(decodeURIComponent(pathname.slice(CONTENTS.length + 1))).catch(() => null);
+          return text === null ? route.fulfill({ status: 404, json: {} }) : route.fulfill({ json: { content: Buffer.from(text).toString('base64'), sha: 'the-version-read' } });
+        }
+        return route.fulfill({ json: [] });
+      });
       await page.evaluate(async (files) => {
         const top = await (await navigator.storage.getDirectory()).getDirectoryHandle('sveltia-cms-test', { create: true });
         for (const [path, held] of Object.entries(files)) {
@@ -490,7 +678,7 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       // Unpublish asks of the pane's language alone.
       await status('en-GB').getByRole('button', { name: 'Unpublish', exact: true }).click();
       await question().getByRole('heading', { name: 'Unpublish ‘The offer’ in English (UK)?' }).waitFor();
-      await question().getByText('Its other languages stay as they are.').waitFor();
+      await question().getByText(/ The post’s other translations stay as they are\. /).waitFor();
       await question().getByRole('button', { name: 'Cancel', exact: true }).click();
       await question().waitFor({ state: 'detached' });
 
@@ -521,6 +709,44 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       assert.deepEqual([english.title, swedish.title], ['The offer, rewritten', 'Erbjudandet']);
       // The post's own files are as they were.
       assert.equal(frontMatterOf(await fileAt(`articles/en-GB/${ID}.md`)).title, 'The offer');
+      assert.deepEqual(seen.outside, []);
+      assert.deepEqual(seen.refused, []);
+    });
+
+    // The stand-in for Forgejo writes the commit into the test repository, which Sveltia reads as it
+    // starts, and not again: the form that unpublished is shown the file anew only once the editor
+    // has started again, which Compose's suite does not need (acceptance/post-status.test.js).
+    test('Unpublish, confirmed, saves the translation of its pane as a draft and no other, in one commit', async () => {
+      const swedish = await fileAt(`articles/sv-SE/${ID}.md`);
+      await page.evaluate((id) => {
+        window.location.hash = `#/collections/articles/entries/${id}`;
+      }, ID);
+      const english = status('en-GB').getByRole('button', { name: 'Unpublish', exact: true });
+      await english.and(page.locator(':enabled')).waitFor();
+      await english.click();
+      await question().getByRole('heading', { name: 'Unpublish ‘The offer’ in English (UK)?' }).waitFor();
+      const written = new Promise((go) => {
+        committed = go;
+      });
+      await question().getByRole('button', { name: 'Unpublish', exact: true }).click();
+      // The commit, or what the form says where it was refused.
+      const refused = await Promise.race([written.then(() => null), status('en-GB').getByRole('alert').waitFor({ timeout: 60_000 }).then(() => status('en-GB').getByRole('alert').textContent())])
+        .catch((error) => `neither a commit nor a refusal: ${error.message}`);
+      assert.equal(refused, null, `Forgejo was asked: ${askedOfForgejo.join(', ')}; errors: ${seen.errors.join(' | ')}`);
+      assert.deepEqual(commits, [[`articles/en-GB/${ID}.md`]], 'one commit, of the English file alone');
+      assert.equal(frontMatterOf(await fileAt(`articles/en-GB/${ID}.md`)).status, 'draft');
+      assert.equal(await fileAt(`articles/sv-SE/${ID}.md`), swedish, 'the Swedish file is as it was');
+      // The editor started again reads the English translation as a draft, with its three choices.
+      await page.reload();
+      const start = page.getByRole('button', { name: 'Work with Test Repository' });
+      await start.or(page.getByText('Articles', { exact: true }).first()).first().waitFor();
+      if (await start.isVisible()) await start.click();
+      await page.getByText('Articles', { exact: true }).first().waitFor();
+      await page.evaluate((id) => {
+        window.location.hash = `#/collections/articles/entries/${id}`;
+      }, ID);
+      await status('en-GB').getByRole('radio', { name: 'Draft', exact: true }).waitFor();
+      assert.equal(await status('en-GB').getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
       assert.deepEqual(seen.outside, []);
       assert.deepEqual(seen.refused, []);
     });

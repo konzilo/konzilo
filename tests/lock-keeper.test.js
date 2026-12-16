@@ -10,7 +10,7 @@ import { formOf, lockKeeper } from '../src/cms/lock/keeper.js';
 const EBBA = { name: 'Ebba Editor', since: '2026-11-23T10:00:00.000Z', yours: false };
 
 // A service that answers as `held` says: each form's holder, by form, or `mine` for this tab's.
-const standIn = ({ held = {}, adminOnly = [], fromFeed = [], fromSource = {}, down = false, shut = false } = {}) => {
+const standIn = ({ held = {}, adminOnly = [], adminsPages = [], fromFeed = [], fromSource = {}, down = false, shut = false } = {}) => {
   const asked = [];
   const service = {
     asked,
@@ -23,9 +23,10 @@ const standIn = ({ held = {}, adminOnly = [], fromFeed = [], fromSource = {}, do
       if (adminOnly.includes(form.split('/')[0])) return { adminOnly: true };
       if (fromFeed.includes(form)) return { fromFeed: true };
       if (Object.hasOwn(fromSource, form)) return { fromSource: { label: fromSource[form] } };
-      if (held[form] && held[form] !== 'mine' && !takeOver) return { holder: held[form] };
+      const adminsPage = adminsPages.includes(form) ? { adminsPage: true } : {};
+      if (held[form] && held[form] !== 'mine' && !takeOver) return { holder: held[form], ...adminsPage };
       held[form] = 'mine';
-      return { held: true, since: '2026-11-23T10:05:00.000Z' };
+      return { held: true, since: '2026-11-23T10:05:00.000Z', ...adminsPage };
     },
     async release(form) {
       asked.push(['release', form]);
@@ -137,6 +138,21 @@ describe('the keeper of a tab\'s lock', () => {
     assert.equal(keeper.readOnly(), true);
     await keeper.takeOver();
     assert.deepEqual(last(), { form: 'settings/settings', mode: 'adminOnly' });
+  });
+
+  test('says of a form the service tells is of a page an Admin alone publishes that it is, however the form is then held, and of no other form', async () => {
+    const { keeper, last } = keeping({ held: { 'pages/aaaaaaaaaaaa': EBBA }, adminsPages: ['pages/aaaaaaaaaaaa'] });
+    await keeper.open('pages/aaaaaaaaaaaa');
+    assert.deepEqual(last(), { form: 'pages/aaaaaaaaaaaa', mode: 'asking', holder: EBBA, adminsPage: true });
+    keeper.read();
+    assert.deepEqual(last(), { form: 'pages/aaaaaaaaaaaa', mode: 'reading', holder: EBBA, adminsPage: true });
+    await keeper.takeOver();
+    assert.deepEqual(last(), { form: 'pages/aaaaaaaaaaaa', mode: 'editing', adminsPage: true });
+    await keeper.seen({ version: 2, locks: [{ form: 'pages/aaaaaaaaaaaa', name: 'Anna Admin', since: '2026-11-23T10:07:00.000Z', mine: false, yours: false }] });
+    assert.equal(last().mode, 'takenOver');
+    assert.equal(last().adminsPage, true);
+    await keeper.open('pages/bbbbbbbbbbbb');
+    assert.deepEqual(last(), { form: 'pages/bbbbbbbbbbbb', mode: 'editing' });
   });
 
   test('opens a post made from a feed read-only to everyone, with no takeover, no save and no deletion (ADR 0079)', async () => {
