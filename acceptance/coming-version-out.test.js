@@ -145,7 +145,7 @@ describe('a coming version that has gone out, while its file still stands', () =
         await notice.getByText(`This coming version has gone out and is now the post ‘${of.title}’.`).waitFor({ timeout: ON_THE_PAGE });
         assert.equal(await notice.getByRole('link', { name: of.title }).getAttribute('href'), postForm);
         assert.equal(await page.getByText('Visitors read the post as it is published until this version goes out.').count(), 0);
-        await page.getByText('Has gone out and is now the post.').waitFor({ timeout: ON_THE_PAGE });
+        await page.getByText('Has gone out and is now the post.', { exact: true }).waitFor({ timeout: ON_THE_PAGE });
         await page.getByText('This coming version has gone out, so it is shared by its post’s address on the site.').waitFor({ timeout: ON_THE_PAGE });
         assert.equal(await page.getByRole('button', { name: 'Make a share link' }).count(), 0);
 
