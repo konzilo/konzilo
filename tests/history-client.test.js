@@ -104,8 +104,8 @@ test('names a save of the version writer\'s as a coming version that went out, i
     assert.equal(latest.account.name, 'A coming version that went out');
     assert.match(conflictWords({ type: 'modified', name: latest.account.name, date: latest.moment }).description, /^A coming version that went out saved this entry on 23 November 2026 at .*, after you opened it\.$/);
     useInterfaceLanguage('sv');
-    assert.equal(accountWords(writer), 'av en kommande version som gick ut');
-    assert.equal((await latestSaveOf({ path: 'articles/a.md', credential: () => 'token mine', ask })).account.name, 'En kommande version som gick ut');
+    assert.equal(accountWords(writer), 'av en kommande version som gick ut och ersatte inlägget');
+    assert.equal((await latestSaveOf({ path: 'articles/a.md', credential: () => 'token mine', ask })).account.name, 'En kommande version som gick ut och ersatte inlägget');
   } finally {
     useInterfaceLanguage('en');
   }
@@ -144,7 +144,7 @@ test('gives a revision what the service says of the version writer\'s save, and 
     assert.equal(whenOf(plain), '2026-11-01T08:00:05Z');
     assert.equal(whoWords(plain), 'by Ebba Editor');
     useInterfaceLanguage('sv');
-    assert.match(whenWords(named), /^En kommande version gick ut 4 november 2026 /);
+    assert.match(whenWords(named), /^En kommande version gick ut och ersatte inlägget 4 november 2026 /);
     assert.equal(whoWords(named), 'senast sparad av Anna Admin');
     assert.equal(whoWords(withPost), 'när dess inlägg raderades');
   } finally {

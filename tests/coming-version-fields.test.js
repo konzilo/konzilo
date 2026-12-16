@@ -156,8 +156,8 @@ describe('what says that a form is a coming version\'s', () => {
 
   test('says that its post is no more where the source holds no such post, and that it then never goes out', async () => {
     service();
-    assert.deepEqual(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf('zzzzzzzzzzzz'))), ['The post this is a coming version of is not there, so this version never goes out.']);
-    assert.deepEqual(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf(''))), ['The post this is a coming version of is not there, so this version never goes out.']);
+    assert.deepEqual(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf('zzzzzzzzzzzz'))), ['The post this is a coming version of is no longer there, so this version never goes out.']);
+    assert.deepEqual(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf(''))), ['The post this is a coming version of is no longer there, so this version never goes out.']);
   });
 
   test('says of one that has gone out that it is now the post, which leads to the post\'s form, and nothing of what visitors read until it goes out', async () => {
@@ -434,7 +434,7 @@ describe('the field Published with', () => {
     const tree = await publishedWith('dddddddddddd', 'articles').draw();
     assert.deepEqual(links(tree), [['A draft', '#/collections/articles/entries/bbbbbbbbbbbb'], ['Coming version of ‘The offer’', '#/collections/articles-coming/entries/cccccccccccc']]);
     const taking = find(tree, (element) => element.type === 'button' && element.props['aria-label']).map((button) => button.props['aria-label']);
-    assert.deepEqual(taking, ['Take ‘A draft’ out of the publishing set', 'Take the coming version of ‘The offer’ out of the publishing set']);
+    assert.deepEqual(taking, ['Take ‘A draft’ out of the publishing set', 'Take a coming version of ‘The offer’ out of the publishing set']);
   });
 
   // A legal page's coming version is an Admin's alone (ADR 0098), which the service marks for an
@@ -493,9 +493,9 @@ describe('the field Published with', () => {
     const member = publishedWith('dddddddddddd', 'articles');
     await member.draw();
     standing(sets(), OUT);
-    assert.equal(await refusalAtSave(member, picking('cccccccccccc')), 'The coming version of ‘The offer’ has gone out already, so it cannot be published with this post. Take it out of the publishing set.');
+    assert.equal(await refusalAtSave(member, picking('cccccccccccc')), 'A coming version of ‘The offer’ has gone out already, so it cannot be published with this post. Take it out of the publishing set.');
     standing(sets(), BROUGHT_IN);
-    assert.equal(await refusalAtSave(member, picking('cccccccccccc')), 'The coming version of ‘The offer’ has gone out or been deleted since it was picked, so it cannot be published with this post. Take it out of the publishing set.');
+    assert.equal(await refusalAtSave(member, picking('cccccccccccc')), 'A coming version of ‘The offer’ has gone out or been deleted since it was picked, so it cannot be published with this post. Take it out of the publishing set.');
   });
 
   test('stops a save that picks a post deleted meanwhile, naming it as the field showed it, and lets a save through where the service does not answer', async () => {

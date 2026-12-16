@@ -1672,7 +1672,7 @@ describe('the preview\'s gate', () => {
       await inStockholm(async () => {
         const { region } = await regionIn(await visit('/a-page/', session), '/a-page/');
         assert.deepEqual([...region.querySelector('select').options].map((option) => option.textContent), [text('sv', 'previewTab.toolbar.now'), '24 december 2026 kl. 10:00 CET: Jul, Erbjudandet (kommande version)']);
-        assert.deepEqual([...region.querySelectorAll('.waiting li')].map((item) => item.textContent), ['Den kommande versionen av ”Erbjudandet” publiceras när ett inlägg publiceras som har ”invigning” i sin titel']);
+        assert.deepEqual([...region.querySelectorAll('.waiting li')].map((item) => item.textContent), ['En kommande version av ”Erbjudandet” går ut när ett inlägg publiceras som har ”invigning” i sin titel']);
       });
     });
   });

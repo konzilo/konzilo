@@ -117,7 +117,7 @@ describe('the field', () => {
     assert.equal(shareShown(VERSION), 'Open until 3 December 2026 at 11:00, made by ebba');
     assert.equal(shareShown({ ...VERSION, state: 'expired', endsAt: '2026-12-01T09:30:00.000Z' }), 'Ended 1 December 2026 at 10:30', 'and when it ended for another reason');
     useInterfaceLanguage('sv');
-    assert.equal(shareShown({ ...VERSION, state: 'published' }), 'Upphörde när versionen gick ut');
+    assert.equal(shareShown({ ...VERSION, state: 'published' }), 'Upphörde när versionen gick ut och ersatte inlägget');
   });
 
   test('says a personal link\'s recipient, and when each browser opened it', () => {
@@ -155,8 +155,8 @@ describe('the field', () => {
     assert.match(sharesHint(1, { version: true }), /for one day, until it is revoked, or until the version goes out\.$/);
     assert.match(sharesHint(3), /until the post is published\.$/);
     useInterfaceLanguage('sv');
-    assert.equal(sharesHint(3, { version: true }), 'Med en delningslänk kan någon utan konto läsa den här kommande versionen som den senast sparades, på inläggets plats på den publicerade webbplatsen, i 3 dagar, tills länken återkallas eller tills versionen går ut.');
-    assert.match(sharesHint(1, { version: true }), /i en dag, tills länken återkallas eller tills versionen går ut\.$/);
+    assert.equal(sharesHint(3, { version: true }), 'Med en delningslänk kan någon utan konto läsa den här kommande versionen som den senast sparades, i inläggets ställe på den publicerade webbplatsen, i 3 dagar, tills länken återkallas eller tills versionen går ut och ersätter inlägget.');
+    assert.match(sharesHint(1, { version: true }), /i en dag, tills länken återkallas eller tills versionen går ut och ersätter inlägget\.$/);
   });
 });
 

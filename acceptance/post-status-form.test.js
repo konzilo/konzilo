@@ -35,7 +35,7 @@ const FORGEJO = 'http://localhost:4499';
 const PLACE = { forgejo: FORGEJO, repository: 'a/b', clientId: 'c', site: 'http://localhost:2' };
 // A body the site refuses in an article: a form.
 const REFUSED = '::form{name="contact"}';
-const STOPPED = 'The page has 1 problem, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problem right, or choose New coming version to put the work away as a coming version. What to change:';
+const STOPPED = 'The page has 1 problem, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problem right, or choose ‘New coming version’ to put the work away as a coming version. What to change:';
 
 for (const [engineName, engine] of Object.entries(ENGINES)) {
   describe(`how a post stands in its form, in ${engineName}`, () => {
@@ -558,7 +558,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       const stopped = page.getByRole('alertdialog');
       await stopped.getByText('Saved like this, the page would leave the site, so nothing has been saved. Your text is still here. What to change:').waitFor();
-      await stopped.getByText(/^The post is published, but its date, 1 January 2999 at 09:00.*, lies ahead, so the page would leave the site until then\. To change the page from a day ahead, choose ‘New coming version’\. Otherwise set the date to a moment that has passed\.$/).waitFor();
+      await stopped.getByText(/^The post is published, but its date, 1 January 2999 at 09:00.*, lies ahead, so the page would leave the site until then\. To have the page change on a later day, choose ‘New coming version’\. Otherwise give it a date that has passed\.$/).waitFor();
       await stopped.getByRole('button', { name: 'OK' }).click();
       assert.equal(await notice().count(), 0, 'nothing is saved');
       await date.fill('2020-01-01T09:00');

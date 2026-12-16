@@ -236,7 +236,7 @@ describe('a Save of a post that stands published', () => {
     const drawn = editor();
     await drawn.status(formOf({ saved: 'published' }));
     const refusal = await stopped(drawn, { status: 'published', date: AHEAD, title: 'The offer' });
-    assert.match(refusal.reason, /^The post is published, but its date, 1 January 2999 at .+, lies ahead, so the page would leave the site until then\. To change the page from a day ahead, choose ‘New coming version’\. Otherwise set the date to a moment that has passed\.$/);
+    assert.match(refusal.reason, /^The post is published, but its date, 1 January 2999 at .+, lies ahead, so the page would leave the site until then\. To have the page change on a later day, choose ‘New coming version’\. Otherwise give it a date that has passed\.$/);
     assert.equal(refusal.above, 'Saved like this, the page would leave the site, so nothing has been saved. Your text is still here. What to change:');
   });
 

@@ -379,7 +379,7 @@ test('Publishing stands in one line while it reads, which says it is reading, ma
   heldBack({ status: { ...STATUS, coming: [], wentOut: [{ file: 'reports-coming/the-version.md', status: 'went-out', post: 'reports/the-report.md' }] } }).answer();
   const out = publishing('the-version', 'reports-coming');
   await out.draw();
-  assert.deepEqual(lines(await out.draw()), ['Has gone out, and is now the post.']);
+  assert.deepEqual(lines(await out.draw()), ['Has gone out and is now the post.']);
 
   // A new post has nothing to read.
   heldBack();
