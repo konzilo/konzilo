@@ -387,6 +387,13 @@ describe('the service\'s answers of coming versions', () => {
       });
     }));
 
+    test('give a draft of a post that is not published as waiting for its post, by its own title', withService({}, async ({ built, versionsOf }) => {
+      built({ [OFFER]: { ...OFFER_BUILT, state: 'off', shown: false }, [DRAFT]: versionBuilt('cccccccccccc', 'The offer, reworked', { state: 'off' }) });
+      const { body } = await versionsOf('?collection=articles&post=aaaaaaaaaaaa');
+      const [draft] = body.versions.find(({ id }) => id === 'cccccccccccc').languages;
+      assert.deepEqual({ status: draft.status, draft: draft.draft, waitsForPost: draft.waitsForPost, ownTitle: draft.ownTitle, title: draft.title }, { status: 'draft', draft: true, waitsForPost: true, ownTitle: 'The offer, reworked', title: 'The offer' });
+    }));
+
     test('give each coming version its languages, in the site\'s order, each with its own status, and place it by the earliest of their moments', withService({
       site: TWO,
       source: [
