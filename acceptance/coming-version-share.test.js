@@ -216,8 +216,9 @@ describe('a share link of a coming version', () => {
     await unpublish.click();
     const question = editor.page.locator('dialog.konzilo-question[open]');
     await question.getByRole('heading', { name: 'Unpublish ‘The interim report’?' }).waitFor({ timeout: 30_000 });
-    // Its coming version is a draft, which waits for nothing, so the question counts none.
-    await question.getByText('Its page leaves the site within about a minute, and its address then answers that the page is not found. The post stays here as a draft, and can be published again.', { exact: true }).waitFor();
+    // Its coming version is a draft, which waits for nothing, so the question counts none; but
+    // the post has a coming version, so the question says that its share links end.
+    await question.getByText('The page leaves the site within about a minute, and anyone who goes to its address is then told that the page is not found. Open share links to the post’s coming versions end, and stay ended when the post is published again. The post stays here as a draft, and can be published again.', { exact: true }).waitFor();
     await question.getByRole('button', { name: 'Unpublish', exact: true }).click();
     await standing.getByText('Unpublished. The post is now a draft.').waitFor({ timeout: 60_000 });
     const [unpublished] = await (await api(`/commits?path=${OTHER}&limit=1`)).json();
