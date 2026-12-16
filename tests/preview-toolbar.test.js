@@ -97,7 +97,7 @@ describe('the toolbar\'s list of a post\'s coming versions', () => {
   test('says of a page shown with one which, by its status, and leads to that version\'s form, in its language on a site in several', () => {
     const shown = (index) => toolbarOf({ about: about(coming.map((one, at) => ({ ...one, shown: at === index }))), writes: true, language: 'en', adminOrigin: ADMIN });
     assert.deepEqual([0, 1, 2, 3].map((index) => [shown(index).says, shown(index).tone, shown(index).moment]), [
-      ['Coming version, scheduled: goes live {moment}', 'scheduled', '2099-03-01T08:00:00Z'],
+      ['Coming version, scheduled: goes out {moment}', 'scheduled', '2099-03-01T08:00:00Z'],
       ['Coming version, scheduled: waits for triggers that nothing scheduled says when', 'scheduled', null],
       ['Published coming version', 'published', null],
       ['Draft coming version', 'draft', null],

@@ -283,7 +283,7 @@ describe('the coming versions\' publish status, and their part of the Publishing
           assert.equal(await scheduled.getByRole('link').textContent(), TITLE);
 
           await rowOf(page, HELD).getByText('Held back: waits for its publishing set, since ‘A press release’ is still a draft.').waitFor();
-          await rowOf(page, WAITING).getByText(/^Waits for its post to be published, and goes live .+ at the earliest\.$/).waitFor();
+          await rowOf(page, WAITING).getByText(/^Waits for its post to be published, and goes out .+ at the earliest\.$/).waitFor();
           assert.equal(await rowOf(page, WAITING).getByRole('link').textContent(), 'Not out yet');
 
           // The failed one stands in its own part, and among the posts, named as a coming version.

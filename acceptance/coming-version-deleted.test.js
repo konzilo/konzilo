@@ -335,7 +335,7 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         // The first, restored by itself while its post is still deleted.
         const words = await restore(anna.page, deleted, first, comingName(gone), 'articles-coming');
         assert.match(words, /Articles \(coming versions\)\. Deleted with its post on /);
-        assert.match(words, /Its post is deleted too\. Until the post is restored, a restored coming version has no post to replace, and says so\./);
+        assert.match(words, /Its post is deleted too\. Until the post is restored, a restored coming version has no post to replace, as its form and the Publishing page say\./);
         assert.equal(await name(anna.page).inputValue(), first.title);
         // Its post is gone, so a person who leaves its form lands in the list of the type's posts,
         // and not in a form of a post that is not there.
@@ -363,7 +363,7 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         assert.equal(await fileOf(gone.path), null, 'and its post is deleted still');
 
         // Each says that its post is not there: in the list of how publishing stands, and in its form.
-        for (const one of [first, second]) await (await onPublishing(anna.page, one)).getByText('Its post is no longer there, so it never goes live.').waitFor({ timeout: BUILT_WITHIN });
+        for (const one of [first, second]) await (await onPublishing(anna.page, one)).getByText('Its post is no longer there, so it never goes out.').waitFor({ timeout: BUILT_WITHIN });
         await openForm(anna.page, 'articles-coming', first.id);
         await anna.page.locator('.konzilo-version-of [data-no-post]').waitFor({ timeout: BUILT_WITHIN });
         await toList(anna.page);
@@ -425,9 +425,9 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
           const deleted = await deletedPage(anna.page, COMING);
           const row = rowOf(deleted, version);
           await row.waitFor({ timeout: WITHIN });
-          await row.getByRole('button', { name: `Purge the coming version of ‘${title}’ for good…` }).focus();
+          await row.getByRole('button', { name: `Purge a coming version of ‘${title}’ for good…` }).focus();
           await anna.page.keyboard.press('Enter');
-          const dialog = anna.page.getByRole('dialog', { name: `Purge the coming version of ‘${title}’ for good?` });
+          const dialog = anna.page.getByRole('dialog', { name: `Purge a coming version of ‘${title}’ for good?` });
           await dialog.waitFor();
           assert.match(await dialog.textContent(), /Every revision of it goes from the history\. Its post stays as it is\./);
           assert.match(await dialog.textContent(), /There is no way back/);
@@ -443,7 +443,7 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
           await now.waitFor({ timeout: WITHIN });
           await now.focus();
           await anna.page.keyboard.press('Enter');
-          await anna.page.getByText(`The coming version of ‘${title}’ was purged for good.`).waitFor({ timeout: PURGED_WITHIN });
+          await anna.page.getByText(`A coming version of ‘${title}’ was purged for good.`).waitFor({ timeout: PURGED_WITHIN });
           await anna.page.waitForFunction(() => !document.querySelector('.konzilo-deleted-state[role="status"]')?.textContent.startsWith('Reading'), null, { timeout: WITHIN });
           await anna.page.locator('.konzilo-deleted table, .konzilo-deleted-state').first().waitFor({ timeout: WITHIN });
           assert.equal(await rowOf(anna.page.locator('.konzilo-deleted'), version).count(), 0, 'the page lists it no more');

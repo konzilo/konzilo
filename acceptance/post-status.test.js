@@ -29,7 +29,7 @@ const WITHIN = 30_000;
 const BUILT_WITHIN = 240_000;
 // A body the site refuses in an article: a form.
 const REFUSED = '::form{name="contact"}';
-const STOPPED = 'The page has 1 problem, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problem right, or choose New coming version to put the work away as a coming version. What to change:';
+const STOPPED = 'The page has 1 problem, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problem right, or choose ‘New coming version’ to put the work away as a coming version. What to change:';
 // Each engine's own posts, so that what one leaves behind is no other's: a published one, one
 // that went out at its moment, and a draft; and a scheduled coming version of the published one.
 const OF = Object.fromEntries(Object.keys(ENGINES).map((engine, index) => [engine, {
@@ -388,7 +388,7 @@ describe('how a post stands in its form, in Compose', () => {
         await name().waitFor({ state: 'detached', timeout: WITHIN });
         await page.getByRole('radio', { name: 'Publishing' }).click({ timeout: WITHIN });
         const waits = page.getByRole('table', { name: 'Coming versions' }).locator('tr', { has: page.locator(`a[href="#/collections/articles-coming/entries/${waiting}"]`) });
-        await waits.getByText(/^Waits for its post to be published, and goes live .+ at the earliest\.$/).waitFor({ timeout: 60_000 });
+        await waits.getByText(/^Waits for its post to be published, and goes out .+ at the earliest\.$/).waitFor({ timeout: 60_000 });
         assert.equal(await waits.getByRole('link').textContent(), title);
 
         // A post that went out at its moment, whose file still says scheduled, has the line, and

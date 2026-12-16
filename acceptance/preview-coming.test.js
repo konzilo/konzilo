@@ -209,7 +209,7 @@ describe('a coming version in the live preview', () => {
           await tabShows(page, of.open);
           assert.equal(new URL(page.url()).pathname, of.address, 'at the post\'s address');
           const then = await toolbarOn(page);
-          assert.equal(then.says, `Coming version, scheduled: goes live ${of.shownAt}`);
+          assert.equal(then.says, `Coming version, scheduled: goes out ${of.shownAt}`);
           assert.equal(then.moment, of.at);
           assert.deepEqual(then.coming, current(0));
           assert.equal(then.edits, 0);

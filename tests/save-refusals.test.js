@@ -42,16 +42,16 @@ describe('the check before a save', () => {
   test('names New coming version as the way to put the work away where the post stands published, in the place of the status Draft', async () => {
     const stands = { published: () => true };
     assert.deepEqual(await refusalAtSave(entry({ status: 'published', body: '# Big\n' }), body, refusalsList(), stands), {
-      above: 'The page has 1 problem, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problem right, or choose New coming version to put the work away as a coming version. What to change:',
+      above: 'The page has 1 problem, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problem right, or choose ‘New coming version’ to put the work away as a coming version. What to change:',
       reason: `Block 1: ${HEADING}`,
     });
     const { above } = await refusalAtSave(entry({ status: 'published', body: 'Text\n\n# Big\n\n## Small\n' }), body, refusalsList(), stands);
-    assert.equal(above, 'The page has 2 problems, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problems right, or choose New coming version to put the work away as a coming version. What to change:');
+    assert.equal(above, 'The page has 2 problems, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problems right, or choose ‘New coming version’ to put the work away as a coming version. What to change:');
     useInterfaceLanguage('sv');
     const { above: one } = await refusalAtSave(entry({ status: 'published', body: '# Big\n' }), body, refusalsList(), stands);
-    assert.equal(one, 'Sidan har 1 problem, så webbplatsen kan inte publicera den, och inget har sparats. Din text finns kvar. Åtgärda problemet, eller välj Ny kommande version för att lägga undan arbetet som en kommande version. Det här behöver ändras:');
+    assert.equal(one, 'Sidan har 1 problem, så webbplatsen kan inte publicera den, och inget har sparats. Din text finns kvar. Åtgärda problemet, eller välj ”Ny kommande version” för att lägga undan arbetet som en kommande version. Det här behöver ändras:');
     const { above: more } = await refusalAtSave(entry({ status: 'published', body: 'Text\n\n# Big\n\n## Small\n' }), body, refusalsList(), stands);
-    assert.equal(more, 'Sidan har 2 problem, så webbplatsen kan inte publicera den, och inget har sparats. Din text finns kvar. Åtgärda problemen, eller välj Ny kommande version för att lägga undan arbetet som en kommande version. Det här behöver ändras:');
+    assert.equal(more, 'Sidan har 2 problem, så webbplatsen kan inte publicera den, och inget har sparats. Din text finns kvar. Åtgärda problemen, eller välj ”Ny kommande version” för att lägga undan arbetet som en kommande version. Det här behöver ändras:');
   });
 
   test('keeps the words of the status Draft for a post that is a draft or scheduled in its file, whatever its form holds', async () => {
@@ -64,7 +64,7 @@ describe('the check before a save', () => {
     const asked = [];
     const stands = { published: (locale) => { asked.push(locale); return locale === 'sv-SE'; } };
     const two = entry({ path: 'pages/en-GB/a1b2c3d4e5f6.md', status: 'published', body: 'Text\n', others: { 'sv-SE': { status: 'published', body: '# Stor\n' } } });
-    assert.match((await refusalAtSave(two, { ...body, i18n: I18N }, refusalsList(), stands)).above, /or choose New coming version to put the work away/);
+    assert.match((await refusalAtSave(two, { ...body, i18n: I18N }, refusalsList(), stands)).above, /or choose ‘New coming version’ to put the work away/);
     assert.deepEqual(asked, ['sv-SE'], 'only of a language whose page has a problem');
     const other = entry({ path: 'pages/en-GB/a1b2c3d4e5f6.md', status: 'published', body: '# Big\n', others: { 'sv-SE': { status: 'published', body: 'Text\n' } } });
     assert.match((await refusalAtSave(other, { ...body, i18n: I18N }, refusalsList(), stands)).above, /or choose the status Draft to save it as a draft/);

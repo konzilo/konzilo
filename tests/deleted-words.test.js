@@ -44,8 +44,8 @@ test('says what a restore of a coming version does, and what it waits for', () =
   const [first, ...rest] = restoreNotes(version());
   assert.equal(first, 'It is shown read-only, as it was last saved. Restoring saves it again as a draft, under its own ID, naming its post, and opens its form. It goes out only once it is scheduled or published again, and waits while its post is not published.');
   assert.deepEqual(rest, []);
-  assert.deepEqual(restoreNotes(withPost).slice(1), ['Its post is deleted too. Until the post is restored, a restored coming version has no post to replace, and says so.']);
-  assert.deepEqual(restoreNotes(version({ versionOf: { id: null, title: null, post: 'gone' } })).slice(1), ['Its post is no longer there, so a restored coming version has no post to replace, and says so.']);
+  assert.deepEqual(restoreNotes(withPost).slice(1), ['Its post is deleted too. Until the post is restored, a restored coming version has no post to replace, as its form and the Publishing page say.']);
+  assert.deepEqual(restoreNotes(version({ versionOf: { id: null, title: null, post: 'gone' } })).slice(1), ['Its post is no longer there, so a restored coming version has no post to replace, as its form and the Publishing page say.']);
 });
 
 test('says of a coming version of a legal page, to whoever the service marks it for, that only an Admin restores it', () => {
@@ -53,24 +53,24 @@ test('says of a coming version of a legal page, to whoever the service marks it 
   assert.equal(adminsAlone(POST), null);
   assert.equal(adminsAlone({ ...version(), adminOnly: true }), 'It is shown read-only, as it was last saved. It is a coming version of a legal page, so only an Admin can restore it.');
   useInterfaceLanguage('sv');
-  assert.equal(adminsAlone({ ...version(), adminOnly: true }), 'Den visas skrivskyddad, som den senast sparades. Den är en kommande version av en juridisk sida, så bara en Admin kan återställa den.');
+  assert.equal(adminsAlone({ ...version(), adminOnly: true }), 'Den visas skrivskyddad, som den senast sparades. Det är en kommande version av en juridisk sida, så bara en Admin kan återställa den.');
   useInterfaceLanguage('en');
 });
 
 test('words a purge by what goes: a post with its coming versions, and a coming version alone, confirmed by its post\'s title', () => {
   const post = purgeWords({ ...POST, title: 'The offer', written: 'The offer' });
   assert.equal(post.heading, 'Purge ‘The offer’ for good?');
-  assert.match(post.what, /^Every revision of it goes from the history, and of each coming version of it that went out or was deleted, /);
+  assert.match(post.what, /^Every revision of it goes from the history, with the files the site was built from it and the redirects that led to it or from or to an address it had, and so does every revision of each coming version of it that went out or was deleted\. /);
   assert.equal(post.write, 'To purge it for good, write its name, ‘The offer’:');
   assert.equal(post.one, 'Purge ‘The offer’ for good…');
   const coming = purgeWords({ ...version(), title: 'Coming version of ‘The offer’', written: 'The offer' });
-  assert.equal(coming.heading, 'Purge the coming version of ‘The offer’ for good?');
-  assert.equal(coming.during, 'Purging the coming version of ‘The offer’');
+  assert.equal(coming.heading, 'Purge a coming version of ‘The offer’ for good?');
+  assert.equal(coming.during, 'Purging a coming version of ‘The offer’');
   assert.equal(coming.what, 'Every revision of it goes from the history. Its post stays as it is.');
   assert.equal(coming.write, 'To purge it for good, write the title of its post, ‘The offer’:');
-  assert.equal(coming.one, 'Purge the coming version of ‘The offer’ for good…');
+  assert.equal(coming.one, 'Purge a coming version of ‘The offer’ for good…');
   assert.equal(coming.version, true);
-  assert.equal(purgedWords({ title: 'The offer', version: true }), 'The coming version of ‘The offer’ was purged for good.');
+  assert.equal(purgedWords({ title: 'The offer', version: true }), 'A coming version of ‘The offer’ was purged for good.');
   assert.equal(purgedWords({ title: 'Meadows', version: false }), '‘Meadows’ was purged for good.');
   assert.match(purgeWords({ path: 'topics/a.json', kind: 'term', collection: 'topics', title: 'Meadows', written: 'Meadows' }).what, /^Every revision of it goes from the history, with the files the site was built from it, /);
   assert.match(purgeWords({ path: 'image-library/a.json', kind: 'image', collection: 'image-library', title: 'A meadow', written: 'A meadow' }).what, /with its original/);
