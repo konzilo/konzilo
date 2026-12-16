@@ -5000,7 +5000,13 @@ describe('a container of the site\'s own in Sveltia', () => {
         await frame.locator('.konzilo-component-label').hover();
         const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
         await handle.nth(1).waitFor();
-        await page.waitForTimeout(300);
+        // The handle glides from the block it was beside, here the last, so it is taken once it
+        // stands still level with the frame's top.
+        await page.waitForFunction(() => {
+          const shown = document.querySelector('.milkdown-block-handle[data-show="true"]');
+          const frame = document.querySelector('.konzilo-component[data-component="section"]').getBoundingClientRect();
+          return shown.getAnimations().length === 0 && Math.abs(shown.getBoundingClientRect().top - frame.top) < 1;
+        });
         const from = await handle.nth(1).boundingBox();
         const to = await last.boundingBox();
         // A drag starts once the mouse has moved a little, and each engine takes its own time over
