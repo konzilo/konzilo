@@ -637,6 +637,27 @@ describe('the live preview', () => {
       assert.ok(width < 1280 && width > 0, String(width));
     });
 
+    // The page is laid out wider and taller than the pane and scaled down into it, so whatever the
+    // page scrolls into view, as a script of the site's may, must not move it within the pane,
+    // where nothing could move it back and an edge of it would stay hidden (ADR 0064).
+    test('shows the page whole in the pane, whatever the page scrolls into view', async () => {
+      const where = () => paneOf(page).locator('iframe').evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const around = element.parentElement.getBoundingClientRect();
+        return [Math.round(box.x - around.x), Math.round(box.y - around.y)];
+      });
+      assert.deepEqual(await where(), [0, 0]);
+      await frameOf(page).locator('body').evaluate((body) => {
+        const far = document.createElement('div');
+        far.style.cssText = 'position: absolute; top: 2000px; left: 1100px; width: 100px; height: 100px;';
+        body.append(far);
+        far.scrollIntoView({ block: 'start', inline: 'start', behavior: 'instant' });
+        far.remove();
+        window.scrollTo(0, 0);
+      });
+      assert.deepEqual(await where(), [0, 0]);
+    });
+
     test('shows what is typed, after a pause, drawn again with no empty frame, and keeps the scroll position', async () => {
       const drawn = await drawnAgain(page, `${POST}, changed`);
       assert.ok(drawn.scrolled > 0, 'the page could be scrolled');
@@ -778,9 +799,11 @@ describe('the live preview', () => {
         body.append(link);
       });
       await frame.locator('#to-a-rule').click();
-      const note = paneOf(page).getByRole('status');
+      // Said at once, as the pane hears of the click, and what a visitor meets there once the gate
+      // has looked, so that a wait that ends says which of the two never came.
+      const note = paneOf(page).getByRole('status').filter({ hasText: 'this link goes to /an-old-address/' });
+      await note.waitFor({ timeout: ON_THE_PAGE });
       await note.getByText('That address redirects to /a-new-address/ (302).').waitFor({ timeout: ON_THE_PAGE });
-      assert.match(await note.textContent(), /this link goes to \/an-old-address\//);
       assert.equal(await frame.locator('html').evaluate(() => location.pathname), before);
     });
 
