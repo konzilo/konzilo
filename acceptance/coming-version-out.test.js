@@ -12,6 +12,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
+import { DRAFT_PATH } from '../src/cms/preview/paths.js';
 import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
 
@@ -116,10 +117,17 @@ describe('a coming version that has gone out, while its file still stands', () =
       try {
         await signIn(session, site, seeded(site, 'ebba'));
         const { page } = session;
+        // The form's draft, as its pane sends it to the live preview, which answers once it shows
+        // it, the first time after the preview has started. The preview reads a coming version's
+        // draft as standing over its file as that was saved when it first read it, so the form is
+        // open as the version goes out once the preview has its draft: one the pane sends a moment
+        // after the save stands over what the save wrote.
+        const taken = page.waitForResponse((answer) => answer.request().method() === 'POST' && new URL(answer.url()).pathname === DRAFT_PATH && answer.request().postDataJSON()?.path === versionFile(of), { timeout: STARTS_WITHIN + ON_THE_PAGE });
         await page.goto(`${site.origin.admin}/#/collections/reports-coming/entries/${of.version}`);
         await page.getByText(`This is a coming version of ‘${of.title}’.`).waitFor({ timeout: ON_THE_PAGE });
         await page.getByText('Visitors read the post as it is published until this version goes out.').waitFor();
         await page.getByRole('button', { name: 'Make a share link' }).waitFor({ timeout: ON_THE_PAGE });
+        assert.equal((await taken).status(), 200, 'the live preview has the form\'s draft');
 
         // It goes out: saved as published, and built, while the form is open.
         await save(versionFile(of), versionOf(of, 'published'), 'anna');
