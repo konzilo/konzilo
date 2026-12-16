@@ -63,13 +63,14 @@ describe('a coming version in the runs', () => {
   let content;
   let files;
   let moment;
+  let head;
 
   const runner = (described = site) => previewRunner({
     site: described,
     content,
     now: () => new Date(moment),
     images: async () => namedImages(),
-    source: { refresh: async () => {}, head: () => 'a-commit', files: () => Object.entries(files).map(([path, contents]) => ({ path, contents })), originals: () => [] },
+    source: { refresh: async () => {}, head: () => head, files: () => Object.entries(files).map(([path, contents]) => ({ path, contents })), originals: () => [] },
   });
   const read = (path) => readFileSync(join(content, path), 'utf8');
 
@@ -78,6 +79,7 @@ describe('a coming version in the runs', () => {
     folders.push(content);
     files = { [POST]: post(), [VERSION]: version() };
     moment = '2026-11-03T12:00:00Z';
+    head = 'a-commit';
   });
 
   test('a tab at now shows the post as it is published, and no draft coming version', async () => {
@@ -192,6 +194,54 @@ describe('a coming version in the runs', () => {
     await preview.prepare(null, VERSION);
     assert.deepEqual(preview.at('/offer/', null, VERSION).coming.map(({ shown }) => shown), [false, true]);
     assert.deepEqual(preview.at('/offer/').coming.map(({ shown }) => shown), [false, false], 'and a second draft is on nowhere');
+  });
+
+  test('says of a coming version its publishing set holds back which member holds it, as of a post', async () => {
+    files[VERSION] = version({ status: 'scheduled', moment: AHEAD });
+    files['articles/bbbbbbbbbbbb.md'] = sourcePost({ title: 'The press release', slug: 'press', status: 'draft', date: PUBLISHED }, 'Words.');
+    files['publishing-sets.json'] = JSON.stringify({ sets: [{ members: [{ post: 'cccccccccccc' }, { post: 'bbbbbbbbbbbb' }] }] });
+    const preview = runner();
+    await preview.refresh();
+    const [listed] = preview.at('/offer/').coming;
+    assert.deepEqual(listed.heldBy && { file: listed.heldBy.file, title: listed.heldBy.title, why: listed.heldBy.why }, { file: 'articles/bbbbbbbbbbbb.md', title: 'The press release', why: 'draft' });
+  });
+
+  // A form of a coming version that was open as it went out holds a draft the preview took, of a
+  // version that is now its post (ADR 0098).
+  test('lets go of a coming version\'s draft once its file is saved anew, as by its going out, so that a tab at now shows the post as the version that went out, and lists it no more', async () => {
+    const preview = runner();
+    await preview.take({ path: VERSION, fields: versionFields({ body: 'The offer, as the open form holds it.' }) });
+    files[VERSION] = version({ status: 'published' });
+    head = 'another-commit';
+    await preview.refresh();
+    await preview.show(null);
+    assert.match(read(PAGE), /The offer is open\./, 'the version as it went out, not the draft of it');
+    assert.equal(Object.hasOwn(preview.at('/offer/'), 'coming'), false);
+  });
+
+  test('keeps a coming version\'s draft over its file while that file is as it was when the draft was taken', async () => {
+    const preview = runner();
+    await preview.take({ path: VERSION, fields: versionFields({ status: 'published', body: 'The offer, as the open form holds it.' }) });
+    files[POST] = post({}, 'Another save of the post.');
+    head = 'another-commit';
+    await preview.refresh();
+    await preview.show(null);
+    assert.match(read(PAGE), /The offer, as the open form holds it\./);
+  });
+
+  test('lists no coming version that has gone out now, which is the post: its page is then the post\'s own, and one still to come stays listed', async () => {
+    files[VERSION] = version({ status: 'published' });
+    files[SECOND] = version({ title: 'The offer, closed', status: 'scheduled', moment: AHEAD });
+    const preview = runner();
+    await preview.show(null);
+    assert.match(read(PAGE), /The offer is open\./, 'the page is drawn from the one that has gone out');
+    assert.deepEqual(preview.at('/offer/'), { kind: 'post', file: POST, title: 'The offer', status: 'published', at: null, refusals: [], coming: [{ file: SECOND, title: 'The offer, closed', status: 'scheduled', at: AHEAD, shown: false }] });
+    await preview.prepare(AHEAD);
+    assert.deepEqual(preview.at('/offer/', AHEAD).coming.map(({ file, shown }) => [file, shown]), [[SECOND, true]]);
+    delete files[SECOND];
+    const alone = runner();
+    await alone.refresh();
+    assert.equal(Object.hasOwn(alone.at('/offer/'), 'coming'), false, 'a post with none left to come has none');
   });
 
   test('a saved coming version that is refused where it is asked for is told on its post\'s page, and nowhere else', async () => {

@@ -5,6 +5,8 @@
 // those of what holds it, in the form's order; a value no field of the form holds today is a field
 // the form no longer has, named by its key. It knows nothing of the page.
 
+import { DATE_BY_MOMENT, VERSION_MOMENT, VERSION_OF } from '../../format/coming-version.js';
+import { TRIGGERS } from '../../format/triggers.js';
 import { itemsBetween, wordsBetween } from './differences.js';
 
 const BODIES = new Set(['konzilo-body', 'markdown', 'richtext']);
@@ -15,9 +17,7 @@ const HOLDERS = new Set(['object', 'konzilo-group']);
 // never publishes or unpublishes by itself: the post's top-level fields so named, which a field group
 // only shows together in the form. A coming version holds the moment it goes out apart from the
 // post's date, and the choice to date the post by that moment (ADR 0098), which stay with them.
-const KEPT = ['status', 'date', 'triggers', 'moment', 'dateByMoment'];
-// The field only a coming version's form has, which names its post.
-const VERSION_OF = 'versionOf';
+const KEPT = ['status', 'date', TRIGGERS, VERSION_MOMENT, DATE_BY_MOMENT];
 const GROUP = 'konzilo-group';
 
 const labelOf = (field) => (typeof field.label === 'string' && field.label !== '' ? field.label : field.name);
@@ -136,7 +136,8 @@ export function restoredValues({ fields, current, revision }) {
   };
 }
 
-// Whether a form's fields are a coming version's.
+// Whether a form's fields are a coming version's: whether they hold the field only its form has,
+// which names its post.
 export const isComingVersion = (fields) => fieldsOf(fields).found.some(({ field, topLevel }) => topLevel && field.name === VERSION_OF);
 
 // A post's status in a revision, by the label of its option, or null for a form with no status.

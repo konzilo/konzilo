@@ -33,6 +33,7 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { createReadStream, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 
+import { wentOutAs } from '../build/status.js';
 import { catalogueFor } from '../catalogues.js';
 import { cookieIn } from '../cookies.js';
 import { isComingFolder, NO_POST, POST_UNPUBLISHED, postFileOf, VERSION_OF } from '../format/coming-version.js';
@@ -258,7 +259,8 @@ export function shareStore(store) {
 // site's language, which the share's own pages are in. `timeZone()`: the site's time zone, which a
 // personal link's mail names its end in. `personOf(credential)`: who is asking, as
 // editors.js has it, { login, admin() }, or null for whoever may not write. `isPost(path)`: whether
-// a source file is a post. `readSource(path, { signal })`: a file of the source as it stands, its
+// a source file is a post. `versionPosts(id)`: the IDs of the posts the coming version `id` names,
+// as the source stands, none for anything else. `readSource(path, { signal })`: a file of the source as it stands, its
 // text, or null where there is none, given up as `signal` aborts. `settingsWait`: how long the site
 // settings are waited for, in milliseconds. `deliver(settings, mail)`: hands a mail to the adapter
 // an Admin chose, as mail-delivery.js gives it, or null where the service sends none. `mailStart`:
@@ -270,7 +272,7 @@ export function shareStore(store) {
 // page's list of the records still kept, and the timed duty ends every open link. `now()`: the
 // moment. `newSecret()`, `newId()`: 32 and 16 random bytes. `newCode()`: a one-time code's number,
 // below a million.
-export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, timeZone = () => UTC, personOf, isPost = () => true, readSource, deliver = null, mailStart = MAIL_OFF, postTitles = async () => new Map(), kinds = SERVER_DEFAULTS.kinds, ceilings = SERVER_DEFAULTS.ceilings, settingsWait = SETTINGS_WAIT, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16), newCode = () => randomInt(0, 1_000_000) }) {
+export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, timeZone = () => UTC, personOf, isPost = () => true, versionPosts = async () => [], readSource, deliver = null, mailStart = MAIL_OFF, postTitles = async () => new Map(), kinds = SERVER_DEFAULTS.kinds, ceilings = SERVER_DEFAULTS.ceilings, settingsWait = SETTINGS_WAIT, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16), newCode = () => randomInt(0, 1_000_000) }) {
   const links = shareStore(store);
   // Whether the server allows a kind of link; a link of a kind it does not is no link at all.
   const allowed = (kind) => kinds.includes(kind);
@@ -500,7 +502,14 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       if (!POST_ID.test(post ?? '')) return answerJson(outgoing, 400, {});
       const settings = await settingsOr502(outgoing, 'listed');
       const rows = links.ofPost(post);
-      if (settings === undefined || await refusedAt(outgoing, person, [post, ...rows.map(postOfLink)], settings)) return undefined;
+      // A coming version with no link yet is its post's by what its file names (ADR 0098).
+      let named = [];
+      try {
+        named = await versionPosts(post);
+      } catch (error) {
+        warn(`Which post a coming version names could not be read, so its links are listed as any post's: ${error.message}`);
+      }
+      if (settings === undefined || await refusedAt(outgoing, person, [post, ...named, ...rows.map(postOfLink)], settings)) return undefined;
       const failed = buildsFailed();
       const shares = rows.filter((row) => allowed(row.kind)).map((row) => shown(row, { failed }));
       // With the kinds the form may make, how many days a new link lasts, and whether a personal
@@ -548,6 +557,9 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       warn(`A share link could not be made, since the source could not be read: ${error.message}`);
       return answerJson(outgoing, 502, {});
     }
+    // A coming version whose file went as it was brought into its post's own has gone out, which
+    // a form of it opened before is told as of one whose file still stands.
+    if (contents === null && version && wentOutAs(record(), path) !== null) return answerJson(outgoing, 409, { published: true });
     if (contents === null) return answerJson(outgoing, 404, {});
     if (await refusedAt(outgoing, person, [versionOf ?? post], settings)) return undefined;
     if (version) {

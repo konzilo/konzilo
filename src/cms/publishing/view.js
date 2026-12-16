@@ -5,6 +5,7 @@
 // nothing in a post's file. Until the field has read a saved post's status it stands in one line
 // that says it reads (reading.js), so that nothing under it in the form moves.
 
+import { comingOrder } from '../../format/coming-version.js';
 import { newTabLink, UNSEEN } from '../admin-page.js';
 import { languageName, say, sayParts } from '../interface-language.js';
 import { signedInCredential } from '../credential.js';
@@ -28,10 +29,9 @@ const ORDER = { failed: 0, 'being-published': 1, scheduled: 2, 'held-back': 2, l
 const HEADING = { margin: '12px 0 4px', font: '600 15px/1.3 system-ui, sans-serif' };
 // The heading of the coming versions' part, which names its table.
 const COMING_HEADING = 'konzilo-publishing-coming';
-// Where a coming version stands among its post's: one with a moment by it, then one that is on
-// its way with none that is known, and a draft, or one with no post, last.
-const comingPlace = ({ status, at }) => (status === 'draft' || status === 'no-post' ? 2 : at ? 0 : 1);
-const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+// Where a coming version stands among its post's (comingOrder()): one with no post stands as a
+// draft does.
+const inComingOrder = comingOrder(({ status, at, file }) => ({ key: file, draft: status === 'draft' || status === 'no-post', at: at ?? null }));
 // A trigger's tick, which says it in words too, unseen.
 const TICK = (happened) => ({ display: 'inline-block', width: '1.2em', color: happened ? TONES.good : TONES.quiet, fontWeight: 600 });
 
@@ -116,7 +116,7 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
     // Each coming version (ADR 0098), which is no post: a post's together, by the post's title, in
     // the order of their moments, drafts last. One that failed stands among the posts too, with
     // the failures, named as a coming version of its post.
-    const coming = [...(status.coming ?? [])].sort((a, b) => String(a.title ?? a.file).localeCompare(String(b.title ?? b.file)) || comingPlace(a) - comingPlace(b) || byText(a.at ?? '', b.at ?? '') || byText(a.file, b.file));
+    const coming = [...(status.coming ?? [])].sort((a, b) => String(a.title ?? a.file).localeCompare(String(b.title ?? b.file)) || inComingOrder(a, b));
     const listed = ranked([...status.posts, ...coming.filter((one) => one.status === 'failed')]);
     // Who saved a coming version last, and when: the moment alone where Forgejo has no record of
     // the account, and a dash, said in words to a screen reader, where the save cannot be told.

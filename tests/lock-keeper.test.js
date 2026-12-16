@@ -10,12 +10,13 @@ import { formOf, lockKeeper } from '../src/cms/lock/keeper.js';
 const EBBA = { name: 'Ebba Editor', since: '2026-11-23T10:00:00.000Z', yours: false };
 
 // A service that answers as `held` says: each form's holder, by form, or `mine` for this tab's.
-const standIn = ({ held = {}, adminOnly = [], adminsPages = [], fromFeed = [], fromSource = {}, down = false, shut = false } = {}) => {
+const standIn = ({ held = {}, adminOnly = [], adminsPages = [], fromFeed = [], fromSource = {}, wentOut = {}, down = false, shut = false } = {}) => {
   const asked = [];
   const service = {
     asked,
     held,
     shut,
+    wentOut,
     async hold(form, { takeOver = false } = {}) {
       asked.push(['hold', form, takeOver]);
       if (down) return null;
@@ -23,6 +24,7 @@ const standIn = ({ held = {}, adminOnly = [], adminsPages = [], fromFeed = [], f
       if (adminOnly.includes(form.split('/')[0])) return { adminOnly: true };
       if (fromFeed.includes(form)) return { fromFeed: true };
       if (Object.hasOwn(fromSource, form)) return { fromSource: { label: fromSource[form] } };
+      if (Object.hasOwn(service.wentOut, form)) return { wentOut: { post: service.wentOut[form] } };
       const adminsPage = adminsPages.includes(form) ? { adminsPage: true } : {};
       if (held[form] && held[form] !== 'mine' && !takeOver) return { holder: held[form], ...adminsPage };
       held[form] = 'mine';
@@ -179,6 +181,41 @@ describe('the keeper of a tab\'s lock', () => {
     assert.deepEqual(keeper.toLetGo(), []);
     await keeper.open(null);
     assert.deepEqual(await keeper.beforeDeleting(['releases/f00d00000001']), { refusal: { name: 'lock.refusedSource', values: { source: { field: 'Stock exchange' } } } });
+  });
+
+  test('opens a coming version that has gone out read-only to everyone, naming its post\'s form, with no takeover, no save and no deletion (ADR 0098)', async () => {
+    const { keeper, last } = keeping({ wentOut: { 'articles-coming/cccccccccccc': 'articles/aaaaaaaaaaaa' } });
+    await keeper.open('articles-coming/cccccccccccc');
+    assert.deepEqual(last(), { form: 'articles-coming/cccccccccccc', mode: 'wentOut', post: 'articles/aaaaaaaaaaaa' });
+    assert.equal(keeper.readOnly(), true);
+    await keeper.takeOver();
+    assert.equal(last().mode, 'wentOut');
+    assert.deepEqual(await keeper.beforeSave(), { name: 'lock.refusedWentOut' });
+    assert.deepEqual(keeper.toLetGo(), []);
+    await keeper.open(null);
+    assert.deepEqual(await keeper.beforeDeleting(['articles-coming/cccccccccccc']), { refusal: { name: 'lock.refusedWentOut' } });
+  });
+
+  test('turns the form of a coming version read-only as the version goes out: when the service has let its lock go, and at a save or a deletion made before that is known', async () => {
+    const form = 'articles-coming/cccccccccccc';
+    const told = keeping();
+    await told.keeper.open(form);
+    assert.equal(told.last().mode, 'editing');
+    told.service.wentOut[form] = 'articles/aaaaaaaaaaaa';
+    delete told.service.held[form];
+    await told.keeper.seen({ locks: [] });
+    assert.deepEqual(told.last(), { form, mode: 'wentOut', post: 'articles/aaaaaaaaaaaa' });
+
+    const saving = keeping();
+    await saving.keeper.open(form);
+    saving.service.wentOut[form] = 'articles/aaaaaaaaaaaa';
+    assert.deepEqual(await saving.keeper.beforeSave(), { name: 'lock.refusedWentOut' });
+    assert.deepEqual(saving.last(), { form, mode: 'wentOut', post: 'articles/aaaaaaaaaaaa' });
+
+    const deleting = keeping();
+    await deleting.keeper.open(form);
+    deleting.service.wentOut[form] = 'articles/aaaaaaaaaaaa';
+    assert.deepEqual(await deleting.keeper.beforeDeleting([form]), { refusal: { name: 'lock.refusedWentOut' } });
   });
 
   test('lets a save through while the tab holds the lock, and refuses it, naming who took it, once it does not', async () => {

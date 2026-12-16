@@ -10,7 +10,7 @@ import { addPushers, eventsAfter } from '../src/build/pushers.js';
 import { buildOnRequest } from '../src/build/requests.js';
 import { buildControl } from '../src/build/record.js';
 import { forgejoRoles } from '../src/build/roles.js';
-import { comingVersionStatus, publishStatus } from '../src/build/status.js';
+import { comingVersionStatus, publishStatus, wentOutAs } from '../src/build/status.js';
 
 const FILE = 'articles/aaaaaaaaaaaa.md';
 const REASON = 'the build failed';
@@ -152,6 +152,19 @@ describe('a coming version\'s publish status', () => {
     assert.deepEqual({ status: due.status, at: due.at, triggers: due.triggers }, { status: 'waiting-for-post', at: null, triggers });
   });
 
+  // A draft goes nowhere, but one whose post is not published will wait for it once it is set to
+  // go out, as a coming version restored from the Deleted page may (ADR 0098).
+  test('is a draft that will wait for its post, while its post is not published, in its language', () => {
+    const own = (fields) => ({ ...record({ posts: { [FILE]: post(fields), [COMING]: version({}) } }) });
+    for (const fields of [{ state: 'off' }, { state: 'waiting', at: '2999-01-01T00:00:00Z' }, { state: 'refused', refusals: [] }]) {
+      const draft = comingVersionStatus(own(fields), COMING, 'v1');
+      assert.deepEqual({ status: draft.status, waitsForPost: draft.waitsForPost }, { status: 'draft', waitsForPost: true }, JSON.stringify(fields));
+    }
+    assert.equal(Object.hasOwn(comingVersionStatus(own({}), COMING, 'v1'), 'waitsForPost'), false, 'not while its post is published');
+    const inSwedish = { posts: { 'articles/sv-SE/aaaaaaaaaaaa.md': post({ state: 'off' }), [FILE]: post(), 'articles-coming/sv-SE/cccccccccccc.md': version({}) }, reason: null, release: { held: {} } };
+    assert.equal(comingVersionStatus(inSwedish, 'articles-coming/sv-SE/cccccccccccc.md', 'v1').waitsForPost, true);
+  });
+
   test('says that it has no post, where no source file is its post\'s', () => {
     assert.equal(comingVersionStatus(built({ why: 'no-post', versionOf: 'gone00000000' }), COMING, 'v1').status, 'no-post');
   });
@@ -162,6 +175,18 @@ describe('a coming version\'s publish status', () => {
     assert.equal(comingVersionStatus(built({ state: 'off', why: 'replaced', out, wentOut: true }), COMING, 'v1'), null, 'one a later coming version of its post went out after');
     assert.equal(comingVersionStatus(built({ state: 'live', out, wentOut: true }, { release: { held: { [FILE]: 'v1', [COMING]: 'v1' } } }), COMING, 'v2').status, 'being-published');
     assert.equal(comingVersionStatus(built({ state: 'live', out, wentOut: true }, { reason: REASON }), COMING, 'v1').status, 'failed', 'a build that took it out and made no release');
+  });
+
+  test('is its post from the build that takes it out: the record names its post\'s file while its own stands, and after', () => {
+    const out = '2026-12-01T08:00:00.000Z';
+    assert.equal(wentOutAs(built({ state: 'live', out, wentOut: true }), COMING), FILE);
+    assert.equal(wentOutAs(built({ state: 'off', why: 'replaced', out, wentOut: true }), COMING), FILE, 'one a later coming version of its post went out after');
+    assert.equal(wentOutAs({ posts: { 'articles/sv-SE/aaaaaaaaaaaa.md': post(), 'articles-coming/sv-SE/cccccccccccc.md': version({ state: 'live', out, wentOut: true }) } }, 'articles-coming/sv-SE/cccccccccccc.md'), 'articles/sv-SE/aaaaaaaaaaaa.md', 'in its language\'s folder');
+    assert.equal(wentOutAs(record({ posts: { [FILE]: post({ fromVersion: COMING }) } }), COMING), FILE, 'once its file is brought into its post\'s own');
+    for (const fields of [{}, { state: 'waiting', at: '2999-01-01T00:00:00Z' }, { state: 'refused', refusals: [] }, { state: 'waiting', why: 'post-unpublished' }]) assert.equal(wentOutAs(built(fields), COMING), null, JSON.stringify(fields));
+    assert.equal(wentOutAs(built({ state: 'live', out, wentOut: true }, { reason: REASON }), COMING), null, 'a build that took it out and made no release, whose site still shows the post as it was');
+    assert.equal(wentOutAs(record(), COMING), null, 'a file no build has read');
+    assert.equal(wentOutAs(null, COMING), null);
   });
 });
 

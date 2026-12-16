@@ -14,6 +14,7 @@ import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { setReadOnly } from '../src/cms/lock/read-only.js';
 import { registerPublishingSets } from '../src/cms/publishing-sets/register.js';
 import { PUBLISHED_WITH_WIDGET } from '../src/cms/publishing-sets/widget.js';
+import { momentInZone } from '../src/trigger-words.js';
 import { aReact, find, textOf } from './lib/react.js';
 
 const FORGEJO = 'https://git.example.com/api/v1';
@@ -141,10 +142,36 @@ describe('what says that a form is a coming version\'s', () => {
     assert.equal(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa')))[0], 'This is a coming version of ‘The offer’.');
   });
 
+  // A coming version restored from the Deleted page, whose post is a draft, waits for it once it
+  // is set to go out (ADR 0098).
+  test('says that it goes out only once its post is published, where its post is not', async () => {
+    for (const status of ['draft', 'scheduled', 'held-back']) {
+      service({ status: { ...STATUS, posts: STATUS.posts.map((one) => (one.file === 'articles/aaaaaaaaaaaa.md' ? { ...one, status } : one)) } });
+      const tree = await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa'));
+      assert.deepEqual(lines(tree), ['This is a coming version of ‘The offer’.', 'Its post is not published, so this version goes out only once the post is.'], status);
+    }
+    useInterfaceLanguage('sv');
+    assert.deepEqual(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa')))[1], 'Dess inlägg är inte publicerat, så den här versionen går ut först när inlägget har publicerats.');
+  });
+
   test('says that its post is no more where the source holds no such post, and that it then never goes out', async () => {
     service();
     assert.deepEqual(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf('zzzzzzzzzzzz'))), ['The post this is a coming version of is not there, so this version never goes out.']);
     assert.deepEqual(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf(''))), ['The post this is a coming version of is not there, so this version never goes out.']);
+  });
+
+  test('says of one that has gone out that it is now the post, which leads to the post\'s form, and nothing of what visitors read until it goes out', async () => {
+    service();
+    setReadOnly(true, { why: 'wentOut' });
+    const tree = await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa'));
+    assert.deepEqual(lines(tree), ['This coming version has gone out and is now the post ‘The offer’.']);
+    assert.deepEqual(links(tree), [['The offer', '#/collections/articles/entries/aaaaaaaaaaaa']]);
+    service({ status: null });
+    const unread = await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa'));
+    assert.deepEqual([lines(unread), links(unread)], [['This coming version has gone out and is now the post.'], []], 'where the post\'s title cannot be read');
+    useInterfaceLanguage('sv');
+    service();
+    assert.deepEqual(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa'))), ['Den här kommande versionen har gått ut och är nu inlägget ”The offer”.']);
   });
 
   test('says that it is a coming version, without the post\'s title, where the service cannot be read', async () => {
@@ -183,6 +210,10 @@ describe('the date in a coming version\'s form', () => {
     assert.equal(input.props.readOnly, true);
     assert.deepEqual(lines(tree), ['The date is set when this version goes out.']);
     assert.deepEqual(changes, [], 'and it is given no date from its post');
+    // A screen reader meets the note with the field, in a group named by the field's label.
+    const [group] = find(tree, (element) => element.props.className === 'konzilo-version-date');
+    const [note] = find(tree, (element) => element.type === 'p');
+    assert.deepEqual([group.props.role, group.props['aria-labelledby'], group.props['aria-describedby']], ['group', 'field-label', note.props.id]);
   });
 
   test('is given the date the post has on the site where the form holds none', async () => {
@@ -289,6 +320,46 @@ describe('the check at Save of a coming version scheduled for a moment', () => {
     assert.equal(refusal, 'Swedish (Sweden): ‘Erbjudandet, öppnat’, another coming version of this post, is scheduled for the same moment, and only one of them can replace the post then. Change the moment of one of them.');
   });
 
+  // The intake refuses a coming version dated after the moment it goes out, at that moment, since
+  // its post would be published with a date ahead and leave the site until then (ADR 0098): the
+  // form stops it at Save where it knows that moment, naming the two fields that disagree.
+  const at = (moment) => momentInZone('en-GB')(moment);
+  const AFTER = '2999-12-02T09:00:00Z';
+  test('stops one scheduled for a moment whose date lies after that moment, naming the date and the moment', async () => {
+    service({ files: { 'articles-coming': [] } });
+    const late = { versionOf: 'aaaaaaaaaaaa', 'group-status': { status: 'scheduled', moment: MOMENT, date: AFTER } };
+    assert.equal(await refusalOf(() => editor().atSave(entryOf({ data: late }))), `‘Date’ says ${at(AFTER)}, which lies after ‘Moment’, ${at(MOMENT)}, when this version goes out, and its post would leave the site until that date. Give it a date no later than the moment, or date the post by the moment this version goes out.`);
+    const atTheMoment = { versionOf: 'aaaaaaaaaaaa', 'group-status': { status: 'scheduled', moment: MOMENT, date: '2999-12-01T09:00:00.000Z' } };
+    assert.equal(await refusalOf(() => editor().atSave(entryOf({ data: atTheMoment }))), null, 'a date at the moment is taken');
+  });
+
+  test('stops one set to published whose date lies ahead, naming the date and the status', async () => {
+    service({ files: { 'articles-coming': [] } });
+    const ahead = { versionOf: 'aaaaaaaaaaaa', 'group-status': { status: 'published', date: AFTER } };
+    assert.equal(await refusalOf(() => editor().atSave(entryOf({ data: ahead }))), `‘Date’ says ${at(AFTER)}, which lies ahead, while ‘Status’ says Published, and this version goes out at the next build: its post would leave the site until that date. Give it a date no later than now, or date the post by the moment this version goes out.`);
+    const before = { versionOf: 'aaaaaaaaaaaa', 'group-status': { status: 'published', date: POST_DATE } };
+    assert.equal(await refusalOf(() => editor().atSave(entryOf({ data: before }))), null);
+  });
+
+  test('lets through a draft, one that dates its post by the moment it goes out, one that waits for triggers and one with no date', async () => {
+    service({ files: { 'articles-coming': [] } });
+    const triggers = [[{ moment: MOMENT }, { published: [[{ words: 'launch' }]], since: POST_DATE }]];
+    for (const values of [
+      { status: 'draft', date: AFTER },
+      { status: 'scheduled', moment: MOMENT, dateByMoment: true, date: AFTER },
+      { status: 'published', dateByMoment: true, date: AFTER },
+      { status: 'scheduled', triggers, date: AFTER },
+      { status: 'scheduled', moment: MOMENT },
+    ]) assert.equal(await refusalOf(() => editor().atSave(entryOf({ data: { versionOf: 'aaaaaaaaaaaa', 'group-status': values } }))), null, JSON.stringify(values));
+  });
+
+  test('names the language whose date lies after its moment, on a site in two', async () => {
+    service({ files: { 'articles-coming/en-GB': [], 'articles-coming/sv-SE': [] } });
+    const late = { versionOf: 'aaaaaaaaaaaa', 'group-status': { status: 'scheduled', moment: MOMENT, date: AFTER } };
+    const refusal = await refusalOf(() => editor(IN_TWO).atSave(entryOf({ path: 'articles-coming/en-GB/cccccccccccc.md', data: scheduled, others: { 'sv-SE': late } })));
+    assert.match(refusal, /^Swedish \(Sweden\): ‘Date’ says /);
+  });
+
   test('lets the save through where the source cannot be read, since the build takes the later file of the two', async () => {
     service();
     globalThis.fetch = async () => json({}, 500);
@@ -320,16 +391,16 @@ describe('the field Published with', () => {
     const field = { get: (key) => ({ types: [{ name: 'article', label: 'Article' }, { name: 'page', label: 'Page' }] })[key] };
     const entry = (data = {}) => entryOf({ id, collection, data });
     return {
-      draw: () => draw(() => react.createElement(widgets[PUBLISHED_WITH_WIDGET], { value: '', onChange: () => {}, entry: entry({ status: 'draft' }), field, forID: 'set' })),
+      draw: (data = { status: 'draft' }) => draw(() => react.createElement(widgets[PUBLISHED_WITH_WIDGET], { value: '', onChange: () => {}, entry: entry(data), field, forID: 'set' })),
       atSave: async (data) => { for (const { name, handler } of listeners) if (name === 'preSave') await handler({ entry: entry(data) }); },
     };
   }
   const withSets = (file) => ({ '': [{ name: 'publishing-sets.json' }], 'publishing-sets.json': file });
   // The service, and Forgejo with the file of publishing sets.
-  function standing(file) {
+  function standing(file, status = STANDING) {
     const held = withSets(file);
     globalThis.fetch = async (address) => {
-      if (address === '/_konzilo/status') return json(STANDING);
+      if (address === '/_konzilo/status') return json(status);
       if (address.startsWith(`${FORGEJO}/repos/site/source/contents?`)) return json([{ name: 'publishing-sets.json', type: 'file' }]);
       if (address.startsWith(`${FORGEJO}/repos/site/source/contents/publishing-sets.json?`)) return json({ content: Buffer.from(held['publishing-sets.json']).toString('base64'), sha: 'a' });
       return json({}, 404);
@@ -343,6 +414,21 @@ describe('the field Published with', () => {
     assert.deepEqual(options, ['Choose a post', 'A draft (Article)', 'Coming version of ‘Terms’ (Page)', 'The press release (Article)']);
   });
 
+  // A post's form that says published has most often gone out, and is then offered nothing; a
+  // coming version's has not, since one that has gone out is its post, whose form is locked: while
+  // the field reads, Published chosen in its form moves nothing.
+  test('stands while it reads in a coming version\'s form set to published as in its draft\'s, and in a post\'s as in one that has gone out', async () => {
+    globalThis.fetch = () => new Promise(() => {});
+    const drawn = async (collection, status) => {
+      const tree = await publishedWith('cccccccccccc', collection).draw({ 'group-status': { status } });
+      return { selects: find(tree, (element) => element.type === 'select').length, lines: lines(tree) };
+    };
+    const draft = await drawn('articles-coming', 'draft');
+    assert.equal(draft.selects, 1, 'its picker, switched off');
+    assert.deepEqual(await drawn('articles-coming', 'published'), draft);
+    assert.equal((await drawn('articles', 'published')).selects, 0);
+  });
+
   test('names a coming version among a post\'s set by its post\'s title, as one, leading to its own form', async () => {
     standing(sets('dddddddddddd', 'cccccccccccc', 'bbbbbbbbbbbb'));
     const tree = await publishedWith('dddddddddddd', 'articles').draw();
@@ -351,16 +437,81 @@ describe('the field Published with', () => {
     assert.deepEqual(taking, ['Take ‘A draft’ out of the publishing set', 'Take the coming version of ‘The offer’ out of the publishing set']);
   });
 
-  test('stops a save that picks a coming version gone out meanwhile, naming it by its post', async () => {
-    standing(sets());
-    const { atSave } = publishedWith('dddddddddddd', 'articles');
-    STANDING.posts.find((one) => one.file === 'articles-coming/cccccccccccc.md').wentOut = true;
-    let refusal = null;
+  // A legal page's coming version is an Admin's alone (ADR 0098), which the service marks for an
+  // Editor, as it answers the lock of its form.
+  const LEGAL = { ...STANDING, coming: [{ file: 'pages-coming/gggggggggggg.md', status: 'draft', stillShown: false, type: 'page', title: 'Privacy', versionOf: 'hhhhhhhhhhhh', adminOnly: true }] };
+  const refusalAtSave = async (field, data) => {
     try {
-      await atSave({ 'group-status': { status: 'draft', publishedWith: { added: ['cccccccccccc'], removed: [] } } });
+      await field.atSave(data);
+      return null;
     } catch (error) {
-      refusal = error.message;
+      return error.message;
     }
-    assert.equal(refusal, 'The coming version of ‘The offer’ has gone out already, so it cannot be published with this post. Take it out of the publishing set.');
+  };
+
+  test('offers an Editor no coming version of a legal page', async () => {
+    standing(sets(), LEGAL);
+    const tree = await publishedWith('dddddddddddd', 'articles').draw();
+    assert.deepEqual(find(tree, (element) => element.type === 'option').map(textOf), ['Choose a post', 'A draft (Article)', 'Coming version of ‘Terms’ (Page)', 'Coming version of ‘The offer’ (Article)']);
+  });
+
+  test('shows an Editor a publishing set that holds a coming version of a legal page with nothing to change it by, and says why', async () => {
+    standing(sets('dddddddddddd', 'gggggggggggg', 'bbbbbbbbbbbb'), LEGAL);
+    const tree = await publishedWith('dddddddddddd', 'articles').draw();
+    assert.deepEqual(links(tree), [['A draft', '#/collections/articles/entries/bbbbbbbbbbbb'], ['Coming version of ‘Privacy’', '#/collections/pages-coming/entries/gggggggggggg']]);
+    assert.deepEqual(find(tree, (element) => ['button', 'select'].includes(element.type)), [], 'no button to take one out, and nothing to pick among');
+    assert.ok(lines(tree).includes('This publishing set holds a coming version of a legal page, so only an Admin can change it.'));
+  });
+
+  test('stops an Editor\'s save that changes a publishing set with a coming version of a legal page in it, or picks one', async () => {
+    const words = 'This publishing set holds a coming version of a legal page, so only an Admin can change it.';
+    standing(sets('dddddddddddd', 'gggggggggggg', 'bbbbbbbbbbbb'), LEGAL);
+    const member = publishedWith('dddddddddddd', 'articles');
+    assert.equal(await refusalAtSave(member, { 'group-status': { status: 'draft', publishedWith: { added: [], removed: ['bbbbbbbbbbbb'] } } }), words);
+    assert.equal(await refusalAtSave(member, { 'group-status': { status: 'draft', publishedWith: { added: ['cccccccccccc'], removed: [] } } }), words);
+    assert.equal(await refusalAtSave(member, { 'group-status': { status: 'draft' } }), null, 'a save that leaves the set as it is goes through');
+    standing(sets(), LEGAL);
+    const alone = publishedWith('dddddddddddd', 'articles');
+    assert.equal(await refusalAtSave(alone, { 'group-status': { status: 'draft', publishedWith: { added: ['gggggggggggg'], removed: [] } } }), words);
+    assert.equal(await refusalAtSave(alone, { 'group-status': { status: 'draft', publishedWith: { added: ['bbbbbbbbbbbb'], removed: [] } } }), null);
+    // An Admin, whom the service marks none for, changes it as any set.
+    standing(sets('dddddddddddd', 'gggggggggggg'), { ...LEGAL, coming: LEGAL.coming.map(({ adminOnly, ...one }) => one) });
+    assert.equal(await refusalAtSave(publishedWith('dddddddddddd', 'articles'), { 'group-status': { status: 'draft', publishedWith: { added: [], removed: ['gggggggggggg'] } } }), null);
+  });
+
+  // As the service answers it (ADR 0098): a coming version among `coming`, by its post's title,
+  // and once it has gone out, in no list but `wentOut` while its file stands, and in none once the
+  // builder's save has removed it.
+  const PICKED = { file: 'articles-coming/cccccccccccc.md', status: 'draft', stillShown: false, id: 'cccccccccccc', type: 'article', title: 'The offer', versionOf: 'aaaaaaaaaaaa' };
+  const BEFORE = { ...STANDING, posts: STANDING.posts.filter(({ versionOf }) => !versionOf), coming: [PICKED] };
+  const OUT = { ...BEFORE, coming: [], wentOut: [{ file: PICKED.file, status: 'went-out', post: 'articles/aaaaaaaaaaaa.md' }] };
+  const BROUGHT_IN = { ...BEFORE, coming: [] };
+  const picking = (one) => ({ 'group-status': { status: 'draft', publishedWith: { added: [one], removed: [] } } });
+
+  test('stops a save that picks a coming version gone out meanwhile, naming it by its post, while its file stands and once it is brought into its post', async () => {
+    standing(sets(), BEFORE);
+    const member = publishedWith('dddddddddddd', 'articles');
+    await member.draw();
+    standing(sets(), OUT);
+    assert.equal(await refusalAtSave(member, picking('cccccccccccc')), 'The coming version of ‘The offer’ has gone out already, so it cannot be published with this post. Take it out of the publishing set.');
+    standing(sets(), BROUGHT_IN);
+    assert.equal(await refusalAtSave(member, picking('cccccccccccc')), 'The coming version of ‘The offer’ has gone out or been deleted since it was picked, so it cannot be published with this post. Take it out of the publishing set.');
+  });
+
+  test('stops a save that picks a post deleted meanwhile, naming it as the field showed it, and lets a save through where the service does not answer', async () => {
+    standing(sets(), BEFORE);
+    const member = publishedWith('dddddddddddd', 'articles');
+    await member.draw();
+    standing(sets(), { ...BEFORE, posts: BEFORE.posts.filter(({ file }) => file !== 'articles/bbbbbbbbbbbb.md') });
+    assert.equal(await refusalAtSave(member, picking('bbbbbbbbbbbb')), '‘A draft’ has been deleted since it was picked, so it cannot be published with this post. Take it out of the publishing set.');
+    globalThis.fetch = async () => json({}, 502);
+    assert.equal(await refusalAtSave(member, picking('bbbbbbbbbbbb')), null);
+  });
+
+  test('lets a save through that picks a post or a coming version the service knows and that has not gone out', async () => {
+    standing(sets(), BEFORE);
+    const member = publishedWith('dddddddddddd', 'articles');
+    assert.equal(await refusalAtSave(member, picking('cccccccccccc')), null);
+    assert.equal(await refusalAtSave(member, picking('bbbbbbbbbbbb')), null);
   });
 });

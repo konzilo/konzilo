@@ -80,6 +80,7 @@ describe('the locks of the editor\'s forms', () => {
     const lockOf = (form) => `/_konzilo/locks/${encodeURIComponent(form)}`;
     return {
       service,
+      control,
       clock,
       asked,
       call,
@@ -285,6 +286,59 @@ describe('the locks of the editor\'s forms', () => {
     files: { ...LEGAL.files, 'settings.json': () => { throw new Error('Forgejo is away'); } },
   }, async ({ hold }) => {
     assert.equal((await hold('pages-coming/cccccccccccc', 'ebba', TAB_B)).status, 200);
+  }));
+
+  // A coming version that has gone out is its post (ADR 0098), from the build that took it out:
+  // the last build's record says of its file when it went out, and, once the save that brings it
+  // into its post's own file has removed it, of the post that its content is from that file.
+  const OUT = {
+    site: LEGAL.site,
+    record: { posts: {
+      'articles/aaaaaaaaaaaa.md': { id: 'aaaaaaaaaaaa', state: 'live' },
+      'articles-coming/cccccccccccc.md': { id: 'cccccccccccc', state: 'live', versionOf: 'aaaaaaaaaaaa', out: '2026-11-23T09:00:00Z', wentOut: true },
+      'articles-coming/dddddddddddd.md': { id: 'dddddddddddd', state: 'waiting', versionOf: 'aaaaaaaaaaaa', at: '2026-12-01T09:00:00Z' },
+      'articles-coming/eeeeeeeeeeee.md': { id: 'eeeeeeeeeeee', state: 'off', why: 'replaced', versionOf: 'aaaaaaaaaaaa', out: '2026-11-22T09:00:00Z', wentOut: true },
+      'articles/bbbbbbbbbbbb.md': { id: 'bbbbbbbbbbbb', state: 'live', fromVersion: 'articles-coming/ffffffffffff.md' },
+    } },
+  };
+
+  test('gives no one the form of a coming version that has gone out, and names the form of its post', withService(OUT, async ({ hold, locks }) => {
+    for (const who of ['ebba', 'anna']) {
+      const refused = await hold('articles-coming/cccccccccccc', who, TAB_B);
+      assert.equal(refused.status, 403, who);
+      assert.deepEqual(refused.body, { wentOut: { post: 'articles/aaaaaaaaaaaa' } });
+    }
+    assert.equal((await hold('articles-coming/cccccccccccc', 'ebba', TAB_B, { takeOver: 'true' })).status, 403, 'no takeover either');
+    assert.deepEqual((await hold('articles-coming/eeeeeeeeeeee', 'ebba', TAB_B)).body, { wentOut: { post: 'articles/aaaaaaaaaaaa' } }, 'one another went out after');
+    assert.deepEqual((await hold('articles-coming/ffffffffffff', 'ebba', TAB_B)).body, { wentOut: { post: 'articles/bbbbbbbbbbbb' } }, 'one brought into its post\'s own file');
+    assert.equal((await hold('articles-coming/dddddddddddd', 'ebba', TAB_B)).status, 200, 'one that waits');
+    assert.equal((await hold('articles/aaaaaaaaaaaa', 'ebba', TAB_C)).status, 200, 'the post\'s own form');
+    assert.deepEqual((await locks('ebba', TAB_B)).body.locks.map(({ form }) => form), ['articles-coming/dddddddddddd', 'articles/aaaaaaaaaaaa']);
+  }));
+
+  test('gives the form of a coming version that a failed build took out to whoever asks, since the site still shows its post as it was', withService({ site: OUT.site, record: { ...OUT.record, reason: 'the site could not be built' } }, async ({ hold }) => {
+    assert.equal((await hold('articles-coming/cccccccccccc', 'ebba', TAB_B)).status, 200);
+  }));
+
+  test('refuses a coming version one of whose languages has gone out, by its post\'s form', withService({
+    site: { languages: [{ tag: 'en-GB', locale: 'en_GB', main: true }, { tag: 'sv-SE', locale: 'sv_SE' }], types: { article: { collection: 'articles' } } },
+    record: { posts: {
+      'articles-coming/en-GB/cccccccccccc.md': { id: 'cccccccccccc', state: 'off', versionOf: 'aaaaaaaaaaaa' },
+      'articles-coming/sv-SE/cccccccccccc.md': { id: 'cccccccccccc', state: 'live', versionOf: 'aaaaaaaaaaaa', out: '2026-11-23T09:00:00Z', wentOut: true },
+    } },
+  }, async ({ hold }) => {
+    assert.deepEqual((await hold('articles-coming/cccccccccccc', 'ebba', TAB_B)).body, { wentOut: { post: 'articles/aaaaaaaaaaaa' } });
+  }));
+
+  test('lets go the form of a coming version that goes out while a tab holds it, tells the tab at once, and refuses it the hold it asks for before a save', withService({ site: OUT.site, record: { posts: {} }, waitAtMost: 5000 }, async ({ service, control, hold, locks }) => {
+    assert.equal((await hold('articles-coming/cccccccccccc', 'ebba', TAB_B)).status, 200);
+    assert.equal((await hold('articles/aaaaaaaaaaaa', 'anna', TAB_A)).status, 200);
+    const { version } = (await locks('ebba', TAB_B)).body;
+    const told = locks('ebba', TAB_B, version);
+    control.writeRecord(OUT.record);
+    service.sweepLocks();
+    assert.deepEqual((await told).body.locks.map(({ form }) => form), ['articles/aaaaaaaaaaaa'], 'the post\'s own form stays held');
+    assert.equal((await hold('articles-coming/cccccccccccc', 'ebba', TAB_B)).status, 403);
   }));
 
   // What the last build recorded of a post made from a data source, and of one whose source the site

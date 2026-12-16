@@ -3,7 +3,7 @@
 // worked out each time it is asked for, so that a version no build has read needs no record:
 // that is what being published is.
 
-import { NO_POST, POST_UNPUBLISHED, REPLACED } from '../format/coming-version.js';
+import { NO_POST, POST_UNPUBLISHED, postFileOf, REPLACED } from '../format/coming-version.js';
 
 // `post`: what the last build's intake reported of this file. `held`: the version the current
 // release holds, or undefined. `reason`: why the last build made no release, or null. `read`: the
@@ -43,13 +43,30 @@ export function publishStatus(record, file, version) {
 // `versionOf`, the ID of the post it names, where a build has read one: a draft's, a scheduled
 // one's, held back, being published and failed, as a post has, and two more, `waiting-for-post`,
 // while its post is not published, with its own moment where that is still ahead, and `no-post`,
-// where no source file is its post's. Null for one that has gone out, at that version of its file,
-// since it then is its post.
+// where no source file is its post's. A draft whose post, in its language, the build read and did
+// not publish has `waitsForPost`, since it will wait for its post once it is set to go out. Null
+// for one that has gone out, at that version of its file, since it then is its post.
 export function comingVersionStatus(record, file, version) {
   const said = publishStatus(record, file, version);
   const post = record?.posts?.[file] ?? null;
   const about = post?.version === version ? post : null;
   if (said.status === 'live' || about?.why === REPLACED) return null;
   const status = said.status === 'scheduled' && about?.why === POST_UNPUBLISHED ? 'waiting-for-post' : said.status === 'draft' && about?.why === NO_POST ? 'no-post' : said.status;
-  return { ...said, status, ...(post?.versionOf ? { versionOf: post.versionOf } : {}) };
+  const own = post?.versionOf ? record.posts[postFileOf(file, post.versionOf)] : undefined;
+  const waits = status === 'draft' && own !== undefined && own.state !== 'live';
+  return { ...said, status, ...(waits ? { waitsForPost: true } : {}), ...(post?.versionOf ? { versionOf: post.versionOf } : {}) };
+}
+
+// The source file of the post a coming version's file `file` is, once it has gone out, by a build's
+// record, or null where it has not (ADR 0098). While its file stands the record says of it when it
+// went out, whether its post is written from it or from one that went out after it, whatever has
+// been saved in it since; a build that took it out and made no release has not, since the site
+// still shows its post as it was. Once the save that brings it into its post's own file has
+// removed it, the record says of the post that its content is from that file, until the post's own
+// file is next saved.
+export function wentOutAs(record, file) {
+  const posts = record?.posts ?? {};
+  const entry = posts[file];
+  if (entry) return entry.out && entry.versionOf && !record.reason ? postFileOf(file, entry.versionOf) : null;
+  return Object.keys(posts).find((path) => posts[path]?.fromVersion === file) ?? null;
 }

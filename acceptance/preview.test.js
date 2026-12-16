@@ -57,6 +57,18 @@ describe('the live preview', () => {
 
   const frameOf = (page) => page.frameLocator('iframe.preview').frameLocator('iframe');
   const paneOf = (page) => page.frameLocator('iframe.preview');
+  // The page in the pane, which the dev server may draw again at any change, looked into by one
+  // reading at a time that waits for nothing, as acceptance/lib/pane-page.js reads it, since
+  // Playwright's Firefox at times loses the frame then, and a wait of its own ends as for what
+  // never came. `found(frame)` locates what is read in the pane's frame: how many of it show, and
+  // until it shows, within `within`.
+  const showingInPane = (page, found) => readOfPage(frameOf(page), found(frameOf(page)), showing);
+  const untilInPane = async (page, found, within = ON_THE_PAGE) => {
+    for (const deadline = Date.now() + within; await showingInPane(page, found) === 0;) {
+      assert.ok(Date.now() < deadline, 'the page in the pane never showed it');
+      await new Promise((go) => setTimeout(go, 250));
+    }
+  };
   const openPost = async (page, title = POST) => {
     await page.getByText(title).first().click();
     await page.locator('.konzilo-body-visual .ProseMirror').waitFor({ timeout: 30_000 });
@@ -637,7 +649,7 @@ describe('the live preview', () => {
       await paragraph.click();
       await page.keyboard.press('End');
       await page.keyboard.type(' Words only this draft holds.', { delay: 50 });
-      await frameOf(page).getByText('Words only this draft holds.').waitFor({ timeout: ON_THE_PAGE });
+      await untilInPane(page, (frame) => frame.getByText('Words only this draft holds.'));
     });
 
     test('shows an image the moment it is uploaded, from the file now in the repository', async () => {
@@ -711,9 +723,9 @@ describe('the live preview', () => {
       const refused = paneOf(page).getByRole('alert');
       await refused.waitFor({ timeout: ON_THE_PAGE });
       assert.match(await refused.textContent(), /headline/);
-      assert.ok(await frameOf(page).getByRole('heading', { level: 1, name: `${POST}, changed` }).isVisible(), 'the last good page stands');
+      assert.equal(await showingInPane(page, (frame) => frame.getByRole('heading', { level: 1, name: `${POST}, changed` })), 1, 'the last good page stands');
       await title.fill(`${POST}, again`);
-      await frameOf(page).getByRole('heading', { level: 1, name: `${POST}, again` }).waitFor({ timeout: ON_THE_PAGE });
+      await untilInPane(page, (frame) => frame.getByRole('heading', { level: 1, name: `${POST}, again` }));
       assert.equal(await refused.count(), 0);
     });
 
@@ -734,7 +746,7 @@ describe('the live preview', () => {
     test('goes on showing what is typed after that', async () => {
       const title = page.getByRole('textbox', { name: 'Main headline', exact: true });
       await title.fill(`${POST}, still here`);
-      await frameOf(page).getByRole('heading', { level: 1, name: `${POST}, still here` }).waitFor({ timeout: ON_THE_PAGE });
+      await untilInPane(page, (frame) => frame.getByRole('heading', { level: 1, name: `${POST}, still here` }));
     });
 
     test('says where a link leads when a rule of the site redirects it, and follows nothing', async () => {
@@ -1052,20 +1064,14 @@ describe('the live preview', () => {
           await frameOf(page).getByRole('heading', { level: 1, name: SCHEDULED }).waitFor({ timeout: ON_THE_PAGE * 2 });
           const momentInPane = async () => new URL(await paneOf(page).locator('iframe').getAttribute('src')).searchParams.get('konzilo-moment');
           assert.equal(await momentInPane(), AT);
-          await frameOf(page).locator('aside.recommended-reading').waitFor({ timeout: ON_THE_PAGE });
-          assert.equal(await frameOf(page).locator('aside.recommended-reading').getByText(FURTHER, { exact: true }).count(), 0);
+          await untilInPane(page, (frame) => frame.locator('aside.recommended-reading'));
+          assert.equal(await readOfPage(frameOf(page), frameOf(page).locator('aside.recommended-reading').getByText(FURTHER, { exact: true }), (all) => all.length), 0);
           const date = page.locator('[data-key-path="group-status.date"] input[type="datetime-local"]');
           await date.scrollIntoViewIfNeeded();
           await date.fill('2099-08-01T09:00');
-          // The page is drawn again at the new moment, which is where Playwright's Firefox at times
-          // loses the pane's frame, and a wait of its own then ends as for words that never came:
-          // so the page is looked at by one reading at a time that waits for nothing, until it
-          // holds (acceptance/lib/pane-page.js).
-          const further = () => readOfPage(frameOf(page), frameOf(page).locator('aside.recommended-reading').getByText(FURTHER, { exact: true }), showing);
-          for (const deadline = Date.now() + ON_THE_PAGE * 2; await further() !== 1;) {
-            assert.ok(Date.now() < deadline, 'the page never showed what goes out before the new moment');
-            await new Promise((go) => setTimeout(go, 250));
-          }
+          // The page is drawn again at the new moment, and shows what goes out before it.
+          await untilInPane(page, (frame) => frame.locator('aside.recommended-reading').getByText(FURTHER, { exact: true }), ON_THE_PAGE * 2);
+          assert.equal(await showingInPane(page, (frame) => frame.locator('aside.recommended-reading').getByText(FURTHER, { exact: true })), 1);
           assert.equal(await momentInPane(), '2099-08-01T09:00:00Z');
           // The link is in the form's toolbar, wherever the preview stands.
           const live = page.getByRole('link', { name: 'Live preview', exact: true });

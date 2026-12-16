@@ -1,5 +1,5 @@
 // The *Share links* field in a post's form (ADR 0032): beside the post's status, offered while the
-// post is a draft or scheduled, it lists the post's links, each marked where its build failed, a
+// form shows the post a draft or scheduled (shown-status.js), it lists the post's links, each marked where its build failed, a
 // personal link with its recipient and when each browser opened it, makes one of a kind the server
 // allows, an open link shown this once with a button that copies it, or a personal link for one
 // e-mail address, which the service mails there, where the site sends mail, and revokes one; a
@@ -8,15 +8,16 @@
 // controls switched off (reading.js), so that nothing under it in the form moves. In a coming
 // version's form (ADR 0098) it is offered whatever the version's status, makes its links for the
 // version's own files, and says that a link shows the version in its post's place until the
-// version goes out. It is React,
+// version goes out, and, once it has, that it is shared by its post's address. It is React,
 // since that is what Sveltia takes, with its styles on its elements, and it writes nothing: it
 // never calls its owner's `onChange`, so it leaves nothing in a post's file.
 
 import { isComingFolder } from '../../format/coming-version.js';
 import { signedInCredential } from '../credential.js';
-import { postValues } from '../groups/values.js';
 import { say } from '../interface-language.js';
 import { plain } from '../plain.js';
+import { useReadOnlyWhy } from '../lock/read-only.js';
+import { useShownStatus } from '../shown-status.js';
 import { busyWhile, keepRead, lastRead, readingLine, roomOf } from '../reading.js';
 import { momentShown } from '../submissions/client.js';
 import { kindsOffered, makeShare, openingsShown, readShares, revokeShare, sharesHint, shareShown, sharedPaths, sharingOffered, SHARE_KINDS, usualHint } from './client.js';
@@ -52,9 +53,12 @@ export function sharesField({ credential = signedInCredential } = {}) {
     const id = entry?.get('slug');
     const collection = entry?.get('collection');
     const languages = plain(field?.get('languages')) ?? [];
-    const { status = '' } = postValues(entry?.get('data'));
+    // The status the form shows, which a post that went out at its moment is shown by too.
+    const { status } = useShownStatus(react(), entry);
     // A coming version's form, by the collection it is in.
     const version = isComingFolder(collection);
+    // A coming version that has gone out is its post, as the form's lock says (lock/keeper.js).
+    const wentOut = useReadOnlyWhy(react()) === 'wentOut';
     const problems = version ? VERSION_PROBLEMS : PROBLEMS;
     // What the post's form last read, which one drawn anew shows at once (reading.js): the service's
     // answer, or that a legal page's links are an Admin's alone.
@@ -103,6 +107,7 @@ export function sharesField({ credential = signedInCredential } = {}) {
 
     if (!id) return h('p', { style: TEXT }, version ? say('shares.versionNotSaved') : say('shares.notSaved'));
     if (!sharingOffered(status, collection)) return h('p', { style: QUIET }, say('shares.publishedPost'));
+    if (version && wentOut) return h('p', { style: QUIET }, say('shares.versionOut'));
 
     const act = async (work) => {
       setBusy(true);

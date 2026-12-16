@@ -27,6 +27,7 @@ import { paneLocaleOf, writtenInEach } from '../form-language.js';
 import { languageName, say } from '../interface-language.js';
 import { useReadOnly } from '../lock/read-only.js';
 import { POSTS_WIDGET } from '../posts/widget.js';
+import { useShownStatus } from '../shown-status.js';
 import { plain } from '../plain.js';
 import { refuseAtSave } from '../refusals.js';
 import { emptyAtSave } from './at-save.js';
@@ -186,6 +187,11 @@ export function registerGroups(CMS, config, groups = {}) {
     // What each field holds now. Two fields may change before Sveltia's value comes round, the
     // slug as the name is typed, so each change is made on the newest.
     const now = holding(fields, asGroup(plain(value)));
+    // A field shown by the post's status follows the status the form shows (shown-status.js), so
+    // that one that will be out of sight once a post that went out at its moment is shown published
+    // is out of sight from the first.
+    const shown = useShownStatus(React, fields.some((member) => member.hiddenWhen) ? entry : null, locale);
+    const seen = shown.byStatus ? { ...now, status: shown.status } : now;
     const latest = React.useRef(now);
     latest.current = now;
     const write = (next) => {
@@ -224,7 +230,7 @@ export function registerGroups(CMS, config, groups = {}) {
       // Where it is written, which the read-only fields alone do not say (ADR 0042).
       followed ? h('p', { className: 'konzilo-group-hint konzilo-group-alike' }, say('groups.alike', { language: languageName(defaultLocale) })) : null,
       fields.map((member, index) => {
-        if (member.hiddenWhen && hiddenBy(member.hiddenWhen, now)) return null;
+        if (member.hiddenWhen && hiddenBy(member.hiddenWhen, seen)) return null;
         const id = `${forID}-${member.name}`;
         const control = CMS.getFieldType(member.widget ?? 'string')?.control;
         // A choice of posts shows each by its title, never its ID, the same in every language

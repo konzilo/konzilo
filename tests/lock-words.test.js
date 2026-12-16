@@ -4,8 +4,9 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 
-import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { say, useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { conflictWords, lineWords, markWords } from '../src/cms/lock/words.js';
+import { wordsShown } from '../src/cms/refusals.js';
 
 const zone = process.env.TZ;
 process.env.TZ = 'Europe/Stockholm';
@@ -74,4 +75,15 @@ test('says of a form a purge shuts that it waits, that it is under way, or that 
   assert.match(lineWords({ mode: 'shut', purge: 'unfinished' }), /not finished/);
   useInterfaceLanguage('sv');
   assert.match(lineWords({ mode: 'shut', purge: 'waiting' }), /väntar/);
+});
+
+test('says of a coming version that has gone out that it is the post, in its line and where a change of it is refused', () => {
+  useInterfaceLanguage('en');
+  assert.equal(lineWords({ mode: 'wentOut', post: 'articles/aaaaaaaaaaaa' }), 'This coming version has gone out and is now the post. You can read it here, but not change or delete it.');
+  assert.equal(wordsShown({ name: 'lock.refusedWentOut' }), 'This coming version has gone out and is now the post, so it can no longer be changed or deleted.');
+  assert.equal(say('lock.openPost'), 'Open the post');
+  useInterfaceLanguage('sv');
+  assert.equal(lineWords({ mode: 'wentOut', post: 'articles/aaaaaaaaaaaa' }), 'Den här kommande versionen har gått ut och är nu inlägget. Du kan läsa den här, men inte ändra eller radera den.');
+  assert.equal(wordsShown({ name: 'lock.refusedWentOut' }), 'Den här kommande versionen har gått ut och är nu inlägget, så den kan inte längre ändras eller raderas.');
+  assert.equal(say('lock.openPost'), 'Öppna inlägget');
 });

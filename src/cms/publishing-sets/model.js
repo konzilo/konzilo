@@ -1,14 +1,20 @@
 // What a post's form shows of its publishing set (ADR 0084), as values, from what the service and
 // the file of sets say. It holds no React.
 
+const idOf = (file) => file.split('/').at(-1).replace(/\.md$/, '');
+
 // The posts the service knows, one to an ID, from the publish status of each file: its title, its
 // type, the collection its form is in, and whether it has gone out once, in any language. A coming
 // version is one of them, by its own ID, with the ID of the post it names, `versionOf`, whether the
-// service tells its file among the posts' or among the coming versions', `coming` (ADR 0098).
+// service tells its file among the posts' or among the coming versions' (ADR 0098), and with
+// `adminOnly` where the service marks it as an Admin's alone, a legal page's, for the one asking.
+// One that has gone out, whose file still stands, has gone out, as its post has. One whose file is
+// gone, deleted or brought into its post's own file, is not known, as a deleted post is not.
 export function postsKnown(status) {
   const posts = new Map();
-  for (const one of [...(status?.posts ?? []), ...(status?.coming ?? [])]) {
-    const id = one.file.split('/').at(-1).replace(/\.md$/, '');
+  const out = (status?.wentOut ?? []).map(({ file, post }) => ({ file, wentOut: true, versionOf: idOf(post) }));
+  for (const one of [...(status?.posts ?? []), ...(status?.coming ?? []), ...out]) {
+    const id = idOf(one.file);
     const known = posts.get(id);
     posts.set(id, {
       id,
@@ -17,6 +23,7 @@ export function postsKnown(status) {
       collection: one.file.split('/')[0],
       wentOut: Boolean(known?.wentOut || one.wentOut),
       ...(known?.versionOf !== undefined || one.versionOf !== undefined ? { versionOf: known?.versionOf ?? one.versionOf } : {}),
+      ...(known?.adminOnly || one.adminOnly ? { adminOnly: true } : {}),
     });
   }
   return posts;

@@ -32,14 +32,16 @@ const REFUSED_SECTION = ':::section{surface="dim"}\n\nWords in a section.\n\n:::
 
 // Each engine's own post and its coming versions, so that what one leaves in the preview is no
 // other's: the published post, a post scheduled an hour before the scheduled coming version, that
-// version, and two drafts, the first with a refused component. Each moment as a browser in
-// Stockholm says it.
+// version, and three drafts, the first with a refused component, and two the site takes, of which
+// the one chosen sorts first by its path, so that a rule that took the other, or every draft, would
+// show the other. Each moment as a browser in Stockholm says it.
 const OF = Object.fromEntries(Object.keys(ENGINES).map((engine, index) => [engine, {
   post: `a303a000000${index}`,
   earlier: `a303b000000${index}`,
   scheduled: `c303a000000${index}`,
   draft: `c303b000000${index}`,
   second: `c303c000000${index}`,
+  third: `c303d000000${index}`,
   address: `/the-offer-in-${engine}/`,
   earlierAddress: `/before-the-offer-in-${engine}/`,
   at: `2099-03-0${index + 1}T08:00:00Z`,
@@ -50,11 +52,13 @@ const OF = Object.fromEntries(Object.keys(ENGINES).map((engine, index) => [engin
   earlierTitle: `Before the offer in ${engine}`,
   draftTitle: `The offer, soon, in ${engine}`,
   secondTitle: `The offer, closed, in ${engine}`,
+  thirdTitle: `The offer, reopened, in ${engine}`,
   // What each page's main headline says.
   published: `No offer is open, in ${engine}`,
   open: `The offer is open, in ${engine}`,
   soon: `The offer opens soon, in ${engine}`,
   closed: `The offer has closed, in ${engine}`,
+  reopened: `The offer has reopened, in ${engine}`,
   typed: `The offer opens on Monday, in ${engine}`,
   urgent: `No offer is open today, in ${engine}`,
 }]));
@@ -128,6 +132,7 @@ describe('a coming version in the live preview', () => {
       await save(`articles-coming/${of.scheduled}.md`, version({ title: `The offer, open, in ${engine}`, headline: of.open, status: 'scheduled', more: `moment: ${of.at}\n` }));
       await save(`articles-coming/${of.draft}.md`, version({ title: of.draftTitle, headline: of.soon, status: 'draft', body: `\n${REFUSED_SECTION}\n` }));
       await save(`articles-coming/${of.second}.md`, version({ title: of.secondTitle, headline: of.closed, status: 'draft' }));
+      await save(`articles-coming/${of.third}.md`, version({ title: of.thirdTitle, headline: of.reopened, status: 'draft' }));
     }
     // Until the public site has each post as it is published.
     for (const of of Object.values(OF)) await until(async () => assert.ok((await onTheSite(of.address)).includes(of.published), `${of.address} is not on the public site yet`), 300_000);
@@ -173,8 +178,8 @@ describe('a coming version in the live preview', () => {
   for (const engine of Object.keys(ENGINES)) {
     describe(`in ${engine}`, () => {
       const of = OF[engine];
-      const entries = [[of.shownAt, null], [`Draft: ‘${of.draftTitle}’`, null], [`Draft: ‘${of.secondTitle}’`, null]];
-      const current = (at) => entries.map(([words], index) => [words, index === at ? 'true' : null]);
+      const entries = [[of.shownAt, null], [`Draft: ‘${of.draftTitle}’`, null], [`Draft: ‘${of.secondTitle}’`, null], [`Draft: ‘${of.thirdTitle}’`, null]];
+      const current = (at) => entries.map(([words], index) => [words, index === at ? 'page' : null]);
 
       test('a Reviewer reads the post as published at now, a scheduled coming version at its moment and a draft by choosing it, and is led to no form', { timeout: 600_000 }, async () => {
         const browser = await ENGINES[engine].launch();
@@ -211,7 +216,8 @@ describe('a coming version in the live preview', () => {
           assert.equal(await answeredAt(page, of.earlierAddress), 200);
           await tabShows(page, of.earlierTitle);
 
-          // A draft's entry: the page with that draft on, now, and the other draft on nowhere.
+          // A draft's entry: the page with that draft on, now, and the other draft the site takes,
+          // which would be the post by any rule that put more than the one chosen on, on nowhere.
           await page.goto(`${site.origin.preview}${of.address}`);
           await tabShows(page, of.open);
           await listed(page).filter({ hasText: of.secondTitle }).click();
@@ -222,7 +228,7 @@ describe('a coming version in the live preview', () => {
           assert.equal(chosen.moment, 'now');
           assert.deepEqual(chosen.coming, current(2));
           assert.equal(chosen.edits, 0);
-          assert.equal(await page.getByText(of.soon).count(), 0, 'the other draft is not on');
+          assert.equal(await page.getByText(of.reopened).count(), 0, 'the other draft is not on');
           assert.equal(await page.getByText(of.open).count(), 0);
 
           // And back to the page without it: the post as it is published.
@@ -233,7 +239,7 @@ describe('a coming version in the live preview', () => {
           // The public site has had none of it.
           const live = await onTheSite(of.address);
           assert.ok(live.includes(of.published));
-          for (const words of [of.open, of.soon, of.closed]) assert.ok(!live.includes(words), words);
+          for (const words of [of.open, of.soon, of.closed, of.reopened]) assert.ok(!live.includes(words), words);
           assert.equal((await get(`${site.origin.site}${of.earlierAddress}`)).status, 404);
         } finally {
           await browser.close();
@@ -307,9 +313,6 @@ describe('a coming version in the live preview', () => {
           await other.goto(`${site.origin.admin}/#/collections/articles-coming/entries/${of.second}`);
           await other.getByRole('textbox', { name: 'Main headline', exact: true }).waitFor({ timeout: ON_THE_PAGE });
           await paneShows(other, of.closed, STARTS_WITHIN);
-          // The form once it stands still under the pointer: its field that reads the publishing
-          // set has read.
-          await other.locator('section.field[data-key-path="group-status"] .konzilo-published-with:not([aria-busy])').waitFor({ timeout: ON_THE_PAGE });
           await other.getByRole('radio', { name: 'Published' }).click();
           const atNow = async () => {
             const answer = await session.context.request.get(`${site.origin.preview}${of.address}`, { headers: { accept: 'text/html' } });

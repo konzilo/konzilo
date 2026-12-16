@@ -52,6 +52,8 @@ describe('what a pane\'s header says of its language', () => {
     assert.deepEqual(one('waiting-for-post', { at: null }), { tone: 'quiet', words: 'Waits for its post' });
     assert.deepEqual(one('waiting-for-post', { at: '2999-01-01T08:00:00Z', foreseen: [{ at: '2999-01-01T08:00:00Z', reason: 'narrow' }] }), { tone: 'bad', words: 'Waits for its post, will be refused' });
     assert.deepEqual(one('no-post'), { tone: 'quiet', words: 'Has no post' });
+    const out = { file: `articles-coming/sv-SE/${ID}.md`, status: 'went-out', post: `articles/sv-SE/aaaaaaaaaaaa.md` };
+    assert.deepEqual(paneState(pane({ collection: 'articles-coming' }), { ...status(), coming: [], wentOut: [out] }), { tone: 'good', words: 'Now the post' }, 'one that has gone out in the pane\'s language');
     assert.deepEqual(paneState(pane(), { ...status(file('sv-SE', 'live', { warnings: [] })), coming: [coming('draft')] }), { tone: 'good', words: 'Live' }, 'the post\'s own form shows the post\'s');
   });
 

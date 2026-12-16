@@ -16,7 +16,7 @@ import { join, relative } from 'node:path';
 import { pageLanguage } from '../astro/languages.js';
 import { insertAddress, NOW, sceneKey, shownWith } from '../cms/preview/paths.js';
 import { formulasIn } from '../format/body.js';
-import { postFileOf } from '../format/coming-version.js';
+import { comingOrder, isComingFolder, postFileOf } from '../format/coming-version.js';
 import { DOCUMENT } from '../format/documents.js';
 import { POST } from '../format/field-kinds.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
@@ -85,10 +85,8 @@ const waitedFor = (report) => (report && WAITS.has(report.state) && report.at ? 
 // names, or null where it names none (ADR 0098).
 const isVersion = (report) => report.versionOf !== undefined;
 const postFileFor = (version) => (version.versionOf === null ? null : postFileOf(version.file, version.versionOf));
-// Where a coming version stands among its post's: one with a moment by it, then one on its way
-// whose moment nothing tells, and a draft last.
-const rankOf = ({ status, at }) => (status === DRAFT ? 2 : at ? 0 : 1);
-const inOrder = (a, b) => rankOf(a) - rankOf(b) || (a.at ?? '').localeCompare(b.at ?? '') || (a.file < b.file ? -1 : 1);
+// Where a coming version stands among its post's (comingOrder()), by its status as a page shows it.
+const inOrder = comingOrder(({ status, at, file }) => ({ key: file, draft: status === DRAFT, at }));
 
 // A refusal as the pane and a page of the gate's show it: by its field or its block, with its
 // name and values, which they show in the interface language, with the texts it carries where a
@@ -287,6 +285,24 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       drafts.delete(path);
       changes += 1;
     }
+    // A coming version's draft stands over its file as that was saved when the draft was first
+    // read here. Once the file is saved anew, as by the version's going out, which makes it its
+    // post and no thing of its own (ADR 0098), or removed, the form it came from is older than the
+    // latest save, which it cannot be saved over (ADR 0073), and the draft goes, so that the
+    // preview shows what was saved. A draft taken anew stands over the file as it is then.
+    const moved = input === null || !input.from.startsWith(`${source.head()}\n`);
+    if (moved || [...drafts].some(([path, { base }]) => base === undefined && isComingFolder(path.split('/')[0]))) {
+      const files = new Map(saved().map(({ path, contents }) => [path, contents]));
+      for (const [path, draft] of drafts) {
+        if (!isComingFolder(path.split('/')[0])) continue;
+        const standing = files.get(path) ?? null;
+        if (draft.base === undefined) draft.base = standing;
+        else if (draft.base !== standing) {
+          drafts.delete(path);
+          changes += 1;
+        }
+      }
+    }
     const from = `${source.head()}\n${changes}`;
     if (from === input?.from) return;
     const inDrafts = new Map([...drafts].map(([path, { contents }]) => [path, contents]));
@@ -317,16 +333,18 @@ export function previewRunner({ site: described, source, content, adminHost = nu
 
   // Each post's coming versions now, by the post's source file, in their order: { file, title,
   // status, at }, the title the version's own, the status as a page shows a post's, and the moment
-  // one waits for, with `assumed` and `untimed` as a post has them.
+  // one waits for, with `assumed` and `untimed` as a post has them, and `heldBy` where its
+  // publishing set holds it back (ADR 0084). One that has gone out now is its post, and no coming
+  // version of it any more.
   const comingNow = () => {
     const waiting = waitingNow();
     const byPost = new Map();
-    for (const version of (runs.get(NOW)?.result.posts ?? []).filter(isVersion)) {
+    for (const version of (runs.get(NOW)?.result.posts ?? []).filter((one) => isVersion(one) && !one.wentOut)) {
       const post = postFileFor(version);
       if (post === null) continue;
       const waits = waiting.get(version.file) ?? {};
       const status = statusOf(version.status, waits.at ?? null, waits.untimed);
-      byPost.set(post, [...(byPost.get(post) ?? []), { file: version.file, title: version.title, status, at: status === SCHEDULED ? waits.at ?? null : null, ...(status === SCHEDULED && waits.assumed ? { assumed: true } : {}), ...(status === SCHEDULED && waits.untimed ? { untimed: true } : {}) }]);
+      byPost.set(post, [...(byPost.get(post) ?? []), { file: version.file, title: version.title, status, at: status === SCHEDULED ? waits.at ?? null : null, ...(status === SCHEDULED && waits.assumed ? { assumed: true } : {}), ...(status === SCHEDULED && waits.untimed ? { untimed: true } : {}), ...(version.heldBy ? { heldBy: version.heldBy } : {}) }]);
     }
     for (const listed of byPost.values()) listed.sort(inOrder);
     return byPost;

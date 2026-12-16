@@ -1,7 +1,8 @@
 // A form locked to the tab that has it open (ADR 0073), in Sveltia: the keeper of the tab's lock
 // (keeper.js) follows the address the editor shows, asks the service (client.js), and what it
 // knows is drawn here: the question where another tab holds the form, the notice of a takeover,
-// the line above a read-only form, the read-only state itself (Sveltia's for its own fields,
+// the line above a read-only form, with a link to the post's form where the form is a coming
+// version's that has gone out (ADR 0098), the read-only state itself (Sveltia's for its own fields,
 // guard.js for the core's), and the marks in the list of entries. The patched Sveltia asks the
 // globals set here: whether the form is read-only and which forms other tabs hold, two states of
 // its own kind it makes, `konziloReadOnly` and `konziloHeld`; the line, `konziloLine`; before a
@@ -25,6 +26,12 @@ import { conflictWords, heldWords, lineWords, markWords, shutTitle } from './wor
 import './lock.css';
 
 const button = (words, parent, act) => madeButton('konzilo-lock-button', words, parent, act);
+
+// The address of a form in the editor, by the form as the lock names it, `<collection>/<entry>`.
+const formAddress = (form) => {
+  const [collection, ...entry] = form.split('/');
+  return `#/collections/${encodeURIComponent(collection)}/entries/${entry.map(encodeURIComponent).join('/')}`;
+};
 
 // How long a tab told to load again before a purge waits before it does (ADR 0078).
 const RELOAD_AFTER = 10_000;
@@ -94,7 +101,10 @@ export function registerLock(CMS) {
         await globalThis.konziloLatest?.(draft);
       });
     }
-    if (state.mode !== 'staleBackup') button(say('lock.back'), ways, backToList);
+    // A coming version that has gone out leads on to its post's form, where it is changed from
+    // then on (ADR 0098): a link, since it leads to another form and does nothing here.
+    if (state.mode === 'wentOut') made('a', 'konzilo-lock-link', ways, say('lock.openPost')).href = formAddress(state.post);
+    else if (state.mode !== 'staleBackup') button(say('lock.back'), ways, backToList);
   };
   // Taking back a form taken over: its unsaved changes are set aside as a draft backup, and the form
   // shows them read-only from the latest save, never to be saved, as a Reload does. Where it had

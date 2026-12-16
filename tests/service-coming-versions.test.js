@@ -59,6 +59,8 @@ describe('the service\'s answers of coming versions', () => {
     const asked = [];
     // Whether the feed still lacks the latest push, as Forgejo writes it a moment after.
     const late = { is: feedLate };
+    // What Forgejo cannot give just now, by the path below the repository's that it fails at.
+    const down = new Set();
     const head = () => source.at(-1).sha;
     const files = () => {
       const held = {};
@@ -75,7 +77,14 @@ describe('the service\'s answers of coming versions', () => {
       const person = PEOPLE[headers.authorization];
       if (pathname === '/api/v1/user') return person ? answerOf({ login: person.login, full_name: person.full_name, is_admin: false }) : answerOf({}, 401);
       if (pathname === '/api/v1/repos/org/source') return person ? answerOf({ permissions: { push: person.push, pull: true } }) : answerOf({}, 404);
+      if (pathname === '/api/v1/orgs/org/teams') return answerOf([{ id: 1, name: 'admins' }]);
+      if (pathname === '/api/v1/teams/1/members') return answerOf([{ login: 'anna' }]);
       const below = pathname.slice('/api/v1/repos/org/source'.length);
+      if (down.has(below)) return answerOf({ message: 'down' }, 500);
+      if (below.startsWith('/contents/')) {
+        const text = files()[decodeURIComponent(below.slice('/contents/'.length))];
+        return text === undefined ? answerOf({}, 404) : answerOf({ type: 'file', content: Buffer.from(text).toString('base64') });
+      }
       if (below === '/branches/main') return answerOf({ name: 'main', commit: { id: head() } });
       if (below === '/branches/konzilo-purges') return answerOf({}, 404);
       if (below === '/git/trees/main' || below === `/git/trees/${head()}`) return answerOf({ tree: Object.entries(files()).map(([path, text]) => ({ path, type: 'blob', sha: blobOf(text) })), truncated: false });
@@ -108,6 +117,7 @@ describe('the service\'s answers of coming versions', () => {
       forgejo: 'http://forgejo',
       repository: 'org/source',
       token: 'read-token',
+      rolesToken: 'roles-token',
       control,
       site: () => site,
       isPost: (file) => file.endsWith('.md') && collections.includes(file.split('/')[0]),
@@ -133,6 +143,7 @@ describe('the service\'s answers of coming versions', () => {
       source,
       asked,
       late,
+      down,
       built,
       status: (who = 'ebba') => answered('/_konzilo/status', who),
       versionsOf: (query, who = 'ebba', method = 'GET') => answered(`/_konzilo/coming-versions${query}`, who, method),
@@ -175,6 +186,7 @@ describe('the service\'s answers of coming versions', () => {
       const [, scheduled, held] = body.coming;
       assert.deepEqual({ at: scheduled.at, foreseen: scheduled.foreseen }, { at: '2027-01-01T08:00:00Z', foreseen });
       assert.equal(held.heldBy.title, 'Another');
+      assert.deepEqual(body.wentOut, [], 'none has gone out');
     }));
 
     test('give a failed one with each refusal, one of an unpublished post as waiting for its post, and none that has gone out', withService({}, async ({ built, status }) => {
@@ -191,6 +203,21 @@ describe('the service\'s answers of coming versions', () => {
         { file: SCHEDULED, status: 'waiting-for-post', at: '2027-01-01T08:00:00Z' },
       ]);
       assert.deepEqual(body.coming[0].refusals, refusals);
+      // The one that has gone out is its post, and is told apart, by its file while that stands.
+      assert.deepEqual(body.wentOut, [{ file: LATER, status: 'went-out', post: OFFER }]);
+    }));
+
+    test('give one that has gone out as its post also where its file has been saved since, and none a failed build took out', withService({}, async ({ built, status, save }) => {
+      const out = { [OFFER]: OFFER_BUILT, [LATER]: versionBuilt('eeeeeeeeeeee', 'The offer, closed', { state: 'live', out: '2026-12-10T08:00:00Z', wentOut: true }) };
+      built(out, { release: { held: { [LATER]: blobOf(saves()[2].files[LATER]) } } });
+      save({ sha: 'c5', by: 'ebba', at: '2026-12-11T08:00:00Z', files: { [LATER]: post({ title: 'The offer, closed for good', status: 'published', versionOf: 'aaaaaaaaaaaa' }) } });
+      const saved = (await status()).body;
+      assert.deepEqual(saved.wentOut, [{ file: LATER, status: 'went-out', post: OFFER }]);
+      assert.equal(saved.coming.some(({ file }) => file === LATER), false, 'and stands among the coming versions no more');
+      built(out, { reason: 'the site could not be built' });
+      const failed = (await status()).body;
+      assert.deepEqual(failed.wentOut, []);
+      assert.equal(failed.coming.find(({ file }) => file === LATER).status, 'failed');
     }));
 
     test('give one no build has read as being published, naming the post its file names, and one whose file cannot be read by what the last build read', withService({}, async ({ built, status, save }) => {
@@ -201,6 +228,15 @@ describe('the service\'s answers of coming versions', () => {
       assert.deepEqual(shown.find(({ file }) => file === 'articles-coming/ffffffffffff.md'), { file: 'articles-coming/ffffffffffff.md', status: 'being-published', title: 'The offer', versionOf: 'aaaaaaaaaaaa' });
       assert.deepEqual(shown.find(({ file }) => file === 'articles-coming/gggggggggggg.md'), { file: 'articles-coming/gggggggggggg.md', status: 'being-published', title: 'Of no post', versionOf: 'gone00000000' }, 'by its own title where the last build read no such post');
       assert.deepEqual(shown.find(({ file }) => file === DRAFT), { file: DRAFT, status: 'being-published', title: 'The offer', versionOf: 'aaaaaaaaaaaa' });
+    }));
+
+    test('mark a coming version of a legal page as an Admin\'s alone to an Editor, and to an Admin not at all', withService({}, async ({ built, status, save }) => {
+      built({ [OFFER]: OFFER_BUILT });
+      const marks = async (who) => (await status(who)).body.coming.map(({ file, adminOnly = false }) => [file, adminOnly]);
+      assert.deepEqual(await marks('ebba'), [[DRAFT, false], [SCHEDULED, false], [LATER, false]], 'on a site with no legal page');
+      save({ sha: 'c5', by: 'anna', at: '2026-12-05T08:00:00Z', files: { 'settings.json': JSON.stringify({ legalPages: { privacyPolicy: 'aaaaaaaaaaaa' } }), 'articles-coming/ffffffffffff.md': post({ title: 'Another, reworked', status: 'draft', versionOf: 'bbbbbbbbbbbb' }) } });
+      assert.deepEqual(await marks('ebba'), [[DRAFT, true], [SCHEDULED, true], [LATER, true], ['articles-coming/ffffffffffff.md', false]]);
+      assert.deepEqual(await marks('anna'), [[DRAFT, false], [SCHEDULED, false], [LATER, false], ['articles-coming/ffffffffffff.md', false]]);
     }));
 
     test('say who saved each coming version last, and when, by the account of its push', withService({}, async ({ built, status }) => {
@@ -232,6 +268,41 @@ describe('the service\'s answers of coming versions', () => {
       late.is = false;
       const second = (await status()).body.coming.find(({ file }) => file === SCHEDULED);
       assert.deepEqual(second.saved, { moment: '2026-12-04T08:00:00Z', account: { login: 'ebba', name: 'Ebba Editor' } });
+    }));
+
+    // A coming version whose file Forgejo cannot give is answered by what the last build read of
+    // it, and the posts' status, and every other coming version's, stands.
+    test('give a coming version Forgejo cannot give by the last build\'s record, with the rest of how publishing stands', withService({}, async ({ built, status, versionsOf, down }) => {
+      built({
+        [OFFER]: OFFER_BUILT,
+        [DRAFT]: versionBuilt('cccccccccccc', 'The offer, reworked', { state: 'off' }),
+        [SCHEDULED]: versionBuilt('dddddddddddd', 'The offer, open', { state: 'waiting', at: '2027-01-01T08:00:00Z' }),
+        [LATER]: versionBuilt('eeeeeeeeeeee', 'The offer, closed', { state: 'waiting', at: '2027-03-01T08:00:00Z' }),
+      });
+      down.add('/git/blobs');
+      const files = await status();
+      assert.equal(files.status, 200);
+      assert.deepEqual(files.body.posts.map(({ file, status: one }) => [file, one]), [[OFFER, 'being-published'], ['articles/bbbbbbbbbbbb.md', 'being-published']]);
+      assert.deepEqual(files.body.coming.map(({ file, status: one, title, versionOf, at }) => ({ file, status: one, title, versionOf, at })), [
+        { file: DRAFT, status: 'draft', title: 'The offer', versionOf: 'aaaaaaaaaaaa', at: undefined },
+        { file: SCHEDULED, status: 'scheduled', title: 'The offer', versionOf: 'aaaaaaaaaaaa', at: '2027-01-01T08:00:00Z' },
+        { file: LATER, status: 'scheduled', title: 'The offer', versionOf: 'aaaaaaaaaaaa', at: '2027-03-01T08:00:00Z' },
+      ]);
+      const listed = await versionsOf('?collection=articles&post=aaaaaaaaaaaa');
+      assert.equal(listed.status, 200);
+      assert.deepEqual(listed.body.versions.map(({ id, languages }) => [id, languages[0].status, languages[0].moment]), [['dddddddddddd', 'scheduled', '2027-01-01T08:00:00Z'], ['eeeeeeeeeeee', 'scheduled', '2027-03-01T08:00:00Z'], ['cccccccccccc', 'draft', null]]);
+      // Once Forgejo gives them, each is read, as one it left out of an answer is.
+      down.clear();
+      assert.equal((await status()).body.coming.find(({ file }) => file === LATER).dateByMoment, true);
+    }));
+
+    test('give every coming version, with no account of who saved it last, where Forgejo cannot tell where the branch stands', withService({}, async ({ built, status, down }) => {
+      built({ [OFFER]: OFFER_BUILT, [DRAFT]: versionBuilt('cccccccccccc', 'The offer, reworked', { state: 'off' }) });
+      down.add('/branches/main');
+      const { status: code, body } = await status();
+      assert.equal(code, 200);
+      assert.deepEqual(body.coming.map(({ file, saved }) => [file, saved]), [[DRAFT, null], [SCHEDULED, null], [LATER, null]]);
+      assert.equal(body.coming[0].status, 'draft');
     }));
 
     test('hold no coming version where the site has none, and ask Forgejo nothing more for it', withService({ source: saves().slice(0, 1) }, async ({ built, status, asked }) => {

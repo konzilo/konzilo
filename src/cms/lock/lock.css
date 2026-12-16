@@ -67,6 +67,15 @@
   background: transparent;
 }
 
+.konzilo-lock-link {
+  color: inherit;
+}
+
+.konzilo-lock-link:focus-visible {
+  outline: 2px solid #1a73e8;
+  outline-offset: 1px;
+}
+
 [data-konzilo-held]::after {
   content: attr(data-konzilo-held);
   align-self: center;

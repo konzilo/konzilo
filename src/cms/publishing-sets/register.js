@@ -1,7 +1,9 @@
 // A post's publishing set in Sveltia (ADR 0084): two fields last in the status group, after the
 // triggers. "Published with" lists the other posts this one is published with, each a link to its
 // form with a button that takes it out, and picks others, of any type, by title, among posts that
-// have never gone out, a coming version among them, named as one by its post's title (ADR 0098); on a post that has gone out it says why it is offered nothing. "Publish the
+// have never gone out, a coming version among them, named as one by its post's title (ADR 0098),
+// but a legal page's, which an Admin alone picks, as an Admin alone changes a set that holds one; on
+// a post that has gone out it says why it is offered nothing. "Publish the
 // translations together", on a site in several languages alone, uncouples a post's translations,
 // on by default, and is written to the post's source file only while it is off.
 //
@@ -9,10 +11,11 @@
 // field picks and takes out is its value, { added, removed }, which changes the form, so that Save
 // may be pressed, and which the post's file never holds (groups/source.js); once the post is saved,
 // it is written to the file of sets by a commit of its own (save.js), so that no other post's
-// source file is written. Save is stopped where a post picked has gone out meanwhile, naming it.
-// Revert Changes and Clear forget what was picked. Where the file of sets cannot be saved, the
-// editor is told so, and the field is given back what it held once Sveltia has taken the post as
-// saved, which changes the form again, so that Save may be pressed once more.
+// source file is written. Save is stopped where a post picked has gone out meanwhile, or is no
+// more known to the service, naming it. Revert Changes and Clear forget what was picked. Where the
+// file of sets cannot be saved, the editor is told so, and the field is given back what it held
+// once Sveltia has taken the post as saved, which changes the form again, so that Save may be
+// pressed once more.
 //
 // "Published with" asks the service and the source before it can say what it holds, and stands
 // meanwhile in the room it most often takes once it has read, saying that it reads, with its
@@ -25,7 +28,9 @@ import { plain } from '../plain.js';
 import { readStatus } from '../publishing/status.js';
 import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
 import { refuseAtSave } from '../refusals.js';
+import { useShownStatus } from '../shown-status.js';
 import { sourceOf } from '../source.js';
+import { isComingFolder } from '../../format/coming-version.js';
 import { othersOf, PUBLISHED_WITH } from '../../format/publishing-sets.js';
 import { postValues } from '../groups/values.js';
 import { memberNamed, membersShown, postsKnown } from './model.js';
@@ -48,10 +53,13 @@ const changesIn = (value) => {
 
 // A member's name as the field shows it, `named` as memberNamed() gives it: a post's title, and a
 // coming version as one of its post, by the post's title (ADR 0098); what its button to take it out
-// says to a screen reader; and the refusal at Save of one that has gone out meanwhile.
+// says to a screen reader; and the refusal at Save of one that has gone out meanwhile, and of one
+// the service no longer knows: a post deleted, and a coming version gone out into its post's own
+// file or deleted, which cannot be told apart once its file is gone.
 const shownAs = ({ title, version }) => (version ? say('publishedWith.version', { title }) : title);
 const takeOutWords = ({ title, version }) => (version ? say('publishedWith.takeVersionOutOf', { title }) : say('publishedWith.takeOutOf', { post: title }));
 const wentOutWords = ({ title, version }) => (version ? say('publishedWith.versionWentOut', { title }) : say('publishedWith.wentOut', { post: title }));
+const goneWords = ({ title, version }) => (version ? say('publishedWith.versionGone', { title }) : say('publishedWith.gone', { post: title }));
 
 // What each form's save is to write, from its field's value as Save is pressed, by the form, until
 // the save is over.
@@ -90,6 +98,8 @@ export function registerPublishingSets(CMS, config) {
     // controls stand meanwhile, switched off (read-only.js).
     const lockAsked = useLockAsked(React);
     const id = entry?.get('slug') ?? '';
+    // The status the form shows, which a post that went out at its moment is shown by too.
+    const shownStatus = useShownStatus(React, entry);
     // What this drawing of the field has read, and until it has, what the post's form last read.
     const [answer, setAnswer] = React.useState(undefined);
     const [chosen, setChosen] = React.useState('');
@@ -127,16 +137,21 @@ export function registerPublishingSets(CMS, config) {
     // published alone, with nothing to pick among.
     const reading = known === undefined;
     const { posts, others } = known ?? { posts: new Map(), others: [] };
-    // A saved post whose form says published has most often gone out, and is then offered nothing.
-    if (reading && id && postValues(entry?.get('data')).status === 'published') return h('div', { className: 'konzilo-published-with', ...busyWhile(true) }, readingLine(say('publishedWith.reading'), { style: QUIET, room: say('publishedWith.free') }));
+    // A saved post whose form shows it published has most often gone out, and is then offered
+    // nothing. A coming version's form that says published has not: once one has gone out, its
+    // form is its post's, and locked.
+    if (reading && id && !isComingFolder(entry?.get('collection')) && shownStatus.status === 'published') return h('div', { className: 'konzilo-published-with', ...busyWhile(true) }, readingLine(say('publishedWith.reading'), { style: QUIET, room: say('publishedWith.free') }));
     if (posts.get(id)?.wentOut) return h('p', { style: QUIET, 'data-free': '' }, say('publishedWith.free'));
-    const offers = !readOnly || lockAsked;
     const changes = changesIn(value);
     const members = membersShown({ others, ...changes, posts });
+    // A set that holds a legal page's coming version is an Admin's alone to change, as the coming
+    // version is (ADR 0098): anyone else is shown it, with nothing to change it by, and why.
+    const adminsSet = members.some((one) => posts.get(one)?.adminOnly);
+    const offers = (!readOnly || lockAsked) && !adminsSet;
     // A member as it is named: a post by its title, and a coming version by its post's, as one
     // (ADR 0098).
     const titleOf = (one) => shownAs(memberNamed(posts, one));
-    const offered = [...posts.values()].filter((one) => one.id !== id && !one.wentOut && !members.includes(one.id)).map((one) => ({ ...one, title: titleOf(one.id) })).sort((a, b) => a.title.localeCompare(b.title));
+    const offered = [...posts.values()].filter((one) => one.id !== id && !one.wentOut && !one.adminOnly && !members.includes(one.id)).map((one) => ({ ...one, title: titleOf(one.id) })).sort((a, b) => a.title.localeCompare(b.title));
     const change = (next) => onChange(next.added.length === 0 && next.removed.length === 0 ? '' : next);
     const take = (one) => change({ added: changes.added.filter((other) => other !== one), removed: others.includes(one) ? [...new Set([...changes.removed, one])] : changes.removed });
     const add = () => {
@@ -156,6 +171,7 @@ export function registerPublishingSets(CMS, config) {
           h('option', { value: '' }, say('publishedWith.choose')),
           offered.map((one) => h('option', { key: one.id, value: one.id }, types[one.type] ? say('publishedWith.option', { title: one.title, type: types[one.type] }) : one.title))),
         h('button', { type: 'button', className: 'konzilo-part-add', disabled: !chosen || lockAsked, onClick: add }, say('publishedWith.add'))),
+      adminsSet ? h('p', { style: QUIET, 'data-admin-only': '' }, say('publishedWith.adminOnly')) : null,
       h('p', { style: QUIET }, say('publishedWith.about')));
   });
 
@@ -168,8 +184,10 @@ export function registerPublishingSets(CMS, config) {
       h('label', { htmlFor: forID }, say('form.translationsTogether')));
   });
 
-  // At Save, a post picked that has gone out meanwhile stops it, naming the post; else what the
-  // field holds is kept for the save to write once it is over.
+  // At Save, a post picked that has gone out meanwhile, or that the service no longer knows, stops
+  // it, naming the post as the field showed it, and so does a change by anyone but an Admin to a
+  // set with a legal page's coming version; else what the field holds is kept for the save to
+  // write once it is over. Where the service does not answer, nothing is known to stop it by.
   CMS.registerEventListener({
     name: 'preSave',
     handler: async ({ entry }) => {
@@ -177,11 +195,23 @@ export function registerPublishingSets(CMS, config) {
       saving.delete(form);
       const changes = changesIn(postValues(entry.get('data'))[PUBLISHED_WITH]);
       if (changes.added.length === 0 && changes.removed.length === 0) return;
-      if (changes.added.length > 0) {
-        const posts = postsKnown(await readStatus({ credential: signedInCredential }));
-        const out = changes.added.find((one) => posts.get(one)?.wentOut);
-        if (out) refuseAtSave(wentOutWords(memberNamed(posts, out)));
+      const status = await readStatus({ credential: signedInCredential });
+      const posts = postsKnown(status);
+      const named = (one) => memberNamed(new Map([...(lastRead(signedInCredential, POSTS) ?? []), ...posts]), one);
+      const out = changes.added.find((one) => posts.get(one)?.wentOut);
+      if (out) refuseAtSave(wentOutWords(named(out)));
+      const gone = status === null ? undefined : changes.added.find((one) => !posts.has(one));
+      if (gone) refuseAtSave(goneWords(named(gone)));
+      // A legal page's coming version is picked by an Admin alone, and a set that holds one is
+      // changed by an Admin alone (ADR 0098), as the source's file of sets stands at the save.
+      const adminOnly = (one) => posts.get(one)?.adminOnly === true;
+      const id = entry.get('slug');
+      let held = false;
+      if (!changes.added.some(adminOnly) && source.api && id && [...posts.values()].some((one) => one.adminOnly)) {
+        const sets = await readSetsFile(source).catch(() => null);
+        held = sets !== null && othersOf(sets, id).some(adminOnly);
       }
+      if (held || changes.added.some(adminOnly)) refuseAtSave(say('publishedWith.adminOnly'));
       saving.set(form, changes);
     },
   });

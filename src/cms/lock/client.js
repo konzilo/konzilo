@@ -5,7 +5,9 @@
 // `hold` gives { held: true, since }, { holder: { name, since, yours } }, either with `adminsPage`
 // where the form is a legal page's own and whoever asks is no Admin (ADR 0098), { adminOnly: true },
 // { fromFeed: true } for a post made from a feed, which no form saves (ADR 0079), { fromSource:
-// { label } } for a post made from a data source, by the source's label, which no form saves either, { shut: true,
+// { label } } for a post made from a data source, by the source's label, which no form saves either,
+// { wentOut: { post } } for a coming version that has gone out, which is its post, by the post's
+// form (ADR 0098), { shut: true,
 // purge } while an Admin's purge waits, runs or is unfinished, `purge` how it stands (ADR 0078),
 // or null where the service cannot be asked, does
 // not answer within `answersWithin` milliseconds, or answers otherwise; `release` lets the form
@@ -65,6 +67,7 @@ export function lockClient({ tab, credential, ask = (...args) => globalThis.fetc
         const why = await json(answer);
         if (why?.fromFeed === true) return { fromFeed: true };
         if (why?.fromSource && typeof why.fromSource === 'object') return { fromSource: { label: why.fromSource.label ?? null } };
+        if (typeof why?.wentOut?.post === 'string') return { wentOut: { post: why.wentOut.post } };
         return { adminOnly: true };
       }
       if (answer.status === 423) return { shut: true, purge: (await json(answer))?.purge?.state ?? null };

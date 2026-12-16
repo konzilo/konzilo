@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { languageOf } from '../src/cms/form-language.js';
-import { everyFile, filesOf, inPane, readStatus, statusWords, watchStatus } from '../src/cms/publishing/status.js';
+import { everyFile, filesOf, inPane, readStatus, shortWords, statusWords, watchStatus } from '../src/cms/publishing/status.js';
 
 describe('what a status says', () => {
   test('live, with what to look at', () => {
@@ -204,6 +204,17 @@ describe('what a coming version\'s status says', () => {
     assert.deepEqual(refused, { tone: 'bad', words: 'Waits for its post to be published, and goes live <2027-01-01T08:00:00Z> at the earliest. It will be refused on <2027-01-01T08:00:00Z>:', details: ['the field title: give it a title'] });
   });
 
+  test('that it has gone out and is now the post, of one whose file still stands', () => {
+    assert.deepEqual(statusWords({ file: 'articles-coming/cccccccccccc.md', status: 'went-out', post: 'articles/aaaaaaaaaaaa.md' }), { tone: 'good', words: 'Has gone out, and is now the post.', details: [] });
+  });
+
+  test('that a draft whose post is not published will wait for its post, in its sentence and in its short words', () => {
+    const draft = version({ status: 'draft', waitsForPost: true });
+    assert.deepEqual(statusWords(draft), { tone: 'quiet', words: 'A draft. Its post is not published, so once this version is scheduled or published, it waits for its post.', details: [] });
+    assert.deepEqual(shortWords(draft), { tone: 'quiet', words: 'Draft, waits for its post' });
+    assert.deepEqual(shortWords(version({ status: 'draft' })), { tone: 'quiet', words: 'Draft' });
+  });
+
   test('that it has no post, and never goes live', () => {
     assert.deepEqual(statusWords(version({ status: 'no-post', versionOf: 'gone00000000' })), { tone: 'quiet', words: 'Its post is no longer there, so it never goes live.', details: [] });
   });
@@ -216,6 +227,8 @@ describe('the files a form looks for its own among', () => {
     assert.deepEqual(filesOf(everyFile(status), 'articles-coming', 'dddddddddddd').map(({ file }) => file), ['articles-coming/sv-SE/dddddddddddd.md']);
     assert.deepEqual(filesOf(everyFile(status), 'articles', 'aaaaaaaaaaaa').map(({ file }) => file), ['articles/aaaaaaaaaaaa.md']);
     assert.deepEqual(everyFile({ posts: [{ file: 'articles/aaaaaaaaaaaa.md' }] }), [{ file: 'articles/aaaaaaaaaaaa.md' }]);
+    const out = { file: 'articles-coming/eeeeeeeeeeee.md', status: 'went-out', post: 'articles/aaaaaaaaaaaa.md' };
+    assert.deepEqual(filesOf(everyFile({ ...status, wentOut: [out] }), 'articles-coming', 'eeeeeeeeeeee'), [out], 'and those of the coming versions that have gone out, while they stand');
   });
 });
 

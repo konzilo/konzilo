@@ -54,16 +54,38 @@ describe('the toolbar\'s list of a post\'s coming versions', () => {
   const about = (listed = coming) => ({ kind: 'post', file: 'articles/aaaaaaaaaaaa.md', title: 'The offer', status: 'published', at: null, refusals: [], coming: listed });
   const given = (more = {}, language = 'en') => toolbarOf({ about: about(), writes: true, language, adminOrigin: ADMIN, ...more });
 
-  test('names a scheduled one by its moment, one that waits for triggers and one set to published by that, and a draft by its own title, each leading to its own page in the preview', () => {
+  test('names a scheduled one by its moment, and one that waits for triggers, one set to published and a draft by that and by its own title, each leading to its own page in the preview', () => {
     assert.deepEqual(given().versions, [
       { href: '/_konzilo/preview/post/articles-coming/dddddddddddd/', label: '{moment}', at: '2099-03-01T08:00:00Z', current: false },
-      { href: '/_konzilo/preview/post/articles-coming/eeeeeeeeeeee/', label: 'Waits for its triggers', at: null, current: false },
-      { href: '/_konzilo/preview/post/articles-coming/sv-SE/ffffffffffff/', label: 'Published', at: null, current: false },
+      { href: '/_konzilo/preview/post/articles-coming/eeeeeeeeeeee/', label: 'Waits for its triggers: ‘The offer’', at: null, current: false },
+      { href: '/_konzilo/preview/post/articles-coming/sv-SE/ffffffffffff/', label: 'Published: ‘The offer’', at: null, current: false },
       { href: '/_konzilo/preview/post/articles-coming/cccccccccccc/', label: 'Draft: ‘The offer, soon’', at: null, current: false },
     ]);
     assert.equal(given().versionsLabel, 'Coming versions:');
-    assert.deepEqual(given({}, 'sv').versions.map(({ label }) => label), ['{moment}', 'Väntar på sina utlösare', 'Publicerad', 'Utkast: ”The offer, soon”']);
+    assert.deepEqual(given({}, 'sv').versions.map(({ label }) => label), ['{moment}', 'Väntar på sina utlösare: ”The offer”', 'Publicerad: ”The offer”', 'Utkast: ”The offer, soon”']);
     assert.equal(given({}, 'sv').versionsLabel, 'Kommande versioner:');
+  });
+
+  // WCAG 2.4.4: links that lead to different pages do not read alike.
+  test('numbers the links of coming versions that would read alike, by their order in the list, and no other', () => {
+    const alike = [
+      { file: 'articles-coming/dddddddddddd.md', title: 'The offer', status: 'draft', at: null, shown: false },
+      { file: 'articles-coming/eeeeeeeeeeee.md', title: 'The offer', status: 'scheduled', at: '2099-03-01T08:00:00Z', shown: false },
+      { file: 'articles-coming/ffffffffffff.md', title: 'The offer', status: 'scheduled', at: '2099-03-01T08:00:00Z', shown: false },
+      { file: 'articles-coming/gggggggggggg.md', title: 'The offer', status: 'draft', at: null, shown: false },
+      { file: 'articles-coming/hhhhhhhhhhhh.md', title: 'The offer, soon', status: 'draft', at: null, shown: false },
+    ];
+    const listed = (language) => toolbarOf({ about: about(alike), writes: true, language, adminOrigin: ADMIN }).versions.map(({ label }) => label);
+    assert.deepEqual(listed('en'), ['Draft: ‘The offer’ (1)', '{moment} (1)', '{moment} (2)', 'Draft: ‘The offer’ (2)', 'Draft: ‘The offer, soon’']);
+    assert.deepEqual(listed('sv'), ['Utkast: ”The offer” (1)', '{moment} (1)', '{moment} (2)', 'Utkast: ”The offer” (2)', 'Utkast: ”The offer, soon”']);
+  });
+
+  test('says of a page shown with one its publishing set holds back which member holds it, as of a post', () => {
+    const heldBy = { file: 'articles/bbbbbbbbbbbb.md', id: 'bbbbbbbbbbbb', type: 'story', title: 'The press release', why: 'moment', at: '2099-04-01T08:00:00Z' };
+    const shown = (held) => toolbarOf({ about: about([{ ...coming[0], heldBy: held, shown: true }]), writes: true, language: 'en', adminOrigin: ADMIN });
+    assert.deepEqual([shown(heldBy).says, shown(heldBy).tone, shown(heldBy).moment], ['Coming version. Held back: goes live {moment} with its publishing set, when ‘The press release’ is due.', 'scheduled', '2099-04-01T08:00:00Z']);
+    const draft = shown({ ...heldBy, why: 'draft', at: null });
+    assert.deepEqual([draft.says, draft.moment], ['Coming version. Held back: waits for its publishing set, since ‘The press release’ is still a draft.', null]);
   });
 
   test('lists none on a page that is no post\'s, or whose post has none', () => {

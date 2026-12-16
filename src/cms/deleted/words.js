@@ -55,6 +55,11 @@ export function restoreNotes(row) {
   ];
 }
 
+// Why a deleted coming version is not restored by the one reading, or null where it is: a legal
+// page's is an Admin's alone, as a change to the page is, which the service marks for anyone else
+// (ADR 0098).
+export const adminsAlone = (row) => (row.adminOnly === true ? say('deleted.adminOnlyVersion') : null);
+
 // What goes with a library entry, in words, by its library.
 const PURGE_WHAT = { [IMAGE_LIBRARY_FOLDER]: 'deleted.purgeWhatImage', [DOCUMENT_LIBRARY_FOLDER]: 'deleted.purgeWhatDocument' };
 

@@ -26,7 +26,7 @@ export const isAdminsForm = (form) => ADMINS_FORMS.has(form.split('/')[0]);
 // sweep after its tab stops answering, and never while it answers, however idle its holder.
 //
 // Gives { version, hold(form, person, tab, takeOver), release(form, tab), end(tab), touch(tab),
-// sweep(), list(), onChange(listener), shut(), open(), clear(), changed() }: `version`, a number
+// sweep(), drop(form), list(), onChange(listener), shut(), open(), clear(), changed() }: `version`, a number
 // that changes with each change to the locks; `hold` gives { held: { since } } where the form was
 // free or is the tab's own, or where it takes it over, { holder: { name, login, since } } where
 // another tab holds it, { ended: true } where the tab has ended, and { shut: true } where the forms
@@ -35,7 +35,8 @@ export const isAdminsForm = (form) => ADMINS_FORMS.has(form.split('/')[0]);
 // form `tab` holds, as its page is closed, and holds none for it after, since a hold the page sent
 // before may reach the service after its end, and would make a lock no tab lets go; an ended tab is
 // forgotten as one that has stopped answering is; `touch` says the tab answers; `sweep` lets go
-// every lock whose tab has stopped answering; `list` gives each lock, { form, tab, login, name,
+// every lock whose tab has stopped answering; `drop` lets a form go whichever tab holds it, as one
+// that is no longer anyone's to save; `list` gives each lock, { form, tab, login, name,
 // since }, `since` a Date; `onChange` calls `listener` at each change until the function it gives
 // is called; `shut` and `open` shut the forms and open them again; `clear` lets go every lock; and
 // `changed` tells every listener of a change outside the locks, as of a purge.
@@ -97,6 +98,9 @@ export function lockTable({ now = () => new Date(), alive = 90_000 } = {}) {
       for (const [tab, at] of seen) if (moment - at >= alive) seen.delete(tab);
       for (const [tab, at] of ended) if (moment - at >= alive) ended.delete(tab);
       if (gone) changed();
+    },
+    drop(form) {
+      if (held.delete(form)) changed();
     },
     list: () => [...held].map(([form, lock]) => ({ form, ...lock })),
     onChange(listener) {

@@ -28,8 +28,8 @@ export async function readStatus({ credential, get = globalThis.fetch.bind(globa
 
 // Every file the service tells the publish status of: the posts', and the coming versions', which
 // it answers apart (ADR 0098), so that a list of posts holds none and a coming version's form
-// finds its own.
-export const everyFile = (status) => [...status.posts, ...(status.coming ?? [])];
+// finds its own, that of one that has gone out and whose file still stands among them.
+export const everyFile = (status) => [...status.posts, ...(status.coming ?? []), ...(status.wentOut ?? [])];
 
 // A post's files: one, or one for each language, by the ID they share.
 export const filesOf = (posts, collection, id) => posts.filter(({ file }) => file === `${collection}/${id}.md` || (file.startsWith(`${collection}/`) && file.endsWith(`/${id}.md`)));
@@ -37,10 +37,17 @@ export const filesOf = (posts, collection, id) => posts.filter(({ file }) => fil
 // A post's file's language, by its folder, for what reads a post's status.
 export { languageOf };
 
-// A post's files a form's pane shows, by the pane's language tag: those in it, since each
-// translation's status is its own, or every one where the pane has no language, as the one pane of
-// a site in one language, which Sveltia gives a name that is no language's.
-export const inPane = (files, locale) => (locale && locale !== ONE_LANGUAGE ? files.filter((one) => languageOf(one) === locale) : files);
+// The language a form's pane shows, by what Sveltia calls the pane, `locale`: its tag, or null where
+// the pane has none, as the one pane of a site in one language, which Sveltia gives a name that is
+// no language's.
+export const paneLanguageOf = (locale) => (locale && locale !== ONE_LANGUAGE ? locale : null);
+
+// A post's files a form's pane shows, by what Sveltia calls the pane: those in its language, since
+// each translation's status is its own, or every one where the pane has no language.
+export const inPane = (files, locale) => {
+  const language = paneLanguageOf(locale);
+  return language === null ? files : files.filter((one) => languageOf(one) === language);
+};
 
 // Whether something is on its way in what the service answered of how publishing stands.
 const onItsWay = (status) => Boolean(status?.posts) && everyFile(status).some(({ status: one }) => one === 'being-published');
@@ -98,25 +105,26 @@ const where = ({ stillShown, versionOf }) => (versionOf !== undefined ? say('pub
 const reasonsOf = (list = []) => list.map(refusalShown);
 
 // A status in a word or two, where there is no room for its sentence, a pane's header and a row
-// of a post's coming versions: a coming version's is a post's and two of its own, that it waits for
-// its post, and that it has none (ADR 0098). One whose tone warns, a scheduled one the check
-// foresees refused and one held back that will stay held at its moment, says so in words too,
-// never by a colour alone.
-const SHORT = { live: 'paneState.live', 'being-published': 'paneState.being', failed: 'paneState.failed', scheduled: 'paneState.scheduled', 'held-back': 'paneState.heldBack', draft: 'paneState.draft', 'waiting-for-post': 'paneState.waitsForPost', 'no-post': 'paneState.noPost' };
+// of a post's coming versions: a coming version's is a post's and more of its own, that it waits
+// for its post, a draft too, that it has none, and that it has gone out and is its post (ADR 0098).
+// One whose tone warns, a scheduled one the check foresees refused and one held back that will
+// stay held at its moment, says so in words too, never by a colour alone.
+const SHORT = { 'went-out': 'paneState.wentOut', live: 'paneState.live', 'being-published': 'paneState.being', failed: 'paneState.failed', scheduled: 'paneState.scheduled', 'held-back': 'paneState.heldBack', draft: 'paneState.draft', 'waiting-for-post': 'paneState.waitsForPost', 'no-post': 'paneState.noPost' };
 const WARNED = { scheduled: 'paneState.scheduledWarned', 'held-back': 'paneState.heldBackWarned', 'waiting-for-post': 'paneState.waitsForPostWarned' };
 
 // { tone, words } of `status`, a file's status as the service answers it: its tone as its sentence
 // has it, and its short words.
 export function shortWords(status) {
   const { tone } = statusWords(status);
+  if (status.status === 'draft' && status.waitsForPost) return { tone, words: say('paneState.draftWaitsForPost') };
   return { tone, words: say((tone === 'bad' && WARNED[status.status]) || SHORT[status.status] || SHORT['being-published']) };
 }
 
 // What a status says: its `tone`, `good`, `busy`, `bad` or `quiet`, its `words`, and any `details`;
 // for a post that waits for its triggers, `rows`, each trigger on each row in `words`, and whether
 // it has `happened` (ADR 0076), each moment among them by `inWords`, as a refusal names one. A
-// coming version's status says what a post's does, and, of its own, that it waits for its post, or
-// has none (ADR 0098).
+// coming version's status says what a post's does, and, of its own, that it waits for its post,
+// that it has none, or that it has gone out and is now the post (ADR 0098).
 export function statusWords(status, moment = (at) => new Date(at).toLocaleString(languageTag()), inWords = momentInZone(languageTag())) {
   // What the check of the waiting posts found would refuse it, at its moment, or, where nothing
   // known tells that, as the site stands now (ADR 0031): the words that follow its status's, its
@@ -145,6 +153,9 @@ export function statusWords(status, moment = (at) => new Date(at).toLocaleString
     }
     case 'no-post':
       return { tone: 'quiet', words: say('publishing.versionNoPost'), details: [] };
+    case 'went-out':
+      // A coming version that has gone out, whose file still stands: it is the post.
+      return { tone: 'good', words: say('publishing.versionWentOut'), details: [] };
     case 'held-back': {
       // A member its publishing set holds back, naming the member that holds it and why, a coming
       // version by its post's title, as one (ADR 0098), and how to let it go out alone where its own
@@ -160,6 +171,8 @@ export function statusWords(status, moment = (at) => new Date(at).toLocaleString
       return { tone: holds.length > 0 ? 'bad' : 'quiet', words: `${words}${alone}${ahead}`, details: holds.flatMap((one) => reasonsOf(one.refusals)) };
     }
     case 'draft':
+      // A coming version's draft whose post is not published, which will wait for it (ADR 0098).
+      if (status.waitsForPost) return { tone: 'quiet', words: say('publishing.versionDraftWaits'), details: [] };
       return { tone: 'quiet', words: say(status.stillShown ? 'publishing.draftShown' : 'publishing.draft'), details: [] };
     default:
       return { tone: 'busy', words: say(status.stillShown ? 'publishing.beingShown' : 'publishing.being'), details: [] };

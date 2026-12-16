@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
+import { clonedAnew } from './lib/cloned.js';
 import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
 
@@ -72,23 +73,6 @@ describe('an Admin\'s purge', () => {
       assert.ok(Date.now() < deadline, 'no build read the source in time');
       await new Promise((go) => setTimeout(go, 2000));
     }
-  };
-  // A repository cloned anew from Forgejo, inside the copy, where Git reaches it: every path any
-  // commit of any branch holds, and each commit and file that holds `marker`.
-  const clonedAnew = (name, marker) => {
-    const out = site.compose('run', '--rm', '--no-deps', '-T', '--entrypoint', 'sh', 'purge', '-c', [
-      'set -e',
-      'cd /tmp',
-      `H="Authorization: Basic $(printf 'konzilo:%s' "$(cat /secret/token)" | base64 -w0)"`,
-      `git -c http.extraHeader="$H" clone --quiet --mirror http://forgejo:3000/${site.name}/${name}.git r`,
-      'cd r',
-      'echo "#paths"',
-      'git log --all --format= --name-only | sort -u',
-      'echo "#marked"',
-      `git rev-list --all | xargs -r git grep -l -F -e '${marker}' -- || true`,
-    ].join('\n'));
-    const [, paths = '', marked = ''] = out.split(/^#(?:paths|marked)$/m);
-    return { paths: new Set(paths.split('\n').filter(Boolean)), marked: marked.split('\n').filter(Boolean) };
   };
   // What the service names of a file's revisions, as an Editor's form reads them.
   const service = async (login, path, query = {}) => {
@@ -215,6 +199,12 @@ describe('an Admin\'s purge', () => {
         await built();
         const before = { other: await historyOf(other), rules: await historyOf('redirects.json'), deleted: await commitsOf(post.path) };
         assert.ok(before.deleted.length >= 2);
+        // What the purge is to take is there to be found, in a clone made anew, before it.
+        assert.ok(clonedAnew(site, 'source', marker).marked.length > 0, 'the source\'s history holds its text');
+        assert.ok(clonedAnew(site, 'content', marker).marked.length > 0, 'and the content\'s');
+        assert.ok(clonedAnew(site, 'content', post.id).marked.length > 0, 'whose ledger names it');
+        assert.ok(clonedAnew(site, 'source', `/to-${post.slug}/`).marked.length > 0, 'and its rules are in the source\'s');
+        assert.ok(clonedAnew(site, 'source', `/also-${post.slug}/`).marked.length > 0);
 
         // An Editor has no way to purge.
         await go(ebba.page, '#/pages/deleted');
@@ -232,14 +222,14 @@ describe('an Admin\'s purge', () => {
         assert.match(await anna.page.locator('.konzilo-deleted').textContent(), /the last by Anna|the last by anna/i, 'and says who purged, and when');
 
         // Nothing of it in either repository cloned anew, nor in Forgejo.
-        const source = clonedAnew('source', marker);
+        const source = clonedAnew(site, 'source', marker);
         assert.ok(!source.paths.has(post.path));
         assert.deepEqual(source.marked, []);
-        const content = clonedAnew('content', marker);
+        const content = clonedAnew(site, 'content', marker);
         assert.deepEqual(content.marked, []);
-        assert.deepEqual(clonedAnew('content', post.id).marked, [], 'not in the ledger either');
-        assert.deepEqual(clonedAnew('source', `/to-${post.slug}/`).marked, [], 'nor its rules, in any revision');
-        assert.deepEqual(clonedAnew('source', `/also-${post.slug}/`).marked, []);
+        assert.deepEqual(clonedAnew(site, 'content', post.id).marked, [], 'not in the ledger either');
+        assert.deepEqual(clonedAnew(site, 'source', `/to-${post.slug}/`).marked, [], 'nor its rules, in any revision');
+        assert.deepEqual(clonedAnew(site, 'source', `/also-${post.slug}/`).marked, []);
         for (const commit of before.deleted) assert.equal((await api(`${repository()}/git/commits/${commit}`, {}, { allow: [404] })).status, 404, `Forgejo holds ${commit}`);
         assert.deepEqual(await commitsOf(post.path), []);
 
@@ -314,6 +304,7 @@ describe('an Admin\'s purge', () => {
           assert.equal((await lfs([own]))[0].error, undefined, 'the original is in LFS');
           await pushAs('ebba', entry, () => JSON.stringify({ src: `/media/${shared}`, alt: 'Shared' }));
           await remove('ebba', [entry, original]);
+          assert.ok(clonedAnew(site, 'source', original).paths.has(original), 'the source\'s history holds the original before the purge');
 
           const asked = await service('anna', '/_konzilo/deleted', { collection: 'image-library' });
           assert.ok(asked.body.deleted.some(({ path }) => path === entry));
@@ -333,7 +324,7 @@ describe('an Admin\'s purge', () => {
           const [gone, kept] = await lfs([own, sharedObject]);
           assert.equal(gone.error?.code, 404, 'its own original is gone from LFS');
           assert.equal(kept.error, undefined, 'one a current file names stays');
-          assert.ok(!clonedAnew('source', original).paths.has(original));
+          assert.ok(!clonedAnew(site, 'source', original).paths.has(original));
         });
 
         test('run anyway: the tab with a form open is warned and loads again, and then the purge runs', { timeout: 1_200_000 }, async () => {

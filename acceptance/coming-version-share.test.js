@@ -222,8 +222,9 @@ describe('a share link of a coming version', () => {
     await standing.getByText('Unpublished. The post is now a draft.').waitFor({ timeout: 60_000 });
     const [unpublished] = await (await api(`/commits?path=${OTHER}&limit=1`)).json();
     assert.equal(unpublished.commit.message.trim(), 'Unpublish reports “a0c000000002”');
-    // The form of the post, now a draft, goes on listing its coming version.
-    await editor.page.locator(`section.field[data-key-path="konzilo-coming-versions"] li[data-version="${OTHER_VERSION_ID}"]`).getByRole('link', { name: 'Draft', exact: true }).waitFor({ timeout: 60_000 });
+    // The form of the post, now a draft, goes on listing its coming version, a draft, which once
+    // the build has read the post unpublished says that it will wait for it.
+    await editor.page.locator(`section.field[data-key-path="konzilo-coming-versions"] li[data-version="${OTHER_VERSION_ID}"]`).getByRole('link', { name: /^Draft/ }).waitFor({ timeout: 60_000 });
 
     await until('the report off the public site', async () => (await onTheSite('/reports/the-interim-report/')).status === 404);
     await until('the link ended', async () => (await opening(secret)).status === 403);
@@ -248,6 +249,16 @@ describe('a share link of a coming version', () => {
     assert.ok(strangers.size > 0, 'a browser followed the link');
     await save(VERSION, coming('published', REVISED_WORDS));
     await until('the coming version on the public site', async () => (await onTheSite(ADDRESS)).text.includes(REVISED_WORDS));
+    // The link ends by the build's record, which the builder writes once the release it put in
+    // place is indexed, a moment after the public site shows it.
+    await until('the record of the build that took it out', () => {
+      try {
+        const { posts = {} } = JSON.parse(site.compose('exec', '-T', 'builder', 'cat', '/control/published.json'));
+        return posts[VERSION]?.out !== undefined || posts[POST]?.fromVersion === VERSION;
+      } catch {
+        return false;
+      }
+    }, 300_000, 2000);
     const publishedPage = async (engine, page) => {
       const answer = await page.reload();
       assert.equal(answer.status(), 403, engine);
