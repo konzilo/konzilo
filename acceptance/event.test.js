@@ -79,6 +79,18 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
     };
     const control = (name) => page.locator(`[data-key-path="${name}"] input[type="datetime-local"]`).first();
     const textbox = (name) => page.getByRole('textbox', { name, exact: true });
+    // Sveltia puts a long form's fields on the page only as they come into view, so this scrolls
+    // the last field it has drawn into view until the field at `key` is there, and brings that into
+    // view, with no wheel: opening the status's select scrolls the form's top above the window, so
+    // a wheel turned where the top was would turn over the toolbar.
+    const bringNear = async (key) => {
+      const wanted = page.locator(`section.field[data-key-path="${key}"]`);
+      for (let tries = 0; await wanted.count() === 0 && tries < 40; tries += 1) {
+        await page.locator('section.field').last().scrollIntoViewIfNeeded();
+        await page.waitForTimeout(250);
+      }
+      await wanted.scrollIntoViewIfNeeded();
+    };
     // The status's select, which Sveltia draws as a combobox of its own.
     const state = () => page.locator('[data-key-path="state"] [role="combobox"]').first();
     // Playwright's WebKit keeps no file system of the browser's own for the test repository
@@ -106,7 +118,10 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const options = (await listbox.getByRole('option').allTextContents()).map((one) => one.trim()).filter((one) => one !== '' && !one.startsWith('(None)'));
       assert.deepEqual(options, ['As planned', 'Cancelled', 'Moved online', 'Postponed', 'Rescheduled']);
       await page.keyboard.press('Escape');
-      for (const name of ['Hall', 'City', 'Online address', 'Tickets']) await textbox(name).waitFor();
+      for (const [key, name] of [['hall', 'Hall'], ['city', 'City'], ['stream', 'Online address'], ['tickets', 'Tickets']]) {
+        await bringNear(key);
+        await textbox(name).waitFor();
+      }
       assert.doesNotMatch(await page.locator('body').innerText(), SCHEMA_WORDS);
     });
 
