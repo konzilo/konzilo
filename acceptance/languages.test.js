@@ -609,6 +609,21 @@ describe('a site in two languages, in Compose', () => {
       }
       await page.getByRole('button', { name: 'Save', exact: true }).click();
     };
+    // Why `address` shows no chosen start page, for the failure to say: the last build's refusals
+    // and warnings of the settings, the source's head, and who Forgejo's feed says pushed it, which
+    // the build's role check goes by, since a non-Admin's change to the settings is refused.
+    const whyNoStart = (address) => whyNot(address).catch((error) => `${address} shows no chosen start page, and why could not be read: ${error.message}`);
+    const whyNot = async (address) => {
+      const record = await (await get(`${site.origin.admin}/_konzilo/status`, { headers: { authorization: `token ${token}` } })).json();
+      const ofSettings = (list) => (list ?? []).filter(({ file }) => file === 'settings.json').map(({ reason, setting }) => (setting ? `${setting}: ${reason}` : reason));
+      const head = (await api(`/repos/${site.name}/source/branches/main`)).commit?.id ?? 'none';
+      const pushed = (await api(`/repos/${site.name}/source/activities/feeds?limit=20`)).find(({ content }) => String(content).includes(head));
+      return [
+        `${address} shows no chosen start page.`,
+        `The last build, at ${record.at}, refused of settings.json ${JSON.stringify(ofSettings(record.others?.refusals))} and warned of ${JSON.stringify(ofSettings(record.others?.warnings))}${record.reason ? `, and failed: ${JSON.stringify(record.reason)}` : ''}.`,
+        `The source's head is ${head}, which Forgejo's feed says ${pushed ? `${pushed.act_user?.login} pushed (${pushed.op_type})` : 'nobody pushed, holding no event that names it'}.`,
+      ].join(' ');
+    };
 
     test('refuses at Save a page with no Swedish translation, naming Swedish, and saves nothing', async () => {
       const { page } = session;
@@ -640,7 +655,8 @@ describe('a site in two languages, in Compose', () => {
       const starts = [['en-GB', '/en/'], ['sv-SE', '/sv/'], ['x-default', '/en/']];
       for (const [address, title] of [['/en/', POSTS.page.en_GB.title], ['/sv/', POSTS.page.sv_SE.title]]) {
         const html = await onTheSite(address, `<h1>${title}</h1>`);
-        assert.match(html, new RegExp(`<h1>${title}</h1>`), address);
+        const shown = new RegExp(`<h1>${title}</h1>`);
+        assert.match(html, shown, shown.test(html) ? address : await whyNoStart(address));
         assert.deepEqual(alternates(html), starts, address);
       }
       assert.equal((await get(`${site.origin.site}${POSTS.page.sv_SE.address}`, { redirect: 'manual' })).status, 301, 'its own address leads to its start page');

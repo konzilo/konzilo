@@ -36,6 +36,28 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 const KEY_DELAY = 20;
 const FORMS = ['contact', 'newsletter'];
 
+// The block at the top of the body an element stands in, as a locator below it finds it.
+const TOP_BLOCK = 'xpath=ancestor-or-self::*[parent::*[contains(concat(" ", @class, " "), " ProseMirror ")]]';
+
+// The block handle glides from the block it stood beside to the next, so it is read once it
+// stands still beside `block`, the block of the body it goes to: no transition running, and its
+// top nearer that block's top than any other block's of the body. It is taller than a line, so
+// beside the block above it reaches this one too.
+async function handleStill(page, block) {
+  const element = await block.elementHandle();
+  try {
+    await page.waitForFunction((one) => {
+      const shown = document.querySelector('.milkdown-block-handle[data-show="true"]');
+      if (!shown || shown.getAnimations().length > 0) return false;
+      const { top } = shown.getBoundingClientRect();
+      const away = (other) => Math.abs(other.getBoundingClientRect().top - top);
+      return [...(one.closest('.ProseMirror')?.children ?? [])].every((other) => away(one) <= away(other));
+    }, element);
+  } finally {
+    await element.dispose();
+  }
+}
+
 // What a post list may name, as the configuration gives the field (cms/config.js), in British
 // English and in Swedish, and the terms of each taxonomy's folder.
 const LISTS = {
@@ -548,11 +570,11 @@ describe('the body field, alone', () => {
       return { x, y, width, height, line, padding: [style.paddingLeft, style.paddingRight], scrolls: [visual, visual.firstElementChild, text].some((one) => ['auto', 'scroll'].includes(getComputedStyle(one).overflowY) && one.scrollHeight > one.clientHeight + 1) };
     }, within);
 
-    // The handle while it shows, once it has slid to its block.
-    const shownHandle = async () => {
+    // The handle while it shows, once it stands still beside `block`.
+    const shownHandle = async (block) => {
       const handle = page.locator('.milkdown-block-handle[data-show="true"]');
       await handle.waitFor();
-      await page.waitForTimeout(300);
+      await handleStill(page, block);
       return handle.boundingBox();
     };
 
@@ -598,8 +620,9 @@ describe('the body field, alone', () => {
         const target = page.locator(`.ProseMirror ${block}`).first();
         await target.hover();
         // The block at the top of the body it stands in, which for a table is Crepe's frame round it.
-        const top = target.locator('xpath=ancestor-or-self::*[parent::*[contains(concat(" ", @class, " "), " ProseMirror ")]]');
-        const [handle, place] = await Promise.all([shownHandle(), top.boundingBox()]);
+        const top = target.locator(TOP_BLOCK);
+        const handle = await shownHandle(top);
+        const place = await top.boundingBox();
         const letters = await target.evaluate((element) => {
           const range = document.createRange();
           range.selectNodeContents(element);
@@ -616,14 +639,14 @@ describe('the body field, alone', () => {
       await call('open', 'One\n\nTwo\n\nThree');
       const paragraphs = page.locator('.ProseMirror > p');
       await call('focusParagraphEnd', 1);
-      level(await shownHandle(), await paragraphs.nth(1).boundingBox(), 'the cursor in Two');
+      level(await shownHandle(paragraphs.nth(1)), await paragraphs.nth(1).boundingBox(), 'the cursor in Two');
       await page.keyboard.press('ArrowDown');
-      level(await shownHandle(), await paragraphs.nth(2).boundingBox(), 'the cursor in Three');
+      level(await shownHandle(paragraphs.nth(2)), await paragraphs.nth(2).boundingBox(), 'the cursor in Three');
       // A key that moves nothing keeps it.
       await page.keyboard.press('Shift');
-      level(await shownHandle(), await paragraphs.nth(2).boundingBox(), 'after Shift');
+      level(await shownHandle(paragraphs.nth(2)), await paragraphs.nth(2).boundingBox(), 'after Shift');
       await page.keyboard.type('s', { delay: KEY_DELAY });
-      level(await shownHandle(), await paragraphs.nth(2).boundingBox(), 'after a letter typed');
+      level(await shownHandle(paragraphs.nth(2)), await paragraphs.nth(2).boundingBox(), 'after a letter typed');
       await page.evaluate(() => document.activeElement.blur());
       await page.locator('.milkdown-block-handle[data-show="false"]').waitFor();
     });
@@ -632,7 +655,7 @@ describe('the body field, alone', () => {
       await page.mouse.move(1, 1);
       await call('open', 'One\n\nTwo');
       await call('focusParagraphEnd', 0);
-      await shownHandle();
+      await shownHandle(page.locator('.ProseMirror > p').first());
       const add = page.locator('.milkdown-block-handle[data-show="true"] .operation-item').first();
       const { x, y, width, height } = await add.boundingBox();
       await page.mouse.click(x + width / 2, y + height / 2);
@@ -645,7 +668,7 @@ describe('the body field, alone', () => {
       await page.mouse.move(1, 1);
       await call('open', 'One\n\nTwo\n\nThree');
       await call('focusParagraphEnd', 0);
-      await shownHandle();
+      await shownHandle(page.locator('.ProseMirror > p').first());
       const drag = page.locator('.milkdown-block-handle[data-show="true"] .operation-item').last();
       const from = await drag.boundingBox();
       const to = await page.locator('.ProseMirror > p', { hasText: 'Three' }).boundingBox();
@@ -2094,7 +2117,7 @@ describe('the body field, alone', () => {
       await page.locator('.konzilo-gallery-images .konzilo-image').nth(1).locator('.konzilo-image-caption').hover();
       const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
       await handle.first().waitFor();
-      await page.waitForTimeout(300);
+      await handleStill(page, page.locator('.konzilo-gallery-images').locator(TOP_BLOCK));
       assert.ok((await handle.first().boundingBox()).x < (await page.locator('.konzilo-gallery-images .konzilo-image').first().boundingBox()).x, 'beside the gallery, not over an image in it');
       assert.equal(await page.getByRole('button', { name: 'Edit the gallery' }).evaluate((element) => {
         const { x, y, width, height } = element.getBoundingClientRect();
@@ -2509,7 +2532,7 @@ describe('the body field, alone', () => {
       await page.locator('.konzilo-embed-field').hover();
       const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
       await handle.first().waitFor();
-      await page.waitForTimeout(300);
+      await handleStill(page, page.locator('.konzilo-embed-field').locator(TOP_BLOCK));
       const { x, y, width, height } = await handle.first().boundingBox();
       await page.mouse.move(x + width / 2, y + height / 2);
       await page.mouse.down();
@@ -3569,7 +3592,7 @@ describe('the body field, alone', () => {
       await frame('banner').locator('.konzilo-component-label').hover();
       const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
       await handle.nth(1).waitFor();
-      await page.waitForTimeout(300);
+      await handleStill(page, frame('banner'));
       const { x, y, width, height } = await handle.nth(1).boundingBox();
       await page.mouse.move(x + width / 2, y + height / 2);
       await page.mouse.down();
@@ -3593,7 +3616,7 @@ describe('the body field, alone', () => {
       await frame('eyebrow').locator('.konzilo-component-label').hover();
       const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
       await handle.nth(1).waitFor();
-      await page.waitForTimeout(300);
+      await handleStill(page, frame('eyebrow'));
       const from = await handle.nth(1).boundingBox();
       const to = await page.locator('.milkdown .ProseMirror > p').last().boundingBox();
       await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -3854,7 +3877,7 @@ describe('the body field, alone', () => {
       await frame('section').locator('.konzilo-component-label').hover();
       const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
       await handle.nth(1).waitFor();
-      await page.waitForTimeout(300);
+      await handleStill(page, frame('section'));
       const from = await handle.nth(1).boundingBox();
       const to = await page.locator('.milkdown .ProseMirror > p').last().boundingBox();
       await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -4201,8 +4224,7 @@ describe('a block\'s handle in Sveltia', () => {
         await editor.locator('> p').first().hover();
         const items = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
         await items.first().waitFor();
-        // The handle slides to its block.
-        await page.waitForTimeout(300);
+        await handleStill(page, editor.locator('> p').first());
         for (const item of await items.all()) {
           assert.equal(await item.evaluate((element) => {
             const { x, y, width, height } = element.getBoundingClientRect();
@@ -4235,13 +4257,13 @@ describe('the body field\'s frame and handle in Sveltia\'s form', () => {
     const { left, right } = element.getBoundingClientRect();
     return { left, right };
   });
-  // The handle beside the block under the pointer, once it has slid there, its buttons and the
-  // pane it stands in, with where the text's first letter in the field starts.
+  // The handle beside the block under the pointer, once it stands still there, its buttons and
+  // the pane it stands in, with where the text's first letter in the field starts.
   const handleBeside = async (page, block) => {
     await block.hover();
     const items = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
     await items.nth(1).waitFor();
-    await page.waitForTimeout(400);
+    await handleStill(page, block);
     return block.evaluate((element) => {
       const rect = (one) => {
         const { left, right, top, bottom, width, height } = one.getBoundingClientRect();
@@ -5000,7 +5022,7 @@ describe('a container of the site\'s own in Sveltia', () => {
         await frame.locator('.konzilo-component-label').hover();
         const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
         await handle.nth(1).waitFor();
-        await page.waitForTimeout(300);
+        await handleStill(page, frame);
         const from = await handle.nth(1).boundingBox();
         const to = await last.boundingBox();
         // A drag starts once the mouse has moved a little, and each engine takes its own time over
