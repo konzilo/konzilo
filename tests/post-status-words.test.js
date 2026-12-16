@@ -92,6 +92,10 @@ describe('a coming version as the list and the choice of what to begin from name
     assert.equal(rowWords(row(version('v1', file(null, 'draft', { ownTitle: null })))).link, 'Draft', 'one with no title of its own by how it stands alone');
   });
 
+  test('a draft whose post is not published as waiting for its post, by its own title', () => {
+    assert.equal(rowWords(row(version('v1', file(null, 'draft', { ownTitle: 'The offer, reworked', waitsForPost: true })))).link, 'Draft, waits for its post: ‘The offer, reworked’');
+  });
+
   test('in another language by the title it has in its first, where it has no file in the pane\'s', () => {
     const one = version('v1', file('en-GB', 'draft', { ownTitle: 'The offer, new' }));
     assert.equal(rowWords(row(one, 'sv-SE'), 'sv-SE').link, 'Not written in Swedish (Sweden): ‘The offer, new’');
