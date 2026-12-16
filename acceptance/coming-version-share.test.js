@@ -249,6 +249,16 @@ describe('a share link of a coming version', () => {
     assert.ok(strangers.size > 0, 'a browser followed the link');
     await save(VERSION, coming('published', REVISED_WORDS));
     await until('the coming version on the public site', async () => (await onTheSite(ADDRESS)).text.includes(REVISED_WORDS));
+    // The link ends by the build's record, which the builder writes once the release it put in
+    // place is indexed, a moment after the public site shows it.
+    await until('the record of the build that took it out', () => {
+      try {
+        const { posts = {} } = JSON.parse(site.compose('exec', '-T', 'builder', 'cat', '/control/published.json'));
+        return posts[VERSION]?.out !== undefined || posts[POST]?.fromVersion === VERSION;
+      } catch {
+        return false;
+      }
+    }, 300_000, 2000);
     const publishedPage = async (engine, page) => {
       const answer = await page.reload();
       assert.equal(answer.status(), 403, engine);
