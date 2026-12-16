@@ -141,9 +141,22 @@ describe('the public host\'s web server', () => {
     rmSync(folder, { recursive: true, force: true });
   });
 
+  // The web server closes each kept connection that waits for a request as it reloads, as it takes
+  // a release's rules. A request that goes out on one just then gets no answer, and a browser sends
+  // it again on a new connection, as this does. One that fails on a new connection, or once its
+  // answer has begun, it does not send again, and neither does this.
+  const get = async (url, init) => {
+    try {
+      return await fetch(url, init);
+    } catch (error) {
+      if (error.cause?.code !== 'UND_ERR_SOCKET' || !(error.cause.socket?.bytesRead > 0)) throw error;
+      return fetch(url, init);
+    }
+  };
+
   // An answer's type, its Link values, the fields it varies by and its text.
   const asked = async (address, { accept, method = 'GET' } = {}) => {
-    const response = await fetch(`${site}${address}`, { method, headers: accept === undefined ? {} : { accept }, redirect: 'manual' });
+    const response = await get(`${site}${address}`, { method, headers: accept === undefined ? {} : { accept }, redirect: 'manual' });
     const links = response.headers.get('link')?.split(/, (?=<)/) ?? [];
     const varies = response.headers.get('vary')?.split(/,\s*/) ?? [];
     return { status: response.status, type: response.headers.get('content-type'), links, varies, text: await response.text() };
@@ -270,7 +283,7 @@ describe('the public host\'s web server', () => {
     // Once the web server has taken the release's rules, which give the document this ETag.
     const taken = async (hash) => {
       const deadline = Date.now() + 30_000;
-      while ((await fetch(`${site}/documents/annual-report.pdf`).catch(() => null))?.headers.get('etag') !== `"${hash}"`) {
+      while ((await get(`${site}/documents/annual-report.pdf`).catch(() => null))?.headers.get('etag') !== `"${hash}"`) {
         assert.ok(Date.now() < deadline, `the web server did not take the ETag ${hash}`);
         await new Promise((go) => setTimeout(go, 250));
       }
@@ -282,7 +295,7 @@ describe('the public host\'s web server', () => {
     });
 
     test('serves a document with its own headers, the pages\' it does not name, and its ETag, and the pages keep theirs', async () => {
-      const response = await fetch(`${site}/documents/annual-report.pdf`);
+      const response = await get(`${site}/documents/annual-report.pdf`);
       assert.equal(response.status, 200);
       assert.equal(await response.text(), REPORT);
       for (const [name, value] of DOCUMENT_HEADERS.headers) assert.equal(response.headers.get(name), value.replace(':splat', 'annual-report.pdf'), name);
@@ -290,35 +303,35 @@ describe('the public host\'s web server', () => {
       assert.equal(response.headers.get('ETag'), `"${HASH}"`);
       assert.equal(response.headers.get('X-Frame-Options'), 'SAMEORIGIN');
       assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
-      const page = await fetch(`${site}/about/`);
+      const page = await get(`${site}/about/`);
       assert.equal(page.headers.get('Content-Security-Policy'), PAGE_POLICY);
       assert.equal(page.headers.get('Content-Disposition'), null);
       assert.notEqual(page.headers.get('ETag'), `"${HASH}"`);
     });
 
     test('serves an image document with its own type and every other document header', async () => {
-      const response = await fetch(`${site}/documents/price-chart.png`);
+      const response = await get(`${site}/documents/price-chart.png`);
       assert.equal(response.status, 200);
       assert.equal(await response.text(), CHART);
       assert.equal(response.headers.get('Content-Type'), 'image/png');
       for (const [name, value] of DOCUMENT_HEADERS.headers) assert.equal(response.headers.get(name), value.replace(':splat', 'price-chart.png'), name);
       assert.equal(response.headers.get('ETag'), `"${CHART_HASH}"`);
-      assert.equal((await fetch(`${site}/documents/price-chart.png`, { headers: { 'If-None-Match': `"${CHART_HASH}"` } })).status, 304);
+      assert.equal((await get(`${site}/documents/price-chart.png`, { headers: { 'If-None-Match': `"${CHART_HASH}"` } })).status, 304);
     });
 
     test('answers a request that has its ETag 304, and one with another the document', async () => {
-      const again = await fetch(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': `"${HASH}"` } });
+      const again = await get(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': `"${HASH}"` } });
       assert.equal(again.status, 304);
       assert.equal(again.headers.get('ETag'), `"${HASH}"`);
-      const other = await fetch(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': '"something-else"' } });
+      const other = await get(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': '"something-else"' } });
       assert.equal(other.status, 200);
     });
 
     test('answers an old address 301, one no longer named 410 and one never named 404, as pages, not documents', async () => {
-      const moved = await fetch(`${site}/documents/annual-report-2026.pdf`, { redirect: 'manual' });
+      const moved = await get(`${site}/documents/annual-report-2026.pdf`, { redirect: 'manual' });
       assert.deepEqual([moved.status, moved.headers.get('Location')], [301, '/documents/annual-report.pdf']);
       for (const [address, status] of [['/documents/withdrawn.pdf', 410], ['/documents/never.pdf', 404]]) {
-        const answer = await fetch(`${site}${address}`);
+        const answer = await get(`${site}${address}`);
         assert.equal(answer.status, status, address);
         assert.match(answer.headers.get('Content-Type'), /^text\/html/, address);
         assert.equal(answer.headers.get('Content-Security-Policy'), PAGE_POLICY, address);
@@ -329,16 +342,16 @@ describe('the public host\'s web server', () => {
     test('keeps a corrected document\'s address and changes its ETag, so that a cached copy is never shown', async () => {
       released(CORRECTED, NEW_HASH);
       await taken(NEW_HASH);
-      const response = await fetch(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': `"${HASH}"` } });
+      const response = await get(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': `"${HASH}"` } });
       assert.equal(response.status, 200);
       assert.equal(await response.text(), CORRECTED);
-      assert.equal((await fetch(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': `"${NEW_HASH}"` } })).status, 304);
+      assert.equal((await get(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': `"${NEW_HASH}"` } })).status, 304);
     });
   });
   // ADR 0093: the site's admin path, from the release's rules, before the release's own redirects.
   describe('with the site\'s admin path', () => {
     const answer = async (address) => {
-      const response = await fetch(`${site}${address}`, { redirect: 'manual' });
+      const response = await get(`${site}${address}`, { redirect: 'manual' });
       await response.arrayBuffer();
       return { status: response.status, location: response.headers.get('location'), cache: response.headers.get('cache-control') };
     };
