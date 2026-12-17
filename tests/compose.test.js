@@ -487,6 +487,23 @@ test('mounts Docker\'s socket nowhere', () => {
   assert.doesNotMatch(compose, /docker\.sock/);
 });
 
+// Every container is held to a share of the processor beside its memory and its processes
+// (ADR 0005), so that a build cannot starve the public site: each service of `compose.yaml`, and
+// each the server overlay adds, states the three, none more processors than the smallest server
+// has, two, since Docker refuses to start a container given more than the machine has.
+test('limits every container\'s processor, memory and processes, none to more than two processors', () => {
+  const services = (path) => parse(read(path), { merge: true, customTags: [{ tag: '!override', collection: 'seq', resolve: (seq) => seq }] }).services;
+  const core = services('compose/compose.yaml');
+  const added = Object.fromEntries(Object.entries(services('compose/server.yaml')).filter(([name]) => !Object.hasOwn(core, name)));
+  assert.ok(Object.keys(added).length > 0, 'the server overlay adds its settings\' checker');
+  for (const [name, service] of Object.entries({ ...core, ...added })) {
+    assert.equal(typeof service.cpus, 'number', `${name} states cpus: beside mem_limit:`);
+    assert.ok(service.cpus > 0 && service.cpus <= 2, `${name}: cpus ${service.cpus}`);
+    assert.ok(service.mem_limit, `${name} states mem_limit:`);
+    assert.ok(Number.isInteger(service.pids_limit), `${name} has pids_limit:`);
+  }
+});
+
 // The git host's part of the Caddyfile, Forgejo's, whose handles run in order.
 const forgejoHost = () => {
   const caddyfile = read('compose/web/Caddyfile');

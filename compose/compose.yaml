@@ -5,6 +5,11 @@
 # Every service runs with no capabilities, a read-only file system and limits
 # (ADR 0005), and only the web server has ports, beside a local copy's mailbox, whose
 # page is on this machine alone. compose/README.md lists what each volume holds.
+#
+# Each service states its limits beside one another: `cpus`, the processors it may take at
+# most, `mem_limit`, and `pids_limit`, the anchor's or its own. A share is of the smallest
+# server, two processors, so that what builds takes one and a half at most and the web server
+# always has the rest; Docker refuses to start a container given more than the machine has.
 
 name: ${KONZILO_SITE}
 
@@ -18,6 +23,7 @@ x-hardened: &hardened
 x-forgejo: &forgejo
   <<: *hardened
   image: data.forgejo.org/forgejo/forgejo:${FORGEJO}-rootless@sha256:${FORGEJO_DIGEST}
+  cpus: 1
   mem_limit: 1g
   volumes:
     - forgejo-data:/var/lib/gitea
@@ -137,6 +143,7 @@ services:
     depends_on:
       forgejo: { condition: service_healthy }
     restart: unless-stopped
+    cpus: 1
     mem_limit: 256m
     # On the loopback's two addresses and nothing beyond, so that each host answers at
     # http://[::1]:<port> as at http://127.0.0.1:<port>, whichever local name the copy goes by.
@@ -204,6 +211,7 @@ services:
       web: { condition: service_started }
     network_mode: service:web
     restart: "no"
+    cpus: 1
     mem_limit: 512m
     command: ["node", "/konzilo/compose/seed/seed.js"]
     environment:
@@ -240,6 +248,7 @@ services:
       seed: { condition: service_completed_successfully }
     networks: [search]
     restart: unless-stopped
+    cpus: 1
     mem_limit: 512m
     # A single node, whose address may change at each start.
     command: ["--data-dir", "/data", "--config", "/secret/typesense.ini", "--api-port", "8108", "--reset-peers-on-error"]
@@ -271,6 +280,7 @@ services:
     network_mode: service:web
     restart: "no"
     stop_grace_period: 1s
+    cpus: 1.5
     mem_limit: 3g
     healthcheck:
       # In temporary space, which every start begins without.
@@ -340,6 +350,7 @@ services:
       seed: { condition: service_completed_successfully }
     restart: unless-stopped
     stop_grace_period: 1s
+    cpus: 1
     mem_limit: 384m
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/health').then((a) => process.exit(a.ok ? 0 : 1), () => process.exit(1))"]
@@ -402,6 +413,7 @@ services:
     networks: [visitors]
     restart: unless-stopped
     stop_grace_period: 1s
+    cpus: 0.5
     mem_limit: 256m
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4200/health').then((a) => process.exit(a.ok ? 0 : 1), () => process.exit(1))"]
@@ -434,6 +446,7 @@ services:
     network_mode: service:web
     restart: unless-stopped
     stop_grace_period: 2s
+    cpus: 1
     mem_limit: 1536m
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/_konzilo/preview/health').then((a) => process.exit(a.ok ? 0 : 1), () => process.exit(1))"]
@@ -473,6 +486,7 @@ services:
     networks: [sources]
     restart: unless-stopped
     stop_grace_period: 1s
+    cpus: 1
     mem_limit: 1g
     healthcheck:
       # In temporary space, which every start begins without: once the site's code is prepared, or
@@ -504,6 +518,7 @@ services:
       seed: { condition: service_completed_successfully }
     restart: unless-stopped
     stop_grace_period: 1s
+    cpus: 1
     mem_limit: 1g
     command: ["node", "/konzilo/bin/konzilo-purge.js"]
     environment:
@@ -528,6 +543,7 @@ services:
       seed: { condition: service_completed_successfully }
     restart: unless-stopped
     stop_grace_period: 1s
+    cpus: 0.25
     mem_limit: 128m
     command: ["node", "/konzilo/bin/konzilo-accounts.js"]
     environment:
@@ -550,6 +566,7 @@ services:
     user: "1000:1000"
     restart: unless-stopped
     stop_grace_period: 1s
+    cpus: 0.25
     mem_limit: 128m
     environment:
       MP_DISABLE_VERSION_CHECK: "true"
@@ -571,6 +588,8 @@ services:
     image: konzilo-builder:${KONZILO_SITE}
     profiles: [tools]
     network_mode: none
+    cpus: 0.25
+    mem_limit: 128m
     entrypoint: ["node", "/konzilo/bin/konzilo-code.js"]
     environment:
       KONZILO_ACCOUNT: ${KONZILO_ACCOUNT}
