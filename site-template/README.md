@@ -4,7 +4,7 @@
 
 ```bash
 bin/new-site demo                   # a site repository that pins this checkout by its path
-bin/new-site --release vX.Y.Z demo  # one that pins the release vX.Y.Z, and installs anywhere
+bin/new-site --release vX.Y.Z demo  # one that pins the release vX.Y.Z, and installs and runs anywhere
 cd demo
 ```
 
@@ -112,12 +112,16 @@ A change of the site's code that changes its content's shape, a field renamed, r
 
 `new-site --release vX.Y.Z` fetches the release's package, `kntnt-konzilo-X.Y.Z.tgz`, the file attached to the core's GitHub release, into the site's `vendor/`, and pins it there: `"@kntnt/konzilo": "file:vendor/kntnt-konzilo-X.Y.Z.tgz"`. Git tracks the file, so the site installs on any machine, a build needs nothing from GitHub, and the lock's `integrity` holds its bytes ([ADR 0011](../docs/adr/0011-pin-a-versioned-core-in-each-site-repository.md)). Run it from a checkout of the core at the same tag, since the site's files come from the checkout's template. `KONZILO_RELEASES` names another place to fetch them from: an address under which a release's file is at `<tag>/<file>`, as under GitHub's `https://github.com/konzilo/konzilo/releases/download`.
 
-To raise the pin to the release vX.Y.Z, in the site repository:
+It fetches the release's Compose files too, `konzilo-compose-X.Y.Z.tgz`, the file attached beside the package, and unpacks them into the site's `vendor/konzilo/`: the core's `compose.yaml` and server overlay, each of the core's images named by the digest the release pushed to `ghcr.io/konzilo`, signed, listed and scanned, with the files of the core they name and `versions.env`. The site's `compose.yaml` includes them from there, and its `.env` names `./vendor/konzilo` as `KONZILO_CORE`, so that `docker compose up --wait` pulls the release's images and needs no checkout of the core on the machine ([ADR 0011](../docs/adr/0011-pin-a-versioned-core-in-each-site-repository.md)). Git tracks them, as it tracks the package. Each image's signature is checked against the core's maintainers' public key, [`compose/image-signing-key.pub`](../compose/image-signing-key.pub), with cosign, `cosign verify --key image-signing-key.pub --insecure-ignore-tlog=true <image>`, for each image `vendor/konzilo/compose/compose.yaml` names by `ghcr.io/konzilo/`; the signatures are in the registry beside the images, and in no transparency log, which is what the flag says.
+
+To raise the pin to the release vX.Y.Z, in the site repository, with the package and the Compose files in one commit, so that the images move with the code:
 
 ```bash
 curl -fsSL -o vendor/kntnt-konzilo-X.Y.Z.tgz https://github.com/konzilo/konzilo/releases/download/vX.Y.Z/kntnt-konzilo-X.Y.Z.tgz
 npm install @kntnt/konzilo@file:vendor/kntnt-konzilo-X.Y.Z.tgz   # writes the pin and the lock
 git rm vendor/kntnt-konzilo-<the old version>.tgz
+git rm -r -q vendor/konzilo && mkdir vendor/konzilo
+curl -fsSL https://github.com/konzilo/konzilo/releases/download/vX.Y.Z/konzilo-compose-X.Y.Z.tgz | tar -xzf - -C vendor/konzilo
 git add vendor package.json package-lock.json
 ```
 
@@ -127,15 +131,15 @@ What the site template gained between the two releases, the changelog says; a ra
 
 npm reads `overrides` from the site's own `package.json` alone, never from the core's, so the template carries those of the core's that keep a site past an advisory, `css-what` and `css-select` for now, held equal to the core's. Where a release's changelog raises or drops one, raise or drop the site's with it.
 
-**In Compose,** such a site runs from a checkout of the core at the same tag, since Compose builds its images from the core's source and the package holds no `compose/`. `new-site` names the checkout it ran from, in `.env`'s `KONZILO_CORE` and the two paths in `compose.yaml`. On another machine, or after raising the pin, clone the core at the pinned tag, `git clone --branch vX.Y.Z https://github.com/konzilo/konzilo.git`, and name that folder in those three places.
+A site that pins the core by a checkout's path, as `new-site` makes one without `--release`, names that checkout in `.env`'s `KONZILO_CORE` and the two paths in `compose.yaml` instead, and Compose builds the core's images from it, `docker compose up --wait --build` after a change to it; that is for the core's own development.
 
 ## A site on a server of its own
 
-A server runs this repository as it is, with the core's server overlay beside its `compose.yaml` and a settings file of the server's own, `server.env`, beside `.env`, which names the site's hosts, its certificates' CA, Forgejo's mail server and the first Admin, and which this repository's `.gitignore` keeps out of Git ([`compose/`](../compose/README.md#a-site-on-a-server-of-its-own)). A server's site starts with no person and no demo content: its first Admin is invited by mail, and its content is written in the editor or brought from a local copy's archive, as [A site brought from an archive](#a-site-brought-from-an-archive) says.
+A server runs this repository as it is, with the core's server overlay beside its `compose.yaml`, `vendor/konzilo/compose/server.yaml` where the site pins a release, and a settings file of the server's own, `server.env`, beside `.env`, which names the site's hosts, its certificates' CA, Forgejo's mail server and the first Admin, and which this repository's `.gitignore` keeps out of Git ([`compose/`](../compose/README.md#a-site-on-a-server-of-its-own)). A server's site starts with no person and no demo content: its first Admin is invited by mail, and its content is written in the editor or brought from a local copy's archive, as [A site brought from an archive](#a-site-brought-from-an-archive) says.
 
 ## A site brought from an archive
 
-An archive that `konzilo export` wrote holds the site repository as `site.bundle` beside everything else of the site ([ADR 0006](../docs/adr/0006-move-a-site-with-one-archive.md)). To run it on another machine, clone the site from it, `git clone site.bundle <name>`, name the core's checkout as [A site that pins a release](#a-site-that-pins-a-release) says, set this machine's ports and secrets, install it, and run `npx konzilo import <archive>` in its folder before its first `docker compose up --wait`, with `--identity <key file>` for an archive locked to a key pair; one locked by a passphrase asks for it. The archive's own `README.md` says each step. A locked archive, whose file ends in `.age`, is opened first to clone the site from it, with the standard `age` command: `age --decrypt --identity <key file> --output <name>.konzilo <archive>`, or without `--identity` where it asks for the passphrase, and then `tar -x -f <name>.konzilo site.bundle`.
+An archive that `konzilo export` wrote holds the site repository as `site.bundle` beside everything else of the site ([ADR 0006](../docs/adr/0006-move-a-site-with-one-archive.md)). To run it on another machine, clone the site from it, `git clone site.bundle <name>`, which brings its `vendor/` where it pins a release, or name the core's checkout where it pins one by path, as [A site that pins a release](#a-site-that-pins-a-release) says, set this machine's ports and secrets, install it, and run `npx konzilo import <archive>` in its folder before its first `docker compose up --wait`, with `--identity <key file>` for an archive locked to a key pair; one locked by a passphrase asks for it. The archive's own `README.md` says each step. A locked archive, whose file ends in `.age`, is opened first to clone the site from it, with the standard `age` command: `age --decrypt --identity <key file> --output <name>.konzilo <archive>`, or without `--identity` where it asks for the passphrase, and then `tar -x -f <name>.konzilo site.bundle`.
 
 ## A site's own demo content
 

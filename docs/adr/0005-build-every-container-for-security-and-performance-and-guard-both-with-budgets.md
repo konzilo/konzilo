@@ -1,6 +1,6 @@
 # ADR 0005: Build every container for security and performance, and guard both with budgets
 
-**Date:** 2026-11-02, amended 2026-11-12, 2026-11-25 and 2026-12-05 · **Status:** Accepted, settled by Thomas on 2026-11-02: since Docker runs everything, build it right from the first day. The details are technical choices; Thomas may veto. Settled on 2026-11-12, as a technical choice Thomas may veto: the separation below is Compose's, and an arrangement that runs the programs together gives up their own networks, read-only file systems and limits, and says so where it does. Settled on 2026-12-05, when data sources were first run, as technical choices Thomas may veto: `sources` gets 1 GB of memory, as much as installing the site's dependencies takes, and its own network, with a way out, which no other container shares, so that a site's module reaches nothing of the site's by its network, whatever it calls; the folder it shares with `editors` is a volume kept in memory, so that a source's settings are written to no disk.
+**Date:** 2026-11-02, amended 2026-11-12, 2026-11-25, 2026-12-05 and 2026-12-17 · **Status:** Accepted, settled by Thomas on 2026-11-02: since Docker runs everything, build it right from the first day. The details are technical choices; Thomas may veto. Settled on 2026-11-12, as a technical choice Thomas may veto: the separation below is Compose's, and an arrangement that runs the programs together gives up their own networks, read-only file systems and limits, and says so where it does. Settled on 2026-12-05, when data sources were first run, as technical choices Thomas may veto: `sources` gets 1 GB of memory, as much as installing the site's dependencies takes, and its own network, with a way out, which no other container shares, so that a site's module reaches nothing of the site's by its network, whatever it calls; the folder it shares with `editors` is a volume kept in memory, so that a source's settings are written to no disk. Settled on 2026-12-17, when a release first carried the core's images, as technical choices Thomas may veto: an image per role, the service's holding Node and the service's code alone; signed by a key the core's maintainers keep, with cosign and no transparency log; listed by syft and scanned by grype, the release stopped on a known vulnerability rated critical or high for which a fix is available unless the maintainers accept it, for a time and a reason, where the fix waits on a program's makers; each image taking its distribution's updates as it is built; and a share of the processor for every container, of a server with two processors.
 
 ## Decision
 
@@ -15,16 +15,31 @@
 | Web server | Caddy at a pinned digest, without its file capability: static pages | Always; one per server in hosting | The only one with public ports |
 | Typesense | The vendor's image, with a folder for its data that a user other than root owns: published text alone, with a key per site | Always; one per server in hosting | Its own network |
 
+**An image per role, where the roles need different things.** A release builds four, each in stages, for `linux/amd64` and `linux/arm64` under one index digest, from base images pinned by digest in `versions.env` ([ADR 0012](0012-pin-the-platform-versions-in-one-file.md)), and Compose builds the same from a checkout ([ADR 0011](0011-pin-a-versioned-core-in-each-site-repository.md)):
+
+| Image | Runs | Holds |
+|---|---|---|
+| `konzilo-web` | The web server | Caddy without its file capability, the editor's static files, and the shell and `wget` its health check needs; no package manager |
+| `konzilo-service` | `editors` and `visitors` | Node and the service's code alone: the files its program loads and the packages they import, and the distribution's libraries Node runs on, each with its record; no shell, no package manager |
+| `konzilo-builder` | The seed, `builder`, `preview`, `sources`, `purge`, `accounts`, the settings' checker and `code` | Node, Git, Git LFS and the core; npm, which installs a site's dependencies, and no other package manager |
+| `konzilo-typesense` | Typesense | The vendor's image, with a folder for its data that a user other than root owns; no package manager |
+
+Forgejo and a local copy's mailbox run from their makers' images by digest. Each image the release builds takes its distribution's updates as it is built, and then its package manager goes, but npm in the builder; the record of its packages stays, so that its list of contents names them. Git LFS is its makers' release, checked against a sum in `versions.env`, since the distribution's is built with a Go long out of support.
+
+**Signed, listed and scanned at each release** (`docs/agents/release.md`). Each image is signed, its index and each platform's image, by a key the core's maintainers keep outside every repository, whose public half is `compose/image-signing-key.pub`, as checksums are kept (ADR 0012), with cosign and no transparency log, so that checking a signature needs the registry and that key alone. Syft lists each platform's contents, as SPDX, which the same key attests beside the image. Grype scans each list, and the release stops on a known vulnerability rated critical or high for which a fix is available, unless `compose/accepted-vulnerabilities.json` names that one in that package's version in that image, with why and a day after which it stops the release again; an acceptance that meets nothing stops it too, until it is removed. An acceptance is for a fix that waits on a program's makers, such as Caddy's own build or npm's own `tar`, and never for one a raise of a pin would bring. A server checks the signatures of the images its site names before it starts them.
+
+**A share of the processor.** Each service states `cpus` beside `mem_limit` and `pids_limit`, a share of the smallest server, two processors, since Docker refuses to start a container given more than the machine has: what builds, `builder`, one and a half, so that the web server always has the rest; the web server, Forgejo, Typesense, `editors`, `preview`, `sources`, the seed and `purge` one; `visitors` a half; and the small programs a quarter. `tests/compose.test.js` holds every service of `compose.yaml` and the server overlay to the three.
+
 **The separation is Compose's.** The table is how Compose arranges the programs, and it holds wherever Compose runs them. The programs take their peers and their own folders as settings ([ADR 0002](0002-let-the-core-know-one-site-and-run-it-everywhere-with-docker-compose.md)), so a hosting layer or a site may arrange them otherwise. One that runs several programs in one container, or outside containers, gives up their own networks, `visitors`' and Typesense's with no way out among them and that of `sources` with nothing else of the site's on it, their read-only file systems and their limits, and says so where it does. It holds the service's roles to the loopback by `KONZILO_LISTEN`, and Forgejo and Typesense by their own settings, where something else shares its host.
 
 **Security, on all of them:**
 
 - A non-root user, a read-only file system with temporary space in memory, every capability dropped, `no-new-privileges`, Docker's default seccomp profile, and limits on memory, CPU and processes.
 - Built in several stages, with no compiler, package manager or shell in what runs, where the role allows it. The base image is chosen by measuring, with `builder` as the one that may need more.
-- Images pinned by digest, signed, with a list of contents, and scanned in CI, which fails on a known vulnerability above an agreed level.
+- Images pinned by digest, signed, with a list of contents, and scanned at each release, which stops on a known vulnerability rated critical or high for which a fix is available, and in CI once CI is on.
 - Secrets as files in the container, never in the environment. No container gets Docker's socket.
 - On a server, Docker runs with **user namespaces**, with a firewall and unattended updates.
-- A rebuild whenever a base image has a security fix, through the update flow, for everyone running Konzilo.
+- A rebuild whenever a base image has a security fix, through the update flow, for everyone running Konzilo; each build takes the distribution's updates published by then.
 
 **Performance:**
 
@@ -41,10 +56,16 @@ Numbers make security and performance checkable, and keep them from eroding one 
 
 ## Considered and rejected
 
+- **Google's distroless image for the service.** It held the distribution's libraries at older versions than Debian had published fixes for, and has no package manager to take them by, so the service's image unpacks the same few packages itself, at their newest.
+- **Signing keylessly, or into Sigstore's transparency log.** Keyless signing needs an identity from CI, which is off until the first usable version; and a check that needs Sigstore's services online would hold every server to a service that is neither the site's nor its owner's (ADR 0003).
+- **A release that stops on whatever has a fix, with no acceptance.** Caddy's binary is built by its makers with the Go of its day, and npm holds `tar` at a major version whose advisories are fixed only in the next; no release could pass until they release, so an acceptance names each such one, for a time and a reason, and stops the release again when the time is out.
+
 - **Rootless Docker.** Its default driver loses the client's address, so the jail against guessing cannot work; its alternative driver is five times slower.
 - **Caddy's vendor image as it is, with every capability dropped.** It does not start: `exec /usr/bin/caddy: operation not permitted`, because of a file capability on the binary. Keeping `NET_BIND_SERVICE` was weighed; a one-line own image with `setcap -r` runs as UID 1000 with everything dropped and binds port 80.
 
 ## What practice has shown
+
+- **The first scan of the core's images** (2026-12-17) found, beside what the distribution's updates fixed: in Node 26.13.1's binary, four high, fixed in 26.15.0, which the core now pins; in Debian's Git LFS 3.3.0, built with Go 1.19, 53, of which its makers' release 3.8.1 leaves 11; in npm's own `tar`, 22, fixed only in `tar` 8, which npm has not taken; in Caddy 2.11.9's binary, eight, in the Go and the modules it was built with; and in Alpine's busybox on ARM, whose fix Alpine had published for x86 alone. The service's and Typesense's images had none. The accepted ones are in `compose/accepted-vulnerabilities.json`.
 
 | Mode | Server | 200 MB download | Median request | Client's address | Ban |
 |---|---|---:|---:|---|---|

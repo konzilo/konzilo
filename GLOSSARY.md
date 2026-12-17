@@ -482,6 +482,12 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Server test**: The test, `npm run server`, that makes a throwaway server and fresh names in the test zone, starts a site there as an own server is started, proves what no local copy can, and removes the server and its names. _Avoid_: end-to-end test, smoke test, live test.
 
+**Core image**: One of the container images a core release builds, one per role where the roles need different things: the web server's, the builder's, the service's, which `editors` and `visitors` run, and Typesense's; pushed to `ghcr.io/konzilo`, signed by the core's maintainers' key, listed and scanned, and named by its digest. Forgejo's and the mailbox's are their makers' images. _Avoid_: base image, container (the running one).
+
+**Release's Compose files**: The core's `compose.yaml` and server overlay as a core release carries them, `konzilo-compose-X.Y.Z.tgz` beside the package, each core image named by its digest, with the files of the core they name; a site that pins the release keeps them in `vendor/konzilo/`, so that it runs with no checkout of the core. _Avoid_: deploy files.
+
+**Accepted vulnerability**: A known vulnerability rated critical or high, with a fix, that a core release's scan lets through because the fix waits on a program's makers, named with its image, package and version, why and the day after which it stops a release again, in `compose/accepted-vulnerabilities.json`. _Avoid_: ignored vulnerability, exception.
+
 **Pin**: A package a site repository holds at one exact version. _Avoid_: dependency.
 
 **Update**: A change that raises one or more pins.

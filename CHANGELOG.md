@@ -15,6 +15,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A server's site starts with no person and no demo content: its source repository starts empty, or from a local copy's archive by `konzilo import`.
 - `KONZILO_LAUNCHED=1` in a server's settings has every build load the tag manager the site settings choose, and a build without it loads none (ADR 0050).
 - The *Mail* page says that the mail the site's Forgejo sends, such as a colleague's link to choose a password, is set in the server's settings, apart from what the page sets.
+- Each release carries the core's images, one per role, for x86 and ARM, in GitHub's registry under `ghcr.io/konzilo`, which anyone pulls without a token, each signed by the core's maintainers' key, whose public half is `compose/image-signing-key.pub`, with a list of what it holds, and scanned: a release stops on a known vulnerability rated critical or high for which a fix is available, unless the maintainers accept it for a time and a reason, in `compose/accepted-vulnerabilities.json` (ADR 0005).
+- A site made by `new-site --release` runs with no checkout of the core: the release's Compose files, which name its images by their digests, are in the site's `vendor/konzilo/`, which its `compose.yaml` includes, and a raise of the pin replaces them in the same commit as the package (ADR 0011). A server's `server.env` names the overlay there, `vendor/konzilo/compose/server.yaml`.
+- Every container is held to a share of the processor beside its memory and its processes, so that a build cannot starve the public site. A machine needs two processors at least.
+
+### Changed
+
+- The service's two roles, `editors` and `visitors`, run from an image of their own, which holds Node and the service's code alone, with no shell and no package manager; no image holds a package manager but the builder's npm, and each takes its distribution's updates as it is built.
+- The builder's Git LFS is its makers' release, 3.8.1, in place of Debian's 3.3.0.
+
+### Security
+
+- Node is 26.15.0 and Forgejo 17.0.3, each with fixes for known vulnerabilities in the versions before.
 
 ## [0.40.0] – 2026-12-16
 
