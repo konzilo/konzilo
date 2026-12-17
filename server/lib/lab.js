@@ -60,7 +60,8 @@ export function made(lab, { log = () => {} } = {}) {
     // Each of `names` leads to `address` by an A record, set below the run's label alone.
     async point(names, address) {
       for (const name of names) {
-        if (!name.endsWith(`${lab.label}.${lab.names.zone}`)) throw new Error(`${name} is not below the run's own label`);
+        const own = `${lab.label}.${lab.names.zone}`;
+        if (name !== own && !name.endsWith(`.${own}`)) throw new Error(`${name} is not below the run's own label`);
         records.push(await lab.names.set({ name, type: 'A', value: address }));
         log(`set ${name} A ${address}`);
       }

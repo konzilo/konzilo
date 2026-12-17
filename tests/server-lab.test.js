@@ -1,0 +1,198 @@
+// The server test's seam to where it makes its servers and names (server/lib/lab.js, ADR 0003):
+// adapters the environment chooses, none a default; a run that touches no record below another
+// label than its own; and what it made removed by ID whatever happened. Against stand-ins for
+// Hetzner's and ClouDNS's APIs, which answer as theirs do; the server test runs them for real.
+
+import assert from 'node:assert/strict';
+import { X509Certificate } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { cloudnsNames } from '../server/lib/cloudns.js';
+import { hetznerServers } from '../server/lib/hetzner.js';
+import { labFrom, made } from '../server/lib/lab.js';
+
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+describe('the lab', () => {
+  test('is chosen by the environment, with no adapter a default, and says what to set', () => {
+    assert.throws(() => labFrom({}), /KONZILO_TEST_SERVERS.*hetzner/);
+    assert.throws(() => labFrom({ KONZILO_TEST_SERVERS: 'hetzner', HCLOUD_TOKEN: 't' }), /KONZILO_TEST_DNS.*cloudns/);
+    assert.throws(() => labFrom({ KONZILO_TEST_SERVERS: 'elsewhere' }), /KONZILO_TEST_SERVERS/);
+    assert.throws(() => labFrom({ KONZILO_TEST_SERVERS: 'hetzner', KONZILO_TEST_DNS: 'cloudns', KONZILO_TEST_ZONE: 'example.org', CLOUDNS_AUTH_PASSWORD: 'p', CLOUDNS_SUB_AUTH_USER: 'u' }), /HCLOUD_TOKEN/);
+  });
+
+  test('makes a fresh label for each run, with the labels and the prefix given', () => {
+    const environment = { KONZILO_TEST_SERVERS: 'hetzner', HCLOUD_TOKEN: 't', KONZILO_TEST_DNS: 'cloudns', KONZILO_TEST_ZONE: 'example.org', CLOUDNS_AUTH_PASSWORD: 'p', CLOUDNS_SUB_AUTH_USER: 'u' };
+    const one = labFrom(environment);
+    assert.match(one.label, /^server-[0-9a-f]{6}$/);
+    assert.deepEqual(one.labels, { 'konzilo-test': 'server' });
+    assert.notEqual(labFrom(environment).label, one.label);
+    const given = labFrom({ ...environment, KONZILO_TEST_PREFIX: 't308', KONZILO_TEST_LABELS: 'konzilo-run=147, konzilo-ticket=308' });
+    assert.match(given.label, /^t308-[0-9a-f]{6}$/);
+    assert.deepEqual(given.labels, { 'konzilo-run': '147', 'konzilo-ticket': '308' });
+    assert.throws(() => labFrom({ ...environment, KONZILO_TEST_PREFIX: 'Not a label' }), /KONZILO_TEST_PREFIX/);
+  });
+
+  // A lab of stand-ins, which notes what each is asked, and fails `failing` of its removals.
+  const standInLab = ({ failing = [] } = {}) => {
+    const asked = [];
+    return {
+      asked,
+      lab: {
+        label: 'server-abc123',
+        labels: { 'konzilo-test': 'server' },
+        servers: {
+          make: async ({ name, labels }) => (asked.push(['make', name, labels]), { id: 7, key: 8, name, ipv4: '192.0.2.7' }),
+          remove: async (server) => {
+            asked.push(['remove server', server.id, server.key]);
+            if (failing.includes('server')) throw new Error('refused');
+          },
+        },
+        names: {
+          zone: 'example.org',
+          set: async ({ name, type, value }) => (asked.push(['set', name, type, value]), { id: `r-${name}`, name, type }),
+          remove: async ({ id }) => {
+            asked.push(['remove record', id]);
+            if (failing.includes(id)) throw new Error('refused');
+          },
+          served: async () => true,
+        },
+      },
+    };
+  };
+
+  test('sets records below the run\'s own label alone, and removes what it made, by ID, records first', async () => {
+    const { lab, asked } = standInLab();
+    const run = made(lab);
+    await run.server(lab.label, 'ssh-ed25519 AAAA');
+    await run.point(['server-abc123.example.org', 'www.server-abc123.example.org'], '192.0.2.7');
+    await assert.rejects(run.point(['www.example.org'], '192.0.2.7'), /not below the run's own label/);
+    await assert.rejects(run.point(['server-abc123x.example.org'], '192.0.2.7'), /not below the run's own label/);
+    await assert.rejects(run.point(['xserver-abc123.example.org'], '192.0.2.7'), /not below the run's own label/);
+    await run.remove();
+    assert.deepEqual(asked, [
+      ['make', 'server-abc123', { 'konzilo-test': 'server' }],
+      ['set', 'server-abc123.example.org', 'A', '192.0.2.7'],
+      ['set', 'www.server-abc123.example.org', 'A', '192.0.2.7'],
+      ['remove record', 'r-server-abc123.example.org'],
+      ['remove record', 'r-www.server-abc123.example.org'],
+      ['remove server', 7, 8],
+    ]);
+  });
+
+  test('removes all it can, and names what it could not', async () => {
+    const { lab, asked } = standInLab({ failing: ['r-server-abc123.example.org'] });
+    const run = made(lab);
+    await run.server(lab.label, 'key');
+    await run.point(['server-abc123.example.org'], '192.0.2.7');
+    await assert.rejects(run.remove(), /server-abc123\.example\.org: refused/);
+    assert.ok(asked.some(([what]) => what === 'remove server'), 'the server goes all the same');
+  });
+});
+
+describe('Hetzner\'s adapter', () => {
+  // A stand-in for Hetzner Cloud's API, with no room for `full`, each `type@location`.
+  const standIn = ({ full = [] } = {}) => {
+    const asked = [];
+    const get = async (url, init = {}) => {
+      const { pathname, search } = new URL(url);
+      const method = init.method ?? 'GET';
+      asked.push(`${method} ${pathname}${search}`);
+      assert.equal(init.headers.authorization, 'Bearer token');
+      const body = init.body ? JSON.parse(init.body) : null;
+      if (method === 'POST' && pathname === '/v1/ssh_keys') return json({ ssh_key: { id: 11, name: body.name } }, 201);
+      if (method === 'POST' && pathname === '/v1/servers') {
+        if (full.includes(`${body.server_type}@${body.location}`)) return json({ error: { code: 'resource_unavailable', message: 'error during placement' } }, 412);
+        return json({ server: { id: 22, status: 'initializing', public_net: { ipv4: { ip: '192.0.2.22' }, ipv6: { ip: '2001:db8::/64' } } } }, 201);
+      }
+      if (method === 'GET' && pathname === '/v1/servers/22') return json({ server: { id: 22, status: 'running' } });
+      if (method === 'GET' && pathname === '/v1/servers') return json({ servers: [{ id: 22, name: 'server-abc123' }] });
+      if (method === 'DELETE') return json({}, 200);
+      throw new Error(`the stand-in has no ${method} ${pathname}`);
+    };
+    return { asked, get };
+  };
+  const environment = { HCLOUD_TOKEN: 'token', KONZILO_TEST_LOCATION: 'hel1,nbg1', KONZILO_TEST_SERVER_TYPE: 'cx33,cpx32' };
+
+  test('makes a server with a key of its own, trying the next type and location where one has no room', async () => {
+    const hetzner = standIn({ full: ['cx33@hel1', 'cpx32@hel1'] });
+    const servers = hetznerServers(environment, { get: hetzner.get });
+    const server = await servers.make({ name: 'server-abc123', labels: { 'konzilo-test': 'server' }, publicKey: 'ssh-ed25519 AAAA' });
+    assert.deepEqual(server, { id: 22, name: 'server-abc123', key: 11, ipv4: '192.0.2.22', ipv6: '2001:db8::/64' });
+    assert.deepEqual(hetzner.asked.filter((line) => line.startsWith('POST')), ['POST /v1/ssh_keys', 'POST /v1/servers', 'POST /v1/servers', 'POST /v1/servers']);
+    await servers.remove(server);
+    assert.deepEqual(hetzner.asked.filter((line) => line.startsWith('DELETE')), ['DELETE /v1/servers/22', 'DELETE /v1/ssh_keys/11']);
+  });
+
+  test('removes the key it made where no location has room, and says where it tried', async () => {
+    const hetzner = standIn({ full: ['cx33@hel1', 'cpx32@hel1', 'cx33@nbg1', 'cpx32@nbg1'] });
+    await assert.rejects(hetznerServers(environment, { get: hetzner.get }).make({ name: 'server-abc123', labels: {}, publicKey: 'k' }), /placed the server nowhere[\s\S]*cpx32 at nbg1/);
+    assert.deepEqual(hetzner.asked.filter((line) => line.startsWith('DELETE')), ['DELETE /v1/ssh_keys/11']);
+  });
+
+  test('lists the servers with every one of the labels', async () => {
+    const hetzner = standIn();
+    assert.deepEqual(await hetznerServers(environment, { get: hetzner.get }).list({ 'konzilo-run': '147', 'konzilo-ticket': '308' }), [{ id: 22, name: 'server-abc123' }]);
+    assert.deepEqual(hetzner.asked, [`GET /v1/servers?label_selector=${encodeURIComponent('konzilo-run=147,konzilo-ticket=308')}&per_page=50`]);
+  });
+});
+
+describe('ClouDNS\'s adapter', () => {
+  const environment = { KONZILO_TEST_ZONE: 'example.org', CLOUDNS_SUB_AUTH_USER: 'tester', CLOUDNS_AUTH_PASSWORD: 'secret' };
+  // A stand-in for ClouDNS's API: every answer 200, a refusal said in its body.
+  const standIn = () => {
+    const asked = [];
+    const get = async (url, init) => {
+      const method = new URL(url).pathname.slice(1);
+      const form = Object.fromEntries(new URLSearchParams(init.body.toString()));
+      assert.equal(form['sub-auth-user'], 'tester');
+      assert.equal(form['auth-password'], 'secret');
+      assert.equal(form['domain-name'], 'example.org');
+      asked.push([method, form]);
+      if (method === 'dns/add-record.json') return json({ status: 'Success', data: { id: 501 } });
+      if (method === 'dns/delete-record.json') return json(form['record-id'] === '404' ? { status: 'Failed', statusDescription: 'Invalid record-id param.' } : { status: 'Success' });
+      if (method === 'dns/is-updated.json') return json(true);
+      return json({ status: 'Failed', statusDescription: 'Unknown method.' });
+    };
+    return { asked, get };
+  };
+
+  test('sets an A record by its name below the zone, for a minute, and removes it by its ID', async () => {
+    const cloudns = standIn();
+    const names = cloudnsNames(environment, { get: cloudns.get });
+    const record = await names.set({ name: 'www.server-abc123.example.org', type: 'A', value: '192.0.2.7' });
+    assert.deepEqual(record, { id: '501', name: 'www.server-abc123.example.org', type: 'A' });
+    const [[method, form]] = cloudns.asked;
+    assert.equal(method, 'dns/add-record.json');
+    assert.deepEqual([form['record-type'], form.host, form.record, form.ttl], ['A', 'www.server-abc123', '192.0.2.7', '60']);
+    await names.remove(record);
+    await names.remove({ id: '404' });
+    assert.equal(await names.served(), true);
+    await assert.rejects(names.set({ name: 'www.example.com', type: 'A', value: '192.0.2.7' }), /not below the zone/);
+  });
+
+  test('needs the zone and a sub-user, and says so', () => {
+    assert.throws(() => cloudnsNames({ KONZILO_TEST_ZONE: 'example.org' }), /CLOUDNS_AUTH_PASSWORD/);
+  });
+});
+
+// Let's Encrypt's staging roots, which the server test checks every certificate against, and its
+// browsers and the site's own programs trust there: each a root, as letsencrypt.org gives it.
+test('keeps Let\'s Encrypt\'s staging roots, each a root of its own, by its fingerprint', () => {
+  const folder = fileURLToPath(new URL('../server/roots/letsencrypt-staging/', import.meta.url));
+  const roots = Object.fromEntries(readdirSync(folder).sort().map((file) => {
+    const certificate = new X509Certificate(readFileSync(join(folder, file)));
+    assert.equal(certificate.subject, certificate.issuer, `${file} is a root`);
+    assert.equal(certificate.ca, true, file);
+    return [file, certificate.fingerprint256];
+  }));
+  assert.deepEqual(roots, {
+    'bogus-broccoli-x2.pem': '9B:2A:33:9F:E6:A3:E8:55:85:C4:CD:75:53:6C:B8:C1:CF:7C:D6:03:B9:A6:4B:EC:25:21:85:8A:E4:8D:A8:5D',
+    'pretend-pear-x1.pem': 'E7:05:70:A9:89:F8:56:5A:AB:DF:7C:AE:27:AB:D1:62:18:72:D6:A3:F8:11:E3:FE:F2:7E:3D:BA:02:91:21:98',
+    'yearning-yucca-ye.pem': 'B5:9B:FC:0B:A5:2D:AF:84:98:53:B7:32:4A:91:E8:2F:03:1D:B3:39:7F:35:64:41:57:35:2C:DE:63:84:B5:6C',
+    'yonder-yam-yr.pem': 'EF:11:5F:B5:9E:04:0F:F3:9D:15:FD:8F:3E:F5:40:63:C7:04:32:1D:83:CB:08:12:13:27:2F:77:D3:09:16:72',
+  });
+});

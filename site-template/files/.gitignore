@@ -14,3 +14,7 @@
 # which a whole one holds every login and key in: never the site repository's.
 *.konzilo
 *.konzilo.age
+
+# A server's own settings, beside .env on the server, which name its hosts, its mail server and its
+# first Admin, and never this repository's.
+/server.env
