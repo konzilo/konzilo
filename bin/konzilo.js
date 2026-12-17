@@ -23,7 +23,7 @@ import { firstPassword } from '../src/archive/first-password.js';
 import { importSite } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
 import { Refusal } from '../src/archive/refusal.js';
-import { restoreSite, snapshotsOf } from '../src/archive/restore.js';
+import { restoreSite, shownMoment, snapshotsOf } from '../src/archive/restore.js';
 import { CORE_VERSION } from '../src/archive/version.js';
 
 const log = (line) => process.stderr.write(`konzilo: ${line}\n`);
@@ -66,12 +66,12 @@ try {
     if (request.list) {
       const { destination, snapshots } = await snapshotsOf({ folder, destination: request.destination });
       log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? ', oldest first, each by its ID and when it was taken' : ''}`);
-      for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${time}\n`);
+      for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${shownMoment(time)}\n`);
     } else {
       const restored = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log });
       const who = ({ by }) => (by.name && by.name !== by.login ? `${by.name} (${by.login})` : by.login);
       const what = (purge) => (purge.path ? `the purge of ${purge.path}` : 'the purge of a passage');
-      log(`restored the site ${restored.manifest.site} from the snapshot ${restored.snapshot.short ?? restored.snapshot.id.slice(0, 8)} of destination ${request.destination}, taken ${restored.snapshot.time}`);
+      log(`restored the site ${restored.manifest.site} from the snapshot ${restored.snapshot.short ?? restored.snapshot.id.slice(0, 8)} of destination ${request.destination}, taken ${shownMoment(restored.snapshot.time)}`);
       for (const purge of restored.made) log(`made again ${what(purge)}, asked for by ${who(purge)} at ${purge.at}`);
       for (const purge of restored.found) log(`found nothing of ${what(purge)}, asked for by ${who(purge)} at ${purge.at}, in the snapshot`);
       if (restored.made.length === 0 && restored.found.length === 0) log('no purge was made since the snapshot');

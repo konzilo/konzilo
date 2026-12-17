@@ -57,6 +57,10 @@ export async function snapshotsOf({ folder, destination = 1, docker = dockerOf({
   return JSON.parse(await backupSays(docker, ['snapshots', String(destination)]));
 }
 
+// A snapshot's moment as an archive's manifest gives one, in UTC to the second, `2026-12-17T03:00:01Z`,
+// where restic gives it to the nanosecond.
+export const shownMoment = (time) => `${new Date(time).toISOString().slice(0, 19)}Z`;
+
 // The snapshot `chosen` names among `snapshots`, by its ID or the start of it, the newest where it
 // names none; or a refusal's words.
 export function snapshotChosen(snapshots, chosen) {
@@ -83,7 +87,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
   if (refused) throw new RestoreRefusal(`destination ${destination}, ${listed.destination}, ${refused}`);
   const work = await mkdtemp(join(tmpdir(), 'konzilo-restore-'));
   try {
-    log(`reading the snapshot ${chosen.short ?? chosen.id.slice(0, 8)} of destination ${destination}, ${listed.destination}, taken ${chosen.time}`);
+    log(`reading the snapshot ${chosen.short ?? chosen.id.slice(0, 8)} of destination ${destination}, ${listed.destination}, taken ${shownMoment(chosen.time)}`);
     const file = join(work, `${project.site}.konzilo`);
     await backupSays(docker, ['dump', String(destination), chosen.id], createWriteStream(file));
     const record = purgesRecord(await backupSays(docker, ['purges', String(destination)]));

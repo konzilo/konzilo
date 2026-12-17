@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { restoreRequest, UsageError } from '../src/archive/command.js';
-import { snapshotChosen } from '../src/archive/restore.js';
+import { shownMoment, snapshotChosen } from '../src/archive/restore.js';
 
 test('restores the newest snapshot of the first destination unless told otherwise', () => {
   assert.deepEqual(restoreRequest([]), { list: false, destination: 1, replace: false, snapshot: undefined });
@@ -43,4 +43,9 @@ test('leaves out of the project\'s volumes one it did not make, which no import 
     volumes: { 'forgejo-data': { name: 'acme_forgejo-data' }, destination: { name: 'backups-on-a-disk', external: true } },
   };
   assert.deepEqual(projectOf(config).volumes, { 'forgejo-data': 'acme_forgejo-data' });
+});
+
+test('says when a snapshot was taken as an archive\'s manifest says it, to the second, where restic gives nanoseconds', () => {
+  assert.equal(shownMoment('2026-12-17T13:02:20.567311442Z'), '2026-12-17T13:02:20Z');
+  assert.equal(shownMoment('2026-12-17T14:02:20.5+01:00'), '2026-12-17T13:02:20Z');
 });
