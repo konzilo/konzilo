@@ -64,3 +64,20 @@ test('runs every cleanup the command holds before a signal ends it, one that fai
   assert.equal(existsSync(own.folder), false);
   assert.deepEqual(ended, [129]);
 });
+
+test('removes every own folder before any other cleanup, and lets no second signal cut the cleanup short', async () => {
+  const signals = new EventEmitter();
+  const ended = [];
+  const ran = [];
+  const own = await ownFolder('konzilo-restore-', { signals, exit: (code) => ended.push(code) });
+  writeFileSync(join(own.folder, 'acme.konzilo'), 'every secret of the site');
+  onStop(() => {
+    // The purge's program started again, which takes seconds, as Ctrl-C is pressed once more.
+    ran.push({ folder: existsSync(own.folder), heard: signals.listenerCount('SIGINT') > 0 });
+    signals.emit('SIGINT', 'SIGINT');
+    ran.push('started again');
+  }, { signals });
+  signals.emit('SIGINT', 'SIGINT');
+  assert.deepEqual(ran, [{ folder: false, heard: true }, 'started again'], 'the folder already gone, and the second signal heard, which a process would otherwise die of');
+  assert.deepEqual(ended, [130], 'ended once');
+});

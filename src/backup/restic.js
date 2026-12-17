@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
+import { Unreadable } from './diagnostics.js';
 import { forgetArguments } from './levels.js';
 import { purgeMade, recordWith } from './purges.js';
 import { REASON } from './reasons.js';
@@ -53,9 +54,11 @@ const secondOf = (time) => new Date(time).toISOString().slice(0, 19).replace('T'
 // Readies the home folder `home` for ssh: the backup's SSH key, `sshKey`, copied where only its
 // user reads it, as ssh asks, and the server's list of known hosts, `knownHosts`, the one ssh
 // takes, every other host refused. The key is read before anything is made, so that one that is
-// not there leaves nothing behind.
+// not there leaves nothing behind; one that cannot be read throws an Unreadable.
 export async function readySsh({ home, sshKey, knownHosts }) {
-  const key = await readFile(sshKey);
+  const key = await readFile(sshKey).catch((error) => {
+    throw error.path ? new Unreadable(error) : error;
+  });
   const ssh = join(home, '.ssh');
   await mkdir(ssh, { recursive: true, mode: 0o700 });
   await writeFile(join(ssh, 'id'), key, { mode: 0o600 });

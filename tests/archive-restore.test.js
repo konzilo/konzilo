@@ -8,6 +8,7 @@
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { existsSync } from 'node:fs';
 import { PassThrough, Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
@@ -264,6 +265,26 @@ test('starts the purge\'s program again where a signal stops the restore before 
     assert.deepEqual(ended, [130]);
     assert.equal(order(docker.calls).includes('compose start purge'), started, changedFirst ? 'half replaced, it stays stopped' : 'nothing changed, it runs again');
   }
+});
+
+test('removes the unlocked archive before it starts the purge\'s program again at a signal, and lets a second signal cut neither short', async () => {
+  const signals = new EventEmitter();
+  const ended = [];
+  let file;
+  const seen = [];
+  const docker = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }), beforeEach({ compose }) {
+    if (compose?.[0] !== 'start') return;
+    seen.push({ archive: existsSync(file), heard: signals.listenerCount('SIGINT') > 0 });
+    // Ctrl-C once more, as the purge's program takes seconds to start.
+    signals.emit('SIGINT', 'SIGINT');
+  } });
+  await restoreSite({ folder: '/srv/acme', replace: true, docker, signals, exit: (status) => ended.push(status), importArchive: async (taken) => {
+    file = taken.file;
+    signals.emit('SIGINT', 'SIGINT');
+    return { site: 'acme' };
+  } });
+  assert.deepEqual(seen, [{ archive: false, heard: true }], 'started once, the archive already gone');
+  assert.deepEqual(ended, [130]);
 });
 
 test('leaves the site stopped, naming the step, where the import breaks once it has begun to replace the data', async () => {

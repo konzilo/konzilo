@@ -82,8 +82,9 @@ test('writes the site without the release in use where the collection left it ou
   const { 'release/pages/index.html': release, ...withoutRelease } = WHOLE;
   assert.ok(release);
   const said = [];
-  const { manifest } = await exportSite({ folder: site, file: target, holds: ['site', 'release'], kind: 'whole', docker: dockerHanding(withoutRelease, 0, LEFT_OUT), log: (line) => said.push(line) });
-  assert.deepEqual(manifest.holds, ['site']);
+  const exported = await exportSite({ folder: site, file: target, holds: ['site', 'release'], kind: 'whole', docker: dockerHanding(withoutRelease, 0, LEFT_OUT), log: (line) => said.push(line) });
+  assert.deepEqual(exported.manifest.holds, ['site']);
+  assert.equal(exported.withoutRelease, 'it was built before the purge done at 2026-12-17T04:00:00Z, and may hold what the purge took; the site\'s next build makes it anew', 'why, for whoever exported it');
   assert.ok(said.includes('the archive leaves out the release in use: it was built before the purge done at 2026-12-17T04:00:00Z, and may hold what the purge took; the site\'s next build makes it anew'), said.join('\n'));
 });
 

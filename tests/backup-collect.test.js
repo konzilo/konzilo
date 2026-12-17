@@ -17,7 +17,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 
 import { archivesInHandSince, collectParts, CollectRefusal, FOLDERS, holdArchive, letArchiveGo, runFolder, sweepLeft } from '../src/backup/collect.js';
-import { backupMarks, collectionFor, STALE } from '../src/backup/marks.js';
+import { backupMarks, collectionFor, HOLDER, holderOf, markOfCollection, STALE } from '../src/backup/marks.js';
 import { buildControl } from '../src/build/record.js';
 import { purgeControl } from '../src/purge/control.js';
 
@@ -219,6 +219,66 @@ test('gives up a hold that lasts longer than a save waits, letting the saves go 
   assert.equal(await heldAfter, false, 'let go at the bound, while the copy still ran');
   assert.equal(marks.collecting(), null);
   assert.equal(buildControl(folders.control).buildsHeld(), false);
+});
+
+test('holds the builds by a mark it renews while it waits for a build that runs longer than a mark stands unrenewed, which neither a sweep nor a purge takes over', async () => {
+  const control = buildControl(folders.control);
+  const collection = collectionFor('backup');
+  let time = Date.now();
+  const looked = [];
+  control.building(true);
+  try {
+    const into = fresh();
+    await collectParts({
+      into,
+      work: `${into}-work`,
+      collection,
+      folders,
+      holds: ['site'],
+      now: () => time,
+      renewEvery: 1,
+      async sleep() {
+        if (!control.isBuilding()) return;
+        // A look at the build each half minute, with a pause the collection renews its marks in.
+        time += 30_000;
+        await new Promise((go) => setTimeout(go, 20));
+        sweepLeft({ folders, now: () => time });
+        const read = control.buildsHeldBy();
+        looked.push(holderOf(read, time) === HOLDER.collection && markOfCollection(read, collection));
+        if (looked.length === 12) control.building(false);
+      },
+    });
+  } finally {
+    control.building(false);
+  }
+  assert.deepEqual(looked, Array(12).fill(true), 'its own, and standing, through the six minutes the build ran');
+  assert.equal(control.buildsHeld(), false, 'let go once it had collected');
+});
+
+test('lets go of the builds\' mark only where it is its own, as where a build ran too long and a purge took the builds meanwhile', async () => {
+  const control = buildControl(folders.control);
+  let time = Date.now();
+  control.building(true);
+  try {
+    const into = fresh();
+    await assert.rejects(collectParts({
+      into,
+      work: `${into}-work`,
+      collection: collectionFor('backup'),
+      folders,
+      now: () => time,
+      async sleep() {
+        if (!control.isBuilding()) return;
+        time += 60_000;
+        // The purge's program, which took the builds as the collection was kept from renewing its mark.
+        control.holdBuilds();
+      },
+    }), (error) => error instanceof CollectRefusal && error.reason === 'building');
+    assert.equal(control.buildsHeldBy(), '', 'the purge\'s mark stays');
+  } finally {
+    control.building(false);
+    control.releaseBuilds();
+  }
 });
 
 test('refuses where a purge holds the builds, and leaves its mark the purge\'s', async () => {

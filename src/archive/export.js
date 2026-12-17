@@ -58,9 +58,9 @@ export const steps = {
   // says each step on its standard error, and `held` while it holds the saves, waiting then for a
   // line, after `onHeld`. A collection that ends otherwise than at its end, a signal's among them,
   // hands back no part, and one that leaves out a part the archive cannot be without is refused.
-  // Gives what of `holds` the parts hold: all, or the site without the release in use, which the
-  // collection leaves out where it was built before the last purge or there is none yet, saying
-  // why; an archive of the release alone is then refused.
+  // Gives { held, withoutRelease }: what of `holds` the parts hold, all, or the site without the
+  // release in use, which the collection leaves out where it was built before the last purge or
+  // there is none yet, and why, else null; an archive of the release alone is then refused.
   async parts({ docker, parts, holds, kind, onHeld = async () => {}, log = () => {} }) {
     const child = docker.collect(['parts', ...holds.map((part) => `--${part}`), ...(kind === 'whole' ? ['--whole'] : []), '--go']);
     let refused = null;
@@ -100,7 +100,7 @@ export const steps = {
     }
     const missing = partsMissing(await partsIn(parts), { holds: held, whole: kind === 'whole' });
     if (missing.length > 0) throw new ExportRefusal(`the site's parts came back without ${missing.join(', ')}, which the archive cannot be without, so none is written. Export again`);
-    return held;
+    return { held, withoutRelease };
   },
 
   // What logs in, resets a login or opens something, taken out of the databases taken, and, where
@@ -134,7 +134,8 @@ export async function targetOf(file, site, made, locked) {
   return target;
 }
 
-// Writes an archive of the site in `folder`, its Compose project's, and gives { file, manifest }.
+// Writes an archive of the site in `folder`, its Compose project's, and gives { file, manifest,
+// withoutRelease }, the last, where it left out the release in use, why, else null.
 // `holds`: ['site'], ['release'] or both. `kind`: `whole` or `scrubbed`, where the site is held.
 // `visitorsLeftOnServer`: where the site is held, whether visitors' data stays out of the archive.
 // `file`: where it goes, as targetOf() takes it. `lock`: where the site is held, { recipients } or
@@ -157,7 +158,7 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
   try {
     await mkdir(parts);
     log(`collecting the ${site ? (holds.includes('release') ? 'site and the release in use' : 'site') : 'release in use'} from the site's project`);
-    const held = await steps.parts(context);
+    const { held, withoutRelease } = await steps.parts(context);
     if (kind === 'scrubbed') log('taking every secret out');
     if (visitorsLeftOnServer) log('leaving visitors\' data, each form\'s submissions and the consent records, on the server');
     if (site && kind === 'scrubbed') await steps.scrub(context);
@@ -177,7 +178,7 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
       parts: listed,
       lock,
     });
-    return { file: target, manifest };
+    return { file: target, manifest, withoutRelease };
   } finally {
     await own.remove();
   }

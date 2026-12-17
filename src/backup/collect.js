@@ -228,11 +228,12 @@ export async function collectParts({ into, work, collection, holds = ['site', 'r
     await sleep(LOOK);
   }
   const control = buildControl(folders.control);
+  // Its mark on the builds, renewed from the moment holdBuilds() takes it, while it waits for a
+  // build too, so that it never stands unrenewed for long enough to be taken for one left behind.
   let buildsMark = collectionMark(collection, now());
-  let wroteMark = false;
   const renewing = setInterval(() => {
     marks.renew(collection);
-    if (wroteMark && control.buildsHeldBy() === buildsMark) {
+    if (control.buildsHeldBy() === buildsMark) {
       buildsMark = collectionMark(collection, now());
       control.holdBuilds(buildsMark);
     }
@@ -243,7 +244,6 @@ export async function collectParts({ into, work, collection, holds = ['site', 'r
     const before = purgeStanding(folders.purgeControl);
     if (holds.includes('site') && before.standing) throw new CollectRefusal(REASON.purge, purgeWords(before));
     const held = await holdBuilds(folders.control, { mark: buildsMark, sleep, now });
-    wroteMark = held.wroteMark;
     if (held.purging) throw new CollectRefusal(REASON.purge, 'a purge holds the builds, and an archive made now could hold half of it. Try again once it is done, as the Purge page says');
     if (held.building) throw new CollectRefusal(REASON.building, 'a build has run for longer than a collection waits for one. Try again once it is done');
     if (held.collecting) throw new CollectRefusal(REASON.busy, 'another collection holds the builds. Try again once it is done');
@@ -302,7 +302,9 @@ export async function collectParts({ into, work, collection, holds = ['site', 'r
     return { parts: await partsIn(into), at, holds: taken, withoutRelease };
   } finally {
     clearInterval(renewing);
-    if (wroteMark) control.releaseBuildsIf(buildsMark);
+    // Its own mark alone, which no other run writes: one a purge or another collection took over
+    // stays.
+    control.releaseBuildsIf(buildsMark);
     marks.release(collection);
   }
 }

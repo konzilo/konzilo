@@ -373,7 +373,7 @@ test('keeps a purge made after another run collected the archive it has yet to s
   assert.deepEqual(destination.held.purges.map(({ id }) => id), ['p-1'], 'the first run\'s archive, collected before it, is yet to come');
 });
 
-test('says what broke as it readies itself, an SSH key file that is not there among it, after its name on every line, and ends with 1', () => {
+test('says an SSH key file that is not there as a Unix program says a file it cannot read, after its name, and ends with 1', () => {
   const key = join(folder, 'bin-backup-key');
   writeFileSync(key, 'the backup\'s key\n');
   const done = spawnSync(process.execPath, [fileURLToPath(new URL('../bin/konzilo-backup.js', import.meta.url)), 'snapshots', '1'], {
@@ -381,7 +381,5 @@ test('says what broke as it readies itself, an SSH key file that is not there am
     env: { PATH: process.env.PATH, KONZILO_SITE: 'acme', KONZILO_BACKUP_1: 'sftp:backup@example.org:/acme', KONZILO_BACKUP_KEY_FILE: key, KONZILO_BACKUP_SSH_KEY_FILE: join(folder, 'no-ssh-key'), KONZILO_BACKUP_KNOWN_HOSTS_FILE: join(folder, 'no-known-hosts') },
   });
   assert.equal(done.status, 1, done.stderr);
-  const lines = done.stderr.trimEnd().split('\n');
-  assert.ok(lines.every((line) => line.startsWith('konzilo-backup: ')), done.stderr);
-  assert.match(lines[0], /^konzilo-backup: error: Error: ENOENT: no such file or directory, open '.*no-ssh-key'$/);
+  assert.equal(done.stderr, `konzilo-backup: ${join(folder, 'no-ssh-key')}: No such file or directory\n`, 'no stack, as no fault of its own code');
 });
