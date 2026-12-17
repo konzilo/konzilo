@@ -74,6 +74,9 @@ fail() {
 # Whether anything on the server was changed by this run.
 changed=0
 
+# Where a restore the line began is marked until it has finished (restore_site).
+restore_mark=$HOME_FOLDER/restore-unfinished
+
 # --- The answers. ---
 
 repository='' public_host='' admin_host='' certificate_email='' smtp='' mail_from=''
@@ -774,14 +777,25 @@ secrets() {
 }
 
 # The site, brought back from the newest backup at its destination, where --restore asks for it and
-# the project holds nothing yet.
+# the project holds nothing yet. A restore the line began is marked until it has finished, since one
+# that failed leaves the site stopped, and half made where the purges made since the backup could
+# not all be made again, so that it may hold what they took (ADR 0099): no later run starts it, and
+# one with --restore restores it again, over what the restore left.
 restore_site() {
-	[ "$restore" = 1 ] || return 0
 	local name
-	name=$(sed -n 's/^KONZILO_SITE=//p' "$SITE_FOLDER/.env")
-	if docker volume inspect "${name}_forgejo-data" >/dev/null 2>&1; then return 0; fi
-	say "bringing the site back from its newest backup"
-	(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore) || fail "the restore failed, as said above"
+	if [ -f "$restore_mark" ]; then
+		[ "$restore" = 1 ] || fail "a restore begun here did not finish, so the site is not started, since it may hold what a purge took: once what it said is put right, run the line again with --restore, which restores it again"
+		say "bringing the site back from its newest backup again, over what the restore begun before left"
+		(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore --replace) || fail "the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore"
+	else
+		[ "$restore" = 1 ] || return 0
+		name=$(sed -n 's/^KONZILO_SITE=//p' "$SITE_FOLDER/.env")
+		if docker volume inspect "${name}_forgejo-data" >/dev/null 2>&1; then return 0; fi
+		touch "$restore_mark"
+		say "bringing the site back from its newest backup"
+		(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore) || fail "the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore"
+	fi
+	rm -f "$restore_mark"
 	changed=1
 }
 
