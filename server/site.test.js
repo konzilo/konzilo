@@ -183,7 +183,8 @@ describe('a site on a server of its own', () => {
     origins = { site: `https://${names.site}`, admin: `https://${names.admin}`, git: `https://${names.git}`, preview: `https://${names.preview}` };
 
     execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', lab.label, '-f', join(keys, 'key')]);
-    const server = await making.server(lab.label, readFileSync(join(keys, 'key.pub'), 'utf8').trim());
+    // IPv4 alone, which the site's names lead to by A records, sparing the lab's addresses.
+    const server = await making.server(lab.label, readFileSync(join(keys, 'key.pub'), 'utf8').trim(), { ipv6: false });
     await making.point(Object.values(names), server.ipv4);
     remote = remoteServer({ address: server.ipv4, key: join(keys, 'key'), knownHosts: join(keys, 'known_hosts'), log });
     await remote.reachable();
