@@ -25,49 +25,12 @@ export const ARCHIVE_TAG = 'konzilo-archive';
 export const PURGES_TAG = 'konzilo-purges';
 const PURGES_FILE = 'purges.json';
 
-// What a destination's access file may set: what restic reads for S3, Azure, Google Cloud Storage,
-// OpenStack Swift and its REST server, and what rclone reads of a remote's settings.
-const ACCESS = /^(?:AWS_[A-Z0-9_]+|AZURE_[A-Z0-9_]+|GOOGLE_[A-Z0-9_]+|OS_[A-Z0-9_]+|ST_[A-Z0-9_]+|SWIFT_[A-Z0-9_]+|RESTIC_REST_(?:USERNAME|PASSWORD)|RCLONE_[A-Z0-9_]+)$/;
-
 // Why a destination was not written, by its reason (reasons.js), and what restic said.
 export class ResticFailure extends Error {
   constructor(reason, message) {
     super(message);
     this.reason = reason;
   }
-}
-
-// The variables the access file `text` sets, { variables, unknown }: each KEY=value line, a value
-// in quotes taken without them, but `unknown`, the names neither restic nor rclone reads for a
-// destination, which are left out.
-export function accessOf(text) {
-  const variables = {};
-  const unknown = [];
-  for (const line of String(text ?? '').split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (trimmed === '' || trimmed.startsWith('#')) continue;
-    const [, name, raw] = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(trimmed) ?? [];
-    if (!name) {
-      unknown.push(trimmed.split('=')[0].slice(0, 40));
-      continue;
-    }
-    if (!ACCESS.test(name)) {
-      unknown.push(name);
-      continue;
-    }
-    variables[name] = /^(["']).*\1$/.test(raw) ? raw.slice(1, -1) : raw;
-  }
-  return { variables, unknown };
-}
-
-// What refuses a destination of rclone's, `repository`, with the access `variables`: a remote of
-// FTP without TLS, which a backup never takes, or null.
-export function plainFtp(repository, variables) {
-  const remote = /^rclone:([^:]+):/.exec(repository)?.[1];
-  if (!remote) return null;
-  const setting = (name) => String(variables[`RCLONE_CONFIG_${remote.toUpperCase().replaceAll('-', '_')}_${name}`] ?? '').toLowerCase();
-  if (setting('TYPE') !== 'ftp' || setting('TLS') === 'true' || setting('EXPLICIT_TLS') === 'true') return null;
-  return `the remote ${remote} is FTP without TLS, which sends everything in the clear: set RCLONE_CONFIG_${remote.toUpperCase()}_EXPLICIT_TLS=true or _TLS=true, or name another destination`;
 }
 
 // The reason restic's failure says, by its exit status and what it wrote.

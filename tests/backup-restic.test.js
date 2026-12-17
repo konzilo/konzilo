@@ -12,7 +12,8 @@ import { PassThrough } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { after, test } from 'node:test';
 
-import { accessOf, plainFtp, readySsh, resticOf } from '../src/backup/restic.js';
+import { accessOf } from '../src/backup/destinations.js';
+import { readySsh, resticOf } from '../src/backup/restic.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-restic-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -60,13 +61,6 @@ test('takes from an access file what restic and rclone read for a destination, a
   });
 });
 
-test('refuses an rclone remote of FTP without TLS, and takes one over TLS', () => {
-  assert.match(plainFtp('rclone:files:site', { RCLONE_CONFIG_FILES_TYPE: 'ftp' }), /FTP without TLS/);
-  assert.equal(plainFtp('rclone:files:site', { RCLONE_CONFIG_FILES_TYPE: 'ftp', RCLONE_CONFIG_FILES_EXPLICIT_TLS: 'true' }), null);
-  assert.equal(plainFtp('rclone:files:site', { RCLONE_CONFIG_FILES_TYPE: 'ftp', RCLONE_CONFIG_FILES_TLS: 'true' }), null);
-  assert.equal(plainFtp('rclone:drive:site', { RCLONE_CONFIG_DRIVE_TYPE: 'drive' }), null);
-  assert.equal(plainFtp('s3:s3.example.com/a', {}), null);
-});
 
 test('makes the repository at the first backup, hands it the archive by its standard input, and lets go by the level\'s counts', async () => {
   const repository = join(folder, 'repository');

@@ -42,9 +42,10 @@ x-certificate-roots: &certificate-roots ${KONZILO_CERTIFICATE_ROOTS_FILE:-${KONZ
 services:
   # The checker of the server's settings, which runs first and alone, with no network, and stops
   # the start where it refuses one, naming it in its log, `docker compose logs settings`. It reads
-  # the site's folder, and the server's secrets and the file of Forgejo's SMTP password, each
-  # read-only and as it is, never made where it is missing, to find whether either lies within the
-  # site's folder, which every program that reads it reads (ADR 0087).
+  # the site's folder, and the server's secrets, the file of Forgejo's SMTP password and the
+  # backup's files of secrets, each read-only and as it is, never made where it is missing, to find
+  # whether any lies within the site's folder, which every program that reads it reads (ADR 0087),
+  # and each backup destination's access, to refuse FTP without TLS however it is set (ADR 0099).
   settings:
     read_only: true
     cap_drop: [ALL]
@@ -68,6 +69,31 @@ services:
         target: /smtp-password
         read_only: true
         bind: { create_host_path: false }
+      - type: bind
+        source: ${KONZILO_BACKUP_KEY_FILE:-${KONZILO_CORE}/compose/backup/none}
+        target: /backup/key
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${KONZILO_BACKUP_1_ACCESS_FILE:-${KONZILO_CORE}/compose/backup/none}
+        target: /backup/1-access
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${KONZILO_BACKUP_2_ACCESS_FILE:-${KONZILO_CORE}/compose/backup/none}
+        target: /backup/2-access
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${KONZILO_BACKUP_3_ACCESS_FILE:-${KONZILO_CORE}/compose/backup/none}
+        target: /backup/3-access
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${KONZILO_BACKUP_SSH_KEY_FILE:-${KONZILO_CORE}/compose/backup/none}
+        target: /backup/ssh-key
+        read_only: true
+        bind: { create_host_path: false }
     environment:
       KONZILO_PUBLIC_HOST: ${KONZILO_PUBLIC_HOST:-}
       KONZILO_REDIRECT_HOSTS: ${KONZILO_REDIRECT_HOSTS-www.${KONZILO_PUBLIC_HOST:-}}
@@ -84,18 +110,20 @@ services:
       KONZILO_FIRST_ADMIN_EMAIL: ${KONZILO_FIRST_ADMIN_EMAIL:-}
       KONZILO_PORT_MAIL: ${KONZILO_PORT_MAIL:-}
       KONZILO_SECRETS: ${KONZILO_SECRETS:-./local-secrets}
-      # The backup's destinations, each with its level, and whether each file is given (ADR 0099).
+      # The backup's destinations, each with its level, and each file of secrets, where the
+      # settings name one, by where the checker finds it; the known hosts, which are none, by
+      # whether they are given (ADR 0099).
       KONZILO_BACKUP_1: ${KONZILO_BACKUP_1:-}
       KONZILO_BACKUP_1_LEVEL: ${KONZILO_BACKUP_1_LEVEL:-basic}
-      KONZILO_BACKUP_1_ACCESS_FILE: ${KONZILO_BACKUP_1_ACCESS_FILE:+given}
+      KONZILO_BACKUP_1_ACCESS_FILE: ${KONZILO_BACKUP_1_ACCESS_FILE:+/backup/1-access}
       KONZILO_BACKUP_2: ${KONZILO_BACKUP_2:-}
       KONZILO_BACKUP_2_LEVEL: ${KONZILO_BACKUP_2_LEVEL:-basic}
-      KONZILO_BACKUP_2_ACCESS_FILE: ${KONZILO_BACKUP_2_ACCESS_FILE:+given}
+      KONZILO_BACKUP_2_ACCESS_FILE: ${KONZILO_BACKUP_2_ACCESS_FILE:+/backup/2-access}
       KONZILO_BACKUP_3: ${KONZILO_BACKUP_3:-}
       KONZILO_BACKUP_3_LEVEL: ${KONZILO_BACKUP_3_LEVEL:-basic}
-      KONZILO_BACKUP_3_ACCESS_FILE: ${KONZILO_BACKUP_3_ACCESS_FILE:+given}
-      KONZILO_BACKUP_KEY_FILE: ${KONZILO_BACKUP_KEY_FILE:+given}
-      KONZILO_BACKUP_SSH_KEY_FILE: ${KONZILO_BACKUP_SSH_KEY_FILE:+given}
+      KONZILO_BACKUP_3_ACCESS_FILE: ${KONZILO_BACKUP_3_ACCESS_FILE:+/backup/3-access}
+      KONZILO_BACKUP_KEY_FILE: ${KONZILO_BACKUP_KEY_FILE:+/backup/key}
+      KONZILO_BACKUP_SSH_KEY_FILE: ${KONZILO_BACKUP_SSH_KEY_FILE:+/backup/ssh-key}
       KONZILO_BACKUP_KNOWN_HOSTS_FILE: ${KONZILO_BACKUP_KNOWN_HOSTS_FILE:+given}
       KONZILO_BACKUP_TIMES: ${KONZILO_BACKUP_TIMES:-}
       KONZILO_BACKUP_KEEP: ${KONZILO_BACKUP_KEEP:-}

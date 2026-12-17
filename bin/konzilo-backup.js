@@ -50,7 +50,7 @@ import { backupDestinations } from '../src/backup/destinations.js';
 import { backupMarks } from '../src/backup/marks.js';
 import { backupProgram } from '../src/backup/program.js';
 import { purgesRecord, purgesFile, recordWith } from '../src/backup/purges.js';
-import { accessOf, plainFtp, readySsh, resticOf } from '../src/backup/restic.js';
+import { readySsh, resticOf } from '../src/backup/restic.js';
 import { buildControl } from '../src/build/record.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
 
@@ -88,25 +88,16 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   });
 }
 
-const { destinations, refusals } = backupDestinations(environment);
-
-// Each destination's access, from its file, and what refuses it: a remote of plain FTP.
-const accessOfDestination = new Map();
-for (const destination of [...destinations]) {
-  const { variables, unknown } = destination.access ? accessOf(readFileSync(destination.access, 'utf8')) : { variables: {}, unknown: [] };
-  if (unknown.length > 0) say(`warning: ${destination.setting}_ACCESS_FILE names ${unknown.join(', ')}, which neither restic nor rclone reads for a destination, and which is left out`);
-  const ftp = plainFtp(destination.repository, variables);
-  if (ftp) {
-    refusals.push({ setting: `${destination.setting}_ACCESS_FILE`, says: ftp });
-    destinations.splice(destinations.indexOf(destination), 1);
-    continue;
-  }
-  accessOfDestination.set(destination.number, variables);
+// Each destination, with what its access file sets, a remote of FTP without TLS refused as the
+// server's checker refuses it, which a local copy has none of.
+const { destinations, refusals } = backupDestinations(environment, { readAccess: (path) => readFileSync(path, 'utf8') });
+for (const { setting, unknown } of destinations) {
+  if (unknown.length > 0) say(`warning: ${setting}_ACCESS_FILE names ${unknown.join(', ')}, which neither restic nor rclone reads for a destination, and which is left out`);
 }
 if (destinations.some(({ kind }) => kind === 'sftp')) await readySsh({ home: HOME, sshKey: environment.KONZILO_BACKUP_SSH_KEY_FILE, knownHosts: environment.KONZILO_BACKUP_KNOWN_HOSTS_FILE });
 await mkdir(HOME, { recursive: true });
 
-const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: accessOfDestination.get(destination.number), cache: join(WORK, 'cache'), home: HOME, site });
+const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site });
 const numbered = (number) => {
   const destination = destinations.find((one) => String(one.number) === String(number));
   if (!destination) refused(`there is no destination ${number}: ${destinations.length === 0 ? 'the site names none' : `the site names ${destinations.map((one) => one.number).join(', ')}`}${refusals.length > 0 ? `, and refuses ${refusals.map(({ setting }) => setting).join(', ')}` : ''}`);
