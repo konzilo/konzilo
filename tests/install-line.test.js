@@ -384,9 +384,38 @@ test('trusts Docker\'s packages by a file that holds Docker\'s key alone, and fe
   assert.equal(readFileSync(keyring, 'utf8'), 'other', 'and nothing written');
 }));
 
-test('lets in SSH at the ports sshd listens on, 22 where it names none, with 80 and 443', () => inFolder((root) => {
-  assert.equal(line([], 'sshd() { printf "port 2222\\nport 22\\naddressfamily any\\n"; }; ssh_ports').out, '22,2222\n');
-  assert.equal(line([], 'sshd() { return 1; }; ssh_ports').out, '22\n');
+// sshd as `sshd -T` shows its configuration, `lines`; ss, as `ss -H -t -l -n -p` lists what listens,
+// `listening`; and systemd, with ssh.socket active where `socket` gives what it listens on.
+const sshd = (lines, { listening = [], socket } = {}) => [
+  `sshd() { printf '%s\\n' ${lines.map((one) => `'${one}'`).join(' ')}; }`,
+  `ss() { printf '%s\\n' ${listening.map((one) => `'${one}'`).join(' ')}; }`,
+  socket
+    ? `systemctl() { case "$*" in 'is-active --quiet ssh.socket') return 0 ;; 'show --property=Listen --value ssh.socket') printf '%s\\n' ${socket.map((one) => `'${one}'`).join(' ')} ;; *) return 1 ;; esac; }`
+    : 'systemctl() { return 3; }',
+].join('; ');
+
+test('lets in SSH at every port sshd listens on, by its configuration, ssh.socket and what listens now, and refuses where it cannot tell', () => {
+  const ports = (...args) => line([], `${sshd(...args)}; ssh_ports`);
+  assert.equal(ports(['port 22', 'addressfamily any', 'listenaddress [::]:22', 'listenaddress 0.0.0.0:22']).out, '22\n');
+  assert.equal(ports(['port 2222', 'port 22', 'addressfamily any']).out, '22,2222\n');
+  // A ListenAddress with a port of its own, which no `port` line shows.
+  assert.equal(ports(['port 22', 'listenaddress 0.0.0.0:2222', 'listenaddress [::]:22']).out, '22,2222\n');
+  // Ubuntu's ssh.socket, which systemd listens on for sshd, with a ListenStream of its own.
+  assert.equal(ports(['port 22', 'listenaddress [::]:22'], { socket: ['[::]:22 (Stream)', '0.0.0.0:2200 (Stream)', '/run/sshd.sock (Stream)'] }).out, '22,2200\n');
+  // sshd still on the port its configuration has moved from, until it starts again.
+  const listening = ['LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=812,fd=3))', 'LISTEN 0 4096 127.0.0.53%lo:53 0.0.0.0:* users:(("systemd-resolve",pid=500,fd=15))', 'LISTEN 0 128 [::]:22 [::]:* users:(("sshd",pid=812,fd=4))', 'LISTEN 0 511 *:8080 *:* users:(("node",pid=900,fd=20))'];
+  assert.equal(ports(['port 2222', 'listenaddress 0.0.0.0:2222'], { listening }).out, '22,2222\n');
+  // Where sshd cannot read its configuration, no guess: the line stops, the firewall as it was.
+  const unread = line([], `${sshd([])}; sshd() { echo '/etc/ssh/sshd_config line 3: Bad configuration option: Prot' >&2; return 255; }; write_file() { echo wrote; }; firewall; echo went on`);
+  assert.equal(unread.status, 1);
+  assert.equal(unread.out, '');
+  assert.equal(unread.err, 'konzilo-install: cannot tell which ports sshd listens on, since sshd -T, which reads its configuration, failed: /etc/ssh/sshd_config line 3: Bad configuration option: Prot. The firewall is left as it was; once sshd -T reads it, run the line again\n');
+  const unlisted = line([], `${sshd(['port 22'])}; ss() { echo 'Cannot open netlink socket: Permission denied' >&2; return 1; }; ssh_ports; echo went on`);
+  assert.equal(unlisted.status, 1);
+  assert.match(unlisted.err, /cannot tell which ports sshd listens on, since ss, which lists what listens, failed: Cannot open netlink socket: Permission denied\. The firewall is left as it was/);
+});
+
+test('lets in SSH at the ports it is given, with 80 and 443', () => inFolder((root) => {
   writeFileSync(join(root, 'firewall'), line([], 'firewall_script 22,2222').out);
   mkdirSync(join(root, 'bin'));
   for (const tables of ['iptables', 'ip6tables']) {

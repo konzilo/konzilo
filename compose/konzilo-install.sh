@@ -689,11 +689,26 @@ containers_user() {
 	printf '%s\n' $((start + 1000))
 }
 
-# The ports sshd listens on, by its own configuration, apart by commas; 22 where it names none.
+# The ports sshd listens on, apart by commas: those its configuration names, by `sshd -T`, each
+# ListenAddress's among them; those systemd listens on for it, where ssh.socket starts it, which a
+# drop-in of its own may name; and those it listens on now, which a configuration changed since it
+# started may no longer name. Where it cannot tell, the line stops, and the firewall stays as it
+# was, since a port guessed could shut SSH out.
 ssh_ports() {
-	local ports
-	ports=$(sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' | sort -n -u | paste -s -d, -) || true
-	printf '%s\n' "${ports:-22}"
+	local config listening socket='' ports
+	local refused="The firewall is left as it was; once"
+	config=$(sshd -T 2>&1) || fail "cannot tell which ports sshd listens on, since sshd -T, which reads its configuration, failed: ${config##*$'\n'}. $refused sshd -T reads it, run the line again"
+	listening=$(ss -H -t -l -n -p 2>&1) || fail "cannot tell which ports sshd listens on, since ss, which lists what listens, failed: ${listening##*$'\n'}. $refused ss lists it, run the line again"
+	if systemctl is-active --quiet ssh.socket; then
+		socket=$(systemctl show --property=Listen --value ssh.socket 2>&1) || fail "cannot tell which ports systemd listens on for sshd, since systemctl failed: ${socket##*$'\n'}. $refused systemctl reads ssh.socket, run the line again"
+	fi
+	ports=$({
+		awk '$1 == "port" { print $2 } $1 == "listenaddress" { sub(/.*:/, "", $2); print $2 }' <<<"$config"
+		sed -n 's/.*:\([0-9][0-9]*\) (Stream)$/\1/p' <<<"$socket"
+		awk '/users:\(\("sshd",/ { sub(/.*:/, "", $4); print $4 }' <<<"$listening"
+	} | awk '/^[0-9]+$/' | sort -n -u | paste -s -d, -)
+	[ -n "$ports" ] || fail "cannot tell which ports sshd listens on: neither its configuration, by sshd -T, nor ssh.socket, nor what listens names one. The firewall is left as it was"
+	printf '%s\n' "$ports"
 }
 
 # The firewall's script, which lets in SSH at the ports `ports`, which sshd listens on.
