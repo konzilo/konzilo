@@ -29,6 +29,7 @@ COPY src/migrations/core-settings.js src/migrations/migrator.js src/migrations/r
 COPY src/purge/passage-text.js src/purge/
 COPY src/service/source-settings.js src/service/
 COPY src/sources/failures.js src/sources/
+COPY src/backup/reasons.js src/backup/
 RUN node scripts/build-editor.js /editor
 
 FROM caddy:${CADDY}-alpine@sha256:${CADDY_DIGEST}

@@ -1,9 +1,9 @@
 // `konzilo export` (ADR 0006): one archive of a site's Compose project, its site, its release in
 // use or both. It asks the project for the site's parts by the one way they are collected, the
-// backup's (ADR 0099): a container of the `backup` service's own, which holds the builds by a
-// purge's mark and, for the seconds Forgejo's data and the service's are copied, every save, so
+// backup's (ADR 0099): a container of the `collect` service's own, which holds the builds by a
+// purge's mark and, for the seconds a consistent point of the site is taken, every save, so
 // that a save waits and then goes through, and refuses while a purge waits, runs or is
-// unfinished, or where one began while it copied (src/backup/collect.js). The parts come back as a
+// unfinished, or where one ran while it collected (src/backup/collect.js). The parts come back as a
 // tar into a folder of parts, and the archive is written from that folder once every part is there:
 //
 //   the site repository   the site's folder, by `git bundle`, refused here with changes Git tracks

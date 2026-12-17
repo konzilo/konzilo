@@ -617,9 +617,10 @@ services:
   # settings name, KONZILO_BACKUP_1 to KONZILO_BACKUP_3 (README.md, What a server sets), and backs
   # the site up to each due by restic, from within the project, as no container gets Docker's
   # socket and nothing is put on the host. It holds the builds by a purge's mark and, for the
-  # seconds Forgejo's data and the service's are copied, every save, by a mark in `backup-control`,
-  # which the web server and `editors` read; collects the site's parts as an archive holds them
-  # (ADR 0006), its databases by SQLite's own means; lets the saves go; and sends the whole archive,
+  # seconds a consistent point of the site is taken, every save, by a file for each second in
+  # `backup-control`, which the web server and `editors` read; lets the saves go; collects the
+  # site's parts as an archive holds them (ADR 0006), its databases by SQLite's own means and each
+  # repository as its refs stood; and sends the whole archive,
   # unlocked, to each destination, a restic repository encrypted by restic's own key, which the
   # backup's key opens, so that a snapshot stores only what changed. It sends each purge made, as
   # the purge's program hands it over in `purges-made`, to each destination's record of purges,
