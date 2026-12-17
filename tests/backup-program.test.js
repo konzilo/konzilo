@@ -1,0 +1,143 @@
+// The backup's program (ADR 0099), with restic and the collection stood in for: it warns at its
+// start where the site has no destination, wakes at each destination's time, sends the archive and
+// lets go of what the level no longer keeps, says how each destination stands, a failure by its
+// reason, tries again a backup a purge held back, and sends each purge made to each destination's
+// record of purges.
+
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+
+import { CollectRefusal } from '../src/backup/collect.js';
+import { backupDestinations } from '../src/backup/destinations.js';
+import { backupProgram, NO_DESTINATION } from '../src/backup/program.js';
+import { purgesRecord } from '../src/backup/purges.js';
+import { ResticFailure } from '../src/backup/restic.js';
+
+const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-program-'));
+after(() => rmSync(folder, { recursive: true, force: true }));
+
+// A destination as restic would hold it, in memory: its snapshots, its record of purges, and what
+// it was asked.
+function standIn({ fails = null } = {}) {
+  const held = { snapshots: [], purges: null, forgot: [], asked: [] };
+  return {
+    held,
+    async ready() {
+      held.asked.push('ready');
+      if (fails) throw fails;
+      return 'opened';
+    },
+    async send(file) {
+      held.snapshots.push({ id: `s${held.snapshots.length + 1}`, time: new Date().toISOString(), file });
+      return { snapshot: held.snapshots.at(-1).id, added: 100 };
+    },
+    async forget(keep) {
+      held.forgot.push(keep);
+    },
+    snapshots: async () => held.snapshots,
+    purges: async () => held.purges,
+    async sendPurges(text) {
+      held.purges = text;
+    },
+  };
+}
+
+// The program over `environment`'s destinations, its time `clock.now`, which each sleep moves on.
+function programOver(environment, { restic, archive, made = join(folder, `made-${Math.random()}`), rounds = 10 } = {}) {
+  const { destinations, refusals } = backupDestinations({ KONZILO_BACKUP_KEY_FILE: '/run/secrets/backup-key', ...environment });
+  const clock = { now: Date.parse('2026-12-17T02:58:00Z') };
+  const said = [];
+  const states = [];
+  let left = rounds;
+  const program = backupProgram({
+    destinations,
+    refusals,
+    timeZone: 'UTC',
+    archive: archive ?? (async () => ({ file: '/backup-work/acme.konzilo', done: async () => said.push('archive taken away') })),
+    resticFor: (destination) => restic[destination.number],
+    made,
+    writeState: (state) => states.push(state),
+    now: () => new Date(clock.now),
+    async sleep(ms) {
+      clock.now += ms;
+    },
+    going: () => (left -= 1) >= 0,
+    log: (line) => said.push(line),
+    warn: (line) => said.push(line),
+  });
+  return { program, clock, said, states, made };
+}
+
+test('warns at its start where the site has no destination, and backs nothing up', async () => {
+  const { program, said, states } = programOver({}, { restic: {}, rounds: 2, archive: async () => assert.fail('no archive') });
+  await program.run();
+  assert.equal(said[0], NO_DESTINATION);
+  assert.deepEqual(states[0].destinations, []);
+});
+
+test('wakes at a destination\'s time, sends the archive, lets go of what its level no longer keeps, and says so', async () => {
+  const restic = { 1: standIn(), 2: standIn() };
+  const { program, said, states } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b', KONZILO_BACKUP_2_LEVEL: 'extended' }, { restic, rounds: 4 });
+  await program.run();
+  assert.deepEqual(restic[1].held.snapshots.map(({ id }) => id), ['s1'], 'the basic level, each night at three');
+  assert.deepEqual(restic[2].held.snapshots.map(({ id }) => id), ['s1'], 'the extended level, each hour');
+  assert.deepEqual(restic[1].held.forgot, [{ daily: 7 }]);
+  assert.deepEqual(restic[2].held.forgot, [{ hourly: 48, daily: 30, weekly: 8, monthly: 6 }]);
+  assert.equal(said.filter((line) => line === 'archive taken away').length, 1, 'one archive for both, as both were due at three');
+  const last = states.at(-1).destinations;
+  assert.equal(last[0].last.snapshot, 's1');
+  assert.equal(last[0].failing, null);
+  assert.equal(last[0].next, '2026-12-18T03:00:00.000Z');
+  assert.equal(last[1].next, '2026-12-17T04:00:00.000Z');
+});
+
+test('says a destination failed, by its reason, while the others are backed up', async () => {
+  const restic = { 1: standIn({ fails: new ResticFailure('key', 'Fatal: wrong password or no key found') }), 2: standIn() };
+  const { program, said, states } = programOver({ KONZILO_BACKUP_1: 'sftp:b@example.org:/a', KONZILO_BACKUP_2: 's3:s3.example.com/b', KONZILO_BACKUP_SSH_KEY_FILE: '/k', KONZILO_BACKUP_KNOWN_HOSTS_FILE: '/h' }, { restic, rounds: 4 });
+  await program.run();
+  const [first, second] = states.at(-1).destinations;
+  assert.equal(first.failing.reason, 'key');
+  assert.equal(first.destination, 'sftp:b@example.org:/a');
+  assert.equal(second.failing, null);
+  assert.ok(said.some((line) => /^warning: the backup to KONZILO_BACKUP_1, sftp:b@example\.org:\/a, failed: Fatal: wrong password/.test(line)));
+});
+
+test('tries again in a few minutes a backup a purge held back, saying meanwhile that it failed', async () => {
+  let refused = true;
+  const restic = { 1: standIn() };
+  const archive = async () => {
+    if (refused) {
+      refused = false;
+      throw new CollectRefusal('purge', 'the purge of a passage runs');
+    }
+    return { file: '/backup-work/acme.konzilo', done: async () => {} };
+  };
+  const { program, states } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic, archive, rounds: 12 });
+  await program.run();
+  const failed = states.find((state) => state.destinations[0].failing);
+  assert.equal(failed.destinations[0].failing.reason, 'purge');
+  assert.equal(failed.destinations[0].next, '2026-12-17T03:05:00.000Z');
+  assert.equal(restic[1].held.snapshots.length, 1, 'made at the next try');
+  assert.equal(states.at(-1).destinations[0].failing, null);
+});
+
+test('sends each purge made to every destination\'s record of purges, and takes it away once each has it', async () => {
+  const made = join(folder, 'made');
+  mkdirSync(made);
+  const purge = { id: 'p-1', at: '2026-12-17T01:00:00Z', done: '2026-12-17T01:02:00Z', by: { login: 'anna', name: 'Anna' }, request: { passage: 'Ebba Svensson' } };
+  writeFileSync(join(made, 'p-1.json'), JSON.stringify(purge));
+  const restic = { 1: standIn(), 2: standIn({ fails: new ResticFailure('unreachable', 'dial tcp: i/o timeout') }) };
+  const { program } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic, made, rounds: 1 });
+  await program.run();
+  assert.deepEqual(purgesRecord(restic[1].held.purges).purges.map(({ id, request }) => ({ id, request })), [{ id: 'p-1', request: { passage: 'Ebba Svensson' } }]);
+  assert.ok(existsSync(join(made, 'p-1.json')), 'kept until the other destination has it too');
+
+  const none = join(folder, 'made-none');
+  mkdirSync(none);
+  writeFileSync(join(none, 'p-1.json'), JSON.stringify(purge));
+  await programOver({}, { restic: {}, made: none, rounds: 1 }).program.run();
+  assert.equal(existsSync(join(none, 'p-1.json')), false, 'with no destination, nothing keeps it');
+});
