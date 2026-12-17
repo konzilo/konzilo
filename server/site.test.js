@@ -82,7 +82,8 @@ const freePort = () => new Promise((resolve, reject) => {
 // as `servername` names it, or over HTTP; `host`, the Host it is asked for, `name`'s own unless
 // given: { status, headers, body, certificate }.
 const ask = ({ name, path = '/', servername = name, host = name, secure = true, method = 'GET', headers = {}, body }) => new Promise((resolve, reject) => {
-  const options = { host: name, path, method, headers: { host, ...headers }, timeout: 30_000, ...(secure ? { servername, ...(TRUSTED ? { ca: TRUSTED } : {}) } : {}) };
+  // No agent, so that no TLS session is resumed: a resumed one shows no certificate.
+  const options = { host: name, path, method, headers: { host, ...headers }, timeout: 30_000, agent: false, ...(secure ? { servername, ...(TRUSTED ? { ca: TRUSTED } : {}) } : {}) };
   const asked = (secure ? httpsRequest : httpRequest)(options, (answer) => {
     const chunks = [];
     const certificate = secure ? answer.socket.getPeerCertificate(true) : null;
@@ -273,8 +274,9 @@ describe('a site on a server of its own', () => {
     const core = running.filter(({ Image }) => /\/konzilo-[a-z]+:/.test(Image));
     assert.ok(core.length >= 8, running.map(({ Service, Image }) => `${Service} ${Image}`).join('\n'));
     for (const { Service, Image } of core) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
-    // A checkout holds the core's images' Dockerfiles and new-site, which no release carries.
-    assert.equal((await remote.run('find / -xdev \\( -name new-site -o -path \'*/compose/web/Dockerfile\' \\) -not -path \'/var/lib/docker/*\' -print -quit', { quiet: true })).trim(), '', 'no checkout of the core');
+    // A checkout holds the core's images' Dockerfiles and new-site, which no release carries, but
+    // for the images' own layers, where Docker keeps them.
+    assert.equal((await remote.run('find / -xdev \\( -path /var/lib/docker -o -path /var/lib/containerd \\) -prune -o \\( -name new-site -o -path \'*/compose/web/Dockerfile\' \\) -print -quit', { quiet: true })).trim(), '', 'no checkout of the core');
     assert.match(await remote.run(`ls ${PLACES.sites}/${SITE}/vendor`, { quiet: true }), new RegExp(`^kntnt-konzilo-${release.tag.slice(1).replaceAll('.', '\\.')}\\.tgz$`, 'm'));
   });
 
