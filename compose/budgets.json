@@ -4,7 +4,7 @@
     "platform": "linux/amd64",
     "megabytes": {
       "konzilo-web": 58,
-      "konzilo-builder": 162,
+      "konzilo-builder": 163,
       "konzilo-typesense": 414,
       "konzilo-service": 74,
       "konzilo-backup": 193,
@@ -16,16 +16,16 @@
     "type": "ccx13",
     "content": {
       "demo": {
-        "startSeconds": 23,
-        "idleMemoryMebibytes": 580,
-        "saveToPublicPageSeconds": 14,
-        "firstByteMilliseconds": 7.7
+        "startSeconds": 38,
+        "idleMemoryMebibytes": 930,
+        "saveToPublicPageSeconds": 15,
+        "firstByteMilliseconds": 13
       },
       "1000": {
-        "startSeconds": 45,
-        "idleMemoryMebibytes": 860,
-        "saveToPublicPageSeconds": 120,
-        "firstByteMilliseconds": 8
+        "startSeconds": 51,
+        "idleMemoryMebibytes": 1400,
+        "saveToPublicPageSeconds": 130,
+        "firstByteMilliseconds": 13
       }
     }
   }

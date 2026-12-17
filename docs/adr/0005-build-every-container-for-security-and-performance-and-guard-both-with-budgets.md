@@ -67,7 +67,7 @@ Forgejo and a local copy's mailbox run from their makers' images by digest. Each
 | Image | Size |
 |---|---:|
 | `konzilo-web` | 58 MB |
-| `konzilo-builder` | 162 MB |
+| `konzilo-builder` | 163 MB |
 | `konzilo-typesense` | 414 MB |
 | `konzilo-service` | 74 MB |
 | `konzilo-backup` | 193 MB |
@@ -79,10 +79,10 @@ For `linux/amd64`, compressed; `forgejo` is Forgejo's own image.
 
 | Budget | With the demo content | With 1,000 articles more |
 |---|---:|---:|
-| Start | 23 s | 45 s |
-| Idle memory | 580 MiB | 860 MiB |
-| Save to the public page | 14 s | 120 s |
-| First byte of a page | 7.7 ms | 8.0 ms |
+| Start | 38 s | 51 s |
+| Idle memory | 930 MiB | 1,400 MiB |
+| Save to the public page | 15 s | 130 s |
+| First byte of a page | 13 ms | 13 ms |
 
 On Hetzner's `ccx13`. What each was set from is under *What practice has shown*.
 
@@ -138,21 +138,23 @@ The first row is another server type, so it is no fair baseline. Under user name
 
 **Where they stand after image versions** (2026-11-25), reckoned from what [ADR 0022](0022-make-each-images-master-from-its-original-and-write-images-and-galleries-in-markdown.md) measured, not measured again at 1,000 articles: each image is served in a few fixed widths, which made a release's images 1.64 times the bytes on photographs, and a first build some 60 ms longer an image on a 12-core Mac. A release at 1,000 articles, each with a photograph, so holds at most about 900 MB, were every byte of its 553 MB an image's, and less, since its pages and drawings grow little, and the disk's budget has to allow that for each release kept. The first build makes the versions of 1,000 images, about a minute on that Mac and a few on 4 vCPU, so about 16 to 18 minutes in all; a later build takes them from Astro's cache and makes only a new image's, so the save to a public page stays about 21 s. Both were measured again at 1,000 articles on 2026-12-17, below.
 
-**The budgets measured** (2026-12-17), by `server/budgets.test.js` on a site the install line installed from a release of the core, with Let's Encrypt's staging CA, its source given the demo content, and then 1,000 articles more, in one commit each: fiction made by code from the demo content's words, each article with a headline, a standfirst, an author, a category, one or two topics and five paragraphs, and an image of its own, a picture of a sky, a sun and two hills, 1280 by 800 pixels, the site template's display width, as a WebP at quality 75, of about 5 kB, 5 MB in all. The budgets of a site on a server are set from these, and the images' from their sizes that day: `konzilo-web` 55.2 MB, `konzilo-builder` 154.3 MB, `konzilo-typesense` 394.0 MB, `konzilo-service` 70.2 MB, `konzilo-backup` 183.5 MB and `forgejo` 80.1 MB.
+**The budgets measured** (2026-12-17), by `server/budgets.test.js` on a site the install line installed from a release of the core, with `--backup none` and Let's Encrypt's staging CA, its source given the demo content, and then 1,000 articles more, in one commit each: fiction made by code from the demo content's words, each article with a headline, a standfirst, an author, a category, one or two topics and five paragraphs, and a photograph of its own made by code, hills and a meadow under a sky, 1600 by 1067 pixels, with detail at every scale and a camera's noise, so that it compresses as a photograph does, as the lossy WebP at quality 90 the editor's browser makes of an upload, of 180 to 280 kB, 224 MB in all. Three runs of each content, each on a server of its own, two at a time, all on the same code, set the budgets of a site on a server by the rule above; the images' were set by theirs from their sizes the same day, on the same code: `konzilo-web` 55.2 MB, `konzilo-builder` 154.3 MB, `konzilo-typesense` 394.0 MB, `konzilo-service` 70.2 MB, `konzilo-backup` 183.5 MB and `forgejo` 80.1 MB, each the same read from a registry as from what `docker save` had written of it on Docker Desktop.
 
 **Measured on Hetzner's `ccx13` at `fsn1`, 2026-12-17**
 
 | Measure | With the demo content | With 1,000 articles more |
 |---|---:|---:|
-| Start | 12.4, 14.8 and 14.4 s | 29.4, 22.6 and 19.6 s |
-| Idle memory | 452, 462 and 457 MiB | 670, 680 and 686 MiB |
-| Save to the public page | 7.2, 8.7 and 8.1 s | 76.7, 79.9 and 72.6 s |
-| First byte of a page | 5.1 ms | 5.3 ms |
-| First build, from the push until its pages were public | 0.3, 0.4 and 0.3 min | 5.9, 6.0 and 5.6 min |
-| A release on the disk | 2 MiB | 62 MiB |
+| Start | 25.1, 15.0 and 15.6 s | 26.4, 26.2 and 33.7 s |
+| Idle memory | 737, 737 and 738 MiB | 1,024, 1,042 and 1,053 MiB |
+| Save to the public page | 8.3, 9.2 and 10.0 s | 81.5, 82.7 and 83.2 s |
+| First byte of a page | 4.7, 7.5 and 8.4 ms | 8.6, 8.0 and 7.8 ms |
+| First build, from the push until its pages were public | 0.4, 0.3 and 0.3 min | 14.4, 14.9 and 14.4 min |
+| A release on the disk | 1 MB | 250 MB |
 
-Three runs of each content, each measure the median its definition takes. The first byte is the last run's, which measured it with the site left alone; the two before measured it right after the saves, at 4.9 and 9.1 ms and at 8.6 and 9.7 ms, while the work a save leaves behind ran: in one, they rose from 6 to 24 ms. Of the idle memory, the live preview's container held 62 to 63 MiB with the demo content and 232 to 263 MiB with 1,000 articles more, and Forgejo's 103 to 107 MiB with either.
+Each measure the median its definition takes, a run each.
 
-The same day, two servers of Hetzner's `cpx32`, four shared processors and 8 GB, measured the same site with the demo content at a start of 25.7 and 15.7 s, a save of 14.0 and 8.6 s and a first byte of 11.6 and 7.1 ms: one server took half again as long as the other, which is why the budgets are measured on processors of a server's own. On `ccx13` the three starts of one run each took 12.4 s. Against the first numbers: the save to the public page at 1,000 articles took 73 to 80 s rather than about 21, on two processors rather than four, with the builder held to one and a half; the first build about six minutes rather than 14.4, and a release 65 MB rather than 553 MB, the images being drawings of a few kilobytes rather than photographs.
+The start from the page cache dropped and Docker started again took 15 to 25 s with the demo content, where one from the site's containers alone stopped, the files they read still cached, had taken 12 to 15 s. `docker stats` charges each container the files it reads, so a minute after such a start the idle memory was 737 to 738 MiB with the demo content and 1,024 to 1,053 MiB with 1,000 articles more, where after the warm start it had been about 460 and 680: Forgejo held 112 to 114 MiB, the forms' service 102 to 104 MiB and the live preview 95 to 96 MiB with the demo content and 348 to 375 MiB with 1,000 articles more. The backup's container, which a site with no destination runs all the same, to warn at every start, held 33 to 35 MiB of it, and the purge's 17 to 18 MiB. The first byte, measured last with the site left alone, ranged among a run's 21 requests from 4.6 to 14.6 ms with the demo content and from 6.8 to 14.0 ms with 1,000 articles more; measured right after the saves, as it was at first, it had risen within one run from 6 to 24 ms, while the work a save leaves behind ran.
+
+The same day, two servers of Hetzner's `cpx32`, four shared processors and 8 GB, measured the same site with the demo content at a start of 25.7 and 15.7 s, a save of 14.0 and 8.6 s and a first byte of 11.6 and 7.1 ms: one server took half again as long as the other. Against the first numbers: the save to the public page at 1,000 articles took 82 to 83 s rather than about 21, on two processors rather than four, with the builder held to one and a half; the first build 14 to 15 minutes rather than 14.4, and a release 250 MB rather than 553 MB.
 
 Not measured: several customers building at once.
