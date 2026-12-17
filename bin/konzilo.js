@@ -18,6 +18,9 @@
 // standard error is a diagnostic as GNU writes one, its progress among them: the command's name,
 // then the message from a lowercase start, its sentences as they are, with no full stop at the end.
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
 import { firstPassword } from '../src/archive/first-password.js';
@@ -26,7 +29,8 @@ import { PassphraseRefusal } from '../src/archive/passphrase.js';
 import { Refusal } from '../src/archive/refusal.js';
 import { restoreSaid, restoreSite, shownMoment, snapshotsOf } from '../src/archive/restore.js';
 import { CORE_VERSION } from '../src/archive/version.js';
-import { serverOf, startSite, updateSite } from '../src/update/update.js';
+import { markedRestore } from '../src/update/restore-mark.js';
+import { checkImages, serverOf, startSite, updateSite } from '../src/update/update.js';
 
 const log = (line) => process.stderr.write(`konzilo: ${line}\n`);
 const args = process.argv.slice(2);
@@ -65,12 +69,20 @@ try {
     if (manifest.kind === 'scrubbed') log('the archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
   } else if (command === 'restore') {
     const request = restoreRequest(rest);
+    // On a server, the core's images the site pins are checked before the backup's runs, and the
+    // restore is marked until it has finished, so that nothing starts a site it left half made.
+    const onServer = existsSync(join(folder, 'server.env'));
+    if (onServer) {
+      log('checking the signatures of the core\'s images the site pins, before any of them runs');
+      await checkImages(serverOf({ folder, key: request.key }), { log });
+    }
     if (request.list) {
       const { destination, snapshots } = await snapshotsOf({ folder, destination: request.destination });
       log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? ', oldest first, each by its ID and when it was taken' : ''}`);
       for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${shownMoment(time)}\n`);
     } else {
-      const restored = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log });
+      const restore = () => restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log });
+      const restored = await (onServer ? markedRestore(folder, restore) : restore());
       for (const line of restoreSaid(restored, request.destination)) log(line);
       process.stdout.write(`${restored.snapshot.id}\n`);
     }

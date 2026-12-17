@@ -60,8 +60,8 @@ const purge = (id, done, passage) => ({ id, at: done, done, by: { login: 'anna',
 const SNAPSHOT = { id: 'a1b2c3d4e5f6', short: 'a1b2c3d4', time: '2026-12-17T03:00:01.734Z' };
 
 // The project's Docker, each call noted in `calls`: the backup's program answering `answers` by
-// its command, and the purge's `again` by `again(record)`.
-function dockerOf({ held = [], answers = {}, again = () => ({ made: [], found: [] }) }) {
+// its command, or failing, saying `fails`, and the purge's `again` by `again(record)`.
+function dockerOf({ held = [], answers = {}, fails = {}, again = () => ({ made: [], found: [] }) }) {
   const calls = [];
   const program = (service) => (args) => {
     const child = new EventEmitter();
@@ -72,8 +72,8 @@ function dockerOf({ held = [], answers = {}, again = () => ({ made: [], found: [
     child.stdout = Readable.from((async function* written() {
       yield Buffer.from(answers[args[0]] ?? '');
       setImmediate(() => {
-        child.stderr.end();
-        child.emit('close', 0);
+        child.stderr.end(fails[args[0]] ?? '');
+        child.emit('close', fails[args[0]] ? 1 : 0);
       });
     })());
     return child;
@@ -125,6 +125,16 @@ test('fails, saying so, and leaves the site stopped where a purge cannot be made
   } });
   await assert.rejects(restoreSite({ folder: '/srv/acme', docker, importArchive: imported }), (error) => error instanceof RestoreRefusal && /could not all be made again, so the site may hold what they took: Forgejo answered 500\. The site is left stopped/.test(error.message));
   assert.deepEqual(order(docker.calls).slice(-4), ['release taken away', 'compose up --detach --wait forgejo', 'purge again', 'compose stop']);
+});
+
+test('reads the whole snapshot before it takes anything of the project\'s in, and changes nothing where it cannot read it', async () => {
+  const docker = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }), fails: { dump: 'Fatal: unable to open repository at sftp:backup@example.net:/site\n' } });
+  let taken = false;
+  await assert.rejects(restoreSite({ folder: '/srv/acme', replace: true, docker, importArchive: async () => {
+    taken = true;
+  } }), /unable to open repository/);
+  assert.equal(taken, false, 'nothing taken down or in');
+  assert.deepEqual(order(docker.calls), ['backup snapshots', 'backup dump']);
 });
 
 test('says which snapshot it restored and each purge it made again, each moment as an archive\'s manifest says one', () => {

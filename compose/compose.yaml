@@ -666,6 +666,7 @@ services:
         X_NET: ${X_NET}
         RESTIC: ${RESTIC}
         RCLONE: ${RCLONE}
+        PIERREC_LZ4: ${PIERREC_LZ4}
     image: konzilo-backup:${KONZILO_SITE}
     init: true
     # Once the volumes it reads are made by the programs that write them.

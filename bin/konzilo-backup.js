@@ -47,6 +47,7 @@ import { Refusal } from '../src/archive/refusal.js';
 import { CORE_VERSION } from '../src/archive/version.js';
 import { collectParts, FOLDERS, partsMissing, sweepLeft } from '../src/backup/collect.js';
 import { backupDestinations } from '../src/backup/destinations.js';
+import { BACKUP_SAYS } from '../src/backup/diagnostics.js';
 import { backupMarks } from '../src/backup/marks.js';
 import { backupProgram } from '../src/backup/program.js';
 import { purgesRecord, purgesFile, recordWith } from '../src/backup/purges.js';
@@ -59,7 +60,7 @@ const WORK = '/backup-work';
 const HANDED_OVER = '/purges-made';
 const HOME = '/tmp/home';
 const STATE = join(FOLDERS.backupControl, 'state.json');
-const say = (line) => process.stderr.write(`konzilo-backup: ${line}\n`);
+const say = (line) => process.stderr.write(`${BACKUP_SAYS}${line}\n`);
 const refused = (message) => {
   say(`refused: ${message}`);
   process.exit(3);

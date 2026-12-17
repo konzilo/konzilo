@@ -22,6 +22,7 @@ import { mkdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { partsIn, partsMissing } from '../backup/collect.js';
+import { BACKUP_REFUSED, BACKUP_SAYS } from '../backup/diagnostics.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../site-description.js';
 import { dockerOf } from './compose-project.js';
 import { extractTar } from './files.js';
@@ -45,9 +46,9 @@ const SERVICE_CLASSES = 'each table with what a scrub does with it, kept, emptie
 const unknownRefusal = ({ database, list, unknown, mayHold, archive, add }) => new ExportRefusal(`${database} holds ${unknown.join(', ')}, which ${list} does not name, and which may hold ${mayHold}, so no ${archive} is written. Add ${unknown.length === 1 ? 'it' : 'them'} to ${list} in Konzilo's src/archive/scrub.js, ${add}, and export again`);
 
 // The words after which the backup's program says why it refused, and that it holds the saves.
-const REFUSED = 'konzilo-backup: refused: ';
-const HELD = 'konzilo-backup: held';
-const SAID = 'konzilo-backup: ';
+const REFUSED = BACKUP_REFUSED;
+const HELD = `${BACKUP_SAYS}held`;
+const SAID = BACKUP_SAYS;
 
 // The steps that take the parts, each into `parts`, the folder of parts, from `context`:
 // { folder, docker, parts, holds, kind, visitorsLeftOnServer, onHeld, log }.
