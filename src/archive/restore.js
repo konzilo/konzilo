@@ -176,11 +176,13 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     }
     return { destination: listed.destination, snapshot: chosen, manifest, ...again };
   } finally {
-    if (purgesHeld) {
-      purgesLetGo();
-      startPurgesAgain();
-    }
+    // The unlocked archive first; then the purge's program, held until it is started, so that a
+    // signal meanwhile starts it again too.
     await own.remove();
+    if (purgesHeld) {
+      startPurgesAgain();
+      purgesLetGo();
+    }
   }
 }
 
