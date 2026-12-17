@@ -1,5 +1,6 @@
 // One run of a data source's module (ADR 0044), in a process of its own, child.js, started in a
-// process group of its own with nothing of this program's environment but the mark of its run, and
+// process group of its own with nothing of this program's environment but the mark of its run and,
+// on a server, the proxy that is its one way out (ADR 0087, proxy.js), and
 // ended with every process it started once it has answered or at the time a run may take, so that
 // a run leaves nothing running into the next. A process the module started in a session of its own
 // leaves that group, so the container's program also ends, after each run, every process in the
@@ -15,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { isObject } from '../checks.js';
 import { ANSWER_FAILURES, answerJson, MOST_ANSWER_BYTES } from '../format/sources.js';
 import { RUN_TIME } from './failures.js';
+import { proxyEnvironment } from './proxy.js';
 
 const CHILD = fileURLToPath(new URL('./child.js', import.meta.url));
 
@@ -59,14 +61,18 @@ function resultOf(told) {
 
 // `module`: the file of the source's module. `state`, `settings`: as the module is handed them.
 // `now`: the moment of the run, as text. `cwd`: the folder it runs in, the site's code.
-// `privateHosts`: the hosts its fetch reaches despite a private address. `afterRun()`: what is done
+// `privateHosts`: the hosts its fetch reaches despite a private address. `proxies`: the proxy its
+// requests go through, by scheme, { http, https }, as proxiesIn() gives them, which its process is
+// handed, so that its fetch, `node:http`, `node:https` and what it starts reach the outside through
+// it, and none where none is given. `afterRun()`: what is done
 // once the run's process has ended, before the run gives its result, such as endLeftOver() in the
 // container `sources`. Gives { answer }, as JSON
 // carried it, or { failure, message } for `threw`, { failure, reasons } for `too-large` and
 // `invalid`, as checkAnswer() names them, or { failure } for `timeout`.
-export function runSource({ module, state, settings, now, cwd, privateHosts = [], timeLimit = RUN_TIME, most = MOST_ANSWER_BYTES, afterRun = () => {} }) {
+export function runSource({ module, state, settings, now, cwd, privateHosts = [], proxies = {}, timeLimit = RUN_TIME, most = MOST_ANSWER_BYTES, afterRun = () => {} }) {
   return new Promise((done) => {
-    const child = spawn(process.execPath, [CHILD], { cwd, detached: true, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { PATH: process.env.PATH, [RUN_MARK]: randomUUID() }, serialization: 'advanced' });
+    const env = { PATH: process.env.PATH, [RUN_MARK]: randomUUID(), ...proxyEnvironment(proxies) };
+    const child = spawn(process.execPath, [CHILD], { cwd, detached: true, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env, serialization: 'advanced' });
     let result = null;
     const end = (given) => {
       result ??= given;
