@@ -477,10 +477,12 @@ describe('a site on a server of its own', () => {
 
   test('backs the site up by SFTP to a destination on a second server', async () => {
     assert.ok(admin, 'the first Admin has signed in');
-    execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `${lab.label}-backup`, '-f', join(keys, 'backup')]);
+    // A key of its own for the second server, as Hetzner takes a public key once in a project, and
+    // the backup's own, which its SFTP account lets in.
+    for (const name of ['key-b', 'backup']) execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `${lab.label}-${name}`, '-f', join(keys, name)]);
     say('making the second server, the backup\'s destination');
-    const made = await making.server(`${lab.label}-b`, readFileSync(join(keys, 'key.pub'), 'utf8').trim());
-    second = { address: made.ipv4, remote: remoteServer({ address: made.ipv4, key: join(keys, 'key'), knownHosts: join(keys, 'known_hosts'), log }), ready: false };
+    const made = await making.server(`${lab.label}-b`, readFileSync(join(keys, 'key-b.pub'), 'utf8').trim());
+    second = { address: made.ipv4, remote: remoteServer({ address: made.ipv4, key: join(keys, 'key-b'), knownHosts: join(keys, 'known_hosts'), log }), ready: false };
     await second.remote.reachable();
     await second.remote.run([
       'id backup >/dev/null 2>&1 || useradd --create-home --shell /bin/sh backup',
