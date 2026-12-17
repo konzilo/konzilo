@@ -47,7 +47,7 @@ function standIn({ fails = null, sending = () => {} } = {}) {
 }
 
 // The program over `environment`'s destinations, its time `clock.now`, which each sleep moves on.
-function programOver(environment, { restic, archive, made = join(folder, `made-${Math.random()}`), rounds = 10 } = {}) {
+function programOver(environment, { restic, archive, made = join(folder, `made-${Math.random()}`), rounds = 10, recall = () => null } = {}) {
   const { destinations, refusals } = backupDestinations({ KONZILO_BACKUP_KEY_FILE: '/run/secrets/backup-key', ...environment });
   const clock = { now: Date.parse('2026-12-17T02:58:00Z') };
   const said = [];
@@ -59,8 +59,9 @@ function programOver(environment, { restic, archive, made = join(folder, `made-$
     timeZone: 'UTC',
     archive: archive ?? (async () => ({ file: '/backup-work/acme.konzilo', at: new Date(clock.now), done: async () => said.push('archive taken away') })),
     resticFor: (destination) => restic[destination.number],
-    made,
+    handedOver: made,
     writeState: (state) => states.push(state),
+    recall,
     now: () => new Date(clock.now),
     async sleep(ms) {
       clock.now += ms;
@@ -158,4 +159,24 @@ test('dates each destination\'s snapshot by when the parts were collected, so th
   await over.program.run();
   assert.deepEqual(restic[2].held.snapshots.map(({ time }) => time), ['2026-12-17T03:00:00.000Z'], 'when the parts were collected, not when restic began');
   assert.deepEqual(purgesRecord(restic[2].held.purges).purges.map(({ id }) => id), ['p-9'], 'the snapshot holds what the purge took');
+});
+
+test('remembers a failed backup across a restart, warning at its start and telling the editor until a backup there succeeds', async () => {
+  const failing = { at: '2026-12-16T03:00:04.000Z', reason: 'unreachable', message: 'dial tcp: i/o timeout' };
+  const remembered = {
+    at: '2026-12-16T03:00:05.000Z',
+    destinations: [
+      { number: 1, destination: 's3:s3.example.com/a', level: 'basic', next: '2026-12-17T03:00:00.000Z', last: { at: '2026-12-15T03:00:00.000Z', snapshot: 's0', added: 9 }, failing },
+      { number: 2, destination: 's3:s3.example.com/old', level: 'basic', next: null, last: null, failing },
+    ],
+  };
+  const restic = { 1: standIn(), 2: standIn() };
+  const { program, said, states } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic, rounds: 4, recall: () => remembered });
+  await program.run();
+  assert.ok(said.includes('warning: the last backup to KONZILO_BACKUP_1, s3:s3.example.com/a, failed on 2026-12-16T03:00:04Z, and the next is at 2026-12-17T03:00:00Z: dial tcp: i/o timeout'), said.join('\n'));
+  assert.ok(!said.some((line) => /KONZILO_BACKUP_2, s3:s3\.example\.com\/b, failed/.test(line)), 'a destination changed since is another');
+  assert.deepEqual(states[0].destinations[0].failing, failing, 'told in the editor from the start');
+  assert.deepEqual(states[0].destinations[0].last, remembered.destinations[0].last);
+  assert.equal(states[0].destinations[1].failing, null);
+  assert.equal(states.at(-1).destinations[0].failing, null, 'until a backup there succeeds');
 });

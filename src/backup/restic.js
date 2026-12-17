@@ -18,6 +18,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 import { forgetArguments } from './levels.js';
+import { REASON } from './reasons.js';
 
 // The tags a destination's snapshots go by: the archives, and the record of purges.
 export const ARCHIVE_TAG = 'konzilo-archive';
@@ -28,10 +29,7 @@ const PURGES_FILE = 'purges.json';
 // OpenStack Swift and its REST server, and what rclone reads of a remote's settings.
 const ACCESS = /^(?:AWS_[A-Z0-9_]+|AZURE_[A-Z0-9_]+|GOOGLE_[A-Z0-9_]+|OS_[A-Z0-9_]+|ST_[A-Z0-9_]+|SWIFT_[A-Z0-9_]+|RESTIC_REST_(?:USERNAME|PASSWORD)|RCLONE_[A-Z0-9_]+)$/;
 
-// Why a destination was not written, by a reason the editor names it by: `key`, the backup's key
-// does not open its repository; `none`, it holds no repository, as before its first backup;
-// `unreachable`, it could not be reached; and `restic`, anything else restic said, which `message`
-// holds.
+// Why a destination was not written, by its reason (reasons.js), and what restic said.
 export class ResticFailure extends Error {
   constructor(reason, message) {
     super(message);
@@ -75,10 +73,10 @@ export function plainFtp(repository, variables) {
 // The reason restic's failure says, by its exit status and what it wrote.
 function resticFailure(status, said) {
   const last = said.trim().split('\n').filter(Boolean).at(-1) ?? `restic ended with ${status}`;
-  if (status === 12) return new ResticFailure('key', last);
-  if (status === 10) return new ResticFailure('none', last);
-  if (/dial tcp|no such host|connection refused|i\/o timeout|network is unreachable|connection reset|could not resolve|Connection timed out|ssh: (?:connect|Could not resolve)|Host key verification failed/i.test(said)) return new ResticFailure('unreachable', last);
-  return new ResticFailure('restic', last);
+  if (status === 12) return new ResticFailure(REASON.key, last);
+  if (status === 10) return new ResticFailure(REASON.none, last);
+  if (/dial tcp|no such host|connection refused|i\/o timeout|network is unreachable|connection reset|could not resolve|Connection timed out|ssh: (?:connect|Could not resolve)|Host key verification failed/i.test(said)) return new ResticFailure(REASON.unreachable, last);
+  return new ResticFailure(REASON.restic, last);
 }
 
 // Readies the home folder `home` for ssh: the backup's SSH key, `sshKey`, copied where only its
@@ -129,7 +127,7 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
   const must = async (args, options) => {
     const done = await restic(args, options);
     if (done.status !== 0) throw resticFailure(done.status, done.said);
-    if (done.fed) throw new ResticFailure('cut', `what restic was handed was cut off: ${done.fed.message}`);
+    if (done.fed) throw new ResticFailure(REASON.cut, `what restic was handed was cut off: ${done.fed.message}`);
     return done.out;
   };
   // restic's JSON lines, the last of each kind it wrote.
@@ -155,7 +153,7 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
       const { size } = await stat(file);
       if (summary.total_bytes_processed !== size) {
         if (summary.snapshot_id) await must(['forget', '--quiet', '--prune', summary.snapshot_id]);
-        throw new ResticFailure('cut', `restic read ${summary.total_bytes_processed ?? 'none'} of the archive's ${size} bytes, so the snapshot it saved is let go`);
+        throw new ResticFailure(REASON.cut, `restic read ${summary.total_bytes_processed ?? 'none'} of the archive's ${size} bytes, so the snapshot it saved is let go`);
       }
       return { snapshot: summary.snapshot_id ?? null, added: summary.data_added ?? null };
     },

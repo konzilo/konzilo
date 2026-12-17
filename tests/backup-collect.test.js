@@ -1,8 +1,9 @@
 // The one way a site's parts are collected (ADR 0099), against folders laid out as the backup's
 // container mounts the volumes: every part an archive holds, in its order; the builds held by a
-// purge's mark and the saves held while Forgejo's data and the service's are copied, and both let
-// go after; an LFS object Forgejo is still writing left out; a purge that waits refused, holding
-// nothing; and one collection at a time.
+// purge's mark, and the saves held only while a consistent point is taken, each repository bundled
+// afterwards as it stood then, and both let go after; a hold that lasts longer than a save waits
+// given up; an LFS object Forgejo is still writing left out; a purge that waits or holds the builds
+// refused, holding nothing; and one collection at a time.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -75,7 +76,8 @@ test('collects every part an archive holds, in its order, holding the builds and
   const control = buildControl(folders.control);
   const seen = [];
   const into = fresh();
-  const parts = await collectParts({
+  const started = Date.now();
+  const { parts, at } = await collectParts({
     into,
     work: `${into}-work`,
     by: 'backup',
@@ -84,6 +86,7 @@ test('collects every part an archive holds, in its order, holding the builds and
       seen.push({ saves: marks.savesHeld(), builds: control.buildsHeld() });
     },
   });
+  assert.ok(at.valueOf() >= started && at.valueOf() <= Date.now(), 'when the consistent point was taken');
   assert.deepEqual(parts.map(({ path }) => path), [
     'site.bundle',
     'forgejo/forgejo.db',
@@ -108,10 +111,10 @@ test('collects every part an archive holds, in its order, holding the builds and
 test('takes neither Forgejo\'s keys nor `state` unless the archive is whole, and the release alone holding no save', async () => {
   const into = fresh();
   const held = [];
-  const parts = await collectParts({ into, work: `${into}-work`, by: 'export', folders, whole: false, sleep: async () => held.push(true) });
+  const { parts } = await collectParts({ into, work: `${into}-work`, by: 'export', folders, whole: false, sleep: async () => held.push(true) });
   assert.ok(!parts.some(({ path }) => path.startsWith('state/') || path.startsWith('forgejo/keys/')));
   const release = fresh();
-  assert.deepEqual((await collectParts({ into: release, work: `${release}-work`, by: 'export', folders, holds: ['release'], sleep: async () => assert.fail('no save held') })).map(({ path }) => path), ['release/pages/index.html']);
+  assert.deepEqual((await collectParts({ into: release, work: `${release}-work`, by: 'export', folders, holds: ['release'], sleep: async () => assert.fail('no save held') })).parts.map(({ path }) => path), ['release/pages/index.html']);
 });
 
 test('refuses while a purge waits, holding neither the builds nor the saves', async () => {
@@ -151,4 +154,81 @@ test('waits while another collection runs, and takes over one that was stopped',
   assert.equal(waited, 3, 'until the export\'s mark had stood two minutes unrenewed');
   assert.ok(said.some((line) => /^the collection of an export that was stopped before it ended/.test(line)), said.join('\n'));
   assert.equal(existsSync(join(folders.backupControl, 'collecting')), false);
+});
+
+test('lets the saves go once a consistent point is taken, and bundles each repository and copies each LFS object as they stood then', async () => {
+  const source = join(folders.forgejo, 'git/repositories/acme/source.git');
+  const stood = git(source, 'rev-parse', 'refs/heads/main');
+  const later = sha256('saved after the hold');
+  const into = fresh();
+  const said = [];
+  try {
+    const { parts } = await collectParts({
+      into,
+      work: `${into}-work`,
+      by: 'backup',
+      folders,
+      sleep: async () => {},
+      log(line) {
+        said.push(line);
+        if (!/^bundling Forgejo's repositories/.test(line)) return;
+        // A save goes through as soon as the saves are let go: a commit, and an LFS object.
+        said.push(`saves held: ${backupMarks(folders.backupControl).savesHeld()}`);
+        const work = join(folder, 'later-work');
+        git(folder, 'clone', '-q', source, work);
+        writeFileSync(join(work, 'later.md'), '# Later\n');
+        git(work, 'add', '.');
+        git(work, 'commit', '-q', '-m', 'Saved after the hold');
+        git(work, 'push', '-q', 'origin', 'main');
+        mkdirSync(join(lfsPath(later), '..'), { recursive: true });
+        writeFileSync(lfsPath(later), 'saved after the hold');
+      },
+    });
+    assert.ok(said.includes('saves held: false'), said.join('\n'));
+    assert.notEqual(git(source, 'rev-parse', 'refs/heads/main'), stood, 'Forgejo took the save');
+    assert.match(git(folder, 'bundle', 'list-heads', join(into, 'forgejo/repositories/acme/source.bundle')), new RegExp(`^${stood} refs/heads/main$`, 'm'), 'the bundle holds the repository as it stood');
+    assert.ok(!parts.some(({ path }) => path === `forgejo/lfs/${later}`), 'an LFS object written after the hold left out');
+  } finally {
+    rmSync(lfsPath(later), { force: true });
+    git(source, 'update-ref', 'refs/heads/main', stood);
+  }
+});
+
+test('gives up a hold that lasts longer than a save waits, letting the saves go at once, and refuses', async () => {
+  const marks = backupMarks(folders.backupControl);
+  const into = fresh();
+  let looked;
+  const heldAfter = new Promise((go) => {
+    looked = go;
+  });
+  await assert.rejects(collectParts({
+    into,
+    work: `${into}-work`,
+    by: 'backup',
+    folders,
+    holdAtMost: 200,
+    sleep: async () => {},
+    async onHeld() {
+      await new Promise((go) => setTimeout(go, 400));
+      looked(marks.savesHeld());
+    },
+  }), (error) => error instanceof CollectRefusal && error.reason === 'held' && /held the saves for longer than/.test(error.message));
+  assert.equal(await heldAfter, false, 'let go at the bound, while the copy still ran');
+  assert.equal(marks.collecting(), null);
+  assert.equal(buildControl(folders.control).buildsHeld(), false);
+});
+
+test('refuses where a purge holds the builds, and leaves its mark the purge\'s', async () => {
+  const control = buildControl(folders.control);
+  control.holdBuilds();
+  const purges = purgeControl(folders.purgeControl);
+  purges.writePurgeState({ id: 'running-1', state: 'running', at: '2026-12-17T03:00:00Z' });
+  try {
+    const into = fresh();
+    await assert.rejects(collectParts({ into, work: `${into}-work`, by: 'backup', folders, sleep: async () => {} }), (error) => error instanceof CollectRefusal && error.reason === 'purge' && /runs/.test(error.message));
+    assert.equal(control.buildsHeldBy(), '', 'the purge\'s mark');
+  } finally {
+    control.releaseBuilds();
+    purges.writePurgeState({ id: 'running-1', state: 'done', at: '2026-12-17T03:01:00Z' });
+  }
 });

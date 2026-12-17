@@ -22,7 +22,7 @@ import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { partsIn } from '../backup/collect.js';
+import { partsIn, partsMissing } from '../backup/collect.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../site-description.js';
 import { dockerOf } from './compose-project.js';
 import { extractTar } from './files.js';
@@ -50,12 +50,13 @@ const HELD = 'konzilo-backup: held';
 const SAID = 'konzilo-backup: ';
 
 // The steps that take the parts, each into `parts`, the folder of parts, from `context`:
-// { folder, docker, parts, holds, kind, visitorsLeftOnServer, onPaused, log }.
+// { folder, docker, parts, holds, kind, visitorsLeftOnServer, onHeld, log }.
 export const steps = {
-  // Every part, as the backup collects them, in a container of the `backup` service's own, which
+  // Every part, as the backup collects them, in a container of the `collect` service's own, which
   // says each step on its standard error, and `held` while it holds the saves, waiting then for a
-  // line, after `onPaused`.
-  async parts({ docker, parts, holds, kind, onPaused = async () => {}, log = () => {} }) {
+  // line, after `onHeld`. A collection that ends otherwise than at its end, a signal's among them,
+  // hands back no part, and one that leaves out a part the archive cannot be without is refused.
+  async parts({ docker, parts, holds, kind, onHeld = async () => {}, log = () => {} }) {
     const child = docker.collect(['parts', ...holds.map((part) => `--${part}`), ...(kind === 'whole' ? ['--whole'] : []), '--go']);
     let refused = null;
     const said = [];
@@ -68,7 +69,7 @@ export const steps = {
         for (const line of lines) {
           if (line.startsWith(REFUSED)) refused = line.slice(REFUSED.length);
           else if (line === HELD) {
-            Promise.resolve(onPaused()).finally(() => child.stdin.end('go\n'));
+            Promise.resolve(onHeld()).finally(() => child.stdin.end('go\n'));
           } else if (line.startsWith(SAID)) log(line.slice(SAID.length));
           else said.push(line);
         }
@@ -85,6 +86,8 @@ export const steps = {
     if (status === 3 && refused !== null) throw new ExportRefusal(refused);
     if (status !== 0) throw new Error(`Collecting the site's parts failed (${status}): ${[...said, rest].join('\n').trim()}`);
     await unpacked;
+    const missing = partsMissing(await partsIn(parts), { holds, whole: kind === 'whole' });
+    if (missing.length > 0) throw new ExportRefusal(`the site's parts came back without ${missing.join(', ')}, which the archive cannot be without, so none is written. Export again`);
   },
 
   // What logs in, resets a login or opens something, taken out of the databases taken, and, where
@@ -123,9 +126,9 @@ export async function targetOf(file, site, made, locked) {
 // `visitorsLeftOnServer`: where the site is held, whether visitors' data stays out of the archive.
 // `file`: where it goes, as targetOf() takes it. `lock`: where the site is held, { recipients } or
 // { passphrase }, as writeArchive() takes it, or null where it is left unlocked; the release alone
-// is never locked. `onPaused`: what runs while the saves are held, before Forgejo's data is copied.
+// is never locked. `onHeld`: what runs while the saves are held, before Forgejo's data is copied.
 // `log`: a line for whoever runs the command.
-export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServer = false, lock = null, docker = dockerOf({ folder }), made = new Date(), onPaused = async () => {}, log = () => {} }) {
+export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServer = false, lock = null, docker = dockerOf({ folder }), made = new Date(), onHeld = async () => {}, log = () => {} }) {
   const site = holds.includes('site');
   const project = docker.project();
   if (site) {
@@ -135,7 +138,7 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
   const target = await targetOf(file, project.site, made, Boolean(lock));
   const work = await mkdtemp(join(tmpdir(), 'konzilo-export-'));
   const parts = join(work, 'parts');
-  const context = { folder, docker, parts, holds, kind, visitorsLeftOnServer, onPaused, log };
+  const context = { folder, docker, parts, holds, kind, visitorsLeftOnServer, onHeld, log };
   try {
     await mkdir(parts);
     log(`collecting the ${site ? (holds.includes('release') ? 'site and the release in use' : 'site') : 'release in use'} from the site's project`);
