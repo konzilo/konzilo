@@ -123,7 +123,11 @@ const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { 
 // the build log says why. One that takes too long again fails, with a reason of its own, and the
 // release in use stays. A build that fails otherwise is not tried again.
 export function siteBuild({ site, origin, launched = false, code, source, content, roles, control, live, intake, astro, adminPaths = [], steps = null, bringIn = null, index = async () => {}, purges = { take: async () => false, done: () => {} }, forgetShares = () => {}, now = () => new Date(), warn = console.error }) {
-  const stamp = (date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  // A release's moment, in ISO 8601's basic form, to the millisecond: a builder makes one build at
+  // a time, each running Git and the intake, so no two start within one, while two of one save may
+  // well start within a second, as a launch soon after a build, and a name they shared would
+  // leave the second with no release.
+  const stamp = (date) => date.toISOString().replace(/[-:]/g, '');
 
   // The content repository is a copy here until this has worked. A push that fails goes with
   // the next one, and costs visitors nothing.
