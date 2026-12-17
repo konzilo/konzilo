@@ -1,6 +1,11 @@
 // The server test (ADR 0002, ADR 0014): a site on a throwaway server of its own, with fresh names in
 // a test zone, started by the same files as a local copy and a `server.env`, as
-// compose/README.md, A site on a server of its own, says. It proves there what no local copy can:
+// compose/README.md, A site on a server of its own, says, from a release of this checkout that the
+// test makes as a release is made (ADR 0005, ADR 0011): the core's images for both platforms, in a
+// registry the test runs on this machine, listed, scanned and signed, and a site that
+// `new-site --release` makes from the release's files, with no checkout of the core on the server,
+// which checks the images' signatures against the public key before it starts them. It proves there
+// what no local copy can:
 // HTTPS on every host with a certificate from a public CA's ACME, checked against the CA's root and
 // never ignored, Let's Encrypt's staging CA in an ordinary run and its production CA at a release;
 // `www` leading to the public host for good and a foreign name refused; Forgejo's `__Host-`
@@ -13,7 +18,10 @@
 //
 // with, in its environment (server/lib/lab.js): KONZILO_TEST_SERVERS and its adapter's settings,
 // such as HCLOUD_TOKEN; KONZILO_TEST_DNS and its adapter's, such as CLOUDNS_SUB_AUTH_USER and
-// CLOUDNS_AUTH_PASSWORD, with the zone, KONZILO_TEST_ZONE; and KONZILO_TEST_LABELS. With
+// CLOUDNS_AUTH_PASSWORD, with the zone, KONZILO_TEST_ZONE; KONZILO_TEST_LABELS; and
+// KONZILO_SIGNING_KEY, the key the release's images are signed by, with its password in
+// COSIGN_PASSWORD, which are checked against compose/image-signing-key.pub, or the public key
+// KONZILO_SIGNING_PUBLIC_KEY names where another key signs them (server/lib/release.js). With
 // KONZILO_TEST_CA=production it takes Let's Encrypt's production certificates, which count against
 // the zone's weekly limit, so only a release does. What it does on the server is in the log it
 // names as it starts, KONZILO_TEST_LOG where that is given.
@@ -36,7 +44,9 @@ import { openEditor, openNew, signIn, usedCode } from '../acceptance/lib/editor.
 import { totp } from '../src/totp.js';
 import { serverBrowsers } from './lib/browsers.js';
 import { labFrom, made as makings } from './lib/lab.js';
-import { compose, installDocker, PLACES, start, uploadCore, uploadSite, writeSettings } from './lib/prepare.js';
+import { coreImagesIn, verifyCommand } from '../scripts/images.js';
+import { compose, installDocker, PLACES, start, uploadSite, writeSettings } from './lib/prepare.js';
+import { makeRelease } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -93,6 +103,10 @@ describe('a site on a server of its own', () => {
   let lab;
   let making;
   let remote;
+  let release;
+  let registryTunnel;
+  // The core's images the site's Compose file names, each by its digest.
+  let released;
   let site;
   let names;
   let origins;
@@ -146,7 +160,12 @@ describe('a site on a server of its own', () => {
   const removeAll = () => {
     removed ??= (async () => {
       tunnel?.close();
-      await making?.remove();
+      registryTunnel?.close();
+      try {
+        await making?.remove();
+      } finally {
+        release?.remove();
+      }
       rmSync(keys, { recursive: true, force: true });
     })();
     return removed;
@@ -159,6 +178,8 @@ describe('a site on a server of its own', () => {
     lab = labFrom(process.env);
     say(`the log is ${log}; making ${lab.label} below ${lab.names.zone}, ${lab.servers.where}, with ${PRODUCTION ? 'Let\'s Encrypt\'s production' : 'Let\'s Encrypt\'s staging'} CA`);
     making = makings(lab, { log: say });
+    // The release first, which takes this machine some minutes and the lab nothing.
+    release = await makeRelease({ core, name: `konzilo-server-test-${lab.label}`, say });
     const zone = `${lab.label}.${lab.names.zone}`;
     names = { site: zone, www: `www.${zone}`, admin: `cms.${zone}`, git: `git.cms.${zone}`, preview: `preview.cms.${zone}` };
     origins = { site: `https://${names.site}`, admin: `https://${names.admin}`, git: `https://${names.git}`, preview: `https://${names.preview}` };
@@ -170,8 +191,18 @@ describe('a site on a server of its own', () => {
     await remote.reachable();
     say('preparing the server');
     await installDocker(remote);
-    await uploadCore(remote, core);
-    site = await uploadSite(remote, core, SITE);
+    // The server pulls the release's images from the registry here, by the address it has here.
+    registryTunnel = await remote.reverse({ [release.port]: release.port });
+    let siteCompose;
+    ({ site, compose: siteCompose } = await uploadSite(remote, core, SITE, release));
+    released = coreImagesIn(siteCompose);
+    // Each image the site runs is the release's, its signature checked on the server against the
+    // public key before anything starts.
+    const publicKey = process.env.KONZILO_SIGNING_PUBLIC_KEY || join(core, 'compose/image-signing-key.pub');
+    await remote.write(`${PLACES.test}/image-signing-key.pub`, readFileSync(publicKey, 'utf8'));
+    say('checking the signatures of the release\'s images on the server');
+    const quoted = (arg) => `'${arg.replaceAll('\'', '\'\\\'\'')}'`;
+    await remote.run(`docker ${verifyCommand(released, { key: `${PLACES.test}/image-signing-key.pub`, network: 'host' }).map(quoted).join(' ')}`);
 
     // The stand-in SMTP server, the local mailbox's image, which keeps each mail and shows them on
     // its page on the server's loopback alone, in the site's project, where Forgejo reaches it.
@@ -191,7 +222,7 @@ describe('a site on a server of its own', () => {
     ].join('\n'));
     if (ROOTS.length > 0) await remote.write(`${PLACES.test}/certificate-roots.pem`, TRUSTED.join('\n'));
     await writeSettings(remote, site, {
-      COMPOSE_FILE: `compose.yaml:${PLACES.core}/compose/server.yaml:server-test.yaml`,
+      COMPOSE_FILE: 'compose.yaml:vendor/konzilo/compose/server.yaml:server-test.yaml',
       COMPOSE_PROFILES: '',
       KONZILO_PORT_MAIL: '',
       KONZILO_PUBLIC_HOST: names.site,
@@ -210,8 +241,8 @@ describe('a site on a server of its own', () => {
     });
     say('waiting for the zone\'s servers to answer with the names');
     await making.served();
-    say('starting the site, its images built on the server');
-    await start(remote, site, '--build');
+    say('starting the site, its images pulled from the release by their digests');
+    await start(remote, site);
     say('starting the browsers');
     browsers = await serverBrowsers(remote, core, ROOTS);
     const ports = { browsers: await freePort(), mail: await freePort() };
@@ -234,6 +265,17 @@ describe('a site on a server of its own', () => {
       say('removed the server and its names');
     }
   }, { timeout: 600_000 });
+
+  test('runs the core\'s containers from the release\'s images, by their digests, with no checkout of the core on the server', async () => {
+    assert.deepEqual(released, Object.values(release.images).map(({ reference }) => reference).sort());
+    const running = JSON.parse(`[${(await compose(remote, site, 'ps --all --format json', { quiet: true })).trim().split('\n').join(',')}]`);
+    const core = running.filter(({ Image }) => /\/konzilo-[a-z]+:/.test(Image));
+    assert.ok(core.length >= 8, running.map(({ Service, Image }) => `${Service} ${Image}`).join('\n'));
+    for (const { Service, Image } of core) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
+    // A checkout holds the core's images' Dockerfiles and new-site, which no release carries.
+    assert.equal((await remote.run('find / -xdev \\( -name new-site -o -path \'*/compose/web/Dockerfile\' \\) -not -path \'/var/lib/docker/*\' -print -quit', { quiet: true })).trim(), '', 'no checkout of the core');
+    assert.match(await remote.run(`ls ${PLACES.sites}/${SITE}/vendor`, { quiet: true }), new RegExp(`^kntnt-konzilo-${release.tag.slice(1).replaceAll('.', '\\.')}\\.tgz$`, 'm'));
+  });
 
   test('answers every host over HTTPS, with a certificate that verifies against the CA\'s root, for its name', async () => {
     for (const [host, name] of Object.entries(names)) {

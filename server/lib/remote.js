@@ -83,5 +83,20 @@ export function remoteServer({ address, key, knownHosts, log }) {
       child.kill();
       throw new Error(`the tunnel to ${address} did not open`);
     },
+    // Forwards each of `ports`, { remote: local }, from the server's own loopback to the loopback
+    // here, until the returned close() is called, so that the server reaches what runs here, such
+    // as the registry the test pushes the images it releases to.
+    async reverse(ports) {
+      const forwards = Object.entries(ports).flatMap(([remote, local]) => ['-R', `127.0.0.1:${remote}:127.0.0.1:${local}`]);
+      const child = spawn('ssh', [...options, '-N', '-o', 'ExitOnForwardFailure=yes', ...forwards, `root@${address}`], { stdio: 'ignore' });
+      const opened = Object.keys(ports).map((port) => `(exec 3<>/dev/tcp/127.0.0.1/${port}) 2>/dev/null`).join(' && ');
+      for (let tries = 0; tries < 60; tries += 1) {
+        if (child.exitCode !== null) throw new Error(`the tunnel from ${address} ended at once`);
+        if (await run(opened, { quiet: true }).then(() => true, () => false)) return { close: () => child.kill() };
+        await wait(500);
+      }
+      child.kill();
+      throw new Error(`the tunnel from ${address} did not open`);
+    },
   };
 }

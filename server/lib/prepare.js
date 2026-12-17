@@ -1,18 +1,17 @@
 // The server test's own preparation of a throwaway server, step by step, until the line that
-// installs a server stands in its place: Docker from Docker's own packages, this checkout of the
-// core, a site repository as new-site makes one, pinned to that checkout, its secrets and its
-// `server.env`, and a start that builds the core's images from the checkout. Each step is a
-// function of its own, so that a later test can take another in its place, released images for
-// those built here among them.
+// installs a server stands in its place: Docker from Docker's own packages, a site repository as
+// `new-site --release` makes one from the test's release (release.js), with no checkout of the core,
+// its secrets and its `server.env`, and a start that pulls the release's images by their digests.
+// Each step is a function of its own, so that a later test can take another in its place.
 
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // Where the server keeps what the test brings.
 export const PLACES = Object.freeze({
-  core: '/srv/konzilo/core',
   sites: '/srv/konzilo/sites',
   secrets: '/srv/konzilo/secrets',
   test: '/srv/konzilo/test',
@@ -48,33 +47,20 @@ export function upload(remote, folder, paths, place) {
   return remote.run(`mkdir -p ${place} && tar -x -f - -C ${place} --no-same-owner`, { input: tar.stdout });
 }
 
-// This checkout of the core as it stands, every file Git keeps or would keep, at PLACES.core.
-export async function uploadCore(remote, core) {
-  const listed = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: core }).toString('utf8').split('\0').filter((path) => path && existsSync(join(core, path)));
-  const list = join(mkdtempSync(join(tmpdir(), 'konzilo-server-test-')), 'files');
-  writeFileSync(list, listed.join('\n'));
-  try {
-    await upload(remote, core, ['-T', list], PLACES.core);
-  } finally {
-    rmSync(join(list, '..'), { recursive: true, force: true });
-  }
-}
-
-// A site repository named `name`, as new-site makes it from this checkout, pinned to the core at
-// PLACES.core, where the server has it, at PLACES.sites/<name>.
-export async function uploadSite(remote, core, name) {
+// A site repository named `name`, as `new-site --release <tag>` makes it from this checkout `core`
+// and the folder of releases `releases`, at PLACES.sites/<name>, with no checkout of the core
+// beside it; and the release's Compose file in it, which names the images it runs.
+export async function uploadSite(remote, core, name, { releases, tag }) {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-site-'));
+  let compose;
   try {
-    execFileSync(join(core, 'bin/new-site'), [name], { cwd: folder, stdio: 'pipe' });
-    const site = join(folder, name);
-    for (const file of ['.env', 'compose.yaml', 'package.json']) {
-      writeFileSync(join(site, file), readFileSync(join(site, file), 'utf8').replaceAll(core.replace(/\/$/, ''), PLACES.core));
-    }
+    execFileSync(join(core, 'bin/new-site'), ['--release', tag, name], { cwd: folder, stdio: 'pipe', env: { ...process.env, KONZILO_RELEASES: pathToFileURL(releases).href } });
+    compose = readFileSync(join(folder, name, 'vendor/konzilo/compose/compose.yaml'), 'utf8');
     await upload(remote, folder, [name], PLACES.sites);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
-  return `${PLACES.sites}/${name}`;
+  return { site: `${PLACES.sites}/${name}`, compose };
 }
 
 // The site's `server.env`, of `settings`, and the instance's password, which the seed and
@@ -84,8 +70,8 @@ export async function writeSettings(remote, site, settings) {
   await remote.write(`${site}/server.env`, `${Object.entries({ KONZILO_SECRETS: PLACES.secrets, ...settings }).map(([setting, value]) => `${setting}=${value}`).join('\n')}\n`);
 }
 
-// Starts the site, building the core's images from the checkout, and returns once its hosts
-// answer, or throws with what Compose said.
+// Starts the site, pulling the images its Compose files name, and returns once its hosts answer, or
+// throws with what Compose said.
 export const start = (remote, site, more = '') => remote.run(`cd ${site} && ${COMPOSE} up --wait --wait-timeout 1200 ${more}`);
 
 // What `docker compose` says on the server, in the site's folder.

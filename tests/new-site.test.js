@@ -12,6 +12,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parse } from 'yaml';
+
+import { writeComposeAsset } from '../scripts/images.js';
 import { commandSync, watchingConfig } from './lib/astro.js';
 import { OWN_DEMO, writeOwnDemoContent } from './lib/demo-content.js';
 
@@ -292,12 +295,16 @@ describe('new-site', () => {
 });
 
 // A site that anyone can install pins a release: new-site fetches the release's package, the
-// tarball `npm pack` makes, into the site's vendor/ and pins it there. A tarball packed from this
-// checkout, in a folder laid out as GitHub lays out a release's files, stands in for the release.
+// tarball `npm pack` makes, into the site's vendor/ and pins it there, and the release's Compose
+// files, which name its images by their digests, into vendor/konzilo/, which the site's
+// compose.yaml includes, so that it runs with no checkout of the core. A tarball packed from this
+// checkout and the Compose files written from it, with digests that stand in for the release's,
+// in a folder laid out as GitHub lays out a release's files, stand in for the release.
 describe('new-site --release', () => {
   const { version } = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8'));
   const release = `v${version}`;
   const file = `kntnt-konzilo-${version}.tgz`;
+  const references = Object.fromEntries(['web', 'builder', 'service', 'typesense'].map((role, at) => [`konzilo-${role}`, `ghcr.io/konzilo/konzilo-${role}:${version}@sha256:${String(at + 1).repeat(64)}`]));
   let folder;
   let releases;
   let site;
@@ -309,6 +316,7 @@ describe('new-site --release', () => {
     mkdirSync(join(releases, release), { recursive: true });
     const packed = run('npm', ['pack', '--pack-destination', join(releases, release)], core);
     assert.equal(packed.status, 0, packed.stderr);
+    writeComposeAsset({ out: join(releases, release), version, references });
     site = join(folder, 'sites', 'beacon');
     mkdirSync(join(folder, 'sites'));
     env = { ...environment, KONZILO_RELEASES: pathToFileURL(releases).href };
@@ -339,6 +347,24 @@ describe('new-site --release', () => {
     assert.deepEqual(readdirSync(join(folder, 'sites')), []);
   });
 
+  test('refuses a release whose Compose files it cannot fetch, and makes nothing', () => {
+    mkdirSync(join(releases, 'v9.9.8'));
+    const repacked = run('npm', ['pack', '--pack-destination', join(releases, 'v9.9.8')], core);
+    assert.equal(repacked.status, 0, repacked.stderr);
+    const given = readdirSync(join(releases, 'v9.9.8'))[0];
+    const unpacked = join(folder, 'unpacked');
+    mkdirSync(unpacked);
+    run('tar', ['-x', '-z', '-f', join(releases, 'v9.9.8', given), '-C', unpacked], folder);
+    const manifest = join(unpacked, 'package/package.json');
+    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), version: '9.9.8' }));
+    rmSync(join(releases, 'v9.9.8', given));
+    run('tar', ['-c', '-z', '-f', join(releases, 'v9.9.8', 'kntnt-konzilo-9.9.8.tgz'), '-C', unpacked, 'package'], folder);
+    const made = run(join(core, 'bin/new-site'), ['--release', 'v9.9.8', 'beacon'], join(folder, 'sites'), env);
+    assert.equal(made.status, 1, made.stderr);
+    assert.match(made.stderr, /cannot fetch .*v9\.9\.8\/konzilo-compose-9\.9\.8\.tgz/);
+    assert.deepEqual(readdirSync(join(folder, 'sites')), []);
+  });
+
   test('keeps the release\'s package in the site\'s vendor/, pinned by that path and committed', () => {
     const made = run(join(core, 'bin/new-site'), ['--release', release, 'beacon'], join(folder, 'sites'), env);
     assert.equal(made.status, 0, made.stderr);
@@ -346,6 +372,24 @@ describe('new-site --release', () => {
     assert.equal(JSON.parse(readFileSync(join(site, 'package.json'), 'utf8')).dependencies['@kntnt/konzilo'], `file:vendor/${file}`);
     assert.match(run('git', ['-C', site, 'ls-files'], folder).stdout, new RegExp(`^vendor/${file.replaceAll('.', '\\.')}$`, 'm'));
     assert.equal(run('git', ['-C', site, 'status', '--porcelain'], folder).stdout, '');
+  });
+
+  test('keeps the release\'s Compose files in vendor/konzilo/, which compose.yaml includes, and names no checkout of the core', () => {
+    const compose = readFileSync(join(site, 'vendor/konzilo/compose/compose.yaml'), 'utf8');
+    assert.match(compose, new RegExp(`^# The Compose file of Konzilo ${version.replaceAll('.', '\\.')}'s release`));
+    const services = parse(compose, { merge: true }).services;
+    assert.equal(services.visitors.image, references['konzilo-service']);
+    assert.equal(services.builder.build, undefined);
+    assert.ok(existsSync(join(site, 'vendor/konzilo/compose/server.yaml')));
+    assert.ok(existsSync(join(site, 'vendor/konzilo/compose/forgejo/init.sh')));
+    assert.ok(existsSync(join(site, 'vendor/konzilo/versions.env')));
+    const [included] = parse(readFileSync(join(site, 'compose.yaml'), 'utf8')).include;
+    assert.deepEqual(included, { path: './vendor/konzilo/compose/compose.yaml', project_directory: '.', env_file: ['.env', './vendor/konzilo/versions.env'] });
+    assert.match(readFileSync(join(site, '.env'), 'utf8'), /^KONZILO_CORE=\.\/vendor\/konzilo$/m);
+    // Nothing of the site names the checkout new-site ran from.
+    const named = run('git', ['-C', site, 'grep', '-l', '-F', realpathSync(core).replace(/\/$/, '')], folder);
+    assert.equal(named.stdout, '', `files that name the checkout: ${named.stdout}`);
+    assert.match(run('git', ['-C', site, 'ls-files'], folder).stdout, /^vendor\/konzilo\/compose\/compose\.yaml$/m);
   });
 
   test('installs the package with its integrity in the lock, and builds the demo content', () => {

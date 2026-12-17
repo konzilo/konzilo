@@ -7,9 +7,12 @@
 # one commit: the site template (site-template/files/), with the core pinned in
 # package.json. With --release, the release's package, the tarball attached to
 # it, is fetched into the site's vendor/ and pinned by that path, so that the
-# site installs anywhere; KONZILO_RELEASES names where releases' files are, by
-# default GitHub's. Without it, the core is pinned by this checkout's path, for
-# the core's own development. compose.yaml names this checkout either way.
+# site installs anywhere, and the release's Compose files, which name its images
+# by their digests, are unpacked into vendor/konzilo/, which compose.yaml
+# includes, so that the site runs with no checkout of the core; KONZILO_RELEASES
+# names where releases' files are, by default GitHub's. Without it, the core is
+# pinned by this checkout's path, and compose.yaml names this checkout, which
+# Compose builds the images from, for the core's own development.
 #
 # A site's demo content, which is fictional, comes the first time `npm run dev` or `npm run build` runs and finds no content/ folder: from
 # the site's own demo-content/, which it may add, else from the core.
@@ -69,11 +72,13 @@ base=$((20000 + $(printf '%s' "$name" | cksum | cut -d' ' -f1) % 1000 * 10))
 
 mkdir "$target"
 pin="file:$core"
+compose_core=$core
 if [ -n "$release" ]; then
 	# The release's package, as `npm pack` names it, kept in the site and pinned there, so
 	# that a build needs nothing from where releases are, and the lock's integrity holds it.
+	releases="${KONZILO_RELEASES:-https://github.com/konzilo/konzilo/releases/download}"
 	package="kntnt-konzilo-${release#v}.tgz"
-	source="${KONZILO_RELEASES:-https://github.com/konzilo/konzilo/releases/download}/$release/$package"
+	source="$releases/$release/$package"
 	mkdir "$target/vendor"
 	curl --fail --silent --show-error --location --output "$target/vendor/$package" "$source" ||
 		fail "cannot fetch $source"
@@ -89,11 +94,24 @@ if [ -n "$release" ]; then
 			if (named.name !== "@kntnt/konzilo" || named.version !== process.argv[1]) process.exit(1);
 		});' "${release#v}" || fail "$source is not the package of @kntnt/konzilo ${release#v}"
 	pin="file:vendor/$package"
+	# The release's Compose files, with the files of the core they name, unpacked where
+	# compose.yaml and .env name the core, so that Compose pulls the release's images by
+	# their digests and needs no checkout of the core.
+	asset="konzilo-compose-${release#v}.tgz"
+	source="$releases/$release/$asset"
+	curl --fail --silent --show-error --location --output "$target/vendor/$asset" "$source" ||
+		fail "cannot fetch $source"
+	mkdir "$target/vendor/konzilo"
+	tar -xzf "$target/vendor/$asset" -C "$target/vendor/konzilo" 2>/dev/null &&
+		head -n 1 "$target/vendor/konzilo/compose/compose.yaml" | grep -Fq "of Konzilo ${release#v}'s release" ||
+		fail "$source is not the Compose files of Konzilo ${release#v}"
+	rm "$target/vendor/$asset"
+	compose_core=./vendor/konzilo
 fi
 template="$core/site-template/files"
 (cd "$template" && find . -type f) | while IFS= read -r file; do
 	mkdir -p "$target/$(dirname "$file")"
-	sed -e "s|@NAME@|$name|g" -e "s|@ASTRO@|$astro|g" -e "s|@CORE@|$pin|g" -e "s|@CORE_PATH@|$core|g" \
+	sed -e "s|@NAME@|$name|g" -e "s|@ASTRO@|$astro|g" -e "s|@CORE@|$pin|g" -e "s|@CORE_PATH@|$compose_core|g" \
 		-e "s|@PORT_SITE@|$((base + 1))|g" -e "s|@PORT_ADMIN@|$((base + 2))|g" -e "s|@PORT_GIT@|$((base + 3))|g" -e "s|@PORT_PREVIEW@|$((base + 4))|g" -e "s|@PORT_MAIL@|$((base + 5))|g" \
 		"$template/$file" >"$target/$file"
 done
