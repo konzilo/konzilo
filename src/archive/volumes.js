@@ -8,57 +8,76 @@ import { mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync 
 import { basename, join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 
+import { staleCollection } from '../backup/marks.js';
 import { buildControl } from '../build/record.js';
 import { purgeControl } from '../purge/control.js';
 
 // How a purge stands, in the folder the service and the purge's program share, where it holds an
 // export back: { standing: 'waits' | 'runs' | 'unfinished', what }, `what` the entry's path or `a
-// passage`, or null where none does. `snapshot` is all of it as it stands, which an export reads
-// again once it has copied, so that one that began meanwhile refuses it too.
+// passage`, or null where none does. `snapshot` is all of it as it stands, and `ran` what a purge
+// that runs changes of it, which a collection reads again once it has copied, so that one that
+// ran meanwhile refuses it too.
 export function purgeStanding(folder) {
   const control = purgeControl(folder);
   const request = control.purgeRequest();
   const state = control.purgeState();
   const progress = control.progress();
   const snapshot = JSON.stringify({ request, state, progress });
+  const ran = JSON.stringify({ state, progress });
   const what = (asked) => (typeof asked?.path === 'string' ? asked.path : 'a passage');
-  if (progress?.steps?.includes('source')) return { standing: 'unfinished', what: what(progress.request), snapshot };
-  if (state?.state === 'running') return { standing: 'runs', what: what(request ?? progress?.request), snapshot };
-  if (request !== null) return { standing: 'waits', what: what(request), snapshot };
-  return { standing: null, snapshot };
+  if (progress?.steps?.includes('source')) return { standing: 'unfinished', what: what(progress.request), snapshot, ran };
+  if (state?.state === 'running') return { standing: 'runs', what: what(request ?? progress?.request), snapshot, ran };
+  if (request !== null) return { standing: 'waits', what: what(request), snapshot, ran };
+  return { standing: null, snapshot, ran };
 }
 
 // Holds the builds back in the folder the builder shares, `/control`, and waits until none runs,
-// as a purge does: gives { wroteMark, building }, whether it wrote the mark, which only then is
-// taken away again, and whether a build still ran when it gave up waiting, its mark then taken
-// away. A mark there already, a purge's or another collection's, holds them as well. `mark`: what
-// the mark says, whose it is (src/backup/marks.js).
+// as a purge does: gives { wroteMark, building, purging }, whether it wrote the mark, which only
+// then is taken away again; whether a build still ran when it gave up waiting, its mark then taken
+// away; and whether a purge's mark holds them, which a collection leaves the purge's and waits for,
+// as a purge waits for a collection's (ADR 0099). The mark is taken at once where there is none,
+// so that of the two one alone holds them, and a collection's that was stopped is taken over.
+// `mark`: what the mark says, whose it is (src/backup/marks.js).
 export async function holdBuilds(folder, { mark = '', every = 500, within = 15 * 60_000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), now = Date.now } = {}) {
   const control = buildControl(folder);
-  const wroteMark = !control.buildsHeld();
-  if (wroteMark) control.holdBuilds(mark);
+  let wroteMark = control.takeBuilds(mark);
+  if (!wroteMark) {
+    const held = control.buildsHeldBy();
+    const stale = held === null ? true : staleCollection(held, now());
+    if (stale === null) return { wroteMark: false, building: false, purging: true };
+    if (stale === true) {
+      control.holdBuilds(mark);
+      wroteMark = true;
+    }
+  }
   const until = now() + within;
   while (control.isBuilding()) {
     if (now() > until) {
       if (wroteMark) control.releaseBuilds();
-      return { wroteMark: false, building: true };
+      return { wroteMark: false, building: true, purging: false };
     }
     await sleep(every);
   }
-  return { wroteMark, building: false };
+  return { wroteMark, building: false, purging: false };
 }
 
-// Copies the service's data in `from` into `to` through SQLite's backup API, page by page, while
-// the service's roles write it, so that the copy is consistent (ADR 0006).
-export async function copyServiceData(from, to) {
-  const database = new DatabaseSync(from);
+// Copies the SQLite database in `from` into `to` through SQLite's backup API, page by page, while
+// others write it, so that the copy is consistent (ADR 0006). `readOnly`: whether it is opened
+// read-only, as a database in its rollback journal's mode may be. `signal`: what stops it.
+export async function copyDatabase(from, to, { readOnly = false, signal } = {}) {
+  const database = new DatabaseSync(from, { readOnly });
   try {
     database.exec('PRAGMA busy_timeout = 5000');
-    await backup(database, to);
+    await backup(database, to, { progress: () => signal?.throwIfAborted() });
   } finally {
     database.close();
   }
 }
+
+// Copies the service's data in `from` into `to` while the service's roles write it, which the
+// service keeps in WAL mode, whose reader marks its place in the log's shared index, so that it is
+// opened to write.
+export const copyServiceData = (from, to, { signal } = {}) => copyDatabase(from, to, { signal });
 
 const RELEASES = 'releases';
 const CURRENT = 'current';

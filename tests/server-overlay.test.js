@@ -203,15 +203,19 @@ test('starts nothing before the settings\' checker has taken them, which runs al
   assert.equal(settings.read_only, true);
   assert.deepEqual(settings.cap_drop, ['ALL']);
   assert.deepEqual(Object.keys(settings.environment).sort(), [...SERVER_SETTINGS].sort(), 'every setting it checks, and no other');
-  // The site's folder, and the server's secrets and the file of Forgejo's SMTP password, each
-  // read-only and as it is, never made where it is missing, by which it finds whether either lies
-  // within the site's folder.
+  // The site's folder, and the server's secrets, the file of Forgejo's SMTP password and the
+  // backup's files of secrets, each read-only and as it is, never made where it is missing, by
+  // which it finds whether any lies within the site's folder.
   const kept = (source, target) => ({ type: 'bind', source, target, read_only: true, bind: { create_host_path: false } });
-  assert.deepEqual(settings.volumes, ['.:/site:ro', kept('/srv/konzilo/secrets', '/secrets'), kept('/srv/konzilo/core/compose/forgejo/no-password', '/smtp-password')]);
+  const BACKUP = ['key', '1-access', '2-access', '3-access', 'ssh-key'];
+  assert.deepEqual(settings.volumes, ['.:/site:ro', kept('/srv/konzilo/secrets', '/secrets'), kept('/srv/konzilo/core/compose/forgejo/no-password', '/smtp-password'), ...BACKUP.map((file) => kept('/srv/konzilo/core/compose/backup/none', `/backup/${file}`))]);
   assert.equal(settings.environment.KONZILO_FORGEJO_SMTP_PASSWORD_FILE, '', 'the core\'s empty file, which it does not check');
-  const given = server({ KONZILO_SITE_DIR: '/srv/site', KONZILO_FORGEJO_SMTP_PASSWORD_FILE: '/srv/konzilo/secrets/smtp' }).services.settings;
-  assert.deepEqual(given.volumes, ['/srv/site:/site:ro', kept('/srv/konzilo/secrets', '/secrets'), kept('/srv/konzilo/secrets/smtp', '/smtp-password')]);
+  assert.equal(settings.environment.KONZILO_BACKUP_KEY_FILE, '');
+  const given = server({ KONZILO_SITE_DIR: '/srv/site', KONZILO_FORGEJO_SMTP_PASSWORD_FILE: '/srv/konzilo/secrets/smtp', KONZILO_BACKUP_KEY_FILE: '/srv/konzilo/secrets/backup-key', KONZILO_BACKUP_2_ACCESS_FILE: '/srv/konzilo/secrets/backup-2-access' }).services.settings;
+  assert.deepEqual(given.volumes.slice(0, 3), ['/srv/site:/site:ro', kept('/srv/konzilo/secrets', '/secrets'), kept('/srv/konzilo/secrets/smtp', '/smtp-password')]);
+  assert.deepEqual([given.volumes[3], given.volumes[5]], [kept('/srv/konzilo/secrets/backup-key', '/backup/key'), kept('/srv/konzilo/secrets/backup-2-access', '/backup/2-access')]);
   assert.equal(given.environment.KONZILO_FORGEJO_SMTP_PASSWORD_FILE, '/smtp-password', 'where it finds the file');
+  assert.deepEqual([given.environment.KONZILO_BACKUP_KEY_FILE, given.environment.KONZILO_BACKUP_2_ACCESS_FILE, given.environment.KONZILO_BACKUP_1_ACCESS_FILE], ['/backup/key', '/backup/2-access', '']);
   // Each service that runs on a server waits for it, by what it waits for.
   const waitsFor = (name, seen = new Set()) => Object.keys(services[name].depends_on ?? {}).some((one) => one === 'settings' || (!seen.has(one) && waitsFor(one, seen.add(one))));
   for (const [name, service] of Object.entries(services)) {

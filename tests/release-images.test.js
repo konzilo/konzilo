@@ -37,7 +37,7 @@ test('builds an image per role, each from its Dockerfile with the pins versions.
   assert.deepEqual(byName['konzilo-web'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, KLAUSPOST_COMPRESS: versions.KLAUSPOST_COMPRESS, CADDY: versions.CADDY, CADDY_DIGEST: versions.CADDY_DIGEST });
   assert.deepEqual(byName['konzilo-typesense'].args, { TYPESENSE: versions.TYPESENSE, TYPESENSE_DIGEST: versions.TYPESENSE_DIGEST });
   assert.deepEqual(byName['konzilo-builder'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, KLAUSPOST_COMPRESS: versions.KLAUSPOST_COMPRESS, GIT_LFS: versions.GIT_LFS });
-  assert.deepEqual(byName['konzilo-backup'].services, ['backup']);
+  assert.deepEqual(byName['konzilo-backup'].services, ['backup', 'collect']);
   assert.deepEqual(byName['konzilo-backup'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, RESTIC: versions.RESTIC, RCLONE: versions.RCLONE });
   for (const key of ['GO', 'X_NET', 'KLAUSPOST_COMPRESS', 'RESTIC', 'RCLONE']) assert.match(versions[key] ?? '', /^\d+\.\d+\.\d+$/, key);
   for (const { name, args } of images) for (const [key, value] of Object.entries(args)) assert.doesNotMatch(value, /\$/, `${name} ${key}`);

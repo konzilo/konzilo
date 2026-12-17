@@ -135,6 +135,18 @@ export function buildControl(folder) {
     // holds them as a purge does, its mark saying whose it is, `by`, so that a later one can tell
     // a mark left by an export that was stopped (src/archive/volumes.js); a purge's says nothing.
     holdBuilds: (by = '') => whole(PURGING, by),
+    // Holds the builds back by the mark `by` where no mark holds them yet, at once, so that of two
+    // that would hold them, a purge and a collection, one alone does; gives whether it did.
+    takeBuilds: (by = '') => {
+      mkdirSync(folder, { recursive: true });
+      try {
+        writeFileSync(place(PURGING), by, { flag: 'wx' });
+        return true;
+      } catch (error) {
+        if (error.code === 'EEXIST') return false;
+        throw error;
+      }
+    },
     releaseBuilds: () => rmSync(place(PURGING), { force: true }),
     buildsHeld: () => existsSync(place(PURGING)),
     // What the mark that holds the builds back says, or null where none does.

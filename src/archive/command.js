@@ -9,6 +9,7 @@
 import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
+import { MOST_DESTINATIONS, NUMBERS } from '../backup/destinations.js';
 import { ARCHIVE_EXTENSION } from './index.js';
 import { identitiesIn, LOCKED_EXTENSION, LOCKED_TO_KEY, lockOn, recipientFault, recipientsIn } from './lock.js';
 import { isPersonName } from '../people.js';
@@ -222,10 +223,10 @@ export function importRequest(args) {
 // What `konzilo restore <args>` asks: { list, destination, replace, snapshot }, `destination` the
 // number of the destination, 1 where none is given, and `snapshot` the ID given, or none.
 export function restoreRequest(args) {
-  const { given, rest } = split(args, ['--list', '--replace'], { '--destination': 'the number of a backup destination, 1 to 3' });
+  const { given, rest } = split(args, ['--list', '--replace'], { '--destination': `the number of a backup destination, 1 to ${MOST_DESTINATIONS}` });
   const [destination = '1', ...more] = given.get('--destination') ?? [];
   if (more.length > 0) throw new UsageError('restore takes one destination');
-  if (!/^[1-3]$/.test(destination)) throw new UsageError(`--destination takes the number of a backup destination, 1 to 3, as KONZILO_BACKUP_1 to KONZILO_BACKUP_3 name them, and was given ${destination}`);
+  if (!NUMBERS.map(String).includes(destination)) throw new UsageError(`--destination takes the number of a backup destination, 1 to ${MOST_DESTINATIONS}, as KONZILO_BACKUP_1 to KONZILO_BACKUP_${MOST_DESTINATIONS} name them, and was given ${destination}`);
   if (rest.length > 1) throw new UsageError(`restore takes one snapshot, and was given ${rest.length}: ${rest.join(', ')}`);
   if (given.has('--list') && (rest.length > 0 || given.has('--replace'))) throw new UsageError('--list lists the snapshots and restores none: leave out the snapshot and --replace');
   if (rest.length === 1 && !/^[0-9a-f]{4,64}$/.test(rest[0])) throw new UsageError(`${JSON.stringify(rest[0])} is no snapshot's ID: give it, or the start of it, as --list lists it`);

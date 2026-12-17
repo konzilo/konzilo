@@ -641,9 +641,10 @@ services:
   # settings name, KONZILO_BACKUP_1 to KONZILO_BACKUP_3 (README.md, What a server sets), and backs
   # the site up to each due by restic, from within the project, as no container gets Docker's
   # socket and nothing is put on the host. It holds the builds by a purge's mark and, for the
-  # seconds Forgejo's data and the service's are copied, every save, by a mark in `backup-control`,
-  # which the web server and `editors` read; collects the site's parts as an archive holds them
-  # (ADR 0006), its databases by SQLite's own means; lets the saves go; and sends the whole archive,
+  # seconds a consistent point of the site is taken, every save, by a file for each second in
+  # `backup-control`, which the web server and `editors` read; lets the saves go; collects the
+  # site's parts as an archive holds them (ADR 0006), its databases by SQLite's own means and each
+  # repository as its refs stood; and sends the whole archive,
   # unlocked, to each destination, a restic repository encrypted by restic's own key, which the
   # backup's key opens, so that a snapshot stores only what changed. It sends each purge made, as
   # the purge's program hands it over in `purges-made`, to each destination's record of purges,
@@ -651,10 +652,10 @@ services:
   # `editors` shows Admins, and at its start, in its log, warns where the site has none. It is in a
   # network of its own with a way out, which nothing else reaches, and alone holds the backup's key
   # and what reaches each destination. `konzilo export` collects its parts by the same way, in a
-  # container of this service's own.
+  # container of `collect`'s, below.
   backup:
     <<: *hardened
-    build:
+    build: &backup-build
       context: ${KONZILO_CORE}
       dockerfile: compose/backup/Dockerfile
       args:
@@ -700,8 +701,41 @@ services:
       KONZILO_BACKUP_TIMES: ${KONZILO_BACKUP_TIMES:-}
       KONZILO_BACKUP_KEEP: ${KONZILO_BACKUP_KEEP:-}
     secrets: [backup-key, backup-1-access, backup-2-access, backup-3-access, backup-ssh-key, backup-known-hosts]
+    # What it only reads, read-only. It writes the service's data's shared index alone, as a reader
+    # of a database in WAL mode marks its place there, so that the service's writes and its copy
+    # see each other; the builds' mark, by which it holds them; its own marks and state; its work;
+    # and the purges handed over, which it takes away once each destination has them.
     volumes:
-      - forgejo-data:/forgejo-data
+      - forgejo-data:/forgejo-data:ro
+      - service-data:/service-data
+      - state:/state:ro
+      - site-public:/public:ro
+      - build-control:/control
+      - purge-control:/purge-control:ro
+      - backup-control:/backup-control
+      - backup-work:/backup-work
+      - purges-made:/purges-made
+      - ${KONZILO_SITE_DIR:-.}:/site:ro
+
+  # The backup's program as `konzilo export` and `konzilo restore` run it where they need neither
+  # its secrets nor its way out (ADR 0099): to collect the site's parts, by `docker compose run
+  # --rm collect`, and to read and hand over again the purges not yet sent. It mounts what the
+  # backup mounts, alike, with no network and no secret, and runs only when asked.
+  collect:
+    <<: *hardened
+    build: *backup-build
+    image: konzilo-backup:${KONZILO_SITE}
+    profiles: [tools]
+    init: true
+    network_mode: none
+    stop_grace_period: 10s
+    cpus: 1
+    mem_limit: 1g
+    command: ["node", "/konzilo/bin/konzilo-backup.js", "parts"]
+    environment:
+      KONZILO_SITE: ${KONZILO_SITE}
+    volumes:
+      - forgejo-data:/forgejo-data:ro
       - service-data:/service-data
       - state:/state:ro
       - site-public:/public:ro

@@ -79,10 +79,10 @@ import hosts_{$KONZILO_WEB_HTTPS:off}
 
 # Forgejo, as each host's way through to it passes a request on: one that would write to it, such
 # as a save, waits while the backup holds the saves, as the web server's own check below tells it
-# each second, for the seconds the backup copies, and a minute and a half at most, and then goes
-# through, so that no save fails for a backup (ADR 0099); every other request goes at once. A
-# host's block names what writes, `@konzilo_write`, since a snippet's matcher would be named again
-# in each place it is put.
+# each second, for the seconds the backup takes a consistent point of the site, which it bounds
+# well under the minute and a half a request waits here, and then goes through, so that no save
+# fails for a backup (ADR 0099); every other request goes at once. A host's block names what
+# writes, `@konzilo_write`, since a snippet's matcher would be named again in each place it is put.
 (forgejo_proxy) {
 	reverse_proxy @konzilo_write {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
 		header_up -X-Real-IP
@@ -98,14 +98,16 @@ import hosts_{$KONZILO_WEB_HTTPS:off}
 	}
 }
 
-# Whether the saves may go to Forgejo: 503 while the backup's mark that holds them is there, in the
-# volume the backup shares with the web server, and 200 otherwise, on the loopback alone, locally
-# and on a server alike, for the web server's own checks above (ADR 0099).
+# Whether the saves may go to Forgejo: 503 while the backup's hold of them is there for the second
+# it is, a file by the second's Unix time in the volume the backup shares with the web server, which
+# the backup writes a few seconds ahead, so that a hold whose holder is gone ends by itself within
+# seconds; and 200 otherwise, on the loopback alone, locally and on a server alike, for the web
+# server's own checks above (ADR 0099).
 http://127.0.0.1:2081 {
 	bind 127.0.0.1
 	@konzilo_saves_held file {
 		root /srv/backup-control
-		try_files /saves-held
+		try_files /saves-held-{time.now.unix}
 	}
 	handle @konzilo_saves_held {
 		respond 503

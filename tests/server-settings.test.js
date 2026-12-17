@@ -209,3 +209,23 @@ test('refuses a backup destination without the backup\'s key, and a level it doe
   assert.deepEqual(settingsOf({ KONZILO_BACKUP_1: 's3:s3.example.com/acme', KONZILO_BACKUP_KEY_FILE: 'set', KONZILO_BACKUP_1_LEVEL: 'standard' }), []);
   assert.deepEqual(settingsOf({ KONZILO_PORT_MAIL: '8025', KONZILO_BACKUP_1: 's3:s3.example.com/acme' }), ['KONZILO_PORT_MAIL', 'KONZILO_BACKUP_KEY_FILE'], 'in the order of the settings');
 });
+
+// The backup's own secrets (ADR 0099), as the checker is given them mounted: a key, a destination's
+// access or the SSH key within the site's folder is refused as the server's secrets are there.
+test('refuses a backup key, a destination\'s access file or the backup\'s SSH key within the site\'s folder, naming the setting', () => {
+  const backup = { KONZILO_BACKUP_1: 'sftp:b@example.org:/a', KONZILO_BACKUP_KEY_FILE: '/backup/key', KONZILO_BACKUP_1_ACCESS_FILE: '/backup/1-access', KONZILO_BACKUP_SSH_KEY_FILE: '/backup/ssh-key', KONZILO_BACKUP_KNOWN_HOSTS_FILE: 'given' };
+  const refusals = serverSettingsRefusals({ ...IN_ORDER, ...backup }, { within: ['KONZILO_BACKUP_KEY_FILE', 'KONZILO_BACKUP_1_ACCESS_FILE', 'KONZILO_BACKUP_SSH_KEY_FILE'], readAccess: () => '' });
+  assert.deepEqual(refusals.map(({ setting }) => setting), ['KONZILO_BACKUP_1_ACCESS_FILE', 'KONZILO_BACKUP_KEY_FILE', 'KONZILO_BACKUP_SSH_KEY_FILE']);
+  for (const { says } of refusals) assert.match(says, /lies within the site's folder: keep it with the server's own secrets, outside the site repository/);
+  assert.deepEqual(serverSettingsRefusals({ ...IN_ORDER, ...backup }, { readAccess: () => '' }), []);
+});
+
+// rclone's FTP without TLS, however the destination and its access file set it (ADR 0099), refused
+// before the server starts, naming the setting that sets it.
+test('refuses a destination of FTP without TLS, from its access file or from the destination itself', () => {
+  const ftp = { KONZILO_BACKUP_KEY_FILE: '/backup/key', KONZILO_BACKUP_1_ACCESS_FILE: '/backup/1-access' };
+  const access = (text) => (path) => (path === '/backup/1-access' ? text : assert.fail(path));
+  assert.deepEqual(serverSettingsRefusals({ ...IN_ORDER, ...ftp, KONZILO_BACKUP_1: 'rclone:files:site' }, { readAccess: access('RCLONE_CONFIG_FILES_TYPE=ftp\n') }).map(({ setting }) => setting), ['KONZILO_BACKUP_1_ACCESS_FILE']);
+  assert.deepEqual(serverSettingsRefusals({ ...IN_ORDER, ...ftp, KONZILO_BACKUP_1: 'rclone::ftp,host=ftp.example.org:site' }, { readAccess: access('') }).map(({ setting }) => setting), ['KONZILO_BACKUP_1']);
+  assert.deepEqual(serverSettingsRefusals({ ...IN_ORDER, ...ftp, KONZILO_BACKUP_1: 'rclone:files:site' }, { readAccess: access('RCLONE_CONFIG_FILES_TYPE=ftp\nRCLONE_CONFIG_FILES_EXPLICIT_TLS=true\n') }), []);
+});
