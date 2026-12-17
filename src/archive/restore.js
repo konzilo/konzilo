@@ -13,8 +13,8 @@
 // purge's program, in a container of its own, make again each purge the snapshot does not note, by
 // the instance's token the snapshot holds, so that the site's first build makes the release anew.
 // Where anything fails once the import has begun to replace the project's data, the site is left
-// stopped and the restore fails, naming the step; where the import refuses before, the purge's
-// program runs again as it did. The start is left to `docker compose up --wait`. A project that
+// stopped and the restore fails, naming the step; where the import refuses before, or a signal
+// stops the restore before, the purge's program runs again as it did. The start is left to `docker compose up --wait`. A project that
 // holds data is refused unless told to replace it, before anything is read, as the import refuses
 // it.
 
@@ -27,7 +27,7 @@ import { purgesRecord, recordWith } from '../backup/purges.js';
 import { momentOf } from '../format/moment.js';
 import { dockerOf } from './compose-project.js';
 import { ImportBroke, importSite } from './import.js';
-import { ownFolder } from './own-folder.js';
+import { onStop, ownFolder } from './own-folder.js';
 import { Refusal } from './refusal.js';
 
 // What a restore will not do, or could not finish, said in plain words.
@@ -83,8 +83,9 @@ export function snapshotChosen(snapshots, chosen) {
 // line for whoever runs the command. `changing()`: what runs as the restore begins to change the
 // project, as the import begins to replace its data, once all is read, or, where it holds none
 // yet, at once (src/update/restore-mark.js). `importArchive`: what takes the archive
-// in, as importSite().
-export async function restoreSite({ folder, destination = 1, snapshot, replace = false, docker = dockerOf({ folder }), log = () => {}, changing = () => {}, importArchive = importSite }) {
+// in, as importSite(). `signals` and `exit`: what tells of a signal that stops the command, and
+// what ends it then, as own-folder.js takes them.
+export async function restoreSite({ folder, destination = 1, snapshot, replace = false, docker = dockerOf({ folder }), log = () => {}, changing = () => {}, importArchive = importSite, signals = process, exit = (status) => process.exit(status) }) {
   const project = docker.project();
   // What the project holds before the backup's program, in containers of its own, makes the
   // volumes it mounts, empty, which the import then replaces.
@@ -96,9 +97,22 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
   const listed = await snapshotsOf({ folder, destination, docker });
   const { snapshot: chosen, refused } = snapshotChosen(listed.snapshots, snapshot);
   if (refused) throw new RestoreRefusal(`destination ${destination}, ${listed.destination}, ${refused}`);
-  const own = await ownFolder('konzilo-restore-');
-  // Whether the purge's program was stopped here, and is started again where nothing is changed.
-  let purgesHeld = false;
+  const own = await ownFolder('konzilo-restore-', { signals, exit });
+  // The purge's program, where the restore stopped it, is started again where the restore ends
+  // before it begins to change the project, at its end or as a signal stops it: what lets go of
+  // that, or null.
+  let purgesHeld = null;
+  const startPurgesAgain = () => {
+    try {
+      docker.compose('start', 'purge');
+    } catch (error) {
+      log(`the purge's program could not be started again: ${String(error.message ?? error).trim()}; start it with: docker compose up --wait`);
+    }
+  };
+  const purgesLetGo = () => {
+    purgesHeld?.();
+    purgesHeld = null;
+  };
   try {
     // The backup runs on meanwhile, noting each purge handed over at every destination before it
     // takes it off the disk, and letting go of a snapshot and the purges no older one needs: so the
@@ -106,9 +120,10 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     // and the snapshot last, which is then still there, and every purge made since it with it.
     let unsent = { purges: [] };
     if (held.length > 0) {
-      purgesHeld = docker.compose('ps', '--services', '--status', 'running').split('\n').includes('purge');
+      const running = docker.compose('ps', '--services', '--status', 'running').split('\n').includes('purge');
       log('stopping the purge\'s program, so that no purge is made the restore would not make again');
       docker.compose('stop', 'purge');
+      if (running) purgesHeld = onStop(startPurgesAgain, { signals, exit });
       // Kept through the import, in the volume they are in, for the backup to send.
       unsent = purgesRecord(await backupSays(docker.collect(['unsent'])));
     }
@@ -118,14 +133,17 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     await backupSays(docker.backup(['dump', String(destination), chosen.id]), { output: createWriteStream(file, { mode: 0o600 }) });
     let manifest;
     try {
-      manifest = await importArchive({ folder, file, replace: true, keep: ['purges-made'], changing, docker, log });
+      manifest = await importArchive({ folder, file, replace: true, keep: ['purges-made'], changing: () => {
+        purgesLetGo();
+        changing();
+      }, docker, log });
     } catch (error) {
       if (!(error instanceof ImportBroke)) throw error;
-      purgesHeld = false;
+      purgesLetGo();
       leaveStopped(docker);
       throw new RestoreRefusal(`the import of the snapshot broke while ${error.step}: ${error.message.replace(/\.$/, '')}. The site is left stopped, half replaced: do not start it, and restore again once that is put right`);
     }
-    purgesHeld = false;
+    purgesLetGo();
     await own.remove();
     let again = { made: [], found: [] };
     if (record.purges.length === 0) return { destination: listed.destination, snapshot: chosen, manifest, ...again };
@@ -157,11 +175,8 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     return { destination: listed.destination, snapshot: chosen, manifest, ...again };
   } finally {
     if (purgesHeld) {
-      try {
-        docker.compose('start', 'purge');
-      } catch (error) {
-        log(`the purge's program could not be started again: ${String(error.message ?? error).trim()}; start it with: docker compose up --wait`);
-      }
+      purgesLetGo();
+      startPurgesAgain();
     }
     await own.remove();
   }

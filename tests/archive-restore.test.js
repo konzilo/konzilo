@@ -250,6 +250,22 @@ test('starts the purge\'s program again where the import refuses before it chang
   assert.ok(!order(stopped.calls).includes('compose start purge'), 'one that was not running stays so');
 });
 
+test('starts the purge\'s program again where a signal stops the restore before it changes anything, and leaves it stopped once it has begun to', async () => {
+  for (const [changedFirst, started] of [[false, true], [true, false]]) {
+    const docker = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }) });
+    const signals = new EventEmitter();
+    const ended = [];
+    await restoreSite({ folder: '/srv/acme', replace: true, docker, signals, exit: (status) => ended.push(status), importArchive: async ({ changing }) => {
+      if (changedFirst) changing();
+      // Ctrl-C at the terminal, as the archive is unpacked or the data replaced.
+      signals.emit('SIGINT', 'SIGINT');
+      return { site: 'acme' };
+    } });
+    assert.deepEqual(ended, [130]);
+    assert.equal(order(docker.calls).includes('compose start purge'), started, changedFirst ? 'half replaced, it stays stopped' : 'nothing changed, it runs again');
+  }
+});
+
 test('leaves the site stopped, naming the step, where the import breaks once it has begun to replace the data', async () => {
   const unsent = purge('p-3', '2026-12-17T05:00:00Z', 'Ines');
   const docker = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }, { purges: [unsent] }) });
