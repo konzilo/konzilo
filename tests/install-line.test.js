@@ -507,6 +507,19 @@ test('runs the konzilo command with the dependencies the release\'s lock pins, e
   assert.match(unlocked.stderr, /holds no lock of its dependencies, vendor\/konzilo\/package-lock\.json/);
 }));
 
+// The packages of the lock `lock` that `npm ci --omit=dev --omit=peer` installs and whose install
+// scripts it would run, which the konzilo command, with --ignore-scripts, never runs.
+const scripted = (lock) => Object.entries(lock.packages ?? {})
+  .filter(([path, one]) => path !== '' && one.hasInstallScript && !one.dev && !one.peer)
+  .map(([path]) => path.replace(/^(?:.*\/)?node_modules\//, ''));
+
+test('takes no release whose lock holds a production dependency with an install script, which the konzilo command would install unrun', () => {
+  const standIn = { packages: { '': { name: '@kntnt/konzilo' }, 'node_modules/fsevents': { dev: true, optional: true, hasInstallScript: true }, 'node_modules/sharp': { hasInstallScript: true }, 'node_modules/a/node_modules/esbuild': { optional: true, hasInstallScript: true }, 'node_modules/yaml': {} } };
+  assert.deepEqual(scripted(standIn), ['sharp', 'esbuild']);
+  const lock = JSON.parse(readFileSync(join(core, 'package-lock.json'), 'utf8'));
+  assert.deepEqual(scripted(lock), [], 'each of these runs a script as npm installs it, which the konzilo command on a server never runs (compose/konzilo-install.sh, konzilo_command): find a version without one, or a way to do without the script, before a release carries it');
+});
+
 test('is given in the guide with the release it is of and its SHA-256, which the guide holds, from the first release that carries it', () => {
   const { version } = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8'));
   const guide = readFileSync(join(core, 'compose/README.md'), 'utf8');
