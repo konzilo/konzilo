@@ -1,6 +1,6 @@
 # ADR 0012: Pin the platform versions in one file
 
-**Date:** 2026-11-03, amended 2026-11-12, 2026-11-13 and 2026-12-17 · **Status:** Accepted as a technical choice; Thomas may veto. Forgejo pulled from `data.forgejo.org` (2026-11-12), SPDX's license list pinned by its release beside the rest (2026-11-13), and the release's tools and Git LFS pinned here (2026-12-17), technical choices Thomas may veto.
+**Date:** 2026-11-03, amended 2026-11-12, 2026-11-13 and 2026-12-17 · **Status:** Accepted as a technical choice; Thomas may veto. Forgejo pulled from `data.forgejo.org` (2026-11-12), SPDX's license list pinned by its release beside the rest (2026-11-13), and the release's tools and Git LFS pinned here (2026-12-17), technical choices Thomas may veto. Chosen on 2026-12-17, as a technical choice Thomas may veto: a release's Compose files carry `scripts/versions` beside `versions.env`, so that a server reads the pins of the release its site pins, Docker's among them, by the one reader, with no checkout of the core.
 
 ## Decision
 
