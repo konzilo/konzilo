@@ -121,9 +121,11 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     let unsent = { purges: [] };
     if (held.length > 0) {
       const running = docker.compose('ps', '--services', '--status', 'running').split('\n').includes('purge');
+      // Held before the stop, so that a signal that cuts the stop short starts it again too, which
+      // changes nothing where it still runs.
+      if (running) purgesHeld = onStop(startPurgesAgain, { signals, exit });
       log('stopping the purge\'s program, so that no purge is made the restore would not make again');
       docker.compose('stop', 'purge');
-      if (running) purgesHeld = onStop(startPurgesAgain, { signals, exit });
       // Kept through the import, in the volume they are in, for the backup to send.
       unsent = purgesRecord(await backupSays(docker.collect(['unsent'])));
     }
