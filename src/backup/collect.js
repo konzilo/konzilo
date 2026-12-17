@@ -59,11 +59,11 @@ export const FOLDERS = Object.freeze({
 // How often a collection renews its marks, and a run of the backup's program its folder.
 export const RENEW = 10_000;
 
+const RUNS = 'runs';
 // The folder of a run of the backup's program of its own in the backup's work, `work`, by its
 // collection's identity, for the parts it collects and the archive it writes, apart from another
 // run's; renewed every RENEW while the run lives, so that sweepLeft() takes away one a killed run
 // left.
-const RUNS = 'runs';
 export const runFolder = (work, collection) => join(work, RUNS, collection.id);
 
 // Why a collection is not made, said in plain words, by a reason a backup's state names it by
@@ -159,7 +159,7 @@ async function holdingSaves(marks, collection, { atMost, take }) {
     marks.releaseSaves();
     stop.abort(refusal);
   };
-  const lapsed = () => new CollectRefusal(REASON.lapsed, 'the saves\' hold broke, as the backup was kept from renewing it, so a save may have gone through as the site was copied. Try again');
+  const lapsed = () => new CollectRefusal(REASON.lapsed, 'the saves\' hold broke, as the backup was kept from renewing it or its files were taken away, so a save may have gone through as the site was copied. Try again');
   marks.holdSaves(collection);
   const renewing = setInterval(() => {
     if (!stop.signal.aborted && !marks.renewSaves(collection)) giveUp(lapsed());
