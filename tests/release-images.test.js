@@ -30,7 +30,7 @@ test('builds an image per role, each from its Dockerfile with the pins versions.
   assert.deepEqual(byName['konzilo-web'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, CADDY: versions.CADDY, CADDY_DIGEST: versions.CADDY_DIGEST });
   assert.deepEqual(byName['konzilo-typesense'].args, { TYPESENSE: versions.TYPESENSE, TYPESENSE_DIGEST: versions.TYPESENSE_DIGEST });
   assert.equal(byName['konzilo-builder'].args.GIT_LFS_ARM64_SHA256, versions.GIT_LFS_ARM64_SHA256);
-  assert.deepEqual(byName['konzilo-backup'].services, ['backup']);
+  assert.deepEqual(byName['konzilo-backup'].services, ['backup', 'collect']);
   assert.deepEqual(byName['konzilo-backup'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, RESTIC: versions.RESTIC, RESTIC_DIGEST: versions.RESTIC_DIGEST, RCLONE: versions.RCLONE, RCLONE_DIGEST: versions.RCLONE_DIGEST });
   for (const { name, args } of images) for (const [key, value] of Object.entries(args)) assert.doesNotMatch(value, /\$/, `${name} ${key}`);
 });

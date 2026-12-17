@@ -18,8 +18,7 @@
 // visitors' data, each form's submissions and the consent records, is left on the server, out of
 // the copy of the service's data, whole or scrubbed, in the same pass as the scrub.
 
-import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { partsIn, partsMissing } from '../backup/collect.js';
@@ -28,6 +27,7 @@ import { dockerOf } from './compose-project.js';
 import { extractTar } from './files.js';
 import { archiveName, LOCKED_EXTENSION, writeArchive } from './index.js';
 import { instructionOf } from './instruction.js';
+import { ownFolder } from './own-folder.js';
 import { Refusal } from './refusal.js';
 import { leaveVisitorsOut, scrubForgejoDatabase, scrubServiceData } from './scrub.js';
 import { trackedChanges } from './site-repository.js';
@@ -136,8 +136,10 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
     if (changes.length > 0) throw new ExportRefusal(`the site's folder has changes Git tracks and no commit holds, which an archive would leave out: ${changes.join(', ')}. Commit them, or set them aside, and export again`);
   }
   const target = await targetOf(file, project.site, made, Boolean(lock));
-  const work = await mkdtemp(join(tmpdir(), 'konzilo-export-'));
-  const parts = join(work, 'parts');
+  // The parts, unlocked, every secret of a whole archive among them, which only its owner reads and
+  // nothing leaves behind.
+  const own = await ownFolder('konzilo-export-');
+  const parts = join(own.folder, 'parts');
   const context = { folder, docker, parts, holds, kind, visitorsLeftOnServer, onHeld, log };
   try {
     await mkdir(parts);
@@ -164,6 +166,6 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
     });
     return { file: target, manifest };
   } finally {
-    await rm(work, { recursive: true, force: true });
+    await own.remove();
   }
 }
