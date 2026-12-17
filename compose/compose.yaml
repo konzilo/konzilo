@@ -614,6 +614,9 @@ services:
         RCLONE_DIGEST: ${RCLONE_DIGEST}
     image: konzilo-backup:${KONZILO_SITE}
     init: true
+    # Once the volumes it reads are made by the programs that write them.
+    depends_on:
+      seed: { condition: service_completed_successfully }
     networks: [backup]
     restart: unless-stopped
     stop_grace_period: 10s

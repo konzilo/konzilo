@@ -24,8 +24,9 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --omit=peer --no-audit --no-fund
 COPY bin bin
 COPY src src
-# A volume takes its first owner from the folder it is mounted on.
+# A volume takes its first owner from the folder it is mounted on, the containers' user, as each
+# other image that mounts it gives it.
 RUN mkdir -p /forgejo-data /service-data /state /public /control /purge-control /backup-control /backup-work /purges-made \
-	&& chown node:node /backup-control /backup-work /purges-made
+	&& chown node:node /forgejo-data /service-data /state /public /control /purge-control /backup-control /backup-work /purges-made
 USER node
 CMD ["node", "/konzilo/bin/konzilo-backup.js"]

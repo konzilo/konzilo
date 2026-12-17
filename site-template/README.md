@@ -131,7 +131,7 @@ npm reads `overrides` from the site's own `package.json` alone, never from the c
 
 ## A site on a server of its own
 
-A server runs this repository as it is, with the core's server overlay beside its `compose.yaml` and a settings file of the server's own, `server.env`, beside `.env`, which names the site's hosts, its certificates' CA, Forgejo's mail server and the first Admin, and which this repository's `.gitignore` keeps out of Git ([`compose/`](../compose/README.md#a-site-on-a-server-of-its-own)). A server's site starts with no person and no demo content: its first Admin is invited by mail, and its content is written in the editor or brought from a local copy's archive, as [A site brought from an archive](#a-site-brought-from-an-archive) says.
+A server runs this repository as it is, with the core's server overlay beside its `compose.yaml` and a settings file of the server's own, `server.env`, beside `.env`, which names the site's hosts, its certificates' CA, Forgejo's mail server, the first Admin and the backup's destinations, and which this repository's `.gitignore` keeps out of Git ([`compose/`](../compose/README.md#a-site-on-a-server-of-its-own)). A server's site starts with no person and no demo content: its first Admin is invited by mail, and its content is written in the editor or brought from a local copy's archive, as [A site brought from an archive](#a-site-brought-from-an-archive) says. The site backs itself up to the destinations `server.env` names, and `konzilo restore` brings a backup back, on that server or on a new one with the same settings and the backup's key ([`compose/`](../compose/README.md#backing-a-site-up)).
 
 ## A site brought from an archive
 

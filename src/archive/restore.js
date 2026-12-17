@@ -8,7 +8,8 @@
 // program, in a container of its own, make again each purge the snapshot does not note, by the
 // instance's token the snapshot holds. Where it made any, it takes the release in use away, which
 // may hold what they took, so that the site's first build makes it anew. The start is left to
-// `docker compose up --wait`.
+// `docker compose up --wait`. A project that holds data is refused unless told to replace it,
+// before anything is read, as the import refuses it.
 
 import { createWriteStream } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -73,6 +74,10 @@ export function snapshotChosen(snapshots, chosen) {
 // line for whoever runs the command.
 export async function restoreSite({ folder, destination = 1, snapshot, replace = false, docker = dockerOf({ folder }), log = () => {} }) {
   const project = docker.project();
+  // What the project holds before the backup's program, in containers of its own, makes the
+  // volumes it mounts, empty, which the import then replaces.
+  const held = docker.existing(Object.values(project.volumes));
+  if (held.length > 0 && !replace) throw new RestoreRefusal(`this site's Compose project, ${project.name}, holds data already, in ${held.join(', ')}. Give --replace to stop it and replace its data with the backup's, or restore into a project of its own`);
   const listed = await snapshotsOf({ folder, destination, docker });
   const { snapshot: chosen, refused } = snapshotChosen(listed.snapshots, snapshot);
   if (refused) throw new RestoreRefusal(`destination ${destination}, ${listed.destination}, ${refused}`);
@@ -82,7 +87,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     const file = join(work, `${project.site}.konzilo`);
     await backupSays(docker, ['dump', String(destination), chosen.id], createWriteStream(file));
     const record = purgesRecord(await backupSays(docker, ['purges', String(destination)]));
-    const manifest = await importSite({ folder, file, replace, docker, log });
+    const manifest = await importSite({ folder, file, replace: true, docker, log });
     await rm(file, { force: true });
     let again = { made: [], found: [] };
     if (record.purges.length > 0) {

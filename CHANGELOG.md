@@ -15,6 +15,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A server's site starts with no person and no demo content: its source repository starts empty, or from a local copy's archive by `konzilo import`.
 - `KONZILO_LAUNCHED=1` in a server's settings has every build load the tag manager the site settings choose, and a build without it loads none (ADR 0050).
 - The *Mail* page says that the mail the site's Forgejo sends, such as a colleague's link to choose a password, is set in the server's settings, apart from what the page sets.
+- A site backs itself up from within its Compose project, with nothing put on the host: a container of its own, `backup`, wakes at each backup destination's times, holds every save for the seconds it copies, so that a save waits and then goes through, and sends the whole archive, by restic, encrypted, to up to three destinations, `KONZILO_BACKUP_1` to `KONZILO_BACKUP_3`, each one of restic's own, SFTP, S3 and services that speak it, Azure Blob Storage, Google Cloud Storage, OpenStack Swift or restic's REST server, or one rclone reaches, such as Google Drive, OneDrive, Dropbox, WebDAV or FTP over TLS. A snapshot stores only what changed since the last. One key, the backup's, opens them all (ADR 0099).
+- Each destination has a backup level: `basic`, a backup each night kept seven days, the level of one that names none; `standard`, each night, keeping 14 daily and four weekly; `extended`, each hour, keeping 48 hourly, 30 daily, eight weekly and six monthly; or `custom`, the server's own times and counts.
+- A site with no backup destination warns at every start, in the backup's log, and its Admins are told on the editor's *Publishing* page, which also says when a backup failed, naming the destination and why. A server's settings are refused for a destination without the backup's key and a level that is none.
+- `konzilo restore`, run in a site's folder on the server that made the backup or a new one with the same settings and the backup's key, takes a snapshot back, the newest unless one is named, and makes again every purge made since it was taken, before the site opens, saying which snapshot and which purges; `konzilo restore --list` lists the snapshots a destination holds.
+
+### Changed
+
+- `konzilo export` collects the site's parts the way the backup does, from within the project, and holds every save at the web server for the seconds it copies, rather than pausing Forgejo; its archives are as before.
 
 ## [0.40.0] – 2026-12-16
 
