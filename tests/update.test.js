@@ -6,17 +6,20 @@
 // against stand-ins for Git, Docker and the site, each way it can go.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
-import { serverRequest, usageOf, UsageError } from '../src/archive/command.js';
+import { restoreRequest, serverRequest, usageOf, UsageError } from '../src/archive/command.js';
 import { movedParts, restoreChoice } from '../src/update/choice.js';
+import { markedRestore, restoreUnfinished } from '../src/update/restore-mark.js';
 import { dataVersions } from '../src/update/data-versions.js';
 import { hostChecks, untilAnswering } from '../src/update/hosts.js';
-import { backupTaken, imagesIn, releaseOf, serverSettings, startSite, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
+import { backupTaken, imagesIn, releaseOf, serverOf, serverSettings, startSite, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
 
 const FORGEJO = { version: 305, forgejo_version: 44, migrations: 120 };
 
@@ -98,12 +101,18 @@ test('waits for the hosts that answered before, and names each that does not ans
   assert.deepEqual(await untilAnswering(checks, ['a.example', 'b.example'], { asking, every: 1, within: 20 }), ['b.example answered 502']);
 });
 
-test('reads a server\'s settings file, and knows a folder without one', () => {
+test('reads a server\'s settings as Compose reads them, by Compose itself, and knows a folder without them', () => {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-env-'));
   try {
-    assert.equal(serverSettings(folder), null);
-    writeFileSync(join(folder, 'server.env'), '# a comment\nKONZILO_PUBLIC_HOST=example.org\nKONZILO_FIRST_ADMIN_NAME=Anna Andersson\n');
-    assert.deepEqual(serverSettings(folder), { KONZILO_PUBLIC_HOST: 'example.org', KONZILO_FIRST_ADMIN_NAME: 'Anna Andersson' });
+    const asked = [];
+    // Compose, which reads .env and server.env as it reads them, quotes and `${}` among them.
+    const docker = { compose: (...args) => asked.push(args.join(' ')) && 'PATH=/usr/bin\nKONZILO_PUBLIC_HOST=example.org\nKONZILO_FIRST_ADMIN_NAME=Anna Andersson\nKONZILO_REDIRECT_HOSTS=\n' };
+    assert.equal(serverSettings(folder, docker), null);
+    assert.deepEqual(asked, [], 'no server.env, nothing asked');
+    writeFileSync(join(folder, 'server.env'), 'KONZILO_PUBLIC_HOST="example.org" # quoted\n');
+    const settings = serverSettings(folder, docker);
+    assert.deepEqual(asked, ['config --environment']);
+    assert.deepEqual([settings.KONZILO_PUBLIC_HOST, settings.KONZILO_FIRST_ADMIN_NAME, settings.KONZILO_REDIRECT_HOSTS], ['example.org', 'Anna Andersson', '']);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -138,9 +147,13 @@ test('reads the backup now took from the JSON on its standard output and its exi
   assert.throws(() => backupTaken({ status: 143, signal: null, stdout: '', stderr: 'konzilo-backup: backing up to KONZILO_BACKUP_1\n' }), refusal('the backup was stopped by SIGTERM, so nothing is updated'));
   assert.throws(() => backupTaken({ status: null, signal: 'SIGKILL', stdout: '', stderr: '' }), refusal('the backup was stopped by SIGKILL, so nothing is updated'));
   // Docker's own words, where the backup's container does not run; the program's last diagnostic,
-  // or an uncaught error's own line, where it failed otherwise.
+  // each line of which begins with its name, a failure of its own an error, where it failed
+  // otherwise.
   assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'service "backup" is not running\n' }), refusal('the backup could not be taken, so nothing is updated: service "backup" is not running'));
-  assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'konzilo-backup: backing up to KONZILO_BACKUP_1\nfile:///konzilo/bin/konzilo-backup.js:251\n  throw error;\n  ^\n\nError: EACCES: permission denied, open \'/backup-control/state.json.new\'\n    at writeFileSync (node:fs:2421:20)\n\nNode.js v26.15.0\n' }), refusal('the backup could not be taken, so nothing is updated: Error: EACCES: permission denied, open \'/backup-control/state.json.new\''));
+  assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'konzilo-backup: backing up to KONZILO_BACKUP_1\nkonzilo-backup: error: EACCES: permission denied, open \'/backup-control/state.json.new\'\n' }), refusal('the backup could not be taken, so nothing is updated: error: EACCES: permission denied, open \'/backup-control/state.json.new\''));
+  // Nothing is read but what the program says as its diagnostics, and Docker's own last words.
+  assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'Error: a line of no one\'s\nkonzilo-backup: error: the disk is full\n' }), refusal('the backup could not be taken, so nothing is updated: error: the disk is full'));
+  assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'konzilo-backup: error: TypeError: keep is not iterable\nkonzilo-backup:     at backUp (file:///konzilo/src/backup/program.js:148:17)\n' }), refusal('the backup could not be taken, so nothing is updated: error: TypeError: keep is not iterable'), 'the error, not the last line of its stack');
   assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'konzilo-backup: warning: the backup could not be made, and is tried again in a few minutes: the disk is full\n' }), refusal('the backup could not be taken, so nothing is updated: warning: the backup could not be made, and is tried again in a few minutes: the disk is full'));
 });
 
@@ -160,7 +173,7 @@ function standIn(script = {}) {
     server: {
       server: script.server ?? true,
       owned: () => script.owned ?? true,
-      owner: () => 999,
+      owner: () => 'konzilo',
       git: {
         changes: () => script.changes ?? [],
         fetch: () => step('fetch'),
@@ -182,9 +195,11 @@ function standIn(script = {}) {
       dataVersions: () => {
         steps.push('data');
         versions += 1;
+        if (versions > 1 && script.dataAgain instanceof Error) throw script.dataAgain;
         return versions === 1 ? { forgejo: FORGEJO, service: 23 } : (script.after ?? { forgejo: FORGEJO, service: 23 });
       },
-      answering: async () => step('answering', ['example.org', 'cms.example.org']),
+      answering: async () => step('answering', script.answered ?? ['example.org', 'cms.example.org', 'git.cms.example.org', 'preview.cms.example.org']),
+      hosts: () => ['example.org', 'cms.example.org', 'git.cms.example.org', 'preview.cms.example.org'],
       backup: async () => step('backup', script.backup ?? { destination: 1, snapshot: 'f'.repeat(64), said: [] }),
       pull: () => step('pull'),
       up: () => {
@@ -194,6 +209,7 @@ function standIn(script = {}) {
         if (tries === 1 && script.upAgain instanceof Error) throw script.upAgain;
       },
       failing: () => step('failing', script.failing ?? []),
+      restoreUnfinished: () => script.unfinished ?? null,
       untilAnswering: async () => step('untilAnswering', script.unanswered ?? []),
       stop: () => step('stop'),
       restore: async () => step('restore'),
@@ -218,7 +234,7 @@ test('changes nothing where the site is up to date, or where it may not update i
   assert.deepEqual(upToDate.steps, ['fetch']);
   for (const [script, words] of [
     [{ server: false }, /holds no server\.env/],
-    [{ owned: false }, /run it as the account that owns the site's folder/],
+    [{ owned: false }, /^run it as the account that owns the site's folder, konzilo, such as: sudo -u konzilo -i sh -c 'cd site && konzilo update'$/],
     [{ changes: [' M site-description.json'] }, /changes Git tracks and no commit holds, .*: site-description\.json/],
     [{ upstream: null }, /follows no branch/],
     [{ contains: false }, /which its repository's branch does not hold/],
@@ -254,7 +270,7 @@ test('brings the previous version back where a host that answered before does no
 
 test('says so where the previous version does not come up again either, and names the backup', async () => {
   const { server } = standIn({ up: new Error('failed'), upAgain: new Error('docker compose failed (1): container site-web-1 is unhealthy'), failing: [], backup: { file: '/srv/konzilo/updates/site-2026-12-17T12-00-00Z.konzilo' } });
-  await assert.rejects(updateSite(server), (error) => error instanceof UpdateFailure && /did not come up again either: container site-web-1 is unhealthy\. The backup taken before the update is the archive \/srv\/konzilo\/updates\/site-2026-12-17T12-00-00Z\.konzilo$/.test(error.message));
+  await assert.rejects(updateSite(server), (error) => error instanceof UpdateFailure && /did not come up again either: container site-web-1 is unhealthy\. The backup taken before the update is the archive \/srv\/konzilo\/updates\/site-2026-12-17T12-00-00Z\.konzilo\. Once that is put right/.test(error.message));
 });
 
 test('leaves the site as it was where the new images cannot be pulled', async () => {
@@ -270,4 +286,156 @@ test('starts a site once its images\' signatures check, and refuses one that pin
   await assert.rejects(startSite({ ...server, composeFiles: () => ['', ''] }), /pins no release of the core/);
   const failing = standIn({ up: new Error('docker compose failed (1): dependency failed to start'), failing: [{ service: 'sources', said: 'sources is unhealthy: EACCES' }] });
   await assert.rejects(startSite(failing.server), (error) => error instanceof UpdateRefusal && error.message === 'the site did not start: sources is unhealthy: EACCES');
+});
+
+test('says which step of bringing the previous version back failed, and the commands that finish it by hand', async () => {
+  const snapshot = 'f'.repeat(64);
+  const failing = async (script) => {
+    const { server, steps } = standIn({ up: new Error('failed'), failing: [{ service: 'editors', said: 'editors stopped with status 1' }], ...script });
+    let said;
+    await assert.rejects(updateSite(server), (error) => {
+      assert.ok(error instanceof UpdateFailure, error.stack);
+      said = error.message;
+      return true;
+    });
+    return { said, steps };
+  };
+  const restore = failing({ after: { forgejo: FORGEJO, service: 24 }, restore: new Error('restic failed (1): unable to open the repository at sftp:backup@example.net:/site') });
+  const { said, steps } = await restore;
+  assert.equal(said, `the update to Konzilo 0.41.0, at bbbbbbbb, did not come up: editors stopped with status 1; and bringing Konzilo 0.40.0, at aaaaaaaa, back failed as it took the backup in again: restic failed (1): unable to open the repository at sftp:backup@example.net:/site. Finish it by hand, as konzilo in the site's folder: konzilo restore --replace --destination 1 ${snapshot}, then konzilo start`);
+  assert.deepEqual(steps.slice(-3), ['back', 'data', 'restore'], 'nothing started after the failed restore');
+  // A step before it, each with what is left to do.
+  assert.match((await failing({ stop: new Error('docker compose failed (1): Cannot connect to the Docker daemon') })).said, new RegExp(`back failed as it stopped the new version: Cannot connect to the Docker daemon\\. Finish it by hand, as konzilo in the site's folder: docker compose stop, then git reset --hard ${'a'.repeat(40)}, then konzilo restore --replace --destination 1 ${snapshot}, then konzilo start$`));
+  assert.match((await failing({ dataAgain: new Error('docker compose failed (1): no space left on device') })).said, new RegExp(`back failed as it read how far forward Forgejo's and the service's data had moved: no space left on device\\. Finish it by hand, as konzilo in the site's folder: konzilo restore --replace --destination 1 ${snapshot}, then konzilo start$`));
+  assert.match((await failing({ backup: { file: '/srv/konzilo/updates/site.konzilo' }, after: { forgejo: FORGEJO, service: 24 }, restore: new Error('the archive cannot be read') })).said, /Finish it by hand, as konzilo in the site's folder: konzilo import --replace \/srv\/konzilo\/updates\/site\.konzilo, then konzilo start$/);
+  // The previous version that does not come up again either.
+  assert.match((await failing({ failing: [], upAgain: new Error('docker compose failed (1): container site-web-1 is unhealthy') })).said, /did not come up again either: container site-web-1 is unhealthy\. The backup taken before the update is the snapshot ffffffff of backup destination 1\. Once that is put right, start it by hand, as konzilo in the site's folder: konzilo start$/);
+});
+
+test('says which hosts it does not check after the update, since they did not answer before it, and that it checks none where none did', async () => {
+  const said = async (answered) => {
+    const lines = [];
+    const { server } = standIn({ answered });
+    await updateSite(server, { log: (line) => lines.push(line) });
+    return lines;
+  };
+  assert.ok((await said([])).includes('no host of the site answered over HTTPS before the update, such as where its names do not lead to this server yet, so none is checked after it: the update goes by the containers\' health checks alone'));
+  assert.ok((await said(['example.org'])).includes('cms.example.org, git.cms.example.org and preview.cms.example.org did not answer over HTTPS before the update, so they are not checked after it'));
+  assert.ok(!(await said(['example.org', 'cms.example.org', 'git.cms.example.org', 'preview.cms.example.org'])).some((line) => /not checked|none is checked/.test(line)));
+});
+
+// A server's site in a folder of the test's own, by serverOf(), with stand-ins for Compose and the
+// export.
+function siteIn(folder, { environment = 'KONZILO_PUBLIC_HOST=example.org\n', composed = () => '' } = {}) {
+  const site = join(folder, 'site');
+  mkdirSync(site);
+  writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+  const docker = { compose: (...args) => (args[0] === 'config' && args[1] === '--environment' ? environment : assert.fail(args.join(' '))), composeDone: (...args) => composed(args) };
+  const exportArchive = async ({ file }) => {
+    writeFileSync(`${file}site-2026-12-17T12-00-00Z.konzilo`, 'the whole site', { mode: 0o644 });
+    return { file: `${file}site-2026-12-17T12-00-00Z.konzilo` };
+  };
+  return serverOf({ folder: site, docker, git: {}, exportArchive });
+}
+
+test('archives a site with no backup destination into a folder only its owner reads, as a file only its owner reads, which goes once the update passes', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-archive-'));
+  try {
+    mkdirSync(join(folder, 'updates'), { mode: 0o755 });
+    chmodSync(join(folder, 'updates'), 0o755);
+    const server = siteIn(folder);
+    const said = [];
+    const backup = await server.backup((line) => said.push(line));
+    assert.equal(statSync(join(folder, 'updates')).mode & 0o777, 0o700);
+    assert.equal(statSync(backup.file).mode & 0o777, 0o600);
+    assert.match(said[0], /^the site names no backup destination, so the backup is a whole archive of it, unlocked, in .*\/updates, which only the account reads, and which goes once the update has passed$/);
+    server.forget(backup);
+    assert.equal(existsSync(backup.file), false);
+    // The account that owns the site's folder, by its name.
+    assert.equal(server.owner(), userInfo().username);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('takes the backup by the backup\'s own program through Compose, and reads what it says where a destination failed', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-backup-'));
+  try {
+    const state = { destinations: [{ number: 1, destination: 'sftp:backup@example.net:/site', failing: { at: '2026-12-17T12:00:00.000Z', reason: 'unreachable', message: 'cannot reach the server' }, last: null }, { number: 2, destination: 's3:s3.example.net/site', failing: null, last: { snapshot: 'e'.repeat(64) } }] };
+    const asked = [];
+    const server = siteIn(folder, {
+      environment: 'KONZILO_BACKUP_1=sftp:backup@example.net:/site\nKONZILO_BACKUP_2=s3:s3.example.net/site\n',
+      composed: (args) => {
+        asked.push(args.join(' '));
+        return { status: 1, signal: null, stdout: Buffer.from(`${JSON.stringify(state)}\n`), stderr: Buffer.from('konzilo-backup: warning: the backup to KONZILO_BACKUP_1, sftp:backup@example.net:/site, failed\n') };
+      },
+    });
+    assert.deepEqual(await server.backup(() => {}), { destination: 2, snapshot: 'e'.repeat(64), said: ['destination 1, sftp:backup@example.net:/site, cannot reach the server'] });
+    assert.deepEqual(asked, ['exec -T backup node /konzilo/bin/konzilo-backup.js now']);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('says in its help that it backs up to the destinations, and archives the site only where there are none', () => {
+  const help = usageOf('update').replace(/\s+/g, ' ');
+  assert.match(help, /takes a backup to each of the site's backup destinations, and changes nothing where none took it/);
+  assert.match(help, /where the site names none, a whole archive of the site, unlocked, into \/srv\/konzilo\/updates, which only the account reads, and which goes once the update has passed/);
+  assert.doesNotMatch(help, /takes a whole archive\s+of the site into updates\//);
+});
+
+test('checks the signatures of the core\'s images on a server before a restore runs any of them, and takes the key to check them against', () => {
+  assert.deepEqual(restoreRequest(['--key', 'key.pub']).key, 'key.pub');
+  assert.equal('key' in restoreRequest([]), false);
+  assert.match(usageOf('restore'), /konzilo restore \[--destination <n>\] \[--replace\] \[--key <file>\] \[<snapshot>\]/);
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-restore-check-'));
+  try {
+    // Docker, which says it was asked, and Compose's settings, which are none.
+    mkdirSync(join(folder, 'bin'));
+    writeFileSync(join(folder, 'bin/docker'), `#!/bin/sh\nprintf '%s\\n' "$*" >>"${join(folder, 'asked')}"\n`);
+    chmodSync(join(folder, 'bin/docker'), 0o755);
+    mkdirSync(join(folder, 'site'));
+    writeFileSync(join(folder, 'site/server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+    const bin = fileURLToPath(new URL('../bin/konzilo.js', import.meta.url));
+    for (const args of [['restore'], ['restore', '--list']]) {
+      const done = spawnSync(process.execPath, [bin, ...args], { cwd: join(folder, 'site'), encoding: 'utf8', env: { PATH: `${join(folder, 'bin')}:${process.env.PATH}` } });
+      assert.equal(done.status, 1, done.stderr);
+      assert.match(done.stderr, /^konzilo: checking the signatures of the core's images the site pins, before any of them runs\nkonzilo: the site pins no release of the core whose images a server pulls/);
+      assert.ok(!readFileSync(join(folder, 'asked'), 'utf8').split('\n').some((line) => / run /.test(` ${line} `)), 'no image run');
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('starts and updates no site a restore on the server left unfinished, and says what to do', async () => {
+  const mark = '/srv/konzilo/restore-unfinished';
+  const said = `a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Restore it again, over what that one left, by konzilo restore --replace, which removes the mark once it has finished, and start it then; or, where the site was brought back otherwise since, such as by konzilo import, remove ${mark}`;
+  const starting = standIn({ unfinished: mark });
+  await assert.rejects(startSite(starting.server), (error) => error instanceof UpdateRefusal && error.message === said);
+  assert.deepEqual(starting.steps, []);
+  const updating = standIn({ unfinished: mark });
+  await assert.rejects(updateSite(updating.server), (error) => error instanceof UpdateRefusal && error.message === said.replace('so the site is not started', 'so nothing is updated'));
+  assert.deepEqual(updating.steps, []);
+});
+
+test('marks a restore on a server beside the site\'s folder until it has finished, and leaves the mark where it failed', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-restore-mark-'));
+  try {
+    const site = join(folder, 'site');
+    mkdirSync(site);
+    const mark = join(folder, 'restore-unfinished');
+    assert.equal(restoreUnfinished(site), null);
+    assert.equal(await markedRestore(site, async () => {
+      assert.equal(restoreUnfinished(site), mark, 'marked while it runs');
+      return 'restored';
+    }), 'restored');
+    assert.equal(existsSync(mark), false);
+    await assert.rejects(markedRestore(site, async () => {
+      throw new Error('restic failed (1): unable to open the repository');
+    }), /unable to open the repository/);
+    assert.equal(restoreUnfinished(site), mark);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

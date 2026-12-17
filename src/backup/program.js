@@ -28,11 +28,6 @@ const NAP = 60_000;
 // The words of the warning a site with no destination gives at every start.
 export const NO_DESTINATION = 'warning: the site has no backup destination, so nothing of it is backed up: name one in KONZILO_BACKUP_1, as compose/README.md says under What a server sets';
 
-// `text` as the backup's program writes it on its standard error: each of its lines a diagnostic
-// as GNU writes one, after the program's name, those of a message or a stack that runs over
-// several lines too.
-export const diagnostic = (text) => String(text).split('\n').map((line) => `konzilo-backup: ${line}\n`).join('');
-
 // A failure as the state says it, at `at`: { at, reason, message }.
 const failureAt = (at, error) => ({ at, reason: typeof error?.reason === 'string' ? error.reason : REASON.broke, message: String(error?.message ?? error) });
 

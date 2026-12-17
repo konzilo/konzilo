@@ -12,7 +12,8 @@ import { after, test } from 'node:test';
 
 import { CollectRefusal } from '../src/backup/collect.js';
 import { backupDestinations } from '../src/backup/destinations.js';
-import { backupProgram, diagnostic, NO_DESTINATION } from '../src/backup/program.js';
+import { diagnostic } from '../src/backup/diagnostics.js';
+import { backupProgram, NO_DESTINATION } from '../src/backup/program.js';
 import { purgesRecord } from '../src/backup/purges.js';
 import { ResticFailure } from '../src/backup/restic.js';
 

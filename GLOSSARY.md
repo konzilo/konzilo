@@ -486,7 +486,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **First Admin**: The person a server's settings name, whom the first start that finds no Admin invites by mail, as the *Users* page invites a colleague, so that nobody else can become a new server's Admin. _Avoid_: superuser, initial account, root user.
 
-**Install line**: The line that prepares a fresh Ubuntu server and installs a site on it, run as root, which each core release carries with its SHA-256, `konzilo-install.sh`: Docker with user namespaces, a firewall, the system's unattended updates, the account `konzilo` that owns the site, the site repository cloned, `server.env` written from its answers or its flags, the secrets, and the first start. _Avoid_: installer, bootstrap script, setup script.
+**Install line**: The line that prepares a fresh Ubuntu server and installs a site on it, run as root, which each core release carries, signed, and whose SHA-256 the Compose guide at the release's tag gives, `konzilo-install.sh`: Docker with user namespaces, a firewall, the system's unattended updates, the account `konzilo` that owns the site, the site repository cloned, `server.env` written from its answers or its options, the secrets, and the first start. _Avoid_: installer, bootstrap script, setup script.
 
 **Server test**: The test, `npm run server`, that makes a throwaway server and fresh names in the test zone, starts a site there as an own server is started, proves what no local copy can, and removes the server and its names. _Avoid_: end-to-end test, smoke test, live test.
 

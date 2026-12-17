@@ -62,8 +62,9 @@ export async function siteRepository({ core, name, releases, tag, files = {}, me
       return git('rev-parse', 'HEAD').trim();
     },
     // Raises the pin to the release `tag`, its package and its Compose files, from the release's
-    // files in the folder `releases`, in one commit, as site-template/README.md says.
-    raise(tag, releases) {
+    // files in the folder `releases`, in one commit, as site-template/README.md says, with what
+    // `also(work)` changes beside them.
+    raise(tag, releases, also = () => {}) {
       const version = tag.slice(1);
       return this.commit(`Raise the core to ${tag}`, () => {
         for (const old of readdirSync(join(work, 'vendor')).filter((file) => /^kntnt-konzilo-.*\.tgz$/.test(file))) rmSync(join(work, 'vendor', old));
@@ -74,6 +75,7 @@ export async function siteRepository({ core, name, releases, tag, files = {}, me
         rmSync(join(work, 'vendor/konzilo'), { recursive: true, force: true });
         execFileSync('mkdir', [join(work, 'vendor/konzilo')]);
         execFileSync('tar', ['-x', '-z', '-f', join(releases, tag, `konzilo-compose-${version}.tgz`), '-C', join(work, 'vendor/konzilo')]);
+        also(work);
       });
     },
     // Reverts the last commit, by a commit of its own.

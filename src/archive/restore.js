@@ -21,6 +21,7 @@ import { createWriteStream } from 'node:fs';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
+import { BACKUP_REFUSED } from '../backup/diagnostics.js';
 import { purgesRecord, recordWith } from '../backup/purges.js';
 import { momentOf } from '../format/moment.js';
 import { dockerOf } from './compose-project.js';
@@ -31,7 +32,6 @@ import { Refusal } from './refusal.js';
 // What a restore will not do, or could not finish, said in plain words.
 export class RestoreRefusal extends Refusal {}
 
-const REFUSED = 'konzilo-backup: refused: ';
 
 // Waits for `child`, the backup's program, as compose-project.js starts it, `input` its standard
 // input, and its standard output into `output`, a stream, or gathered; gives what it wrote, or
@@ -50,8 +50,8 @@ async function backupSays(child, { output = null, input = '' } = {}) {
   });
   await written.catch(() => {});
   const lines = Buffer.concat(said).toString().split('\n');
-  const refused = lines.findLast((line) => line.startsWith(REFUSED));
-  if (status === 3 && refused) throw new RestoreRefusal(refused.slice(REFUSED.length));
+  const refused = lines.findLast((line) => line.startsWith(BACKUP_REFUSED));
+  if (status === 3 && refused) throw new RestoreRefusal(refused.slice(BACKUP_REFUSED.length));
   if (status !== 0) throw new Error(`The backup's program failed (${status}): ${lines.join('\n').trim()}`);
   return Buffer.concat(out).toString('utf8');
 }
