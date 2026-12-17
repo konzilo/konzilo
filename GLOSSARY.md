@@ -474,6 +474,14 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Test zone**: The DNS zone, on a domain of its own, where agents create and remove throwaway test sites. _Avoid_: sandbox.
 
+**Own server**: A site that its owner runs on a server of their own, by Compose and the same files as a local copy, with a settings file of the server's own, `server.env`, beside the site repository's `.env` and outside Git. _Avoid_: self-hosting, production server.
+
+**Server overlay**: The core's Compose file for a server, `compose/server.yaml`, which a server's `server.env` names after the site repository's `compose.yaml`: the web server on 80 and 443 with each host by its name and a certificate of its own, every program's origins over `https://`, and the server's settings checked before anything starts. _Avoid_: production compose, override file.
+
+**First Admin**: The person a server's settings name, whom the first start that finds no Admin invites by mail, as the *Users* page invites a colleague, so that nobody else can become a new server's Admin. _Avoid_: superuser, initial account, root user.
+
+**Server test**: The test, `npm run server`, that makes a throwaway server and fresh names in the test zone, starts a site there as an own server is started, proves what no local copy can, and removes the server and its names. _Avoid_: end-to-end test, smoke test, live test.
+
 **Pin**: A package a site repository holds at one exact version. _Avoid_: dependency.
 
 **Update**: A change that raises one or more pins.
