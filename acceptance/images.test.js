@@ -3,7 +3,8 @@
 // holds Node and the service's code alone; no image holds a compiler, or a package manager where
 // its role allows none, the builder keeping npm alone, which installs a site's dependencies; and
 // the web server's Caddy has no file capability, so that it starts with every capability dropped.
-// The images go by this run's name, and are removed by it.
+// Caddy, Git LFS, restic and rclone are built from their makers' tags by the Go versions.env pins,
+// and the backup holds no shell and no Perl. The images go by this run's name, and are removed by it.
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -18,6 +19,38 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 const TAG = `images-${process.pid}`;
 const images = imagesOf(readFileSync(`${core}compose/compose.yaml`, 'utf8'), pins());
 const named = (name) => `${name}:${TAG}`;
+// The build information Go writes into a program, read from its file in `image`: the Go it was
+// built with, each module by its version, the module of its program first, and how it was built.
+const goBuildOf = (image, path) => {
+  const container = docker(['create', image, 'none']).trim();
+  try {
+    // A tar of the one file, whose bytes it holds as they are.
+    const bytes = spawnSync('docker', ['cp', `${container}:${path}`, '-'], { maxBuffer: 1 << 28 }).stdout;
+    // Its header, `\xff Go buildinf:` and 18 bytes more, then two strings, each after its length.
+    let at = bytes.indexOf(Buffer.from('\xff Go buildinf:', 'latin1'));
+    assert.ok(at >= 0, `${path} has Go's build information`);
+    at += 32;
+    const text = () => {
+      let length = 0;
+      for (let shift = 0; ; shift += 7) {
+        const byte = bytes[at++];
+        length |= (byte & 0x7f) << shift;
+        if (byte < 0x80) break;
+      }
+      at += length;
+      return bytes.subarray(at - length, at).toString('utf8');
+    };
+    const go = text();
+    const info = text();
+    return {
+      go,
+      modules: Object.fromEntries([...info.matchAll(/^(?:mod|dep)\t(\S+)\t(\S+)/gm)].map(([, module, version]) => [module, version])),
+      build: [...info.matchAll(/^build\t(.+)$/gm)].map(([, setting]) => setting),
+    };
+  } finally {
+    docker(['rm', container]);
+  }
+};
 
 const docker = (args) => {
   const done = spawnSync('docker', args, { cwd: core, encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -47,7 +80,10 @@ const entriesOf = (image) => new Promise((resolve, reject) => {
 });
 
 const COMPILERS = new Set(['cc', 'c++', 'gcc', 'g++', 'clang', 'clang++', 'make', 'ld', 'as', 'go', 'rustc', 'cargo']);
-const PACKAGE_MANAGERS = new Set(['apt', 'apt-get', 'aptitude', 'dpkg', 'apk', 'yum', 'dnf', 'rpm', 'pip', 'pip3', 'npm', 'npx', 'yarn', 'pnpm', 'corepack', 'gem']);
+// Perl's among them, which Git brings, each also by its name with Perl's version and the platform,
+// such as `cpan5.36-x86_64-linux-gnu`.
+const PACKAGE_MANAGERS = new Set(['apt', 'apt-get', 'aptitude', 'dpkg', 'apk', 'yum', 'dnf', 'rpm', 'pip', 'pip3', 'npm', 'npx', 'yarn', 'pnpm', 'corepack', 'gem', 'cpan', 'cpanp', 'cpanm', 'instmodsh']);
+const unversioned = (program) => program.replace(/\d+(\.\d+)*-[a-z0-9_]+-linux-gnu$/, '');
 const PROGRAM_FOLDERS = /^(bin|sbin|usr\/bin|usr\/sbin|usr\/local\/bin|usr\/local\/sbin)\/[^/]+$/;
 // What Docker puts in every container's file system, which no image holds.
 const DOCKER_OWN = /^(dev|proc|sys)(\/|$)|^\.dockerenv$|^etc\/(hosts|hostname|resolv\.conf|mtab)$/;
@@ -95,8 +131,49 @@ describe('the core\'s images', () => {
     for (const { name } of images) {
       const programs = entries[name].filter(({ path }) => PROGRAM_FOLDERS.test(path)).map(({ path }) => path.split('/').at(-1));
       assert.deepEqual(programs.filter((program) => COMPILERS.has(program)), [], `${name}: a compiler`);
-      const managers = [...new Set(programs.filter((program) => PACKAGE_MANAGERS.has(program)))].sort();
+      const managers = [...new Set(programs.map(unversioned).filter((program) => PACKAGE_MANAGERS.has(program)))].sort();
       assert.deepEqual(managers, name === 'konzilo-builder' ? ['npm', 'npx'] : [], `${name}: a package manager`);
+      // Nor Perl's CPAN module, which installs a module as `cpan` does, by `perl -MCPAN`.
+      assert.deepEqual(entries[name].filter(({ path }) => /(^|\/)CPAN\.pm$/.test(path)).map(({ path }) => path), [], `${name}: Perl's CPAN`);
+    }
+  });
+
+  // The backup runs Node, which runs Git, restic, and restic OpenSSH's client or rclone, each by its
+  // path and none through a shell, so that it keeps neither a shell nor Perl, which Git brings, and
+  // starts each of them by no shell either.
+  test('holds no shell and no Perl in the backup\'s image, and starts each of its programs without one', () => {
+    const programs = entries['konzilo-backup'].filter(({ path }) => PROGRAM_FOLDERS.test(path)).map(({ path }) => path.split('/').at(-1));
+    assert.deepEqual(programs.filter((program) => /^(sh|bash|rbash|dash|ash|busybox)$|^perl/.test(program)), []);
+    // Perl's own library; a program's modules may stay, such as Git's, which nothing can run.
+    assert.deepEqual(entries['konzilo-backup'].filter(({ path }) => /^usr\/(share|lib\/[^/]+)\/perl(-base)?\//.test(path)).map(({ path }) => path), [], 'Perl\'s library');
+    for (const [program, ...args] of [['node', '--version'], ['git', '--version'], ['restic', 'version'], ['rclone', 'version'], ['ssh', '-V']]) {
+      const done = spawnSync('docker', ['run', '--rm', named('konzilo-backup'), program, ...args], { encoding: 'utf8' });
+      assert.equal(done.status, 0, `${program}: ${done.stderr}`);
+    }
+  });
+
+  // Each by the Go versions.env pins, from its makers' tag as Go's module proxy serves it, as its
+  // makers build their release, so that the scan finds the fixes of that Go's standard library; and
+  // with each module raised that versions.env raises, for a fix its makers have not released.
+  test('builds Caddy, Git LFS, restic and rclone from their makers\' tags with the pinned Go, and raises the modules with a fix not yet released', () => {
+    const pinned = pins();
+    const programs = [
+      { image: 'konzilo-web', path: '/usr/bin/caddy', module: 'github.com/caddyserver/caddy/v2', version: pinned.CADDY, raised: ['golang.org/x/net', 'github.com/klauspost/compress'], tags: 'nobadger,nomysql,nopgx', says: ['caddy', 'version'], saying: `v${pinned.CADDY} ` },
+      { image: 'konzilo-builder', path: '/usr/local/bin/git-lfs', module: 'github.com/git-lfs/git-lfs/v3', version: pinned.GIT_LFS, raised: ['golang.org/x/net', 'github.com/klauspost/compress'], says: ['git', 'lfs', 'version'], saying: `git-lfs/${pinned.GIT_LFS} (GitHub; linux ` },
+      { image: 'konzilo-backup', path: '/usr/local/bin/restic', module: 'github.com/restic/restic', version: pinned.RESTIC, raised: ['golang.org/x/net'], tags: 'selfupdate,disable_grpc_modules', says: ['restic', 'version'], saying: `restic ${pinned.RESTIC} compiled with go${pinned.GO} ` },
+      { image: 'konzilo-backup', path: '/usr/local/bin/rclone', module: 'github.com/rclone/rclone', version: pinned.RCLONE, raised: ['golang.org/x/net'], says: ['rclone', 'version'], saying: `rclone v${pinned.RCLONE}\n` },
+    ];
+    const RAISED = { 'golang.org/x/net': pinned.X_NET, 'github.com/klauspost/compress': pinned.KLAUSPOST_COMPRESS };
+    for (const { image, path, module, version, raised, tags, says, saying } of programs) {
+      const built = goBuildOf(named(image), path);
+      assert.equal(built.go, `go${pinned.GO}`, path);
+      assert.equal(built.modules[module], `v${version}`, path);
+      for (const one of raised) assert.equal(built.modules[one], `v${RAISED[one]}`, `${path}: ${one}`);
+      assert.ok(built.build.includes('CGO_ENABLED=0'), path);
+      assert.ok(built.build.includes('-trimpath=true'), path);
+      if (tags) assert.ok(built.build.includes(`-tags=${tags}`), `${path}: ${built.build.join(' ')}`);
+      // And knows its own version, as its makers' release says it.
+      assert.ok(docker(['run', '--rm', named(image), ...says]).startsWith(saying), `${path} says its version`);
     }
   });
 

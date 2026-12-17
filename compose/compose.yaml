@@ -7,9 +7,14 @@
 # page is on this machine alone. compose/README.md lists what each volume holds.
 #
 # Each service states its limits beside one another: `cpus`, the processors it may take at
-# most, `mem_limit`, and `pids_limit`, the anchor's or its own. A share is of the smallest
-# server, two processors, so that what builds takes one and a half at most and the web server
-# always has the rest; Docker refuses to start a container given more than the machine has.
+# most, `cpu_shares`, its weight while the processors are busy, `mem_limit`, and `pids_limit`,
+# the anchor's or its own. A ceiling is a share of the smallest server, two processors, since
+# Docker refuses to start a container given more than the machine has, and it reserves nothing.
+# What works in the background, `builder`, `preview`, `sources`, `purge` and `backup`, and on a
+# server the data sources' proxy, weighs 128, and every other container Docker's default, 1024,
+# so that while the processors are busy each of the others, the web server, `visitors`, Forgejo,
+# which editors wait on, Typesense and `editors` among them, gets about eight times the time of
+# each of those.
 
 name: ${KONZILO_SITE}
 
@@ -24,6 +29,7 @@ x-forgejo: &forgejo
   <<: *hardened
   image: data.forgejo.org/forgejo/forgejo:${FORGEJO}-rootless@sha256:${FORGEJO_DIGEST}
   cpus: 1
+  cpu_shares: 1024
   mem_limit: 1g
   volumes:
     - forgejo-data:/var/lib/gitea
@@ -125,6 +131,10 @@ services:
       args:
         NODE: ${NODE_RELEASE}
         NODE_DIGEST: ${NODE_DIGEST}
+        GO: ${GO}
+        GO_DIGEST: ${GO_DIGEST}
+        X_NET: ${X_NET}
+        KLAUSPOST_COMPRESS: ${KLAUSPOST_COMPRESS}
         CADDY: ${CADDY}
         CADDY_DIGEST: ${CADDY_DIGEST}
     image: konzilo-web:${KONZILO_SITE}
@@ -144,6 +154,7 @@ services:
       forgejo: { condition: service_healthy }
     restart: unless-stopped
     cpus: 1
+    cpu_shares: 1024
     mem_limit: 256m
     # On the loopback's two addresses and nothing beyond, so that each host answers at
     # http://[::1]:<port> as at http://127.0.0.1:<port>, whichever local name the copy goes by.
@@ -209,15 +220,18 @@ services:
       args:
         NODE: ${NODE_RELEASE}
         NODE_DIGEST: ${NODE_DIGEST}
+        GO: ${GO}
+        GO_DIGEST: ${GO_DIGEST}
+        X_NET: ${X_NET}
+        KLAUSPOST_COMPRESS: ${KLAUSPOST_COMPRESS}
         GIT_LFS: ${GIT_LFS}
-        GIT_LFS_AMD64_SHA256: ${GIT_LFS_AMD64_SHA256}
-        GIT_LFS_ARM64_SHA256: ${GIT_LFS_ARM64_SHA256}
     image: konzilo-builder:${KONZILO_SITE}
     depends_on:
       web: { condition: service_started }
     network_mode: service:web
     restart: "no"
     cpus: 1
+    cpu_shares: 1024
     mem_limit: 512m
     command: ["node", "/konzilo/compose/seed/seed.js"]
     environment:
@@ -255,6 +269,7 @@ services:
     networks: [search]
     restart: unless-stopped
     cpus: 1
+    cpu_shares: 1024
     mem_limit: 512m
     # A single node, whose address may change at each start.
     command: ["--data-dir", "/data", "--config", "/secret/typesense.ini", "--api-port", "8108", "--reset-peers-on-error"]
@@ -287,6 +302,7 @@ services:
     restart: "no"
     stop_grace_period: 1s
     cpus: 1.5
+    cpu_shares: 128
     mem_limit: 3g
     healthcheck:
       # In temporary space, which every start begins without.
@@ -363,6 +379,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 1s
     cpus: 1
+    cpu_shares: 1024
     mem_limit: 384m
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/health').then((a) => process.exit(a.ok ? 0 : 1), () => process.exit(1))"]
@@ -429,6 +446,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 1s
     cpus: 0.5
+    cpu_shares: 1024
     mem_limit: 256m
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4200/health').then((a) => process.exit(a.ok ? 0 : 1), () => process.exit(1))"]
@@ -462,6 +480,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 2s
     cpus: 1
+    cpu_shares: 128
     mem_limit: 1536m
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/_konzilo/preview/health').then((a) => process.exit(a.ok ? 0 : 1), () => process.exit(1))"]
@@ -502,6 +521,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 1s
     cpus: 1
+    cpu_shares: 128
     mem_limit: 1g
     healthcheck:
       # In temporary space, which every start begins without: once the site's code is prepared, or
@@ -534,6 +554,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 1s
     cpus: 1
+    cpu_shares: 128
     mem_limit: 1g
     command: ["node", "/konzilo/bin/konzilo-purge.js"]
     environment:
@@ -561,6 +582,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 1s
     cpus: 0.25
+    cpu_shares: 1024
     mem_limit: 128m
     command: ["node", "/konzilo/bin/konzilo-accounts.js"]
     environment:
@@ -584,6 +606,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 1s
     cpus: 0.25
+    cpu_shares: 1024
     mem_limit: 128m
     environment:
       MP_DISABLE_VERSION_CHECK: "true"
@@ -606,6 +629,7 @@ services:
     profiles: [tools]
     network_mode: none
     cpus: 0.25
+    cpu_shares: 1024
     mem_limit: 128m
     entrypoint: ["node", "/konzilo/bin/konzilo-code.js"]
     environment:
@@ -636,10 +660,11 @@ services:
       args:
         NODE: ${NODE_RELEASE}
         NODE_DIGEST: ${NODE_DIGEST}
+        GO: ${GO}
+        GO_DIGEST: ${GO_DIGEST}
+        X_NET: ${X_NET}
         RESTIC: ${RESTIC}
-        RESTIC_DIGEST: ${RESTIC_DIGEST}
         RCLONE: ${RCLONE}
-        RCLONE_DIGEST: ${RCLONE_DIGEST}
     image: konzilo-backup:${KONZILO_SITE}
     init: true
     # Once the volumes it reads are made by the programs that write them.
@@ -649,6 +674,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 10s
     cpus: 1
+    cpu_shares: 128
     mem_limit: 1g
     command: ["node", "/konzilo/bin/konzilo-backup.js"]
     environment:
