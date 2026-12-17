@@ -56,8 +56,12 @@ const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.l
 const wanted = serverBudgets(readBudgets(), process.env);
 
 const { production: PRODUCTION, directory: CA, roots: ROOTS, trusted: TRUSTED } = certificateAuthority(core, process.env);
-// What curl on the server checks a certificate against.
-const CURL_ROOTS = PRODUCTION ? '' : `--cacert ${PLACES.test}/certificate-roots.pem`;
+// What curl on the server checks a certificate against: the CA's roots alone, the staging roots the
+// run gives or Let's Encrypt's two from Ubuntu's store, whichever CA the run takes. curl given no file
+// loads the system's whole store at each new connection, which the first byte would carry and no
+// visitor's browser pays.
+const CURL_ROOTS = `--cacert ${PLACES.test}/certificate-roots.pem`;
+const PRODUCTION_ROOTS = ['/etc/ssl/certs/ISRG_Root_X1.pem', '/etc/ssl/certs/ISRG_Root_X2.pem'];
 const ask = asking(TRUSTED);
 
 const THIS = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version;
@@ -192,6 +196,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     await remote.reachable();
     await remote.run(`mkdir -p -m 0700 ${PLACES.test}`, { quiet: true });
     if (ROOTS.length > 0) await remote.write(`${PLACES.test}/certificate-roots.pem`, TRUSTED.join('\n'));
+    else await remote.run(`cat ${PRODUCTION_ROOTS.join(' ')} > ${PLACES.test}/certificate-roots.pem`, { quiet: true });
     tunnelBack = await remote.reverse({ [releases.port]: releases.port, [repository.port]: repository.port });
     say('waiting for the zone\'s servers to answer with the names');
     await making.served();
