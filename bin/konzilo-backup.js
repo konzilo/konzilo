@@ -32,8 +32,9 @@
 // Every line it writes on standard error is `konzilo-backup:` and a diagnostic, as GNU writes one,
 // and standard output holds what a command gives alone; a collection or a request it refuses ends
 // it with 3, its last line saying why after `refused:`; what broke in its own code ends it with 1,
-// after `error:` and the stack; a signal that stops it ends it with 128 and the signal's number, as
-// a shell has it.
+// after `error:` and the stack, and a file its settings name that it cannot read with 1 too, said
+// as a Unix program says one, `<file>: No such file or directory`; a signal that stops it ends it
+// with 128 and the signal's number, as a shell has it.
 
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, utimes } from 'node:fs/promises';
@@ -49,7 +50,7 @@ import { Refusal } from '../src/archive/refusal.js';
 import { CORE_VERSION } from '../src/archive/version.js';
 import { archivesInHandSince, collectParts, FOLDERS, holdArchive, letArchiveGo, partsMissing, RENEW, runFolder, sweepLeft } from '../src/backup/collect.js';
 import { backupDestinations } from '../src/backup/destinations.js';
-import { ARCHIVE_WITHOUT_RELEASE, diagnostic, WITHOUT_RELEASE } from '../src/backup/diagnostics.js';
+import { ARCHIVE_WITHOUT_RELEASE, diagnostic, Unreadable, WITHOUT_RELEASE } from '../src/backup/diagnostics.js';
 import { backupMarks, collectionFor, markOfCollection } from '../src/backup/marks.js';
 import { backupProgram } from '../src/backup/program.js';
 import { purgesFile, recordWith } from '../src/backup/purges.js';
@@ -243,7 +244,7 @@ try {
   }
 } catch (error) {
   if (error instanceof Refusal || typeof error?.reason === 'string') refused(error.message);
-  say(`error: ${error?.stack ?? error}`);
+  say(error instanceof Unreadable ? error.message : `error: ${error?.stack ?? error}`);
   leave();
   process.exit(1);
 }

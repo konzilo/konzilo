@@ -1,3 +1,5 @@
+import { getSystemErrorMessage } from 'node:util';
+
 // What the backup's program, bin/konzilo-backup.js, writes before each line of its standard error,
 // a diagnostic as GNU writes one, and before the reason of a refusal, by which the commands that run
 // it, such as `konzilo update`, read what it said.
@@ -13,3 +15,15 @@ export const ARCHIVE_WITHOUT_RELEASE = 'the archive leaves out the release in us
 // as GNU writes one, after the program's name, those of a message or a stack that runs over
 // several lines too.
 export const diagnostic = (text) => String(text).split('\n').map((line) => `${BACKUP_SAYS}${line}\n`).join('');
+
+// A file the settings name that the program cannot read, which is no fault of its own code: said
+// as a Unix program says one, its path and the system's words for why, as in `konzilo-backup:
+// /run/secrets/backup-ssh-key: No such file or directory`, from `error`, the system's error.
+export class Unreadable extends Error {
+  constructor(error) {
+    const why = typeof error.errno === 'number' ? getSystemErrorMessage(error.errno) : error.message;
+    super(`${error.path}: ${why.charAt(0).toUpperCase()}${why.slice(1)}`);
+    this.path = error.path;
+    this.code = error.code;
+  }
+}
