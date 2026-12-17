@@ -10,7 +10,7 @@ import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
 
 import { restoreRequest, UsageError } from '../src/archive/command.js';
-import { RestoreRefusal, restoreSite, shownMoment, snapshotChosen } from '../src/archive/restore.js';
+import { restoreSaid, RestoreRefusal, restoreSite, shownMoment, snapshotChosen } from '../src/archive/restore.js';
 
 test('restores the newest snapshot of the first destination unless told otherwise', () => {
   assert.deepEqual(restoreRequest([]), { list: false, destination: 1, replace: false, snapshot: undefined });
@@ -125,4 +125,20 @@ test('fails, saying so, and leaves the site stopped where a purge cannot be made
   } });
   await assert.rejects(restoreSite({ folder: '/srv/acme', docker, importArchive: imported }), (error) => error instanceof RestoreRefusal && /could not all be made again, so the site may hold what they took: Forgejo answered 500\. The site is left stopped/.test(error.message));
   assert.deepEqual(order(docker.calls).slice(-4), ['release taken away', 'compose up --detach --wait forgejo', 'purge again', 'compose stop']);
+});
+
+test('says which snapshot it restored and each purge it made again, each moment as an archive\'s manifest says one', () => {
+  const restored = {
+    manifest: { site: 'acme' },
+    snapshot: SNAPSHOT,
+    made: [{ at: '2026-12-17T10:00:00.000Z', by: { login: 'anna', name: 'Anna Andersson' }, path: 'articles/a0c000000002.md' }],
+    found: [{ at: '2026-12-17T11:00:00.000Z', by: { login: 'ebba', name: 'ebba' }, passage: true }],
+  };
+  assert.deepEqual(restoreSaid(restored, 1), [
+    'restored the site acme from the snapshot a1b2c3d4 of destination 1, taken 2026-12-17T03:00:01Z',
+    'made again the purge of articles/a0c000000002.md, asked for by Anna Andersson (anna) at 2026-12-17T10:00:00Z',
+    'found nothing of the purge of a passage, asked for by ebba at 2026-12-17T11:00:00Z, in the snapshot',
+    'start it with: docker compose up --wait',
+  ]);
+  assert.deepEqual(restoreSaid({ ...restored, made: [], found: [] }, 2).slice(1), ['no purge was made since the snapshot', 'start it with: docker compose up --wait']);
 });
