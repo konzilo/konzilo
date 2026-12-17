@@ -1,12 +1,14 @@
 // The backup (ADR 0099), against a real Compose project: a site with no destination warns at its
 // start, in the backup's log, and to an Admin on the Publishing page; given a destination in the
 // project, a folder restic writes in a volume of its own, it backs up at its level's time, a save
-// made while it copies waiting at the web server and then going through; the snapshot reads back
-// whole, its databases opening, its repositories passing `git fsck` and its LFS objects matching
-// their digests; a second backup with nothing changed stores almost nothing new; `konzilo export`
-// makes its archive by the same way; no container mounts Docker's socket; and a restore of a
-// snapshot taken before a purge of a passage, made after it, makes the purge again before the site
-// opens, says so, and leaves the passage nowhere in either repository's history nor on the site.
+// made while it holds the saves waiting at the web server and then going through; the snapshot
+// reads back whole, its databases opening, its repositories passing `git fsck` and its LFS objects
+// matching their digests; a second backup with nothing changed stores almost nothing new; `konzilo
+// export` makes its archive by the same way; no container mounts Docker's socket; a hold of the
+// saves whose holder is stopped lets them go at once, and one whose holder is killed within
+// seconds; and a restore of a snapshot taken before a purge of a passage, made after it, makes the
+// purge again before the site opens, says so, and leaves the passage nowhere in either repository's
+// history nor on the site.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -19,6 +21,7 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { readArchive } from '../src/archive/index.js';
+import { HELD_AHEAD } from '../src/backup/marks.js';
 import { NO_DESTINATION } from '../src/backup/program.js';
 import { partsOf, UTC } from '../src/format/time-zone.js';
 import { clonedAnew } from './lib/cloned.js';
@@ -131,13 +134,14 @@ describe('a backup taken from within the project, and a restore that makes every
     assert.equal(stateOf().destinations[0].level, 'custom');
 
     // Once the backup holds the saves, as the web server sees it, a save waits until it lets go.
-    site.compose('exec', '-T', 'web', 'sh', '-c', 'until [ -e /srv/backup-control/saves-held ]; do sleep 0.05; done');
+    site.compose('exec', '-T', 'web', 'sh', '-c', 'until ls /srv/backup-control | grep -q saves-held-; do sleep 0.05; done');
     await wait(1500);
     const before = (await fileOf(post)).text;
     const started = Date.now();
     await save(post, `${before}\nA line saved while the backup copies.\n`, 'Saved while the backup copies');
     const took = Date.now() - started;
     assert.ok(took >= 1000, `the save waited, ${took} ms`);
+    assert.ok(took < 30_000, `for the seconds a consistent point is taken, ${took} ms`);
     assert.match((await fileOf(post)).text, /A line saved while the backup copies\./, 'and went through');
     const done = await until('the backup', () => stateOf().destinations[0].last);
     assert.equal(stateOf().destinations[0].failing, null);
@@ -191,6 +195,53 @@ describe('a backup taken from within the project, and a restore that makes every
       assert.ok(!volumes.some(({ source }) => /docker\.sock/.test(source ?? '')), name);
     }
     assert.equal(inBackup('sh', '-c', 'ls /backup-control').trim(), 'state.json', 'no mark left behind');
+  }, { timeout: 600_000 });
+
+  test('lets the saves go at once where the collection that holds them is stopped, and within seconds where it is killed', async () => {
+    // Whether the web server finds the saves held now.
+    const held = () => execFileSync('docker', ['exec', `${site.name}-web-1`, 'sh', '-c', 'ls /srv/backup-control | grep -c "^saves-held-$(date +%s)$" || true'], { encoding: 'utf8' }).trim() === '1';
+    // A collection for an export, in a container of its own apart from this test, which holds the
+    // saves and waits there for a line on its standard input, kept open; once the web server finds
+    // them held, the container's end, as `docker wait` gives it.
+    const holding = async (name) => {
+      execFileSync('docker', ['compose', '--progress', 'quiet', 'run', '--detach', '--no-deps', '--name', name, 'collect', 'node', '/konzilo/bin/konzilo-backup.js', 'parts', '--site', '--whole', '--go'], { cwd: site.directory, env: site.env, stdio: 'pipe' });
+      for (const until = Date.now() + 25_000; !held();) {
+        if (Date.now() > until) assert.fail(`the collection did not hold the saves: ${execFileSync('docker', ['logs', name], { encoding: 'utf8', stdio: 'pipe' })}`);
+        await wait(100);
+      }
+      return () => {
+        const status = Number(execFileSync('docker', ['wait', name], { encoding: 'utf8' }).trim());
+        execFileSync('docker', ['rm', name], { stdio: 'pipe' });
+        return status;
+      };
+    };
+    const saveTakes = async (line) => {
+      const { text } = await fileOf(post);
+      const started = Date.now();
+      await save(post, `${text}\n${line}\n`, line);
+      return Date.now() - started;
+    };
+
+    const stopped = await holding(`${site.name}-stopped`);
+    execFileSync('docker', ['kill', '--signal', 'TERM', `${site.name}-stopped`], { stdio: 'pipe' });
+    assert.equal(stopped(), 143, 'a stopped collection fails, as a shell has a signal end it');
+    assert.equal(held(), false, 'and lets the saves go at once');
+    assert.ok(await saveTakes('Saved after a stopped collection.') < 5000);
+
+    // A collection killed lets nothing go, and its hold, written a few seconds ahead, ends by itself
+    // as those seconds pass, whoever is left to take it away.
+    const killed = await holding(`${site.name}-killed`);
+    const killedAt = Math.floor(Date.now() / 1000);
+    execFileSync('docker', ['kill', `${site.name}-killed`], { stdio: 'pipe' });
+    assert.equal(killed(), 137);
+    const left = execFileSync('docker', ['exec', `${site.name}-web-1`, 'ls', '/srv/backup-control'], { encoding: 'utf8' }).split('\n').map((name) => /^saves-held-(\d+)$/.exec(name)?.[1]).filter(Boolean).map(Number);
+    assert.ok(left.length > 0, 'the hold left as it was');
+    assert.ok(Math.max(...left) <= killedAt + HELD_AHEAD + 1, `written ${Math.max(...left) - killedAt} seconds ahead at most`);
+    for (const until = Date.now() + (HELD_AHEAD + 3) * 1000; held();) {
+      assert.ok(Date.now() < until, 'the hold of a killed collection ends by itself within seconds');
+      await wait(200);
+    }
+    assert.ok(await saveTakes('Saved after a killed collection.') < 5000);
   }, { timeout: 600_000 });
 
   test('restores a snapshot taken before a purge of a passage, making the purge again before the site opens, and says so', async () => {

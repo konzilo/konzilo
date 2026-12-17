@@ -13,6 +13,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { constants } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { dockerOf } from '../archive/compose-project.js';
@@ -20,7 +21,10 @@ import { exportSite } from '../archive/export.js';
 import { importSite } from '../archive/import.js';
 import { Refusal } from '../archive/refusal.js';
 import { restoreSite } from '../archive/restore.js';
+import { BACKUP_REFUSED, BACKUP_SAYS } from '../backup/diagnostics.js';
+import { NUMBERS } from '../backup/destinations.js';
 import { restoreChoice } from './choice.js';
+import { markedRestore, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
 import { coreImagesIn, cosignImage, onLoopback, pinsFrom, verifyImages } from '../core-signatures.js';
 
@@ -86,6 +90,39 @@ export function gitOf(folder) {
     forward: (commit) => run('merge', '--ff-only', '--quiet', commit),
     back: (commit) => run('reset', '--hard', '--quiet', commit),
   };
+}
+
+// The backup `now` took, from what `docker compose exec backup … now` gave, `done` as spawnSync()
+// gives it: { destination, snapshot, said }, of the first destination that took it, `said` how each
+// that did not stands. `now` writes how each destination stands as JSON alone on its standard
+// output, and ends with 0 where every destination took the backup, 1 where one did not, 3 where it
+// refused, saying why on its standard error after `konzilo-backup: refused: `, and 128 and the
+// signal's number where a signal stopped it (bin/konzilo-backup.js). Throws an UpdateRefusal where
+// no destination took it.
+export function backupTaken(done) {
+  const lines = String(done.stderr ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
+  const refused = lines.findLast((line) => line.startsWith(BACKUP_REFUSED));
+  if (done.status === 3 && refused) throw new UpdateRefusal(`the backup was refused, so nothing is updated: ${refused.slice(BACKUP_REFUSED.length)}`);
+  const signal = done.signal ?? (done.status > 128 ? Object.entries(constants.signals).find(([, number]) => number === done.status - 128)?.[0] ?? `the signal ${done.status - 128}` : null);
+  if (signal) throw new UpdateRefusal(`the backup was stopped by ${signal}, so nothing is updated`);
+  let state = null;
+  if (done.status === 0 || done.status === 1) {
+    try {
+      state = JSON.parse(String(done.stdout ?? ''));
+    } catch {
+      // Not the program's state: Docker's own failure, or the program's.
+    }
+  }
+  if (!Array.isArray(state?.destinations)) {
+    // The program's last diagnostic, each of its lines beginning with its name, a failure of its own
+    // an error, else Docker's last words, where the program did not run.
+    const said = done.error?.message ?? lines.findLast((line) => line.startsWith(BACKUP_SAYS))?.slice(BACKUP_SAYS.length) ?? lines.at(-1) ?? `it ended with ${done.status} and said nothing`;
+    throw new UpdateRefusal(`the backup could not be taken, so nothing is updated: ${said}`);
+  }
+  const took = state.destinations.filter(({ failing, last }) => !failing && last?.snapshot);
+  const said = state.destinations.filter((one) => !took.includes(one)).map(({ number, destination, failing }) => `destination ${number}, ${destination}, ${failing?.message ?? 'took no snapshot'}`);
+  if (took.length === 0) throw new UpdateRefusal(`no backup destination took the backup, so nothing is updated: ${said.join('; ')}`);
+  return { destination: took[0].number, snapshot: took[0].last.snapshot, said };
 }
 
 // The services of the project that did not come up, as `docker compose ps` lists them, each with
@@ -158,7 +195,7 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
     // archive of the site, unlocked, in `updates` beside the site's folder, a folder only the
     // account reads, mode 700 whatever it was, as a file only the account reads: { file }.
     async backup(log) {
-      if (![1, 2, 3].some((number) => settings?.[`KONZILO_BACKUP_${number}`])) {
+      if (!NUMBERS.some((number) => settings?.[`KONZILO_BACKUP_${number}`])) {
         const updates = join(dirname(folder), 'updates');
         mkdirSync(updates, { recursive: true, mode: 0o700 });
         chmodSync(updates, 0o700);
@@ -167,22 +204,15 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
         chmodSync(file, 0o600);
         return { file };
       }
-      const done = docker.composeDone('exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now');
-      let state;
-      try {
-        state = JSON.parse(String(done.stdout).trim().split('\n').at(-1));
-      } catch {
-        throw new UpdateRefusal(`the backup could not be taken, so nothing is updated: ${String(done.stderr || done.error?.message || '').trim().split('\n').at(-1)}`);
-      }
-      const took = state.destinations.filter(({ failing, last }) => !failing && last?.snapshot);
-      const said = state.destinations.filter((one) => !took.includes(one)).map(({ number, destination, failing }) => `destination ${number}, ${destination}, ${failing ?? 'took none'}`);
-      if (took.length === 0) throw new UpdateRefusal(`no backup destination took the backup, so nothing is updated: ${said.join('; ')}`);
-      return { destination: took[0].number, snapshot: took[0].last.snapshot, said };
+      return backupTaken(docker.composeDone('exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now'));
     },
-    // Takes `backup` in again, over the data the project holds.
+    // Takes `backup` in again, over the data the project holds, a snapshot's restore marked until it
+    // has finished (restore-mark.js).
     restore: (backup, log) => (backup.file
       ? importSite({ folder, file: backup.file, replace: true, docker, log })
-      : restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker, log })),
+      : markedRestore(folder, () => restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker, log }))),
+    // The mark of a restore on the server that has not finished, or null.
+    restoreUnfinished: () => restoreUnfinished(folder),
     // Lets go of `backup` where the update kept it: an archive goes, and a snapshot stays at its
     // destination, which its level lets go of in time.
     forget: (backup) => {
@@ -217,6 +247,8 @@ export async function checkImages(server, { log = () => {} } = {}) {
 // Starts the site of `server`, as serverOf() gives it, once the signatures of the core's images its
 // pin names check: { release }.
 export async function startSite(server, { log = () => {} } = {}) {
+  const unfinished = server.restoreUnfinished();
+  if (unfinished) throw new UpdateRefusal(unfinishedSaid('the site is not started', unfinished));
   const files = await checkImages(server, { log });
   log('starting the site, which waits until every container is up');
   try {
@@ -234,6 +266,8 @@ export async function startSite(server, { log = () => {} } = {}) {
 export async function updateSite(server, { log = () => {} } = {}) {
   if (!server.server) throw new UpdateRefusal('this folder holds no server.env: konzilo update runs on a server, in the site\'s folder');
   if (!server.owned()) throw new UpdateRefusal(`run it as the account that owns the site's folder, ${server.owner()}, such as: sudo -u ${server.owner()} -i sh -c 'cd site && konzilo update'`);
+  const unfinished = server.restoreUnfinished();
+  if (unfinished) throw new UpdateRefusal(unfinishedSaid('nothing is updated', unfinished));
   const changes = server.git.changes();
   if (changes.length > 0) throw new UpdateRefusal(`the site's folder has changes Git tracks and no commit holds, which an update would leave out or lose: ${changes.map((line) => line.slice(3)).join(', ')}. Commit them to the site repository, or set them aside, and update again`);
   server.git.fetch();

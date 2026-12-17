@@ -37,7 +37,7 @@ test('builds an image per role, each from its Dockerfile with the pins versions.
   assert.deepEqual(byName['konzilo-web'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, KLAUSPOST_COMPRESS: versions.KLAUSPOST_COMPRESS, CADDY: versions.CADDY, CADDY_DIGEST: versions.CADDY_DIGEST });
   assert.deepEqual(byName['konzilo-typesense'].args, { TYPESENSE: versions.TYPESENSE, TYPESENSE_DIGEST: versions.TYPESENSE_DIGEST });
   assert.deepEqual(byName['konzilo-builder'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, KLAUSPOST_COMPRESS: versions.KLAUSPOST_COMPRESS, GIT_LFS: versions.GIT_LFS });
-  assert.deepEqual(byName['konzilo-backup'].services, ['backup']);
+  assert.deepEqual(byName['konzilo-backup'].services, ['backup', 'collect']);
   assert.deepEqual(byName['konzilo-backup'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, RESTIC: versions.RESTIC, RCLONE: versions.RCLONE, PIERREC_LZ4: versions.PIERREC_LZ4 });
   for (const key of ['GO', 'X_NET', 'KLAUSPOST_COMPRESS', 'PIERREC_LZ4', 'RESTIC', 'RCLONE']) assert.match(versions[key] ?? '', /^\d+\.\d+\.\d+$/, key);
   // restic's and rclone's tags require github.com/pierrec/lz4/v4 4.1.28, which its makers retracted,

@@ -9,6 +9,7 @@
 import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
+import { MOST_DESTINATIONS, NUMBERS } from '../backup/destinations.js';
 import { ARCHIVE_EXTENSION } from './index.js';
 import { identitiesIn, LOCKED_EXTENSION, LOCKED_TO_KEY, lockOn, recipientFault, recipientsIn } from './lock.js';
 import { isPersonName } from '../people.js';
@@ -55,13 +56,15 @@ const USAGES = {
          refusing a project that holds data unless given --replace, which stops it and removes its
          data first. --list lists the snapshots a destination holds, oldest first. On a server, it
          first checks the signatures of the core's images the site pins, as start does, before it
-         runs any of them.`,
+         runs any of them, and marks the restore beside the site's folder until it has finished,
+         while which neither start nor update starts the site.`,
   },
   start: {
     lines: ['konzilo start [--key <file>]'],
     text: `start    checks the signatures of the core's images the site pins against the core's maintainers'
          public key, /etc/konzilo/image-signing-key.pub, where the install line puts it, unless
-         --key names another file, and starts the site: docker compose up --wait.`,
+         --key names another file, and starts the site: docker compose up --wait. It starts
+         nothing while a restore on the server has not finished.`,
   },
   update: {
     lines: ['konzilo update [--key <file>]'],
@@ -228,12 +231,12 @@ export function importRequest(args) {
 // `key`, where it is given, the file of the public key a server checks the images' signatures
 // against.
 export function restoreRequest(args) {
-  const { given, rest } = split(args, ['--list', '--replace'], { '--destination': 'the number of a backup destination, 1 to 3', '--key': 'the file of a public key' });
+  const { given, rest } = split(args, ['--list', '--replace'], { '--destination': `the number of a backup destination, 1 to ${MOST_DESTINATIONS}`, '--key': 'the file of a public key' });
   const [key, ...keys] = given.get('--key') ?? [];
   if (keys.length > 0) throw new UsageError('restore takes one key');
   const [destination = '1', ...more] = given.get('--destination') ?? [];
   if (more.length > 0) throw new UsageError('restore takes one destination');
-  if (!/^[1-3]$/.test(destination)) throw new UsageError(`--destination takes the number of a backup destination, 1 to 3, as KONZILO_BACKUP_1 to KONZILO_BACKUP_3 name them, and was given ${destination}`);
+  if (!NUMBERS.map(String).includes(destination)) throw new UsageError(`--destination takes the number of a backup destination, 1 to ${MOST_DESTINATIONS}, as KONZILO_BACKUP_1 to KONZILO_BACKUP_${MOST_DESTINATIONS} name them, and was given ${destination}`);
   if (rest.length > 1) throw new UsageError(`restore takes one snapshot, and was given ${rest.length}: ${rest.join(', ')}`);
   if (given.has('--list') && (rest.length > 0 || given.has('--replace'))) throw new UsageError('--list lists the snapshots and restores none: leave out the snapshot and --replace');
   if (rest.length === 1 && !/^[0-9a-f]{4,64}$/.test(rest[0])) throw new UsageError(`${JSON.stringify(rest[0])} is no snapshot's ID: give it, or the start of it, as --list lists it`);

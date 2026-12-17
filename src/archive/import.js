@@ -20,8 +20,7 @@
 //
 // No hook comes from the archive: Forgejo writes its own as it starts.
 
-import { readFile, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -32,6 +31,7 @@ import { CARRIED, dockerOf, ended } from './compose-project.js';
 import { folderTar } from './files.js';
 import { forgejoVolume, IMPORT_FOLDER } from './forgejo-data.js';
 import { readArchive } from './index.js';
+import { ownFolder } from './own-folder.js';
 import { Refusal } from './refusal.js';
 import { bundleHead, holdsCommit } from './site-repository.js';
 import { CORE_VERSION } from './version.js';
@@ -119,7 +119,9 @@ export function refusalOf(manifest, project, { bundled }) {
 // whether a project that holds data is stopped and its volumes removed first.
 export async function importSite({ folder, file, unlock, replace = false, docker = dockerOf({ folder }), log = () => {} }) {
   const project = docker.project();
-  const work = await mkdtemp(join(tmpdir(), 'konzilo-import-'));
+  // The archive unlocked, every secret in it, which only its owner reads and nothing leaves behind.
+  const own = await ownFolder('konzilo-import-');
+  const work = own.folder;
   try {
     const unpacked = join(work, 'archive');
     log(`reading ${file}`);
@@ -159,6 +161,6 @@ export async function importSite({ folder, file, unlock, replace = false, docker
     if (manifest.holds.includes('release')) await steps.release(context);
     return manifest;
   } finally {
-    await rm(work, { recursive: true, force: true });
+    await own.remove();
   }
 }

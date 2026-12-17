@@ -535,7 +535,7 @@ describe('the archive', () => {
       kind: 'whole',
       lock: { recipients: [keys.publicKey] },
       docker: dockerOf({ folder: first.directory, env: first.env }),
-      async onPaused() {
+      async onHeld() {
         const started = Date.now();
         saveWhilePaused = a.change('anna', 'A save while Forgejo is paused', [{ operation: 'create', path, content: base64(article('saved-while-paused')) }]).then(() => Date.now() - started);
         await wait(3000);

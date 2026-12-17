@@ -16,9 +16,10 @@ import { fileURLToPath } from 'node:url';
 
 import { restoreRequest, serverRequest, usageOf, UsageError } from '../src/archive/command.js';
 import { movedParts, restoreChoice } from '../src/update/choice.js';
+import { markedRestore, restoreUnfinished } from '../src/update/restore-mark.js';
 import { dataVersions } from '../src/update/data-versions.js';
 import { hostChecks, untilAnswering } from '../src/update/hosts.js';
-import { imagesIn, releaseOf, serverOf, serverSettings, startSite, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
+import { backupTaken, imagesIn, releaseOf, serverOf, serverSettings, startSite, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
 
 const FORGEJO = { version: 305, forgejo_version: 44, migrations: 120 };
 
@@ -127,6 +128,34 @@ test('takes a key\'s file for start and update, and nothing else', () => {
   assert.match(usageOf(), /konzilo start \[--key <file>\]/);
 });
 
+// The backup an update takes first, as `konzilo-backup.js now` says it (bin/konzilo-backup.js): how
+// each destination stands, as JSON alone on its standard output, each diagnostic on its standard
+// error after `konzilo-backup:`, and its exit status, 1 where a destination did not take it, 3
+// where it refused, and 128 and the signal's number where a signal stopped it.
+test('reads the backup now took from the JSON on its standard output and its exit status, and says why none was taken', () => {
+  const snapshot = 'f'.repeat(64);
+  const took = { number: 1, destination: 'sftp:backup@example.net:/site', level: 'basic', next: '2026-12-18T03:00:00.000Z', last: { at: '2026-12-17T12:00:00.000Z', snapshot, added: 2048 }, failing: null };
+  // Its last snapshot an earlier backup's, which this one is not.
+  const failed = { number: 2, destination: 's3:s3.example.net/site', level: 'standard', next: '2026-12-17T12:05:00.000Z', last: { at: '2026-12-16T03:00:00.000Z', snapshot: 'e'.repeat(64), added: 0 }, failing: { at: '2026-12-17T12:00:00.000Z', reason: 'unreachable', message: 'Fatal: unable to open repository: dial tcp: i/o timeout' } };
+  const stdout = (...destinations) => `${JSON.stringify({ at: '2026-12-17T12:01:00.000Z', destinations, refused: [] })}\n`;
+  const stderr = 'konzilo-backup: backing up to KONZILO_BACKUP_1, KONZILO_BACKUP_2\nkonzilo-backup: backed up to KONZILO_BACKUP_1, sftp:backup@example.net:/site: the snapshot ffffffff, 2048 bytes added\n';
+  assert.deepEqual(backupTaken({ status: 0, signal: null, stdout: stdout(took), stderr }), { destination: 1, snapshot, said: [] });
+  assert.deepEqual(backupTaken({ status: 1, signal: null, stdout: stdout(failed, took), stderr: `${stderr}konzilo-backup: warning: the backup to KONZILO_BACKUP_2, s3:s3.example.net/site, failed\n` }), { destination: 1, snapshot, said: ['destination 2, s3:s3.example.net/site, Fatal: unable to open repository: dial tcp: i/o timeout'] });
+  const refusal = (message) => (error) => error instanceof UpdateRefusal && error.message === message;
+  assert.throws(() => backupTaken({ status: 1, signal: null, stdout: stdout(failed), stderr }), refusal('no backup destination took the backup, so nothing is updated: destination 2, s3:s3.example.net/site, Fatal: unable to open repository: dial tcp: i/o timeout'));
+  assert.throws(() => backupTaken({ status: 3, signal: null, stdout: '', stderr: 'konzilo-backup: refused: the site names no backup destination to back up to\n' }), refusal('the backup was refused, so nothing is updated: the site names no backup destination to back up to'));
+  assert.throws(() => backupTaken({ status: 143, signal: null, stdout: '', stderr: 'konzilo-backup: backing up to KONZILO_BACKUP_1\n' }), refusal('the backup was stopped by SIGTERM, so nothing is updated'));
+  assert.throws(() => backupTaken({ status: null, signal: 'SIGKILL', stdout: '', stderr: '' }), refusal('the backup was stopped by SIGKILL, so nothing is updated'));
+  // Docker's own words, where the backup's container does not run; the program's last diagnostic,
+  // each line of which begins with its name, a failure of its own an error, where it failed
+  // otherwise.
+  assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'service "backup" is not running\n' }), refusal('the backup could not be taken, so nothing is updated: service "backup" is not running'));
+  assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'konzilo-backup: backing up to KONZILO_BACKUP_1\nkonzilo-backup: error: EACCES: permission denied, open \'/backup-control/state.json.new\'\n' }), refusal('the backup could not be taken, so nothing is updated: error: EACCES: permission denied, open \'/backup-control/state.json.new\''));
+  // Nothing is read but what the program says as its diagnostics, and Docker's own last words.
+  assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'Error: a line of no one\'s\nkonzilo-backup: error: the disk is full\n' }), refusal('the backup could not be taken, so nothing is updated: error: the disk is full'));
+  assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'konzilo-backup: warning: the backup could not be made, and is tried again in a few minutes: the disk is full\n' }), refusal('the backup could not be taken, so nothing is updated: warning: the backup could not be made, and is tried again in a few minutes: the disk is full'));
+});
+
 // A server's site that does what `script` says, and records each step it takes in `steps`.
 function standIn(script = {}) {
   const steps = [];
@@ -179,6 +208,7 @@ function standIn(script = {}) {
         if (tries === 1 && script.upAgain instanceof Error) throw script.upAgain;
       },
       failing: () => step('failing', script.failing ?? []),
+      restoreUnfinished: () => script.unfinished ?? null,
       untilAnswering: async () => step('untilAnswering', script.unanswered ?? []),
       stop: () => step('stop'),
       restore: async () => step('restore'),
@@ -330,7 +360,7 @@ test('archives a site with no backup destination into a folder only its owner re
 test('takes the backup by the backup\'s own program through Compose, and reads what it says where a destination failed', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-backup-'));
   try {
-    const state = { destinations: [{ number: 1, destination: 'sftp:backup@example.net:/site', failing: 'cannot reach the server', last: null }, { number: 2, destination: 's3:s3.example.net/site', failing: null, last: { snapshot: 'e'.repeat(64) } }] };
+    const state = { destinations: [{ number: 1, destination: 'sftp:backup@example.net:/site', failing: { at: '2026-12-17T12:00:00.000Z', reason: 'unreachable', message: 'cannot reach the server' }, last: null }, { number: 2, destination: 's3:s3.example.net/site', failing: null, last: { snapshot: 'e'.repeat(64) } }] };
     const asked = [];
     const server = siteIn(folder, {
       environment: 'KONZILO_BACKUP_1=sftp:backup@example.net:/site\nKONZILO_BACKUP_2=s3:s3.example.net/site\n',
@@ -372,6 +402,38 @@ test('checks the signatures of the core\'s images on a server before a restore r
       assert.match(done.stderr, /^konzilo: checking the signatures of the core's images the site pins, before any of them runs\nkonzilo: the site pins no release of the core whose images a server pulls/);
       assert.ok(!readFileSync(join(folder, 'asked'), 'utf8').split('\n').some((line) => / run /.test(` ${line} `)), 'no image run');
     }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('starts and updates no site a restore on the server left unfinished, and says what to do', async () => {
+  const mark = '/srv/konzilo/restore-unfinished';
+  const said = `a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Restore it again, over what that one left, by konzilo restore --replace, which removes the mark once it has finished, and start it then; or, where the site was brought back otherwise since, such as by konzilo import, remove ${mark}`;
+  const starting = standIn({ unfinished: mark });
+  await assert.rejects(startSite(starting.server), (error) => error instanceof UpdateRefusal && error.message === said);
+  assert.deepEqual(starting.steps, []);
+  const updating = standIn({ unfinished: mark });
+  await assert.rejects(updateSite(updating.server), (error) => error instanceof UpdateRefusal && error.message === said.replace('so the site is not started', 'so nothing is updated'));
+  assert.deepEqual(updating.steps, []);
+});
+
+test('marks a restore on a server beside the site\'s folder until it has finished, and leaves the mark where it failed', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-restore-mark-'));
+  try {
+    const site = join(folder, 'site');
+    mkdirSync(site);
+    const mark = join(folder, 'restore-unfinished');
+    assert.equal(restoreUnfinished(site), null);
+    assert.equal(await markedRestore(site, async () => {
+      assert.equal(restoreUnfinished(site), mark, 'marked while it runs');
+      return 'restored';
+    }), 'restored');
+    assert.equal(existsSync(mark), false);
+    await assert.rejects(markedRestore(site, async () => {
+      throw new Error('restic failed (1): unable to open the repository');
+    }), /unable to open the repository/);
+    assert.equal(restoreUnfinished(site), mark);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

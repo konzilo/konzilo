@@ -36,6 +36,9 @@ readonly COMMAND=$root/usr/local/bin/konzilo
 readonly FIREWALL=$root/usr/local/sbin/konzilo-firewall
 # What the line made and has not yet shown, a file each, which the run that reaches its end shows.
 readonly UNSHOWN=$root/var/lib/konzilo-install/unshown
+# The mark `konzilo restore` leaves beside the site's folder while a restore has not finished
+# (restore_site).
+readonly RESTORE_MARK=$HOME_FOLDER/restore-unfinished
 
 # The public half of the key the core's maintainers sign each release's images by, the same as
 # compose/image-signing-key.pub, which a test holds it to.
@@ -941,12 +944,22 @@ secrets() {
 
 # The site, brought back from the newest backup at its destination, where --restore asks for it and
 # the project holds nothing yet, by `konzilo restore`, which checks the signatures of the core's
-# images the site pins before it runs any of them.
+# images the site pins before it runs any of them, and marks a restore on a server until it has
+# finished, RESTORE_MARK, since one that failed leaves the site stopped, and half made where the
+# purges made since the backup could not all be made again, so that it may hold what they took
+# (ADR 0099): while the mark is there, no run of the line starts the site, nor `konzilo start` or
+# `konzilo update`, and a run with --restore restores it again, over what the restore left.
 restore_site() {
-	[ "$restore" = 1 ] || return 0
-	if docker volume inspect "$(setting KONZILO_SITE)_forgejo-data" >/dev/null 2>&1; then return 0; fi
-	say "bringing the site back from its newest backup, once its images' signatures are checked"
-	(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore) || fail "the restore failed, as said above"
+	if [ -f "$RESTORE_MARK" ]; then
+		[ "$restore" = 1 ] || fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by konzilo import, remove $RESTORE_MARK and run the line again"
+		say "bringing the site back from its newest backup again, over what the restore begun before left, once its images' signatures are checked"
+		(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore --replace) || fail "the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore"
+	else
+		[ "$restore" = 1 ] || return 0
+		if docker volume inspect "$(setting KONZILO_SITE)_forgejo-data" >/dev/null 2>&1; then return 0; fi
+		say "bringing the site back from its newest backup, once its images' signatures are checked"
+		(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore) || fail "the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore"
+	fi
 	changed=1
 }
 

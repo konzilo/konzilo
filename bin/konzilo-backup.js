@@ -7,46 +7,60 @@
 // `docker compose run`, in the site's folder:
 //
 //   now [<n>…]             backs up now to the destinations numbered, every one where none is,
-//                          whatever their times, and says how each stands
+//                          whatever their times, and says how each stands, as JSON on its
+//                          standard output
 //   parts [--site] [--release] [--whole] [--go]
 //                          collects the site's parts, the site, the release in use or both, with
 //                          Forgejo's keys and `state` where whole, and writes them as a tar on its
 //                          standard output, for `konzilo export`; with --go it says `held` once it
 //                          holds the saves, and copies once it has read a line on its standard
-//                          input, so that whoever asked may make a save meanwhile
+//                          input, so that whoever asked may make a save meanwhile. It runs in a
+//                          container of the `collect` service's, which has neither the backup's
+//                          secrets nor its way out
 //   snapshots <n>          the archives' snapshots destination <n> holds, oldest first, as JSON,
 //                          { destination, snapshots: [{ id, short, time }] }
 //   dump <n> <ID>          the archive the snapshot <ID> of destination <n> holds, on its standard
 //                          output
 //   purges <n>             the newest record of purges destination <n> holds, as JSON
+//   unsent                 the purges handed over and not yet noted at every destination, as a
+//                          record of purges in JSON
+//   keep-unsent            hands over again each purge of the record of purges on its standard
+//                          input, to be noted at each destination
 //
-// Every line it writes on standard error is `konzilo-backup:` and a diagnostic; a collection or
-// a request it refuses ends it with 3, its last line saying why after `refused:`.
+// Every line it writes on standard error is `konzilo-backup:` and a diagnostic, as GNU writes one,
+// and standard output holds what a command gives alone; a collection or a request it refuses ends
+// it with 3, its last line saying why after `refused:`; a signal that stops it ends it with 128 and
+// the signal's number, as a shell has it.
 
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
+import { text } from 'node:stream/consumers';
+import { constants } from 'node:os';
 
 import { folderTar } from '../src/archive/files.js';
 import { writeArchive } from '../src/archive/index.js';
 import { instructionOf } from '../src/archive/instruction.js';
 import { Refusal } from '../src/archive/refusal.js';
 import { CORE_VERSION } from '../src/archive/version.js';
-import { collectParts, FOLDERS } from '../src/backup/collect.js';
+import { collectParts, FOLDERS, partsMissing, sweepLeft } from '../src/backup/collect.js';
 import { backupDestinations } from '../src/backup/destinations.js';
-import { backupMarks, staleCollection } from '../src/backup/marks.js';
+import { BACKUP_SAYS } from '../src/backup/diagnostics.js';
+import { backupMarks } from '../src/backup/marks.js';
 import { backupProgram } from '../src/backup/program.js';
-import { purgesRecord, purgesFile } from '../src/backup/purges.js';
-import { accessOf, plainFtp, readySsh, resticOf } from '../src/backup/restic.js';
+import { purgesRecord, purgesFile, recordWith } from '../src/backup/purges.js';
+import { readySsh, resticOf } from '../src/backup/restic.js';
 import { buildControl } from '../src/build/record.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
 
 const WORK = '/backup-work';
-const MADE = '/purges-made';
+// Where the purge's program hands each purge made over, a file each.
+const HANDED_OVER = '/purges-made';
 const HOME = '/tmp/home';
-const say = (line) => process.stderr.write(`konzilo-backup: ${line}\n`);
+const STATE = join(FOLDERS.backupControl, 'state.json');
+const say = (line) => process.stderr.write(`${BACKUP_SAYS}${line}\n`);
 const refused = (message) => {
   say(`refused: ${message}`);
   process.exit(3);
@@ -54,25 +68,37 @@ const refused = (message) => {
 
 const environment = process.env;
 const site = environment.KONZILO_SITE;
-const { destinations, refusals } = backupDestinations(environment);
+const [command = 'run', ...rest] = process.argv.slice(2);
+const by = command === 'parts' ? 'export' : 'backup';
 
-// Each destination's access, from its file, and what refuses it: a remote of plain FTP.
-const accessOfDestination = new Map();
-for (const destination of [...destinations]) {
-  const { variables, unknown } = destination.access ? accessOf(readFileSync(destination.access, 'utf8')) : { variables: {}, unknown: [] };
-  if (unknown.length > 0) say(`warning: ${destination.setting}_ACCESS_FILE names ${unknown.join(', ')}, which neither restic nor rclone reads for a destination, and which is left out`);
-  const ftp = plainFtp(destination.repository, variables);
-  if (ftp) {
-    refusals.push({ setting: `${destination.setting}_ACCESS_FILE`, says: ftp });
-    destinations.splice(destinations.indexOf(destination), 1);
-    continue;
+// Lets go of what a collection by `by` holds, as it is stopped: the saves at once, so that no save
+// waits for its hold to end by itself.
+function leave() {
+  backupMarks(FOLDERS.backupControl).release(by);
+  const control = buildControl(FOLDERS.control);
+  try {
+    if (JSON.parse(control.buildsHeldBy() ?? 'null')?.backup?.by === by) control.releaseBuilds();
+  } catch {
+    // Another's mark, which stays.
   }
-  accessOfDestination.set(destination.number, variables);
+}
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.on(signal, () => {
+    leave();
+    process.exit(128 + constants.signals[signal]);
+  });
+}
+
+// Each destination, with what its access file sets, a remote of FTP without TLS refused as the
+// server's checker refuses it, which a local copy has none of.
+const { destinations, refusals } = backupDestinations(environment, { readAccess: (path) => readFileSync(path, 'utf8') });
+for (const { setting, unknown } of destinations) {
+  if (unknown.length > 0) say(`warning: ${setting}_ACCESS_FILE names ${unknown.join(', ')}, which neither restic nor rclone reads for a destination, and which is left out`);
 }
 if (destinations.some(({ kind }) => kind === 'sftp')) await readySsh({ home: HOME, sshKey: environment.KONZILO_BACKUP_SSH_KEY_FILE, knownHosts: environment.KONZILO_BACKUP_KNOWN_HOSTS_FILE });
 await mkdir(HOME, { recursive: true });
 
-const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: accessOfDestination.get(destination.number), cache: join(WORK, 'cache'), home: HOME, site });
+const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site });
 const numbered = (number) => {
   const destination = destinations.find((one) => String(one.number) === String(number));
   if (!destination) refused(`there is no destination ${number}: ${destinations.length === 0 ? 'the site names none' : `the site names ${destinations.map((one) => one.number).join(', ')}`}${refusals.length > 0 ? `, and refuses ${refusals.map(({ setting }) => setting).join(', ')}` : ''}`);
@@ -82,22 +108,25 @@ const numbered = (number) => {
 // The hosts the site answers on, as its builder is given them, in the order of its hosts.
 const hosts = [...new Set(['KONZILO_SITE_ORIGIN', 'KONZILO_ADMIN_ORIGIN', 'KONZILO_FORGEJO_ORIGIN', 'KONZILO_PREVIEW_ORIGIN'].map((name) => environment[name]).filter(Boolean).map((origin) => new URL(origin).hostname))];
 
-// Collects the parts and writes the whole archive, unlocked, for restic to take.
+// Collects the parts and writes the whole archive, unlocked, for restic to take, made when its
+// parts were.
 async function archive() {
   const parts = join(WORK, 'parts');
   await rm(parts, { recursive: true, force: true });
   await rm(join(WORK, 'pass'), { recursive: true, force: true });
-  const listed = await collectParts({ into: parts, work: join(WORK, 'pass'), by: 'backup', log: say });
   const file = join(WORK, 'archive', `${site}.konzilo`);
-  await mkdir(join(WORK, 'archive'), { recursive: true });
-  await rm(file, { force: true });
   try {
-    await writeArchive(file, { kind: 'whole', holds: ['site', 'release'], visitorsLeftOnServer: false, site, made: new Date(), core: CORE_VERSION, forgejo: environment.KONZILO_FORGEJO_VERSION, hosts, instruction: instructionOf, parts: listed, lock: null, mtime: 0 });
+    const collected = await collectParts({ into: parts, work: join(WORK, 'pass'), by: 'backup', log: say });
+    const missing = partsMissing(collected.parts, { holds: ['site', 'release'], whole: true });
+    if (missing.length > 0) throw new Error(`the site's parts were collected without ${missing.join(', ')}`);
+    await mkdir(join(WORK, 'archive'), { recursive: true });
+    await rm(file, { force: true });
+    await writeArchive(file, { kind: 'whole', holds: ['site', 'release'], visitorsLeftOnServer: false, site, made: collected.at, core: CORE_VERSION, forgejo: environment.KONZILO_FORGEJO_VERSION, hosts, instruction: instructionOf, parts: collected.parts, lock: null, mtime: 0 });
+    return { file, at: collected.at, done: () => rm(file, { force: true }) };
   } finally {
     await rm(parts, { recursive: true, force: true });
     await rm(join(WORK, 'pass'), { recursive: true, force: true });
   }
-  return { file, done: () => rm(file, { force: true }) };
 }
 
 // The site's time zone, which the levels' times are in.
@@ -109,49 +138,38 @@ function timeZone() {
   }
 }
 
+// How each destination stands, as the editor reads it, kept in the backup's folder across starts.
 const writeState = (state) => {
-  const file = join(FOLDERS.backupControl, 'state.json');
-  writeFileSync(`${file}.new`, `${JSON.stringify(state)}\n`);
-  renameSync(`${file}.new`, file);
+  writeFileSync(`${STATE}.new`, `${JSON.stringify(state)}\n`);
+  renameSync(`${STATE}.new`, STATE);
+};
+const recall = () => {
+  try {
+    return JSON.parse(readFileSync(STATE, 'utf8'));
+  } catch {
+    return null;
+  }
 };
 
-// What a collection that was stopped left: its marks, and its mark on the builds.
-function sweep() {
-  const left = backupMarks(FOLDERS.backupControl).sweep();
-  if (left) say(`the collection of ${left.by === 'export' ? 'an export' : 'a backup'} that was stopped before it ended, last renewed ${left.at}, is taken away`);
-  const control = buildControl(FOLDERS.control);
-  if (staleCollection(control.buildsHeldBy()) === true) {
-    control.releaseBuilds();
-    say('the builds were held back by a collection that was stopped before it ended: its mark is taken away');
+// The purges handed over and not yet noted at every destination, as a record of purges.
+async function unsent() {
+  const record = { purges: [] };
+  for (const name of (await readdir(HANDED_OVER).catch(() => [])).filter((one) => one.endsWith('.json'))) {
+    try {
+      record.purges = recordWith(record, JSON.parse(await readFile(join(HANDED_OVER, name), 'utf8'))).purges;
+    } catch {
+      // A file half written, which is none yet.
+    }
   }
+  return record;
 }
 
-// Lets go of what a collection by `by` holds, as it is stopped: the saves at once, so that no save
-// waits for a mark to go stale.
-function leave(by) {
-  backupMarks(FOLDERS.backupControl).release(by);
-  const control = buildControl(FOLDERS.control);
-  try {
-    if (JSON.parse(control.buildsHeldBy() ?? 'null')?.backup?.by === by) control.releaseBuilds();
-  } catch {
-    // Another's mark, which stays.
-  }
-}
-
-const [command = 'run', ...rest] = process.argv.slice(2);
-const by = command === 'parts' ? 'export' : 'backup';
-for (const signal of ['SIGTERM', 'SIGINT']) {
-  process.on(signal, () => {
-    leave(by);
-    process.exit(signal === 'SIGTERM' ? 0 : 130);
-  });
-}
-const program = () => backupProgram({ destinations, refusals, timeZone: timeZone(), archive, resticFor, made: MADE, writeState, sweep, log: (line) => process.stdout.write(`${line}\n`), warn: (line) => process.stderr.write(`${line}\n`) });
+const program = () => backupProgram({ destinations, refusals, timeZone: timeZone(), archive, resticFor, handedOver: HANDED_OVER, writeState, recall, sweep: () => sweepLeft({ log: say }), log: say, warn: say });
 
 try {
   if (command === 'run') {
     // A backup this container was making when it last stopped is over.
-    leave('backup');
+    leave();
     await program().run();
   } else if (command === 'now') {
     const chosen = rest.length > 0 ? rest.map(numbered) : destinations;
@@ -189,6 +207,15 @@ try {
   } else if (command === 'purges') {
     const restic = resticFor(numbered(rest[0]));
     process.stdout.write(purgesFile(purgesRecord(await restic.purges())));
+  } else if (command === 'unsent') {
+    process.stdout.write(purgesFile(await unsent()));
+  } else if (command === 'keep-unsent') {
+    await mkdir(HANDED_OVER, { recursive: true });
+    for (const purge of purgesRecord(await text(process.stdin)).purges) {
+      const file = join(HANDED_OVER, `${purge.id.replaceAll(/[^A-Za-z0-9-]/g, '-')}.json`);
+      writeFileSync(`${file}.new`, `${JSON.stringify(purge)}\n`, { mode: 0o600 });
+      renameSync(`${file}.new`, file);
+    }
   } else {
     refused(`no command ${command}`);
   }

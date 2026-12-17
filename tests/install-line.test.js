@@ -173,6 +173,34 @@ test('takes a package held at its version as installed, which a second run leave
   assert.equal(line([], `${query('deinstall ok config-files 2.4.3-1')}; installed containerd.io || echo no`).out, 'no\n');
 });
 
+// A restore that fails leaves the site stopped, and where the purges made since the backup could
+// not all be made again, half made, holding what they took (ADR 0099): `konzilo restore` marks it
+// until it has finished, and the line starts no site while the mark is there, says what to do, and
+// with --restore restores it again over what was left.
+test('restores the site where --restore asks and the project holds nothing, and starts none a restore left unfinished', () => inFolder((root) => {
+  const mark = join(root, 'srv/konzilo/restore-unfinished');
+  mkdirSync(join(root, 'srv/konzilo'), { recursive: true });
+  // Docker, which knows the project's Forgejo volume where `HELD` is set, and the command, which
+  // fails where `FAILS` is, leaving its mark, as `konzilo restore` does, and else removes it.
+  const stubs = `settings_read=KONZILO_SITE=site; cd() { :; }; docker() { [ -n "\${HELD:-}" ]; }; as_owner() { echo "ran $*"; if [ -n "\${FAILS:-}" ]; then : >"${mark}"; return 1; fi; rm -f "${mark}"; }`;
+  const restoring = (args, before = '') => line(args, `${stubs}; ${before} restore_site; echo "changed=$changed"`, { root });
+  const command = join(root, 'usr/local/bin/konzilo');
+  assert.equal(restoring([]).out, 'changed=0\n');
+  assert.equal(restoring(['--restore'], 'HELD=1;').out, 'changed=0\n', 'a project that holds data is left as it is');
+  const failed = restoring(['--restore'], 'FAILS=1;');
+  assert.equal(failed.status, 1);
+  assert.equal(failed.out, `ran ${command} restore\n`);
+  assert.match(failed.err, /the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore\n$/);
+  // Forgejo's volume is there now, which the restore made.
+  const without = restoring([], 'HELD=1;');
+  assert.equal(without.status, 1);
+  assert.equal(without.out, '');
+  assert.equal(without.err, `konzilo-install: a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by konzilo import, remove ${mark} and run the line again\n`);
+  assert.equal(restoring(['--restore'], 'HELD=1;').out, `ran ${command} restore --replace\nchanged=1\n`);
+  assert.equal(existsSync(mark), false);
+  assert.equal(restoring(['--restore']).out, `ran ${command} restore\nchanged=1\n`);
+}));
+
 test('holds the core\'s maintainers\' public key, as compose/ does, and reads its pins of Docker from the release the site pins', () => {
   const { out } = line([], 'printf "%s\\n" "$IMAGE_SIGNING_KEY"');
   assert.equal(out, readFileSync(join(core, 'compose/image-signing-key.pub'), 'utf8'));

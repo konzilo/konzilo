@@ -27,8 +27,9 @@ import { firstPassword } from '../src/archive/first-password.js';
 import { importSite } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
 import { Refusal } from '../src/archive/refusal.js';
-import { restoreSite, shownMoment, snapshotsOf } from '../src/archive/restore.js';
+import { restoreSaid, restoreSite, shownMoment, snapshotsOf } from '../src/archive/restore.js';
 import { CORE_VERSION } from '../src/archive/version.js';
+import { markedRestore } from '../src/update/restore-mark.js';
 import { checkImages, serverOf, startSite, updateSite } from '../src/update/update.js';
 
 const log = (line) => process.stderr.write(`konzilo: ${line}\n`);
@@ -68,8 +69,10 @@ try {
     if (manifest.kind === 'scrubbed') log('the archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
   } else if (command === 'restore') {
     const request = restoreRequest(rest);
-    // On a server, the core's images the site pins are checked before the backup's runs.
-    if (existsSync(join(folder, 'server.env'))) {
+    // On a server, the core's images the site pins are checked before the backup's runs, and the
+    // restore is marked until it has finished, so that nothing starts a site it left half made.
+    const onServer = existsSync(join(folder, 'server.env'));
+    if (onServer) {
       log('checking the signatures of the core\'s images the site pins, before any of them runs');
       await checkImages(serverOf({ folder, key: request.key }), { log });
     }
@@ -78,14 +81,9 @@ try {
       log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? ', oldest first, each by its ID and when it was taken' : ''}`);
       for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${shownMoment(time)}\n`);
     } else {
-      const restored = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log });
-      const who = ({ by }) => (by.name && by.name !== by.login ? `${by.name} (${by.login})` : by.login);
-      const what = (purge) => (purge.path ? `the purge of ${purge.path}` : 'the purge of a passage');
-      log(`restored the site ${restored.manifest.site} from the snapshot ${restored.snapshot.short ?? restored.snapshot.id.slice(0, 8)} of destination ${request.destination}, taken ${shownMoment(restored.snapshot.time)}`);
-      for (const purge of restored.made) log(`made again ${what(purge)}, asked for by ${who(purge)} at ${purge.at}`);
-      for (const purge of restored.found) log(`found nothing of ${what(purge)}, asked for by ${who(purge)} at ${purge.at}, in the snapshot`);
-      if (restored.made.length === 0 && restored.found.length === 0) log('no purge was made since the snapshot');
-      log('start it with: docker compose up --wait');
+      const restore = () => restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log });
+      const restored = await (onServer ? markedRestore(folder, restore) : restore());
+      for (const line of restoreSaid(restored, request.destination)) log(line);
       process.stdout.write(`${restored.snapshot.id}\n`);
     }
   } else if (command === 'start') {

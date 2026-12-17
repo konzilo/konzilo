@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import { checkColleague } from './accounts/colleague.js';
 import { FIRST_ADMIN_SETTINGS } from './accounts/first-admin.js';
-import { BACKUP_SETTINGS, backupRefusals } from './backup/destinations.js';
+import { BACKUP_SECRET_FILES, BACKUP_SETTINGS, backupRefusals } from './backup/destinations.js';
 import { isLocalName } from './local-names.js';
 import { isCoreAccount } from './people.js';
 import { isEmailAddress } from './service/email-address.js';
@@ -113,8 +113,9 @@ export function settingsWithin(root, places) {
 
 // Each refusal of `environment`'s settings, { setting, says }, in the order of SERVER_SETTINGS, or
 // none where the server may start. `within`: the settings whose folder or file lies within the
-// site's folder, as settingsWithin() finds them.
-export function serverSettingsRefusals(environment, { within = [] } = {}) {
+// site's folder, as settingsWithin() finds them. `readAccess(path)`: the text of a backup
+// destination's access file, which the checker is given mounted, as backup/destinations.js reads it.
+export function serverSettingsRefusals(environment, { within = [], readAccess = null } = {}) {
   const refusals = [];
   const refuse = (setting, says) => refusals.push({ setting, says });
   const names = serverNames(environment);
@@ -193,7 +194,10 @@ export function serverSettingsRefusals(environment, { within = [] } = {}) {
   // A backup destination without the backup's key, one it cannot write, or one whose level it does
   // not know, refused before the server starts rather than found at the first backup's time
   // (ADR 0099). No destination at all is no refusal, but a warning at every start.
-  for (const { setting, says } of backupRefusals(environment)) refuse(setting, says);
+  for (const { setting, says } of backupRefusals(environment, { readAccess })) refuse(setting, says);
+  for (const setting of BACKUP_SECRET_FILES.filter((one) => within.includes(one))) {
+    refuse(setting, `the file lies within the site's folder: keep it with the server's own secrets, outside the site repository, such as /srv/konzilo/secrets/${setting.slice('KONZILO_'.length, -'_FILE'.length).toLowerCase().replaceAll('_', '-')}, ${READ_THERE}`);
+  }
 
   const order = (setting) => SERVER_SETTINGS.indexOf(setting);
   return refusals.sort((one, other) => order(one.setting) - order(other.setting));
