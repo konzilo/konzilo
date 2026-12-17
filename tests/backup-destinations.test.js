@@ -1,0 +1,82 @@
+// A site's backup destinations (ADR 0099), as the server's settings name them: what the settings'
+// checker refuses, naming the setting, and what the backup's program takes.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { backupDestinations, backupRefusals } from '../src/backup/destinations.js';
+import { LEVELS } from '../src/backup/levels.js';
+
+const KEY = { KONZILO_BACKUP_KEY_FILE: '/run/secrets/backup-key' };
+const settingsOf = (environment) => backupRefusals(environment).map(({ setting }) => setting);
+
+test('takes a site with no destination, which the backup warns of rather than refuses', () => {
+  assert.deepEqual(backupDestinations({}), { destinations: [], refusals: [] });
+  assert.deepEqual(backupRefusals({ KONZILO_BACKUP_1: '  ', KONZILO_BACKUP_1_LEVEL: 'basic' }), []);
+});
+
+test('takes a destination of restic\'s own or one rclone reaches, each with its level, basic where it names none', () => {
+  const { destinations, refusals } = backupDestinations({
+    ...KEY,
+    KONZILO_BACKUP_1: 's3:https://s3.eu-central-1.amazonaws.com/acme-backups/site',
+    KONZILO_BACKUP_1_LEVEL: 'extended',
+    KONZILO_BACKUP_1_ACCESS_FILE: '/run/secrets/backup-1-access',
+    KONZILO_BACKUP_2: 'rclone:drive:konzilo/acme',
+    KONZILO_BACKUP_3: 'rest:https://backup.example.org/acme/',
+    KONZILO_BACKUP_3_LEVEL: '',
+  });
+  assert.deepEqual(refusals, []);
+  assert.deepEqual(destinations.map(({ number, kind, levelName, level, access }) => ({ number, kind, levelName, level, access })), [
+    { number: 1, kind: 's3', levelName: 'extended', level: LEVELS.extended, access: '/run/secrets/backup-1-access' },
+    { number: 2, kind: 'rclone', levelName: 'basic', level: LEVELS.basic, access: null },
+    { number: 3, kind: 'rest', levelName: 'basic', level: LEVELS.basic, access: null },
+  ]);
+  for (const repository of ['sftp:backup@example.org:/srv/backups/acme', 'azure:acme:/site', 'gs:acme-backups:/site', 'swift:acme:/site', 's3:s3.example.com/bucket', '/srv/backups/acme']) {
+    const environment = { ...KEY, KONZILO_BACKUP_1: repository, KONZILO_BACKUP_SSH_KEY_FILE: '/run/secrets/backup-ssh-key', KONZILO_BACKUP_KNOWN_HOSTS_FILE: '/run/secrets/backup-known-hosts' };
+    assert.deepEqual(backupRefusals(environment), [], repository);
+  }
+});
+
+test('refuses a destination without the backup\'s key, naming the setting that gives it', () => {
+  const [refusal] = backupRefusals({ KONZILO_BACKUP_1: 's3:s3.example.com/bucket' });
+  assert.equal(refusal.setting, 'KONZILO_BACKUP_KEY_FILE');
+  assert.match(refusal.says, /key is missing/);
+  assert.match(refusal.says, /restore/);
+});
+
+test('refuses a level it does not know, naming the destination\'s level, and gives the levels', () => {
+  const refusals = backupRefusals({ ...KEY, KONZILO_BACKUP_2: 's3:s3.example.com/bucket', KONZILO_BACKUP_2_LEVEL: 'weekly' });
+  assert.deepEqual(refusals.map(({ setting }) => setting), ['KONZILO_BACKUP_2_LEVEL']);
+  assert.equal(refusals[0].says, '"weekly" is no backup level: give basic, standard, extended or custom');
+  assert.deepEqual(backupDestinations({ ...KEY, KONZILO_BACKUP_2: 's3:s3.example.com/bucket', KONZILO_BACKUP_2_LEVEL: 'weekly' }).destinations, []);
+});
+
+test('takes the custom level\'s times and counts from the settings, and refuses it without them', () => {
+  const custom = { ...KEY, KONZILO_BACKUP_1: 's3:s3.example.com/bucket', KONZILO_BACKUP_1_LEVEL: 'custom' };
+  assert.deepEqual(settingsOf(custom), ['KONZILO_BACKUP_TIMES', 'KONZILO_BACKUP_KEEP']);
+  assert.deepEqual(settingsOf({ ...custom, KONZILO_BACKUP_TIMES: 'nightly', KONZILO_BACKUP_KEEP: 'daily=7' }), ['KONZILO_BACKUP_TIMES']);
+  const { destinations, refusals } = backupDestinations({ ...custom, KONZILO_BACKUP_TIMES: '02:30 14:30', KONZILO_BACKUP_KEEP: 'daily=10 monthly=3' });
+  assert.deepEqual(refusals, []);
+  assert.deepEqual(destinations[0].level, { times: ['02:30', '14:30'], keep: { daily: 10, monthly: 3 } });
+  assert.deepEqual(settingsOf({ ...KEY, KONZILO_BACKUP_1: 's3:s3.example.com/bucket', KONZILO_BACKUP_TIMES: 'nightly' }), [], 'times no destination takes');
+});
+
+test('refuses what is no destination, one reached over plain HTTP, and a password in a setting', () => {
+  for (const repository of ['ftp://example.org/backups', 'example.org:/backups', 'b2:bucket:/site', 'backups', 'file:/srv']) {
+    const [refusal] = backupRefusals({ ...KEY, KONZILO_BACKUP_1: repository });
+    assert.equal(refusal?.setting, 'KONZILO_BACKUP_1', repository);
+    assert.match(refusal.says, /is no destination restic writes: give a restic repository, such as/);
+  }
+  assert.match(backupRefusals({ ...KEY, KONZILO_BACKUP_1: 'rest:http://backup.example.org/' })[0].says, /plain HTTP/);
+  assert.match(backupRefusals({ ...KEY, KONZILO_BACKUP_1: 's3:http://s3.example.com/bucket' })[0].says, /plain HTTP/);
+  const [secret] = backupRefusals({ ...KEY, KONZILO_BACKUP_3: 'rest:https://anna:s3cret@backup.example.org/' });
+  assert.equal(secret.setting, 'KONZILO_BACKUP_3');
+  assert.match(secret.says, /RESTIC_REST_PASSWORD/);
+  assert.doesNotMatch(secret.says, /s3cret/);
+});
+
+test('refuses an SFTP destination without the backup\'s SSH key, or without the server\'s known host key', () => {
+  const sftp = { ...KEY, KONZILO_BACKUP_1: 'sftp:backup@example.org:/srv/backups/acme' };
+  assert.deepEqual(settingsOf(sftp), ['KONZILO_BACKUP_SSH_KEY_FILE', 'KONZILO_BACKUP_KNOWN_HOSTS_FILE']);
+  assert.deepEqual(settingsOf({ ...sftp, KONZILO_BACKUP_SSH_KEY_FILE: '/k' }), ['KONZILO_BACKUP_KNOWN_HOSTS_FILE']);
+});

@@ -6,6 +6,7 @@
 // with Forgejo at `git.` and the live preview at `preview.` below it.
 
 import { checkColleague } from './accounts/colleague.js';
+import { BACKUP_SETTINGS, backupRefusals } from './backup/destinations.js';
 import { isLocalName } from './local-names.js';
 import { isCoreAccount } from './people.js';
 import { isEmailAddress } from './service/email-address.js';
@@ -24,6 +25,8 @@ export const SERVER_SETTINGS = Object.freeze([
   'KONZILO_FIRST_ADMIN_NAME',
   'KONZILO_FIRST_ADMIN_EMAIL',
   'KONZILO_PORT_MAIL',
+  // The backup's destinations, each with its level, and its key (ADR 0099).
+  ...BACKUP_SETTINGS,
 ]);
 
 // A host's name as a certificate names it: labels of lowercase letters, digits and inner hyphens,
@@ -124,6 +127,11 @@ export function serverSettingsRefusals(environment) {
   if (text(environment.KONZILO_PORT_MAIL) !== '') {
     refuse('KONZILO_PORT_MAIL', 'a server runs no local mailbox: set KONZILO_PORT_MAIL= and COMPOSE_PROFILES= in server.env, and name the SMTP server Forgejo sends its mail through');
   }
+  // A backup destination without the backup's key, one it cannot write, or one whose level it does
+  // not know, refused before the server starts rather than found at the first backup's time
+  // (ADR 0099). No destination at all is no refusal, but a warning at every start.
+  for (const { setting, says } of backupRefusals(environment)) refuse(setting, says);
+
   const order = (setting) => SERVER_SETTINGS.indexOf(setting);
   return refusals.sort((one, other) => order(one.setting) - order(other.setting));
 }

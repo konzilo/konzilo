@@ -146,3 +146,11 @@ test('the checker\'s program says each refusal, naming the setting, and fails', 
   assert.match(lines[1], /^KONZILO_ADMIN_HOST: /);
   assert.match(lines[2], /^KONZILO_FORGEJO_MAIL: /);
 });
+
+test('refuses a backup destination without the backup\'s key, and a level it does not know, naming the setting, and takes a server with none', () => {
+  assert.deepEqual(refused({ KONZILO_BACKUP_1: '' }), [], 'no destination, of which the backup warns');
+  assert.deepEqual(settingsOf({ KONZILO_BACKUP_1: 's3:s3.example.com/acme' }), ['KONZILO_BACKUP_KEY_FILE']);
+  assert.deepEqual(settingsOf({ KONZILO_BACKUP_1: 's3:s3.example.com/acme', KONZILO_BACKUP_KEY_FILE: 'set', KONZILO_BACKUP_1_LEVEL: 'hourly' }), ['KONZILO_BACKUP_1_LEVEL']);
+  assert.deepEqual(settingsOf({ KONZILO_BACKUP_1: 's3:s3.example.com/acme', KONZILO_BACKUP_KEY_FILE: 'set', KONZILO_BACKUP_1_LEVEL: 'standard' }), []);
+  assert.deepEqual(settingsOf({ KONZILO_PORT_MAIL: '8025', KONZILO_BACKUP_1: 's3:s3.example.com/acme' }), ['KONZILO_PORT_MAIL', 'KONZILO_BACKUP_KEY_FILE'], 'in the order of the settings');
+});
