@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.41.0] – 2026-12-18
+
 ### Added
 
 - A site runs on a server of its own from the same files as a local copy and a settings file of the server's own, `server.env`, kept beside the site repository's `.env` and outside Git, which names the core's server overlay, `compose/server.yaml`, beside the site's `compose.yaml`. It names the public host, the bare domain by default, with `www` leading to it by a permanent redirect, or the reverse; the admin host, with Forgejo at `git.` and the live preview at `preview.` before it; an address for the certificates and their CA, Let's Encrypt's unless another is set; whether the site is launched; Forgejo's SMTP server; and the first Admin (`compose/README.md`, *A site on a server of its own*, ADR 0002).
@@ -33,6 +35,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The service's two roles, `editors` and `visitors`, run from an image of their own, which holds Node and the service's code alone, with no shell and no package manager; no image holds a package manager but the builder's npm, and each takes its distribution's updates as it is built.
 - The builder's Git LFS, 3.8.1 in place of Debian's 3.3.0, the web server's Caddy, 2.11.9, and the backup's restic, 0.20.0, and rclone, 1.76.1, are each built from their makers' tag with Go 1.27.5, which `versions.env` pins, so that they have the fixes Go's standard library has had since their makers built their releases, and with `golang.org/x/net` raised to 0.64.0, in Caddy and Git LFS `github.com/klauspost/compress` to 1.20.2, in restic and rclone `github.com/pierrec/lz4/v4` to 4.1.30, past the versions its makers withdrew since they drop data after a partial read, and in rclone `github.com/gabriel-vasile/mimetype` to 1.4.16, past the one its maker withdrew since it spends quadratic time on a file made for it, for fixes their makers have not released yet.
 - `konzilo export` collects the site's parts the way the backup does, from within the project, in a container with no network and none of the backup's secrets, and holds every save at the web server for the seconds it takes a consistent point of the site, rather than pausing Forgejo; its archives are as before, but that where the release in use was built before the last purge, or there is none yet, it leaves the release out, saying why, and an export of the release alone is refused.
+
+### Fixed
+
+- Two builds of one commit that start within the same second no longer stop with the second refused: each release is named to the millisecond.
 
 ### Security
 
