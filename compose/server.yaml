@@ -14,12 +14,22 @@
 # through a proxy that lets public addresses through alone (ADR 0087). Nothing of the server starts
 # before its settings' checker has taken them.
 
+# The site's origins on a server, each as every program that needs it is given it: the public
+# host's, the admin host's, and Forgejo's and the live preview's before it.
+x-site-origin: &site-origin https://${KONZILO_PUBLIC_HOST:-}
+x-admin-origin: &admin-origin https://${KONZILO_ADMIN_HOST:-}
+x-forgejo-origin: &forgejo-origin https://git.${KONZILO_ADMIN_HOST:-}
+x-preview-origin: &preview-origin https://preview.${KONZILO_ADMIN_HOST:-}
+
+# The ACME directory of the CA the certificates come from, Let's Encrypt's unless another is set.
+x-certificate-ca: &certificate-ca ${KONZILO_CERTIFICATE_CA:-https://acme-v02.api.letsencrypt.org/directory}
+
 # What Forgejo is told on a server: its root address and the editor's, which it lets in across
 # origins, and its cookies by names a browser takes from this host alone, sent over HTTPS alone.
 # The CSRF cookie keeps the name Compose gives it, as `lang` and `redirect_to` keep Forgejo's own.
 x-forgejo-server: &forgejo-server
   FORGEJO__server__ROOT_URL: https://git.${KONZILO_ADMIN_HOST:-}/
-  FORGEJO__cors__ALLOW_DOMAIN: https://${KONZILO_ADMIN_HOST:-}
+  FORGEJO__cors__ALLOW_DOMAIN: *admin-origin
   FORGEJO__security__COOKIE_REMEMBER_NAME: __Host-forgejo_remember
   FORGEJO__session__COOKIE_NAME: __Host-forgejo_session
   FORGEJO__session__COOKIE_SECURE: "true"
@@ -62,7 +72,7 @@ services:
       KONZILO_REDIRECT_HOSTS: ${KONZILO_REDIRECT_HOSTS-www.${KONZILO_PUBLIC_HOST:-}}
       KONZILO_ADMIN_HOST: ${KONZILO_ADMIN_HOST:-}
       KONZILO_CERTIFICATE_EMAIL: ${KONZILO_CERTIFICATE_EMAIL:-}
-      KONZILO_CERTIFICATE_CA: ${KONZILO_CERTIFICATE_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      KONZILO_CERTIFICATE_CA: *certificate-ca
       KONZILO_LAUNCHED: ${KONZILO_LAUNCHED:-}
       KONZILO_FORGEJO_MAIL: ${KONZILO_FORGEJO_MAIL:-false}
       KONZILO_FORGEJO_SMTP_ADDR: ${KONZILO_FORGEJO_SMTP_ADDR:-}
@@ -79,7 +89,7 @@ services:
       settings: { condition: service_completed_successfully }
     environment:
       <<: *forgejo-server
-      KONZILO_ADMIN_ORIGIN: https://${KONZILO_ADMIN_HOST:-}
+      KONZILO_ADMIN_ORIGIN: *admin-origin
 
   forgejo:
     environment: *forgejo-server
@@ -109,10 +119,10 @@ services:
       KONZILO_PORT_PREVIEW: "443"
       KONZILO_REDIRECT_HOSTS: ${KONZILO_REDIRECT_HOSTS-www.${KONZILO_PUBLIC_HOST:-}}
       KONZILO_CERTIFICATE_EMAIL: ${KONZILO_CERTIFICATE_EMAIL:-}
-      KONZILO_CERTIFICATE_CA: ${KONZILO_CERTIFICATE_CA:-https://acme-v02.api.letsencrypt.org/directory}
-      KONZILO_FORGEJO_ORIGIN: https://git.${KONZILO_ADMIN_HOST:-}
-      KONZILO_PREVIEW_ORIGIN: https://preview.${KONZILO_ADMIN_HOST:-}
-      KONZILO_ADMIN_ORIGIN: https://${KONZILO_ADMIN_HOST:-}
+      KONZILO_CERTIFICATE_CA: *certificate-ca
+      KONZILO_FORGEJO_ORIGIN: *forgejo-origin
+      KONZILO_PREVIEW_ORIGIN: *preview-origin
+      KONZILO_ADMIN_ORIGIN: *admin-origin
       KONZILO_WEB_HOSTS: "${KONZILO_PUBLIC_HOST:-} ${KONZILO_REDIRECT_HOSTS-www.${KONZILO_PUBLIC_HOST:-}} ${KONZILO_ADMIN_HOST:-} git.${KONZILO_ADMIN_HOST:-} preview.${KONZILO_ADMIN_HOST:-}"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2080/ && wget -q -O /dev/null http://127.0.0.1:2080/api/healthz"]
@@ -121,9 +131,9 @@ services:
   seed:
     secrets: !override [instance-password]
     environment:
-      KONZILO_FORGEJO_ORIGIN: https://git.${KONZILO_ADMIN_HOST:-}
-      KONZILO_ADMIN_ORIGIN: https://${KONZILO_ADMIN_HOST:-}
-      KONZILO_PREVIEW_ORIGIN: https://preview.${KONZILO_ADMIN_HOST:-}
+      KONZILO_FORGEJO_ORIGIN: *forgejo-origin
+      KONZILO_ADMIN_ORIGIN: *admin-origin
+      KONZILO_PREVIEW_ORIGIN: *preview-origin
       KONZILO_CERTIFICATE_ROOTS: ${KONZILO_CERTIFICATE_ROOTS_FILE:+/certificate-roots.pem}
     volumes:
       - *certificate-roots
@@ -132,11 +142,11 @@ services:
   # launched (ADR 0050).
   builder:
     environment:
-      KONZILO_ORIGIN: https://${KONZILO_PUBLIC_HOST:-}
-      KONZILO_SITE_ORIGIN: https://${KONZILO_PUBLIC_HOST:-}
-      KONZILO_ADMIN_ORIGIN: https://${KONZILO_ADMIN_HOST:-}
-      KONZILO_FORGEJO_ORIGIN: https://git.${KONZILO_ADMIN_HOST:-}
-      KONZILO_PREVIEW_ORIGIN: https://preview.${KONZILO_ADMIN_HOST:-}
+      KONZILO_ORIGIN: *site-origin
+      KONZILO_SITE_ORIGIN: *site-origin
+      KONZILO_ADMIN_ORIGIN: *admin-origin
+      KONZILO_FORGEJO_ORIGIN: *forgejo-origin
+      KONZILO_PREVIEW_ORIGIN: *preview-origin
       KONZILO_LAUNCHED: ${KONZILO_LAUNCHED:-}
       KONZILO_CERTIFICATE_ROOTS: ${KONZILO_CERTIFICATE_ROOTS_FILE:+/certificate-roots.pem}
     volumes:
@@ -144,21 +154,21 @@ services:
 
   editors:
     environment:
-      KONZILO_PREVIEW_ORIGIN: https://preview.${KONZILO_ADMIN_HOST:-}
-      KONZILO_SITE_ORIGIN: https://${KONZILO_PUBLIC_HOST:-}
+      KONZILO_PREVIEW_ORIGIN: *preview-origin
+      KONZILO_SITE_ORIGIN: *site-origin
 
   visitors:
     depends_on:
       settings: { condition: service_completed_successfully }
     environment:
-      KONZILO_SITE_ORIGIN: https://${KONZILO_PUBLIC_HOST:-}
+      KONZILO_SITE_ORIGIN: *site-origin
 
   preview:
     environment:
-      KONZILO_SITE_ORIGIN: https://${KONZILO_PUBLIC_HOST:-}
-      KONZILO_ADMIN_ORIGIN: https://${KONZILO_ADMIN_HOST:-}
-      KONZILO_FORGEJO_ORIGIN: https://git.${KONZILO_ADMIN_HOST:-}
-      KONZILO_PREVIEW_ORIGIN: https://preview.${KONZILO_ADMIN_HOST:-}
+      KONZILO_SITE_ORIGIN: *site-origin
+      KONZILO_ADMIN_ORIGIN: *admin-origin
+      KONZILO_FORGEJO_ORIGIN: *forgejo-origin
+      KONZILO_PREVIEW_ORIGIN: *preview-origin
       KONZILO_CERTIFICATE_ROOTS: ${KONZILO_CERTIFICATE_ROOTS_FILE:+/certificate-roots.pem}
     volumes:
       - *certificate-roots
