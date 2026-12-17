@@ -6,7 +6,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -173,7 +173,7 @@ describe('a build', () => {
     assert.equal(record.source, commit);
     assert.equal(record.outcome, 'live');
     assert.equal(record.reason, null);
-    assert.match(readlinkSync(join(site.root, 'public/current')), /^releases\/\d{8}T\d{6}Z-[0-9a-f]{12}$/);
+    assert.match(readlinkSync(join(site.root, 'public/current')), /^releases\/\d{8}T\d{6}\.\d{3}Z-[0-9a-f]{12}$/);
     assert.equal(readFileSync(join(site.root, 'public/current/pages/index.html'), 'utf8'), 'built 1');
     assert.equal(statusOf(site, 'articles/aaaaaaaaaaaa.md').status, 'live');
     assert.equal(statusOf(site, 'articles/aaaaaaaaaaaa.md').address, '/first/');
@@ -447,6 +447,20 @@ describe('a build', () => {
     assert.equal(site.seen.astro, 2);
     await site.build()();
     assert.equal(site.seen.astro, 3, 'and its end');
+  });
+
+  // A release is named by the moment its build started and the save it was built from, so two
+  // builds of one save within a second, as a launch soon after a build, need a release each.
+  test('makes a release of its own when it builds the same save again within the same second', async () => {
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
+    await site.build({ now: () => new Date('2026-12-17T12:00:00.100Z') })();
+    const first = readlinkSync(join(site.root, 'public/current'));
+    const record = await site.build({ launched: true, now: () => new Date('2026-12-17T12:00:00.900Z') })();
+    assert.deepEqual(site.seen.warned, []);
+    assert.equal(record.reason, null);
+    assert.notEqual(readlinkSync(join(site.root, 'public/current')), first);
+    assert.equal(record.release.name, basename(readlinkSync(join(site.root, 'public/current'))));
+    assert.equal(record.release.fingerprint.launched, true);
   });
 
   // The search index (ADR 0053): made once `current` is switched, and at a builder's first
