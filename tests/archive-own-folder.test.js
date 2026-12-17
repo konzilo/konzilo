@@ -31,3 +31,19 @@ test('is removed when a signal stops the command, which ends as a shell has a si
     assert.deepEqual(ended, [status], signal);
   }
 });
+
+test('removes every own folder a signal finds, the restore\'s and the import\'s within it alike, before the command ends', async () => {
+  const signals = new EventEmitter();
+  const ended = [];
+  const restore = await ownFolder('konzilo-restore-', { signals, exit: (code) => ended.push(code) });
+  const imported = await ownFolder('konzilo-import-', { signals, exit: (code) => ended.push(code) });
+  writeFileSync(join(imported.folder, 'state'), 'every secret of the site');
+  assert.equal(signals.listenerCount('SIGINT'), 1, 'one handler for them all');
+  signals.emit('SIGINT', 'SIGINT');
+  assert.equal(existsSync(restore.folder), false);
+  assert.equal(existsSync(imported.folder), false);
+  assert.deepEqual(ended, [130], 'ended once');
+  await imported.remove();
+  await restore.remove();
+  assert.equal(signals.listenerCount('SIGINT'), 0);
+});

@@ -66,7 +66,7 @@ test('makes the repository at the first backup, hands it the archive by its stan
   const repository = join(folder, 'repository');
   const archive = join(folder, 'acme-20261217T030000Z.konzilo');
   writeFileSync(archive, 'the archive');
-  const restic = resticOf({ repository, key: KEY, variables: { AWS_ACCESS_KEY_ID: 'key-id' }, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
+  const restic = resticOf({ repository, key: KEY, variables: { AWS_ACCESS_KEY_ID: 'key-id', RCLONE_CONFIG: '/site/rclone.conf' }, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
   assert.equal(await restic.ready(), 'made');
   assert.equal(await restic.ready(), 'opened');
   assert.deepEqual(await restic.send(archive, { time: '2026-12-17T03:00:01.250Z' }), { snapshot: 'a1b2c3d4e5f6', added: 11 });
@@ -84,7 +84,7 @@ test('makes the repository at the first backup, hands it the archive by its stan
   const { environment } = made[0];
   assert.equal(environment.RESTIC_PASSWORD_FILE, KEY, 'the key by its file, never in the environment');
   assert.equal(environment.AWS_ACCESS_KEY_ID, 'key-id');
-  assert.equal(environment.RCLONE_CONFIG, '/dev/null');
+  assert.equal(environment.RCLONE_CONFIG, '/dev/null', 'whatever an access file says, no file of rclone\'s own');
   assert.equal(environment.KONZILO_BACKUP_1, undefined, 'nothing else of the backup\'s environment');
   assert.ok(!Object.keys(environment).some((name) => name.startsWith('KONZILO_')));
 });

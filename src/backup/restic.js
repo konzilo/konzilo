@@ -69,9 +69,10 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
     RESTIC_CACHE_DIR: cache,
     // The time zone restic reads a snapshot's `--time` in.
     TZ: 'UTC',
-    // rclone reads its remotes from the access file alone, never from a file of its own.
-    RCLONE_CONFIG: '/dev/null',
     ...variables,
+    // rclone reads its remotes from the access file alone, never from a file of its own, whatever
+    // the access file says.
+    RCLONE_CONFIG: '/dev/null',
   };
   // Runs restic with `args`, its standard input from `input`, a stream, where given, and its
   // standard output to `output`, a stream, where given; gives { status, out, said, fed }, `fed` the
