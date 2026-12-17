@@ -12,7 +12,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { createServer } from 'node:net';
@@ -56,12 +56,15 @@ describe('a site on a server of its own, on this machine', () => {
   let ports;
   let ca;
   let token;
+  // The server's own secrets, outside the site repository.
+  let secrets;
 
   // The settings of `server.env`, those given in `changed` beside the rest.
   const settings = (changed = {}) => writeFileSync(join(site.directory, 'server.env'), `${Object.entries({
     COMPOSE_FILE: `compose.yaml:${join(core, 'compose/server.yaml')}:own-server.yaml`,
     COMPOSE_PROFILES: '',
     KONZILO_PORT_MAIL: '',
+    KONZILO_SECRETS: secrets,
     KONZILO_PUBLIC_HOST: names.site,
     KONZILO_ADMIN_HOST: names.admin,
     KONZILO_CERTIFICATE_EMAIL: 'web@example.org',
@@ -84,6 +87,8 @@ describe('a site on a server of its own, on this machine', () => {
 
   before(async () => {
     site = await makeSite({ name });
+    secrets = join(site.directory, '..', 'server-secrets');
+    cpSync(join(site.directory, 'local-secrets'), secrets, { recursive: true });
     ports = { http: await freePort(), https: await freePort(), mail: await freePort() };
     // The ports a server publishes on every address, here on free ones of the loopback, and the
     // stand-in SMTP server, which keeps each mail and shows them on its page.
@@ -166,7 +171,7 @@ describe('a site on a server of its own, on this machine', () => {
     // The sign-in page, and the first factor of the instance's account, after which Forgejo keeps a
     // session until the second.
     const page = await ask({ port: ports.https, name: names.git, path: '/user/login', ca });
-    const password = readFileSync(join(site.directory, 'local-secrets/instance-password'), 'utf8').trim();
+    const password = readFileSync(join(secrets, 'instance-password'), 'utf8').trim();
     const signedIn = await ask({
       port: ports.https,
       name: names.git,

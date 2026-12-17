@@ -77,11 +77,12 @@ export async function uploadSite(remote, core, name) {
   return `${PLACES.sites}/${name}`;
 }
 
-// The site's `server.env`, of `settings`, and the instance's password, which the seed and
-// Forgejo's first start read, in PLACES.secrets, owned by the containers' user.
+// The site's `server.env`, of `settings`, readable by its owner alone, since Compose reads it and
+// no container does, and the instance's password, which the seed and Forgejo's first start read,
+// in PLACES.secrets, owned by the containers' user.
 export async function writeSettings(remote, site, settings) {
   await remote.run(`mkdir -p ${PLACES.secrets} && head -c 24 /dev/urandom | base64 | tr -d '/+=' > ${PLACES.secrets}/instance-password && chown -R 1000:1000 ${PLACES.secrets} && chmod 0700 ${PLACES.secrets} && chmod 0600 ${PLACES.secrets}/instance-password`, { quiet: true });
-  await remote.write(`${site}/server.env`, `${Object.entries({ KONZILO_SECRETS: PLACES.secrets, ...settings }).map(([setting, value]) => `${setting}=${value}`).join('\n')}\n`);
+  await remote.write(`${site}/server.env`, `${Object.entries({ KONZILO_SECRETS: PLACES.secrets, ...settings }).map(([setting, value]) => `${setting}=${value}`).join('\n')}\n`, '0600');
 }
 
 // Starts the site, building the core's images from the checkout, and returns once its hosts

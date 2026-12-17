@@ -1,0 +1,186 @@
+// The data sources' proxy (ADR 0087): on a server, the one way out of the network the container
+// `sources` is in, which has none of its own, so that whatever a run reaches outside, by the core's
+// fetch, `node:http`, a library or a program it starts, reaches public addresses alone, every
+// address a redirect leads to among them, unless KONZILO_SOURCE_PRIVATE_HOSTS names the host, as
+// the core's fetch is held to where no proxy stands between (public-addresses.js). It takes what
+// HTTP_PROXY and HTTPS_PROXY have Node, npm and the common tools ask of a proxy: a tunnel asked for
+// by CONNECT, as HTTPS and anything else asks, and a plain HTTP request passed on. It looks a name up
+// once, checks every address it leads to, and connects to those addresses and no other, so that a
+// name answered otherwise a moment later leads nowhere else. A refusal says why in its answer and in
+// Proxy-Status (RFC 9209), and the proxy's log names its host and port, and nothing of its path. It
+// answers the core's fetch whether a host may be reached, at /reachable, so that the fetch a module
+// is handed refuses a private address before it asks, saying why, as it does where no proxy stands
+// between, and that it is up, at /health.
+
+import { lookup as resolved } from 'node:dns/promises';
+import { createServer, request } from 'node:http';
+import { connect } from 'node:net';
+
+import { bareHost, publicAddresses } from '../public-addresses.js';
+
+// The port the proxy listens on, a forward proxy's usual one.
+export const PROXY_PORT = 3128;
+
+// The proxy's name in Proxy-Status.
+const NAME = 'konzilo-sources-proxy';
+
+// The headers of one connection alone, which a request passed on, or its answer, does not carry
+// further, beside those its Connection header names.
+const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']);
+const passedOn = (headers) => {
+  const named = new Set(String(headers.connection ?? '').split(',').map((name) => name.trim().toLowerCase()));
+  return Object.fromEntries(Object.entries(headers).filter(([name]) => !HOP_BY_HOP.has(name) && !named.has(name)));
+};
+
+// A host and a port, as CONNECT names them, `host:port` or `[address]:port`.
+const AUTHORITY = /^(\[[0-9a-fA-F:.]+\]|[^\s:[\]/]+):([0-9]{1,5})$/;
+
+// The proxies a run reaches the outside through, by scheme, { http, https }, each an origin, from
+// `environment` as Node and the common tools read it: HTTP_PROXY and HTTPS_PROXY, in either case.
+export const proxiesIn = (environment) => ({
+  http: environment.HTTP_PROXY || environment.http_proxy || undefined,
+  https: environment.HTTPS_PROXY || environment.https_proxy || undefined,
+});
+
+// What a run is handed of `proxies`, as proxiesIn() gives them: each in both cases, which Node, npm,
+// curl and Git each read, and NODE_USE_ENV_PROXY, which has Node's own fetch, `node:http` and
+// `node:https` take them. No host is left to reach without them, so no NO_PROXY.
+export function proxyEnvironment({ http, https } = {}) {
+  if (!http && !https) return {};
+  return {
+    ...(http ? { HTTP_PROXY: http, http_proxy: http } : {}),
+    ...(https ? { HTTPS_PROXY: https, https_proxy: https } : {}),
+    NODE_USE_ENV_PROXY: '1',
+  };
+}
+
+// Whether the proxy at `proxy`, an origin, lets a run reach `url`'s host: true or false, or a throw
+// where it finds the host nowhere, as mayReach() answers (public-addresses.js). It is asked
+// directly, by a connection of its own, since what a run asks of Node by itself goes through it.
+export const reachableThrough = (proxy) => (url) => new Promise((resolve, reject) => {
+  const asked = request(new URL(`/reachable?host=${encodeURIComponent(url.hostname)}`, proxy), { agent: false }, (answer) => {
+    answer.resume();
+    if (answer.statusCode === 204) resolve(true);
+    else if (answer.statusCode === 403) resolve(false);
+    else reject(new Error(answer.statusCode === 502 ? 'the data sources\' proxy finds no address for it' : `the data sources' proxy answered ${answer.statusCode}`));
+  });
+  asked.on('error', reject);
+  asked.end();
+});
+
+// How each connection is made, to `host` at `port`: to `addresses`, as the proxy checked them, or,
+// where they are not given, to whatever `host` is looked up as.
+const dialled = ({ host, port, addresses }) => connect({
+  host,
+  port,
+  ...(addresses ? { lookup: (_name, options, done) => (options.all ? done(null, addresses) : done(null, addresses[0].address, addresses[0].family)) } : {}),
+});
+
+// `privateHosts`: the hosts reached although they lead to a private address. `lookup`: as
+// publicAddresses() takes it. `dial({ host, port, addresses })`: gives a connection, a socket.
+// `log(line)`: what is said of each refusal. Gives the proxy, an http.Server not yet listening.
+export function sourcesProxy({ privateHosts = [], lookup = resolved, dial = dialled, log = (line) => console.error(line) } = {}) {
+  // Where `host` is reached: { addresses } checked, every one public, or { addresses: undefined }
+  // for a host the setting names; or a refusal, { status, error, says }, which names it as `shown`,
+  // with its port where one was asked for.
+  const wayTo = async (host, shown = host) => {
+    if (privateHosts.includes(bareHost(host))) return { addresses: undefined };
+    let addresses;
+    try {
+      addresses = await publicAddresses(host, { lookup });
+    } catch (error) {
+      return { status: 502, error: 'dns_error', says: `${shown} cannot be found: ${error.message}` };
+    }
+    if (addresses === null) return { status: 403, error: 'destination_ip_prohibited', says: `${shown} leads to a private network, which a data source does not reach unless a setting names the host` };
+    return { addresses };
+  };
+  const status = (error) => `${NAME}; error=${error}`;
+  const refuse = (outgoing, { status: code, error, says }) => {
+    outgoing.writeHead(code, { 'content-type': 'text/plain; charset=utf-8', 'proxy-status': status(error), connection: 'close' });
+    outgoing.end(`${says}\n`);
+  };
+  const told = (at, refusal) => {
+    if (refusal.status === 403) log(`The data sources' proxy refused ${at}, which leads to a private network.`);
+  };
+
+  // What is asked of the proxy itself: whether a host may be reached, and whether it is up.
+  const own = async (incoming, outgoing) => {
+    const { pathname, searchParams } = new URL(incoming.url, 'http://proxy');
+    if (pathname === '/health') {
+      outgoing.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+      return outgoing.end('ok\n');
+    }
+    if (pathname !== '/reachable') {
+      outgoing.writeHead(404);
+      return outgoing.end();
+    }
+    const host = searchParams.get('host');
+    if (!host) return refuse(outgoing, { status: 400, error: 'http_request_error', says: 'name the host, ?host=<host>' });
+    const way = await wayTo(host);
+    if (way.status) return refuse(outgoing, way);
+    outgoing.writeHead(204);
+    return outgoing.end();
+  };
+
+  const server = createServer(async (incoming, outgoing) => {
+    if (incoming.url.startsWith('/')) return own(incoming, outgoing);
+    let url;
+    try {
+      url = new URL(incoming.url);
+    } catch {
+      url = null;
+    }
+    if (url?.protocol !== 'http:') return refuse(outgoing, { status: 400, error: 'http_request_error', says: 'the proxy passes on a plain http:// request alone, and tunnels the rest by CONNECT' });
+    const port = Number(url.port || 80);
+    const way = await wayTo(url.hostname, url.host);
+    if (way.status) {
+      told(url.host, way);
+      return refuse(outgoing, way);
+    }
+    const passing = request({
+      method: incoming.method,
+      path: `${url.pathname}${url.search}`,
+      headers: { host: url.host, ...passedOn(incoming.headers) },
+      createConnection: () => dial({ host: bareHost(url.hostname), port, addresses: way.addresses }),
+    }, (answer) => {
+      outgoing.writeHead(answer.statusCode, answer.statusMessage, passedOn(answer.headers));
+      answer.pipe(outgoing);
+    });
+    passing.on('error', (error) => {
+      if (outgoing.headersSent) return outgoing.destroy();
+      return refuse(outgoing, { status: 502, error: 'destination_unavailable', says: `${url.host} could not be reached: ${error.message}` });
+    });
+    outgoing.on('close', () => passing.destroy());
+    return incoming.pipe(passing);
+  });
+
+  server.on('connect', async (incoming, socket, head) => {
+    socket.on('error', () => {});
+    const end = (code, reason, { error, says }) => socket.end(`HTTP/1.1 ${code} ${reason}\r\nProxy-Status: ${status(error)}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(`${says}\n`)}\r\nConnection: close\r\n\r\n${says}\n`);
+    const [, host, given] = AUTHORITY.exec(incoming.url) ?? [];
+    const port = Number(given);
+    if (!host || port < 1 || port > 65535) return end(400, 'Bad Request', { error: 'http_request_error', says: 'a tunnel is asked for by a host and its port, host:port' });
+    const way = await wayTo(host, incoming.url);
+    if (way.status) {
+      told(incoming.url, way);
+      return end(way.status, way.status === 403 ? 'Forbidden' : 'Bad Gateway', way);
+    }
+    const far = dial({ host: bareHost(host), port, addresses: way.addresses });
+    let open = false;
+    far.once('connect', () => {
+      open = true;
+      socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      if (head.length > 0) far.write(head);
+      far.pipe(socket);
+      socket.pipe(far);
+    });
+    far.on('error', (error) => {
+      if (open) socket.destroy();
+      else end(502, 'Bad Gateway', { error: 'destination_unavailable', says: `${incoming.url} could not be reached: ${error.message}` });
+    });
+    socket.on('close', () => far.destroy());
+    return undefined;
+  });
+
+  return server;
+}

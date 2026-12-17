@@ -6,19 +6,27 @@
 // address rejects as a failed fetch does, with a TypeError that says why, so that the module may
 // catch it; an answer that passes the limit fails the run as too large, whatever the module makes
 // of it. It holds what the module asks through it alone: node:net, node:http and the like reach
-// what the container's network reaches.
+// what the container's network reaches, which on a server is the data sources' proxy alone, which
+// holds them to public addresses too (proxy.js). There, where the network knows no name outside
+// it, the proxy looks each address up and checks it, and the fetch asks it whether an address may
+// be reached before it asks the address, so that it refuses just as it does without a proxy.
 
 import { lookup as resolved } from 'node:dns/promises';
 
 import { MOST_ANSWER_BYTES } from '../format/sources.js';
-import { followRedirects, UNREACHED, Unreached } from '../public-addresses.js';
+import { followRedirects, mayReach, UNREACHED, Unreached } from '../public-addresses.js';
+import { reachableThrough } from './proxy.js';
 
 const refused = (message) => new TypeError(message);
 
 // `get`: Node's fetch, or what stands in for it. `lookup`, `privateHosts`: as mayReach() takes
-// them. `most`: the bytes every answer of the run may hold together. `tooLarge()`: what is told
-// once they pass it. Gives `fetch(input, init)`.
-export function sourceFetch({ get = fetch, lookup = resolved, privateHosts = [], most = MOST_ANSWER_BYTES, tooLarge = () => {} } = {}) {
+// them. `proxies`: the proxy each scheme's requests go through, { http, https }, as proxiesIn()
+// gives them, which is asked in place of `lookup` and `privateHosts`. `most`: the bytes every
+// answer of the run may hold together. `tooLarge()`: what is told once they pass it. Gives
+// `fetch(input, init)`.
+export function sourceFetch({ get = fetch, lookup = resolved, privateHosts = [], proxies = {}, most = MOST_ANSWER_BYTES, tooLarge = () => {} } = {}) {
+  const asked = Object.fromEntries(Object.entries(proxies).filter(([, proxy]) => proxy).map(([scheme, proxy]) => [`${scheme}:`, reachableThrough(proxy)]));
+  const reach = (url) => (asked[url.protocol] ?? ((at) => mayReach(at, { lookup, privateHosts })))(url);
   let held = 0;
   let passed = false;
   // Each piece of an answer, counted as it is read.
@@ -47,8 +55,7 @@ export function sourceFetch({ get = fetch, lookup = resolved, privateHosts = [],
     try {
       reached = await followRedirects(url, {
         ask: (at, how) => get(at.href, { ...init, ...how, redirect: 'manual' }),
-        lookup,
-        privateHosts,
+        reach,
         method: init.method ?? given?.method ?? 'GET',
         headers: init.headers ?? given?.headers,
         body: init.body ?? (given ? await given.arrayBuffer() : undefined),

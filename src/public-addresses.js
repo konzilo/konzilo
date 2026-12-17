@@ -22,13 +22,24 @@ export const REDIRECTING = new Set([301, 302, 303, 307, 308]);
 // The hosts a setting names, apart by spaces or commas, in lowercase.
 export const hostsNamed = (setting) => (setting ?? '').split(/[\s,]+/).filter(Boolean).map((host) => host.toLowerCase());
 
+// A host as a setting names it and an address is looked up by: in lowercase, an IPv6 address
+// without its brackets.
+export const bareHost = (host) => host.replace(/^\[(.*)\]$/, '$1').toLowerCase();
+
+// The addresses `host`, a name or an address, leads to by `lookup`, as DNS answers, each
+// { address, family }, where every one is public; null where one is not, or none is found. Throws
+// where the host leads nowhere.
+export async function publicAddresses(host, { lookup = resolved } = {}) {
+  const bare = bareHost(host);
+  const found = isIP(bare) ? [{ address: bare, family: isIP(bare) }] : await lookup(bare, { all: true, verbatim: true });
+  return found.length > 0 && found.every(({ address }) => !NOT_PUBLIC.check(address, isIP(address) === 6 ? 'ipv6' : 'ipv4')) ? found : null;
+}
+
 // Whether `url` may be reached: its host is one of `privateHosts`, or every address it leads to,
 // by `lookup`, as DNS answers, is public. Throws where its host leads nowhere.
 export async function mayReach(url, { lookup = resolved, privateHosts = [] } = {}) {
-  const host = url.hostname.replace(/^\[(.*)\]$/, '$1').toLowerCase();
-  if (privateHosts.includes(host)) return true;
-  const found = isIP(host) ? [{ address: host }] : await lookup(host, { all: true, verbatim: true });
-  return found.length > 0 && found.every(({ address }) => !NOT_PUBLIC.check(address, isIP(address) === 6 ? 'ipv6' : 'ipv4'));
+  if (privateHosts.includes(bareHost(url.hostname))) return true;
+  return (await publicAddresses(url.hostname, { lookup })) !== null;
 }
 
 // Why followRedirects() reached no answer: `scheme`, an address neither http nor https; `not-found`,
@@ -54,12 +65,13 @@ const BODY_HEADERS = Object.freeze(['content-type', 'content-length', 'content-e
 
 // Asks `url`, a URL, by `ask(url, { method, headers, body })`, which asks it without following a
 // redirect, and follows each redirect by hand, at most REDIRECTS, as fetch would: every address
-// checked by mayReach() before it is asked, a 303, or a 301 or 302 to a POST, asked again as a GET
+// checked by reach() before it is asked, a 303, or a 301 or 302 to a POST, asked again as a GET
 // with no body, and the credentials dropped where it leads to another origin. Gives { answer, url,
 // followed }: the last answer, the address it came from and how many redirects led there. Throws
 // Unreached where it stops, and what ask() throws. `lookup`, `privateHosts`: as mayReach() takes
-// them. `method`, `headers`, `body`: the request's.
-export async function followRedirects(url, { ask, lookup = resolved, privateHosts = [], method = 'GET', headers = {}, body = undefined }) {
+// them. `reach(url)`: whether an address may be reached, as mayReach() answers, by it where not
+// given. `method`, `headers`, `body`: the request's.
+export async function followRedirects(url, { ask, lookup = resolved, privateHosts = [], reach = (at) => mayReach(at, { lookup, privateHosts }), method = 'GET', headers = {}, body = undefined }) {
   const asking = new Headers(headers);
   let at = url;
   let how = method.toUpperCase();
@@ -68,7 +80,7 @@ export async function followRedirects(url, { ask, lookup = resolved, privateHost
     if (at.protocol !== 'http:' && at.protocol !== 'https:') throw new Unreached(UNREACHED.SCHEME, at, `${at.href} is neither http nor https`);
     let reachable;
     try {
-      reachable = await mayReach(at, { lookup, privateHosts });
+      reachable = await reach(at);
     } catch (error) {
       throw new Unreached(UNREACHED.NOT_FOUND, at, `${at.host} cannot be found: ${error.message}`);
     }

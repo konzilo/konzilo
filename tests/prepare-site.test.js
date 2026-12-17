@@ -200,6 +200,39 @@ test('copies the site\'s code as it now is at every start, without what it is to
   assert.equal(readFileSync(join(work, 'site/node_modules/@kntnt/konzilo/package.json'), 'utf8'), 'installed\n');
 });
 
+// What a site's folder holds beside its code: a local copy's settings and passwords, and on a
+// server its settings file, which Compose reads, readable by its owner alone (ADR 0087).
+test('copies none of the settings and passwords beside the site\'s code, and copies past a file it may not read', () => {
+  const { site, work, prepare, stderr } = fixture();
+  mkdirSync(join(site, 'local-secrets'));
+  writeFileSync(join(site, 'local-secrets/instance-password'), 'known');
+  writeFileSync(join(site, '.env'), 'KONZILO_SITE=a-site\n');
+  writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+  assert.equal(prepare(), 0);
+  for (const left of ['local-secrets', '.env', 'server.env']) assert.equal(existsSync(join(work, 'site', left)), false, left);
+  assert.equal(readFileSync(join(work, 'site/src/page.astro'), 'utf8'), '<p>One</p>');
+  chmodSync(join(site, 'server.env'), 0o000);
+  try {
+    assert.equal(prepare(), 0);
+    assert.doesNotMatch(stderr(), /server\.env/);
+  } finally {
+    chmodSync(join(site, 'server.env'), 0o600);
+  }
+});
+
+// The builder tells a change of the site's code by what the site's folder holds, so it reads none of
+// what the copy leaves out, a server's settings among them, which it may not read (ADR 0087).
+test('has the builder count none of what the copy leaves out as the site\'s code', () => {
+  const script = readFileSync(SCRIPT, 'utf8');
+  const left = [...script.replace(/^#.*$/gm, '').matchAll(/--exclude=\.\/([\w.-]+)/g)].map(([, name]) => name);
+  assert.ok(left.includes('server.env'));
+  const builder = readFileSync(fileURLToPath(new URL('../bin/konzilo-builder.js', import.meta.url)), 'utf8');
+  const [, listed] = /const own = readdirSync\(site\)\.filter\(\(name\) => !\[([^\]]*)\]\.includes\(name\) && !name\.startsWith\('\.'\)\)/.exec(builder) ?? [];
+  assert.ok(listed, 'the builder lists what it leaves out of the site\'s code');
+  const skipped = [...listed.matchAll(/'([^']+)'/g)].map(([, name]) => name);
+  for (const name of left) assert.ok(name.startsWith('.') || skipped.includes(name), name);
+});
+
 // The builder's image holds the script where the builder and the preview run it, so what it runs
 // beside it must be there too.
 test('is copied into the builder\'s image with what it runs beside it', () => {

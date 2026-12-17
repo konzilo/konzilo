@@ -45,10 +45,10 @@ export function keptSiteCode({ described, prepare, preparing = () => {} }) {
 
 // `folder`: the site's code, with its dependencies. `prepared()`: the site description of that
 // code, as checked, once the code is there, which rejects where it could not be prepared, or null
-// where the site declares no source, as keptSiteCode() gives it. `privateHosts`, `timeLimit`,
-// `afterRun`: as runSource() takes them. Gives `runOne({ name, state, settings, now })`, as the
-// hand-in's serve() takes it.
-export function sourceRunner({ folder, prepared, privateHosts = [], timeLimit, afterRun }) {
+// where the site declares no source, as keptSiteCode() gives it. `privateHosts`, `proxies`,
+// `timeLimit`, `afterRun`: as runSource() takes them. Gives `runOne({ name, state, settings,
+// now })`, as the hand-in's serve() takes it.
+export function sourceRunner({ folder, prepared, privateHosts = [], proxies = {}, timeLimit, afterRun }) {
   return async ({ name, state, settings, now }) => {
     const preparing = prepared();
     if (preparing === null) return threw(`the site's code declares no data source ${name}`);
@@ -66,6 +66,6 @@ export function sourceRunner({ folder, prepared, privateHosts = [], timeLimit, a
     } catch (error) {
       return threw(error.message);
     }
-    return runSource({ module, state, settings, now, cwd: folder, privateHosts, ...(timeLimit ? { timeLimit } : {}), ...(afterRun ? { afterRun } : {}) });
+    return runSource({ module, state, settings, now, cwd: folder, privateHosts, proxies, ...(timeLimit ? { timeLimit } : {}), ...(afterRun ? { afterRun } : {}) });
   };
 }

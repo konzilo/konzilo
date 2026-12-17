@@ -24,6 +24,7 @@ export const SERVER_SETTINGS = Object.freeze([
   'KONZILO_FIRST_ADMIN_NAME',
   'KONZILO_FIRST_ADMIN_EMAIL',
   'KONZILO_PORT_MAIL',
+  'KONZILO_SECRETS',
 ]);
 
 // A host's name as a certificate names it: labels of lowercase letters, digits and inner hyphens,
@@ -124,6 +125,14 @@ export function serverSettingsRefusals(environment) {
   if (text(environment.KONZILO_PORT_MAIL) !== '') {
     refuse('KONZILO_PORT_MAIL', 'a server runs no local mailbox: set KONZILO_PORT_MAIL= and COMPOSE_PROFILES= in server.env, and name the SMTP server Forgejo sends its mail through');
   }
+  // The server's own secrets, outside the site repository, whose folder every program that reads
+  // the site's folder reads, a data source's module among them, and whose `local-secrets/` holds a
+  // local copy's known passwords, which Compose takes where none is set (ADR 0087).
+  const secrets = text(environment.KONZILO_SECRETS);
+  if (!secrets.startsWith('/')) {
+    refuse('KONZILO_SECRETS', `${secrets === '' || secrets === './local-secrets' ? 'the folder of the server\'s own secrets is not set, and the site repository\'s local-secrets/ holds a local copy\'s known passwords' : `${JSON.stringify(secrets)} is no absolute path`}: give the folder of the server's own secrets, outside the site repository, by its absolute path, such as /srv/konzilo/secrets, since every program that reads the site's folder, a data source among them, reads what lies there`);
+  }
+
   const order = (setting) => SERVER_SETTINGS.indexOf(setting);
   return refusals.sort((one, other) => order(one.setting) - order(other.setting));
 }

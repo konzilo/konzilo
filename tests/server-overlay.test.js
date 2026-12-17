@@ -249,3 +249,46 @@ test('has the web server take each host\'s certificate by itself on a server, an
     assert.ok(Object.hasOwn(web, name), name);
   }
 });
+
+// A site's data sources on a server (ADR 0087): their network has no way out of its own, and its one
+// way out is the data sources' proxy, a container of the overlay's own, which alone has one and lets
+// public addresses through alone, unless the setting names the host; `sources` installs the site's
+// dependencies and hands each run the proxy by the variables Node, npm and the common tools read.
+// A local copy has neither, and its sources' network keeps its way out.
+test('holds the data sources on a server to a proxy, their network\'s one way out, and a local copy to neither', async () => {
+  const { PROXY_PORT } = await import('../src/sources/proxy.js');
+  const { services, networks } = server();
+  assert.equal(networks.sources.internal, true);
+  assert.ok(Object.hasOwn(networks, 'sources-way-out'));
+  assert.notEqual(networks['sources-way-out']?.internal, true, 'the proxy\'s own, with a way out');
+  const proxy = services['sources-proxy'];
+  assert.deepEqual([...proxy.networks].sort(), ['sources', 'sources-way-out']);
+  assert.deepEqual(proxy.command, ['node', '/konzilo/bin/konzilo-sources-proxy.js']);
+  assert.equal(proxy.depends_on.settings.condition, 'service_completed_successfully');
+  assert.deepEqual(Object.keys(proxy.environment), ['KONZILO_SOURCE_PRIVATE_HOSTS']);
+  assert.equal(proxy.environment.KONZILO_SOURCE_PRIVATE_HOSTS, '');
+  assert.equal(server({ KONZILO_SOURCE_PRIVATE_HOSTS: 'api.internal.example' }).services['sources-proxy'].environment.KONZILO_SOURCE_PRIVATE_HOSTS, 'api.internal.example');
+  assert.equal(proxy.read_only, true);
+  assert.deepEqual(proxy.cap_drop, ['ALL']);
+  assert.deepEqual(proxy.security_opt, ['no-new-privileges:true']);
+  assert.ok(proxy.mem_limit && proxy.pids_limit, 'limits on its memory and processes');
+  for (const key of ['ports', 'volumes', 'secrets', 'network_mode']) assert.equal(proxy[key], undefined, key);
+  assert.match(proxy.healthcheck.test.join(' '), new RegExp(`http://127\\.0\\.0\\.1:${PROXY_PORT}/health`));
+
+  const { sources } = services;
+  assert.deepEqual(sources.networks, ['sources']);
+  assert.equal(sources.environment.HTTP_PROXY, `http://sources-proxy:${PROXY_PORT}`);
+  assert.equal(sources.environment.HTTPS_PROXY, `http://sources-proxy:${PROXY_PORT}`);
+  assert.equal(sources.depends_on['sources-proxy'].condition, 'service_healthy');
+  for (const [name, service] of Object.entries(services)) {
+    if (['sources', 'sources-proxy'].includes(name)) continue;
+    const on = Array.isArray(service.networks) ? service.networks : Object.keys(service.networks ?? {});
+    assert.ok(!on.some((network) => ['sources', 'sources-way-out'].includes(network)), name);
+    for (const variable of ['HTTP_PROXY', 'HTTPS_PROXY']) assert.ok(!Object.hasOwn(service.environment ?? {}, variable), `${name} ${variable}`);
+  }
+
+  const local = yaml('compose/compose.yaml');
+  assert.equal(local.services['sources-proxy'], undefined);
+  assert.equal(local.networks.sources?.internal, undefined);
+  assert.ok(!Object.hasOwn(local.services.sources.environment, 'HTTP_PROXY'));
+});
