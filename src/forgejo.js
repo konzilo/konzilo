@@ -2,15 +2,20 @@
 
 import { totp } from './totp.js';
 
+// The folder of the system's roots in the core's images, Debian's, one certificate a file.
+const SYSTEM_ROOTS = '/etc/ssl/certs';
+
 // What Git needs to reach a repository with a credential that is never written to disk, and, where
 // `environment`, the program's, names the CA's roots in KONZILO_CERTIFICATE_ROOTS, as a server
-// whose CA no system trusts does, those roots, which Git and Git LFS check Forgejo's certificate
-// against where an LFS answer leads to its public address.
+// whose CA no system trusts does, those roots beside the system's own, which Git and Git LFS check
+// Forgejo's certificate against where an LFS answer leads to its public address, and any other
+// host's: Git takes the file in place of the system's bundle, and the system's folder of roots
+// beside it, while Git LFS adds both to the system's roots by itself.
 export const gitEnvironment = ({ user, token, home }, environment = process.env) => ({
   PATH: environment.PATH,
   HOME: home,
   GIT_TERMINAL_PROMPT: '0',
-  ...(environment.KONZILO_CERTIFICATE_ROOTS ? { GIT_SSL_CAINFO: environment.KONZILO_CERTIFICATE_ROOTS } : {}),
+  ...(environment.KONZILO_CERTIFICATE_ROOTS ? { GIT_SSL_CAINFO: environment.KONZILO_CERTIFICATE_ROOTS, GIT_SSL_CAPATH: SYSTEM_ROOTS } : {}),
   GIT_CONFIG_COUNT: '1',
   GIT_CONFIG_KEY_0: 'http.extraHeader',
   GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`${user}:${token}`).toString('base64')}`,

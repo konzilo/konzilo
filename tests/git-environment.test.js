@@ -19,7 +19,13 @@ test('hands Git the credential as a header of its own environment, and nothing o
   assert.equal(environment.GIT_SSL_CAINFO, undefined, 'the system\'s roots alone');
 });
 
-test('has Git trust the CA\'s roots the server names, where it names any', () => {
-  assert.equal(gitEnvironment(ACCESS, { KONZILO_CERTIFICATE_ROOTS: '/certificate-roots.pem' }).GIT_SSL_CAINFO, '/certificate-roots.pem');
+// Git takes a file of roots in place of the system's bundle, so it is pointed at the system's
+// folder of roots too, from which it takes them beside the file's, whatever its own build would
+// look at by default, and still reaches a public host, as Git LFS does by itself.
+test('has Git trust the CA\'s roots the server names, where it names any, beside the system\'s own', () => {
+  const given = gitEnvironment(ACCESS, { KONZILO_CERTIFICATE_ROOTS: '/certificate-roots.pem' });
+  assert.equal(given.GIT_SSL_CAINFO, '/certificate-roots.pem');
+  assert.equal(given.GIT_SSL_CAPATH, '/etc/ssl/certs');
   assert.equal(gitEnvironment(ACCESS, { KONZILO_CERTIFICATE_ROOTS: '' }).GIT_SSL_CAINFO, undefined);
+  assert.equal(gitEnvironment(ACCESS, { KONZILO_CERTIFICATE_ROOTS: '' }).GIT_SSL_CAPATH, undefined);
 });
