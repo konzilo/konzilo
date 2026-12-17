@@ -1,11 +1,12 @@
 // `konzilo restore` (ADR 0099): makes a site's Compose project, the one of the folder it is run in,
 // the site a backup holds, on the server that made it or on a new one with the same settings and
 // the backup's key, and makes again every purge made since, before the site opens, so that nothing
-// purged comes back. It asks the project's backup, in a container of its own, for the snapshot of a
-// destination, the newest unless one is named, and for the newest record of purges that
-// destination holds; where the project holds data, stops the purge's program, so that no purge is
-// made that it would not read, and reads the purges this server made and had not yet sent there,
-// which it joins to that record; takes the snapshot's archive in by `konzilo import`, which refuses
+// purged comes back. It asks the project's backup, in a container of its own, for the snapshots of
+// a destination; where the project holds data, stops the purge's program, so that no purge is made
+// that it would not read, and reads the purges this server made and had not yet noted there; then
+// the record of purges that destination holds, which it joins them to; and then the snapshot's
+// archive, the newest unless one is named, last, so that whatever the backup does meanwhile, no
+// purge made since that snapshot is missed (ADR 0099); takes it in by `konzilo import`, which refuses
 // a project that holds data unless told to replace it, and keeps the volume those purges are in,
 // so that they stay on disk until the backup has sent them; takes the release in use away where a
 // purge was made since the snapshot, which it may hold; then starts Forgejo alone, and has the
@@ -99,19 +100,22 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
   // Whether the purge's program was stopped here, and is started again where nothing is changed.
   let purgesHeld = false;
   try {
-    log(`reading the snapshot ${chosen.short ?? chosen.id.slice(0, 8)} of destination ${destination}, ${listed.destination}, taken ${momentOf(chosen.time)}`);
-    const file = join(own.folder, `${project.site}.konzilo`);
-    await backupSays(docker.backup(['dump', String(destination), chosen.id]), { output: createWriteStream(file, { mode: 0o600 }) });
-    let record = purgesRecord(await backupSays(docker.backup(['purges', String(destination)])));
+    // The backup runs on meanwhile, noting each purge handed over at every destination before it
+    // takes it off the disk, and letting go of a snapshot and the purges no older one needs: so the
+    // purges not yet noted are read first, once no purge can be made, then the destination's record,
+    // and the snapshot last, which is then still there, and every purge made since it with it.
+    let unsent = { purges: [] };
     if (held.length > 0) {
-      // The purges this server made and has not yet sent to every destination, read once no purge
-      // can be made, and kept through the import, in the volume they are in, for the backup to send.
       purgesHeld = docker.compose('ps', '--services', '--status', 'running').split('\n').includes('purge');
       log('stopping the purge\'s program, so that no purge is made the restore would not make again');
       docker.compose('stop', 'purge');
-      const unsent = purgesRecord(await backupSays(docker.collect(['unsent'])));
-      record = unsent.purges.reduce((joined, purge) => recordWith(joined, purge), record);
+      // Kept through the import, in the volume they are in, for the backup to send.
+      unsent = purgesRecord(await backupSays(docker.collect(['unsent'])));
     }
+    const record = unsent.purges.reduce((joined, purge) => recordWith(joined, purge), purgesRecord(await backupSays(docker.backup(['purges', String(destination)]))));
+    log(`reading the snapshot ${chosen.short ?? chosen.id.slice(0, 8)} of destination ${destination}, ${listed.destination}, taken ${momentOf(chosen.time)}`);
+    const file = join(own.folder, `${project.site}.konzilo`);
+    await backupSays(docker.backup(['dump', String(destination), chosen.id]), { output: createWriteStream(file, { mode: 0o600 }) });
     let manifest;
     try {
       manifest = await importArchive({ folder, file, replace: true, keep: ['purges-made'], changing, docker, log });

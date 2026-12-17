@@ -1,8 +1,9 @@
 // `konzilo restore` (ADR 0099): what it is asked, read from its arguments, and the snapshot it
 // takes, the newest unless one is named by its ID or the start of it; and, with the project's
 // Docker stood in for, every purge made since made again before the site and its release go live,
-// those not yet sent to the destination among them, which stay where they are, held from the
-// moment they are read; and every failure once the import has begun to replace the project's data
+// those not yet sent to the destination among them, which stay where they are, whenever beside it
+// the backup notes one at the destination, takes it off the disk or lets the snapshot go; and every
+// failure once the import has begun to replace the project's data
 // leaving the site stopped, naming the step.
 
 import assert from 'node:assert/strict';
@@ -65,21 +66,25 @@ const purge = (id, done, passage) => ({ id, at: done, done, by: { login: 'anna',
 const SNAPSHOT = { id: 'a1b2c3d4e5f6', short: 'a1b2c3d4', time: '2026-12-17T03:00:01.734Z' };
 
 // The project's Docker, each call noted in `calls`: the backup's program answering `answers` by
-// its command, or failing, saying `fails`, the services `running` as `compose ps` lists them, and the
-// purge's `again` by `again(record)`.
-function dockerOf({ held = [], answers = {}, fails = {}, running = ['purge'], again = () => ({ made: [], found: [] }) }) {
+// its command, or failing, saying `fails`, each read as the call is made, the services `running`
+// as `compose ps` lists them, and the purge's `again` by `again(record)`. `beforeEach(call)`: what
+// happens beside the restore before each call of the backup's program or Compose is answered.
+function dockerOf({ held = [], answers = {}, fails = {}, running = ['purge'], again = () => ({ made: [], found: [] }), beforeEach = () => {} }) {
   const calls = [];
   const program = (service) => (args) => {
+    beforeEach({ service, args });
+    const answer = answers[args[0]] ?? '';
+    const failure = fails[args[0]] ?? '';
     const child = new EventEmitter();
     child.stdin = new PassThrough();
     child.stderr = new PassThrough();
     const input = text(child.stdin);
     calls.push({ service, args, input });
     child.stdout = Readable.from((async function* written() {
-      yield Buffer.from(answers[args[0]] ?? '');
+      yield Buffer.from(failure ? '' : answer);
       setImmediate(() => {
-        child.stderr.end(fails[args[0]] ?? '');
-        child.emit('close', fails[args[0]] ? 1 : 0);
+        child.stderr.end(failure);
+        child.emit('close', failure ? 1 : 0);
       });
     })());
     return child;
@@ -91,6 +96,7 @@ function dockerOf({ held = [], answers = {}, fails = {}, running = ['purge'], ag
     backup: program('backup'),
     collect: program('collect'),
     compose(...args) {
+      beforeEach({ compose: args });
       calls.push({ compose: args });
       return args[0] === 'ps' ? `${running.join('\n')}\n` : '';
     },
@@ -116,18 +122,99 @@ test('takes the release in use away before Forgejo starts where a purge was made
   const since = purge('p-2', '2026-12-17T03:00:01.200Z', 'Ebba Svensson');
   const docker = dockerOf({ answers: answering({ purges: [purge('p-1', '2026-12-16T09:00:00Z', 'Old'), since] }), again: () => ({ made: [{ at: since.at, by: since.by, passage: true }], found: [] }) });
   const restored = await restoreSite({ folder: '/srv/acme', docker, importArchive: imported });
-  assert.deepEqual(order(docker.calls), ['backup snapshots', 'backup dump', 'backup purges', 'release taken away', 'compose up --detach --wait forgejo', 'purge again'], 'a purge in the snapshot\'s second counts as made since it');
+  assert.deepEqual(order(docker.calls), ['backup snapshots', 'backup purges', 'backup dump', 'release taken away', 'compose up --detach --wait forgejo', 'purge again'], 'a purge in the snapshot\'s second counts as made since it');
   assert.equal(restored.made.length, 1);
 });
 
-test('holds the purges once the destination is read, joins those not yet sent to its record, and keeps them where they are through the import', async () => {
+test('stops the purge\'s program, reads the purges not yet noted at the destination, then its record and the snapshot last, and keeps the purges where they are through the import', async () => {
   const unsent = purge('p-3', '2026-12-17T05:00:00Z', 'Ines');
   const docker = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }, { purges: [unsent] }) });
   const asked = [];
   await restoreSite({ folder: '/srv/acme', replace: true, docker, importArchive: async (given) => asked.push(given) && imported() });
-  assert.deepEqual(order(docker.calls).filter((call) => IN_ORDER.test(call)), ['backup snapshots', 'backup dump', 'backup purges', 'compose stop purge', 'collect unsent', 'release taken away', 'compose up --detach --wait forgejo', 'purge again'], 'no purge made between the reading and the import, which removes the purge\'s program');
+  assert.deepEqual(order(docker.calls).filter((call) => IN_ORDER.test(call)), ['backup snapshots', 'compose stop purge', 'collect unsent', 'backup purges', 'backup dump', 'release taken away', 'compose up --detach --wait forgejo', 'purge again'], 'no purge made between the reading and the import, which removes the purge\'s program');
   assert.deepEqual(asked.map(({ replace, keep }) => ({ replace, keep })), [{ replace: true, keep: ['purges-made'] }], 'the purges not yet sent kept on disk, for the backup to send');
   assert.deepEqual(docker.calls.find((call) => call.runService).input.purges.map(({ id }) => id), ['p-3'], 'made again');
+});
+
+// The project's Docker while the backup goes on running beside the restore, each of its acts at the
+// call `at` names, before the restore's call of that number is answered: the purge's program hands
+// the purge `made` over, unless it was stopped before; the backup notes it at the destination, and
+// takes it off the disk once it has; and the snapshot is let go by its level, and with it the purge,
+// which no older snapshot then needs.
+function runningBeside({ made, at }) {
+  const state = { stopped: false, handed: false, unsent: [], record: [], snapshots: [SNAPSHOT] };
+  const acts = {
+    made: () => {
+      if (state.stopped) return;
+      state.handed = true;
+      state.unsent.push(made);
+    },
+    noted: () => state.unsent.includes(made) && state.record.push(made),
+    taken: () => state.record.includes(made) && (state.unsent = state.unsent.filter((one) => one !== made)),
+    forgotten: () => {
+      state.snapshots = [];
+      state.record = [];
+    },
+  };
+  let call = 0;
+  const docker = dockerOf({
+    held: ['acme_forgejo-data'],
+    beforeEach({ compose }) {
+      for (const [act, number] of Object.entries(at)) if (number === call) acts[act]();
+      call += 1;
+      if (compose?.[0] === 'stop' && compose[1] === 'purge') state.stopped = true;
+    },
+    answers: {
+      get snapshots() {
+        return JSON.stringify({ destination: '/destination/restic', snapshots: state.snapshots });
+      },
+      dump: 'the archive',
+      get purges() {
+        return JSON.stringify({ purges: state.record });
+      },
+      get unsent() {
+        return JSON.stringify({ purges: state.unsent });
+      },
+    },
+    fails: {
+      get dump() {
+        return state.snapshots.length > 0 ? '' : 'Fatal: no matching ID found for prefix "a1b2c3d4e5f6"\n';
+      },
+    },
+  });
+  return { docker, state };
+}
+
+test('makes again a purge made since the snapshot, whenever beside it the backup notes it at the destination, takes it off the disk, or lets the snapshot go', async () => {
+  const made = purge('p-4', '2026-12-17T04:00:00Z', 'Ines');
+  // Every call the restore makes before it takes the archive in, and one past them.
+  const CALLS = 8;
+  const never = Infinity;
+  let restored = 0;
+  for (let handed = 0; handed < CALLS; handed += 1) {
+    for (let noted = handed; noted <= CALLS; noted += 1) {
+      for (let taken = noted; taken <= CALLS; taken += 1) {
+        for (const forgotten of [never, ...Array.from({ length: CALLS }, (_, call) => call)]) {
+          const at = { made: handed, noted, taken, forgotten };
+          const { docker, state } = runningBeside({ made, at });
+          let imported = false;
+          const ok = await restoreSite({ folder: '/srv/acme', replace: true, docker, importArchive: async () => {
+            imported = true;
+            return { site: 'acme' };
+          } }).then(() => true, () => false);
+          if (!ok) {
+            assert.equal(imported, false, `nothing taken in where it fails: ${JSON.stringify(at)}`);
+            continue;
+          }
+          restored += 1;
+          if (!state.handed) continue;
+          const again = docker.calls.find((call) => call.runService)?.input.purges.map(({ id }) => id) ?? [];
+          assert.deepEqual(again, ['p-4'], `the purge made since the snapshot, made again: ${JSON.stringify(at)}`);
+        }
+      }
+    }
+  }
+  assert.ok(restored > 0);
 });
 
 test('says when it begins to change the project, as the import does, and never where it refuses before', async () => {
@@ -155,7 +242,7 @@ test('starts the purge\'s program again where the import refuses before it chang
   await assert.rejects(restoreSite({ folder: '/srv/acme', replace: true, docker, importArchive: async () => {
     throw new ImportRefusal('this folder\'s site repository is not the one the archive was made of');
   } }), ImportRefusal);
-  assert.deepEqual(order(docker.calls).filter((call) => IN_ORDER.test(call)).slice(-3), ['compose stop purge', 'collect unsent', 'compose start purge']);
+  assert.deepEqual(order(docker.calls).filter((call) => IN_ORDER.test(call)).slice(-5), ['compose stop purge', 'collect unsent', 'backup purges', 'backup dump', 'compose start purge']);
   const stopped = dockerOf({ held: ['acme_forgejo-data'], running: [], answers: answering({ purges: [] }) });
   await assert.rejects(restoreSite({ folder: '/srv/acme', replace: true, docker: stopped, importArchive: async () => {
     throw new ImportRefusal('no');
@@ -181,14 +268,14 @@ test('fails, saying so, and leaves the site stopped where a purge cannot be made
   assert.deepEqual(order(docker.calls).slice(-4), ['release taken away', 'compose up --detach --wait forgejo', 'purge again', 'compose stop']);
 });
 
-test('reads the whole snapshot before it takes anything of the project\'s in, and changes nothing where it cannot read it', async () => {
+test('reads the whole snapshot before it takes anything of the project\'s in, and changes nothing where it cannot read it, the purge\'s program running again', async () => {
   const docker = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }), fails: { dump: 'Fatal: unable to open repository at sftp:backup@example.net:/site\n' } });
   let taken = false;
   await assert.rejects(restoreSite({ folder: '/srv/acme', replace: true, docker, importArchive: async () => {
     taken = true;
   } }), /unable to open repository/);
   assert.equal(taken, false, 'nothing taken down or in');
-  assert.deepEqual(order(docker.calls), ['backup snapshots', 'backup dump']);
+  assert.deepEqual(order(docker.calls).filter((call) => IN_ORDER.test(call)), ['backup snapshots', 'compose stop purge', 'collect unsent', 'backup purges', 'backup dump', 'compose start purge']);
 });
 
 test('says which snapshot it restored and each purge it made again, each moment as an archive\'s manifest says one', () => {
