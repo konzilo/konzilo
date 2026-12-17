@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-17",
+  "images": {
+    "platform": "linux/amd64",
+    "megabytes": {
+      "konzilo-web": 58,
+      "konzilo-builder": 162,
+      "konzilo-typesense": 414,
+      "konzilo-service": 74,
+      "konzilo-backup": 193,
+      "forgejo": 85
+    }
+  },
+  "server": {
+    "servers": "hetzner",
+    "type": "ccx13",
+    "content": {
+      "demo": {
+        "start": 19,
+        "idleMemory": 570,
+        "saveToPublicPage": 11,
+        "firstByte": 7.4
+      },
+      "1000": {
+        "start": 45,
+        "idleMemory": 840,
+        "saveToPublicPage": 120,
+        "firstByte": 13
+      }
+    }
+  }
+}
