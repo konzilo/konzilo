@@ -392,11 +392,11 @@ apt_install() {
 	changed=1
 }
 
-# Whether the package `package` is installed, at `version` where it is given.
+# Whether the package `package` is installed, held or not, at `version` where it is given.
 installed() {
 	local status
 	status=$(dpkg-query -W -f '${Status} ${Version}' "$1" 2>/dev/null) || return 1
-	case $status in "install ok installed"*) ;; *) return 1 ;; esac
+	case $status in "install ok installed "* | "hold ok installed "*) ;; *) return 1 ;; esac
 	[ -z "${2:-}" ] || [ "${status##* }" = "$2" ]
 }
 

@@ -147,6 +147,13 @@ test('says the server\'s addresses for the DNS records, of IPv4 alone where it h
   assert.equal(out, 'A 198.51.100.7\nwent on\n');
 });
 
+test('takes a package held at its version as installed, which a second run leaves alone', () => {
+  const query = (status) => `dpkg-query() { printf '%s' '${status}'; }`;
+  assert.equal(line([], `${query('hold ok installed 5:29.10.2-1~ubuntu.26.04~resolute')}; installed docker-ce 5:29.10.2-1~ubuntu.26.04~resolute && echo yes`).out, 'yes\n');
+  assert.equal(line([], `${query('install ok installed 2.4.3-1')}; installed containerd.io && echo yes`).out, 'yes\n');
+  assert.equal(line([], `${query('deinstall ok config-files 2.4.3-1')}; installed containerd.io || echo no`).out, 'no\n');
+});
+
 test('holds the core\'s maintainers\' public key, as compose/ does, and reads its pins of Docker from the release the site pins', () => {
   const { out } = line([], 'printf "%s\\n" "$IMAGE_SIGNING_KEY"');
   assert.equal(out, readFileSync(join(core, 'compose/image-signing-key.pub'), 'utf8'));
