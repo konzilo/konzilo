@@ -5,10 +5,12 @@
 // record of purges.
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { CollectRefusal } from '../src/backup/collect.js';
 import { backupDestinations } from '../src/backup/destinations.js';
@@ -369,4 +371,17 @@ test('keeps a purge made after another run collected the archive it has yet to s
   await asked.now();
   assert.deepEqual(destination.held.snapshots.map(({ time }) => time), ['2026-12-17T03:02:00.000Z']);
   assert.deepEqual(destination.held.purges.map(({ id }) => id), ['p-1'], 'the first run\'s archive, collected before it, is yet to come');
+});
+
+test('says what broke as it readies itself, an SSH key file that is not there among it, after its name on every line, and ends with 1', () => {
+  const key = join(folder, 'bin-backup-key');
+  writeFileSync(key, 'the backup\'s key\n');
+  const done = spawnSync(process.execPath, [fileURLToPath(new URL('../bin/konzilo-backup.js', import.meta.url)), 'snapshots', '1'], {
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH, KONZILO_SITE: 'acme', KONZILO_BACKUP_1: 'sftp:backup@example.org:/acme', KONZILO_BACKUP_KEY_FILE: key, KONZILO_BACKUP_SSH_KEY_FILE: join(folder, 'no-ssh-key'), KONZILO_BACKUP_KNOWN_HOSTS_FILE: join(folder, 'no-known-hosts') },
+  });
+  assert.equal(done.status, 1, done.stderr);
+  const lines = done.stderr.trimEnd().split('\n');
+  assert.ok(lines.every((line) => line.startsWith('konzilo-backup: ')), done.stderr);
+  assert.match(lines[0], /^konzilo-backup: error: Error: ENOENT: no such file or directory, open '.*no-ssh-key'$/);
 });

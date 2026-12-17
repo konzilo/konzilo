@@ -100,13 +100,18 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
 }
 
 // Each destination, with what its access file sets, a remote of FTP without TLS refused as the
-// server's checker refuses it, which a local copy has none of.
-const { destinations, refusals } = backupDestinations(environment, { readAccess: (path) => readFileSync(path, 'utf8') });
-for (const { setting, unknown } of destinations) {
-  if (unknown.length > 0) say(`warning: ${setting}_ACCESS_FILE names ${unknown.join(', ')}, which neither restic nor rclone reads for a destination, and which is left out`);
+// server's checker refuses it, which a local copy has none of; read, and ssh readied for one over
+// SFTP, as the program begins, where what breaks is said as all else it says.
+let destinations = [];
+let refusals = [];
+async function ready() {
+  ({ destinations, refusals } = backupDestinations(environment, { readAccess: (path) => readFileSync(path, 'utf8') }));
+  for (const { setting, unknown } of destinations) {
+    if (unknown.length > 0) say(`warning: ${setting}_ACCESS_FILE names ${unknown.join(', ')}, which neither restic nor rclone reads for a destination, and which is left out`);
+  }
+  if (destinations.some(({ kind }) => kind === 'sftp')) await readySsh({ home: HOME, sshKey: environment.KONZILO_BACKUP_SSH_KEY_FILE, knownHosts: environment.KONZILO_BACKUP_KNOWN_HOSTS_FILE });
+  await mkdir(HOME, { recursive: true });
 }
-if (destinations.some(({ kind }) => kind === 'sftp')) await readySsh({ home: HOME, sshKey: environment.KONZILO_BACKUP_SSH_KEY_FILE, knownHosts: environment.KONZILO_BACKUP_KNOWN_HOSTS_FILE });
-await mkdir(HOME, { recursive: true });
 
 const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site });
 const numbered = (number) => {
@@ -189,6 +194,7 @@ async function unsent() {
 const program = () => backupProgram({ destinations, refusals, timeZone: timeZone(), archive, resticFor, handedOver: HANDED_OVER, collectingSince: () => archivesInHandSince(WORK), writeState, recall, sweep: () => sweepLeft({ log: say }), log: say, warn: say });
 
 try {
+  await ready();
   if (command === 'run') {
     await program().run();
   } else if (command === 'now') {

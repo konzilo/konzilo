@@ -13,7 +13,7 @@
 
 import { spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { chmod, copyFile, mkdir, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -52,11 +52,13 @@ const secondOf = (time) => new Date(time).toISOString().slice(0, 19).replace('T'
 
 // Readies the home folder `home` for ssh: the backup's SSH key, `sshKey`, copied where only its
 // user reads it, as ssh asks, and the server's list of known hosts, `knownHosts`, the one ssh
-// takes, every other host refused.
+// takes, every other host refused. The key is read before anything is made, so that one that is
+// not there leaves nothing behind.
 export async function readySsh({ home, sshKey, knownHosts }) {
+  const key = await readFile(sshKey);
   const ssh = join(home, '.ssh');
   await mkdir(ssh, { recursive: true, mode: 0o700 });
-  await copyFile(sshKey, join(ssh, 'id'));
+  await writeFile(join(ssh, 'id'), key, { mode: 0o600 });
   await chmod(join(ssh, 'id'), 0o600);
   await writeFile(sshConfigIn(home), `Host *\n  IdentityFile ${join(ssh, 'id')}\n  IdentitiesOnly yes\n  UserKnownHostsFile ${knownHosts}\n  StrictHostKeyChecking yes\n  BatchMode yes\n  ServerAliveInterval 30\n`, { mode: 0o600 });
 }
