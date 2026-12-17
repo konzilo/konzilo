@@ -97,11 +97,13 @@ export function dockerOf({ folder, env = process.env }) {
     // Starts a throwaway container, and gives the child process, its streams piped.
     start: (options) => spawn('docker', throwaway({ ...options, interactive: true }), { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] }),
     // Starts the backup's program with `args` in a container of the `backup` service's own, which
-    // mounts what the service mounts, alone, and gives the child process, its streams piped.
-    collect: (args, { volumes = [] } = {}) => spawn('docker', ['compose', 'run', '--rm', '--no-deps', '-T', ...volumes.flatMap((volume) => ['--volume', volume]), 'backup', 'node', '/konzilo/bin/konzilo-backup.js', ...args], { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] }),
+    // mounts what the service mounts, alone, and gives the child process, its streams piped. Compose
+    // says nothing of its own, not even as it builds the image first, which it would otherwise say
+    // on the standard output that carries what the program writes.
+    collect: (args, { volumes = [] } = {}) => spawn('docker', ['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', ...volumes.flatMap((volume) => ['--volume', volume]), 'backup', 'node', '/konzilo/bin/konzilo-backup.js', ...args], { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] }),
     // Runs a service's command in a container of its own, which mounts what the service mounts and
     // `volumes`, `input` its standard input, and gives what it wrote.
-    runService: (service, command, { input, volumes = [] } = {}) => must(['compose', 'run', '--rm', '--no-deps', '-T', ...volumes.flatMap((volume) => ['--volume', volume]), service, ...command], { input }),
+    runService: (service, command, { input, volumes = [] } = {}) => must(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', ...volumes.flatMap((volume) => ['--volume', volume]), service, ...command], { input }),
   };
 }
 
