@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A site runs on a server of its own from the same files as a local copy and a settings file of the server's own, `server.env`, kept beside the site repository's `.env` and outside Git, which names the core's server overlay, `compose/server.yaml`, beside the site's `compose.yaml`. It names the public host, the bare domain by default, with `www` leading to it by a permanent redirect, or the reverse; the admin host, with Forgejo at `git.` and the live preview at `preview.` before it; an address for the certificates and their CA, Let's Encrypt's unless another is set; whether the site is launched; Forgejo's SMTP server; and the first Admin (`compose/README.md`, *A site on a server of its own*, ADR 0002).
+- On a server, the web server answers on the ports 80 and 443, and 443 over UDP for HTTP/3, each host by its name, with a certificate it obtains and renews by itself, and refuses every other name on both ports with `421`. Every program is given its origins as `https://` and those names, and Forgejo's session and remember cookies are `__Host-` and `Secure` (ADR 0004).
+- A server whose settings a checker refuses does not start, and `docker compose logs settings` names each setting refused and what to give: a server without Forgejo's mail, a host that is no name, two of the site's names that are one, a CA that is no `https://` address, a launch that is not `1` or is on a public host under `localhost`, and a server without an address for its certificates or a first Admin (ADR 0003).
+- A server's first Admin is invited by mail at the first start: the person the settings name is added as an Admin as the *Users* page adds a colleague, so that Forgejo mails them the link to choose a password and has them set up a second factor first, and a start that finds an Admin adds nobody. `docker compose logs accounts` says where the mail went, and that `konzilo first-password` lets the person in if it never comes (ADR 0007).
+- A server's site starts with no person and no demo content: its source repository starts empty, or from a local copy's archive by `konzilo import`.
+- `KONZILO_LAUNCHED=1` in a server's settings has every build load the tag manager the site settings choose, and a build without it loads none (ADR 0050).
+- The *Mail* page says that the mail the site's Forgejo sends, such as a colleague's link to choose a password, is set in the server's settings, apart from what the page sets.
+
 ## [0.40.0] – 2026-12-16
 
 ### Added

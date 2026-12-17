@@ -8,17 +8,19 @@ import { isLocalName } from '../../src/local-names.js';
 export const ENGINES = { chromium, firefox, webkit };
 
 // `timeZone`: the browser's, by its IANA name, this machine's where none is given. `start`: the
-// address the page first goes to, the editor's own by default.
-export async function openEditor(engine, site, { locale = 'en-GB', timeZone, start = `${site.origin.admin}/` } = {}) {
-  const browser = await ENGINES[engine].launch();
+// address the page first goes to, the editor's own by default. `launch`: the browser of `engine`,
+// one this machine starts where none is given, as a server's test has one on its server.
+export async function openEditor(engine, site, { locale = 'en-GB', timeZone, start = `${site.origin.admin}/`, launch = (name) => ENGINES[name].launch() } = {}) {
+  const browser = await launch(engine);
   const context = await browser.newContext({ locale, viewport: { width: 1400, height: 900 }, ...(timeZone ? { timezoneId: timeZone } : {}) });
   const seen = { outside: [], refused: [], errors: [] };
 
-  // Nothing may leave this copy of the site: what is asked for outside is noted and
-  // stopped, as a strict policy would.
+  // Nothing may leave this copy of the site: what is asked for outside its own hosts, a local
+  // copy's local names or a server's names, is noted and stopped, as a strict policy would.
+  const own = new Set(Object.values(site.origin).map((origin) => new URL(origin).hostname));
   await context.route('**/*', (route) => {
     const url = new URL(route.request().url());
-    if (isLocalName(url.hostname) || !url.protocol.startsWith('http')) return route.continue();
+    if (isLocalName(url.hostname) || own.has(url.hostname) || !url.protocol.startsWith('http')) return route.continue();
     seen.outside.push(url.href);
     return route.abort();
   });

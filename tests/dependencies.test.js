@@ -51,6 +51,12 @@ test('the editor is not among them, since only the web server\'s image holds it'
   }
 });
 
+// The server test drives the browsers of Playwright's image on its server from here, which takes
+// a client of the image's own version (server/lib/browsers.js).
+test('pins Playwright\'s client as the server test\'s browsers are pinned', () => {
+  assert.equal(manifest.devDependencies['playwright-core'], execFileSync('sh', [join(core, 'scripts/versions'), 'PLAYWRIGHT'], { encoding: 'utf8' }).trim());
+});
+
 // npm will not install Sätteri's WebAssembly build, so the editor's build brings it as the
 // lockfile pins it, as `satteri`'s optional dependency: the same version by construction, as
 // long as the lockfile says so, and each file checked against its integrity.

@@ -3,7 +3,10 @@
 // demo content, the site repository's own where it
 // has any, else the core's (ADR 0025), the editor's OAuth client and the live preview's,
 // Typesense's keys, the purge's and the accounts' credentials, and the local copy's people, each with a known password and a second factor,
-// in the team of their role (ADR 0002, ADR 0007, ADR 0008, ADR 0053). It talks to Forgejo
+// in the team of their role (ADR 0002, ADR 0007, ADR 0008, ADR 0053). On a server, whose origins
+// are no local copy's, it makes no person and keeps no person's key, and the source repository
+// starts empty, with nothing but what keeps every original in Git LFS, or from an archive by
+// `konzilo import`: the first Admin is the accounts' program's to invite (ADR 0007). It talks to Forgejo
 // itself, behind the proxy, since the proxy refuses making a token, and there is no API for a
 // second factor, so an account enrols through the forms a person uses. Each step looks first,
 // so that a seed stopped half way can run again, and a copy seeded before gains what a later
@@ -28,7 +31,7 @@ import { FEED_READER } from '../../src/format/feed-post.js';
 import { sourceAccount } from '../../src/format/source-post.js';
 import { VERSION_WRITER } from '../../src/format/version-save.js';
 import { letImportedPeopleIn, SCRUBBED_IMPORT, SCRUBBED_IMPORT_MAILED } from '../../src/imported-people.js';
-import { isLocalOrigin } from '../../src/local-names.js';
+import { isLocalCopy } from '../../src/local-names.js';
 import { MIGRATOR } from '../../src/migrations/migrator.js';
 import { lastStep, recordText, STEPS_RECORD, stepsIn } from '../../src/migrations/steps.js';
 import { ACCOUNT_NAME, CORE_ACCOUNTS, passwordFilesOf, peopleOf, seedPeople, sourceTokenFile } from '../../src/people.js';
@@ -49,8 +52,9 @@ const {
   KONZILO_PREVIEW_ORIGIN: previewOrigin,
   KONZILO_FORGEJO_ORIGIN: forgejoOrigin,
 } = process.env;
-// Whether this is a local copy, by its hosts alone (ADR 0002).
-const local = [adminOrigin, previewOrigin, forgejoOrigin].every(isLocalOrigin);
+// Whether this is a local copy, by its hosts alone (ADR 0002), which alone has demo content and
+// people the seed makes.
+const local = isLocalCopy([adminOrigin, previewOrigin, forgejoOrigin]);
 const REPOSITORY = 'source';
 const CONTENT = 'content';
 const SERVICE_HOOK = `${EDITORS}/webhook`;
@@ -170,7 +174,9 @@ function sourceOfDemoContent(description) {
   }
 }
 
-async function pushDemoContent(token) {
+// The first commit of the source repository, `message`, with the attributes that keep every
+// original in LFS, and `files`, each { path, content }.
+async function pushSource(token, files, message) {
   const folder = mkdtempSync(join(tmpdir(), 'source-'));
   const git = (...args) => execFileSync('git', args, {
     cwd: folder,
@@ -183,19 +189,17 @@ async function pushDemoContent(token) {
   git('config', 'user.email', 'konzilo@localhost.invalid');
   git('lfs', 'install', '--local', '--skip-repo');
   writeFileSync(join(folder, '.gitattributes'), GIT_ATTRIBUTES);
-  // The demo content's bodies are copied as they are, so the seed reads none.
-  const description = readSiteDescriptionWithoutTakenComponents(`${SITE}/site-description.json`);
-  // A mark of a publishing set the seed reads as none it says, naming the post (ADR 0025).
-  for (const { path, content } of sourceOfDemoContent(description)) {
+  for (const { path, content } of files) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), content);
   }
-  // The demo content is in the shape of the code that holds it, which `npm run dev` copies as it
-  // is: so it has been through every migration step the code has (ADR 0091).
+  // The content is in the shape of the code that holds it, the demo content as `npm run dev`
+  // copies it, and none at all: so it has been through every migration step the code has
+  // (ADR 0091).
   const highest = lastStep(stepsIn(SITE));
   if (highest > 0) writeFileSync(join(folder, STEPS_RECORD), recordText(highest));
   git('add', '--all');
-  git('commit', '--quiet', '--message=Start with the demo content');
+  git('commit', '--quiet', `--message=${message}`);
   const remote = new URL(`${FORGEJO}/${site}/${REPOSITORY}.git`);
   remote.username = 'konzilo';
   remote.password = token;
@@ -204,6 +208,11 @@ async function pushDemoContent(token) {
   git('lfs', 'push', '--all', 'origin', 'main');
   git('push', '--quiet', 'origin', 'main');
 }
+
+// The demo content as source files, the site repository's own where it has any, else the core's;
+// its bodies are copied as they are, so the seed reads none. A mark of a publishing set the seed
+// reads as none it says, naming the post (ADR 0025).
+const demoContent = () => sourceOfDemoContent(readSiteDescriptionWithoutTakenComponents(`${SITE}/site-description.json`));
 
 // A machine's account and credential, in a volume of its own, so that it holds nothing else of
 // what the seed knows (src/machine-account.js): made once, and made again for an account Forgejo
@@ -376,7 +385,7 @@ function searchKeys() {
 // without a name, and `account-name` says whose it is, so that a later change of the setting
 // never gives one person another's key.
 async function people(call, listed) {
-  const account = known(ACCOUNT_NAME) ?? process.env.KONZILO_ACCOUNT;
+  const account = known(ACCOUNT_NAME) ?? (local ? process.env.KONZILO_ACCOUNT : undefined);
   if (account && !known(ACCOUNT_NAME)) remember(ACCOUNT_NAME, account);
   // After a scrubbed import no one has a password or a second factor (src/imported-people.js).
   if (known(SCRUBBED_IMPORT) !== null) {
@@ -394,6 +403,8 @@ async function people(call, listed) {
     rmSync(join(STATE, SCRUBBED_IMPORT_MAILED), { force: true });
     rmSync(join(STATE, SCRUBBED_IMPORT));
   }
+  // A server's people are its Admins' to add, on the Users page.
+  if (!local) return;
   await seedPeople(listed, {
     call,
     teams: must('listing the teams', await call('GET', `/orgs/${site}/teams`), 200),
@@ -415,8 +426,9 @@ function passwordOf(name) {
 }
 
 async function main() {
-  // The machine accounts, the instance's and the site's organisation are no one's to take.
-  const listed = peopleOf(process.env, { taken: [...CORE_ACCOUNTS, site] });
+  // The machine accounts, the instance's and the site's organisation are no one's to take. A
+  // server's settings list no one.
+  const listed = local ? peopleOf(process.env, { taken: [...CORE_ACCOUNTS, site] }) : [];
   writeFileSync(SEEDED_PEOPLE, `${JSON.stringify(listed.map(({ name }) => name))}\n`, { mode: 0o600 });
   searchKeys();
   const instancePassword = secret('instance-password');
@@ -435,7 +447,10 @@ async function main() {
     const made = await call('POST', `/orgs/${site}/repos`, { name: REPOSITORY, private: true, auto_init: false, default_branch: 'main' });
     must('making the repository', made, 201, 409);
     const branches = must('listing the branches', await call('GET', `/repos/${site}/${REPOSITORY}/branches`), 200);
-    if (branches.length === 0) await pushDemoContent(token);
+    if (branches.length === 0) {
+      if (local) await pushSource(token, demoContent(), 'Start with the demo content');
+      else await pushSource(token, [], 'Start the site');
+    }
   }
   // Every original in LFS, which a source seeded before a folder of them was added lacks.
   await keepLfsAttributes(call, `${site}/${REPOSITORY}`);

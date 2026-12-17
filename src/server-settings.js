@@ -1,0 +1,129 @@
+// A server's settings (ADR 0002): what `server.env` names beside the site repository's `.env`, as
+// the server overlay, compose/server.yaml, hands them to the checker that runs before anything else
+// of the server starts, bin/konzilo-server-settings.js. A server it refuses does not start, and
+// each refusal names its setting and says what to give, so that whoever runs the server knows what
+// to change. The site's names are the public host, the names that lead to it, and the admin host,
+// with Forgejo at `git.` and the live preview at `preview.` below it.
+
+import { checkColleague } from './accounts/colleague.js';
+import { isLocalName } from './local-names.js';
+import { isCoreAccount } from './people.js';
+import { isEmailAddress } from './service/email-address.js';
+
+// The settings the checker reads, in the order it says its refusals.
+export const SERVER_SETTINGS = Object.freeze([
+  'KONZILO_PUBLIC_HOST',
+  'KONZILO_REDIRECT_HOSTS',
+  'KONZILO_ADMIN_HOST',
+  'KONZILO_CERTIFICATE_EMAIL',
+  'KONZILO_CERTIFICATE_CA',
+  'KONZILO_LAUNCHED',
+  'KONZILO_FORGEJO_MAIL',
+  'KONZILO_FORGEJO_SMTP_ADDR',
+  'KONZILO_FIRST_ADMIN_USERNAME',
+  'KONZILO_FIRST_ADMIN_NAME',
+  'KONZILO_FIRST_ADMIN_EMAIL',
+  'KONZILO_PORT_MAIL',
+]);
+
+// A host's name as a certificate names it: labels of lowercase letters, digits and inner hyphens,
+// each at most 63, apart by dots, at most 253 in all, the last no number, so that an IP address is
+// none. An internationalised name is written as its ASCII form, `xn--`.
+const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+const HOST_NAME = new RegExp(`^(?=.{1,253}$)(?:${LABEL}\\.)*${LABEL}$`);
+export const isHostName = (value) => typeof value === 'string' && HOST_NAME.test(value) && !/^[0-9]+$/.test(value.slice(value.lastIndexOf('.') + 1));
+
+const text = (value) => (typeof value === 'string' ? value.trim() : '');
+const namesIn = (value) => text(value).split(/\s+/).filter(Boolean);
+
+// The site's names from `environment`: { site, redirects, admin, git, preview }, as given, whether
+// they are names or not.
+export function serverNames(environment) {
+  const admin = text(environment.KONZILO_ADMIN_HOST);
+  return {
+    site: text(environment.KONZILO_PUBLIC_HOST),
+    redirects: namesIn(environment.KONZILO_REDIRECT_HOSTS),
+    admin,
+    git: `git.${admin}`,
+    preview: `preview.${admin}`,
+  };
+}
+
+// What a host's setting, `setting`, holding `value`, is refused for, or null.
+const notName = (setting, value, what) => {
+  if (value === '') return `${what} is missing: give its name, such as ${setting === 'KONZILO_ADMIN_HOST' ? 'cms.example.org' : 'example.org'}`;
+  if (isHostName(value)) return null;
+  return `${JSON.stringify(value)} is no name: give ${what}'s name alone, in lowercase, such as ${setting === 'KONZILO_ADMIN_HOST' ? 'cms.example.org' : 'example.org'}, with no scheme, port or path`;
+};
+
+// Each refusal of `environment`'s settings, { setting, says }, in the order of SERVER_SETTINGS, or
+// none where the server may start.
+export function serverSettingsRefusals(environment) {
+  const refusals = [];
+  const refuse = (setting, says) => refusals.push({ setting, says });
+  const names = serverNames(environment);
+
+  const site = notName('KONZILO_PUBLIC_HOST', names.site, 'the public host');
+  if (site) refuse('KONZILO_PUBLIC_HOST', site);
+  const strange = names.redirects.filter((name) => !isHostName(name));
+  if (strange.length > 0) refuse('KONZILO_REDIRECT_HOSTS', `${strange.map((name) => JSON.stringify(name)).join(', ')} ${strange.length === 1 ? 'is no name' : 'are no names'}: give each name that leads to the public host alone, in lowercase, apart by spaces, such as www.example.org`);
+  const admin = notName('KONZILO_ADMIN_HOST', names.admin, 'the admin host');
+  if (admin) refuse('KONZILO_ADMIN_HOST', admin);
+
+  // Every name the site answers for is one host's alone. The names checked, each by the setting it
+  // comes from; a name that is no name has been refused already.
+  if (!site && strange.length === 0 && !admin) {
+    const owned = new Map([[names.git, 'Forgejo\'s, from KONZILO_ADMIN_HOST'], [names.preview, 'the live preview\'s, from KONZILO_ADMIN_HOST']]);
+    const claim = (setting, name, whose) => {
+      if (!owned.has(name)) return void owned.set(name, whose);
+      refuse(setting, `${name} is ${owned.get(name)} already: each of the site's names leads to one host alone`);
+    };
+    claim('KONZILO_PUBLIC_HOST', names.site, 'the public host\'s, KONZILO_PUBLIC_HOST');
+    const www = `www.${names.site}`;
+    if (names.site.startsWith('www.') && names.redirects.includes(`www.${names.site}`)) {
+      refuse('KONZILO_REDIRECT_HOSTS', `${www} leads nowhere a visitor types: where the public host is ${names.site}, name the bare domain, KONZILO_REDIRECT_HOSTS=${names.site.slice(4)}, or none, KONZILO_REDIRECT_HOSTS=`);
+    } else {
+      const twice = names.redirects.find((name, at) => names.redirects.indexOf(name) !== at);
+      if (twice) refuse('KONZILO_REDIRECT_HOSTS', `${twice} is named twice`);
+      else for (const name of names.redirects) claim('KONZILO_REDIRECT_HOSTS', name, name === names.site ? 'the public host itself' : 'one that leads to the public host, KONZILO_REDIRECT_HOSTS');
+    }
+    if (owned.has(names.admin)) refuse('KONZILO_ADMIN_HOST', `${names.admin} is ${owned.get(names.admin)}: the editor needs a name of its own, such as cms.example.org, or one on a domain of its own, which is safer`);
+  }
+
+  if (!isEmailAddress(text(environment.KONZILO_CERTIFICATE_EMAIL))) {
+    refuse('KONZILO_CERTIFICATE_EMAIL', `${text(environment.KONZILO_CERTIFICATE_EMAIL) === '' ? 'an address for the certificates is missing' : `${JSON.stringify(text(environment.KONZILO_CERTIFICATE_EMAIL))} is no e-mail address`}: give the address the CA may write to about them, such as web@example.org`);
+  }
+  const ca = text(environment.KONZILO_CERTIFICATE_CA);
+  if (!URL.canParse(ca) || new URL(ca).protocol !== 'https:' || new URL(ca).hostname === '') {
+    refuse('KONZILO_CERTIFICATE_CA', `${ca === '' ? 'the CA is missing' : `${JSON.stringify(ca)} is no https:// address`}: give the address of the CA's ACME directory, Let's Encrypt's https://acme-v02.api.letsencrypt.org/directory unless another is set`);
+  }
+
+  const launched = text(environment.KONZILO_LAUNCHED);
+  if (launched !== '' && launched !== '1') refuse('KONZILO_LAUNCHED', `${JSON.stringify(launched)} says nothing: set 1 once the site is launched, and leave it empty before`);
+  else if (launched === '1' && !site && isLocalName(names.site)) refuse('KONZILO_LAUNCHED', `${names.site} is no public host to launch a site on: a name under localhost never leaves the machine`);
+
+  if (text(environment.KONZILO_FORGEJO_MAIL) !== 'true') {
+    refuse('KONZILO_FORGEJO_MAIL', 'a server sends Forgejo\'s mail, by which the first Admin, every colleague and a lost password get in: set KONZILO_FORGEJO_MAIL=true, with the SMTP server it sends through');
+  } else if (text(environment.KONZILO_FORGEJO_SMTP_ADDR) === '') {
+    refuse('KONZILO_FORGEJO_SMTP_ADDR', 'Forgejo\'s mail goes through no SMTP server: give its name, such as smtp.example.com, with its port, protocol, user and password as the server needs');
+  }
+
+  // The first Admin, as the Users page would add them.
+  const { problems = {} } = checkColleague({
+    login: environment.KONZILO_FIRST_ADMIN_USERNAME,
+    name: environment.KONZILO_FIRST_ADMIN_NAME,
+    email: environment.KONZILO_FIRST_ADMIN_EMAIL,
+    role: 'admin',
+  });
+  const username = text(environment.KONZILO_FIRST_ADMIN_USERNAME);
+  if (problems.login) refuse('KONZILO_FIRST_ADMIN_USERNAME', `${problems.login === 'missing' ? 'the first Admin\'s username is missing' : `${JSON.stringify(username)} is no username`}: letters, digits and single dots, dashes or underscores between them, at most 40`);
+  else if (isCoreAccount(username)) refuse('KONZILO_FIRST_ADMIN_USERNAME', `${username} is an account Konzilo makes itself: give the person's own username`);
+  if (problems.name) refuse('KONZILO_FIRST_ADMIN_NAME', problems.name === 'missing' ? 'the first Admin\'s full name is missing' : 'the first Admin\'s full name is longer than 100 characters, or holds a control character');
+  if (problems.email) refuse('KONZILO_FIRST_ADMIN_EMAIL', `${problems.email === 'missing' ? 'the first Admin\'s e-mail address is missing' : `${JSON.stringify(text(environment.KONZILO_FIRST_ADMIN_EMAIL))} is no e-mail address`}: Forgejo mails the link to choose a password there`);
+
+  if (text(environment.KONZILO_PORT_MAIL) !== '') {
+    refuse('KONZILO_PORT_MAIL', 'a server runs no local mailbox: set KONZILO_PORT_MAIL= and COMPOSE_PROFILES= in server.env, and name the SMTP server Forgejo sends its mail through');
+  }
+  const order = (setting) => SERVER_SETTINGS.indexOf(setting);
+  return refusals.sort((one, other) => order(one.setting) - order(other.setting));
+}

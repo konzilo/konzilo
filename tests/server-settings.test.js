@@ -1,0 +1,148 @@
+// A server's settings (ADR 0002): what `server.env` names, as Compose hands it to the checker that
+// runs before anything else of the server starts. A server it refuses does not start, and each
+// refusal names its setting, so that whoever runs it knows what to change.
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { serverNames, serverSettingsRefusals } from '../src/server-settings.js';
+
+// A server whose every setting is in order, as Compose hands them on: its redirect name by the
+// default, `www.` and the public host, and Forgejo's mail through an SMTP server of its own.
+const IN_ORDER = Object.freeze({
+  KONZILO_PUBLIC_HOST: 'example.org',
+  KONZILO_REDIRECT_HOSTS: 'www.example.org',
+  KONZILO_ADMIN_HOST: 'cms.example.org',
+  KONZILO_CERTIFICATE_EMAIL: 'web@example.org',
+  KONZILO_CERTIFICATE_CA: 'https://acme-v02.api.letsencrypt.org/directory',
+  KONZILO_LAUNCHED: '',
+  KONZILO_FORGEJO_MAIL: 'true',
+  KONZILO_FORGEJO_SMTP_ADDR: 'smtp.example.net',
+  KONZILO_FIRST_ADMIN_USERNAME: 'anna',
+  KONZILO_FIRST_ADMIN_NAME: 'Anna Andersson',
+  KONZILO_FIRST_ADMIN_EMAIL: 'anna@example.org',
+  KONZILO_PORT_MAIL: '',
+});
+
+const refused = (changed) => serverSettingsRefusals({ ...IN_ORDER, ...changed });
+const settingsOf = (changed) => refused(changed).map(({ setting }) => setting);
+
+test('takes a server whose settings are in order', () => {
+  assert.deepEqual(serverSettingsRefusals(IN_ORDER), []);
+  assert.deepEqual(refused({ KONZILO_LAUNCHED: '1' }), []);
+  assert.deepEqual(refused({ KONZILO_REDIRECT_HOSTS: '' }), [], 'a server whose public host no other name leads to');
+  assert.deepEqual(refused({ KONZILO_PUBLIC_HOST: 'www.example.org', KONZILO_REDIRECT_HOSTS: 'example.org' }), [], 'www the public host, the bare domain leading to it');
+  assert.deepEqual(refused({ KONZILO_REDIRECT_HOSTS: 'www.example.org example.com www.example.com' }), [], 'several names leading to it');
+  assert.deepEqual(refused({ KONZILO_ADMIN_HOST: 'example-cms.net' }), [], 'the editor on a domain of its own');
+  assert.deepEqual(refused({ KONZILO_CERTIFICATE_CA: 'https://acme-staging-v02.api.letsencrypt.org/directory' }), []);
+});
+
+test('refuses a server without Forgejo\'s mail, since every way in is by mail', () => {
+  assert.deepEqual(settingsOf({ KONZILO_FORGEJO_MAIL: 'false' }), ['KONZILO_FORGEJO_MAIL']);
+  assert.deepEqual(settingsOf({ KONZILO_FORGEJO_MAIL: '' }), ['KONZILO_FORGEJO_MAIL']);
+  assert.deepEqual(settingsOf({ KONZILO_FORGEJO_SMTP_ADDR: '' }), ['KONZILO_FORGEJO_SMTP_ADDR']);
+  const [{ says }] = refused({ KONZILO_FORGEJO_MAIL: 'false' });
+  assert.match(says, /mail/);
+});
+
+test('refuses a host that is no name, naming the setting it is in', () => {
+  for (const [setting, value] of [
+    ['KONZILO_PUBLIC_HOST', ''],
+    ['KONZILO_PUBLIC_HOST', 'https://example.org'],
+    ['KONZILO_PUBLIC_HOST', 'example.org/'],
+    ['KONZILO_PUBLIC_HOST', 'example.org:443'],
+    ['KONZILO_PUBLIC_HOST', '192.0.2.10'],
+    ['KONZILO_PUBLIC_HOST', '[2001:db8::1]'],
+    ['KONZILO_PUBLIC_HOST', 'Example.org'],
+    ['KONZILO_PUBLIC_HOST', '-example.org'],
+    ['KONZILO_PUBLIC_HOST', 'exa_mple.org'],
+    ['KONZILO_PUBLIC_HOST', `${'a'.repeat(64)}.org`],
+    ['KONZILO_PUBLIC_HOST', 'example..org'],
+    ['KONZILO_PUBLIC_HOST', '*.example.org'],
+    ['KONZILO_ADMIN_HOST', ''],
+    ['KONZILO_ADMIN_HOST', 'cms example.org'],
+    ['KONZILO_REDIRECT_HOSTS', 'www.example.org http://example.com'],
+  ]) {
+    assert.deepEqual(settingsOf({ [setting]: value }), [setting], `${setting}=${value}`);
+  }
+  const [{ says }] = refused({ KONZILO_PUBLIC_HOST: 'https://example.org' });
+  assert.match(says, /https:\/\/example\.org/, 'says what it was given');
+});
+
+test('refuses an admin host that is the public host\'s name, or any two of the site\'s names that are one', () => {
+  assert.deepEqual(settingsOf({ KONZILO_ADMIN_HOST: 'example.org' }), ['KONZILO_ADMIN_HOST']);
+  assert.deepEqual(settingsOf({ KONZILO_ADMIN_HOST: 'www.example.org' }), ['KONZILO_ADMIN_HOST'], 'a name that leads to the public host');
+  assert.deepEqual(settingsOf({ KONZILO_REDIRECT_HOSTS: 'example.org' }), ['KONZILO_REDIRECT_HOSTS'], 'the public host leading to itself');
+  assert.deepEqual(settingsOf({ KONZILO_REDIRECT_HOSTS: 'git.cms.example.org' }), ['KONZILO_REDIRECT_HOSTS'], 'Forgejo\'s name');
+  assert.deepEqual(settingsOf({ KONZILO_PUBLIC_HOST: 'preview.cms.example.org', KONZILO_REDIRECT_HOSTS: '' }), ['KONZILO_PUBLIC_HOST'], 'the live preview\'s name');
+  assert.deepEqual(settingsOf({ KONZILO_REDIRECT_HOSTS: 'www.example.org www.example.org' }), ['KONZILO_REDIRECT_HOSTS'], 'a name twice');
+  // The case of a public host at www left with the default, which would lead www.www. to it.
+  const [www] = refused({ KONZILO_PUBLIC_HOST: 'www.example.org', KONZILO_REDIRECT_HOSTS: 'www.www.example.org' });
+  assert.equal(www.setting, 'KONZILO_REDIRECT_HOSTS');
+  assert.match(www.says, /KONZILO_REDIRECT_HOSTS=example\.org/);
+});
+
+test('refuses a CA that is no https:// address', () => {
+  for (const value of ['', 'http://acme.example.org/directory', 'acme-v02.api.letsencrypt.org/directory', 'letsencrypt', 'https://']) {
+    assert.deepEqual(settingsOf({ KONZILO_CERTIFICATE_CA: value }), ['KONZILO_CERTIFICATE_CA'], value);
+  }
+});
+
+test('refuses a server without an address for its certificates', () => {
+  assert.deepEqual(settingsOf({ KONZILO_CERTIFICATE_EMAIL: '' }), ['KONZILO_CERTIFICATE_EMAIL']);
+  assert.deepEqual(settingsOf({ KONZILO_CERTIFICATE_EMAIL: 'web' }), ['KONZILO_CERTIFICATE_EMAIL']);
+});
+
+test('refuses a launched site on a public host under localhost, and a launch that is no 1', () => {
+  for (const host of ['localhost', 'acme.localhost']) {
+    assert.deepEqual(settingsOf({ KONZILO_PUBLIC_HOST: host, KONZILO_REDIRECT_HOSTS: '', KONZILO_ADMIN_HOST: 'cms.acme.localhost', KONZILO_LAUNCHED: '1' }), ['KONZILO_LAUNCHED'], host);
+    assert.deepEqual(settingsOf({ KONZILO_PUBLIC_HOST: host, KONZILO_REDIRECT_HOSTS: '', KONZILO_ADMIN_HOST: 'cms.acme.localhost' }), [], `${host} before its launch`);
+  }
+  assert.deepEqual(settingsOf({ KONZILO_LAUNCHED: 'true' }), ['KONZILO_LAUNCHED']);
+  assert.deepEqual(settingsOf({ KONZILO_LAUNCHED: '0' }), ['KONZILO_LAUNCHED']);
+});
+
+test('refuses a server without its first Admin, as the Users page refuses a colleague', () => {
+  assert.deepEqual(settingsOf({ KONZILO_FIRST_ADMIN_USERNAME: '' }), ['KONZILO_FIRST_ADMIN_USERNAME']);
+  assert.deepEqual(settingsOf({ KONZILO_FIRST_ADMIN_USERNAME: 'anna andersson' }), ['KONZILO_FIRST_ADMIN_USERNAME']);
+  assert.deepEqual(settingsOf({ KONZILO_FIRST_ADMIN_NAME: '' }), ['KONZILO_FIRST_ADMIN_NAME']);
+  assert.deepEqual(settingsOf({ KONZILO_FIRST_ADMIN_EMAIL: 'anna' }), ['KONZILO_FIRST_ADMIN_EMAIL']);
+  assert.deepEqual(settingsOf({ KONZILO_FIRST_ADMIN_USERNAME: 'konzilo' }), ['KONZILO_FIRST_ADMIN_USERNAME'], 'an account Konzilo makes itself');
+});
+
+test('refuses a local copy\'s mailbox on a server, which runs none', () => {
+  assert.deepEqual(settingsOf({ KONZILO_PORT_MAIL: '20005' }), ['KONZILO_PORT_MAIL']);
+});
+
+test('says every refusal at once, in the order of the settings', () => {
+  assert.deepEqual(settingsOf({ KONZILO_PUBLIC_HOST: '', KONZILO_REDIRECT_HOSTS: '', KONZILO_FORGEJO_MAIL: 'false', KONZILO_CERTIFICATE_CA: 'http://x' }), ['KONZILO_PUBLIC_HOST', 'KONZILO_CERTIFICATE_CA', 'KONZILO_FORGEJO_MAIL']);
+});
+
+test('gives the site\'s names: the public host, those that lead to it, and the admin host\'s three', () => {
+  assert.deepEqual(serverNames(IN_ORDER), {
+    site: 'example.org',
+    redirects: ['www.example.org'],
+    admin: 'cms.example.org',
+    git: 'git.cms.example.org',
+    preview: 'preview.cms.example.org',
+  });
+  assert.deepEqual(serverNames({ ...IN_ORDER, KONZILO_REDIRECT_HOSTS: '  ' }).redirects, []);
+});
+
+// The program the server overlay runs first, which says each refusal on a line of its own,
+// starting with the setting, and stops the start.
+test('the checker\'s program says each refusal, naming the setting, and fails', () => {
+  const program = fileURLToPath(new URL('../bin/konzilo-server-settings.js', import.meta.url));
+  const run = (environment) => spawnSync(process.execPath, [program], { env: { PATH: process.env.PATH, ...environment }, encoding: 'utf8' });
+  const good = run(IN_ORDER);
+  assert.equal(good.status, 0, good.stderr);
+  const bad = run({ ...IN_ORDER, KONZILO_ADMIN_HOST: 'example.org', KONZILO_FORGEJO_MAIL: 'false' });
+  assert.equal(bad.status, 1);
+  const lines = bad.stderr.trim().split('\n');
+  assert.equal(lines.length, 3, bad.stderr);
+  assert.match(lines[0], /does not start/);
+  assert.match(lines[1], /^KONZILO_ADMIN_HOST: /);
+  assert.match(lines[2], /^KONZILO_FORGEJO_MAIL: /);
+});

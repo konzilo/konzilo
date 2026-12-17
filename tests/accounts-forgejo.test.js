@@ -133,6 +133,7 @@ function standIn({ mail = true, heldBack = [], owning = [], failing = new Set() 
       for (const team of inTeams) members.get(teams.find(({ name }) => name === team).id).add(user.login);
     },
     join: (login, team) => members.get(teams.find(({ name }) => name === team).id).add(login),
+    leave: (login, team) => members.get(teams.find(({ name }) => name === team).id).delete(login),
     signIn: (login) => {
       users.get(login).last_login = '2026-11-30T09:00:00Z';
     },
@@ -252,6 +253,55 @@ describe('adding a colleague', () => {
     assert.deepEqual(await accountsOf(forgejo).add(EBBA), { added: true, sent: false });
     assert.deepEqual(forgejo.teamsOf('ebba'), ['editors']);
     assert.deepEqual(forgejo.sent, []);
+  });
+});
+
+// The first Admin of a server (ADR 0007), whom a start adds from the server's settings where the
+// site has no Admin, as the Users page adds a colleague, and nobody where it has one.
+describe('the first Admin', () => {
+  const FIRST = { login: 'adam', name: 'Adam Admin', email: 'adam@example.org' };
+
+  test('is added as an Admin where the site has none, with the one mail of the link to choose a password', async () => {
+    const forgejo = standIn();
+    forgejo.leave('anna', 'admins');
+    assert.deepEqual(await accountsOf(forgejo).firstAdmin(FIRST), { added: true, sent: true });
+    assert.deepEqual(forgejo.teamsOf('adam'), ['admins']);
+    assert.equal(forgejo.made[0].send_notify, false);
+    assert.deepEqual(forgejo.sent, [{ to: 'adam@example.org', link: '/user/recover_account?code=adam-code' }]);
+  });
+
+  test('is not added where the site has an Admin, who is named, and no mail is sent', async () => {
+    const forgejo = standIn();
+    assert.deepEqual(await accountsOf(forgejo).firstAdmin(FIRST), { admin: 'anna' });
+    assert.deepEqual(forgejo.made, []);
+    assert.deepEqual(forgejo.sent, []);
+  });
+
+  test('counts no shut account, Reviewer or instance administrator in admins as the site\'s Admin', async () => {
+    const forgejo = standIn();
+    forgejo.leave('anna', 'admins');
+    forgejo.join('konzilo', 'admins');
+    forgejo.has({ login: 'stig', email: 'stig@example.org', prohibit_login: true }, ['admins']);
+    forgejo.has({ login: 'rut', email: 'rut@example.org' }, ['admins', 'reviewers']);
+    assert.deepEqual(await accountsOf(forgejo).firstAdmin(FIRST), { added: true, sent: true });
+  });
+
+  test('is refused as a colleague is, where Forgejo cannot send mail or the name is taken', async () => {
+    const noMail = standIn({ mail: false });
+    noMail.leave('anna', 'admins');
+    assert.deepEqual(await accountsOf(noMail).firstAdmin(FIRST), { refused: 'noMail' });
+    const taken = standIn();
+    taken.leave('anna', 'admins');
+    assert.deepEqual(await accountsOf(taken).firstAdmin({ ...FIRST, login: 'builder' }), { refused: 'taken' });
+  });
+
+  test('completes, at the next start, an Admin a start that stopped halfway made and mailed, with a new mail', async () => {
+    const forgejo = standIn();
+    forgejo.leave('anna', 'admins');
+    forgejo.has({ login: 'adam', full_name: 'Adam Admin', email: 'adam@example.org', last_login: NEVER });
+    forgejo.wait();
+    assert.deepEqual(await accountsOf(forgejo).firstAdmin(FIRST), { added: true, sent: true });
+    assert.deepEqual(forgejo.teamsOf('adam'), ['admins']);
   });
 });
 

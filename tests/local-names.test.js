@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { origin } from '../src/astro/public-site.js';
-import { policySource } from '../src/local-names.js';
+import { isLocalCopy, policySource } from '../src/local-names.js';
 
 const built = (value) => origin({ KONZILO_ORIGIN: value });
 
@@ -58,4 +58,17 @@ test('names an origin in a policy as it is, and a local copy\'s at [::1] alone b
   for (const value of ['https://[2001:db8::1]', 'https://[2001:db8::1]:8443', 'http://[2001:db8::1]:4402', 'https://[::1]:4402']) {
     assert.equal(policySource(value), value, value);
   }
+});
+
+// What a local copy alone has, demo content and the people a setting lists, the seed gives a copy
+// whose every host is a local name over http, and never a server, whose hosts are its names over
+// https (ADR 0002).
+test('tells a local copy from a server by its hosts\' origins', () => {
+  assert.equal(isLocalCopy(['http://localhost:20002', 'http://localhost:20004', 'http://localhost:20003']), true);
+  assert.equal(isLocalCopy(['http://acme.localhost:20002', 'http://[::1]:20004']), true);
+  assert.equal(isLocalCopy(['https://cms.example.org', 'https://preview.cms.example.org', 'https://git.cms.example.org']), false);
+  assert.equal(isLocalCopy(['https://cms.acme.localhost', 'https://preview.cms.acme.localhost']), false, 'a server\'s names over https, under localhost too');
+  assert.equal(isLocalCopy(['http://localhost:20002', 'https://git.example.org']), false);
+  assert.equal(isLocalCopy([undefined, 'http://localhost:20004']), false);
+  assert.equal(isLocalCopy([]), false);
 });

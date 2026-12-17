@@ -27,6 +27,11 @@ import { isPublicBuild, origin } from './public-site.js';
 // launched customer's domain.
 export const LAUNCHED = 'KONZILO_LAUNCHED';
 
+// What the builder hands a build of its own `environment` for launch: KONZILO_LAUNCHED where the
+// server's settings set it to 1, and nothing otherwise, so that a build is for the launched domain
+// only where the server says so.
+export const launchedOf = (environment) => (environment[LAUNCHED] === '1' ? { [LAUNCHED]: '1' } : {});
+
 // The consent event and its key in the data layer.
 export { CONSENT_EVENT, CONSENT_KEY };
 

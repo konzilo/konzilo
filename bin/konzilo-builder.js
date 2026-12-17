@@ -36,6 +36,7 @@ import { INSTANCE_ACCOUNT } from '../src/forgejo.js';
 import { walk } from '../src/intake/content-folder.js';
 import { purgeMarks, purgeRecordReader } from '../src/purge/mark.js';
 import { stepRunner } from '../src/migrations/steps.js';
+import { launchedOf } from '../src/astro/tag-manager.js';
 import { adminPaths } from '../src/format/admin-path.js';
 import { prepareSiteCode } from '../src/site-code.js';
 import { readSiteDescription } from '../src/site-description.js';
@@ -87,7 +88,9 @@ await run(process.execPath, ['/konzilo/bin/konzilo-cms.js', SITE_FOLDER, '/admin
   env: { ...process.env, KONZILO_OAUTH_CLIENT: secret('oauth-client') },
 });
 
-const environment = { PATH: process.env.PATH, HOME, ASTRO_TELEMETRY_DISABLED: '1', KONZILO_ORIGIN: origin };
+// Each build is for the public host's origin, and for the launched domain where the server says so,
+// which loads the tag manager (ADR 0050).
+const environment = { PATH: process.env.PATH, HOME, ASTRO_TELEMETRY_DISABLED: '1', KONZILO_ORIGIN: origin, ...launchedOf(process.env) };
 const control = buildControl('/control');
 const live = releases('/public');
 const source = sourceRepository({ remote: `${FORGEJO}/${repository}.git`, folder: join(work, 'source'), access });

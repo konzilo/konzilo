@@ -1,0 +1,448 @@
+// The server test (ADR 0002, ADR 0014): a site on a throwaway server of its own, with fresh names in
+// a test zone, started by the same files as a local copy and a `server.env`, as
+// compose/README.md, A site on a server of its own, says. It proves there what no local copy can:
+// HTTPS on every host with a certificate from a public CA's ACME, checked against the CA's root and
+// never ignored, Let's Encrypt's staging CA in an ordinary run and its production CA at a release;
+// `www` leading to the public host for good and a foreign name refused; Forgejo's `__Host-`
+// cookies; a seed with no person and no demo content; the first Admin's mail, to a stand-in SMTP
+// server the test runs on the server, and their sign-in with a second factor; a second start that
+// adds nobody; sign-in, save and publish in Chromium, Firefox and WebKit; and the tag manager loaded
+// once the site is launched, and not before. It removes the server and its names whatever happened.
+//
+//   npm run server
+//
+// with, in its environment (server/lib/lab.js): KONZILO_TEST_SERVERS and its adapter's settings,
+// such as HCLOUD_TOKEN; KONZILO_TEST_DNS and its adapter's, such as CLOUDNS_SUB_AUTH_USER and
+// CLOUDNS_AUTH_PASSWORD, with the zone, KONZILO_TEST_ZONE; and KONZILO_TEST_LABELS. With
+// KONZILO_TEST_CA=production it takes Let's Encrypt's production certificates, which count against
+// the zone's weekly limit, so only a release does. What it does on the server is in the log it
+// names as it starts, KONZILO_TEST_LOG where that is given.
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import sharp from 'sharp';
+
+import { mailsTo } from '../acceptance/lib/mailbox.js';
+import { openEditor, openNew, signIn, usedCode } from '../acceptance/lib/editor.js';
+import { totp } from '../src/totp.js';
+import { serverBrowsers } from './lib/browsers.js';
+import { labFrom, made as makings } from './lib/lab.js';
+import { compose, installDocker, PLACES, start, uploadCore, uploadSite, writeSettings } from './lib/prepare.js';
+import { remoteServer } from './lib/remote.js';
+
+const core = fileURLToPath(new URL('../', import.meta.url));
+const version = (key) => execFileSync('sh', [join(core, 'scripts/versions'), key], { encoding: 'utf8' }).trim();
+const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+
+// The CA, and the roots its certificates are checked against: the staging CA's, kept here, or, at a
+// release, the production CA's, which every system trusts.
+const PRODUCTION = process.env.KONZILO_TEST_CA === 'production';
+const CA = PRODUCTION ? 'https://acme-v02.api.letsencrypt.org/directory' : 'https://acme-staging-v02.api.letsencrypt.org/directory';
+const ROOTS = PRODUCTION ? [] : readdirSync(join(core, 'server/roots/letsencrypt-staging')).sort().map((file) => join(core, 'server/roots/letsencrypt-staging', file));
+const TRUSTED = PRODUCTION ? undefined : ROOTS.map((file) => readFileSync(file, 'utf8'));
+
+// The site repository's name, which names its Compose project and Forgejo's organisation.
+const SITE = 'site';
+const ADMIN = { login: 'adam', name: 'Adam Admin', email: 'adam@example.org' };
+const PASSWORD = 'The-first-Admin-chose-this-1';
+// The words of the link beside the recovery key, which the editor gives (ADR 0007).
+const GO_ON = 'I have kept my single-use recovery key – go to the editor';
+// A tag manager in the site settings, whose instance a launched release's policy names (ADR 0050).
+const TAG_MANAGER = { manager: 'Matomo Tag Manager', address: 'https://matomo.example.com/', container: 'aBcD1234' };
+
+const freePort = () => new Promise((resolve, reject) => {
+  const probe = createServer().listen(0, '127.0.0.1', () => {
+    const { port } = probe.address();
+    probe.close(() => resolve(port));
+  });
+  probe.on('error', reject);
+});
+
+// An answer of `name` at `path`, over HTTPS with its certificate checked against the CA's roots,
+// as `servername` names it, or over HTTP; `host`, the Host it is asked for, `name`'s own unless
+// given: { status, headers, body, certificate }.
+const ask = ({ name, path = '/', servername = name, host = name, secure = true, method = 'GET', headers = {}, body }) => new Promise((resolve, reject) => {
+  const options = { host: name, path, method, headers: { host, ...headers }, timeout: 30_000, ...(secure ? { servername, ...(TRUSTED ? { ca: TRUSTED } : {}) } : {}) };
+  const asked = (secure ? httpsRequest : httpRequest)(options, (answer) => {
+    const chunks = [];
+    const certificate = secure ? answer.socket.getPeerCertificate(true) : null;
+    answer.on('data', (chunk) => chunks.push(chunk));
+    answer.on('end', () => resolve({ status: answer.statusCode, headers: answer.headers, body: Buffer.concat(chunks).toString('utf8'), certificate }));
+  });
+  asked.on('timeout', () => asked.destroy(new Error(`no answer from ${name} within 30 s`)));
+  asked.on('error', reject);
+  asked.end(body);
+});
+
+describe('a site on a server of its own', () => {
+  const keys = mkdtempSync(join(tmpdir(), 'konzilo-server-test-'));
+  const log = process.env.KONZILO_TEST_LOG || join(tmpdir(), `konzilo-server-test-${process.pid}.log`);
+  const say = (line) => {
+    appendFileSync(log, `\n# ${new Date().toISOString()} ${line}\n`);
+    console.log(`server test: ${line}`);
+  };
+  let lab;
+  let making;
+  let remote;
+  let site;
+  let names;
+  let origins;
+  let browsers;
+  let tunnel;
+  let launch;
+  let mailbox;
+  let token;
+  // The first Admin, once they have chosen a password and a second factor.
+  let admin;
+
+  const api = async (method, path, body) => {
+    const answer = await ask({ name: names.git, path: `/api/v1${path}`, method, headers: { authorization: `token ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    if (answer.status >= 400) throw new Error(`${method} ${path}: ${answer.status} ${answer.body.slice(0, 300)}`);
+    return answer.body ? JSON.parse(answer.body) : null;
+  };
+  const until = async (what, look, within = 120_000, every = 2000) => {
+    const deadline = Date.now() + within;
+    for (;;) {
+      let found;
+      try {
+        found = await look();
+      } catch (error) {
+        if (Date.now() > deadline) throw error;
+      }
+      if (found) return found;
+      if (Date.now() > deadline) assert.fail(`no ${what} within ${within / 1000} s`);
+      await wait(every);
+    }
+  };
+  // The source file of the post titled `title`, { path, text, address }, or null.
+  const savedPost = async (title) => {
+    for (const { path } of await api('GET', `/repos/${SITE}/source/contents/articles?ref=main`)) {
+      const text = Buffer.from((await api('GET', `/repos/${SITE}/source/contents/${path}?ref=main`)).content, 'base64').toString();
+      if (text.includes(`title: ${title}`) || text.includes(`title: "${title}"`)) return { path, text, address: `/${/^slug: "?([^"\n]+)"?$/m.exec(text)[1]}/` };
+    }
+    return null;
+  };
+  // The record of the last build, as the builder keeps it.
+  const published = async () => JSON.parse(await compose(remote, site, 'exec -T builder cat /control/published.json', { quiet: true }));
+  const landed = async (page, to) => {
+    try {
+      await page.waitForURL(to, { timeout: 60_000 });
+    } catch {
+      assert.fail(`at ${page.url()} rather than ${to}: ${(await page.locator('body').innerText()).slice(0, 1500)}`);
+    }
+  };
+
+  // Whatever happened, the server and its names go, by their IDs.
+  let removed = null;
+  const removeAll = () => {
+    removed ??= (async () => {
+      tunnel?.close();
+      await making?.remove();
+      rmSync(keys, { recursive: true, force: true });
+    })();
+    return removed;
+  };
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => removeAll().finally(() => process.exit(1)));
+  }
+
+  before(async () => {
+    lab = labFrom(process.env);
+    say(`the log is ${log}; making ${lab.label} below ${lab.names.zone}, ${lab.servers.where}, with ${PRODUCTION ? 'Let\'s Encrypt\'s production' : 'Let\'s Encrypt\'s staging'} CA`);
+    making = makings(lab, { log: say });
+    const zone = `${lab.label}.${lab.names.zone}`;
+    names = { site: zone, www: `www.${zone}`, admin: `cms.${zone}`, git: `git.cms.${zone}`, preview: `preview.cms.${zone}` };
+    origins = { site: `https://${names.site}`, admin: `https://${names.admin}`, git: `https://${names.git}`, preview: `https://${names.preview}` };
+
+    execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', lab.label, '-f', join(keys, 'key')]);
+    const server = await making.server(lab.label, readFileSync(join(keys, 'key.pub'), 'utf8').trim());
+    await making.point(Object.values(names), server.ipv4);
+    remote = remoteServer({ address: server.ipv4, key: join(keys, 'key'), knownHosts: join(keys, 'known_hosts'), log });
+    await remote.reachable();
+    say('preparing the server');
+    await installDocker(remote);
+    await uploadCore(remote, core);
+    site = await uploadSite(remote, core, SITE);
+
+    // The stand-in SMTP server, the local mailbox's image, which keeps each mail and shows them on
+    // its page on the server's loopback alone, in the site's project, where Forgejo reaches it.
+    await remote.write(`${site}/server-test.yaml`, [
+      'services:',
+      '  stand-in-mail:',
+      `    image: axllent/mailpit:${version('MAILPIT')}@sha256:${version('MAILPIT_DIGEST')}`,
+      '    read_only: true',
+      '    cap_drop: [ALL]',
+      '    tmpfs: ["/tmp"]',
+      '    user: "1000:1000"',
+      '    environment:',
+      '      MP_DISABLE_VERSION_CHECK: "true"',
+      '    ports:',
+      '      - "127.0.0.1:8025:8025"',
+      '',
+    ].join('\n'));
+    if (ROOTS.length > 0) await remote.write(`${PLACES.test}/certificate-roots.pem`, TRUSTED.join('\n'));
+    await writeSettings(remote, site, {
+      COMPOSE_FILE: `compose.yaml:${PLACES.core}/compose/server.yaml:server-test.yaml`,
+      COMPOSE_PROFILES: '',
+      KONZILO_PORT_MAIL: '',
+      KONZILO_PUBLIC_HOST: names.site,
+      KONZILO_ADMIN_HOST: names.admin,
+      KONZILO_CERTIFICATE_EMAIL: `${lab.label}@${lab.names.zone}`,
+      KONZILO_CERTIFICATE_CA: CA,
+      ...(ROOTS.length > 0 ? { KONZILO_CERTIFICATE_ROOTS_FILE: `${PLACES.test}/certificate-roots.pem` } : {}),
+      KONZILO_FORGEJO_MAIL: 'true',
+      KONZILO_FORGEJO_MAIL_PROTOCOL: 'smtp',
+      KONZILO_FORGEJO_MAIL_FROM: `konzilo@${names.site}`,
+      KONZILO_FORGEJO_SMTP_ADDR: 'stand-in-mail',
+      KONZILO_FORGEJO_SMTP_PORT: '1025',
+      KONZILO_FIRST_ADMIN_USERNAME: ADMIN.login,
+      KONZILO_FIRST_ADMIN_NAME: ADMIN.name,
+      KONZILO_FIRST_ADMIN_EMAIL: ADMIN.email,
+    });
+    say('waiting for the zone\'s servers to answer with the names');
+    await making.served();
+    say('starting the site, its images built on the server');
+    await start(remote, site, '--build');
+    say('starting the browsers');
+    browsers = await serverBrowsers(remote, core, ROOTS);
+    const ports = { browsers: await freePort(), mail: await freePort() };
+    tunnel = await remote.tunnel({ [ports.browsers]: 3000, [ports.mail]: 8025 });
+    launch = browsers.connect(ports.browsers);
+    mailbox = `http://127.0.0.1:${ports.mail}`;
+    token = (await compose(remote, site, 'run --rm --no-deps --entrypoint cat code /state/instance-token', { quiet: true })).trim();
+    // The certificates come by themselves, a moment after the start.
+    say('waiting for the certificates');
+    for (const name of Object.values(names)) await until(`a certificate for ${name}`, async () => (await ask({ name, path: name === names.git ? '/api/healthz' : '/' })).status > 0, 300_000, 5000);
+  }, { timeout: 3_600_000 });
+
+  after(async () => {
+    try {
+      if (remote) await compose(remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs\n${said}`), () => {});
+    } finally {
+      await removeAll();
+      // Nothing of the run is left where the lab keeps servers.
+      if (lab) assert.deepEqual((await lab.servers.list(lab.labels)).filter(({ name }) => name === lab.label), [], 'no server of the run left');
+      say('removed the server and its names');
+    }
+  }, { timeout: 600_000 });
+
+  test('answers every host over HTTPS, with a certificate that verifies against the CA\'s root, for its name', async () => {
+    for (const [host, name] of Object.entries(names)) {
+      const answer = await ask({ name, path: host === 'git' ? '/api/healthz' : '/' });
+      assert.ok(answer.status < 500, `${name}: ${answer.status}`);
+      assert.ok(answer.certificate.subjectaltname.split(', ').includes(`DNS:${name}`), `${name}: ${answer.certificate.subjectaltname}`);
+      if (!PRODUCTION) {
+        let top = answer.certificate;
+        while (top.issuerCertificate && top.issuerCertificate !== top) top = top.issuerCertificate;
+        assert.match(top.subject.CN, /^\(STAGING\) /, `${name} is under ${top.subject.CN}`);
+      }
+    }
+  });
+
+  test('leads www to the public host with a permanent redirect, and HTTP to HTTPS', async () => {
+    const www = await ask({ name: names.www, path: '/a/b/?c=d' });
+    assert.equal(www.status, 301);
+    assert.equal(www.headers.location, `${origins.site}/a/b/?c=d`);
+    const plain = await ask({ name: names.site, path: '/a/', secure: false });
+    assert.ok([301, 308].includes(plain.status), String(plain.status));
+    assert.equal(plain.headers.location, `${origins.site}/a/`);
+  });
+
+  test('refuses a foreign host with 421 and nothing in it, on both its ports', async () => {
+    const overHttps = await ask({ name: names.site, host: 'elsewhere.example.org' });
+    assert.deepEqual([overHttps.status, overHttps.body], [421, '']);
+    const overHttp = await ask({ name: names.site, host: 'elsewhere.example.org', secure: false });
+    assert.deepEqual([overHttp.status, overHttp.body], [421, '']);
+    await assert.rejects(ask({ name: names.site, servername: 'elsewhere.example.org', host: 'elsewhere.example.org' }), 'and no certificate for a name that is none of the site\'s');
+  });
+
+  test('leads the public site\'s admin path to the admin host\'s https:// origin', async () => {
+    const led = await ask({ name: names.site, path: '/admin' });
+    assert.equal(led.status, 302);
+    assert.equal(led.headers.location, `${origins.admin}/`);
+  });
+
+  test('makes no person but the first Admin, and no demo content', async () => {
+    const teams = await api('GET', `/orgs/${SITE}/teams`);
+    const members = {};
+    for (const team of teams.filter(({ name }) => ['admins', 'editors', 'reviewers'].includes(name))) {
+      members[team.name] = (await api('GET', `/teams/${team.id}/members`)).map(({ login }) => login);
+    }
+    assert.deepEqual(members, { admins: [ADMIN.login], editors: [], reviewers: [] });
+    const files = (await api('GET', `/repos/${SITE}/source/contents/?ref=main`)).map(({ name }) => name);
+    assert.deepEqual(files.filter((one) => one !== 'migrations.json'), ['.gitattributes']);
+  });
+
+  test('mails the first Admin the link, by which they choose a password, set up a second factor and sign in to the editor', async () => {
+    const [mail] = await until('the first Admin\'s mail', async () => {
+      const found = (await mailsTo(mailbox, ADMIN.email)).filter(({ text }) => text.includes('/user/recover_account?code='));
+      return found.length > 0 && found;
+    });
+    const link = new URL(/https:\S+\/user\/recover_account\?code=\S+/.exec(mail.text)?.[0]);
+    assert.equal(link.origin, origins.git);
+    assert.match(await compose(remote, site, 'logs --no-log-prefix accounts', { quiet: true }), new RegExp(`the first Admin, ${ADMIN.login}, is added, and Forgejo mailed the link to choose a password to ${ADMIN.email.replace('.', '\\.')}`));
+
+    const them = await openEditor('chromium', { origin: origins }, { start: link.href, launch });
+    try {
+      await them.page.locator('#password').fill(PASSWORD);
+      await them.page.locator('#password').press('Enter');
+      await landed(them.page, `${origins.admin}/`);
+      const signInButton = them.page.getByRole('button', { name: /Forgejo/ });
+      await signInButton.waitFor({ timeout: 60_000 });
+      await them.page.waitForTimeout(1000);
+      const [enrolling] = await Promise.all([them.context.waitForEvent('page'), signInButton.click()]);
+      them.watch(enrolling, { closing: true });
+      await landed(enrolling, `${origins.git}/user/settings/security`);
+      await enrolling.goto(`${origins.git}/user/settings/security/two_factor/enroll`);
+      const key = /Or enter the secret: ([A-Z2-7]+)/.exec(await enrolling.content())?.[1];
+      assert.ok(key, 'Forgejo shows the key to enrol with');
+      const code = totp(key);
+      usedCode(ADMIN.login, code);
+      await enrolling.locator('input[name=passcode]').fill(code);
+      await enrolling.locator('input[name=passcode]').press('Enter');
+      await landed(enrolling, `${origins.git}/user/settings/security`);
+      const goOn = enrolling.getByRole('link', { name: GO_ON });
+      await goOn.waitFor({ timeout: 30_000 });
+      await Promise.all([enrolling.waitForEvent('close', { timeout: 120_000 }), goOn.click()]);
+      await them.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+      admin = { login: ADMIN.login, password: PASSWORD, code: () => totp(key) };
+
+      // Forgejo's cookies in the browser, each sent over HTTPS alone, its session's by a name a
+      // browser takes from its own host alone (ADR 0004).
+      const cookies = await them.context.cookies(origins.git);
+      const session = cookies.find(({ name }) => name === '__Host-forgejo_session');
+      assert.ok(session, cookies.map(({ name }) => name).join(', '));
+      for (const cookie of cookies) assert.equal(cookie.secure, true, cookie.name);
+      assert.equal(session.path, '/');
+      assert.deepEqual([them.seen.outside, them.seen.refused], [[], []]);
+    } finally {
+      await them.browser.close();
+    }
+  });
+
+  test('gives Forgejo\'s remember cookie a `__Host-` name, sent over HTTPS alone', async () => {
+    const page = await ask({ name: names.git, path: '/user/login' });
+    const remember = (page.headers['set-cookie'] ?? []).find((cookie) => cookie.startsWith('__Host-forgejo_remember='));
+    assert.ok(remember, (page.headers['set-cookie'] ?? []).join('\n'));
+    assert.match(remember, /;\s*Secure/i);
+    assert.match(remember, /;\s*Path=\/(;|$)/i);
+  });
+
+  test('adds nobody at a start that finds an Admin', async () => {
+    await compose(remote, site, 'restart accounts');
+    await until('the accounts\' word at its start', async () => (await compose(remote, site, 'logs --no-log-prefix accounts', { quiet: true })).includes(`the site has an Admin, ${ADMIN.login}, so the first Admin is not added again`), 60_000);
+    const links = (await mailsTo(mailbox, ADMIN.email)).filter(({ text }) => text.includes('/user/recover_account?code='));
+    assert.equal(links.length, 1, 'one link to choose a password, and no second');
+  });
+
+  for (const engine of ['chromium', 'firefox', 'webkit']) {
+    test(`signs in, saves and publishes in ${engine}`, async () => {
+      assert.ok(admin, 'the first Admin has signed in');
+      const session = await openEditor(engine, { origin: origins }, { start: `${origins.site}/admin`, launch });
+      try {
+        await signIn(session, { origin: origins }, admin);
+        const { page } = session;
+        await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+        const title = `Published in ${engine}`;
+        await openNew(page, 'articles');
+        await page.getByRole('textbox', { name: 'Working name', exact: true }).fill(title);
+        await page.getByRole('textbox', { name: 'Main headline', exact: true }).fill(title);
+        await page.locator('section.field[data-key-path="group-status.status"], section.field [data-key-path="group-status.status"]').getByRole('radio', { name: 'Published', exact: true }).click();
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByText('Entry saved.').first().waitFor({ timeout: 60_000 });
+        // Saved as the Admin, and live on the public site within minutes.
+        const saved = await until('the saved post', () => savedPost(title), 60_000);
+        const [commit] = await api('GET', `/repos/${SITE}/source/commits?sha=main&path=${encodeURIComponent(saved.path)}&limit=1`);
+        assert.equal(commit.author?.login ?? commit.commit.author.name, ADMIN.login);
+        const { address } = saved;
+        const shown = await until(`${address} on the public site`, async () => {
+          const answer = await ask({ name: names.site, path: address });
+          return answer.status === 200 && answer.body.includes(title) && answer;
+        }, 300_000, 3000);
+        assert.ok(shown);
+        assert.deepEqual([session.seen.outside, session.seen.refused], [[], []], 'nothing asked outside the site, and no policy broken');
+      } finally {
+        await session.browser.close();
+      }
+    });
+  }
+
+  // The builder fetches an image's original from Git LFS where Forgejo's answer leads, its public
+  // name, which within the server is the web server's, with the CA's certificate, checked against
+  // its roots (ADR 0005).
+  test('publishes an image uploaded in the editor, whose original the build fetches from Git LFS at Forgejo\'s public name', async () => {
+    assert.ok(admin, 'the first Admin has signed in');
+    const session = await openEditor('chromium', { origin: origins }, { launch });
+    try {
+      await signIn(session, { origin: origins }, admin);
+      const { page } = session;
+      await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+      await page.goto(`${origins.admin}/#/collections/articles`);
+      await page.getByText('Published in chromium').first().click();
+      const editor = page.locator('.konzilo-body-visual .ProseMirror');
+      await editor.waitFor({ timeout: 30_000 });
+      await editor.locator('> p').last().click();
+      await page.keyboard.type('/image', { delay: 30 });
+      await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Image' }).waitFor();
+      await page.keyboard.press('Enter');
+      const chooser = page.getByRole('dialog', { name: 'Choose an image' });
+      await chooser.waitFor();
+      await chooser.getByRole('button', { name: 'Upload a new image' }).click();
+      const bytes = await sharp({ create: { width: 1200, height: 800, channels: 3, background: '#2a6f4e' } }).png().toBuffer();
+      await chooser.locator('input[type=file]').setInputFiles({ name: 'On the server.png', mimeType: 'image/png', buffer: bytes });
+      await chooser.getByRole('textbox', { name: 'Alt text' }).fill('Uploaded on the server');
+      await chooser.getByRole('textbox', { name: 'Caption' }).fill('Its caption on the server');
+      await chooser.getByRole('button', { name: 'Upload and use' }).click();
+      await chooser.waitFor({ state: 'detached', timeout: 60_000 });
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByText('Entry saved.').first().waitFor({ timeout: 60_000 });
+      const shown = await until('the image on the public site', async () => {
+        const answer = await ask({ name: names.site, path: (await savedPost('Published in chromium')).address });
+        return answer.status === 200 && answer.body.includes('Its caption on the server') && answer.body;
+      }, 300_000, 3000);
+      const [, address] = /<img[^>]*src="(\/[^"]+)"[^>]*alt="Uploaded on the server"|<img[^>]*alt="Uploaded on the server"[^>]*src="(\/[^"]+)"/.exec(shown).filter(Boolean);
+      const served = await ask({ name: names.site, path: address });
+      assert.equal(served.status, 200, address);
+      assert.match(served.headers['content-type'], /^image\//);
+    } finally {
+      await session.browser.close();
+    }
+  });
+
+  test('loads the tag manager on the public site once it is launched, and not before', async () => {
+    const built = async (commit) => until(`a build of ${commit}`, async () => {
+      const record = await published();
+      return record.source === commit && record;
+    }, 300_000, 3000);
+    const saved = await api('POST', `/repos/${SITE}/source/contents/settings.json`, { branch: 'main', message: 'Choose a tag manager', content: Buffer.from(`${JSON.stringify({ tagManager: TAG_MANAGER }, null, 2)}\n`).toString('base64') });
+    const before = await built(saved.commit.sha);
+    assert.equal(before.outcome, 'live', JSON.stringify(before));
+    // The release's page script holds what it loads: the container's address, where it loads one.
+    const loads = async () => {
+      const page = (await ask({ name: names.site })).body;
+      const scripts = [...page.matchAll(/<script[^>]*\ssrc="(\/[^"]+)"/g)].map(([, path]) => path);
+      assert.ok(scripts.length > 0, 'the page has its script');
+      const held = await Promise.all(scripts.map(async (path) => (await ask({ name: names.site, path })).body));
+      return held.some((text) => text.includes(`container_${TAG_MANAGER.container}.js`));
+    };
+    assert.equal(await loads(), false, 'no tag manager before the launch');
+
+    await remote.run(`cd ${site} && echo KONZILO_LAUNCHED=1 >> server.env`, { quiet: true });
+    await start(remote, site);
+    const launched = await until('a build after the launch', async () => {
+      const record = await published();
+      return record.at > before.at && record;
+    }, 300_000, 3000);
+    assert.equal(launched.outcome, 'live', JSON.stringify(launched));
+    await until('the launched release, which loads the tag manager', loads, 60_000);
+  });
+});
