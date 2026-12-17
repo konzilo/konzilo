@@ -1,10 +1,10 @@
 {
-  "date": "2026-12-17",
+  "setOn": "2026-12-17",
   "images": {
     "platform": "linux/amd64",
     "megabytes": {
       "konzilo-web": 58,
-      "konzilo-builder": 162,
+      "konzilo-builder": 163,
       "konzilo-typesense": 414,
       "konzilo-service": 74,
       "konzilo-backup": 193,
@@ -16,16 +16,16 @@
     "type": "ccx13",
     "content": {
       "demo": {
-        "start": 23,
-        "idleMemory": 580,
-        "saveToPublicPage": 14,
-        "firstByte": 7.7
+        "startSeconds": 38,
+        "idleMemoryMebibytes": 930,
+        "saveToPublicPageSeconds": 15,
+        "firstByteMilliseconds": 13
       },
       "1000": {
-        "start": 45,
-        "idleMemory": 860,
-        "saveToPublicPage": 120,
-        "firstByte": 8
+        "startSeconds": 51,
+        "idleMemoryMebibytes": 1400,
+        "saveToPublicPageSeconds": 130,
+        "firstByteMilliseconds": 13
       }
     }
   }
