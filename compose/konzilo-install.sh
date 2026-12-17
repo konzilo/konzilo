@@ -158,9 +158,10 @@ USAGE
 	options_help "$HELP"
 	cat <<'USAGE'
 
-A second run changes nothing, and asks nothing once server.env is written,
-whose settings then stand; a run that stopped goes on, run again, where it
-stopped, asking again for the SMTP server's password where it had not kept it.
+Once server.env is written, its settings stand, and no run asks for them
+again: a second run changes nothing, and one that stopped goes on, run again,
+where it stopped, asking for one thing alone, the SMTP server's password, where
+it stopped before it kept it.
 
 Exit status: 0 where the site is installed and runs, 1 where something failed,
 as said, and 2 where the options cannot be taken.
@@ -227,10 +228,35 @@ read_options() {
 }
 
 # Refuses --restore without the backup's key, given or kept by a run before, since a key made anew
-# reads no backup, and the key a later run is given would not take its place.
+# reads no backup.
 restore_key() {
 	[ "$restore" = 1 ] && [ -z "$backup_key" ] && [ ! -f "$SECRETS/backup-key" ] || return 0
 	usage_error "--restore reads the backup by the backup's key of the server whose backup it is: give it as --backup-key <file>"
+}
+
+# The files the options give that the line keeps among the secrets, each `option|variable|secret`.
+readonly KEPT_FILES=(
+	"--smtp-password-file|smtp_password_file|forgejo-smtp-password"
+	"--backup-access|backup_access|backup-1-access"
+	"--backup-key|backup_key|backup-key"
+	"--backup-ssh-key|backup_ssh_key|backup-ssh-key"
+	"--backup-known-hosts|backup_known_hosts|backup-known-hosts"
+)
+
+# Refuses, before it changes anything, a file an option gives that is not there, or, in a run with
+# no --restore, that differs from the one this server keeps in its place: such a run keeps what the
+# server has, and would leave what it is given unused. A restore puts it in place of the kept one
+# (secret_from), since it reads the backup by what it is given.
+kept_files() {
+	local entry option variable name
+	for entry in "${KEPT_FILES[@]}"; do
+		IFS='|' read -r option variable name <<<"$entry"
+		[ -n "${!variable}" ] || continue
+		[ -r "${!variable}" ] || usage_error "$option names a file that is not there: ${!variable}"
+		if [ "$restore" != 1 ] && [ -f "$SECRETS/$name" ] && ! cmp -s "${!variable}" "$SECRETS/$name"; then
+			usage_error "$option names ${!variable}, which differs from $SECRETS/$name, the one this server keeps: a run without --restore keeps what the server has, so leave $option out, or put the new one in that file's place by hand"
+		fi
+	done
 }
 
 # Whether the line may ask: a terminal on its standard input.
@@ -262,12 +288,17 @@ ask_optional() {
 }
 
 # Asks for a password, unseen, where the line may ask and none is given, into a file of the run's
-# own, which goes when the run ends.
+# own, which goes when the run ends; an empty answer gives none, which the question offers, unless
+# `needed` is 1.
 ask_secret_file() {
-	local variable=$1 question=$2 answer file
+	local variable=$1 question=$2 needed=${3:-0} answer file
 	[ -z "${!variable}" ] || return 0
 	interactive || return 0
-	read -r -s -p "$question (empty for none): " answer || true
+	if [ "$needed" = 1 ]; then
+		read -r -s -p "$question: " answer || true
+	else
+		read -r -s -p "$question (empty for none): " answer || true
+	fi
 	printf '\n' >&2
 	[ -n "$answer" ] || return 0
 	temporary file
@@ -917,11 +948,19 @@ secret_made() {
 	changed=1
 }
 
-# Copies `from` to the secret `name`, where it is not there, readable by the containers' user alone,
-# and the account that owns the site.
+# Copies `from` to the secret `name`, readable by the containers' user alone, and the account that
+# owns the site, where it is not there; and in a run with --restore where the one there differs from
+# it, saying so, since a restore reads the backup by what it is given, and a run before may have
+# been given the wrong one, the public half of a key the line made and its mark to be shown going
+# with it. Any other run keeps the one there, and kept_files() refused one that differs.
 secret_from() {
 	local from=$1 name=$2 mode=${3:-0640}
-	[ -n "$from" ] && [ ! -f "$SECRETS/$name" ] || return 0
+	[ -n "$from" ] || return 0
+	if [ -f "$SECRETS/$name" ]; then
+		[ "$restore" = 1 ] && ! cmp -s "$from" "$SECRETS/$name" || return 0
+		say "putting $from in place of $SECRETS/$name, which differs from it, since a restore reads the backup by what it is given"
+		rm -f "$SECRETS/$name.pub" "$UNSHOWN/$name"
+	fi
 	install -m "$mode" -o "$containers" -g "$OWNER" "$from" "$SECRETS/$name" || fail "cannot copy $from into $SECRETS"
 	changed=1
 }
@@ -933,8 +972,11 @@ secret_from() {
 smtp_password() {
 	local file=$SECRETS/forgejo-smtp-password
 	if [ -z "$smtp_password_file" ] && [ ! -f "$file" ] && [ "$(setting KONZILO_FORGEJO_SMTP_PASSWORD_FILE)" = "$file" ]; then
-		ask_secret_file smtp_password_file "The SMTP server's password, which server.env names and no run has kept"
-		[ -n "$smtp_password_file" ] || fail "server.env names Forgejo's SMTP password in $file, which no run has kept: give it by --smtp-password-file <file>, or run the line at a terminal, which asks for it"
+		if ! interactive; then
+			fail "server.env names Forgejo's SMTP password in $file, which no run has kept: give it by --smtp-password-file <file>, or run the line at a terminal, which asks for it"
+		fi
+		ask_secret_file smtp_password_file "The SMTP server's password, which server.env names and no run has kept" 1
+		[ -n "$smtp_password_file" ] || fail "no password was typed for the SMTP server, which server.env names in $file and no run has kept: run the line again, and type it"
 	fi
 	secret_from "$smtp_password_file" forgejo-smtp-password
 }
@@ -1098,6 +1140,7 @@ main() {
 	read_options "$@"
 	check_system
 	restore_key
+	kept_files
 	if [ -f "$SETTINGS" ]; then
 		say "$SETTINGS is there already: its settings stand, and the answers are not asked or used"
 	else
