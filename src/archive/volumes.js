@@ -43,15 +43,14 @@ export async function holdBuilds(folder, { mark = '', every = 500, within = 15 *
   const control = buildControl(folder);
   let wroteMark = control.takeBuilds(mark);
   while (!wroteMark) {
-    const holder = holderOf(control.buildsHeldBy(), now());
+    const read = control.buildsHeldBy();
+    const holder = holderOf(read, now());
     if (holder === HOLDER.purge) return { wroteMark: false, building: false, purging: true, collecting: false };
     if (holder === HOLDER.collection) return { wroteMark: false, building: false, purging: false, collecting: true };
-    if (holder === HOLDER.left) {
-      control.holdBuilds(mark);
-      wroteMark = true;
-    } else {
-      wroteMark = control.takeBuilds(mark);
-    }
+    // One left behind is taken away where it still says what was read, and then taken as where
+    // none holds them, so that of two that would take it over, one alone does.
+    if (holder === HOLDER.left) control.releaseBuildsIf(read);
+    wroteMark = control.takeBuilds(mark);
   }
   const until = now() + within;
   while (control.isBuilding()) {

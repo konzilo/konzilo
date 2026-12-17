@@ -89,7 +89,8 @@ async function ownWork() {
 function leave() {
   backupMarks(FOLDERS.backupControl).release(collection);
   const control = buildControl(FOLDERS.control);
-  if (markOfCollection(control.buildsHeldBy(), collection)) control.releaseBuilds();
+  const builds = control.buildsHeldBy();
+  if (markOfCollection(builds, collection)) control.releaseBuildsIf(builds);
   rmSync(own, { recursive: true, force: true });
 }
 for (const signal of ['SIGTERM', 'SIGINT']) {

@@ -156,10 +156,8 @@ export function sweepLeft({ folders = FOLDERS, now = Date.now, log = () => {} } 
   const left = backupMarks(folders.backupControl, { now }).sweep();
   if (left) log(`the collection of ${named(left.by)} that was stopped before it ended, last renewed ${left.at}, is taken away`);
   const control = buildControl(folders.control);
-  if (holderOf(control.buildsHeldBy(), now()) === HOLDER.left) {
-    control.releaseBuilds();
-    log('the builds were held back by a collection that was stopped before it ended: its mark is taken away');
-  }
+  const builds = control.buildsHeldBy();
+  if (holderOf(builds, now()) === HOLDER.left && control.releaseBuildsIf(builds)) log('the builds were held back by a collection that was stopped before it ended: its mark is taken away');
   const runs = join(folders.work, RUNS);
   let names = [];
   try {
@@ -304,7 +302,7 @@ export async function collectParts({ into, work, collection, holds = ['site', 'r
     return { parts: await partsIn(into), at, holds: taken, withoutRelease };
   } finally {
     clearInterval(renewing);
-    if (wroteMark && control.buildsHeldBy() === buildsMark) control.releaseBuilds();
+    if (wroteMark) control.releaseBuildsIf(buildsMark);
     marks.release(collection);
   }
 }
