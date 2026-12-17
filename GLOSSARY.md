@@ -488,7 +488,9 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Install line**: The line that prepares a fresh Ubuntu server and installs a site on it, run as root, which each core release carries, signed, and whose SHA-256 the Compose guide at the release's tag gives, `konzilo-install.sh`: Docker with user namespaces, a firewall, the system's unattended updates, the account `konzilo` that owns the site, the site repository cloned, `server.env` written from its answers or its options, the secrets, and the first start. _Avoid_: installer, bootstrap script, setup script.
 
-**Server test**: The test, `npm run server`, that makes a throwaway server and fresh names in the test zone, starts a site there as an own server is started, proves what no local copy can, and removes the server and its names. _Avoid_: end-to-end test, smoke test, live test.
+**Server test**: The test, `npm run server`, that makes a throwaway server and fresh names in the test zone, starts a site there as an own server is started, proves what no local copy can, holds it to its budgets, and removes the server and its names. _Avoid_: end-to-end test, smoke test, live test.
+
+**Budget**: A limit that a measure of the core's images or of a site on a server keeps within, and whose breach fails the run: each image's size, which the gate measures, and a site's start, idle memory, save to the public page and first byte of a page, which the server test measures on one server type, each set by measuring, held in `compose/budgets.json` and said in ADR 0005. _Avoid_: threshold, target, SLO.
 
 **Core image**: One of the container images a core release builds, one per role where the roles need different things: the web server's, the builder's, the service's, which `editors` and `visitors` run, Typesense's and the backup's; pushed to `ghcr.io/konzilo`, signed by the core's maintainers' key, listed and scanned, and named by its digest. Forgejo's and the mailbox's are their makers' images. _Avoid_: base image, container (the running one).
 

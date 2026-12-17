@@ -10,7 +10,9 @@ const API = 'https://api.hetzner.cloud/v1';
 // turn, apart by commas, `nbg1,fsn1,hel1` unless set; KONZILO_TEST_SERVER_TYPE, the types to try
 // in turn at each, `cx33,cpx32` unless set, four processors and 8 GB, on which a site builds; and
 // KONZILO_TEST_IMAGE, `ubuntu-26.04` unless set. A location with no room for a type is told by
-// Hetzner's refusal to place the server, and the next is tried.
+// Hetzner's refusal to place the server, and the next is tried. A making that names its `type`
+// takes that type alone, at each location in turn, as a run that measures the budgets does, which
+// were set on one type (ADR 0005).
 export function hetznerServers(environment, { get = fetch } = {}) {
   const token = environment.HCLOUD_TOKEN;
   if (!token) throw new Error('the Hetzner adapter needs HCLOUD_TOKEN, a token of the project the test may make servers in');
@@ -77,11 +79,12 @@ export function hetznerServers(environment, { get = fetch } = {}) {
     },
     // A server named `name`, with `labels`, that the public key `publicKey` signs in to as root,
     // with an IPv6 address unless `ipv6` is false, as one that needs none, which spares the
-    // project's primary addresses: { id, name, ipv4, ipv6, key }, once it runs. `made` is told each
+    // project's primary addresses, and of the type `type` alone where it is given: { id, name, ipv4,
+    // ipv6, key, type, location }, once it runs. `made` is told each
     // part, { key } and then { id, ipv4, ipv6 }, as soon as Hetzner has made it, so that what fails
     // later is still removed by its ID; where it fails, what it made is removed here, by its name
     // where Hetzner may have made a server it did not name.
-    async make({ name, labels, publicKey, ipv6 = true }, { made: noted = () => {} } = {}) {
+    async make({ name, labels, publicKey, ipv6 = true, type: only = null }, { made: noted = () => {} } = {}) {
       const { ssh_key: key } = await call('POST', '/ssh_keys', { name, public_key: publicKey, labels });
       noted({ key: key.id });
       // The server made at the place being tried, if any.
@@ -91,7 +94,7 @@ export function hetznerServers(environment, { get = fetch } = {}) {
       const refusals = [];
       try {
         for (const location of locations) {
-          for (const type of types) {
+          for (const type of only === null ? types : [only]) {
             made = null;
             try {
               made = await call('POST', '/servers', { name, server_type: type, image, location, ssh_keys: [key.id], labels, start_after_create: true, public_net: { enable_ipv4: true, enable_ipv6: ipv6 !== false } });
@@ -103,7 +106,7 @@ export function hetznerServers(environment, { get = fetch } = {}) {
               refusals.push(`${type} at ${location}: ${error.message}`);
               continue;
             }
-            const server = { id: made.server.id, name, key: key.id, ipv4: made.server.public_net.ipv4.ip, ipv6: made.server.public_net.ipv6?.ip ?? null };
+            const server = { id: made.server.id, name, key: key.id, ipv4: made.server.public_net.ipv4.ip, ipv6: made.server.public_net.ipv6?.ip ?? null, type, location };
             noted({ id: server.id, ipv4: server.ipv4, ipv6: server.ipv6 });
             if (await started(server.id)) return server;
             // A server Hetzner gave up on as it started is gone, and the next place is tried.

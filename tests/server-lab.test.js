@@ -102,6 +102,29 @@ describe('the lab', () => {
     ]);
   });
 
+  // A run that measures the budgets takes one server type alone (ADR 0005): where no location has
+  // room for it, it waits and asks again, and never takes another type.
+  test('asks again a while later where no location has room for the server, as where the project has reached a limit', async () => {
+    const said = [];
+    const { lab } = standInLab();
+    const refusals = ['Hetzner placed the server nowhere:\ncpx32 at hel1: 412', 'Hetzner answered POST /servers with 403: Primary IP limit exceeded'];
+    const asked = [];
+    lab.servers.make = async (wanted) => {
+      asked.push(wanted);
+      if (refusals.length > 0) throw new Error(refusals.shift());
+      return { id: 7, key: 8, name: wanted.name, ipv4: '192.0.2.7', type: wanted.type, location: 'hel1' };
+    };
+    const server = await made(lab, { log: (line) => said.push(line), every: 1 }).server(lab.label, 'key', { type: 'cpx32' });
+    assert.deepEqual([server.type, asked.length, asked.every(({ type }) => type === 'cpx32')], ['cpx32', 3, true]);
+    assert.match(said[0], /^waiting for room for server-abc123: Hetzner placed the server nowhere/);
+    assert.match(said[1], /^waiting for room for server-abc123: .*Primary IP limit exceeded/);
+    const never = standInLab();
+    never.lab.servers.make = async () => {
+      throw new Error('Hetzner answered POST /servers with 422: invalid input');
+    };
+    await assert.rejects(made(never.lab, { every: 1 }).server(never.lab.label, 'key'), /422/);
+  });
+
   test('removes all it can, and names what it could not', async () => {
     const { lab, asked } = standInLab({ failing: ['r-server-abc123.example.org'] });
     const run = made(lab);
@@ -170,10 +193,21 @@ describe('Hetzner\'s adapter', () => {
     const hetzner = standIn({ full: ['cx33@hel1', 'cpx32@hel1'] });
     const servers = hetznerServers(environment, { get: hetzner.get });
     const server = await servers.make({ name: 'server-abc123', labels: { 'konzilo-test': 'server' }, publicKey: 'ssh-ed25519 AAAA' });
-    assert.deepEqual(server, { id: 22, name: 'server-abc123', key: 11, ipv4: '192.0.2.22', ipv6: '2001:db8::/64' });
+    assert.deepEqual(server, { id: 22, name: 'server-abc123', key: 11, ipv4: '192.0.2.22', ipv6: '2001:db8::/64', type: 'cx33', location: 'nbg1' });
     assert.deepEqual(hetzner.asked.filter((line) => line.startsWith('POST')), ['POST /v1/ssh_keys', 'POST /v1/servers', 'POST /v1/servers', 'POST /v1/servers']);
     await servers.remove(server);
     assert.deepEqual(hetzner.asked.filter((line) => line.startsWith('DELETE')), ['DELETE /v1/servers/22', 'DELETE /v1/ssh_keys/11']);
+  });
+
+  // A run that measures the budgets keeps to the one type they were set on (ADR 0005).
+  test('makes a server of one type alone where asked, trying it at each location in turn', async () => {
+    const hetzner = standIn({ full: ['cpx32@hel1'] });
+    const server = await hetznerServers(environment, { get: hetzner.get }).make({ name: 'server-abc123', labels: {}, publicKey: 'k', type: 'cpx32' });
+    assert.deepEqual([server.type, server.location], ['cpx32', 'nbg1']);
+    const tried = hetzner.asked.filter((line) => line === 'POST /v1/servers');
+    assert.equal(tried.length, 2, 'cpx32 at hel1, then at nbg1, and no cx33');
+    const none = standIn({ full: ['cpx32@hel1', 'cpx32@nbg1'] });
+    await assert.rejects(hetznerServers(environment, { get: none.get }).make({ name: 'server-abc123', labels: {}, publicKey: 'k', type: 'cpx32' }), /placed the server nowhere:\ncpx32 at hel1: .*\ncpx32 at nbg1: [^\n]*$/);
   });
 
   test('removes the key it made where no location has room, and says where it tried', async () => {
