@@ -66,14 +66,16 @@ async function roomIn(lab, { every = 30_000, within = 3_600_000, log = () => {} 
 
 // What a run makes in `lab`, remembered as it is made, and removed by remove() whatever happened:
 // { server(name, publicKey), point(names, address), repoint(names, address), served(), remove() }.
-export function made(lab, { log = () => {} } = {}) {
+// A making the provider refuses for want of room is asked again every `every` ms.
+export function made(lab, { log = () => {}, every = 30_000 } = {}) {
   const servers = [];
   const records = [];
   return {
     // A server named `name`, which `publicKey` signs in to, labelled with the lab's labels, made once
     // the lab has room for it, and again a while later where the provider says the project has
-    // reached a limit, such as of its addresses. `options`, as the adapter takes them, such as
-    // { ipv6: false }. What is made is remembered as soon as the adapter says it is, so that a making
+    // reached a limit, such as of its addresses, or that it has room for the server nowhere, as for a
+    // type it is asked for alone, which is never changed for another. `options`, as the adapter takes
+    // them, such as { ipv6: false } and { type }. What is made is remembered as soon as the adapter says it is, so that a making
     // that fails after it removes it by its ID, and by its name where no ID is known.
     async server(name, publicKey, options = {}) {
       await roomIn(lab, { log });
@@ -85,13 +87,13 @@ export function made(lab, { log = () => {} } = {}) {
           server = await lab.servers.make({ name, labels: lab.labels, publicKey, ...options }, { made: (part) => Object.assign(remembered, part) });
           break;
         } catch (error) {
-          if (!/limit exceeded/i.test(error.message) || Date.now() > deadline) throw error;
+          if (!/limit exceeded|placed the server nowhere/i.test(error.message) || Date.now() > deadline) throw error;
           log(`waiting for room for ${name}: ${error.message}`);
-          await new Promise((go) => setTimeout(go, 30_000));
+          await new Promise((go) => setTimeout(go, every));
         }
       }
       Object.assign(remembered, server);
-      log(`made the server ${name}, ${server.id}, at ${server.ipv4}`);
+      log(`made the server ${name}, ${server.id}, at ${server.ipv4}${server.type ? `, ${server.type} at ${server.location}` : ''}`);
       return server;
     },
     // Each of `names` leads to `address` by an A record, set below the run's label alone.
