@@ -31,6 +31,15 @@ test('refuses a file with a malformed line or a key twice', () => {
   }
 });
 
+// One reader of the file, which checks it whole (ADR 0012): the core's programs, scripts and tests
+// of a running site take each pin from scripts/versions, never from a reading of their own.
+test('leaves versions.env to scripts/versions alone to read, in every program, script and test of a running site', () => {
+  const files = spawnSync('git', ['ls-files', 'bin', 'src', 'scripts', 'acceptance', 'server'], { cwd: core, encoding: 'utf8' }).stdout.split('\n').filter((file) => /\.(c|m)?js$/.test(file));
+  assert.ok(files.includes('scripts/images.js'), files.length);
+  const reading = files.filter((file) => /readFileSync\([^)]*versions\.env/.test(readFileSync(join(core, file), 'utf8')));
+  assert.deepEqual(reading, []);
+});
+
 test('pins Astro in package.json as in versions.env, the suffix list\'s commit in its file, and SPDX\'s release in each standard text the notices keep', () => {
   const { peerDependencies, devDependencies } = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8'));
   const astro = versions('ASTRO').stdout.trim();

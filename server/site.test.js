@@ -3,8 +3,9 @@
 // compose/README.md, A site on a server of its own, says, from a release of this checkout that the
 // test makes as a release is made (ADR 0005, ADR 0011): the core's images for both platforms, in a
 // registry the test runs on this machine, listed, scanned and signed, and a site that
-// `new-site --release` makes from the release's files, with no checkout of the core on the server,
-// which checks the images' signatures against the public key before it starts them. It proves there
+// `new-site --release` makes from the release's files, having checked their signatures, with no
+// checkout of the core on the server, which checks the images' signatures and the lists of their
+// contents against the public key before it starts them. It proves there
 // what no local copy can:
 // HTTPS on every host with a certificate from a public CA's ACME, checked against the CA's root and
 // never ignored, Let's Encrypt's staging CA in an ordinary run and its production CA at a release;
@@ -48,7 +49,7 @@ import { freePort } from '../acceptance/lib/site.js';
 import { totp } from '../src/totp.js';
 import { serverBrowsers } from './lib/browsers.js';
 import { labFrom, made as makings } from './lib/lab.js';
-import { coreImagesIn, verifyCommand } from '../scripts/images.js';
+import { coreImagesIn, cosignImage, verifyImages } from '../src/core-signatures.js';
 import { compose, COMPOSE, installDocker, PLACES, start, uploadSite, writeSettings } from './lib/prepare.js';
 import { makeRelease } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
@@ -197,13 +198,19 @@ describe('a site on a server of its own', () => {
     let siteCompose;
     ({ site, compose: siteCompose } = await uploadSite(remote, core, SITE, release));
     released = coreImagesIn(siteCompose);
-    // Each image the site runs is the release's, its signature checked on the server against the
-    // public key before anything starts.
-    const publicKey = process.env.KONZILO_SIGNING_PUBLIC_KEY || join(core, 'compose/image-signing-key.pub');
-    await remote.write(`${PLACES.test}/image-signing-key.pub`, readFileSync(publicKey, 'utf8'));
-    say('checking the signatures of the release\'s images on the server');
-    const quoted = (arg) => `'${arg.replaceAll('\'', '\'\\\'\'')}'`;
-    await remote.run(`docker ${verifyCommand(released, { key: `${PLACES.test}/image-signing-key.pub`, network: 'host' }).map(quoted).join(' ')}`);
+    // Each image the site runs is the release's, its signatures and the lists of its contents
+    // checked on the server, by cosign there, against the public key before anything starts.
+    await remote.write(`${PLACES.test}/image-signing-key.pub`, readFileSync(release.publicKey, 'utf8'));
+    say('checking the signatures of the release\'s images and their lists of contents on the server');
+    await verifyImages({
+      references: released,
+      key: `${PLACES.test}/image-signing-key.pub`,
+      cosign: cosignImage({ COSIGN: version('COSIGN'), COSIGN_DIGEST: version('COSIGN_DIGEST') }),
+      network: 'host',
+      docker: (args, what) => remote.run(`docker ${shellWords(args)}`, { quiet: true }).catch((error) => {
+        throw new Error(`${what}: ${error.message}`);
+      }),
+    });
 
     // The stand-in SMTP server, the local mailbox's image, which keeps each mail and shows them on
     // its page on the server's loopback alone, in the site's project, where Forgejo reaches it.
