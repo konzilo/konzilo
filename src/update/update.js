@@ -63,11 +63,18 @@ export function serverSettings(folder, docker = dockerOf({ folder })) {
   return settings;
 }
 
-// The name of the account `uid` is, or `the user <uid>` where it has none.
+// The account `uid` is: { uid, name }, `name` null where it has none.
 function accountOf(uid) {
   const done = spawnSync('id', ['-nu', String(uid)], { encoding: 'utf8' });
-  return done.status === 0 && done.stdout.trim() ? done.stdout.trim() : `the user ${uid}`;
+  return { uid, name: done.status === 0 && done.stdout.trim() ? done.stdout.trim() : null };
 }
+
+// An account, as accountOf() gives it, said: by its name, or `the user <uid>`.
+const shownAccount = ({ uid, name }) => name ?? `the user ${uid}`;
+
+// An account as `sudo -u` takes it in a command to copy: by its name, or by sudo's own
+// `#<uid>`, quoted, since a shell reads a word that starts with `#` as a comment.
+const sudoAccount = ({ uid, name }) => name ?? `'#${uid}'`;
 
 // Git in the site's folder `folder`.
 export function gitOf(folder) {
@@ -159,7 +166,7 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
     docker,
     server: settings !== null,
     owned: () => statSync(folder).uid === process.getuid?.(),
-    // The account that owns the site's folder, by its name.
+    // The account that owns the site's folder: { uid, name }.
     owner: () => accountOf(statSync(folder).uid),
     // The release's Compose files at `commit`, or as the folder holds them where none is given.
     composeFiles: (commit) => RELEASE_COMPOSE_FILES.map((path) => {
@@ -265,7 +272,7 @@ export async function startSite(server, { log = () => {} } = {}) {
 // previous version is back, or not.
 export async function updateSite(server, { log = () => {} } = {}) {
   if (!server.server) throw new UpdateRefusal('this folder holds no server.env: konzilo update runs on a server, in the site\'s folder');
-  if (!server.owned()) throw new UpdateRefusal(`run it as the account that owns the site's folder, ${server.owner()}, such as: sudo -u ${server.owner()} -i sh -c 'cd site && konzilo update'`);
+  if (!server.owned()) throw new UpdateRefusal(`run it as the account that owns the site's folder, ${shownAccount(server.owner())}, such as: sudo -u ${sudoAccount(server.owner())} -i sh -c 'cd site && konzilo update'`);
   const unfinished = server.restoreUnfinished();
   if (unfinished) throw new UpdateRefusal(unfinishedSaid('nothing is updated', unfinished));
   const changes = server.git.changes();
@@ -331,7 +338,7 @@ export async function updateSite(server, { log = () => {} } = {}) {
     restore: backup.file ? `konzilo import --replace ${backup.file}` : `konzilo restore --replace --destination ${backup.destination} ${backup.snapshot}`,
     up: 'konzilo start',
   };
-  const finishBy = (steps) => `Finish it by hand, as ${server.owner()} in the site's folder: ${steps.map((step) => byHand[step]).join(', then ')}`;
+  const finishBy = (steps) => `Finish it by hand, as ${shownAccount(server.owner())} in the site's folder: ${steps.map((step) => byHand[step]).join(', then ')}`;
   const stepBack = async (doing, run, left) => {
     try {
       return await run();
@@ -352,7 +359,7 @@ export async function updateSite(server, { log = () => {} } = {}) {
     server.up();
   } catch (error) {
     const still = server.failing().map(({ said }) => said);
-    throw new UpdateFailure(`the update to ${named(files)} did not come up, ${failed.join('; ')}, and ${named(previous)} did not come up again either: ${(still.length > 0 ? still : [lastWords(error)]).join('; ')}. The backup taken before the update is ${shownBackup(backup)}. Once that is put right, start it by hand, as ${server.owner()} in the site's folder: ${byHand.up}`);
+    throw new UpdateFailure(`the update to ${named(files)} did not come up, ${failed.join('; ')}, and ${named(previous)} did not come up again either: ${(still.length > 0 ? still : [lastWords(error)]).join('; ')}. The backup taken before the update is ${shownBackup(backup)}. Once that is put right, start it by hand, as ${shownAccount(server.owner())} in the site's folder: ${byHand.up}`);
   }
   throw new UpdateFailure(`the update to ${named(files)}, at ${to.slice(0, 8)}, did not come up: ${failed.join('; ')}. ${named(previous)}, at ${from.slice(0, 8)}, runs again${choice.restore ? `, with the site as the backup taken before the update held it, since ${parts} data had moved forward` : ', with its data as it was, which had not moved forward'}; the backup taken before the update is ${shownBackup(backup)}`);
 }

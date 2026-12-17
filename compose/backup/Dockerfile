@@ -35,13 +35,14 @@ FROM --platform=${BUILDPLATFORM} docker.io/library/golang:${GO}-alpine@sha256:${
 ARG RCLONE
 ARG X_NET
 ARG PIERREC_LZ4
+ARG MIMETYPE
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /rclone
 RUN set -eu; \
 	export CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOTOOLCHAIN=local GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org; \
 	go mod init build; \
-	go get "github.com/rclone/rclone@v$RCLONE" "golang.org/x/net@v$X_NET" "github.com/pierrec/lz4/v4@v$PIERREC_LZ4"; \
+	go get "github.com/rclone/rclone@v$RCLONE" "golang.org/x/net@v$X_NET" "github.com/pierrec/lz4/v4@v$PIERREC_LZ4" "github.com/gabriel-vasile/mimetype@v$MIMETYPE"; \
 	go build -trimpath -mod=readonly -ldflags="-s -w -X github.com/rclone/rclone/fs.Version=v$RCLONE" -o /out/rclone github.com/rclone/rclone; \
 	go clean -cache -modcache
 

@@ -1,8 +1,8 @@
-// The line that installs a site on a server (compose/konzilo-install.sh, ADR 0002): its flags, one
-// for each question, and the server.env they give; a run with no terminal refused, naming each flag
-// that is missing; the backup's level, the smallest where no flag names one, and asked among the
-// three and one's own times and counts where it may ask; and what it holds that the repository holds
-// too. The line's work on a server is proved by the server test (server/site.test.js).
+// The line that installs a site on a server (compose/konzilo-install.sh, ADR 0002): its options,
+// one for each question, and the server.env they give; a run with no terminal refused, naming each
+// option that is missing; the backup's level, the smallest where no option names one, and asked
+// among the three and one's own times and counts where it may ask; and what it holds that the
+// repository holds too. The line's work on a server is proved by the server test (server/site.test.js).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -19,7 +19,7 @@ const LINE = join(core, 'compose/konzilo-install.sh');
 // standard input, asking where `ask` says so, and with the server's folders below `root` where it
 // is given: { status, out, err }.
 function line(args, commands, { input = '', ask = false, root, env = {} } = {}) {
-  const done = spawnSync('bash', ['-c', `source "$0"; read_flags "$@"; ${commands}`, LINE, ...args], {
+  const done = spawnSync('bash', ['-c', `source "$0"; read_options "$@"; ${commands}`, LINE, ...args], {
     input,
     encoding: 'utf8',
     env: { PATH: process.env.PATH, KONZILO_INSTALL_SOURCED: '1', ...(ask ? { KONZILO_INSTALL_ASK: '1' } : {}), ...(root ? { KONZILO_INSTALL_ROOT: root } : {}), ...env },
@@ -186,7 +186,9 @@ test('restores the site where --restore asks and the project holds nothing, and 
   const restoring = (args, before = '') => line(args, `${stubs}; ${before} restore_site; echo "changed=$changed"`, { root });
   const command = join(root, 'usr/local/bin/konzilo');
   assert.equal(restoring([]).out, 'changed=0\n');
-  assert.equal(restoring(['--restore'], 'HELD=1;').out, 'changed=0\n', 'a project that holds data is left as it is');
+  const held = restoring(['--restore'], 'HELD=1;');
+  assert.equal(held.out, 'changed=0\n', 'a project that holds data is left as it is');
+  assert.equal(held.err, `konzilo-install: the site's Forgejo volume, site_forgejo-data, is there already, so --restore brings nothing back, and the site starts with what it holds. To bring it back from its newest backup over that, run konzilo restore --replace in ${join(root, 'srv/konzilo/site')}, as konzilo, which removes what the site holds first\n`);
   const failed = restoring(['--restore'], 'FAILS=1;');
   assert.equal(failed.status, 1);
   assert.equal(failed.out, `ran ${command} restore\n`);
@@ -232,6 +234,9 @@ test('prints its help on standard output, from a Usage line, with every option i
     assert.doesNotMatch(line([`${option}=x`], 'true').err, /unknown option/, option);
   }
   assert.match(help, /^ {2}--smtp <host>\[:<port>\] {2,}/m);
+  // Its own help last, apart from the options a server needs, as GNU lists --help.
+  assert.match(help, /\n\n {2}-h, --help {2,}print this help and exit\n\nA second run/);
+  assert.doesNotMatch(help.slice(help.indexOf('Where they are needed:'), help.indexOf('-h, --help')), /\n\n[\s\S]*\n\n/, 'nothing else between');
 });
 
 test('is listed in the guide by the options its help lists, the SMTP server in the same form', () => {
@@ -274,6 +279,29 @@ const SERVER = [
   'read_settings() { settings_read=$\'KONZILO_PUBLIC_HOST=example.org\\nKONZILO_ADMIN_HOST=cms.example.org\\nKONZILO_BACKUP_1=sftp:site-backup@backup.example.net:/srv/backups/site\\nKONZILO_FIRST_ADMIN_USERNAME=anna\\nKONZILO_SITE=site\'; }',
 ].join('\n');
 
+// A password typed at a terminal lives in a file of the run's own until the secrets are made: where
+// a run stopped between writing server.env, which names it, and making them, the next finds it
+// missing, and asks for it again, or names the option that gives it.
+test('asks again for Forgejo\'s SMTP password where server.env names it and no run kept it', () => inFolder((root) => {
+  const secret = join(root, 'srv/konzilo/secrets/forgejo-smtp-password');
+  const settings = `read_settings() { settings_read="KONZILO_PUBLIC_HOST=example.org"$'\\n'"KONZILO_FORGEJO_SMTP_PASSWORD_FILE=${secret}"; }`;
+  const making = (args, options) => line(args, `${SERVER}; ${settings}; read_settings; secrets; echo made`, { root, ...options });
+  const unasked = making([]);
+  assert.equal(unasked.status, 1);
+  assert.equal(unasked.out, '');
+  assert.equal(unasked.err, `konzilo-install: server.env names Forgejo's SMTP password in ${secret}, which no run has kept: give it by --smtp-password-file <file>, or run the line at a terminal, which asks for it\n`);
+  assert.equal(existsSync(secret), false);
+  const asked = making([], { ask: true, input: 'secret-2\n' });
+  assert.equal(asked.status, 0, asked.err);
+  assert.equal(readFileSync(secret, 'utf8'), 'secret-2\n');
+  rmSync(secret);
+  writeFileSync(join(root, 'password'), 'secret-3\n');
+  assert.equal(making(['--smtp-password-file', join(root, 'password')]).status, 0);
+  assert.equal(readFileSync(secret, 'utf8'), 'secret-3\n');
+  // Kept, it is asked no more.
+  assert.equal(making([], { ask: true, input: '' }).out, 'made\n');
+}));
+
 test('shows the backup\'s key and the public half of its SSH key once, by the next run where a run stopped before it showed them', () => inFolder((root) => {
   const keyscan = `ssh-keyscan() { echo "backup.example.net ${publicKey(root, 'host')}"; }`;
   const stopped = line([], `${SERVER}; ${keyscan}; read_settings; secrets; exit 3`, { root });
@@ -290,6 +318,49 @@ test('shows the backup\'s key and the public half of its SSH key once, by the ne
   assert.doesNotMatch(again.out, /shown this once|Let the backup in/);
 }));
 
+// A restore on a new server reads an SFTP destination by an SSH key the line made, which the SFTP
+// server has not let in yet: the line shows its public half before the restore, and stops there.
+test('shows the public half of the SSH key it made before a restore signs in by it, and stops until it is let in', () => inFolder((root) => {
+  const key = join(root, 'the-backup-key');
+  writeFileSync(key, 'the backup\'s key\n');
+  const stubs = `${SERVER}; ssh-keyscan() { echo "backup.example.net ${publicKey(root, 'host')}"; }; cd() { :; }; docker() { return 1; }; as_owner() { echo "ran $*"; }`;
+  const restoring = () => line(['--restore', '--backup-key', key], `${stubs}; read_settings; secrets; restore_site; echo restored`, { root });
+  const first = restoring();
+  assert.equal(first.status, 1);
+  const made = readFileSync(join(root, 'srv/konzilo/secrets/backup-ssh-key.pub'), 'utf8').trim();
+  assert.ok(first.out.includes(`Let the backup in at the SFTP server backup.example.net, as site-backup, by adding this key to that account's ~/.ssh/authorized_keys:\n\n  ${made}\n`), first.out);
+  assert.doesNotMatch(first.out, /^ran /m, 'no restore before the key is let in');
+  assert.match(first.err, /konzilo-install: the restore signs in to the SFTP server by the key above, which it does not let in yet: let it in, and run the line again with --restore\n$/);
+  const next = restoring();
+  assert.equal(next.status, 0, next.err);
+  assert.match(next.out, /^ran \S+\/usr\/local\/bin\/konzilo restore\nrestored\n$/);
+  assert.equal(readFileSync(join(root, 'srv/konzilo/secrets/backup-ssh-key.pub'), 'utf8').trim(), made, 'the same key');
+}));
+
+test('refuses a restore without the backup\'s key, which a key made anew could not read, before it changes anything', () => inFolder((root) => {
+  const refused = line(['--restore'], 'restore_key; echo went on', { root });
+  assert.equal(refused.status, 2);
+  assert.equal(refused.out, '');
+  assert.match(refused.err, /^konzilo-install: --restore reads the backup by the backup's key of the server whose backup it is: give it as --backup-key <file>\n/);
+  mkdirSync(join(root, 'srv/konzilo/secrets'), { recursive: true });
+  writeFileSync(join(root, 'srv/konzilo/secrets/backup-key'), 'kept by a run before\n');
+  assert.equal(line(['--restore'], 'restore_key; echo went on', { root }).out, 'went on\n');
+  assert.equal(line([], 'restore_key; echo went on', { root }).out, 'went on\n');
+}));
+
+test('marks a key to be shown before it makes it, so that no key it made goes unshown', () => inFolder((root) => {
+  const unmarked = line([], `${SERVER}; unshown() { fail "cannot mark the $1 to be shown"; }; read_settings; secrets`, { root });
+  assert.equal(unmarked.status, 1);
+  assert.match(unmarked.err, /cannot mark the backup-key to be shown/);
+  assert.equal(existsSync(join(root, 'srv/konzilo/secrets/backup-key')), false, 'no key it could not mark');
+  // The backup's key given, the SSH key is the one it makes.
+  writeFileSync(join(root, 'given'), 'given\n');
+  const given = line(['--backup-key', join(root, 'given')], `${SERVER}; unshown() { fail "cannot mark the $1 to be shown"; }; read_settings; secrets`, { root });
+  assert.equal(given.status, 1);
+  assert.match(given.err, /cannot mark the backup-ssh-key to be shown/);
+  assert.equal(existsSync(join(root, 'srv/konzilo/secrets/backup-ssh-key')), false, 'no SSH key it could not mark');
+}));
+
 test('trusts the SFTP server\'s host key only once it has read one, and shows its fingerprint', () => inFolder((root) => {
   const silent = line([], `${SERVER}; ssh-keyscan() { return 1; }; read_settings; secrets`, { root });
   assert.equal(silent.status, 1);
@@ -299,8 +370,8 @@ test('trusts the SFTP server\'s host key only once it has read one, and shows it
   const fingerprint = execFileSync('ssh-keygen', ['-l', '-f', join(root, 'host.pub')], { encoding: 'utf8' }).split(' ')[1];
   const read = line([], `${SERVER}; ssh-keyscan() { echo "backup.example.net ${host}"; }; read_settings; secrets`, { root });
   assert.equal(read.status, 0, read.err);
-  assert.match(read.err, /the SFTP server backup\.example\.net has the key below, which the backup now trusts alone/);
-  assert.ok(read.err.includes(fingerprint), read.err);
+  // In the form the site repository's server's is shown in.
+  assert.ok(read.err.includes(`the SFTP server backup.example.net has the key below, which the backup now trusts alone for it; check it against what its provider says:\n  ${fingerprint} (ED25519)\n`), read.err);
 }));
 
 test('shows the fingerprint of the site repository\'s host key that the clone took, as it shows the SFTP server\'s', () => inFolder((root) => {
@@ -339,9 +410,38 @@ test('trusts Docker\'s packages by a file that holds Docker\'s key alone, and fe
   assert.equal(readFileSync(keyring, 'utf8'), 'other', 'and nothing written');
 }));
 
-test('lets in SSH at the ports sshd listens on, 22 where it names none, with 80 and 443', () => inFolder((root) => {
-  assert.equal(line([], 'sshd() { printf "port 2222\\nport 22\\naddressfamily any\\n"; }; ssh_ports').out, '22,2222\n');
-  assert.equal(line([], 'sshd() { return 1; }; ssh_ports').out, '22\n');
+// sshd as `sshd -T` shows its configuration, `lines`; ss, as `ss -H -t -l -n -p` lists what listens,
+// `listening`; and systemd, with ssh.socket active where `socket` gives what it listens on.
+const sshd = (lines, { listening = [], socket } = {}) => [
+  `sshd() { printf '%s\\n' ${lines.map((one) => `'${one}'`).join(' ')}; }`,
+  `ss() { printf '%s\\n' ${listening.map((one) => `'${one}'`).join(' ')}; }`,
+  socket
+    ? `systemctl() { case "$*" in 'is-active --quiet ssh.socket') return 0 ;; 'show --property=Listen --value ssh.socket') printf '%s\\n' ${socket.map((one) => `'${one}'`).join(' ')} ;; *) return 1 ;; esac; }`
+    : 'systemctl() { return 3; }',
+].join('; ');
+
+test('lets in SSH at every port sshd listens on, by its configuration, ssh.socket and what listens now, and refuses where it cannot tell', () => {
+  const ports = (...args) => line([], `${sshd(...args)}; ssh_ports`);
+  assert.equal(ports(['port 22', 'addressfamily any', 'listenaddress [::]:22', 'listenaddress 0.0.0.0:22']).out, '22\n');
+  assert.equal(ports(['port 2222', 'port 22', 'addressfamily any']).out, '22,2222\n');
+  // A ListenAddress with a port of its own, which no `port` line shows.
+  assert.equal(ports(['port 22', 'listenaddress 0.0.0.0:2222', 'listenaddress [::]:22']).out, '22,2222\n');
+  // Ubuntu's ssh.socket, which systemd listens on for sshd, with a ListenStream of its own.
+  assert.equal(ports(['port 22', 'listenaddress [::]:22'], { socket: ['[::]:22 (Stream)', '0.0.0.0:2200 (Stream)', '/run/sshd.sock (Stream)'] }).out, '22,2200\n');
+  // sshd still on the port its configuration has moved from, until it starts again.
+  const listening = ['LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=812,fd=3))', 'LISTEN 0 4096 127.0.0.53%lo:53 0.0.0.0:* users:(("systemd-resolve",pid=500,fd=15))', 'LISTEN 0 128 [::]:22 [::]:* users:(("sshd",pid=812,fd=4))', 'LISTEN 0 511 *:8080 *:* users:(("node",pid=900,fd=20))'];
+  assert.equal(ports(['port 2222', 'listenaddress 0.0.0.0:2222'], { listening }).out, '22,2222\n');
+  // Where sshd cannot read its configuration, no guess: the line stops, the firewall as it was.
+  const unread = line([], `${sshd([])}; sshd() { echo '/etc/ssh/sshd_config line 3: Bad configuration option: Prot' >&2; return 255; }; write_file() { echo wrote; }; firewall; echo went on`);
+  assert.equal(unread.status, 1);
+  assert.equal(unread.out, '');
+  assert.equal(unread.err, 'konzilo-install: cannot tell which ports sshd listens on, since sshd -T, which reads its configuration, failed: /etc/ssh/sshd_config line 3: Bad configuration option: Prot. The firewall is left as it was; once sshd -T reads it, run the line again\n');
+  const unlisted = line([], `${sshd(['port 22'])}; ss() { echo 'Cannot open netlink socket: Permission denied' >&2; return 1; }; ssh_ports; echo went on`);
+  assert.equal(unlisted.status, 1);
+  assert.match(unlisted.err, /cannot tell which ports sshd listens on, since ss, which lists what listens, failed: Cannot open netlink socket: Permission denied\. The firewall is left as it was/);
+});
+
+test('lets in SSH at the ports it is given, with 80 and 443', () => inFolder((root) => {
   writeFileSync(join(root, 'firewall'), line([], 'firewall_script 22,2222').out);
   mkdirSync(join(root, 'bin'));
   for (const tables of ['iptables', 'ip6tables']) {
@@ -361,6 +461,13 @@ test('gives the account that owns the site Compose\'s two files of settings in a
   // As `sudo -u konzilo -i sh -c '…'` runs it: a login shell, with no terminal.
   const shell = spawnSync('bash', ['--login', '-c', 'sh -c \'printf %s "$COMPOSE_ENV_FILES"\''], { encoding: 'utf8', env: { HOME: home, PATH: process.env.PATH } });
   assert.equal(shell.stdout, '.env,server.env');
+}));
+
+test('reads the settings by Compose in the site\'s folder, as the account that owns it, the server\'s after the site\'s', () => inFolder((root) => {
+  mkdirSync(join(root, 'srv/konzilo/site'), { recursive: true });
+  const read = line([], 'as_owner() { printf "%s|%s\\n" "$PWD" "$*"; }; read_settings; printf "%s\\n" "$settings_read"', { root });
+  assert.equal(read.status, 0, read.err);
+  assert.equal(read.out, `${join(root, 'srv/konzilo/site')}|env COMPOSE_ENV_FILES=.env,server.env docker compose config --environment\n`);
 }));
 
 test('runs the konzilo command with the dependencies the release\'s lock pins, each checked by its integrity, and none of their install scripts', () => inFolder((root) => {
@@ -409,6 +516,19 @@ test('runs the konzilo command with the dependencies the release\'s lock pins, e
   assert.equal(unlocked.status, 1);
   assert.match(unlocked.stderr, /holds no lock of its dependencies, vendor\/konzilo\/package-lock\.json/);
 }));
+
+// The packages of the lock `lock` that `npm ci --omit=dev --omit=peer` installs and whose install
+// scripts it would run, which the konzilo command, with --ignore-scripts, never runs.
+const scripted = (lock) => Object.entries(lock.packages ?? {})
+  .filter(([path, one]) => path !== '' && one.hasInstallScript && !one.dev && !one.peer)
+  .map(([path]) => path.replace(/^(?:.*\/)?node_modules\//, ''));
+
+test('takes no release whose lock holds a production dependency with an install script, which the konzilo command would install unrun', () => {
+  const standIn = { packages: { '': { name: '@kntnt/konzilo' }, 'node_modules/fsevents': { dev: true, optional: true, hasInstallScript: true }, 'node_modules/sharp': { hasInstallScript: true }, 'node_modules/a/node_modules/esbuild': { optional: true, hasInstallScript: true }, 'node_modules/yaml': {} } };
+  assert.deepEqual(scripted(standIn), ['sharp', 'esbuild']);
+  const lock = JSON.parse(readFileSync(join(core, 'package-lock.json'), 'utf8'));
+  assert.deepEqual(scripted(lock), [], 'each of these runs a script as npm installs it, which the konzilo command on a server never runs (compose/konzilo-install.sh, konzilo_command): find a version without one, or a way to do without the script, before a release carries it');
+});
 
 test('is given in the guide with the release it is of and its SHA-256, which the guide holds, from the first release that carries it', () => {
   const { version } = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8'));
