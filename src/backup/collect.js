@@ -26,7 +26,7 @@
 // runs, the backup's and one asked for by `konzilo-backup now` told apart.
 
 import { execFile } from 'node:child_process';
-import { readdirSync, rmSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -65,6 +65,34 @@ const RUNS = 'runs';
 // run's; renewed every RENEW while the run lives, so that sweepLeft() takes away one a killed run
 // left.
 export const runFolder = (work, collection) => join(work, RUNS, collection.id);
+
+// The mark in a run's own folder of an archive it holds and has yet to send to every destination
+// due, saying when it began to collect it, so that no other run lets go of a purge that archive,
+// older than the purge, still needs at a destination it has yet to reach (ADR 0099).
+const IN_HAND = 'archive-in-hand';
+export const holdArchive = (run, since) => writeFileSync(join(run, IN_HAND), `${since.toISOString()}\n`);
+export const letArchiveGo = (run) => rmSync(join(run, IN_HAND), { force: true });
+// When the earliest archive a run in the backup's work `work` holds began to be collected, or null.
+export function archivesInHandSince(work) {
+  let names = [];
+  try {
+    names = readdirSync(join(work, RUNS));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  let earliest = null;
+  for (const name of names) {
+    let since;
+    try {
+      since = Date.parse(readFileSync(join(work, RUNS, name, IN_HAND), 'utf8').trim());
+    } catch (error) {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') continue;
+      throw error;
+    }
+    if (!Number.isNaN(since) && (earliest === null || since < earliest)) earliest = since;
+  }
+  return earliest === null ? null : new Date(earliest);
+}
 
 // Why a collection is not made, said in plain words, by a reason a backup's state names it by
 // (reasons.js).

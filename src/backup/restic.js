@@ -3,7 +3,8 @@
 // hands it the archive whole and unlocked, by its standard input, under the site's name, so that a
 // snapshot stores only what changed since the last; its level's counts let go of the snapshots it
 // no longer keeps, and their data with them. Beside its snapshots it holds the record of purges a
-// restore makes again (purges.js), a snapshot of its own of which only the newest is kept.
+// restore makes again (purges.js), a snapshot for each purge, so that noting one writes what no
+// other run writes, and no run reads, changes and writes back what another may write at once.
 //
 // restic reaches a destination of rclone's through rclone, which it starts itself, and one over
 // SFTP through ssh, by the backup's SSH key and the server's list of known hosts alone. What reaches
@@ -18,12 +19,14 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 import { forgetArguments } from './levels.js';
+import { purgeMade, recordWith } from './purges.js';
 import { REASON } from './reasons.js';
 
-// The tags a destination's snapshots go by: the archives, and the record of purges.
+// The tags a destination's snapshots go by: the archives, and each purge of the record of purges.
 export const ARCHIVE_TAG = 'konzilo-archive';
-export const PURGES_TAG = 'konzilo-purges';
-const PURGES_FILE = 'purges.json';
+export const PURGE_TAG = 'konzilo-purge';
+// The file a purge's snapshot holds, by the purge's identity.
+const purgeFile = (id) => `purge-${id}.json`;
 // How long a call waits for another's lock on the repository, as restic writes a duration.
 const RETRY_LOCK = '30m';
 
@@ -43,6 +46,9 @@ function resticFailure(status, said) {
   if (/dial tcp|no such host|connection refused|i\/o timeout|network is unreachable|connection reset|could not resolve|Connection timed out|ssh: (?:connect|Could not resolve)|Host key verification failed/i.test(said)) return new ResticFailure(REASON.unreachable, last);
   return new ResticFailure(REASON.restic, last);
 }
+
+// The moment `time` to the second, in UTC, as restic's `--time` takes it.
+const secondOf = (time) => new Date(time).toISOString().slice(0, 19).replace('T', ' ');
 
 // Readies the home folder `home` for ssh: the backup's SSH key, `sshKey`, copied where only its
 // user reads it, as ssh asks, and the server's list of known hosts, `knownHosts`, the one ssh
@@ -101,6 +107,8 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
   // restic's JSON lines, the last of each kind it wrote.
   const lines = (text) => text.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line));
   const name = `${site}.konzilo`;
+  // The snapshots of the record of purges, each { id, time, paths }.
+  const purgeSnapshots = async () => JSON.parse(await must(['snapshots', '--json', '--tag', PURGE_TAG, '--host', site]) || '[]');
   return {
     // Opens the repository, or makes it where there is none: gives `opened` or `made`.
     async ready() {
@@ -115,7 +123,7 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
     // added }, its snapshot's ID and how many bytes it added to the repository. A snapshot of less
     // than the whole archive, as a read cut off leaves it, is let go, and the send fails.
     async send(file, { time }) {
-      const at = `${new Date(time).toISOString().slice(0, 19).replace('T', ' ')}`;
+      const at = secondOf(time);
       const out = await must(['backup', '--json', '--quiet', '--tag', ARCHIVE_TAG, '--host', site, '--time', at, '--stdin', '--stdin-filename', name], { input: createReadStream(file) });
       const summary = lines(out).findLast((line) => line.message_type === 'summary') ?? {};
       const { size } = await stat(file);
@@ -134,16 +142,45 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
     },
     // Writes the archive the snapshot `id` holds into `output`, a stream.
     dump: (id, output) => must(['dump', '--quiet', id, `/${name}`], { output }),
-    // The text of the newest record of purges the repository holds, or null where it holds none.
-    async purges() {
-      const held = JSON.parse(await must(['snapshots', '--json', '--tag', PURGES_TAG, '--host', site, '--latest', '1']) || '[]');
-      if (held.length === 0) return null;
-      return must(['dump', '--quiet', held.at(-1).id, `/${PURGES_FILE}`]);
+    // Notes the purge `made`, as purges.js reads one, in the record: a snapshot of its own, its file
+    // named by the purge's identity, dated when it was done, to the second; none where the
+    // destination holds one of it already.
+    async notePurge(made) {
+      const purge = purgeMade(made);
+      if (purge === null) return;
+      if ((await purgeSnapshots()).some(({ paths }) => paths?.[0] === `/${purgeFile(purge.id)}`)) return;
+      await must(['backup', '--quiet', '--tag', PURGE_TAG, '--host', site, '--time', secondOf(purge.done), '--stdin', '--stdin-filename', purgeFile(purge.id)], { input: Readable.from([`${JSON.stringify(purge)}\n`]) });
     },
-    // Writes the record of purges `text`, and lets go of every older one.
-    async sendPurges(text) {
-      await must(['backup', '--quiet', '--tag', PURGES_TAG, '--host', site, '--stdin', '--stdin-filename', PURGES_FILE], { input: Readable.from([text]) });
-      await must(['forget', '--quiet', '--tag', PURGES_TAG, '--host', site, '--keep-last', '1', '--prune']);
+    // The record of purges the repository holds, { purges }, as purges.js reads it, each purge once.
+    async purges() {
+      let record = { purges: [] };
+      const read = new Set();
+      for (const { id, paths } of await purgeSnapshots()) {
+        const [path] = paths ?? [];
+        if (!path || read.has(path)) continue;
+        read.add(path);
+        try {
+          record = recordWith(record, JSON.parse(await must(['dump', '--quiet', id, path])));
+        } catch (error) {
+          // One let go since it was listed says nothing.
+          if (!(error instanceof ResticFailure)) throw error;
+          if ((await purgeSnapshots()).some((one) => one.id === id)) throw error;
+        }
+      }
+      return record;
+    },
+    // Lets go of each purge dated before the second of the moment `before`, by its snapshot's ID
+    // alone, so that one another run notes meanwhile stays; where another run let one of them go
+    // first, which fails the whole call, it lets go of those still there.
+    async forgetPurges(before) {
+      const bound = Math.floor(before.valueOf() / 1000) * 1000;
+      for (let tries = 2; ; tries -= 1) {
+        const ids = (await purgeSnapshots()).filter(({ time }) => Date.parse(time) < bound).map(({ id }) => id);
+        if (ids.length === 0) return;
+        const done = await restic(['forget', '--quiet', '--prune', ...ids]);
+        if (done.status === 0) return;
+        if (tries === 1) throw resticFailure(done.status, done.said);
+      }
     },
   };
 }

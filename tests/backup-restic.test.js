@@ -29,8 +29,44 @@ fs.appendFileSync(path.join(${JSON.stringify(folder)}, 'calls.jsonl'), JSON.stri
 if (fs.readFileSync(process.env.RESTIC_PASSWORD_FILE, 'utf8').trim() !== 'the-backups-key') { process.stderr.write('Fatal: wrong password or no key found\\n'); process.exit(12); }
 if (repository.startsWith('sftp:nowhere')) { process.stderr.write('Fatal: unable to open repository: ssh: Could not resolve hostname nowhere\\n'); process.exit(1); }
 const made = fs.existsSync(path.join(repository, 'config'));
-const [command] = args.filter((one, at) => !one.startsWith('-') && args[at - 1] !== '-o' && args[at - 1] !== '--retry-lock');
+const [command, ...rest] = args.filter((one, at) => !one.startsWith('-') && !['-o', '--retry-lock', '--tag', '--host', '--time', '--stdin-filename'].includes(args[at - 1]));
 if (command === 'cat') process.exit(made ? 0 : 10);
+// The purges' snapshots, a file of their own, each as \`restic snapshots --json\` lists one.
+const purgesList = path.join(repository, 'purges.json');
+const purges = () => (fs.existsSync(purgesList) ? JSON.parse(fs.readFileSync(purgesList, 'utf8')) : []);
+const purgeTag = args.includes('konzilo-purge');
+if (purgeTag && command === 'backup') {
+  const name = args[args.indexOf('--stdin-filename') + 1];
+  const time = args[args.indexOf('--time') + 1].replace(' ', 'T') + 'Z';
+  const chunks = [];
+  process.stdin.on('data', (chunk) => chunks.push(chunk));
+  process.stdin.on('end', () => {
+    const id = require('node:crypto').createHash('sha256').update(name + time + purges().length).digest('hex');
+    fs.writeFileSync(path.join(repository, id), Buffer.concat(chunks));
+    fs.writeFileSync(purgesList, JSON.stringify([...purges(), { id, short_id: id.slice(0, 8), time, paths: ['/' + name], tags: ['konzilo-purge'], hostname: args[args.indexOf('--host') + 1] }]));
+  });
+  return;
+}
+if (purgeTag && command === 'snapshots') {
+  process.stdout.write(JSON.stringify(purges().filter(({ hostname }) => hostname === args[args.indexOf('--host') + 1])));
+  process.exit(0);
+}
+if (command === 'forget' && rest.length > 0 && !args.includes('konzilo-archive')) {
+  // Another run that let one go between the list and this, as \`lost\` names it.
+  const lost = path.join(repository, 'lost');
+  if (fs.existsSync(lost)) {
+    fs.writeFileSync(purgesList, JSON.stringify(purges().filter(({ id }) => id !== fs.readFileSync(lost, 'utf8'))));
+    fs.rmSync(lost);
+  }
+  const missing = rest.filter((id) => !purges().some((one) => one.id === id) && id !== 'a1b2c3d4e5f6');
+  if (missing.length > 0) { process.stderr.write('failed to load snapshot ' + missing[0].slice(0, 8) + ': no such file or directory\\n'); process.exit(1); }
+  fs.writeFileSync(purgesList, JSON.stringify(purges().filter(({ id }) => !rest.includes(id))));
+  process.exit(0);
+}
+if (command === 'dump' && purges().some(({ id }) => id === rest[0])) {
+  process.stdout.write(fs.readFileSync(path.join(repository, rest[0])));
+  process.exit(0);
+}
 if (command === 'init') { fs.mkdirSync(repository, { recursive: true }); fs.writeFileSync(path.join(repository, 'config'), ''); process.exit(0); }
 if (command === 'backup') {
   const name = args[args.indexOf('--stdin-filename') + 1];
@@ -137,12 +173,39 @@ test('fails a send restic read short of the archive, and lets go of the snapshot
   assert.deepEqual(calls().at(-1).args, ['forget', '--quiet', '--prune', 'a1b2c3d4e5f6'], 'the cut-off snapshot let go');
 });
 
-test('reads and writes the record of purges of its own site alone, where several share a repository', async () => {
-  const repository = join(folder, 'shared-repository');
+// A purge as its program hands it over.
+const purgeDone = (id, done) => ({ id, at: done, done, by: { login: 'anna', name: 'Anna' }, request: { passage: `Passage ${id}` } });
+
+test('notes each purge once, a snapshot of its own of its site\'s, dated when it was done, and reads the record from them all', async () => {
+  const repository = join(folder, 'purges-repository');
   const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
   await restic.ready();
-  await restic.purges();
-  assert.deepEqual(calls().at(-1).args, ['snapshots', '--json', '--tag', 'konzilo-purges', '--host', 'acme', '--latest', '1']);
-  await restic.sendPurges('{"purges":[]}\n');
-  assert.deepEqual(calls().at(-1).args, ['forget', '--quiet', '--tag', 'konzilo-purges', '--host', 'acme', '--keep-last', '1', '--prune']);
+  assert.deepEqual(await restic.purges(), { purges: [] });
+  await restic.notePurge(purgeDone('p-1', '2026-12-17T10:00:00.700Z'));
+  assert.deepEqual(calls().at(-1).args, ['backup', '--quiet', '--tag', 'konzilo-purge', '--host', 'acme', '--time', '2026-12-17 10:00:00', '--stdin', '--stdin-filename', 'purge-p-1.json']);
+  const noted = calls().length;
+  await restic.notePurge(purgeDone('p-1', '2026-12-17T10:00:00.700Z'));
+  assert.deepEqual(calls().slice(noted).map(({ args }) => args), [['snapshots', '--json', '--tag', 'konzilo-purge', '--host', 'acme']], 'noted once, by what the destination holds');
+  await restic.notePurge(purgeDone('p-2', '2026-12-17T11:00:00Z'));
+  await resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'other', command: RESTIC }).notePurge(purgeDone('p-3', '2026-12-17T11:00:00Z'));
+  assert.deepEqual((await restic.purges()).purges.map(({ id, request }) => ({ id, request })), [{ id: 'p-1', request: { passage: 'Passage p-1' } }, { id: 'p-2', request: { passage: 'Passage p-2' } }], 'its own site\'s alone, where several share a repository');
+  assert.ok(!calls().some(({ args }) => args.includes('--keep-last')), 'no noting lets go of another');
+});
+
+test('lets go of each purge done before a moment by its ID alone, one another run let go meanwhile no failure', async () => {
+  const repository = join(folder, 'forgotten-repository');
+  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
+  await restic.ready();
+  for (const [id, done] of [['p-1', '2026-12-17T09:00:00Z'], ['p-2', '2026-12-17T10:00:00.900Z'], ['p-3', '2026-12-17T10:00:01Z'], ['p-4', '2026-12-17T12:00:00Z']]) await restic.notePurge(purgeDone(id, done));
+  const listed = JSON.parse(readFileSync(join(repository, 'purges.json'), 'utf8'));
+  const idOf = (id) => listed.find(({ paths }) => paths[0] === `/purge-${id}.json`).id;
+  // Another run lets p-1 go between this one's list and its forget.
+  writeFileSync(join(repository, 'lost'), idOf('p-1'));
+  const start = calls().length;
+  await restic.forgetPurges(new Date('2026-12-17T10:00:01.500Z'));
+  assert.deepEqual((await restic.purges()).purges.map(({ id }) => id), ['p-3', 'p-4'], 'one done in the moment\'s second kept');
+  assert.deepEqual(calls().slice(start).filter(({ args }) => args[0] === 'forget').map(({ args }) => args), [['forget', '--quiet', '--prune', idOf('p-1'), idOf('p-2')], ['forget', '--quiet', '--prune', idOf('p-2')]]);
+  const before = calls().length;
+  await restic.forgetPurges(new Date('2026-12-17T10:00:01.500Z'));
+  assert.ok(!calls().slice(before).some(({ args }) => args[0] === 'forget'), 'nothing to let go, nothing forgotten');
 });

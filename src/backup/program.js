@@ -1,9 +1,11 @@
 // The life of the backup's program (ADR 0099): it sleeps, and wakes at each destination's times,
 // as its level has them, collects the site's parts once for every destination due, writes the
 // whole archive, unlocked, sends it to each, and lets go of the snapshots each level no longer
-// keeps. It sends each purge made since, as its program hands it over, to the record of purges each
+// keeps. It notes each purge made since, as its program hands it over, in the record of purges each
 // destination holds, so that a restore makes it again, and lets go of what that record no longer
-// needs. It says how each destination stands in `backup-control`, which the service for editors
+// needs, keeping the invariant of ADR 0099 however many runs of it send at once: a purge is in a
+// destination's record, or handed over and not yet taken away, from the moment it is done until
+// no snapshot older than it remains there. It says how each destination stands in `backup-control`, which the service for editors
 // reads, so that an Admin is told in the editor, as at every start in its log, when the site has
 // no destination or a backup failed, naming the destination and the reason, until a backup there
 // succeeds, however often the program starts again meanwhile.
@@ -16,7 +18,7 @@ import { join } from 'node:path';
 
 import { momentOf } from '../format/moment.js';
 import { nextTime } from './levels.js';
-import { purgesFile, purgesRecord, recordWith } from './purges.js';
+import { purgeMade } from './purges.js';
 import { REASON } from './reasons.js';
 import { ResticFailure } from './restic.js';
 
@@ -41,12 +43,14 @@ const lastHeard = ({ last, failing }) => Math.max(Date.parse(last?.at ?? '') || 
 // its parts were collected, which dates each snapshot, and `done()` taking it away; it throws a
 // CollectRefusal where it is not made. `resticFor(destination)`: restic for a destination, as
 // restic.js gives it. `handedOver`: the folder the purge's program hands each purge made over in,
-// a file each. `writeState(state)`: says how each destination stands. `recall()`: the state last
+// a file each. `collectingSince()`: when the earliest archive any run of the program has collected,
+// or is collecting, and not yet sent to every destination due began to be collected, or null.
+// `writeState(state)`: says how each destination stands. `recall()`: the state last
 // written, by this program or another run of it, or null. `sweep()`: takes away what a collection
 // that was stopped left behind. `going()`: whether it goes on. `log(line)` and `warn(line)`: a
 // diagnostic, and a warning, which starts with `warning:`; what broke in the program's own code is
 // logged as an error, which starts with `error:`, its stack beside it.
-export function backupProgram({ destinations, refusals = [], timeZone, archive, resticFor, handedOver, writeState, recall = () => null, sweep = () => {}, now = () => new Date(), sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, log = console.error, warn = console.error }) {
+export function backupProgram({ destinations, refusals = [], timeZone, archive, resticFor, handedOver, collectingSince = () => null, writeState, recall = () => null, sweep = () => {}, now = () => new Date(), sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, log = console.error, warn = console.error }) {
   const standing = new Map(destinations.map((destination) => [destination.number, { next: nextTime(destination.level.times, now(), timeZone), last: null, failing: null }]));
   // Takes in what the state last written says of each destination, where it tells of a backup or
   // a failure later than this program knows of, so that a failure is told until a backup there
@@ -75,17 +79,15 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
     return state;
   };
 
-  // Sends `purge`, a purge made, to every destination's record, letting go of what each no longer
-  // needs; gives whether every one took it.
+  // Notes `purge`, a purge made, in every destination's record, a snapshot of its own that changes
+  // nothing another run writes; gives whether every one took it.
   const deliver = async (purge) => {
     let every = true;
     for (const destination of destinations) {
       try {
         const restic = resticFor(destination);
         await restic.ready();
-        const [oldest] = await restic.snapshots();
-        const record = recordWith(purgesRecord(await restic.purges()), purge, { oldest: oldest?.time ?? null });
-        await restic.sendPurges(purgesFile(record));
+        await restic.notePurge(purge);
       } catch (error) {
         every = false;
         warn(`warning: the purge made at ${purge?.done ?? 'an unknown moment'} could not be noted at the destination ${destination.setting}, ${destination.repository}, and is tried again: ${error.message}`);
@@ -106,7 +108,7 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
     for (const name of files) {
       let purge = null;
       try {
-        purge = JSON.parse(readFileSync(join(handedOver, name), 'utf8'));
+        purge = purgeMade(JSON.parse(readFileSync(join(handedOver, name), 'utf8')));
       } catch {
         // A file half written is read again next time, and one that is no purge is taken away.
       }
@@ -114,15 +116,13 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
     }
   };
 
-  // Lets go of each purge a destination's record no longer needs, its oldest snapshot, by when its
-  // parts were collected, now after it.
+  // Lets go of each purge a destination's record no longer needs: one done before its oldest
+  // snapshot's parts were collected, and before any archive a run has yet to send began to be, as
+  // that archive may come to the destination after this one, older than the purge.
   const prune = async (restic) => {
     const [oldest] = await restic.snapshots();
-    const text = await restic.purges();
-    if (text === null || !oldest) return;
-    const record = purgesRecord(text);
-    const kept = recordWith(record, null, { oldest: oldest.time });
-    if (kept.purges.length < record.purges.length) await restic.sendPurges(purgesFile(kept));
+    if (!oldest) return;
+    await restic.forgetPurges(new Date(Math.min(Date.parse(oldest.time), collectingSince()?.valueOf() ?? Infinity)));
   };
 
   // Backs the site up to `due`, the destinations whose time has come.

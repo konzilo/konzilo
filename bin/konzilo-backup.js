@@ -21,7 +21,7 @@
 //                          { destination, snapshots: [{ id, short, time }] }
 //   dump <n> <ID>          the archive the snapshot <ID> of destination <n> holds, on its standard
 //                          output
-//   purges <n>             the newest record of purges destination <n> holds, as JSON
+//   purges <n>             the record of purges destination <n> holds, as JSON, { purges }
 //   unsent                 the purges handed over and not yet noted at every destination, as a
 //                          record of purges in JSON, which it leaves where they are; run, as
 //                          `parts` is, in a container of the `collect` service's
@@ -44,12 +44,12 @@ import { writeArchive } from '../src/archive/index.js';
 import { instructionOf } from '../src/archive/instruction.js';
 import { Refusal } from '../src/archive/refusal.js';
 import { CORE_VERSION } from '../src/archive/version.js';
-import { collectParts, FOLDERS, partsMissing, RENEW, runFolder, sweepLeft } from '../src/backup/collect.js';
+import { archivesInHandSince, collectParts, FOLDERS, holdArchive, letArchiveGo, partsMissing, RENEW, runFolder, sweepLeft } from '../src/backup/collect.js';
 import { backupDestinations } from '../src/backup/destinations.js';
 import { diagnostic } from '../src/backup/diagnostics.js';
 import { backupMarks, collectionFor, markOfCollection } from '../src/backup/marks.js';
 import { backupProgram } from '../src/backup/program.js';
-import { purgesRecord, purgesFile, recordWith } from '../src/backup/purges.js';
+import { purgesFile, recordWith } from '../src/backup/purges.js';
 import { readySsh, resticOf } from '../src/backup/restic.js';
 import { buildControl } from '../src/build/record.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
@@ -117,19 +117,31 @@ const numbered = (number) => {
 const hosts = [...new Set(['KONZILO_SITE_ORIGIN', 'KONZILO_ADMIN_ORIGIN', 'KONZILO_FORGEJO_ORIGIN', 'KONZILO_PREVIEW_ORIGIN'].map((name) => environment[name]).filter(Boolean).map((origin) => new URL(origin).hostname))];
 
 // Collects the parts and writes the whole archive, unlocked, for restic to take, made when its
-// parts were.
+// parts were; marked in this run's folder from before it begins to collect until it is let go,
+// so that no run lets go of a purge it may need at a destination it has yet to reach.
 async function archive() {
   const folder = await ownWork();
   const parts = join(folder, 'parts');
   const pass = join(folder, 'pass');
   const file = join(folder, `${site}.konzilo`);
+  holdArchive(folder, new Date());
   try {
     const collected = await collectParts({ into: parts, work: pass, collection, log: say });
     const missing = partsMissing(collected.parts, { holds: ['site', 'release'], whole: true });
     if (missing.length > 0) throw new Error(`the site's parts were collected without ${missing.join(', ')}`);
     await rm(file, { force: true });
     await writeArchive(file, { kind: 'whole', holds: ['site', 'release'], visitorsLeftOnServer: false, site, made: collected.at, core: CORE_VERSION, forgejo: environment.KONZILO_FORGEJO_VERSION, hosts, instruction: instructionOf, parts: collected.parts, lock: null, mtime: 0 });
-    return { file, at: collected.at, done: () => rm(file, { force: true }) };
+    return {
+      file,
+      at: collected.at,
+      async done() {
+        await rm(file, { force: true });
+        letArchiveGo(folder);
+      },
+    };
+  } catch (error) {
+    letArchiveGo(folder);
+    throw error;
   } finally {
     await rm(parts, { recursive: true, force: true });
     await rm(pass, { recursive: true, force: true });
@@ -171,7 +183,7 @@ async function unsent() {
   return record;
 }
 
-const program = () => backupProgram({ destinations, refusals, timeZone: timeZone(), archive, resticFor, handedOver: HANDED_OVER, writeState, recall, sweep: () => sweepLeft({ log: say }), log: say, warn: say });
+const program = () => backupProgram({ destinations, refusals, timeZone: timeZone(), archive, resticFor, handedOver: HANDED_OVER, collectingSince: () => archivesInHandSince(WORK), writeState, recall, sweep: () => sweepLeft({ log: say }), log: say, warn: say });
 
 try {
   if (command === 'run') {
@@ -211,7 +223,7 @@ try {
     await restic.dump(rest[1], process.stdout);
   } else if (command === 'purges') {
     const restic = resticFor(numbered(rest[0]));
-    process.stdout.write(purgesFile(purgesRecord(await restic.purges())));
+    process.stdout.write(purgesFile(await restic.purges()));
   } else if (command === 'unsent') {
     process.stdout.write(purgesFile(await unsent()));
   } else {

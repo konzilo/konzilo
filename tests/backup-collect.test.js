@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 
-import { collectParts, CollectRefusal, FOLDERS, runFolder, sweepLeft } from '../src/backup/collect.js';
+import { archivesInHandSince, collectParts, CollectRefusal, FOLDERS, holdArchive, letArchiveGo, runFolder, sweepLeft } from '../src/backup/collect.js';
 import { backupMarks, collectionFor, STALE } from '../src/backup/marks.js';
 import { buildControl } from '../src/build/record.js';
 import { purgeControl } from '../src/purge/control.js';
@@ -300,4 +300,22 @@ test('takes away the folder a killed run of the backup\'s program left in its wo
   assert.equal(existsSync(join(live, 'acme.konzilo')), true);
   assert.equal(said.length, 1, said.join('\n'));
   rmSync(live, { recursive: true });
+});
+
+test('tells when the earliest archive a run of the backup\'s program holds and has yet to send began to be collected, and forgets a killed run\'s with its folder', () => {
+  const work = join(folder, 'in-hand');
+  const atItsTime = runFolder(work, collectionFor('backup'));
+  const now = runFolder(work, collectionFor('backup'));
+  const killed = runFolder(work, collectionFor('backup'));
+  assert.equal(archivesInHandSince(work), null, 'none before any run');
+  for (const run of [atItsTime, now, killed]) mkdirSync(run, { recursive: true });
+  assert.equal(archivesInHandSince(work), null, 'a run that holds no archive');
+  holdArchive(now, new Date('2026-12-17T03:00:30.250Z'));
+  holdArchive(atItsTime, new Date('2026-12-17T03:00:10Z'));
+  holdArchive(killed, new Date('2026-12-17T02:00:00Z'));
+  utimesSync(killed, new Date(Date.now() - STALE - 1000), new Date(Date.now() - STALE - 1000));
+  sweepLeft({ folders: { ...folders, work } });
+  assert.deepEqual(archivesInHandSince(work), new Date('2026-12-17T03:00:10Z'));
+  letArchiveGo(atItsTime);
+  assert.deepEqual(archivesInHandSince(work), new Date('2026-12-17T03:00:30.250Z'));
 });
