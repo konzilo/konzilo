@@ -463,6 +463,13 @@ test('gives the account that owns the site Compose\'s two files of settings in a
   assert.equal(shell.stdout, '.env,server.env');
 }));
 
+test('reads the settings by Compose in the site\'s folder, as the account that owns it, the server\'s after the site\'s', () => inFolder((root) => {
+  mkdirSync(join(root, 'srv/konzilo/site'), { recursive: true });
+  const read = line([], 'as_owner() { printf "%s|%s\\n" "$PWD" "$*"; }; read_settings; printf "%s\\n" "$settings_read"', { root });
+  assert.equal(read.status, 0, read.err);
+  assert.equal(read.out, `${join(root, 'srv/konzilo/site')}|env COMPOSE_ENV_FILES=.env,server.env docker compose config --environment\n`);
+}));
+
 test('runs the konzilo command with the dependencies the release\'s lock pins, each checked by its integrity, and none of their install scripts', () => inFolder((root) => {
   const commandFile = join(root, 'konzilo');
   const wrote = line([], `write_file() { [ "$1" = "$COMMAND" ] && cat >"${commandFile}" || cat >/dev/null; }; konzilo_command`, { root });

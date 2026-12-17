@@ -31,6 +31,9 @@ readonly HOME_FOLDER=$root/srv/konzilo
 readonly SITE_FOLDER=$HOME_FOLDER/site
 readonly SECRETS=$HOME_FOLDER/secrets
 readonly SETTINGS=$SITE_FOLDER/server.env
+# The files Compose reads the site's settings from in its folder, the site's and then the server's,
+# as COMPOSE_ENV_FILES names them.
+readonly ENV_FILES=.env,server.env
 readonly SIGNING_KEY=$root/etc/konzilo/image-signing-key.pub
 readonly COMMAND=$root/usr/local/bin/konzilo
 readonly FIREWALL=$root/usr/local/sbin/konzilo-firewall
@@ -526,10 +529,10 @@ owner_account() {
 		changed=1
 	fi
 	folder "$HOME_FOLDER" 0755 "$OWNER:$OWNER"
-	if ! grep -q '^export COMPOSE_ENV_FILES=.env,server.env$' "$HOME_FOLDER/.profile" 2>/dev/null; then
+	if ! grep -qxF "export COMPOSE_ENV_FILES=$ENV_FILES" "$HOME_FOLDER/.profile" 2>/dev/null; then
 		{
 			printf '\n# The site'"'"'s settings, then the server'"'"'s, for docker compose in %s.\n' "$SITE_FOLDER"
-			printf 'export COMPOSE_ENV_FILES=.env,server.env\n'
+			printf 'export COMPOSE_ENV_FILES=%s\n' "$ENV_FILES"
 		} >>"$HOME_FOLDER/.profile"
 		chown "$OWNER:$OWNER" "$HOME_FOLDER/.profile"
 		changed=1
@@ -537,6 +540,10 @@ owner_account() {
 }
 
 as_owner() { runuser -u "$OWNER" -- env HOME="$HOME_FOLDER" "$@"; }
+
+# Compose in the site's folder, as the account that owns it, reading the server's settings after
+# the site's.
+site_compose() { (cd "$SITE_FOLDER" && as_owner env COMPOSE_ENV_FILES="$ENV_FILES" docker compose "$@"); }
 
 # The host of the site repository, where it is reached by SSH.
 repository_host() {
@@ -890,7 +897,7 @@ server_settings() {
 # KEY=value a line, read once, after server.env is written.
 settings_read=''
 read_settings() {
-	settings_read=$(cd "$SITE_FOLDER" && as_owner env COMPOSE_ENV_FILES=.env,server.env docker compose config --environment) ||
+	settings_read=$(site_compose config --environment) ||
 		fail "Compose cannot read the site's settings in $SITE_FOLDER, as it says above"
 }
 
@@ -1026,8 +1033,8 @@ let_in_first() {
 # has a check, or done.
 site_runs() {
 	local services containers state
-	services=$(cd "$SITE_FOLDER" && as_owner env COMPOSE_ENV_FILES=.env,server.env docker compose config --services 2>/dev/null | sort) || return 1
-	containers=$(cd "$SITE_FOLDER" && as_owner env COMPOSE_ENV_FILES=.env,server.env docker compose ps --all --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' 2>/dev/null) || return 1
+	services=$(site_compose config --services 2>/dev/null | sort) || return 1
+	containers=$(site_compose ps --all --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' 2>/dev/null) || return 1
 	[ -n "$services" ] && [ "$services" = "$(printf '%s\n' "$containers" | awk '{ print $1 }' | sort)" ] || return 1
 	while read -r state; do
 		case $state in
