@@ -1,12 +1,12 @@
 // A folder of a command's own in the machine's temporary folder, for what `konzilo restore`,
 // `import` and `export` pass through, an unlocked archive and its parts among them: only its owner
-// reads it, and it is removed as the command ends, whether it ends at its end or a signal stops
-// it, so that no secret of the site stays behind. A command may hold several at once, as a restore
+// reads it, and it is removed as the command ends, whether it ends at its end or a signal stops it,
+// so that no secret of the site stays behind. A command may hold several at once, as a restore
 // holds its own and the import's within it, and other cleanups a signal must not skip, as a restore
-// that stopped the purge's program starts it again: one handler for each signal runs every one, each
-// folder first, as it holds the secrets and takes no time, and only then ends the command; a signal
-// more meanwhile, as Ctrl-C pressed again, is heard and changes nothing, where a command that heard
-// none would end at once, with what it holds left behind.
+// that stopped the purge's program starts it again: one handler for each signal runs every one,
+// each folder first, as it holds the secrets and takes no time, and only then ends the command; a
+// signal more meanwhile, as Ctrl-C pressed again, is heard and changes nothing, where a command
+// that heard none would end at once, with what it holds left behind.
 
 import { rmSync } from 'node:fs';
 import { chmod, mkdtemp, rm } from 'node:fs/promises';
@@ -62,8 +62,8 @@ export function onStop(cleanup, { signals = process, exit = (status) => process.
 }
 
 // Makes the folder, its name beginning `prefix`, and gives { folder, remove() }. A signal removes
-// it, as onStop() says, before anything else the command holds. `signals` and `exit`: as onStop() takes
-// them.
+// it, as onStop() says, before anything else the command holds. `signals` and `exit`: as onStop()
+// takes them.
 export async function ownFolder(prefix, { signals = process, exit = (status) => process.exit(status) } = {}) {
   const folder = await mkdtemp(join(tmpdir(), prefix));
   await chmod(folder, 0o700);

@@ -102,11 +102,11 @@ export function gitOf(folder) {
 // The backup `now` took, from what `docker compose exec backup … now` gave, `done` as spawnSync()
 // gives it: { destination, snapshot, said, withoutRelease }, of the first destination that took it,
 // `said` how each that did not stands, and `withoutRelease` why its archive left out the release in
-// use, as `now` says it on its standard error, else null. `now` writes how each destination stands as JSON alone on its standard
-// output, and ends with 0 where every destination took the backup, 1 where one did not, 3 where it
-// refused, saying why on its standard error after `konzilo-backup: refused: `, and 128 and the
-// signal's number where a signal stopped it (bin/konzilo-backup.js). Throws an UpdateRefusal where
-// no destination took it.
+// use, as `now` says it on its standard error, else null. `now` writes how each destination stands
+// as JSON alone on its standard output, and ends with 0 where every destination took the backup, 1
+// where one did not, 3 where it refused, saying why on its standard error after `konzilo-backup:
+// refused: `, and 128 and the signal's number where a signal stopped it (bin/konzilo-backup.js).
+// Throws an UpdateRefusal where no destination took it.
 export function backupTaken(done) {
   const lines = String(done.stderr ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
   const refused = lines.findLast((line) => line.startsWith(BACKUP_REFUSED));
@@ -202,8 +202,8 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
     // container, as `now` takes it: { destination, snapshot, said, withoutRelease }, as
     // backupTaken() gives it. Where the site names no destination, a whole archive of the site,
     // unlocked, in `updates` beside the site's folder, a folder only the account reads, mode 700
-    // whatever it was, as a file only the account reads: { file, withoutRelease }, the last why the
-    // export left out the release in use, else null.
+    // whatever it was, as a file only the account reads: { file, withoutRelease }, the last, where
+    // the export left out the release in use, why, else null.
     async backup(log) {
       if (!NUMBERS.some((number) => settings?.[`KONZILO_BACKUP_${number}`])) {
         const updates = join(dirname(folder), 'updates');

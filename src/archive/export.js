@@ -135,7 +135,7 @@ export async function targetOf(file, site, made, locked) {
 }
 
 // Writes an archive of the site in `folder`, its Compose project's, and gives { file, manifest,
-// withoutRelease }, the last why it left out the release in use, else null.
+// withoutRelease }, the last, where it left out the release in use, why, else null.
 // `holds`: ['site'], ['release'] or both. `kind`: `whole` or `scrubbed`, where the site is held.
 // `visitorsLeftOnServer`: where the site is held, whether visitors' data stays out of the archive.
 // `file`: where it goes, as targetOf() takes it. `lock`: where the site is held, { recipients } or
