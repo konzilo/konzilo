@@ -61,10 +61,17 @@ export function hetznerServers(environment, { get = fetch } = {}) {
         throw error;
       }
       const server = { id: made.server.id, name, key: key.id, ipv4: made.server.public_net.ipv4.ip, ipv6: made.server.public_net.ipv6?.ip ?? null };
-      for (let tries = 0; tries < 60; tries += 1) {
-        const { server: now } = await call('GET', `/servers/${server.id}`);
-        if (now.status === 'running') return server;
-        await new Promise((go) => setTimeout(go, 3000));
+      try {
+        for (let tries = 0; tries < 60; tries += 1) {
+          const { server: now } = await call('GET', `/servers/${server.id}`);
+          if (now.status === 'running') return server;
+          await new Promise((go) => setTimeout(go, 3000));
+        }
+      } catch (error) {
+        // A server Hetzner gave up on as it started is gone, and its key goes with it.
+        await call('DELETE', `/servers/${server.id}`).catch(() => {});
+        await call('DELETE', `/ssh_keys/${key.id}`).catch(() => {});
+        throw error;
       }
       return server;
     },

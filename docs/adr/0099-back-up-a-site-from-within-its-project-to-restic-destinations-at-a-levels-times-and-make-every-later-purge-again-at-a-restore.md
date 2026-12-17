@@ -60,7 +60,7 @@
 
 ## Consequences
 
-- The web server checks the backup's mark every second, three of its ways to Forgejo each, and logs that Forgejo's writes wait while the mark stands.
+- The web server checks the backup's mark every second, once for each of its three ways through to Forgejo, and its log says each check that finds the saves held.
 - A restore of a snapshot older than a purge rewrites both repositories' histories again, as the purge did, so every save after the oldest one rewritten has a new identity in the restored site, and the service carries who pushed each over.
 - The hosting layer's backups stay its own (ADR 0003); a hosted site's server may name a destination of its customer's beside them.
 - [ADR 0002](0002-let-the-core-know-one-site-and-run-it-everywhere-with-docker-compose.md), [ADR 0003](0003-keep-every-service-and-name-of-kntnts-replaceable.md), [ADR 0005](0005-build-every-container-for-security-and-performance-and-guard-both-with-budgets.md), [ADR 0006](0006-move-a-site-with-one-archive.md) and [ADR 0078](0078-purge-a-deleted-entry-from-both-repositories-histories-and-carry-over-each-rewritten-saves-identity.md) point here; `GLOSSARY.md` defines a backup, a backup level and a backup destination.
