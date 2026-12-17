@@ -667,6 +667,7 @@ services:
         RESTIC: ${RESTIC}
         RCLONE: ${RCLONE}
         PIERREC_LZ4: ${PIERREC_LZ4}
+        MIMETYPE: ${MIMETYPE}
     image: konzilo-backup:${KONZILO_SITE}
     init: true
     # Once the volumes it reads are made by the programs that write them.

@@ -38,14 +38,18 @@ test('builds an image per role, each from its Dockerfile with the pins versions.
   assert.deepEqual(byName['konzilo-typesense'].args, { TYPESENSE: versions.TYPESENSE, TYPESENSE_DIGEST: versions.TYPESENSE_DIGEST });
   assert.deepEqual(byName['konzilo-builder'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, KLAUSPOST_COMPRESS: versions.KLAUSPOST_COMPRESS, GIT_LFS: versions.GIT_LFS });
   assert.deepEqual(byName['konzilo-backup'].services, ['backup', 'collect']);
-  assert.deepEqual(byName['konzilo-backup'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, RESTIC: versions.RESTIC, RCLONE: versions.RCLONE, PIERREC_LZ4: versions.PIERREC_LZ4 });
-  for (const key of ['GO', 'X_NET', 'KLAUSPOST_COMPRESS', 'PIERREC_LZ4', 'RESTIC', 'RCLONE']) assert.match(versions[key] ?? '', /^\d+\.\d+\.\d+$/, key);
+  assert.deepEqual(byName['konzilo-backup'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, RESTIC: versions.RESTIC, RCLONE: versions.RCLONE, PIERREC_LZ4: versions.PIERREC_LZ4, MIMETYPE: versions.MIMETYPE });
+  for (const key of ['GO', 'X_NET', 'KLAUSPOST_COMPRESS', 'PIERREC_LZ4', 'MIMETYPE', 'RESTIC', 'RCLONE']) assert.match(versions[key] ?? '', /^\d+\.\d+\.\d+$/, key);
   // restic's and rclone's tags require github.com/pierrec/lz4/v4 4.1.28, which its makers retracted,
   // [v4.1.23, v4.1.29], since its Reader.WriteTo drops data after a partial read: both are built
   // with it raised past them, as each of their builds raises it.
   assert.ok(Number(versions.PIERREC_LZ4.split('.')[2]) >= 30 && versions.PIERREC_LZ4.startsWith('4.1.'), versions.PIERREC_LZ4);
   const backup = read('compose/backup/Dockerfile');
   for (const program of ['restic/restic/cmd/restic@v$RESTIC', 'rclone/rclone@v$RCLONE']) assert.match(backup, new RegExp(`go get "github\\.com/${program.replaceAll('$', '\\$')}" .*"github\\.com/pierrec/lz4/v4@v\\$PIERREC_LZ4"`), program);
+  // rclone's tag requires github.com/gabriel-vasile/mimetype 1.4.15, which its maker retracted, since
+  // it spends quadratic time on a CDF file made for it: rclone is built with it raised past it.
+  assert.ok(versions.MIMETYPE.startsWith('1.4.') && Number(versions.MIMETYPE.split('.')[2]) >= 16, versions.MIMETYPE);
+  assert.match(backup, /go get "github\.com\/rclone\/rclone@v\$RCLONE" .*"github\.com\/gabriel-vasile\/mimetype@v\$MIMETYPE"/);
   for (const { name, args } of images) for (const [key, value] of Object.entries(args)) assert.doesNotMatch(value, /\$/, `${name} ${key}`);
 });
 
