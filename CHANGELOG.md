@@ -28,7 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - The service's two roles, `editors` and `visitors`, run from an image of their own, which holds Node and the service's code alone, with no shell and no package manager; no image holds a package manager but the builder's npm, and each takes its distribution's updates as it is built.
-- The builder's Git LFS is its makers' release, 3.8.1, in place of Debian's 3.3.0.
+- The builder's Git LFS, 3.8.1 in place of Debian's 3.3.0, and the web server's Caddy, 2.11.9, are each built from their makers' tag with Go 1.27.5, which `versions.env` pins, so that they have the fixes Go's standard library has had since their makers built their releases.
 - `konzilo export` collects the site's parts the way the backup does, from within the project, and holds every save at the web server for the seconds it copies, rather than pausing Forgejo; its archives are as before.
 
 ### Security

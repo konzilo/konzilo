@@ -682,7 +682,7 @@ test('runs the service for visitors in a container of its own, which the web ser
     if (!['visitors', 'editors', 'backup'].includes(name)) assert.doesNotMatch(block, /service-data:/, name);
   }
   // A volume takes its first owner from the folder it is mounted on.
-  assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/service-data\b[^\n]*&& chown node:node [^\n]*\/service-data\b/);
+  assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/service-data\b[^\n]*&& chown 1000:1000 [^\n]*\/service-data\b/);
 });
 
 // A form's submissions (ADR 0045): the service in its role for editors reads them from the same
@@ -831,7 +831,7 @@ test('passes an Admin\'s purge to the service for editors, and keeps its credent
     else assert.doesNotMatch(block, /purge-control/, name);
   }
   assert.match(compose, /^volumes:[\s\S]*^ {2}purge-control:$/m);
-  assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/purge-control\b[^\n]*&& chown node:node [^\n]*\/purge-control\b/);
+  assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/purge-control\b[^\n]*&& chown 1000:1000 [^\n]*\/purge-control\b/);
   assert.doesNotMatch(blocks.purge, /^ {4}ports:/m);
   assert.doesNotMatch(blocks.purge, /\/site:ro|KONZILO_CORE/, 'nothing of the site\'s code');
   for (const [name, block] of Object.entries(blocks)) {
@@ -841,7 +841,7 @@ test('passes an Admin\'s purge to the service for editors, and keeps its credent
   assert.match(compose, /^ {4}FORGEJO__git__GC_ARGS: --prune=now$/m);
   assert.match(compose, /^ {4}FORGEJO__git_0X2E_config__gc_0X2E_reflogExpireUnreachable: now$/m);
   assert.match(compose, /^ {4}FORGEJO__cron_0X2E_gc_lfs__OLDER_THAN: 1m$/m);
-  assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/purge-secret\b[^\n]*&& chown node:node [^\n]*\/purge-secret\b/);
+  assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/purge-secret\b[^\n]*&& chown 1000:1000 [^\n]*\/purge-secret\b/);
 });
 
 // A build that takes the content repository anew, as after a purge, downloads its published
@@ -880,7 +880,7 @@ test('passes the Users page to the service for editors, and keeps the credential
   assert.match(blocks.seed, /^ {6}- accounts-secret:\/accounts-secret$/m);
   for (const volume of ['accounts-secret', 'accounts-control']) {
     assert.match(compose, new RegExp(`^volumes:[\\s\\S]*^ {2}${volume}:$`, 'm'), volume);
-    assert.match(read('compose/builder/Dockerfile'), new RegExp(`mkdir -p [^\\n]*/${volume}\\b[^\\n]*&& chown node:node [^\\n]*/${volume}\\b`), volume);
+    assert.match(read('compose/builder/Dockerfile'), new RegExp(`mkdir -p [^\\n]*/${volume}\\b[^\\n]*&& chown 1000:1000 [^\\n]*/${volume}\\b`), volume);
   }
   const seed = read('compose/seed/seed.js');
   assert.match(seed, /const ACCOUNTS_TOKEN = '\/accounts-secret\/token';/);
@@ -927,7 +927,7 @@ test('runs data sources in a container of their own, with a way out, nothing of 
   // The hand-in in memory alone, owned by the programs' user.
   assert.match(compose, /^ {2}sources-control:\n {4}driver_opts:\n {6}type: tmpfs\n {6}device: tmpfs\n {6}o: "size=64m,uid=1000,gid=1000,mode=0700"$/m);
   assert.match(compose, /^ {2}sources-work:$/m);
-  assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/sources-control\b[^\n]*&& chown node:node [^\n]*\/sources-control\b/);
+  assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/sources-control\b[^\n]*&& chown 1000:1000 [^\n]*\/sources-control\b/);
   assert.match(read('bin/konzilo-sources.js'), /sourcesControl\('\/sources-control'\)/);
 });
 

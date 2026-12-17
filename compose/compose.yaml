@@ -131,6 +131,8 @@ services:
       args:
         NODE: ${NODE_RELEASE}
         NODE_DIGEST: ${NODE_DIGEST}
+        GO: ${GO}
+        GO_DIGEST: ${GO_DIGEST}
         CADDY: ${CADDY}
         CADDY_DIGEST: ${CADDY_DIGEST}
     image: konzilo-web:${KONZILO_SITE}
@@ -216,9 +218,9 @@ services:
       args:
         NODE: ${NODE_RELEASE}
         NODE_DIGEST: ${NODE_DIGEST}
+        GO: ${GO}
+        GO_DIGEST: ${GO_DIGEST}
         GIT_LFS: ${GIT_LFS}
-        GIT_LFS_AMD64_SHA256: ${GIT_LFS_AMD64_SHA256}
-        GIT_LFS_ARM64_SHA256: ${GIT_LFS_ARM64_SHA256}
     image: konzilo-builder:${KONZILO_SITE}
     depends_on:
       web: { condition: service_started }

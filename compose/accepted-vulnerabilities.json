@@ -7,7 +7,7 @@
       "GHSA-fpmh-frq8-7rj8"
     ],
     "until": "2027-01-28",
-    "why": "Git LFS 3.8.1, its makers' latest release, is built with this module; the fix waits on Git LFS's next release."
+    "why": "Git LFS 3.8.1, its makers' latest release, which the image builds from its tag, requires this version of the module; the fix waits on Git LFS's next release."
   },
   {
     "image": "konzilo-builder",
@@ -19,7 +19,7 @@
       "GO-2026-6355"
     ],
     "until": "2027-01-28",
-    "why": "Git LFS 3.8.1, its makers' latest release, is built with this module; the fixes wait on Git LFS's next release."
+    "why": "Git LFS 3.8.1, its makers' latest release, which the image builds from its tag, requires this version of the module; the fixes wait on Git LFS's next release."
   },
   {
     "image": "konzilo-builder",
@@ -36,7 +36,7 @@
       "GO-2026-7052"
     ],
     "until": "2027-01-28",
-    "why": "Git LFS 3.8.1, its makers' latest release, is built with these modules; the fixes wait on Git LFS's next release."
+    "why": "Git LFS 3.8.1, its makers' latest release, which the image builds from its tag, requires this version of the module; the fixes wait on Git LFS's next release."
   },
   {
     "image": "konzilo-builder",
@@ -46,20 +46,7 @@
       "GO-2026-6629"
     ],
     "until": "2027-01-28",
-    "why": "Git LFS 3.8.1, its makers' latest release, is built with this module; the fix waits on Git LFS's next release."
-  },
-  {
-    "image": "konzilo-builder",
-    "package": "stdlib",
-    "version": "go1.27.3",
-    "vulnerabilities": [
-      "GO-2026-7037",
-      "GO-2026-7038",
-      "GO-2026-7051",
-      "GO-2026-7052"
-    ],
-    "until": "2027-01-28",
-    "why": "Git LFS 3.8.1, its makers' latest release, is built with Go 1.27.3; the fixes wait on Git LFS's next release, built with a later Go."
+    "why": "Git LFS 3.8.1, its makers' latest release, which the image builds from its tag, requires this version of the module; the fix waits on Git LFS's next release."
   },
   {
     "image": "konzilo-builder",
@@ -122,7 +109,7 @@
       "GHSA-fpmh-frq8-7rj8"
     ],
     "until": "2027-01-28",
-    "why": "Caddy 2.11.9, its makers' latest release, is built with this module; the fix waits on Caddy's next release."
+    "why": "Caddy 2.11.9, its makers' latest release, which the image builds from its tag, requires this version of the module; the fix waits on Caddy's next release."
   },
   {
     "image": "konzilo-web",
@@ -134,7 +121,7 @@
       "GO-2026-7052"
     ],
     "until": "2027-01-28",
-    "why": "Caddy 2.11.9, its makers' latest release, is built with these modules; the fixes wait on Caddy's next release."
+    "why": "Caddy 2.11.9, its makers' latest release, which the image builds from its tag, requires this version of the module; the fixes wait on Caddy's next release."
   },
   {
     "image": "konzilo-web",
@@ -146,18 +133,5 @@
     ],
     "until": "2027-01-07",
     "why": "Alpine 3.24 has published busybox 1.37.0-r34, with the fixes, for x86 alone; the image takes it on ARM as soon as Alpine publishes it there."
-  },
-  {
-    "image": "konzilo-web",
-    "package": "stdlib",
-    "version": "go1.27.3",
-    "vulnerabilities": [
-      "GO-2026-7037",
-      "GO-2026-7038",
-      "GO-2026-7051",
-      "GO-2026-7052"
-    ],
-    "until": "2027-01-28",
-    "why": "Caddy 2.11.9, its makers' latest release, is built with Go 1.27.3; the fixes wait on Caddy's next release, built with a later Go."
   }
 ]

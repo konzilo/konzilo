@@ -3,10 +3,11 @@
 // holds Node and the service's code alone; no image holds a compiler, or a package manager where
 // its role allows none, the builder keeping npm alone, which installs a site's dependencies; and
 // the web server's Caddy has no file capability, so that it starts with every capability dropped.
-// The images go by this run's name, and are removed by it.
+// Caddy and Git LFS are built from their makers' tagged source by the Go versions.env pins, and the
+// backup holds no shell and no Perl. The images go by this run's name, and are removed by it.
 
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,9 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 const TAG = `images-${process.pid}`;
 const images = imagesOf(readFileSync(`${core}compose/compose.yaml`, 'utf8'), versionsOf(readFileSync(`${core}versions.env`, 'utf8')));
 const named = (name) => `${name}:${TAG}`;
+// A pin, as scripts/versions reads it, and as a pattern of its own text.
+const pinned = (key) => execFileSync('sh', [`${core}scripts/versions`, key], { encoding: 'utf8' }).trim();
+const literally = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const docker = (args) => {
   const done = spawnSync('docker', args, { cwd: core, encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -47,7 +51,10 @@ const entriesOf = (image) => new Promise((resolve, reject) => {
 });
 
 const COMPILERS = new Set(['cc', 'c++', 'gcc', 'g++', 'clang', 'clang++', 'make', 'ld', 'as', 'go', 'rustc', 'cargo']);
-const PACKAGE_MANAGERS = new Set(['apt', 'apt-get', 'aptitude', 'dpkg', 'apk', 'yum', 'dnf', 'rpm', 'pip', 'pip3', 'npm', 'npx', 'yarn', 'pnpm', 'corepack', 'gem']);
+// Perl's among them, which Git brings, each also by its name with Perl's version and the platform,
+// such as `cpan5.36-x86_64-linux-gnu`.
+const PACKAGE_MANAGERS = new Set(['apt', 'apt-get', 'aptitude', 'dpkg', 'apk', 'yum', 'dnf', 'rpm', 'pip', 'pip3', 'npm', 'npx', 'yarn', 'pnpm', 'corepack', 'gem', 'cpan', 'cpanp', 'cpanm', 'instmodsh']);
+const unversioned = (program) => program.replace(/\d+(\.\d+)*-[a-z0-9_]+-linux-gnu$/, '');
 const PROGRAM_FOLDERS = /^(bin|sbin|usr\/bin|usr\/sbin|usr\/local\/bin|usr\/local\/sbin)\/[^/]+$/;
 // What Docker puts in every container's file system, which no image holds.
 const DOCKER_OWN = /^(dev|proc|sys)(\/|$)|^\.dockerenv$|^etc\/(hosts|hostname|resolv\.conf|mtab)$/;
@@ -95,9 +102,37 @@ describe('the core\'s images', () => {
     for (const { name } of images) {
       const programs = entries[name].filter(({ path }) => PROGRAM_FOLDERS.test(path)).map(({ path }) => path.split('/').at(-1));
       assert.deepEqual(programs.filter((program) => COMPILERS.has(program)), [], `${name}: a compiler`);
-      const managers = [...new Set(programs.filter((program) => PACKAGE_MANAGERS.has(program)))].sort();
+      const managers = [...new Set(programs.map(unversioned).filter((program) => PACKAGE_MANAGERS.has(program)))].sort();
       assert.deepEqual(managers, name === 'konzilo-builder' ? ['npm', 'npx'] : [], `${name}: a package manager`);
+      // Nor Perl's CPAN module, which installs a module as `cpan` does, by `perl -MCPAN`.
+      assert.deepEqual(entries[name].filter(({ path }) => /(^|\/)CPAN\.pm$/.test(path)).map(({ path }) => path), [], `${name}: Perl's CPAN`);
     }
+  });
+
+  // The backup runs Node, which runs Git, restic, and restic OpenSSH's client or rclone, each by its
+  // path and none through a shell, so that it keeps neither a shell nor Perl, which Git brings, and
+  // starts each of them by no shell either.
+  test('holds no shell and no Perl in the backup\'s image, and starts each of its programs without one', () => {
+    const programs = entries['konzilo-backup'].filter(({ path }) => PROGRAM_FOLDERS.test(path)).map(({ path }) => path.split('/').at(-1));
+    assert.deepEqual(programs.filter((program) => /^(sh|bash|rbash|dash|ash|busybox)$|^perl/.test(program)), []);
+    assert.ok(!entries['konzilo-backup'].some(({ path }) => /^usr\/(share|lib)\/perl/.test(path)), 'Perl\'s modules');
+    for (const [program, ...args] of [['node', '--version'], ['git', '--version'], ['restic', 'version'], ['rclone', 'version'], ['ssh', '-V']]) {
+      const done = spawnSync('docker', ['run', '--rm', named('konzilo-backup'), program, ...args], { encoding: 'utf8' });
+      assert.equal(done.status, 0, `${program}: ${done.stderr}`);
+    }
+  });
+
+  // Each by the Go versions.env pins, from the makers' tag as Go's module proxy serves it, as the
+  // makers build it, so that the scan finds the fixes of that Go's standard library.
+  test('builds Caddy and Git LFS from their makers\' tagged source with the pinned Go', () => {
+    const caddy = docker(['run', '--rm', named('konzilo-web'), 'caddy', 'build-info']);
+    assert.match(caddy, new RegExp(`^go\\tgo${literally(pinned('GO'))}$`, 'm'));
+    assert.match(caddy, new RegExp(`^dep\\tgithub\\.com/caddyserver/caddy/v2\\tv${literally(pinned('CADDY'))}\\th1:`, 'm'));
+    assert.match(docker(['run', '--rm', named('konzilo-web'), 'caddy', 'version']), new RegExp(`^v${literally(pinned('CADDY'))} h1:`));
+    assert.match(caddy, /^build\t-tags=nobadger,nomysql,nopgx$/m);
+    assert.match(caddy, /^build\tCGO_ENABLED=0$/m);
+    const lfs = docker(['run', '--rm', named('konzilo-builder'), 'git', 'lfs', 'version']);
+    assert.match(lfs, new RegExp(`^git-lfs/${literally(pinned('GIT_LFS'))} \\(GitHub; linux [a-z0-9]+; go ${literally(pinned('GO'))}\\)$`, 'm'));
   });
 
   // Caddy's own image gives its program a file capability, to bind a low port, which a container

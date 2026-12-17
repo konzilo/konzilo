@@ -27,9 +27,10 @@ test('builds an image per role, each from its Dockerfile with the pins versions.
   assert.equal(byName['konzilo-service'].dockerfile, 'compose/service/Dockerfile');
   assert.deepEqual(byName['konzilo-service'].services, ['editors', 'visitors']);
   assert.deepEqual(byName['konzilo-builder'].services, ['seed', 'builder', 'preview', 'sources', 'purge', 'accounts', 'code']);
-  assert.deepEqual(byName['konzilo-web'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, CADDY: versions.CADDY, CADDY_DIGEST: versions.CADDY_DIGEST });
+  // Caddy and Git LFS are built from their makers' tagged source by the pinned Go.
+  assert.deepEqual(byName['konzilo-web'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, CADDY: versions.CADDY, CADDY_DIGEST: versions.CADDY_DIGEST });
   assert.deepEqual(byName['konzilo-typesense'].args, { TYPESENSE: versions.TYPESENSE, TYPESENSE_DIGEST: versions.TYPESENSE_DIGEST });
-  assert.equal(byName['konzilo-builder'].args.GIT_LFS_ARM64_SHA256, versions.GIT_LFS_ARM64_SHA256);
+  assert.deepEqual(byName['konzilo-builder'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, GIT_LFS: versions.GIT_LFS });
   assert.deepEqual(byName['konzilo-backup'].services, ['backup']);
   assert.deepEqual(byName['konzilo-backup'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, RESTIC: versions.RESTIC, RESTIC_DIGEST: versions.RESTIC_DIGEST, RCLONE: versions.RCLONE, RCLONE_DIGEST: versions.RCLONE_DIGEST });
   for (const { name, args } of images) for (const [key, value] of Object.entries(args)) assert.doesNotMatch(value, /\$/, `${name} ${key}`);
@@ -81,7 +82,7 @@ test('mounts no checkout of the core, and changes nothing else of the core\'s Co
   assert.doesNotMatch(compose, /konzilo-[a-z]+:\$\{KONZILO_SITE\}/);
   // The source's lines in their order, but a build's, an image the release names by its digest in
   // its place, and a checkout's mount; the release's, after its own words above the source's.
-  const GONE = /^\s+(build:|context:|dockerfile:|args:|NODE:|NODE_DIGEST:|CADDY:|CADDY_DIGEST:|TYPESENSE:|TYPESENSE_DIGEST:|GIT_LFS:|GIT_LFS_AMD64_SHA256:|GIT_LFS_ARM64_SHA256:|RESTIC:|RESTIC_DIGEST:|RCLONE:|RCLONE_DIGEST:|- \$\{KONZILO_CORE\}:\$\{KONZILO_CORE\}:ro$)/;
+  const GONE = /^\s+(build:|context:|dockerfile:|args:|NODE:|NODE_DIGEST:|GO:|GO_DIGEST:|CADDY:|CADDY_DIGEST:|TYPESENSE:|TYPESENSE_DIGEST:|GIT_LFS:|RESTIC:|RESTIC_DIGEST:|RCLONE:|RCLONE_DIGEST:|- \$\{KONZILO_CORE\}:\$\{KONZILO_CORE\}:ro$)/;
   for (const [made, path] of [[compose, 'compose/compose.yaml'], [server, 'compose/server.yaml']]) {
     const source = read(path);
     const body = made.slice(made.indexOf(source.split('\n')[0]));
