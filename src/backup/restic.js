@@ -89,12 +89,16 @@ export async function readySsh({ home, sshKey, knownHosts }) {
   await mkdir(ssh, { recursive: true, mode: 0o700 });
   await copyFile(sshKey, join(ssh, 'id'));
   await chmod(join(ssh, 'id'), 0o600);
-  await writeFile(join(ssh, 'config'), `Host *\n  IdentityFile ${join(ssh, 'id')}\n  IdentitiesOnly yes\n  UserKnownHostsFile ${knownHosts}\n  StrictHostKeyChecking yes\n  BatchMode yes\n  ServerAliveInterval 30\n`, { mode: 0o600 });
+  await writeFile(sshConfigIn(home), `Host *\n  IdentityFile ${join(ssh, 'id')}\n  IdentitiesOnly yes\n  UserKnownHostsFile ${knownHosts}\n  StrictHostKeyChecking yes\n  BatchMode yes\n  ServerAliveInterval 30\n`, { mode: 0o600 });
 }
 
+// The file of ssh's settings readySsh() writes in the home folder `home`.
+export const sshConfigIn = (home) => join(home, '.ssh', 'config');
+
 // restic for the destination `repository`, by the file of the backup's key, `key`, with the access
-// `variables`, its cache in `cache` and its home in `home`, for the site `site`. `command`: the
-// program run as restic.
+// `variables`, its cache in `cache` and its home in `home`, for the site `site`. ssh reads its own
+// settings from the home folder its user has in the system's list of users, whatever `HOME` says,
+// so an SFTP destination's ssh is told readySsh()'s file. `command`: the program run as restic.
 export function resticOf({ repository, key, variables = {}, cache, home, site, command = 'restic' }) {
   const environment = {
     PATH: process.env.PATH,
@@ -108,8 +112,9 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
   };
   // Runs restic with `args`, its standard input from `input`, a stream, where given, and its
   // standard output to `output`, a stream, where given; gives { status, out, said }.
+  const options = repository.startsWith('sftp:') ? ['-o', `sftp.args=-F${sshConfigIn(home)}`] : [];
   const restic = (args, { input = null, output = null } = {}) => new Promise((resolve, reject) => {
-    const child = spawn(command, args, { env: environment, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+    const child = spawn(command, [...options, ...args], { env: environment, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
     const out = [];
     const said = [];
     child.stdout.on('data', (chunk) => (output ? output.write(chunk) : out.push(chunk)));

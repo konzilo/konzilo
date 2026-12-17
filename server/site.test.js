@@ -564,11 +564,12 @@ export async function read({ settings }) {
     second = { address: made.ipv4, remote: remoteServer({ address: made.ipv4, key: join(keys, 'key-b'), knownHosts: join(keys, 'known_hosts'), log }), ready: false };
     await second.remote.reachable();
     await second.remote.run([
-      'id backup >/dev/null 2>&1 || useradd --create-home --shell /bin/sh backup',
-      'mkdir -p /home/backup/.ssh /srv/backups',
-      `printf '%s\\n' '${readFileSync(join(keys, 'backup.pub'), 'utf8').trim()}' > /home/backup/.ssh/authorized_keys`,
-      'chown -R backup:backup /home/backup/.ssh /srv/backups',
-      'chmod 700 /home/backup/.ssh && chmod 600 /home/backup/.ssh/authorized_keys',
+      // Not `backup`, which Ubuntu has already, as a system account no one signs in as.
+      'id site-backup >/dev/null 2>&1 || useradd --create-home --shell /bin/sh site-backup',
+      'mkdir -p /home/site-backup/.ssh /srv/backups',
+      `printf '%s\\n' '${readFileSync(join(keys, 'backup.pub'), 'utf8').trim()}' > /home/site-backup/.ssh/authorized_keys`,
+      'chown -R site-backup:site-backup /home/site-backup/.ssh /srv/backups',
+      'chmod 700 /home/site-backup/.ssh && chmod 600 /home/site-backup/.ssh/authorized_keys',
     ].join('\n'));
     const hostKey = (await second.remote.run('cat /etc/ssh/ssh_host_ed25519_key.pub', { quiet: true })).trim().split(' ').slice(0, 2).join(' ');
     await remote.write(`${PLACES.secrets}/backup-key`, `${randomBytes(24).toString('base64url')}\n`, '0600');
@@ -576,7 +577,7 @@ export async function read({ settings }) {
     await remote.write(`${PLACES.secrets}/backup-known-hosts`, `${made.ipv4} ${hostKey}\n`);
     await remote.run(`chown 1000:1000 ${PLACES.secrets}/backup-*`, { quiet: true });
     await remote.run(`cd ${site} && cat >> server.env`, { quiet: true, input: [
-      `KONZILO_BACKUP_1=sftp:backup@${made.ipv4}:/srv/backups/${SITE}`,
+      `KONZILO_BACKUP_1=sftp:site-backup@${made.ipv4}:/srv/backups/${SITE}`,
       `KONZILO_BACKUP_KEY_FILE=${PLACES.secrets}/backup-key`,
       `KONZILO_BACKUP_SSH_KEY_FILE=${PLACES.secrets}/backup-ssh-key`,
       `KONZILO_BACKUP_KNOWN_HOSTS_FILE=${PLACES.secrets}/backup-known-hosts`,

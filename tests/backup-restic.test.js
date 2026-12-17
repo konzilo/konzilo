@@ -28,7 +28,7 @@ fs.appendFileSync(path.join(${JSON.stringify(folder)}, 'calls.jsonl'), JSON.stri
 if (fs.readFileSync(process.env.RESTIC_PASSWORD_FILE, 'utf8').trim() !== 'the-backups-key') { process.stderr.write('Fatal: wrong password or no key found\\n'); process.exit(12); }
 if (repository.startsWith('sftp:nowhere')) { process.stderr.write('Fatal: unable to open repository: ssh: Could not resolve hostname nowhere\\n'); process.exit(1); }
 const made = fs.existsSync(path.join(repository, 'config'));
-const [command] = args;
+const [command] = args.filter((one, at) => !one.startsWith('-') && args[at - 1] !== '-o');
 if (command === 'cat') process.exit(made ? 0 : 10);
 if (command === 'init') { fs.mkdirSync(repository, { recursive: true }); fs.writeFileSync(path.join(repository, 'config'), ''); process.exit(0); }
 if (command === 'backup') {
@@ -97,6 +97,13 @@ test('tells a wrong key from a destination that cannot be reached', async () => 
   const options = { cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC };
   await assert.rejects(resticOf({ repository: join(folder, 'repository'), key: wrong, ...options }).ready(), { reason: 'key', message: 'Fatal: wrong password or no key found' });
   await assert.rejects(resticOf({ repository: 'sftp:nowhere:/srv', key: KEY, ...options }).ready(), { reason: 'unreachable' });
+});
+
+test('tells an SFTP destination\'s ssh the settings readySsh() writes, which it would not find by HOME', async () => {
+  const home = join(folder, 'sftp-home');
+  const restic = resticOf({ repository: 'sftp:nowhere:/srv', key: KEY, cache: join(folder, 'cache'), home, site: 'acme', command: RESTIC });
+  await assert.rejects(restic.ready());
+  assert.deepEqual(calls().at(-1).args.slice(0, 2), ['-o', `sftp.args=-F${join(home, '.ssh/config')}`]);
 });
 
 test('readies ssh with the backup\'s key where only its user reads it, and the list of known hosts alone', async () => {
