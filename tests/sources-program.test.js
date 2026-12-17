@@ -57,6 +57,19 @@ describe('the program that runs data sources', () => {
     assert.deepEqual(done, ['after']);
   });
 
+  test('hands each run the proxy it is given, as on a server, and none where it is given none', async () => {
+    write('sources/proxied.js', 'export const read = () => ({ state: [process.env.HTTPS_PROXY ?? null, process.env.NODE_USE_ENV_PROXY ?? null] });');
+    const proxied = siteDescription({
+      language: 'en_GB',
+      types: { notice: { label: 'Notice', plural: 'Notices', collection: 'notices', address: '/notices/{slug}/', elements: ['paragraph'] } },
+      sources: { proxied: declared('sources/proxied.js') },
+    });
+    const through = 'http://sources-proxy:3128';
+    const given = sourceRunner({ folder, prepared: () => Promise.resolve(proxied), proxies: { http: through, https: through } });
+    assert.deepEqual(await given(run('proxied')), { answer: { state: [through, '1'] } });
+    assert.deepEqual(await sourceRunner({ folder, prepared: () => Promise.resolve(proxied) })(run('proxied')), { answer: { state: [null, null] } });
+  });
+
   test('answers every run with threw where the site\'s code could not be prepared', async () => {
     const broken = sourceRunner({ folder, prepared: () => Promise.reject(new Error('npm install failed')) });
     assert.deepEqual(await broken(run('exchange')), { failure: 'threw', message: 'the site\'s code could not be prepared: npm install failed' });

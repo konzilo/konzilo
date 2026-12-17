@@ -5,8 +5,12 @@
 // in its work folder, where the arrangement says (src/arrangement.js), and finds each source's
 // module from it. It holds no credential, none of the service's data and no secret but the
 // settings of the source it runs, handed in with that run, and the fetch it hands a module reaches
-// public addresses alone, unless KONZILO_SOURCE_PRIVATE_HOSTS names the host; what a module reaches
-// by node:net or node:http is not held to that.
+// public addresses alone, unless KONZILO_SOURCE_PRIVATE_HOSTS names the host. On a local copy, what
+// a module reaches by node:net or node:http is not held to that; on a server, the container's
+// network has no way out but the data sources' proxy, which HTTP_PROXY and HTTPS_PROXY name, and
+// which holds every way out to it (ADR 0087): it installs the site's dependencies through that
+// proxy, and hands each run the proxy, so that the module's fetch, node:http and what it starts go
+// through it too.
 //
 // It prepares the site's code once the site description in the site's folder declares a source,
 // at its start or later, and again whenever that description changes, which it looks for at each
@@ -24,6 +28,7 @@ import { prepareSiteCode } from '../src/site-code.js';
 import { readSiteDescriptionWithoutTakenComponents, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 import { sourcesControl } from '../src/sources/control.js';
 import { keptSiteCode, sourceRunner } from '../src/sources/program.js';
+import { proxiesIn } from '../src/sources/proxy.js';
 import { endLeftOver } from '../src/sources/run.js';
 
 const { work } = arrangement();
@@ -72,5 +77,5 @@ if (first === null) {
 }
 setInterval(() => prepared({ again: false })?.catch(() => {}), LOOK_EVERY).unref();
 
-const runOne = sourceRunner({ folder: SITE_FOLDER, prepared: () => prepared(), privateHosts: hostsNamed(process.env.KONZILO_SOURCE_PRIVATE_HOSTS), afterRun: () => endLeftOver() });
+const runOne = sourceRunner({ folder: SITE_FOLDER, prepared: () => prepared(), privateHosts: hostsNamed(process.env.KONZILO_SOURCE_PRIVATE_HOSTS), proxies: proxiesIn(process.env), afterRun: () => endLeftOver() });
 await sourcesControl('/sources-control').serve(runOne, { going: () => !stopping });

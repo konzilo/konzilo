@@ -7,7 +7,8 @@
 // cookies; a seed with no person and no demo content; the first Admin's mail, to a stand-in SMTP
 // server the test runs on the server, and their sign-in with a second factor; a second start that
 // adds nobody; sign-in, save and publish in Chromium, Firefox and WebKit; the tag manager loaded
-// once the site is launched, and not before; and a backup by SFTP to a destination on a second
+// once the site is launched, and not before; a data source held to public addresses, by fetch and
+// by node:http, and to its own settings; and a backup by SFTP to a destination on a second
 // throwaway server, restored onto that server, which takes the site's names, making again the purge
 // of a passage made after the backup, where the first Admin signs in with the same second factor
 // (ADR 0099). It removes the servers and their names whatever happened.
@@ -454,6 +455,74 @@ describe('a site on a server of its own', () => {
     assert.equal(launched.outcome, 'live', JSON.stringify(launched));
     await until('the launched release, which loads the tag manager', loads, 60_000);
   });
+
+  // A site's data sources on a server (ADR 0087): their network's one way out is the data sources'
+  // proxy, which lets public addresses through alone, by whatever means a module reaches out, and
+  // a source reads none of the server's secrets. A source declared in the site's folder, which
+  // `sources` prepares the site's code for through the proxy, tries the cloud's metadata address,
+  // a private one every provider has, and the site's own public host over HTTP, a public one.
+  test('holds a data source to public addresses, by fetch and by node:http, and to its own settings', async () => {
+    const probe = `import { readFileSync, readdirSync } from 'node:fs';
+import { Agent, get } from 'node:http';
+const fetched = (address) => fetch(address).then((answer) => ({ status: answer.status }), (error) => ({ refused: error.message }));
+const asked = (address, options = {}) => new Promise((done) => {
+  const asking = get(address, options, (answer) => {
+    answer.resume();
+    done({ status: answer.statusCode, location: answer.headers.location ?? null, proxyStatus: answer.headers['proxy-status'] ?? null });
+  });
+  asking.setTimeout(5000, () => asking.destroy(Object.assign(new Error('no answer'), { code: 'timeout' })));
+  asking.on('error', (error) => done({ refused: error.code ?? error.message }));
+});
+const readable = (path) => { try { return readFileSync(path, 'utf8').length > 0 ? 'read' : 'empty'; } catch (error) { return error.code; } };
+const listed = (path) => { try { return readdirSync(path); } catch (error) { return error.code; } };
+export async function read({ settings }) {
+  return { state: {
+    environment: Object.keys(process.env).sort(),
+    settings,
+    fetched: await fetched('http://169.254.169.254/'),
+    asked: await asked('http://169.254.169.254/'),
+    public: await asked('http://${names.site}/sources/'),
+    straight: await asked('http://${names.site}/sources/', { agent: new Agent() }),
+    serverEnv: readable('/site/server.env'),
+    secrets: readable('${PLACES.secrets}/instance-password'),
+    runSecrets: listed('/run/secrets'),
+  } };
+}
+`;
+    const description = JSON.parse(await remote.run(`cat ${site}/site-description.json`, { quiet: true }));
+    description.sources = { probe: { label: 'Probe', module: 'sources/probe.js', types: ['report'], every: 1440, staleAfter: 1440, settings: { apiKey: { label: 'API key', secret: true } } } };
+    // A folder the containers' user reads, as a clone of the site repository makes one.
+    await remote.run(`mkdir -p -m 0755 ${site}/sources`, { quiet: true });
+    await remote.write(`${site}/sources/probe.js`, probe);
+    await remote.write(`${site}/site-description.json`, `${JSON.stringify(description, null, 2)}\n`);
+    say('waiting for sources to prepare the site\'s code through its proxy');
+    await until('the site\'s code prepared for the source', async () => /sources runs probe/.test(await compose(remote, site, 'logs --no-log-prefix sources', { quiet: true })), 900_000, 5000);
+    // The service runs it once at its first minute, and the folder the two share holds one run at a
+    // time, so a run of the test's own is handed in after that.
+    const ran = async () => Number(await compose(remote, site, `exec -T editors node --input-type=module -e 'const { DatabaseSync } = await import("node:sqlite"); process.stdout.write(String(new DatabaseSync("/service-data/service.sqlite", { readOnly: true }).prepare("SELECT COUNT(*) AS ran FROM source WHERE run_at IS NOT NULL").get().ran));'`, { quiet: true }));
+    await until('the service\'s own run of the source', async () => (await ran()) > 0, 300_000, 5000);
+    const handed = JSON.stringify({ name: 'probe', state: null, settings: { apiKey: 'probe-key' }, now: new Date().toISOString() });
+    const result = JSON.parse(await compose(remote, site, `exec -T editors node --input-type=module -e 'const { sourcesControl } = await import("/konzilo/src/sources/control.js"); process.stdout.write(JSON.stringify(await sourcesControl("/sources-control").run(JSON.parse(process.argv[1]))));' '${handed}'`, { quiet: true }));
+    const { state } = result.answer ?? assert.fail(JSON.stringify(result));
+    assert.equal(state.fetched.refused, '169.254.169.254 leads to a private network, which a data source does not reach unless a setting names the host');
+    assert.equal(state.asked.status, 403, JSON.stringify(state.asked));
+    assert.equal(state.asked.proxyStatus, 'konzilo-sources-proxy; error=destination_ip_prohibited');
+    // The public host's web server answers HTTP by leading to HTTPS.
+    assert.ok([301, 308].includes(state.public.status), JSON.stringify(state.public));
+    assert.equal(state.public.location, `${origins.site}/sources/`);
+    assert.ok(state.straight.refused, `no way out but the proxy: ${JSON.stringify(state.straight)}`);
+    assert.match(await compose(remote, site, 'logs --no-log-prefix sources-proxy', { quiet: true }), /refused 169\.254\.169\.254, which leads to a private network/);
+
+    assert.deepEqual(state.settings, { apiKey: 'probe-key' });
+    assert.deepEqual(state.environment, ['HTTPS_PROXY', 'HTTP_PROXY', 'KONZILO_SOURCE_RUN', 'NODE_USE_ENV_PROXY', 'PATH', 'http_proxy', 'https_proxy']);
+    assert.deepEqual([state.serverEnv, state.secrets], ['EACCES', 'ENOENT'], 'server.env readable by its owner alone, and the secrets out of reach');
+    assert.ok(state.runSecrets === 'ENOENT' || state.runSecrets.length === 0, JSON.stringify(state.runSecrets));
+    // Every file the container's user may read, but the processes' and devices' own and the
+    // dependencies' folders, holds neither the instance's password nor its token.
+    const swept = await remote.run(`cd ${site} && set +e; cat ${PLACES.secrets}/instance-password - | ${COMPOSE} exec -T sources grep -rlsF --exclude-dir=proc --exclude-dir=sys --exclude-dir=dev --exclude-dir=node_modules --exclude-dir=.git -f - /; echo "status=$?"`, { input: `${token}\n`, quiet: true });
+    assert.match(swept, /status=[12]\n?$/, swept);
+    assert.equal(swept.replace(/status=\d\n?$/, '').trim(), '', 'no file a source reads holds a secret of the server\'s');
+  }, { timeout: 1_800_000 });
 
   // The backup (ADR 0099): to a destination on a second server, by SFTP, with the backup's own SSH
   // key and the second server's host key alone; a post that names a person in the snapshot.

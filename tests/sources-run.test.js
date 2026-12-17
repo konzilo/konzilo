@@ -201,6 +201,58 @@ describe('a run of a data source', () => {
     assert.match(answer.state, /private network/);
   });
 
+  // On a server, the data sources' proxy is the one way out of the network a run is in (ADR 0087),
+  // here on the loopback, which lets a stand-in through by the name its setting names alone.
+  test('hands the module the proxy it is given, which its fetch, node:http, node:https and what it starts go through', async () => {
+    const { createServer } = await import('node:http');
+    const { sourcesProxy } = await import('../src/sources/proxy.js');
+    const standIn = createServer((incoming, outgoing) => outgoing.end(`{"heard":"${incoming.url}"}`)).listen(0, '127.0.0.1');
+    const proxy = sourcesProxy({ privateHosts: ['localhost'], log: () => {} }).listen(0, '127.0.0.1');
+    await Promise.all([standIn, proxy].map((server) => new Promise((go) => server.once('listening', go))));
+    try {
+      const at = standIn.address().port;
+      const through = `http://127.0.0.1:${proxy.address().port}`;
+      const module = moduleOf('behind-proxy', `
+        import { execFileSync } from 'node:child_process';
+        import { get } from 'node:http';
+        import { get as getSecure } from 'node:https';
+        const asked = (getter, address) => new Promise((done) => {
+          getter(address, (answer) => {
+            let body = '';
+            answer.on('data', (chunk) => { body += chunk; });
+            answer.on('end', () => done({ status: answer.statusCode, proxyStatus: answer.headers['proxy-status'] ?? null, body }));
+          }).on('error', (error) => done({ refused: error.code ?? error.message }));
+        });
+        const fetched = (fetch, address) => fetch(address).then(async (answer) => ({ status: answer.status, body: await answer.text() }), (error) => ({ refused: error.message }));
+        export async function read({ fetch }) {
+          return { state: {
+            environment: Object.keys(process.env).filter((name) => name !== '__CF_USER_TEXT_ENCODING').sort(),
+            named: await asked(get, 'http://localhost:${at}/named'),
+            unnamed: await asked(get, 'http://127.0.0.1:${at}/unnamed'),
+            tunnelled: await asked(getSecure, 'https://127.0.0.1:${at}/unnamed'),
+            fetchedNamed: await fetched(fetch, 'http://localhost:${at}/fetched'),
+            fetchedUnnamed: await fetched(fetch, 'http://127.0.0.1:${at}/fetched'),
+            started: execFileSync(process.execPath, ['-e', ${JSON.stringify(`require('node:http').get('http://127.0.0.1:${at}/started', (a) => process.stdout.write(String(a.statusCode)))`)}], { encoding: 'utf8' }),
+          } };
+        }
+      `);
+      const { answer } = await run(module, { proxies: { http: through, https: through } });
+      const { state } = answer;
+      assert.deepEqual(state.environment, ['HTTPS_PROXY', 'HTTP_PROXY', 'KONZILO_SOURCE_RUN', 'NODE_USE_ENV_PROXY', 'PATH', 'http_proxy', 'https_proxy']);
+      assert.deepEqual(state.named, { status: 200, proxyStatus: null, body: '{"heard":"/named"}' });
+      assert.equal(state.unnamed.status, 403);
+      assert.equal(state.unnamed.proxyStatus, 'konzilo-sources-proxy; error=destination_ip_prohibited');
+      assert.match(state.unnamed.body, /127\.0\.0\.1:\d+ leads to a private network/);
+      assert.equal(state.tunnelled.refused, 'ERR_PROXY_TUNNEL');
+      assert.deepEqual(state.fetchedNamed, { status: 200, body: '{"heard":"/fetched"}' });
+      assert.match(state.fetchedUnnamed.refused, /^127\.0\.0\.1:\d+ leads to a private network/);
+      assert.equal(state.started, '403', 'a program the module starts goes through the proxy too');
+    } finally {
+      standIn.close();
+      proxy.close();
+    }
+  });
+
   test('gives threw, saying why, for a message of the module\'s own that is no answer, and never breaks', async () => {
     for (const [name, message] of [['half', '{ text: \'{\' }'], ['nothing', 'null'], ['bare', '{ answer: { state: 1 } }'], ['number', '{ text: 3 }'], ['failure', '{ failure: \'threw\', message: 4 }']]) {
       const module = moduleOf(`sends-${name}`, `export function read() { process.send(${message}); return new Promise(() => {}); }`);

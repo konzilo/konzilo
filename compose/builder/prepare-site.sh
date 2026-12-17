@@ -1,8 +1,9 @@
 #!/bin/sh
 # The site's code, from the folder this runs in, in a folder of this container's own, with its
 # dependencies. The site's folder is read-only and may lack dependencies for this platform: its
-# node_modules stays in the volume, and never comes from a host's. What is given here is left
-# out too. The code is copied at every start, so that a change to it reaches the program, but
+# node_modules stays in the volume, and never comes from a host's. A local copy's passwords and
+# settings, and a server's settings, which Compose alone reads, are no code and stay out. What is
+# given here is left out too. The code is copied at every start, so that a change to it reaches the program, but
 # the dependencies are installed only when what they are installed from has changed since the
 # last install that ended (installed-from.js), so that a start with nothing changed runs no npm
 # and needs no network. The record of that is node_modules/.konzilo-installed-from in the copy,
@@ -20,7 +21,7 @@ mkdir -p "$HOME" "$work/site"
 
 installed_from=$(node "$script_folder/installed-from.js" .)
 tar --exclude=./node_modules --exclude=./dist --exclude=./.astro --exclude=./.git \
-	--exclude=./local-secrets --exclude=./.env "$@" -cf - . | tar -xf - -C "$work/site"
+	--exclude=./local-secrets --exclude=./.env --exclude=./server.env "$@" -cf - . | tar -xf - -C "$work/site"
 
 cd "$work/site"
 record=node_modules/.konzilo-installed-from

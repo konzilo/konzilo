@@ -436,6 +436,19 @@ describe('a build', () => {
     assert.equal(site.seen.astro, 3, 'and a new origin');
   });
 
+  // The launch has a release load the tag manager (ADR 0050), so a release built before it is no
+  // release of the launched site, whatever else of the server's settings changed with it.
+  test('builds again once the site is launched, and once it is no longer, and nothing more', async () => {
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
+    await site.build()();
+    await site.build({ launched: true })();
+    assert.equal(site.seen.astro, 2, 'the launch is built');
+    await site.build({ launched: true })();
+    assert.equal(site.seen.astro, 2);
+    await site.build()();
+    assert.equal(site.seen.astro, 3, 'and its end');
+  });
+
   // The search index (ADR 0053): made once `current` is switched, and at a builder's first
   // build, which keeps no word of an index made before it started. One builder makes one
   // siteBuild(), so a build function called again is the same builder.

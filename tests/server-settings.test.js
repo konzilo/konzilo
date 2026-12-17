@@ -24,6 +24,7 @@ const IN_ORDER = Object.freeze({
   KONZILO_FIRST_ADMIN_NAME: 'Anna Andersson',
   KONZILO_FIRST_ADMIN_EMAIL: 'anna@example.org',
   KONZILO_PORT_MAIL: '',
+  KONZILO_SECRETS: '/srv/konzilo/secrets',
 });
 
 const refused = (changed) => serverSettingsRefusals({ ...IN_ORDER, ...changed });
@@ -114,6 +115,18 @@ test('refuses a server without its first Admin, as the Users page refuses a coll
 
 test('refuses a local copy\'s mailbox on a server, which runs none', () => {
   assert.deepEqual(settingsOf({ KONZILO_PORT_MAIL: '20005' }), ['KONZILO_PORT_MAIL']);
+});
+
+// Every program that reads the site's folder reads what lies there, a data source's module among
+// them, and the site repository's `local-secrets/` holds a local copy's known passwords (ADR 0087).
+test('refuses a server whose secrets are not outside the site repository, by an absolute path', () => {
+  for (const value of ['./local-secrets', '', 'secrets', '../secrets', '~/secrets']) {
+    assert.deepEqual(settingsOf({ KONZILO_SECRETS: value }), ['KONZILO_SECRETS'], JSON.stringify(value));
+  }
+  const [{ says }] = refused({ KONZILO_SECRETS: './local-secrets' });
+  assert.match(says, /local-secrets\/ holds a local copy's known passwords/);
+  assert.match(says, /outside the site repository, by its absolute path, such as \/srv\/konzilo\/secrets/);
+  assert.deepEqual(refused({ KONZILO_SECRETS: '/home/site/secrets' }), []);
 });
 
 test('says every refusal at once, in the order of the settings', () => {
