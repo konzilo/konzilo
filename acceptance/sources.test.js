@@ -225,7 +225,7 @@ describe('data sources', () => {
     assert.deepEqual(container.HostConfig.CapDrop, ['ALL']);
     // Nothing of a run is kept between runs.
     assert.equal(site.compose('exec', '-T', 'sources', 'ls', '-A', '/sources-control').trim(), '');
-    assert.equal(site.compose('exec', '-T', 'editors', 'ls', '-A', '/sources-control').trim(), '');
+    assert.equal(site.compose('exec', '-T', 'editors', 'node', '-e', "console.log(require('node:fs').readdirSync('/sources-control').join('\\n'))").trim(), '');
   }, { timeout: 180_000 });
 
   test('the service runs a source at its interval and writes what it gives in one commit under its account, and a run that changes nothing writes none', async () => {

@@ -192,7 +192,7 @@ function reach(site) {
     },
     // A visitor's consent, by its ID, chosen on the page at `path`, kept as the banner keeps it.
     async keepConsent(id, path = '/') {
-      const consent = JSON.parse(site.compose('exec', '-T', 'visitors', 'cat', '/public/current/consent.json'));
+      const consent = JSON.parse(site.compose('exec', '-T', 'visitors', 'node', '-e', "process.stdout.write(require('node:fs').readFileSync('/public/current/consent.json'))"));
       const services = [...new Set(Object.values(consent.categories).flat())];
       const kept = await get(`${site.origin.site}/_konzilo/consent`, {
         method: 'POST',

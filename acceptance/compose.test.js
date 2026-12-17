@@ -23,6 +23,10 @@ import { ENGINES, freshCode, openEditor, seeded, signIn } from './lib/editor.js'
 import { mailsTo } from './lib/mailbox.js';
 import { makeSite } from './lib/site.js';
 
+// Every file of the service's data, one after another, as `cat /service-data/*` gives them, read by
+// Node, since the service's image holds no shell (ADR 0005).
+const SERVICE_DATA = "const { readdirSync, readFileSync, statSync } = require('node:fs'); for (const name of readdirSync('/service-data').sort()) { const path = '/service-data/' + name; if (statSync(path).isFile()) process.stdout.write(readFileSync(path)); }";
+
 const inspect = (id) => JSON.parse(execFileSync('docker', ['inspect', id], { encoding: 'utf8' }))[0];
 
 describe('a site in Compose', () => {
@@ -1466,7 +1470,7 @@ describe('a site in Compose', () => {
         'store.close();',
       ].join('\n'));
       const messages = () => kept().map(message);
-      const dataFiles = () => site.compose('exec', '-T', 'editors', 'sh', '-c', 'cat /service-data/*');
+      const dataFiles = () => site.compose('exec', '-T', 'editors', 'node', '-e', SERVICE_DATA);
 
       // What grew too old while the service for editors was stopped is gone once it starts.
       site.compose('stop', 'editors');
@@ -1627,7 +1631,7 @@ describe('a site in Compose', () => {
         site.compose('start', 'visitors');
         await healthy('visitors');
       }
-      const held = site.compose('exec', '-T', 'visitors', 'sh', '-c', 'cat /service-data/*');
+      const held = site.compose('exec', '-T', 'visitors', 'node', '-e', SERVICE_DATA);
       assert.ok(held.includes('Sent from chromium with JavaScript.'), 'what was sent is there');
       for (const words of [visitor, 'Mozilla', 'HeadlessChrome', 'Firefox', 'AppleWebKit', '/pages/contact/']) assert.ok(!held.includes(words), words);
     });
@@ -1735,7 +1739,7 @@ describe('a site in Compose', () => {
       assert.deepEqual([kept.id, kept.how, kept.control, kept.path, kept.language], [id, 'banner', 'accept', '/', 'en-GB']);
       assert.ok(Object.values(kept.services).every((allowed) => allowed === true), JSON.stringify(kept.services));
       assert.equal(kept.shown.banner.title, title, 'with what the banner said');
-      const held = site.compose('exec', '-T', 'visitors', 'sh', '-c', 'cat /service-data/*');
+      const held = site.compose('exec', '-T', 'visitors', 'node', '-e', SERVICE_DATA);
       for (const words of ['Mozilla', 'HeadlessChrome']) assert.ok(!held.includes(words), words);
 
       // Not from the site's own pages, or of a revision it never published.
