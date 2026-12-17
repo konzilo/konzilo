@@ -1,7 +1,7 @@
 // One build (ADR 0031): the source as it stands, through the intake, committed in the content
 // repository, through Astro and made what visitors get, and then recorded, so that nothing says
 // live before visitors have it. There is one builder per site and it does one thing at a time,
-// so it needs no lock. Nothing is built again for the same content, code and origin.
+// so it needs no lock. Nothing is built again for the same content, code, origin and launch.
 
 import { constants, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -98,7 +98,8 @@ const termOldFrom = (report) => Object.fromEntries((report.termPages ?? []).filt
 
 const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { state }]) => state === 'live').map(([file, { version }]) => [file, version]));
 
-// `site`: the site's name. `origin`: its public host's. `code`: what names its code as it stands.
+// `site`: the site's name. `origin`: its public host's. `launched`: whether its builds are for the
+// launched site, which loads the tag manager (ADR 0050). `code`: what names its code as it stands.
 // `source`, `content`: as repositories.js gives them. `roles`: as roles.js gives it. `control`:
 // as record.js gives it. `live`: as release.js gives it. `intake(checkout, roles, confirmed)` gives
 // { status, report, detail } and `astro()` the folder it built into, or throws; either rejects
@@ -121,7 +122,7 @@ const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { 
 // holds a command up, Node's deadlock as it exits (nodejs/node#67596), comes by chance; its line in
 // the build log says why. One that takes too long again fails, with a reason of its own, and the
 // release in use stays. A build that fails otherwise is not tried again.
-export function siteBuild({ site, origin, code, source, content, roles, control, live, intake, astro, adminPaths = [], steps = null, bringIn = null, index = async () => {}, purges = { take: async () => false, done: () => {} }, forgetShares = () => {}, now = () => new Date(), warn = console.error }) {
+export function siteBuild({ site, origin, launched = false, code, source, content, roles, control, live, intake, astro, adminPaths = [], steps = null, bringIn = null, index = async () => {}, purges = { take: async () => false, done: () => {} }, forgetShares = () => {}, now = () => new Date(), warn = console.error }) {
   const stamp = (date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 
   // The content repository is a copy here until this has worked. A push that fails goes with
@@ -312,7 +313,7 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
 
     let fingerprint;
     try {
-      fingerprint = { content: await content.commit(`Publish ${head.slice(0, 12)}`), code, origin, sources: successes };
+      fingerprint = { content: await content.commit(`Publish ${head.slice(0, 12)}`), code, origin, ...(launched ? { launched } : {}), sources: successes };
       // A yes whose commit this build read is spent, whatever of it the build removed, so that it
       // never waives the guard for a later post or row of the same key; one whose commit it has
       // not read, or is not known yet, waits.

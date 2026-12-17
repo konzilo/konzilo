@@ -1,6 +1,7 @@
 // The process of one run of a data source (ADR 0044), which run.js starts and ends: it takes the
 // run from its parent, imports the source's module, calls its `read({ state, settings, now,
-// fetch })` with the core's fetch, which stands in for the global one too, and gives its parent
+// fetch })` with the core's fetch, which stands in for the global one too, through the proxy its
+// environment names where it names one, as on a server (proxy.js), and gives its parent
 // the answer as JSON carries it, or the failure. It is ended once it has answered, or at the run's
 // limit, with every process it started, so it never ends itself.
 
@@ -8,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 
 import { answerJson, tooLargeFetched } from '../format/sources.js';
 import { sourceFetch } from './fetch.js';
+import { proxiesIn } from './proxy.js';
 
 const told = (result) => new Promise((go) => process.send(result, go));
 
@@ -19,6 +21,7 @@ process.once('message', async ({ module, state, settings, now, privateHosts, mos
   const fetch = sourceFetch({
     get: globalThis.fetch,
     privateHosts,
+    proxies: proxiesIn(process.env),
     most,
     tooLarge: () => {
       over = true;
