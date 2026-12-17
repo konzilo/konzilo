@@ -200,7 +200,8 @@ describe('a backup taken from within the project, and a restore that makes every
     const held = () => site.compose('exec', '-T', 'web', 'sh', '-c', `ls /srv/backup-control | grep -c "^saves-held-$(date +%s)$" || true`).trim() === '1';
     // A collection for an export, which holds the saves and waits there for a line.
     const holding = async (name) => {
-      const child = spawn('docker', ['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', '--name', name, 'collect', 'node', '/konzilo/bin/konzilo-backup.js', 'parts', '--site', '--whole', '--go'], { cwd: site.directory, env: site.env, stdio: ['pipe', 'ignore', 'pipe'] });
+      const child = spawn('docker', ['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', '--name', name, 'collect', 'node', '/konzilo/bin/konzilo-backup.js', 'parts', '--site', '--whole', '--go'], { cwd: site.directory, env: site.env, stdio: ['pipe', 'pipe', 'pipe'] });
+      child.stdout.resume();
       const ended = new Promise((go) => child.on('close', go));
       let said = '';
       await new Promise((go, fail) => {
