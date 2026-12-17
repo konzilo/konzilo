@@ -133,6 +133,8 @@ services:
         NODE_DIGEST: ${NODE_DIGEST}
         GO: ${GO}
         GO_DIGEST: ${GO_DIGEST}
+        X_NET: ${X_NET}
+        KLAUSPOST_COMPRESS: ${KLAUSPOST_COMPRESS}
         CADDY: ${CADDY}
         CADDY_DIGEST: ${CADDY_DIGEST}
     image: konzilo-web:${KONZILO_SITE}
@@ -220,6 +222,8 @@ services:
         NODE_DIGEST: ${NODE_DIGEST}
         GO: ${GO}
         GO_DIGEST: ${GO_DIGEST}
+        X_NET: ${X_NET}
+        KLAUSPOST_COMPRESS: ${KLAUSPOST_COMPRESS}
         GIT_LFS: ${GIT_LFS}
     image: konzilo-builder:${KONZILO_SITE}
     depends_on:
@@ -656,10 +660,11 @@ services:
       args:
         NODE: ${NODE_RELEASE}
         NODE_DIGEST: ${NODE_DIGEST}
+        GO: ${GO}
+        GO_DIGEST: ${GO_DIGEST}
+        X_NET: ${X_NET}
         RESTIC: ${RESTIC}
-        RESTIC_DIGEST: ${RESTIC_DIGEST}
         RCLONE: ${RCLONE}
-        RCLONE_DIGEST: ${RCLONE_DIGEST}
     image: konzilo-backup:${KONZILO_SITE}
     init: true
     # Once the volumes it reads are made by the programs that write them.

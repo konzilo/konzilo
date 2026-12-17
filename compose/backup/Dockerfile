@@ -1,21 +1,47 @@
 # The backup (ADR 0099): Node and the core, which collect a site's parts and write its archive; Git,
-# which bundles the site's repository; restic and rclone, each from its vendor's image, pinned by
-# the digest of its index in versions.env, both programs that need no library of the system's;
-# OpenSSH's client, by which restic reaches an SFTP destination; and the certificate roots, by
+# which bundles the site's repository; restic and rclone, both programs that need no library of the
+# system's; OpenSSH's client, by which restic reaches an SFTP destination; and the certificate roots, by
 # which restic and rclone check a destination's certificate. Node runs each program by its path,
 # through no shell, so the image keeps no shell, and no Perl, which Git brings and nothing of the
 # backup runs. The core's dependencies are installed in a stage of their own, so that it holds no
-# package manager, npm neither (ADR 0005).
+# package manager, npm neither, and Go's stages keep Go and the sources out (ADR 0005).
 
 ARG NODE
 ARG NODE_DIGEST
-ARG RESTIC
-ARG RESTIC_DIGEST
-ARG RCLONE
-ARG RCLONE_DIGEST
+ARG GO
+ARG GO_DIGEST
 
-FROM docker.io/restic/restic:${RESTIC}@sha256:${RESTIC_DIGEST} AS restic
-FROM docker.io/rclone/rclone:${RCLONE}@sha256:${RCLONE_DIGEST} AS rclone
+# restic and rclone, each from its makers' tag, as Go's module proxy serves it, checked with every
+# module it takes against Go's checksum database, and built with the tags and the version its
+# makers' release gives it, by the Go versions.env pins, whose standard library has the fixes since
+# theirs, on the machine that builds, for the platform the image is for. Each is built as what a
+# module of the build's own requires, so that the modules versions.env raises are raised, for fixes
+# its makers have not released yet, while it still names its own version to the scan.
+FROM --platform=${BUILDPLATFORM} docker.io/library/golang:${GO}-alpine@sha256:${GO_DIGEST} AS restic
+ARG RESTIC
+ARG X_NET
+ARG TARGETOS
+ARG TARGETARCH
+WORKDIR /restic
+RUN set -eu; \
+	export CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOTOOLCHAIN=local GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org; \
+	go mod init build; \
+	go get "github.com/restic/restic/cmd/restic@v$RESTIC" "golang.org/x/net@v$X_NET"; \
+	go build -trimpath -mod=readonly -ldflags='-s -w' -tags selfupdate,disable_grpc_modules -o /out/restic github.com/restic/restic/cmd/restic; \
+	go clean -cache -modcache
+
+FROM --platform=${BUILDPLATFORM} docker.io/library/golang:${GO}-alpine@sha256:${GO_DIGEST} AS rclone
+ARG RCLONE
+ARG X_NET
+ARG TARGETOS
+ARG TARGETARCH
+WORKDIR /rclone
+RUN set -eu; \
+	export CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOTOOLCHAIN=local GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org; \
+	go mod init build; \
+	go get "github.com/rclone/rclone@v$RCLONE" "golang.org/x/net@v$X_NET"; \
+	go build -trimpath -mod=readonly -ldflags="-s -w -X github.com/rclone/rclone/fs.Version=v$RCLONE" -o /out/rclone github.com/rclone/rclone; \
+	go clean -cache -modcache
 
 FROM node:${NODE}-bookworm-slim@sha256:${NODE_DIGEST} AS dependencies
 WORKDIR /konzilo
@@ -51,8 +77,8 @@ RUN set -eu; \
 	mv /var/lib/dpkg/status.new /var/lib/dpkg/status; \
 	awk 'NR % 3 == 1 { path = $0 } NR % 3 == 2 { to = $0 } NR % 3 == 0 && $0 != "dash" { print path; print to; print }' /var/lib/dpkg/diversions >/var/lib/dpkg/diversions.new; \
 	mv /var/lib/dpkg/diversions.new /var/lib/dpkg/diversions
-COPY --from=restic /usr/bin/restic /usr/local/bin/restic
-COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
+COPY --from=restic /out/restic /usr/local/bin/restic
+COPY --from=rclone /out/rclone /usr/local/bin/rclone
 WORKDIR /konzilo
 COPY package.json package-lock.json ./
 COPY --from=dependencies /konzilo/node_modules node_modules

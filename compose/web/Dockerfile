@@ -41,18 +41,20 @@ RUN node scripts/build-editor.js /editor
 # against Go's checksum database, and built as its makers build their release: their program, in a
 # module of its own that requires Caddy at the tag, so that Caddy knows its version, with the same
 # flags and tags, by the Go versions.env pins, whose standard library has the fixes since theirs,
-# on the machine that builds, for the platform the image is for.
+# on the machine that builds, for the platform the image is for. The modules versions.env raises
+# are raised, for fixes Caddy's makers have not released yet.
 FROM --platform=${BUILDPLATFORM} docker.io/library/golang:${GO}-alpine@sha256:${GO_DIGEST} AS caddy
 ARG CADDY
+ARG X_NET
+ARG KLAUSPOST_COMPRESS
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /caddy
 RUN set -eu; \
 	export CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOTOOLCHAIN=local GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org; \
-	go mod download "github.com/caddyserver/caddy/v2@v$CADDY"; \
-	cp "$(go env GOMODCACHE)/github.com/caddyserver/caddy/v2@v$CADDY/cmd/caddy/main.go" main.go; \
 	go mod init caddy; \
-	go mod edit -require="github.com/caddyserver/caddy/v2@v$CADDY"; \
+	go get "github.com/caddyserver/caddy/v2@v$CADDY" "golang.org/x/net@v$X_NET" "github.com/klauspost/compress@v$KLAUSPOST_COMPRESS"; \
+	cp "$(go env GOMODCACHE)/github.com/caddyserver/caddy/v2@v$CADDY/cmd/caddy/main.go" main.go; \
 	go mod tidy; \
 	go build -trimpath -mod=readonly -ldflags='-s -w' -tags nobadger,nomysql,nopgx -o /out/caddy .; \
 	go clean -cache -modcache

@@ -12,18 +12,22 @@ ARG GO_DIGEST
 # Git LFS from its makers' tag, as Go's module proxy serves it, checked with every module it takes
 # against Go's checksum database, and built as its makers build their release, by the Go
 # versions.env pins, whose standard library has the fixes since theirs, on the machine that builds,
-# for the platform the image is for. It leaves out only what `go generate` adds to the makers'
-# build, its help pages and translations, which nothing here shows.
+# for the platform the image is for. It is built as what a module of the build's own requires, so
+# that the modules versions.env raises are raised, for fixes its makers have not released yet,
+# while Git LFS still names its own version to the scan. It leaves out only what `go generate` adds
+# to the makers' build, its help pages and translations, which nothing here shows.
 FROM --platform=${BUILDPLATFORM} docker.io/library/golang:${GO}-alpine@sha256:${GO_DIGEST} AS git-lfs
 ARG GIT_LFS
+ARG X_NET
+ARG KLAUSPOST_COMPRESS
 ARG TARGETOS
 ARG TARGETARCH
+WORKDIR /git-lfs
 RUN set -eu; \
 	export CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOTOOLCHAIN=local GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org; \
-	go install -trimpath -ldflags='-s -w' "github.com/git-lfs/git-lfs/v3@v$GIT_LFS"; \
-	built="$(go env GOPATH)/bin"; \
-	[ -f "$built/git-lfs" ] || built="$built/${TARGETOS}_${TARGETARCH}"; \
-	install -D -m 0755 "$built/git-lfs" /out/git-lfs; \
+	go mod init build; \
+	go get "github.com/git-lfs/git-lfs/v3@v$GIT_LFS" "golang.org/x/net@v$X_NET" "github.com/klauspost/compress@v$KLAUSPOST_COMPRESS"; \
+	go build -trimpath -mod=readonly -ldflags='-s -w' -o /out/git-lfs github.com/git-lfs/git-lfs/v3; \
 	go clean -cache -modcache
 
 FROM node:${NODE}-bookworm-slim@sha256:${NODE_DIGEST} AS dependencies
