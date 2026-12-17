@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-17",
+  "setOn": "2026-12-17",
   "images": {
     "platform": "linux/amd64",
     "megabytes": {
@@ -16,16 +16,16 @@
     "type": "ccx13",
     "content": {
       "demo": {
-        "start": 23,
-        "idleMemory": 580,
-        "saveToPublicPage": 14,
-        "firstByte": 7.7
+        "startSeconds": 23,
+        "idleMemoryMebibytes": 580,
+        "saveToPublicPageSeconds": 14,
+        "firstByteMilliseconds": 7.7
       },
       "1000": {
-        "start": 45,
-        "idleMemory": 860,
-        "saveToPublicPage": 120,
-        "firstByte": 8
+        "startSeconds": 45,
+        "idleMemoryMebibytes": 860,
+        "saveToPublicPageSeconds": 120,
+        "firstByteMilliseconds": 8
       }
     }
   }
