@@ -14,7 +14,8 @@
 //                          standard output, for `konzilo export`; with --go it says `held` once it
 //                          holds the saves, and copies once it has read a line on its standard
 //                          input, so that whoever asked may make a save meanwhile
-//   snapshots <n>          the archives' snapshots destination <n> holds, as JSON
+//   snapshots <n>          the archives' snapshots destination <n> holds, oldest first, as JSON,
+//                          { destination, snapshots: [{ id, short, time }] }
 //   dump <n> <ID>          the archive the snapshot <ID> of destination <n> holds, on its standard
 //                          output
 //   purges <n>             the newest record of purges destination <n> holds, as JSON
@@ -178,8 +179,9 @@ try {
       await rm(join(WORK, 'export-pass'), { recursive: true, force: true });
     }
   } else if (command === 'snapshots') {
-    const restic = resticFor(numbered(rest[0]));
-    process.stdout.write(`${JSON.stringify(await restic.snapshots())}\n`);
+    const destination = numbered(rest[0]);
+    const restic = resticFor(destination);
+    process.stdout.write(`${JSON.stringify({ destination: destination.repository, snapshots: await restic.snapshots() })}\n`);
   } else if (command === 'dump') {
     const restic = resticFor(numbered(rest[0]));
     if (!/^[0-9a-f]{8,64}$/.test(rest[1] ?? '')) refused(`${JSON.stringify(rest[1] ?? '')} names no snapshot: give its ID, as snapshots lists it`);

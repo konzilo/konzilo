@@ -44,6 +44,17 @@ const USAGES = {
          archive opens with the secret key in the file --identity names, or with its passphrase,
          typed when asked.`,
   },
+  restore: {
+    lines: [
+      'konzilo restore [--destination <n>] [--replace] [<snapshot>]',
+      'konzilo restore --list [--destination <n>]',
+    ],
+    text: `restore  makes this folder's Compose project the site a backup holds, the newest snapshot of
+         backup destination 1 unless a snapshot's ID, or the start of it, or another destination is
+         given, and then makes again every purge made since the snapshot, before the site opens,
+         refusing a project that holds data unless given --replace, which stops it and removes its
+         data first. --list lists the snapshots a destination holds, oldest first.`,
+  },
   'first-password': {
     lines: ['konzilo first-password <name>'],
     text: `first-password
@@ -190,6 +201,19 @@ export function importRequest(args) {
   const { given, rest } = split(args, ['--replace'], { '--identity': 'the file of the secret key, as age-keygen writes it' });
   if (rest.length !== 1) throw new UsageError(rest.length === 0 ? 'import takes the archive\'s file' : `import takes one archive's file, and was given ${rest.length}: ${rest.join(', ')}`);
   return { file: rest[0], replace: given.has('--replace'), identities: given.get('--identity') ?? [] };
+}
+
+// What `konzilo restore <args>` asks: { list, destination, replace, snapshot }, `destination` the
+// number of the destination, 1 where none is given, and `snapshot` the ID given, or none.
+export function restoreRequest(args) {
+  const { given, rest } = split(args, ['--list', '--replace'], { '--destination': 'the number of a backup destination, 1 to 3' });
+  const [destination = '1', ...more] = given.get('--destination') ?? [];
+  if (more.length > 0) throw new UsageError('restore takes one destination');
+  if (!/^[1-3]$/.test(destination)) throw new UsageError(`--destination takes the number of a backup destination, 1 to 3, as KONZILO_BACKUP_1 to KONZILO_BACKUP_3 name them, and was given ${destination}`);
+  if (rest.length > 1) throw new UsageError(`restore takes one snapshot, and was given ${rest.length}: ${rest.join(', ')}`);
+  if (given.has('--list') && (rest.length > 0 || given.has('--replace'))) throw new UsageError('--list lists the snapshots and restores none: leave out the snapshot and --replace');
+  if (rest.length === 1 && !/^[0-9a-f]{4,64}$/.test(rest[0])) throw new UsageError(`${JSON.stringify(rest[0])} is no snapshot's ID: give it, or the start of it, as --list lists it`);
+  return { list: given.has('--list'), destination: Number(destination), replace: given.has('--replace'), snapshot: rest[0] };
 }
 
 // What `konzilo first-password <args>` asks: { name }, the person's account. The password is never

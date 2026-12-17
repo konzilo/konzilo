@@ -116,6 +116,25 @@ describe('a purge of a deleted post', () => {
     assert.deepEqual(planned.renamed, { [commits.made]: null, [commits.ruled]: now[1], [commits.moved]: null, [commits.changed]: now[2], [commits.deleted]: null });
   });
 
+  // A site restored from a backup made before the entry was deleted (ADR 0099): its purge, made
+  // again before the site opens, takes it from every revision, the current one among them.
+  test('made again after a restore, takes an entry that stands still, from every revision, the current one among them', async () => {
+    const { source, content } = sites();
+    await purgeEntry({
+      source: cloneOf(source.bare),
+      content: cloneOf(content.bare),
+      entry: { path: 'articles/kept.md', kind: 'post', collection: 'articles' },
+      by: ADMIN,
+      at: '2026-11-26T10:00:00Z',
+      pushedBy: async () => ({}),
+      again: true,
+    });
+    const fresh = cloned(source.bare);
+    assert.ok(!everyPath(fresh).has('articles/kept.md'), 'no source commit holds it');
+    assert.equal(fileAt(fresh, 'main', 'articles/kept.md'), null, 'nor the current version');
+    assert.ok(!everyPath(cloned(content.bare)).has('articles/kept.md'), 'no content commit holds its file');
+  });
+
   test('refuses an entry that is not deleted, and one the history no longer holds', async () => {
     const { source, content } = sites();
     const run = (path) => purgeEntry({

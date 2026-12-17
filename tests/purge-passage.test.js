@@ -241,6 +241,28 @@ describe('a purge of a passage', () => {
     assert.equal(fresh('rev-list', '--count', 'main'), String(commits.length + 1));
   });
 
+  // A site restored from a backup made before the Admin took the passage out of the current version
+  // (ADR 0099): the purge, made again before the site opens, takes it from every version, the current
+  // ones and the content repository's head among them.
+  test('made again after a restore, takes it from the current versions and the published text too', async () => {
+    const site = sites();
+    await purgePassage({
+      source: cloneOf(site.source.bare),
+      content: cloneOf(site.content.bare),
+      passage: PASSAGE,
+      by: ADMIN,
+      at: '2026-11-26T10:00:00Z',
+      pushedBy: async () => ({}),
+      again: true,
+    });
+    const source = cloned(site.source.bare);
+    const content = cloned(site.content.bare);
+    assert.ok(everyText(source).every((text) => !holds(text)), 'no version of the source holds it');
+    assert.ok(everyText(content).every((text) => !holds(text)), 'no version of the content holds it');
+    assert.equal(fileAt(source, 'main', 'articles/cccccccccccc.md'), post('Kept', 'Ask .').trimEnd(), 'the current version without it, nothing in its place');
+    assert.equal(fileAt(content, 'main', 'articles/kept.md'), 'Ask .', 'and the published text');
+  });
+
   test('refuses where neither repository holds it', async () => {
     const site = sites();
     await assert.rejects(purging(site, 'nobody at all'), (error) => error instanceof PurgeRefusal && error.reason === 'not-found');

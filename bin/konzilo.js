@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // `konzilo`, run in a site's folder on the machine whose Docker runs its Compose project (ADR
 // 0006): `konzilo export` writes one archive of the site, the release in use or both, and `konzilo
-// import` makes the folder's project the site an archive holds, and `konzilo first-password` gives
-// a person a first password, after a scrubbed import where no mail brings one. What it is asked is in
+// import` makes the folder's project the site an archive holds, `konzilo restore` makes it the
+// site a backup holds, making again every purge made since (ADR 0099), and `konzilo
+// first-password` gives a person a first password, after a scrubbed import where no mail brings
+// one. What it is asked is in
 // src/archive/command.js, and what it does in src/archive/export.js and src/archive/import.js. A
 // passphrase is asked for before anything else is done, so that no one waits on a long export to
 // be asked.
@@ -15,12 +17,13 @@
 // standard error is a diagnostic as GNU writes one, its progress among them: the command's name,
 // then the message from a lowercase start, its sentences as they are, with no full stop at the end.
 
-import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
+import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
 import { firstPassword } from '../src/archive/first-password.js';
 import { importSite } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
 import { Refusal } from '../src/archive/refusal.js';
+import { restoreSite, snapshotsOf } from '../src/archive/restore.js';
 import { CORE_VERSION } from '../src/archive/version.js';
 
 const log = (line) => process.stderr.write(`konzilo: ${line}\n`);
@@ -58,6 +61,23 @@ try {
     log(`imported the site ${manifest.site}, as made ${manifest.made}. Start it with: docker compose up --wait`);
     if (manifest.visitorsLeftOnServer) log('the archive held no visitors\' data, no form\'s submission and no consent record: the export left it on the server. Changes made here go back to the live site as code, through the site repository, never as an archive');
     if (manifest.kind === 'scrubbed') log('the archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
+  } else if (command === 'restore') {
+    const request = restoreRequest(rest);
+    if (request.list) {
+      const { destination, snapshots } = await snapshotsOf({ folder, destination: request.destination });
+      log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? ', oldest first, each by its ID and when it was taken' : ''}`);
+      for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${time}\n`);
+    } else {
+      const restored = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log });
+      const who = ({ by }) => (by.name && by.name !== by.login ? `${by.name} (${by.login})` : by.login);
+      const what = (purge) => (purge.path ? `the purge of ${purge.path}` : 'the purge of a passage');
+      log(`restored the site ${restored.manifest.site} from the snapshot ${restored.snapshot.short ?? restored.snapshot.id.slice(0, 8)} of destination ${request.destination}, taken ${restored.snapshot.time}`);
+      for (const purge of restored.made) log(`made again ${what(purge)}, asked for by ${who(purge)} at ${purge.at}`);
+      for (const purge of restored.found) log(`found nothing of ${what(purge)}, asked for by ${who(purge)} at ${purge.at}, in the snapshot`);
+      if (restored.made.length === 0 && restored.found.length === 0) log('no purge was made since the snapshot');
+      log('start it with: docker compose up --wait');
+      process.stdout.write(`${restored.snapshot.id}\n`);
+    }
   } else if (command === 'first-password') {
     const { name } = firstPasswordRequest(rest);
     const given = await firstPassword({ folder, name });
@@ -68,7 +88,7 @@ try {
   }
 } catch (error) {
   if (error instanceof UsageError) {
-    const own = ['export', 'import', 'first-password'].includes(command) ? ` ${command}` : '';
+    const own = ['export', 'import', 'restore', 'first-password'].includes(command) ? ` ${command}` : '';
     process.stderr.write(`konzilo: ${error.message}\nTry 'konzilo${own} --help' for more information.\n`);
     process.exit(2);
   }

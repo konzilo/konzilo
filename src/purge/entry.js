@@ -138,7 +138,9 @@ async function namedElsewhere(git, original, entry) {
   } catch {
     current = '';
   }
-  if (current.split('\n').some((line) => line !== '' && !ORIGINAL_FOLDERS.some((one) => line.slice(BRANCH.length + 1).startsWith(`${one}/`)))) return true;
+  // The entry's own file stands only where its purge is made again after a restore (ADR 0099).
+  const naming = (line) => line.slice(BRANCH.length + 1);
+  if (current.split('\n').some((line) => line !== '' && naming(line) !== entry && !ORIGINAL_FOLDERS.some((one) => naming(line).startsWith(`${one}/`)))) return true;
   const others = [...await versionsBelow(git, IMAGE_LIBRARY_FOLDER, entry), ...await versionsBelow(git, DOCUMENT_LIBRARY_FOLDER, entry)];
   const paths = new Map(others.map(([path, blob]) => [blob, path]));
   const read = await blobsOf(git, others.map(([, blob]) => blob));
@@ -218,9 +220,9 @@ function documentRulesWithout(bytes, addresses) {
 // was live at, which the content's ledger alone tells (ledgerPlan()). `originalObjects`: the LFS
 // objects of the originals that go, `{ oid, size }`, of which those no commit names once the history
 // is rewritten go from Forgejo too.
-async function sourcePlan(git, entry) {
+async function sourcePlan(git, entry, { again = false } = {}) {
   const { path, kind } = entry;
-  if (await exists(git, `${BRANCH}:${path}`)) throw new PurgeRefusal('not-deleted');
+  if (!again && await exists(git, `${BRANCH}:${path}`)) throw new PurgeRefusal('not-deleted');
   const versions = await versionsOf(git, path);
   if (versions.length === 0) throw new PurgeRefusal('not-found');
   const read = [...(await blobsOf(git, versions)).values()];
@@ -326,10 +328,10 @@ function ledgerWithout(bytes, { kind, key, id, files, versions }) {
 // goes by the addresses the entry had: a post's or a term's by its own file or the content's
 // ledger, a document's by the ledger alone, where it was live, so that a slug it had and never
 // published at, which another document may hold, keeps its rules and its counts.
-async function entryPlan({ source, content, entry, before }) {
+async function entryPlan({ source, content, entry, before, again = false }) {
   const id = idOf(entry.path);
   const tag = tagOf(entry.path);
-  const plan = await sourcePlan(source.git, entry);
+  const plan = await sourcePlan(source.git, entry, { again });
   const ledger = before.content === null ? { key: id, paths: new Set(), addresses: new Set() } : await ledgerPlan(content.git, entry);
   const addresses = new Set([...plan.addresses, ...ledger.addresses]);
   // A rule leads to the entry by its key, `<language>/<ID>` on a site in several languages, or by
@@ -438,7 +440,10 @@ async function entryPlan({ source, content, entry, before }) {
 // `contentObjects`, those of the published documents that went that no commit of the content
 // repository names now, and `addresses`, those the entry had, as rules match them, which the
 // counts of addresses not found then forget (ADR 0040). Throws a PurgeRefusal where the entry is not to be purged.
-export async function purgeEntry({ source, content, entry, by, at, pushedBy, tries, sleep, noted }) {
+// `again`: whether the purge is made again in a site restored from a backup made before it
+// (ADR 0099), where the entry may stand still, as it was deleted after the backup: it goes then from
+// the current version too, every revision of it.
+export async function purgeEntry({ source, content, entry, by, at, pushedBy, tries, sleep, noted, again = false }) {
   const result = await purgeHistories({
     source,
     content,
@@ -448,7 +453,7 @@ export async function purgeEntry({ source, content, entry, by, at, pushedBy, tri
     tries,
     sleep,
     noted,
-    plan: ({ before }) => entryPlan({ source, content, entry, before }),
+    plan: ({ before }) => entryPlan({ source, content, entry, before, again }),
   });
   return { ...result, ...result.outcome };
 }

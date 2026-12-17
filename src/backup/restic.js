@@ -29,8 +29,9 @@ const PURGES_FILE = 'purges.json';
 const ACCESS = /^(?:AWS_[A-Z0-9_]+|AZURE_[A-Z0-9_]+|GOOGLE_[A-Z0-9_]+|OS_[A-Z0-9_]+|ST_[A-Z0-9_]+|SWIFT_[A-Z0-9_]+|RESTIC_REST_(?:USERNAME|PASSWORD)|RCLONE_[A-Z0-9_]+)$/;
 
 // Why a destination was not written, by a reason the editor names it by: `key`, the backup's key
-// does not open its repository; `unreachable`, it could not be reached; `access`, its access file
-// is not in order; and `restic`, anything else restic said, which `message` holds.
+// does not open its repository; `none`, it holds no repository, as before its first backup;
+// `unreachable`, it could not be reached; and `restic`, anything else restic said, which `message`
+// holds.
 export class ResticFailure extends Error {
   constructor(reason, message) {
     super(message);
@@ -75,6 +76,7 @@ export function plainFtp(repository, variables) {
 function failureOf(status, said) {
   const last = said.trim().split('\n').filter(Boolean).at(-1) ?? `restic ended with ${status}`;
   if (status === 12) return new ResticFailure('key', last);
+  if (status === 10) return new ResticFailure('none', last);
   if (/dial tcp|no such host|connection refused|i\/o timeout|network is unreachable|connection reset|could not resolve|Connection timed out|ssh: (?:connect|Could not resolve)|Host key verification failed/i.test(said)) return new ResticFailure('unreachable', last);
   return new ResticFailure('restic', last);
 }
