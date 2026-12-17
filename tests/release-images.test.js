@@ -37,9 +37,15 @@ test('builds an image per role, each from its Dockerfile with the pins versions.
   assert.deepEqual(byName['konzilo-web'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, KLAUSPOST_COMPRESS: versions.KLAUSPOST_COMPRESS, CADDY: versions.CADDY, CADDY_DIGEST: versions.CADDY_DIGEST });
   assert.deepEqual(byName['konzilo-typesense'].args, { TYPESENSE: versions.TYPESENSE, TYPESENSE_DIGEST: versions.TYPESENSE_DIGEST });
   assert.deepEqual(byName['konzilo-builder'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, KLAUSPOST_COMPRESS: versions.KLAUSPOST_COMPRESS, GIT_LFS: versions.GIT_LFS });
-  assert.deepEqual(byName['konzilo-backup'].services, ['backup']);
-  assert.deepEqual(byName['konzilo-backup'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, RESTIC: versions.RESTIC, RCLONE: versions.RCLONE });
-  for (const key of ['GO', 'X_NET', 'KLAUSPOST_COMPRESS', 'RESTIC', 'RCLONE']) assert.match(versions[key] ?? '', /^\d+\.\d+\.\d+$/, key);
+  assert.deepEqual(byName['konzilo-backup'].services, ['backup', 'collect']);
+  assert.deepEqual(byName['konzilo-backup'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, RESTIC: versions.RESTIC, RCLONE: versions.RCLONE, PIERREC_LZ4: versions.PIERREC_LZ4 });
+  for (const key of ['GO', 'X_NET', 'KLAUSPOST_COMPRESS', 'PIERREC_LZ4', 'RESTIC', 'RCLONE']) assert.match(versions[key] ?? '', /^\d+\.\d+\.\d+$/, key);
+  // restic's and rclone's tags require github.com/pierrec/lz4/v4 4.1.28, which its makers retracted,
+  // [v4.1.23, v4.1.29], since its Reader.WriteTo drops data after a partial read: both are built
+  // with it raised past them, as each of their builds raises it.
+  assert.ok(Number(versions.PIERREC_LZ4.split('.')[2]) >= 30 && versions.PIERREC_LZ4.startsWith('4.1.'), versions.PIERREC_LZ4);
+  const backup = read('compose/backup/Dockerfile');
+  for (const program of ['restic/restic/cmd/restic@v$RESTIC', 'rclone/rclone@v$RCLONE']) assert.match(backup, new RegExp(`go get "github\\.com/${program.replaceAll('$', '\\$')}" .*"github\\.com/pierrec/lz4/v4@v\\$PIERREC_LZ4"`), program);
   for (const { name, args } of images) for (const [key, value] of Object.entries(args)) assert.doesNotMatch(value, /\$/, `${name} ${key}`);
 });
 
@@ -114,6 +120,7 @@ test('carries every file of the core its Compose files name, and versions.env', 
   const files = releaseFiles(fileURLToPath(new URL('../', import.meta.url)));
   assert.ok(files.includes('versions.env'));
   assert.ok(files.includes('scripts/versions'), 'and its one reader');
+  assert.ok(files.includes('package-lock.json'), 'and the lock of the package\'s dependencies, which the konzilo command on a server installs them by');
   assert.ok(files.includes('compose/compose.yaml'));
   assert.ok(files.includes('compose/server.yaml'));
   const named = [...`${compose}\n${server}`.matchAll(/\$\{KONZILO_CORE\}\/([^\s:}]+)/g)].map(([, path]) => path);
@@ -261,6 +268,7 @@ describe('a release\'s steps', () => {
       sign: () => ran.push('sign'),
       tag: () => ran.push('tag'),
       compose: ({ out }) => ran.push('compose') && `${out}/konzilo-compose-1.2.3.tgz`,
+      installLine: ({ out }) => ran.push('install line') && `${out}/konzilo-install.sh`,
       signFiles: ({ files }) => ran.push(`sign ${files.map((file) => file.split('/').at(-1)).join(' and ')}`),
     };
     return { ran, steps };
@@ -271,10 +279,10 @@ describe('a release\'s steps', () => {
   });
   after(() => rmSync(out, { recursive: true, force: true }));
 
-  test('lists and scans in its own registry, then copies to the registry by digest, signs, tags, and signs its files', async () => {
+  test('lists and scans in its own registry, then copies to the registry by digest, signs, tags, and signs its files, the install line among them', async () => {
     const { ran, steps } = stepsOf(true);
     await release({ registry: 'ghcr.io/konzilo', version: '1.2.3', out, key: '/k/cosign.key', package: '/p/kntnt-konzilo-1.2.3.tgz', say: () => {} }, steps);
-    assert.deepEqual(ran, ['stage', 'build', 'list', 'scan', 'publish', 'sign', 'tag', 'compose', 'sign konzilo-compose-1.2.3.tgz and kntnt-konzilo-1.2.3.tgz', 'stage gone']);
+    assert.deepEqual(ran, ['stage', 'build', 'list', 'scan', 'publish', 'sign', 'tag', 'compose', 'install line', 'sign konzilo-compose-1.2.3.tgz and konzilo-install.sh and kntnt-konzilo-1.2.3.tgz', 'stage gone']);
     assert.equal(JSON.parse(readFileSync(join(out, 'images.json'), 'utf8')).images['konzilo-web'].reference, `ghcr.io/konzilo/konzilo-web:1.2.3@${DIGEST('a')}`);
   });
 

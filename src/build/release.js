@@ -44,6 +44,16 @@ const RELEASE_DOCUMENTS = 'documents.json';
 export const BUILT_CONSENT_REVISION = '_consent.json';
 export const RELEASE_CONSENT_REVISION = 'consent.json';
 
+// When the release `name` was made, in ms, as its name begins: a build's by when the build began,
+// to the millisecond (build.js), an import's by when its archive was made, to the second
+// (archive/import.js), each in UTC in ISO 8601's basic form; or null for a name that says neither.
+export function releaseMade(name) {
+  const [, day, time, fraction = ''] = /^(\d{8})T(\d{6})(\.\d{3})?Z-/.exec(name ?? '') ?? [];
+  if (!day) return null;
+  const made = Date.parse(`${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4)}${fraction}Z`);
+  return Number.isNaN(made) ? null : made;
+}
+
 export function releases(folder) {
   const below = join(folder, RELEASES);
   const current = () => {

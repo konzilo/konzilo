@@ -4,10 +4,8 @@
 // failed, by its setting, its repository and the reason, until a backup to it succeeds; and each
 // setting the backup did not take, as on a local copy, which no checker refuses before it starts.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-
-import { SAVES_HELD } from '../backup/marks.js';
 
 // What the backup's program last said of the destinations in `folder`, or null where it has said
 // nothing, as before it first starts.
@@ -18,9 +16,6 @@ export function backupStateIn(folder) {
     return null;
   }
 }
-
-// Whether the backup holds the saves now, while which the service writes nothing of its own.
-export const savesHeldIn = (folder) => existsSync(join(folder, SAVES_HELD));
 
 const text = (value) => (typeof value === 'string' ? value : '');
 

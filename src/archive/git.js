@@ -8,9 +8,11 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 
-// Runs `git` with `args` in `cwd`, and gives { stdout, stderr }, or throws where it fails.
-export const git = (cwd, args, { system = true } = {}) => run('git', args, {
+// Runs `git` with `args` in `cwd`, and gives { stdout, stderr }, or throws where it fails or
+// `signal` stops it.
+export const git = (cwd, args, { system = true, signal } = {}) => run('git', args, {
   cwd,
+  signal,
   maxBuffer: 1 << 26,
   env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...(system ? {} : { GIT_CONFIG_NOSYSTEM: '1' }) },
 });

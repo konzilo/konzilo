@@ -224,8 +224,9 @@ test('tells the seed its people, and lets the code command, alone with their key
   for (const [name, block] of Object.entries(blocks)) {
     // A block ends with the comment over the next.
     const settings = block.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
-    // The backup takes `state` whole into each archive (ADR 0006, ADR 0099), read-only.
-    if (name === 'backup') assert.match(settings, /^ {6}- state:\/state:ro$/m);
+    // The backup takes `state` whole into each archive (ADR 0006, ADR 0099), read-only, as does
+    // its collection for an export.
+    if (['backup', 'collect'].includes(name)) assert.match(settings, /^ {6}- state:\/state:ro$/m);
     else if (!['seed', 'code'].includes(name)) assert.doesNotMatch(settings, /- state:/, name);
     if (name !== 'seed') assert.doesNotMatch(settings, /KONZILO_PEOPLE/, name);
   }
@@ -503,8 +504,8 @@ test('mounts Docker\'s socket nowhere', () => {
 // two, since Docker refuses to start a container given more than the machine has. A ceiling
 // reserves nothing, so what works in the background weighs an eighth of the rest, and under
 // contention the public site, `visitors`, Forgejo, which editors wait on, Typesense and `editors`
-// come before the builds, the live preview, the data sources and their proxy, the purge and the
-// backup.
+// come before the builds, the live preview, the data sources and their proxy, the purge, the
+// backup and an export's collection.
 test('limits every container\'s processor, memory and processes, none to more than two processors, and weighs the background below the site', () => {
   const services = (path) => parse(read(path), { merge: true, customTags: [{ tag: '!override', collection: 'seq', resolve: (seq) => seq }] }).services;
   const core = services('compose/compose.yaml');
@@ -518,7 +519,7 @@ test('limits every container\'s processor, memory and processes, none to more th
     assert.ok(service.mem_limit, `${name} states mem_limit:`);
     assert.ok(Number.isInteger(service.pids_limit), `${name} has pids_limit:`);
   }
-  const BACKGROUND = ['builder', 'preview', 'sources', 'sources-proxy', 'purge', 'backup'];
+  const BACKGROUND = ['builder', 'preview', 'sources', 'sources-proxy', 'purge', 'backup', 'collect'];
   for (const name of BACKGROUND) assert.equal(all[name].cpu_shares, 128, `${name} works in the background`);
   for (const [name, service] of Object.entries(all)) if (!BACKGROUND.includes(name)) assert.equal(service.cpu_shares, 1024, `${name} weighs Docker's default`);
 });
@@ -662,10 +663,11 @@ test('runs the service for visitors in a container of its own, which the web ser
   assert.match(visitors, /^ {6}- site-public:\/public:ro$/m);
   assert.match(blocks.editors, /^ {6}- site-public:\/public:ro$/m);
   assert.match(blocks.builder, /^ {6}- site-public:\/public$/m);
-  // The backup takes the release in use into each archive, read-only (ADR 0099).
-  assert.match(blocks.backup, /^ {6}- site-public:\/public:ro$/m);
+  // The backup takes the release in use into each archive, read-only, as does its collection for
+  // an export (ADR 0099).
+  for (const backup of ['backup', 'collect']) assert.match(blocks[backup], /^ {6}- site-public:\/public:ro$/m, backup);
   for (const [name, block] of Object.entries(blocks)) {
-    if (!['web', 'builder', 'visitors', 'editors', 'backup'].includes(name)) assert.doesNotMatch(block, /site-public:/, name);
+    if (!['web', 'builder', 'visitors', 'editors', 'backup', 'collect'].includes(name)) assert.doesNotMatch(block, /site-public:/, name);
   }
   // The site's folder, not its description alone: a mount of one file holds on to the file it was
   // made with, and a description replaced, as Git writes one, would never reach the service.
@@ -679,7 +681,7 @@ test('runs the service for visitors in a container of its own, which the web ser
   for (const [name, block] of Object.entries(blocks)) {
     if (!['web', 'visitors'].includes(name)) assert.doesNotMatch(block, /^ {4}networks:.*visitors/m, name);
     // The backup copies it by SQLite's backup API, as the service writes it (ADR 0099).
-    if (!['visitors', 'editors', 'backup'].includes(name)) assert.doesNotMatch(block, /service-data:/, name);
+    if (!['visitors', 'editors', 'backup', 'collect'].includes(name)) assert.doesNotMatch(block, /service-data:/, name);
   }
   // A volume takes its first owner from the folder it is mounted on.
   assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/service-data\b[^\n]*&& chown 1000:1000 [^\n]*\/service-data\b/);
@@ -827,7 +829,7 @@ test('passes an Admin\'s purge to the service for editors, and keeps its credent
   for (const [name, block] of Object.entries(blocks)) {
     if (['purge', 'editors'].includes(name)) assert.match(block, /^ {6}- purge-control:\/purge-control$/m, name);
     // The backup reads how a purge stands, which it waits for, read-only (ADR 0099).
-    else if (name === 'backup') assert.match(block, /^ {6}- purge-control:\/purge-control:ro$/m, name);
+    else if (['backup', 'collect'].includes(name)) assert.match(block, /^ {6}- purge-control:\/purge-control:ro$/m, name);
     else assert.doesNotMatch(block, /purge-control/, name);
   }
   assert.match(compose, /^volumes:[\s\S]*^ {2}purge-control:$/m);
@@ -1131,4 +1133,20 @@ test('runs nothing in the builder\'s image that imports a package the image does
   };
   for (const program of programs) walk(resolve(root, program));
   assert.deepEqual(outside, []);
+});
+
+// The backup's reach (ADR 0099): the one container with a way out mounts read-only what it only
+// reads, and the collection `konzilo export` runs has neither its secrets nor its way out.
+test('mounts read-only what the backup only reads, and gives the export\'s collection neither the backup\'s secrets nor its way out', () => {
+  const blocks = servicesOf(compose);
+  for (const name of ['backup', 'collect']) {
+    for (const volume of ['forgejo-data:/forgejo-data:ro', 'state:/state:ro', 'site-public:/public:ro', 'purge-control:/purge-control:ro', '${KONZILO_SITE_DIR:-.}:/site:ro']) {
+      assert.ok(blocks[name].includes(`      - ${volume}\n`), `${name}: ${volume}`);
+    }
+  }
+  assert.match(blocks.backup, /^ {4}networks: \[backup\]$/m);
+  assert.match(blocks.backup, /^ {4}secrets: \[backup-key, /m);
+  assert.match(blocks.collect, /^ {4}network_mode: none$/m);
+  assert.match(blocks.collect, /^ {4}profiles: \[tools\]$/m, 'run only when asked');
+  assert.doesNotMatch(blocks.collect, /secrets:|KONZILO_BACKUP_/);
 });

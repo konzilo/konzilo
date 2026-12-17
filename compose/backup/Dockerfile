@@ -20,26 +20,28 @@ ARG GO_DIGEST
 FROM --platform=${BUILDPLATFORM} docker.io/library/golang:${GO}-alpine@sha256:${GO_DIGEST} AS restic
 ARG RESTIC
 ARG X_NET
+ARG PIERREC_LZ4
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /restic
 RUN set -eu; \
 	export CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOTOOLCHAIN=local GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org; \
 	go mod init build; \
-	go get "github.com/restic/restic/cmd/restic@v$RESTIC" "golang.org/x/net@v$X_NET"; \
+	go get "github.com/restic/restic/cmd/restic@v$RESTIC" "golang.org/x/net@v$X_NET" "github.com/pierrec/lz4/v4@v$PIERREC_LZ4"; \
 	go build -trimpath -mod=readonly -ldflags='-s -w' -tags selfupdate,disable_grpc_modules -o /out/restic github.com/restic/restic/cmd/restic; \
 	go clean -cache -modcache
 
 FROM --platform=${BUILDPLATFORM} docker.io/library/golang:${GO}-alpine@sha256:${GO_DIGEST} AS rclone
 ARG RCLONE
 ARG X_NET
+ARG PIERREC_LZ4
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /rclone
 RUN set -eu; \
 	export CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOTOOLCHAIN=local GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org; \
 	go mod init build; \
-	go get "github.com/rclone/rclone@v$RCLONE" "golang.org/x/net@v$X_NET"; \
+	go get "github.com/rclone/rclone@v$RCLONE" "golang.org/x/net@v$X_NET" "github.com/pierrec/lz4/v4@v$PIERREC_LZ4"; \
 	go build -trimpath -mod=readonly -ldflags="-s -w -X github.com/rclone/rclone/fs.Version=v$RCLONE" -o /out/rclone github.com/rclone/rclone; \
 	go clean -cache -modcache
 

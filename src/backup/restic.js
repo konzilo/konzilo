@@ -12,26 +12,22 @@
 
 import { spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { chmod, copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 import { forgetArguments } from './levels.js';
+import { REASON } from './reasons.js';
 
 // The tags a destination's snapshots go by: the archives, and the record of purges.
 export const ARCHIVE_TAG = 'konzilo-archive';
 export const PURGES_TAG = 'konzilo-purges';
 const PURGES_FILE = 'purges.json';
+// How long a call waits for another's lock on the repository, as restic writes a duration.
+const RETRY_LOCK = '30m';
 
-// What a destination's access file may set: what restic reads for S3, Azure, Google Cloud Storage,
-// OpenStack Swift and its REST server, and what rclone reads of a remote's settings.
-const ACCESS = /^(?:AWS_[A-Z0-9_]+|AZURE_[A-Z0-9_]+|GOOGLE_[A-Z0-9_]+|OS_[A-Z0-9_]+|ST_[A-Z0-9_]+|SWIFT_[A-Z0-9_]+|RESTIC_REST_(?:USERNAME|PASSWORD)|RCLONE_[A-Z0-9_]+)$/;
-
-// Why a destination was not written, by a reason the editor names it by: `key`, the backup's key
-// does not open its repository; `none`, it holds no repository, as before its first backup;
-// `unreachable`, it could not be reached; and `restic`, anything else restic said, which `message`
-// holds.
+// Why a destination was not written, by its reason (reasons.js), and what restic said.
 export class ResticFailure extends Error {
   constructor(reason, message) {
     super(message);
@@ -39,46 +35,13 @@ export class ResticFailure extends Error {
   }
 }
 
-// The variables the access file `text` sets, { variables, unknown }: each KEY=value line, a value
-// in quotes taken without them, but `unknown`, the names neither restic nor rclone reads for a
-// destination, which are left out.
-export function accessOf(text) {
-  const variables = {};
-  const unknown = [];
-  for (const line of String(text ?? '').split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (trimmed === '' || trimmed.startsWith('#')) continue;
-    const [, name, raw] = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(trimmed) ?? [];
-    if (!name) {
-      unknown.push(trimmed.split('=')[0].slice(0, 40));
-      continue;
-    }
-    if (!ACCESS.test(name)) {
-      unknown.push(name);
-      continue;
-    }
-    variables[name] = /^(["']).*\1$/.test(raw) ? raw.slice(1, -1) : raw;
-  }
-  return { variables, unknown };
-}
-
-// What refuses a destination of rclone's, `repository`, with the access `variables`: a remote of
-// FTP without TLS, which a backup never takes, or null.
-export function plainFtp(repository, variables) {
-  const remote = /^rclone:([^:]+):/.exec(repository)?.[1];
-  if (!remote) return null;
-  const setting = (name) => String(variables[`RCLONE_CONFIG_${remote.toUpperCase().replaceAll('-', '_')}_${name}`] ?? '').toLowerCase();
-  if (setting('TYPE') !== 'ftp' || setting('TLS') === 'true' || setting('EXPLICIT_TLS') === 'true') return null;
-  return `the remote ${remote} is FTP without TLS, which sends everything in the clear: set RCLONE_CONFIG_${remote.toUpperCase()}_EXPLICIT_TLS=true or _TLS=true, or name another destination`;
-}
-
 // The reason restic's failure says, by its exit status and what it wrote.
-function failureOf(status, said) {
+function resticFailure(status, said) {
   const last = said.trim().split('\n').filter(Boolean).at(-1) ?? `restic ended with ${status}`;
-  if (status === 12) return new ResticFailure('key', last);
-  if (status === 10) return new ResticFailure('none', last);
-  if (/dial tcp|no such host|connection refused|i\/o timeout|network is unreachable|connection reset|could not resolve|Connection timed out|ssh: (?:connect|Could not resolve)|Host key verification failed/i.test(said)) return new ResticFailure('unreachable', last);
-  return new ResticFailure('restic', last);
+  if (status === 12) return new ResticFailure(REASON.key, last);
+  if (status === 10) return new ResticFailure(REASON.none, last);
+  if (/dial tcp|no such host|connection refused|i\/o timeout|network is unreachable|connection reset|could not resolve|Connection timed out|ssh: (?:connect|Could not resolve)|Host key verification failed/i.test(said)) return new ResticFailure(REASON.unreachable, last);
+  return new ResticFailure(REASON.restic, last);
 }
 
 // Readies the home folder `home` for ssh: the backup's SSH key, `sshKey`, copied where only its
@@ -106,13 +69,19 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
     RESTIC_REPOSITORY: repository,
     RESTIC_PASSWORD_FILE: key,
     RESTIC_CACHE_DIR: cache,
-    // rclone reads its remotes from the access file alone, never from a file of its own.
-    RCLONE_CONFIG: '/dev/null',
+    // The time zone restic reads a snapshot's `--time` in.
+    TZ: 'UTC',
     ...variables,
+    // rclone reads its remotes from the access file alone, never from a file of its own, whatever
+    // the access file says.
+    RCLONE_CONFIG: '/dev/null',
   };
   // Runs restic with `args`, its standard input from `input`, a stream, where given, and its
-  // standard output to `output`, a stream, where given; gives { status, out, said }.
-  const options = repository.startsWith('sftp:') ? ['-o', `sftp.args=-F${sshConfigIn(home)}`] : [];
+  // standard output to `output`, a stream, where given; gives { status, out, said, fed }, `fed` the
+  // error that cut its standard input off, or null.
+  // Every call waits for another's lock on the repository, as the backup at its time and one
+  // asked for by `konzilo-backup now` may send to it at once, and one prunes what the other reads.
+  const options = ['--retry-lock', RETRY_LOCK, ...(repository.startsWith('sftp:') ? ['-o', `sftp.args=-F${sshConfigIn(home)}`] : [])];
   const restic = (args, { input = null, output = null } = {}) => new Promise((resolve, reject) => {
     const child = spawn(command, [...options, ...args], { env: environment, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
     const out = [];
@@ -120,12 +89,13 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
     child.stdout.on('data', (chunk) => (output ? output.write(chunk) : out.push(chunk)));
     child.stderr.on('data', (chunk) => said.push(chunk));
     child.on('error', reject);
-    if (input) pipeline(input, child.stdin).catch(() => {});
-    child.on('close', (status) => resolve({ status, out: Buffer.concat(out).toString('utf8'), said: Buffer.concat(said).toString('utf8') }));
+    const fed = input ? pipeline(input, child.stdin).then(() => null, (error) => error) : Promise.resolve(null);
+    child.on('close', async (status) => resolve({ status, out: Buffer.concat(out).toString('utf8'), said: Buffer.concat(said).toString('utf8'), fed: await fed }));
   });
   const must = async (args, options) => {
     const done = await restic(args, options);
-    if (done.status !== 0) throw failureOf(done.status, done.said);
+    if (done.status !== 0) throw resticFailure(done.status, done.said);
+    if (done.fed) throw new ResticFailure(REASON.cut, `what restic was handed was cut off: ${done.fed.message}`);
     return done.out;
   };
   // restic's JSON lines, the last of each kind it wrote.
@@ -136,15 +106,23 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
     async ready() {
       const done = await restic(['cat', 'config', '--quiet']);
       if (done.status === 0) return 'opened';
-      if (done.status !== 10) throw failureOf(done.status, done.said);
+      if (done.status !== 10) throw resticFailure(done.status, done.said);
       await must(['init', '--quiet']);
       return 'made';
     },
-    // Sends the archive in the file `file`, and gives { snapshot, added }, its snapshot's ID and how
-    // many bytes it added to the repository.
-    async send(file) {
-      const out = await must(['backup', '--json', '--quiet', '--tag', ARCHIVE_TAG, '--host', site, '--stdin', '--stdin-filename', name], { input: createReadStream(file) });
+    // Sends the archive in the file `file`, its snapshot taken at `time`, when its parts were
+    // collected, so that a purge is told from it by that moment (purges.js), and gives { snapshot,
+    // added }, its snapshot's ID and how many bytes it added to the repository. A snapshot of less
+    // than the whole archive, as a read cut off leaves it, is let go, and the send fails.
+    async send(file, { time }) {
+      const at = `${new Date(time).toISOString().slice(0, 19).replace('T', ' ')}`;
+      const out = await must(['backup', '--json', '--quiet', '--tag', ARCHIVE_TAG, '--host', site, '--time', at, '--stdin', '--stdin-filename', name], { input: createReadStream(file) });
       const summary = lines(out).findLast((line) => line.message_type === 'summary') ?? {};
+      const { size } = await stat(file);
+      if (summary.total_bytes_processed !== size) {
+        if (summary.snapshot_id) await must(['forget', '--quiet', '--prune', summary.snapshot_id]);
+        throw new ResticFailure(REASON.cut, `restic read ${summary.total_bytes_processed ?? 'none'} of the archive's ${size} bytes, so the snapshot it saved is let go`);
+      }
       return { snapshot: summary.snapshot_id ?? null, added: summary.data_added ?? null };
     },
     // Lets go of the snapshots the counts `keep` do not keep, and of their data.
@@ -158,14 +136,14 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
     dump: (id, output) => must(['dump', '--quiet', id, `/${name}`], { output }),
     // The text of the newest record of purges the repository holds, or null where it holds none.
     async purges() {
-      const held = JSON.parse(await must(['snapshots', '--json', '--tag', PURGES_TAG, '--latest', '1']) || '[]');
+      const held = JSON.parse(await must(['snapshots', '--json', '--tag', PURGES_TAG, '--host', site, '--latest', '1']) || '[]');
       if (held.length === 0) return null;
       return must(['dump', '--quiet', held.at(-1).id, `/${PURGES_FILE}`]);
     },
     // Writes the record of purges `text`, and lets go of every older one.
     async sendPurges(text) {
       await must(['backup', '--quiet', '--tag', PURGES_TAG, '--host', site, '--stdin', '--stdin-filename', PURGES_FILE], { input: Readable.from([text]) });
-      await must(['forget', '--quiet', '--tag', PURGES_TAG, '--keep-last', '1', '--prune']);
+      await must(['forget', '--quiet', '--tag', PURGES_TAG, '--host', site, '--keep-last', '1', '--prune']);
     },
   };
 }

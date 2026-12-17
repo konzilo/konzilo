@@ -35,6 +35,7 @@ COPY src/migrations/core-settings.js src/migrations/migrator.js src/migrations/r
 COPY src/purge/passage-text.js src/purge/
 COPY src/service/source-settings.js src/service/
 COPY src/sources/failures.js src/sources/
+COPY src/backup/reasons.js src/backup/
 RUN node scripts/build-editor.js /editor
 
 # Caddy from its makers' tag, as Go's module proxy serves it, checked with every module it takes

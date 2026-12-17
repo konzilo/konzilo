@@ -151,8 +151,8 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
         h('h3', { style: HEADING }, say('publishing.backup')),
         h('ul', { style: LIST }, [
           ...(backup.none ? [h('li', { key: 'none', style: { color: TONES.bad } }, say('publishing.backupNone'))] : []),
-          ...backup.failing.map(({ setting, destination, at, reason, message }) => h('li', { key: setting, style: { color: TONES.bad } }, say('publishing.backupFailed', { destination, at: momentShown(at), reason: backupReasonShown(reason, message) }))),
-          ...backup.refused.map(({ setting, says }) => h('li', { key: `${setting}#refused`, style: { color: TONES.bad } }, say('publishing.backupRefused', { setting, reason: says }))),
+          ...backup.failing.map(({ setting, destination, at, reason }) => h('li', { key: setting, style: { color: TONES.bad } }, say('publishing.backupFailed', { destination, at: momentShown(at), reason: backupReasonShown(reason) }))),
+          ...backup.refused.map(({ setting }) => h('li', { key: `${setting}#refused`, style: { color: TONES.bad } }, say('publishing.backupRefused', { setting }))),
         ])) : null,
       failing.length > 0 ? h('section', { 'data-feeds': '' },
         h('h3', { style: { margin: '12px 0 4px', font: '600 15px/1.3 system-ui, sans-serif' } }, say('publishing.feeds')),

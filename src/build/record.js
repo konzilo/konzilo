@@ -3,7 +3,8 @@
 // confirmed, an Admin's yes to each data source's run held back, when each data source last
 // succeeded, and the build log (ADR 0031); and what a purge needs of them, which the purge's own
 // program shares too (ADR 0078): two marks, one while a purge holds the builds back and one while
-// a build runs, so that neither runs while the other does. What the service asks of the purge's
+// a build runs, so that neither runs while the other does, and when the last purge was done, by
+// which a backup tells a release built before it (ADR 0099). What the service asks of the purge's
 // program is in a folder the builder does not share (purge/control.js). Written whole and then
 // moved into place, so that a reader never meets half a file.
 
@@ -21,6 +22,7 @@ const SUCCESSES = 'source-successes.json';
 const LOG = 'build-log.jsonl';
 const PURGING = 'purging';
 const BUILDING = 'building';
+const PURGED = 'purged';
 
 export function buildControl(folder) {
   const place = (name) => join(folder, name);
@@ -135,6 +137,18 @@ export function buildControl(folder) {
     // holds them as a purge does, its mark saying whose it is, `by`, so that a later one can tell
     // a mark left by an export that was stopped (src/archive/volumes.js); a purge's says nothing.
     holdBuilds: (by = '') => whole(PURGING, by),
+    // Holds the builds back by the mark `by` where no mark holds them yet, at once, so that of two
+    // that would hold them, a purge and a collection, one alone does; gives whether it did.
+    takeBuilds: (by = '') => {
+      mkdirSync(folder, { recursive: true });
+      try {
+        writeFileSync(place(PURGING), by, { flag: 'wx' });
+        return true;
+      } catch (error) {
+        if (error.code === 'EEXIST') return false;
+        throw error;
+      }
+    },
     releaseBuilds: () => rmSync(place(PURGING), { force: true }),
     buildsHeld: () => existsSync(place(PURGING)),
     // What the mark that holds the builds back says, or null where none does.
@@ -148,5 +162,17 @@ export function buildControl(folder) {
     },
     building: (now) => (now ? whole(BUILDING, '') : rmSync(place(BUILDING), { force: true })),
     isBuilding: () => existsSync(place(BUILDING)),
+    // When the last purge was done, which the purge's program notes while it still holds the
+    // builds, so that a collection of the site's parts tells a release in use built before it,
+    // which may hold what it took (ADR 0099); null before a first.
+    notePurged: (at) => whole(PURGED, `${at}\n`),
+    purgedAt: () => {
+      try {
+        return readFileSync(place(PURGED), 'utf8').trim() || null;
+      } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      }
+    },
   };
 }

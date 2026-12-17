@@ -3,32 +3,32 @@
 // submission, a consent record, mail settings with a password, an incoming feed's post, a data
 // source with a secret setting and the post it wrote, an open share link, redirects, an image and a
 // document, is exported whole by `konzilo export`, locked to a key pair, while a save that comes as
-// Forgejo is paused waits and goes through, after the export is refused while a purge waits and
-// with changes Git tracks; the release alone, exported, serves its pages from a plain static web
-// server and is refused by an import; the archive is refused by an import without its secret key,
-// into another site's folder and into a project that holds data, which it leaves as it was, and
-// imported, with its secret key and `--replace`, into a second project under another name and other
-// ports, cloned from the archive's own site repository. Exporting that one again, unlocked, gives
-// the same refs and objects, LFS objects and rows, but for what a start writes; and there a person
-// signs in with the same password and second factor, a save goes through the hooks Forgejo wrote
-// itself, its webhook asking for the build that publishes it and its feed naming who saved it, a
-// form is taken, the History names who saved each revision, the consent record is found by its ID,
-// the scheduled post is still scheduled, and the data source's next run changes its post rather
-// than writing another. The first project is then exported scrubbed, and no value that logs in,
-// resets a login or opens something is left at any depth, as typed or as each place stored it,
+// the web server holds the saves waits and goes through, after the export is refused while a purge
+// waits and with changes Git tracks; the release alone, exported, serves its pages from a plain
+// static web server and is refused by an import; the archive is refused by an import without its
+// secret key, into another site's folder and into a project that holds data, which it leaves as it
+// was, and imported, with its secret key and `--replace`, into a second project under another name
+// and other ports, cloned from the archive's own site repository. Exporting that one again,
+// unlocked, gives the same refs and objects, LFS objects and rows, but for what a start writes; and
+// there a person signs in with the same password and second factor, a save goes through the hooks
+// Forgejo wrote itself, its webhook asking for the build that publishes it and its feed naming who
+// saved it, a form is taken, the History names who saved each revision, the consent record is found
+// by its ID, the scheduled post is still scheduled, and the data source's next run changes its post
+// rather than writing another. The first project is then exported scrubbed, and no value that logs
+// in, resets a login or opens something is left at any depth, as typed or as each place stored it,
 // each planted first where Forgejo or the service would not keep it by itself, a session, an OAuth
 // authorization code, a recovery code, and a personal share link with its one-time code, while the
 // list of Forgejo's tables the scrub knows is the pinned Forgejo's own; imported into a third
 // project, a local copy, every person signs in with the local copy's known password and the code
 // the `code` command gives, a colleague the copy's settings do not list among them, and a person
-// given a first password by `konzilo first-password`
-// chooses their own, sets up a second factor, publishes and sends a form (ADR 0006's exit test).
-// Exported once more, leaving visitors' data on the server, whole and scrubbed, it holds nothing a
-// visitor gave at any depth and the rest of the service's data as it was, and imported in place of
-// the second project's data, that one starts with no submission or consent record, not even in the
-// consent records' day view, reads back each form's recipients and retention, the data source,
-// the policy's counts, who pushed each save and the consent revisions, and takes a consent and a
-// form. One project's start serves every export (ADR 0014).
+// given a first password by `konzilo first-password` chooses their own, sets up a second factor,
+// publishes and sends a form (ADR 0006's exit test). Exported once more, leaving visitors' data on
+// the server, whole and scrubbed, it holds nothing a visitor gave at any depth and the rest of the
+// service's data as it was, and imported in place of the second project's data, that one starts
+// with no submission or consent record, not even in the consent records' day view, reads back each
+// form's recipients and retention, the data source, the policy's counts, who pushed each save and
+// the consent revisions, and takes a consent and a form. One project's start serves every export
+// (ADR 0014).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -377,7 +377,7 @@ describe('the archive', () => {
   // The key pair the whole archive is locked to, its secret half in a file as age-keygen writes it.
   let keys;
   const identity = join(work, 'identity.txt');
-  let saveWhilePaused;
+  let saveWhileHeld;
   let third;
   let c;
   // The scrubbed archive's file.
@@ -525,7 +525,7 @@ describe('the archive', () => {
 
   test('exports the site whole while a save waits, held at the web server, and goes through', async () => {
     const path = 'articles/a0c000000006.md';
-    let pausedFor = null;
+    let heldFor = null;
     keys = await makeKeyPair();
     writeFileSync(identity, `# public key: ${keys.publicKey}\n${keys.secretKey}\n`, { mode: 0o600 });
     const { file, manifest } = await exportSite({
@@ -535,15 +535,15 @@ describe('the archive', () => {
       kind: 'whole',
       lock: { recipients: [keys.publicKey] },
       docker: dockerOf({ folder: first.directory, env: first.env }),
-      async onPaused() {
+      async onHeld() {
         const started = Date.now();
-        saveWhilePaused = a.change('anna', 'A save while Forgejo is paused', [{ operation: 'create', path, content: base64(article('saved-while-paused')) }]).then(() => Date.now() - started);
+        saveWhileHeld = a.change('anna', 'A save while the saves are held', [{ operation: 'create', path, content: base64(article('saved-while-held')) }]).then(() => Date.now() - started);
         await wait(3000);
-        pausedFor = 3000;
+        heldFor = 3000;
       },
     });
-    assert.ok(pausedFor);
-    const took = await saveWhilePaused;
+    assert.ok(heldFor);
+    const took = await saveWhileHeld;
     assert.ok(took >= 2500, `the save waited, ${took} ms`);
     assert.ok(await a.fileOf(path), 'and went through');
     assert.equal(manifest.kind, 'whole');

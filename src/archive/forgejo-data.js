@@ -1,7 +1,8 @@
 // Forgejo's data as an archive holds it (ADR 0006), taken from its volume, `forgejo-data`, by the
-// backup's container while the saves are held (ADR 0099), or from a copy of it, step by step, and
-// made into a volume again from those parts where the `konzilo` command runs, with Node's SQLite
-// and Git.
+// backup's container, its refs, its database and the list of its LFS objects while the saves are
+// held, and the rest from them afterwards (ADR 0099), or from a copy of it, step by step, and made
+// into a volume again from those parts where the `konzilo` command runs, with Node's SQLite and
+// Git.
 //
 //   forgejo/forgejo.db                        its database, one file written by `VACUUM INTO`, so
 //                                             that no free page or log holds what was deleted
@@ -17,7 +18,8 @@
 // other the database names. The keys are taken only where asked for, of a whole archive.
 
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -45,6 +47,9 @@ export const IMPORT_FOLDER = '.konzilo-import';
 const exists = (path) => stat(path).then(() => true, () => false);
 
 const git = (cwd, ...args) => gitIn(cwd, args, { system: false });
+// Git in a repository whose owner may be another, as Forgejo's volume is mounted in the backup's
+// container, stopped by `signal`.
+const gitOf = (cwd, args, signal) => gitIn(cwd, ['-c', 'safe.directory=*', ...args], { system: false, signal });
 
 // The files below `folder`, each by its path from `folder`, what a folder `tmp` holds left out, as
 // Forgejo keeps there what it has not finished writing.
@@ -94,31 +99,76 @@ export async function forgejoDatabase(database, into) {
   return paths;
 }
 
-// Writes each repository with a ref in `volume`, Forgejo's volume or a copy of it, into `into` as
-// a bundle of every ref, and gives their paths. Git reads a repository Forgejo writes as it stands
-// when the bundle begins, each object before the ref that names it.
-export async function forgejoRepositories(volume, into) {
-  const paths = [];
-  const place = placer(into, paths);
+// Each repository's refs in `volume`, Forgejo's volume or a copy of it, as they stand, for
+// forgejoBundles() to bundle as they stood: [{ owner, name, head, refs: [{ id, ref }] }], `head`
+// what HEAD names. A repository with no ref is left out. `signal`: what stops it.
+export async function forgejoRefs(volume, { signal } = {}) {
+  const repositories = [];
   for (const owner of (await readdir(join(volume, REPOSITORIES)).catch(() => [])).sort()) {
     for (const name of (await readdir(join(volume, REPOSITORIES, owner))).filter((one) => one.endsWith('.git')).sort()) {
       const repository = join(volume, REPOSITORIES, owner, name);
-      const { stdout } = await git(repository, 'for-each-ref', '--count=1');
-      if (stdout.trim() === '') continue;
-      // One thread, so that a repository that has not changed is bundled to the same bytes.
-      await git(repository, '-c', 'pack.threads=1', 'bundle', 'create', '--quiet', await place(`forgejo/repositories/${owner}/${name.slice(0, -'.git'.length)}.bundle`), '--all');
+      const { stdout } = await gitOf(repository, ['for-each-ref', '--format=%(objectname) %(refname)'], signal);
+      const refs = stdout.split('\n').filter(Boolean).map((line) => ({ id: line.slice(0, line.indexOf(' ')), ref: line.slice(line.indexOf(' ') + 1) }));
+      if (refs.length === 0) continue;
+      const head = (await readFile(join(repository, 'HEAD'), 'utf8').catch(() => '')).trim();
+      repositories.push({ owner, name: name.slice(0, -'.git'.length), head, refs });
     }
+  }
+  return repositories;
+}
+
+// Writes each repository of `volume` into `into` as a bundle of the refs `repositories` recorded,
+// as forgejoRefs() gives them, whatever Forgejo has written since, and gives their paths. A bundle
+// is made in a repository of its own in `work`, which borrows the objects of Forgejo's and holds
+// the recorded refs alone, so that Forgejo's is only read.
+export async function forgejoBundles(volume, into, repositories, { work }) {
+  const paths = [];
+  const place = placer(into, paths);
+  for (const { owner, name, head, refs } of repositories) {
+    const borrowing = join(work, 'bundling', owner, `${name}.git`);
+    await rm(borrowing, { recursive: true, force: true });
+    await mkdir(borrowing, { recursive: true });
+    await git(borrowing, 'init', '--quiet', '--bare', '--template=');
+    await writeFile(join(borrowing, 'objects/info/alternates'), `${join(volume, REPOSITORIES, owner, `${name}.git`, 'objects')}\n`);
+    await writeFile(join(borrowing, 'packed-refs'), refs.map(({ id, ref }) => `${id} ${ref}\n`).join(''));
+    if (head !== '') await writeFile(join(borrowing, 'HEAD'), `${head}\n`);
+    // One thread, so that a repository that has not changed is bundled to the same bytes.
+    await git(borrowing, '-c', 'pack.threads=1', 'bundle', 'create', '--quiet', await place(`forgejo/repositories/${owner}/${name}.bundle`), '--all');
+    await rm(borrowing, { recursive: true, force: true });
   }
   return paths;
 }
 
-// Copies each LFS object in `volume` into `into`, by its ID, and the pictures, and gives their
-// paths. `verify`: whether an object is checked against its ID, its SHA-256, as one Forgejo is
-// still writing would not be, which is then left out, since no commit copied before names it.
-export async function forgejoObjects(volume, into, { verify = false } = {}) {
+// Writes each repository with a ref in `volume`, Forgejo's volume or a copy of it, into `into` as
+// a bundle of every ref as it stands, and gives their paths.
+export async function forgejoRepositories(volume, into) {
+  const work = await mkdtemp(join(tmpdir(), 'konzilo-bundles-'));
+  try {
+    return await forgejoBundles(volume, into, await forgejoRefs(volume), { work });
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}
+
+// The LFS objects in `volume`, each by its path below Forgejo's folder of them, for
+// forgejoObjects() to copy. `signal`: what stops it.
+export async function lfsObjectsIn(volume, { signal } = {}) {
+  const listed = [];
+  for (const path of await filesBelow(join(volume, LFS))) {
+    signal?.throwIfAborted();
+    if (/^[0-9a-f]{64}$/.test(path.replaceAll('/', ''))) listed.push(path);
+  }
+  return listed;
+}
+
+// Copies each LFS object in `volume` into `into`, by its ID, those `listed` alone where given, as
+// lfsObjectsIn() gives them, and the pictures, and gives their paths. `verify`: whether an object
+// is checked against its ID, its SHA-256, as one Forgejo is still writing would not be, which is
+// then left out, since no commit copied before names it.
+export async function forgejoObjects(volume, into, { verify = false, listed = null } = {}) {
   const paths = [];
   const place = placer(into, paths);
-  for (const path of await filesBelow(join(volume, LFS))) {
+  for (const path of listed ?? await filesBelow(join(volume, LFS))) {
     const id = path.replaceAll('/', '');
     if (!/^[0-9a-f]{64}$/.test(id)) continue;
     const target = await place(`forgejo/lfs/${id}`);

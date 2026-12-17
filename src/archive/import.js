@@ -20,8 +20,7 @@
 //
 // No hook comes from the archive: Forgejo writes its own as it starts.
 
-import { readFile, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -32,12 +31,22 @@ import { CARRIED, dockerOf, ended } from './compose-project.js';
 import { folderTar } from './files.js';
 import { forgejoVolume, IMPORT_FOLDER } from './forgejo-data.js';
 import { readArchive } from './index.js';
+import { ownFolder } from './own-folder.js';
 import { Refusal } from './refusal.js';
 import { bundleHead, holdsCommit } from './site-repository.js';
 import { CORE_VERSION } from './version.js';
 
 // What an import will not do, said in plain words.
 export class ImportRefusal extends Refusal {}
+
+// An import that broke once it had begun to replace the project's data, so that the project holds
+// neither what it held nor the archive's site whole: `step`, what it was doing, as its log said it.
+export class ImportBroke extends Error {
+  constructor(step, cause) {
+    super(String(cause?.message ?? cause).trim(), { cause });
+    this.step = step;
+  }
+}
 
 // Forgejo's setup of the volume it is handed as a tar: its settings written as its first start
 // writes them, with the archive's keys, its database brought up to date, and the instance's
@@ -116,10 +125,16 @@ export function refusalOf(manifest, project, { bundled }) {
 
 // Imports the archive `file` into the Compose project of the site's folder `folder`, and gives its
 // manifest. `unlock`: what opens it where it is locked, as readArchive() takes it. `replace`:
-// whether a project that holds data is stopped and its volumes removed first.
-export async function importSite({ folder, file, unlock, replace = false, docker = dockerOf({ folder }), log = () => {} }) {
+// whether a project that holds data is stopped and its volumes removed first. `keep`: the volumes,
+// by their names in the project, that a replace leaves as they are, as a restore keeps the purges
+// handed to the backup and not yet sent. `changing()`: what runs as it begins to change the
+// project, once the archive is read and checked, as a restore marks itself unfinished. Throws an
+// ImportBroke where it broke once it had begun to change the project.
+export async function importSite({ folder, file, unlock, replace = false, keep = [], changing = () => {}, docker = dockerOf({ folder }), log = () => {} }) {
   const project = docker.project();
-  const work = await mkdtemp(join(tmpdir(), 'konzilo-import-'));
+  // The archive unlocked, every secret in it, which only its owner reads and nothing leaves behind.
+  const own = await ownFolder('konzilo-import-');
+  const work = own.folder;
   try {
     const unpacked = join(work, 'archive');
     log(`reading ${file}`);
@@ -141,24 +156,46 @@ export async function importSite({ folder, file, unlock, replace = false, docker
     await writeFile(join(forgejo, IMPORT_FOLDER, 'instance-password'), instancePassword);
 
     // Nothing is changed before this point.
-    if (existing.length > 0) {
-      log(`stopping ${project.name} and removing its data`);
-      docker.compose('down', '--volumes', '--remove-orphans');
-      for (const name of docker.existing(volumes)) docker.removeVolume(name);
+    changing();
+    let step;
+    const doing = (what) => log(step = what);
+    try {
+      if (existing.length > 0) {
+        const kept = new Set(keep.map((name) => project.volumes[name]).filter(Boolean));
+        doing(`stopping ${project.name} and removing its data${kept.size > 0 ? ` but ${[...kept].join(', ')}` : ''}`);
+        if (kept.size === 0) {
+          docker.compose('down', '--volumes', '--remove-orphans');
+        } else {
+          // The containers with what each holds of its own, and then the rest, the kept volumes left.
+          docker.compose('rm', '--stop', '--force', '--volumes');
+          docker.compose('down', '--remove-orphans');
+        }
+        for (const name of docker.existing(volumes)) if (!kept.has(name)) docker.removeVolume(name);
+      }
+      doing('building the core\'s image');
+      docker.compose('build', 'seed');
+      for (const volume of CARRIED) docker.createVolume(project.name, volume, project.volumes[volume]);
+      const context = { docker, project, unpacked, work, manifest };
+      doing('making Forgejo\'s data');
+      await steps.forgejo(context);
+      doing('putting the service\'s data back');
+      await steps.service(context);
+      if (manifest.kind === 'whole') {
+        doing('putting the seed\'s state back');
+        await steps.state(context);
+      } else {
+        doing('marking the import as scrubbed');
+        await steps.scrubbed(context);
+      }
+      if (manifest.holds.includes('release')) {
+        doing('putting the release in use back');
+        await steps.release(context);
+      }
+    } catch (error) {
+      throw new ImportBroke(step, error);
     }
-    log('building the core\'s image');
-    docker.compose('build', 'seed');
-    for (const volume of CARRIED) docker.createVolume(project.name, volume, project.volumes[volume]);
-    const context = { docker, project, unpacked, work, manifest };
-    log('making Forgejo\'s data');
-    await steps.forgejo(context);
-    log('putting the service\'s data back');
-    await steps.service(context);
-    if (manifest.kind === 'whole') await steps.state(context);
-    else await steps.scrubbed(context);
-    if (manifest.holds.includes('release')) await steps.release(context);
     return manifest;
   } finally {
-    await rm(work, { recursive: true, force: true });
+    await own.remove();
   }
 }

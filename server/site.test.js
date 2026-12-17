@@ -17,8 +17,8 @@
 // adds nobody; sign-in, save and publish in Chromium, Firefox and WebKit; the tag manager loaded
 // once the site is launched, and not before; an update by `konzilo update` from the release before
 // to this one, after a backup, which keeps the content, the people and their second factors, and
-// one to a version that does not come up, which brings this one back and takes the backup in again,
-// since that version had moved the service's data forward (ADR 0013); a data source held to public
+// one to a version after it that does not come up, which brings this one back, its images, and
+// takes the backup in again, since that version had moved the service's data forward (ADR 0013); a data source held to public
 // addresses, by fetch and by node:http, but a private host the settings name, and to its own
 // settings; and a backup by SFTP to a destination on a second throwaway server, restored onto that
 // server by the line with the same answers and the backup's key, which takes the site's names,
@@ -72,14 +72,17 @@ const ROOTS = PRODUCTION ? [] : readdirSync(join(core, 'server/roots/letsencrypt
 const TRUSTED = PRODUCTION ? undefined : ROOTS.map((file) => readFileSync(file, 'utf8'));
 
 // The release this checkout is, and the release before it, whose site the line installs and
-// `konzilo update` takes to this one. No release before this one carries the core's images, so the
-// test makes a stand-in for it from this checkout, under a version before this one's, its images
-// labelled with that version so that their digests differ. Once a release with images is
-// published, this names it, such as 'v0.41.0', and the test takes its files from GitHub's release
-// and its images from GitHub's registry, as a site that pins it does.
+// `konzilo update` takes to this one. No release before 0.41.0, the first that carries the core's
+// images, has any, so until 0.42.0 the test makes a stand-in for it from this checkout, under a
+// version before this one's, its images labelled with that version so that their digests differ.
+// From 0.42.0 on, this names the last release, 'v0.41.0' first, and the test takes its files from
+// GitHub's release and its images from GitHub's registry, as a site that pins it does.
 const RELEASE_BEFORE = null;
 const THIS = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version;
 const BEFORE = RELEASE_BEFORE ? RELEASE_BEFORE.slice(1) : `${THIS}-rc.1`;
+// A version after this one that does not come up, made from this checkout too, its images labelled
+// with its version, so that a rollback is seen to run this release's images again.
+const AFTER = THIS.replace(/^(\d+)\.(\d+)\.(\d+)$/, (whole, major, minor, patch) => `${major}.${minor}.${Number(patch) + 1}-rc.1`);
 
 // The site repository's name, which names its Compose project and Forgejo's organisation.
 const SITE = 'site';
@@ -268,7 +271,7 @@ describe('a site on a server of its own', () => {
     making = makings(lab, { log: say });
     // The releases first, which take this machine some minutes and the lab nothing: the stand-in for
     // the release before, which is neither scanned nor published, and this one.
-    releases = await makeReleases({ core, name: `konzilo-server-test-${lab.label}`, versions: [...(RELEASE_BEFORE ? [] : [{ version: BEFORE, scan: false }]), { version: THIS, scan: true }], say });
+    releases = await makeReleases({ core, name: `konzilo-server-test-${lab.label}`, versions: [...(RELEASE_BEFORE ? [] : [{ version: BEFORE, scan: false }]), { version: THIS, scan: true }, { version: AFTER, scan: false }], say });
     // The site repository, which pins the release before, with the test's own Compose file: the
     // stand-in SMTP server, the local mailbox's image, which keeps each mail and shows them on its
     // page on the server's loopback alone, in the site's project, where Forgejo reaches it. It
@@ -371,6 +374,8 @@ describe('a site on a server of its own', () => {
     // The site's folder the account's, server.env readable by it alone, and the secrets by it and
     // the containers' user alone.
     assert.equal((await remote.run(`stat -c '%U %a' ${site} ${site}/server.env; stat -c '%u %G %a' ${PLACES.secrets}`, { quiet: true })).trim(), `konzilo 755\nkonzilo 600\n${uid} konzilo 750`);
+    // Compose's two files of settings in the account's shell, as the guide's commands start it.
+    assert.match((await asOwner(remote, 'printf "%s\\n" "$COMPOSE_ENV_FILES"')).said, /^\.env,server\.env$/m);
     // The backup at the smallest level, where no flag named one; the key shown once.
     assert.match(await remote.run(`cat ${site}/server.env`, { quiet: true }), /^KONZILO_BACKUP_1_LEVEL=basic$/m);
     assert.ok(backupKey, installed.said);
@@ -683,13 +688,17 @@ describe('a site on a server of its own', () => {
     await adminSignsIn();
   });
 
-  // A version that does not come up: the site repository's next commit has `editors` move the
-  // service's data forward, as a new release's step would, and stop, as a release with a fault would.
-  // The update brings this release back, and the backup it took, since the data had moved.
-  test('brings this release back where a new version does not come up, and takes the backup in again, since that version had moved the service\'s data forward', async () => {
+  // A version that does not come up: the site repository's next commit raises the pin to a release
+  // after this one, whose images differ from this one's by their digests, and has its `editors` move
+  // the service's data forward, as a new release's step would, and stop, as a release with a fault
+  // would. The update brings this release back, its images, and the backup it took, since the data
+  // had moved.
+  test('brings this release back where a new version does not come up, its images, and takes the backup in again, since that version had moved the service\'s data forward', async () => {
     const at = repository.head();
     const stop = 'const { DatabaseSync } = require(\'node:sqlite\'); new DatabaseSync(\'/service-data/service.sqlite\').exec(\'PRAGMA user_version = 999\'); console.error(\'a version that moved the service\\\'s data forward, and does not start\'); process.exit(1);';
-    const broken = repository.commit('Start a version of the service that moves its data forward and stops', (work) => {
+    const after = Object.values(releases.made[AFTER].images).map(({ reference }) => reference.replace(/^.*@/, ''));
+    assert.ok(after.every((digest) => !released.some((reference) => reference.endsWith(`@${digest}`))), 'the version after this one has images of its own');
+    const broken = repository.raise(`v${AFTER}`, releases.releases, (work) => {
       const file = join(work, 'vendor/konzilo/compose/compose.yaml');
       const text = readFileSync(file, 'utf8');
       const from = text.indexOf('\n  editors:\n');
@@ -701,13 +710,17 @@ describe('a site on a server of its own', () => {
     say('updating the site to a version that does not come up');
     const { status, said } = await asOwner(remote, 'konzilo update');
     assert.equal(status, 1, said);
-    assert.match(said, new RegExp(`konzilo: Konzilo ${THIS.replaceAll('.', '\\.')} did not come up: editors stopped with status 1: a version that moved the service's data forward, and does not start`));
+    assert.match(said, new RegExp(`konzilo: checking the signatures of the \\d+ images of Konzilo ${AFTER.replaceAll('.', '\\.')}, which ${broken.slice(0, 8)} pins`));
+    assert.match(said, new RegExp(`konzilo: Konzilo ${AFTER.replaceAll('.', '\\.')} did not come up: editors stopped with status 1: a version that moved the service's data forward, and does not start`));
     assert.match(said, /konzilo: taking the backup in again, the snapshot [0-9a-f]{8} of backup destination 1, since the service's data had moved forward/);
-    assert.match(said, new RegExp(`konzilo: the update to Konzilo ${THIS.replaceAll('.', '\\.')}, at ${broken.slice(0, 8)}, did not come up: .*\\. Konzilo ${THIS.replaceAll('.', '\\.')}, at ${at.slice(0, 8)}, runs again, with the site as the backup taken before the update held it`));
-    // The release before it runs again, from its commit, with the service's data as it was, and the
-    // backup kept.
+    assert.match(said, new RegExp(`konzilo: the update to Konzilo ${AFTER.replaceAll('.', '\\.')}, at ${broken.slice(0, 8)}, did not come up: .*\\. Konzilo ${THIS.replaceAll('.', '\\.')}, at ${at.slice(0, 8)}, runs again, with the site as the backup taken before the update held it`));
+    // This release runs again, its images by their digests and none of the version after it's, from
+    // its commit, with the service's data as it was, and the backup kept.
     assert.equal((await remote.run(`git -c safe.directory=${site} -C ${site} rev-parse HEAD`, { quiet: true })).trim(), at);
-    for (const { Service, Image } of await running()) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
+    for (const { Service, Image } of await running()) {
+      assert.ok(released.includes(Image), `${Service} runs ${Image}`);
+      assert.ok(!after.some((digest) => Image.endsWith(`@${digest}`)), `${Service} runs ${Image}, of ${AFTER}`);
+    }
     const versions = JSON.parse((await compose(remote, site, 'run --rm --no-deps -T backup node /konzilo/bin/konzilo-data-versions.js', { quiet: true })).trim().split('\n').at(-1));
     assert.ok(versions.service < 999, JSON.stringify(versions));
     // The import took Caddy's data with the rest, so the certificates come again.

@@ -22,8 +22,11 @@
 // empty where none is.
 
 import { CUSTOM, LEVELS, levelOf, timesOf, keepOf } from './levels.js';
+import { plainFtp } from './rclone.js';
 
-// How many destinations a server may name: enough for two companies and a disk of its own.
+// How many destinations a server may name: each one's access file is a Compose secret of its own,
+// which Compose names one by one, so that the number is fixed in its files; three is enough for two
+// companies and a disk of the server's own.
 export const MOST_DESTINATIONS = 3;
 export const NUMBERS = Object.freeze(Array.from({ length: MOST_DESTINATIONS }, (unused, at) => at + 1));
 
@@ -42,6 +45,33 @@ const KINDS = ['sftp', 's3', 'azure', 'gs', 'swift', 'rest', 'rclone'];
 const SUCH_AS = 's3:s3.example.com/bucket/site, sftp:backup@example.org:/srv/backups/site or rclone:remote:site';
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
+
+// What a destination's access file may set: what restic reads for S3, Azure, Google Cloud Storage,
+// OpenStack Swift and its REST server, and what rclone reads of a remote's settings.
+const ACCESS = /^(?:AWS_[A-Z0-9_]+|AZURE_[A-Z0-9_]+|GOOGLE_[A-Z0-9_]+|OS_[A-Z0-9_]+|ST_[A-Z0-9_]+|SWIFT_[A-Z0-9_]+|RESTIC_REST_(?:USERNAME|PASSWORD)|RCLONE_[A-Z0-9_]+)$/;
+
+// The variables the access file `text` sets, { variables, unknown }: each KEY=value line, a value
+// in quotes taken without them, but `unknown`, the names neither restic nor rclone reads for a
+// destination, which are left out.
+export function accessOf(text) {
+  const variables = {};
+  const unknown = [];
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed === '' || trimmed.startsWith('#')) continue;
+    const [, name, raw] = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(trimmed) ?? [];
+    if (!name) {
+      unknown.push(trimmed.split('=')[0].slice(0, 40));
+      continue;
+    }
+    if (!ACCESS.test(name)) {
+      unknown.push(name);
+      continue;
+    }
+    variables[name] = /^(["']).*\1$/.test(raw) ? raw.slice(1, -1) : raw;
+  }
+  return { variables, unknown };
+}
 
 // The kind of the repository `repository`: one of KINDS, `local` for a folder, or null for what
 // restic writes no repository to.
@@ -69,9 +99,14 @@ function destinationFault(setting, repository) {
 }
 
 // The destinations `environment` names, and what it refuses of them: { destinations, refusals },
-// each destination { number, setting, repository, kind, levelName, level, access }, and each
-// refusal { setting, says }, in the order of BACKUP_SETTINGS. A destination refused is none.
-export function backupDestinations(environment) {
+// each destination { number, setting, repository, kind, levelName, level, access, variables,
+// unknown }, `variables` what its access file sets and `unknown` the names there neither restic nor
+// rclone reads, and each refusal { setting, says }, in the order of BACKUP_SETTINGS. A destination
+// refused is none. `readAccess(path)`: the text of an access file, by which a destination rclone
+// would reach by FTP without TLS is refused too, in whichever form it names it, and one whose
+// access file points rclone at a file of its own settings, which no checker reads; where none is
+// given, no access file is read.
+export function backupDestinations(environment, { readAccess = null } = {}) {
   const refusals = [];
   const refuse = (setting, says) => refusals.push({ setting, says });
   const destinations = [];
@@ -91,7 +126,26 @@ export function backupDestinations(environment) {
       refuse(`${setting}_LEVEL`, `${JSON.stringify(levelName)} is no backup level: give ${[...Object.keys(LEVELS), CUSTOM].join(', ').replace(/, (?=[^,]*$)/, ' or ')}`);
       continue;
     }
-    destinations.push({ number, setting, repository, kind: kindOf(repository), levelName, level, access: text(environment[`${setting}_ACCESS_FILE`]) || null });
+    const access = text(environment[`${setting}_ACCESS_FILE`]) || null;
+    let read = { variables: {}, unknown: [] };
+    if (readAccess) {
+      try {
+        read = access ? accessOf(readAccess(access)) : read;
+      } catch (error) {
+        refuse(`${setting}_ACCESS_FILE`, `the access file cannot be read: ${error.code === 'ENOENT' ? 'there is no such file' : error.message}`);
+        continue;
+      }
+      if (Object.hasOwn(read.variables, 'RCLONE_CONFIG')) {
+        refuse(`${setting}_ACCESS_FILE`, 'the access file sets RCLONE_CONFIG, which would have rclone read its remotes from a file of its own that nothing here checks: give the remote\'s settings in the access file itself, a line for each, RCLONE_CONFIG_<REMOTE>_<OPTION>, such as RCLONE_CONFIG_DRIVE_TYPE=drive');
+        continue;
+      }
+      const ftp = plainFtp(repository, read.variables);
+      if (ftp) {
+        refuse(ftp.from === 'access' ? `${setting}_ACCESS_FILE` : setting, ftp.says);
+        continue;
+      }
+    }
+    destinations.push({ number, setting, repository, kind: kindOf(repository), levelName, level, access, ...read });
   }
   if (destinations.some(({ levelName }) => levelName === CUSTOM)) {
     const named = destinations.filter(({ levelName }) => levelName === CUSTOM).map(({ setting }) => setting).join(' and ');
@@ -112,5 +166,9 @@ export function backupDestinations(environment) {
 }
 
 // Each refusal of `environment`'s backup settings, { setting, says }, as the settings' checker
-// says it.
-export const backupRefusals = (environment) => backupDestinations(environment).refusals;
+// says it, with `readAccess` as backupDestinations() takes it.
+export const backupRefusals = (environment, options) => backupDestinations(environment, options).refusals;
+
+// The settings that name a file of the backup's that holds a secret, which no folder every program
+// of the site reads may hold.
+export const BACKUP_SECRET_FILES = Object.freeze(['KONZILO_BACKUP_KEY_FILE', ...NUMBERS.map((number) => `KONZILO_BACKUP_${number}_ACCESS_FILE`), 'KONZILO_BACKUP_SSH_KEY_FILE']);

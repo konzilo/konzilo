@@ -5,31 +5,41 @@
 //
 //   site.bundle         the site repository, its folder's every ref, by `git bundle`
 //   forgejo/…           Forgejo's database, copied by SQLite's backup API while the saves are held
-//                       and then written by `VACUUM INTO`; each repository bundled while they are
-//                       held; each LFS object checked against its ID; its pictures; and, of a whole
-//                       archive, its keys (archive/forgejo-data.js)
+//                       and then written by `VACUUM INTO`; each repository bundled afterwards from
+//                       its refs as they stood while the saves were held; each LFS object listed
+//                       then, copied afterwards and checked against its ID; its pictures; and, of a
+//                       whole archive, its keys (archive/forgejo-data.js)
 //   service/…           the service's data, copied by SQLite's backup API while the saves are held
 //   state/…             the seed's keys and the instance's token, of a whole archive
 //   release/…           the release in use
 //
 // While it collects, a collection holds the builds by the mark a purge holds them by (ADR 0078),
-// and, for the seconds Forgejo's data and the service's are copied, every save (marks.js): the web
-// server holds a request that would write to Forgejo, and the service writes nothing of its own,
-// so that a save waits and then goes through. It refuses while a purge waits, runs or is
-// unfinished, and where one began while it copied, and waits while another collection runs.
+// taken at once, so that a purge waits for it and it refuses while a purge holds them; and, for the
+// seconds a consistent point of the site is taken, every save (marks.js): the web server holds a
+// request that would write to Forgejo, and the service writes nothing of its own, so that a save
+// waits and then goes through. That point is each of Forgejo's repositories' refs, its database
+// and the service's, and the list of LFS objects, so that the hold does not grow with the site; a
+// hold that lasts longer than a save waits, or that its holder was kept from renewing until the
+// point was taken, is given up, and the collection refused. It refuses while a purge waits, runs or
+// is unfinished, where one ran while it collected, and where the release in use was built before
+// the last purge was done, which it may hold what it took of; and waits while another collection
+// runs, the backup's and one asked for by `konzilo-backup now` told apart.
 
 import { execFile } from 'node:child_process';
+import { readdirSync, rmSync, statSync } from 'node:fs';
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { backup, DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
 
+import { releaseMade } from '../build/release.js';
+import { momentOf } from '../format/moment.js';
 import { buildControl } from '../build/record.js';
 import { walk } from '../archive/files.js';
-import { forgejoDatabase, forgejoKeys, forgejoObjects, forgejoRepositories } from '../archive/forgejo-data.js';
+import { forgejoBundles, forgejoDatabase, forgejoKeys, forgejoObjects, forgejoRefs, lfsObjectsIn } from '../archive/forgejo-data.js';
 import { Refusal } from '../archive/refusal.js';
-import { copyServiceData, holdBuilds, purgeStanding, releaseInUse } from '../archive/volumes.js';
-import { backupMarks, collectionMark, staleCollection } from './marks.js';
+import { copyDatabase, copyServiceData, holdBuilds, purgeStanding, releaseInUse } from '../archive/volumes.js';
+import { backupMarks, collectionMark, HOLDER, holderOf, STALE } from './marks.js';
+import { REASON } from './reasons.js';
 
 const run = promisify(execFile);
 
@@ -43,11 +53,21 @@ export const FOLDERS = Object.freeze({
   control: '/control',
   purgeControl: '/purge-control',
   backupControl: '/backup-control',
+  work: '/backup-work',
 });
 
-// Why a collection is not made, said in plain words, by a reason a backup's state names it by:
-// `purge` where a purge waits, runs, is unfinished or ran meanwhile, `building` where a build runs
-// longer than a collection waits for one, and `busy` where another collection does.
+// How often a collection renews its marks, and a run of the backup's program its folder.
+export const RENEW = 10_000;
+
+const RUNS = 'runs';
+// The folder of a run of the backup's program of its own in the backup's work, `work`, by its
+// collection's identity, for the parts it collects and the archive it writes, apart from another
+// run's; renewed every RENEW while the run lives, so that sweepLeft() takes away one a killed run
+// left.
+export const runFolder = (work, collection) => join(work, RUNS, collection.id);
+
+// Why a collection is not made, said in plain words, by a reason a backup's state names it by
+// (reasons.js).
 export class CollectRefusal extends Refusal {
   constructor(reason, message) {
     super(message);
@@ -58,9 +78,15 @@ export class CollectRefusal extends Refusal {
 // How long a collection waits for another, and how often it looks.
 const WAIT_FOR_OTHER = 30 * 60_000;
 const LOOK = 2000;
-// Who collects, as a line names them.
-const WHO = { backup: 'a backup', export: 'an export', restore: 'a restore' };
-const who = (by) => WHO[by] ?? `a collection by ${by}`;
+// How long the saves are held at most: well under the minute and a half the web server holds a
+// save before it refuses it (compose/web/Caddyfile, `lb_try_duration`).
+const HOLD_AT_MOST = 30_000;
+// How often the saves' hold is renewed, well within the seconds it is written ahead.
+const RENEW_SAVES = 500;
+
+// A collection as a line names it, by whom it collects for.
+const NAMED = { backup: 'a backup', export: 'an export' };
+const named = (by) => NAMED[by] ?? 'a collection';
 
 function purgeWords({ standing, what }) {
   const purge = what === 'a passage' ? 'the purge of a passage' : `the purge of ${what}`;
@@ -81,85 +107,156 @@ export async function partsIn(parts) {
   return listed.sort((a, b) => rank(a.path) - rank(b.path) || (a.path < b.path ? -1 : 1));
 }
 
+// The parts an archive that holds `holds`, whole where `whole`, cannot be without, which a
+// collection stopped before its end would leave out.
+const REQUIRED = { site: ['site.bundle', 'forgejo/forgejo.db', 'service/service.sqlite'], whole: ['state/'], release: ['release/'] };
+
+// Each part of REQUIRED that `parts`, by their paths, lack, for an archive that holds `holds`.
+export function partsMissing(parts, { holds, whole = false }) {
+  const required = [...(holds.includes('site') ? [...REQUIRED.site, ...(whole ? REQUIRED.whole : [])] : []), ...(holds.includes('release') ? REQUIRED.release : [])];
+  const paths = parts.map((part) => part.path ?? part);
+  return required.filter((part) => !paths.some((path) => (part.endsWith('/') ? path.startsWith(part) : path === part)));
+}
+
+// Takes away what a collection that was stopped left in `folders`: its mark, once it has not been
+// renewed for long, and the seconds of the saves' hold, and its mark on the builds; and the folder
+// of each run of the backup's program that has not renewed it for as long, with what it held; says
+// each on `log`.
+export function sweepLeft({ folders = FOLDERS, now = Date.now, log = () => {} } = {}) {
+  const left = backupMarks(folders.backupControl, { now }).sweep();
+  if (left) log(`the collection of ${named(left.by)} that was stopped before it ended, last renewed ${left.at}, is taken away`);
+  const control = buildControl(folders.control);
+  if (holderOf(control.buildsHeldBy(), now()) === HOLDER.left) {
+    control.releaseBuilds();
+    log('the builds were held back by a collection that was stopped before it ended: its mark is taken away');
+  }
+  const runs = join(folders.work, RUNS);
+  let names = [];
+  try {
+    names = readdirSync(runs);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  for (const name of names) {
+    const renewed = statSync(join(runs, name), { throwIfNoEntry: false })?.mtimeMs;
+    if (renewed !== undefined && now() - renewed > STALE) {
+      rmSync(join(runs, name), { recursive: true, force: true });
+      log(`what a run of the backup's program that was stopped before it ended left in its work, ${name}, is taken away`);
+    }
+  }
+}
+
 // Git, in the site's folder, which the backup's user does not own.
 const siteGit = (folder, args) => run('git', ['-c', 'safe.directory=*', ...args], { cwd: folder, maxBuffer: 1 << 26, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1' } });
 
-// Copies Forgejo's database, the file `from`, which Forgejo writes, into `to` by SQLite's backup
-// API, page by page, so that the copy is consistent.
-async function copyDatabase(from, to) {
-  const database = new DatabaseSync(from, { readOnly: true });
+// Holds the saves for `collection` by `marks`, renewed, while `take(signal)` takes a consistent
+// point, and gives the point it took, once it has checked that the hold held unbroken until then;
+// lets them go as soon as it is taken, or at `atMost` ms, when it is given up. A hold its holder
+// was kept from renewing is given up too, as a save may have gone through.
+async function holdingSaves(marks, collection, { atMost, take }) {
+  const stop = new AbortController();
+  const giveUp = (refusal) => {
+    marks.releaseSaves();
+    stop.abort(refusal);
+  };
+  const lapsed = () => new CollectRefusal(REASON.lapsed, 'the saves\' hold broke, as the backup was kept from renewing it or its files were taken away, so a save may have gone through as the site was copied. Try again');
+  marks.holdSaves(collection);
+  const renewing = setInterval(() => {
+    if (!stop.signal.aborted && !marks.renewSaves(collection)) giveUp(lapsed());
+  }, RENEW_SAVES);
+  const bound = setTimeout(() => giveUp(new CollectRefusal(REASON.held, `${named(collection.by)} held the saves for longer than ${atMost / 1000} seconds, so it let them go before a save waiting for it was refused, and made nothing. Try again; if it happens again, the server is too slow or too busy to copy the site's databases in that time`)), atMost);
+  const stopped = new Promise((go, fail) => stop.signal.addEventListener('abort', () => fail(stop.signal.reason), { once: true }));
+  stopped.catch(() => {});
   try {
-    database.exec('PRAGMA busy_timeout = 5000');
-    await backup(database, to);
+    const taking = take(stop.signal);
+    taking.catch(() => {});
+    const point = await Promise.race([taking, stopped]);
+    if (!marks.heldUnbroken(collection)) throw lapsed();
+    return point;
   } finally {
-    database.close();
+    clearInterval(renewing);
+    clearTimeout(bound);
+    marks.releaseSaves();
   }
 }
 
 // Collects the site's parts into the folder `into`, with `work` a folder of its own for what is
-// passed through, and gives them as partsIn() does. `by`: who collects, `backup` or `export`, as
-// the marks say. `holds`: ['site'], ['release'] or both. `whole`: whether Forgejo's keys and
-// `state` are taken, as of a whole archive. `settle`: how long the saves are held before the copy
-// begins, so that the web server has seen the mark and a save under way has ended. `onHeld()`: what
-// runs while the saves are held, before anything is copied. `log`: a line for whoever runs it.
-// Throws a CollectRefusal where it is not made.
-export async function collectParts({ into, work, by, holds = ['site', 'release'], whole = true, folders = FOLDERS, settle = 3000, onHeld = async () => {}, renewEvery = 10_000, now = Date.now, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), log = () => {} }) {
+// passed through, and gives { parts, at }: the parts as partsIn() does, and when the consistent
+// point was taken, which dates the archive. `collection`: which it is, as collectionFor() gives
+// it, by which the marks say whose they are. `holds`: ['site'], ['release'] or both. `whole`:
+// whether Forgejo's keys and `state` are taken, as of a whole archive. `settle`: how long the saves
+// are held before the copy begins, so that the web server has seen the mark and a save under way
+// has ended. `holdAtMost`: how long the saves are held at most. `onHeld()`: what runs while the
+// saves are held, before anything is copied. `log`: a line for whoever runs it. Throws a
+// CollectRefusal where it is not made.
+export async function collectParts({ into, work, collection, holds = ['site', 'release'], whole = true, folders = FOLDERS, settle = 3000, holdAtMost = HOLD_AT_MOST, onHeld = async () => {}, renewEvery = RENEW, now = Date.now, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), log = () => {} }) {
   const marks = backupMarks(folders.backupControl, { now });
   for (const until = now() + WAIT_FOR_OTHER; ;) {
-    const { taken, left } = marks.take(by);
-    if (left) log(`the collection of ${who(left.by)} that was stopped before it ended, last renewed ${left.at}, is taken over`);
+    const { taken, left } = marks.take(collection);
+    if (left) log(`the collection of ${named(left.by)} that was stopped before it ended, last renewed ${left.at}, is taken over`);
     if (taken) break;
-    if (now() > until) throw new CollectRefusal('busy', `${who(marks.collecting()?.by ?? 'backup')} has collected the site's parts for longer than another waits for it. Try again once it is done`);
+    if (now() > until) throw new CollectRefusal(REASON.busy, `${named(marks.collecting()?.by)} has collected the site's parts for longer than another waits for it. Try again once it is done`);
     await sleep(LOOK);
   }
   const control = buildControl(folders.control);
-  let buildsMark = collectionMark(by, now());
+  let buildsMark = collectionMark(collection, now());
   let wroteMark = false;
   const renewing = setInterval(() => {
-    marks.renew(by);
+    marks.renew(collection);
     if (wroteMark && control.buildsHeldBy() === buildsMark) {
-      buildsMark = collectionMark(by, now());
+      buildsMark = collectionMark(collection, now());
       control.holdBuilds(buildsMark);
     }
   }, renewEvery);
   try {
     await mkdir(into, { recursive: true });
     await mkdir(work, { recursive: true });
-    const left = control.buildsHeldBy();
-    if (left !== null && staleCollection(left, now()) === true) {
-      control.releaseBuilds();
-      log('the builds were held back by a collection that was stopped before it ended: its mark is taken away');
-    }
     const before = purgeStanding(folders.purgeControl);
-    if (holds.includes('site') && before.standing) throw new CollectRefusal('purge', purgeWords(before));
+    if (holds.includes('site') && before.standing) throw new CollectRefusal(REASON.purge, purgeWords(before));
     const held = await holdBuilds(folders.control, { mark: buildsMark, sleep, now });
-    if (held.building) throw new CollectRefusal('building', 'a build has run for longer than a collection waits for one. Try again once it is done');
     wroteMark = held.wroteMark;
+    if (held.purging) throw new CollectRefusal(REASON.purge, 'a purge holds the builds, and an archive made now could hold half of it. Try again once it is done, as the Purge page says');
+    if (held.building) throw new CollectRefusal(REASON.building, 'a build has run for longer than a collection waits for one. Try again once it is done');
+    if (held.collecting) throw new CollectRefusal(REASON.busy, 'another collection holds the builds. Try again once it is done');
+    // A purge done since the release in use was built may have taken what that release holds, and
+    // the build it asked for, which makes the release anew, has not run yet.
+    const purged = control.purgedAt();
+    const release = holds.includes('release') ? releaseInUse(folders.public) : null;
+    if (release !== null && Date.parse(purged ?? '') >= (releaseMade(release) ?? -Infinity)) throw new CollectRefusal(REASON.rebuild, `a purge was done at ${momentOf(purged)}, after the release in use was built, and the build that makes it anew has not run yet, so an archive made now would hold in the release what the purge took. Try again once the site is published anew`);
+    let at = new Date(now());
     if (holds.includes('site')) {
       log('bundling the site repository');
       await siteGit(folders.site, ['-c', 'pack.threads=1', 'bundle', 'create', '--quiet', join(into, 'site.bundle'), '--all']);
 
-      log('holding the saves while Forgejo\'s data and the service\'s are copied');
+      log('holding the saves while a consistent point of Forgejo\'s data and the service\'s is taken');
       const database = join(work, 'forgejo.db');
       await rm(database, { force: true });
-      marks.holdSaves(by);
-      try {
-        await sleep(settle);
-        await onHeld();
-        await copyDatabase(join(folders.forgejo, 'data/gitea.db'), database);
-        await forgejoRepositories(folders.forgejo, into);
-        await mkdir(join(into, 'service'), { recursive: true });
-        await copyServiceData(join(folders.service, 'service.sqlite'), join(into, 'service/service.sqlite'));
-      } finally {
-        marks.releaseSaves();
-      }
+      const point = await holdingSaves(marks, collection, {
+        atMost: holdAtMost,
+        async take(signal) {
+          await sleep(settle);
+          await onHeld();
+          signal.throwIfAborted();
+          const taken = new Date(now());
+          const refs = await forgejoRefs(folders.forgejo, { signal });
+          await copyDatabase(join(folders.forgejo, 'data/gitea.db'), database, { readOnly: true, signal });
+          await mkdir(join(into, 'service'), { recursive: true });
+          await copyServiceData(join(folders.service, 'service.sqlite'), join(into, 'service/service.sqlite'), { signal });
+          const lfs = await lfsObjectsIn(folders.forgejo, { signal });
+          return { at: taken, refs, lfs };
+        },
+      });
+      at = point.at;
+      // A purge waits for the collection, so none runs while it copies; one that did, as where the
+      // collection's mark on the builds went stale, is told by how the purge stands.
       const after = purgeStanding(folders.purgeControl);
-      if (after.snapshot !== before.snapshot) throw new CollectRefusal('purge', after.standing ? purgeWords(after) : 'a purge ran while the site\'s parts were copied, so they may hold what it took. Try again');
+      if (after.ran !== before.ran) throw new CollectRefusal(REASON.purge, after.standing ? purgeWords(after) : 'a purge ran while the site\'s parts were copied, so they may hold what it took. Try again');
 
-      log('copying Forgejo\'s LFS objects and pictures');
+      log('bundling Forgejo\'s repositories as they stood, and copying its LFS objects and pictures');
+      await forgejoBundles(folders.forgejo, into, point.refs, { work });
       await forgejoDatabase(database, into);
       await rm(database, { force: true });
-      await forgejoObjects(folders.forgejo, into, { verify: true });
+      await forgejoObjects(folders.forgejo, into, { verify: true, listed: point.lfs });
       if (whole) {
         await forgejoKeys(folders.forgejo, into);
         await cp(folders.state, join(into, 'state'), { recursive: true });
@@ -167,14 +264,14 @@ export async function collectParts({ into, work, by, holds = ['site', 'release']
     }
     if (holds.includes('release')) {
       const name = releaseInUse(folders.public);
-      if (name === null) throw new CollectRefusal('no-release', 'the site has no release yet: start it, and try again once its first build is done');
+      if (name === null) throw new CollectRefusal(REASON.noRelease, 'the site has no release yet: start it, and try again once its first build is done');
       log('copying the release in use');
       await cp(join(folders.public, 'releases', name), join(into, 'release'), { recursive: true });
     }
-    return await partsIn(into);
+    return { parts: await partsIn(into), at };
   } finally {
     clearInterval(renewing);
     if (wroteMark && control.buildsHeldBy() === buildsMark) control.releaseBuilds();
-    marks.release(by);
+    marks.release(collection);
   }
 }
