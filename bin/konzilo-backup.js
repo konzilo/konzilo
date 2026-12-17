@@ -49,7 +49,7 @@ import { Refusal } from '../src/archive/refusal.js';
 import { CORE_VERSION } from '../src/archive/version.js';
 import { archivesInHandSince, collectParts, FOLDERS, holdArchive, letArchiveGo, partsMissing, RENEW, runFolder, sweepLeft } from '../src/backup/collect.js';
 import { backupDestinations } from '../src/backup/destinations.js';
-import { diagnostic, WITHOUT_RELEASE } from '../src/backup/diagnostics.js';
+import { ARCHIVE_WITHOUT_RELEASE, diagnostic, WITHOUT_RELEASE } from '../src/backup/diagnostics.js';
 import { backupMarks, collectionFor, markOfCollection } from '../src/backup/marks.js';
 import { backupProgram } from '../src/backup/program.js';
 import { purgesFile, recordWith } from '../src/backup/purges.js';
@@ -136,7 +136,7 @@ async function archive() {
   holdArchive(folder, new Date());
   try {
     const collected = await collectParts({ into: parts, work: pass, collection, log: say });
-    if (collected.withoutRelease) say(`the archive leaves out the release in use, and its manifest says it holds the site alone: ${collected.withoutRelease}`);
+    if (collected.withoutRelease) say(`${ARCHIVE_WITHOUT_RELEASE}${collected.withoutRelease}`);
     const missing = partsMissing(collected.parts, { holds: collected.holds, whole: true });
     if (missing.length > 0) throw new Error(`the site's parts were collected without ${missing.join(', ')}`);
     await rm(file, { force: true });

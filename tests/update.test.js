@@ -139,8 +139,11 @@ test('reads the backup now took from the JSON on its standard output and its exi
   const failed = { number: 2, destination: 's3:s3.example.net/site', level: 'standard', next: '2026-12-17T12:05:00.000Z', last: { at: '2026-12-16T03:00:00.000Z', snapshot: 'e'.repeat(64), added: 0 }, failing: { at: '2026-12-17T12:00:00.000Z', reason: 'unreachable', message: 'Fatal: unable to open repository: dial tcp: i/o timeout' } };
   const stdout = (...destinations) => `${JSON.stringify({ at: '2026-12-17T12:01:00.000Z', destinations, refused: [] })}\n`;
   const stderr = 'konzilo-backup: backing up to KONZILO_BACKUP_1, KONZILO_BACKUP_2\nkonzilo-backup: backed up to KONZILO_BACKUP_1, sftp:backup@example.net:/site: the snapshot ffffffff, 2048 bytes added\n';
-  assert.deepEqual(backupTaken({ status: 0, signal: null, stdout: stdout(took), stderr }), { destination: 1, snapshot, said: [] });
-  assert.deepEqual(backupTaken({ status: 1, signal: null, stdout: stdout(failed, took), stderr: `${stderr}konzilo-backup: warning: the backup to KONZILO_BACKUP_2, s3:s3.example.net/site, failed\n` }), { destination: 1, snapshot, said: ['destination 2, s3:s3.example.net/site, Fatal: unable to open repository: dial tcp: i/o timeout'] });
+  assert.deepEqual(backupTaken({ status: 0, signal: null, stdout: stdout(took), stderr }), { destination: 1, snapshot, said: [], withoutRelease: null });
+  assert.deepEqual(backupTaken({ status: 1, signal: null, stdout: stdout(failed, took), stderr: `${stderr}konzilo-backup: warning: the backup to KONZILO_BACKUP_2, s3:s3.example.net/site, failed\n` }), { destination: 1, snapshot, said: ['destination 2, s3:s3.example.net/site, Fatal: unable to open repository: dial tcp: i/o timeout'], withoutRelease: null });
+  // A snapshot of the site without the release in use, as the archive's collection says it.
+  const left = 'it was built before the purge done at 2026-12-17T04:00:00Z, and may hold what the purge took; the site\'s next build makes it anew';
+  assert.equal(backupTaken({ status: 0, signal: null, stdout: stdout(took), stderr: `konzilo-backup: backing up to KONZILO_BACKUP_1\nkonzilo-backup: the archive leaves out the release in use, and its manifest says it holds the site alone: ${left}\nkonzilo-backup: backed up to KONZILO_BACKUP_1, sftp:backup@example.net:/site: the snapshot ffffffff, 2048 bytes added\n` }).withoutRelease, left);
   const refusal = (message) => (error) => error instanceof UpdateRefusal && error.message === message;
   assert.throws(() => backupTaken({ status: 1, signal: null, stdout: stdout(failed), stderr }), refusal('no backup destination took the backup, so nothing is updated: destination 2, s3:s3.example.net/site, Fatal: unable to open repository: dial tcp: i/o timeout'));
   assert.throws(() => backupTaken({ status: 3, signal: null, stdout: '', stderr: 'konzilo-backup: refused: the site names no backup destination to back up to\n' }), refusal('the backup was refused, so nothing is updated: the site names no backup destination to back up to'));
@@ -258,6 +261,22 @@ test('brings the previous version back where the new one does not come up, with 
   assert.deepEqual(steps, ['fetch', 'verify', 'data', 'answering', 'backup', 'forward', 'pull', 'up', 'failing', 'stop', 'back', 'data', 'up']);
 });
 
+test('says that a snapshot leaves out the release in use, and that the previous version, taken back from it, has none until a build makes one', async () => {
+  const left = 'it was built before the purge done at 2026-12-17T04:00:00Z, and may hold what the purge took; the site\'s next build makes it anew';
+  const backup = { destination: 1, snapshot: 'f'.repeat(64), said: [], withoutRelease: left };
+  const moved = standIn({ backup, up: new Error('failed'), failing: [{ service: 'editors', said: 'editors stopped with status 1' }], after: { forgejo: FORGEJO, service: 24 } });
+  const said = [];
+  await assert.rejects(updateSite(moved.server, { log: (line) => said.push(line) }), (error) => {
+    assert.ok(error instanceof UpdateFailure);
+    assert.equal(error.message, 'the update to Konzilo 0.41.0, at bbbbbbbb, did not come up: editors stopped with status 1. Konzilo 0.40.0, at aaaaaaaa, runs again, with the site as the backup taken before the update held it, since the service\'s data had moved forward, but with no release in use, which the backup left out, so that the site answers only once a build has made one; the backup taken before the update is the snapshot ffffffff of backup destination 1');
+    return true;
+  });
+  assert.deepEqual(said.slice(2, 4), ['took the snapshot ffffffff of backup destination 1', `the snapshot leaves out the release in use: ${left}`]);
+  // Where it was not taken back, the release in use is as it was.
+  const kept = standIn({ backup, up: new Error('failed'), failing: [{ service: 'editors', said: 'editors stopped with status 1' }] });
+  await assert.rejects(updateSite(kept.server), (error) => error instanceof UpdateFailure && /runs again, with its data as it was, which had not moved forward; the backup taken/.test(error.message));
+});
+
 test('takes the backup in again where the new version had moved Forgejo\'s or the service\'s data forward', async () => {
   const { server, steps } = standIn({ up: new Error('failed'), failing: [{ service: 'editors', said: 'editors stopped with status 1' }], after: { forgejo: FORGEJO, service: 24 } });
   await assert.rejects(updateSite(server), (error) => error instanceof UpdateFailure && /runs again, with the site as the backup taken before the update held it, since the service's data had moved forward/.test(error.message));
@@ -335,7 +354,7 @@ function siteIn(folder, { environment = 'KONZILO_PUBLIC_HOST=example.org\n', com
   const docker = { compose: (...args) => (args[0] === 'config' && args[1] === '--environment' ? environment : assert.fail(args.join(' '))), composeDone: (...args) => composed(args) };
   const exportArchive = async ({ file }) => {
     writeFileSync(`${file}site-2026-12-17T12-00-00Z.konzilo`, 'the whole site', { mode: 0o644 });
-    return { file: `${file}site-2026-12-17T12-00-00Z.konzilo` };
+    return { file: `${file}site-2026-12-17T12-00-00Z.konzilo`, manifest: { holds: ['site'] }, withoutRelease: 'the site has none yet; its first build makes one' };
   };
   return serverOf({ folder: site, docker, git: {}, exportArchive });
 }
@@ -350,6 +369,7 @@ test('archives a site with no backup destination into a folder only its owner re
     const backup = await server.backup((line) => said.push(line));
     assert.equal(statSync(join(folder, 'updates')).mode & 0o777, 0o700);
     assert.equal(statSync(backup.file).mode & 0o777, 0o600);
+    assert.equal(backup.withoutRelease, 'the site has none yet; its first build makes one', 'as the export says it');
     assert.match(said[0], /^the site names no backup destination, so the backup is a whole archive of it, unlocked, in .*\/updates, which only the account reads, and which goes once the update has passed$/);
     server.forget(backup);
     assert.equal(existsSync(backup.file), false);
@@ -372,7 +392,7 @@ test('takes the backup by the backup\'s own program through Compose, and reads w
         return { status: 1, signal: null, stdout: Buffer.from(`${JSON.stringify(state)}\n`), stderr: Buffer.from('konzilo-backup: warning: the backup to KONZILO_BACKUP_1, sftp:backup@example.net:/site, failed\n') };
       },
     });
-    assert.deepEqual(await server.backup(() => {}), { destination: 2, snapshot: 'e'.repeat(64), said: ['destination 1, sftp:backup@example.net:/site, cannot reach the server'] });
+    assert.deepEqual(await server.backup(() => {}), { destination: 2, snapshot: 'e'.repeat(64), said: ['destination 1, sftp:backup@example.net:/site, cannot reach the server'], withoutRelease: null });
     assert.deepEqual(asked, ['exec -T backup node /konzilo/bin/konzilo-backup.js now']);
   } finally {
     rmSync(folder, { recursive: true, force: true });

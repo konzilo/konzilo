@@ -21,7 +21,7 @@ import { exportSite } from '../archive/export.js';
 import { importSite } from '../archive/import.js';
 import { Refusal } from '../archive/refusal.js';
 import { restoreSite } from '../archive/restore.js';
-import { BACKUP_REFUSED, BACKUP_SAYS } from '../backup/diagnostics.js';
+import { ARCHIVE_WITHOUT_RELEASE, BACKUP_REFUSED, BACKUP_SAYS } from '../backup/diagnostics.js';
 import { NUMBERS } from '../backup/destinations.js';
 import { restoreChoice } from './choice.js';
 import { markedRestore, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
@@ -100,8 +100,9 @@ export function gitOf(folder) {
 }
 
 // The backup `now` took, from what `docker compose exec backup … now` gave, `done` as spawnSync()
-// gives it: { destination, snapshot, said }, of the first destination that took it, `said` how each
-// that did not stands. `now` writes how each destination stands as JSON alone on its standard
+// gives it: { destination, snapshot, said, withoutRelease }, of the first destination that took it,
+// `said` how each that did not stands, and `withoutRelease` why its archive left out the release in
+// use, as `now` says it on its standard error, else null. `now` writes how each destination stands as JSON alone on its standard
 // output, and ends with 0 where every destination took the backup, 1 where one did not, 3 where it
 // refused, saying why on its standard error after `konzilo-backup: refused: `, and 128 and the
 // signal's number where a signal stopped it (bin/konzilo-backup.js). Throws an UpdateRefusal where
@@ -129,7 +130,8 @@ export function backupTaken(done) {
   const took = state.destinations.filter(({ failing, last }) => !failing && last?.snapshot);
   const said = state.destinations.filter((one) => !took.includes(one)).map(({ number, destination, failing }) => `destination ${number}, ${destination}, ${failing?.message ?? 'took no snapshot'}`);
   if (took.length === 0) throw new UpdateRefusal(`no backup destination took the backup, so nothing is updated: ${said.join('; ')}`);
-  return { destination: took[0].number, snapshot: took[0].last.snapshot, said };
+  const withoutRelease = lines.findLast((line) => line.startsWith(`${BACKUP_SAYS}${ARCHIVE_WITHOUT_RELEASE}`))?.slice(`${BACKUP_SAYS}${ARCHIVE_WITHOUT_RELEASE}`.length) ?? null;
+  return { destination: took[0].number, snapshot: took[0].last.snapshot, said, withoutRelease };
 }
 
 // The services of the project that did not come up, as `docker compose ps` lists them, each with
@@ -197,19 +199,20 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
     hosts: () => checks().map(({ name }) => name),
     untilAnswering: (names) => untilAnswering(checks(), names, { ca }),
     // A backup to each of the site's backup destinations, by the backup's own program in its
-    // container, as `now` takes it: { destination, snapshot, said }, of the first destination that
-    // took it, `said` how each that did not stands. Where the site names no destination, a whole
-    // archive of the site, unlocked, in `updates` beside the site's folder, a folder only the
-    // account reads, mode 700 whatever it was, as a file only the account reads: { file }.
+    // container, as `now` takes it: { destination, snapshot, said, withoutRelease }, as
+    // backupTaken() gives it. Where the site names no destination, a whole archive of the site,
+    // unlocked, in `updates` beside the site's folder, a folder only the account reads, mode 700
+    // whatever it was, as a file only the account reads: { file, withoutRelease }, the last why the
+    // export left out the release in use, else null.
     async backup(log) {
       if (!NUMBERS.some((number) => settings?.[`KONZILO_BACKUP_${number}`])) {
         const updates = join(dirname(folder), 'updates');
         mkdirSync(updates, { recursive: true, mode: 0o700 });
         chmodSync(updates, 0o700);
         log(`the site names no backup destination, so the backup is a whole archive of it, unlocked, in ${updates}, which only the account reads, and which goes once the update has passed`);
-        const { file } = await exportArchive({ folder, file: `${updates}/`, holds: ['site', 'release'], kind: 'whole', lock: null, docker, log });
+        const { file, withoutRelease = null } = await exportArchive({ folder, file: `${updates}/`, holds: ['site', 'release'], kind: 'whole', lock: null, docker, log });
         chmodSync(file, 0o600);
-        return { file };
+        return { file, withoutRelease };
       }
       return backupTaken(docker.composeDone('exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now'));
     },
@@ -303,6 +306,8 @@ export async function updateSite(server, { log = () => {} } = {}) {
   const backup = await server.backup(log);
   for (const words of backup.said ?? []) log(`the backup was not taken at ${words}`);
   log(`took ${shownBackup(backup)}`);
+  // An archive's export has said so as it collected.
+  if (backup.snapshot && backup.withoutRelease) log(`the snapshot leaves out the release in use: ${backup.withoutRelease}`);
   log(`pulling ${to.slice(0, 8)} and the images it names`);
   server.git.forward(to);
   try {
@@ -361,5 +366,5 @@ export async function updateSite(server, { log = () => {} } = {}) {
     const still = server.failing().map(({ said }) => said);
     throw new UpdateFailure(`the update to ${named(files)} did not come up, ${failed.join('; ')}, and ${named(previous)} did not come up again either: ${(still.length > 0 ? still : [lastWords(error)]).join('; ')}. The backup taken before the update is ${shownBackup(backup)}. Once that is put right, start it by hand, as ${shownAccount(server.owner())} in the site's folder: ${byHand.up}`);
   }
-  throw new UpdateFailure(`the update to ${named(files)}, at ${to.slice(0, 8)}, did not come up: ${failed.join('; ')}. ${named(previous)}, at ${from.slice(0, 8)}, runs again${choice.restore ? `, with the site as the backup taken before the update held it, since ${parts} data had moved forward` : ', with its data as it was, which had not moved forward'}; the backup taken before the update is ${shownBackup(backup)}`);
+  throw new UpdateFailure(`the update to ${named(files)}, at ${to.slice(0, 8)}, did not come up: ${failed.join('; ')}. ${named(previous)}, at ${from.slice(0, 8)}, runs again${choice.restore ? `, with the site as the backup taken before the update held it, since ${parts} data had moved forward${backup.withoutRelease ? ', but with no release in use, which the backup left out, so that the site answers only once a build has made one' : ''}` : ', with its data as it was, which had not moved forward'}; the backup taken before the update is ${shownBackup(backup)}`);
 }

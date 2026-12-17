@@ -5,6 +5,9 @@ export const BACKUP_SAYS = 'konzilo-backup: ';
 export const BACKUP_REFUSED = `${BACKUP_SAYS}refused: `;
 // What a collection for an export says, before why, where it leaves out the release in use.
 export const WITHOUT_RELEASE = 'without the release in use: ';
+// What a backup says, before why, where the archive it sends leaves out the release in use: in its
+// log, and to whoever asked for it by `now`, such as `konzilo update`, which says so in turn.
+export const ARCHIVE_WITHOUT_RELEASE = 'the archive leaves out the release in use, and its manifest says it holds the site alone: ';
 
 // `text` as the backup's program writes it on its standard error: each of its lines a diagnostic
 // as GNU writes one, after the program's name, those of a message or a stack that runs over
