@@ -99,13 +99,40 @@ export function sourcesProxy({ privateHosts = [], lookup = resolved, dial = dial
     outgoing.writeHead(code, { 'content-type': 'text/plain; charset=utf-8', 'proxy-status': status(error), connection: 'close' });
     outgoing.end(`${says}\n`);
   };
+  // The same, on the connection a tunnel was asked for on, which is then ended.
+  const answered = (socket, code, reason, { error, says }) => socket.end(`HTTP/1.1 ${code} ${reason}\r\nProxy-Status: ${status(error)}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(`${says}\n`)}\r\nConnection: close\r\n\r\n${says}\n`);
   const told = (at, refusal) => {
     if (refusal.status === 403) log(`The data sources' proxy refused ${at}, which leads to a private network.`);
   };
 
+  const unread = { status: 400, error: 'http_request_error', says: 'the proxy cannot read what this request asks for' };
+  // What a handler throws, which ends no more than its own request, since the proxy is every run's
+  // one way out: it is logged, and answered as the proxy's own failure, 500 with Proxy-Status
+  // (RFC 9209), where nothing has been answered yet, or the connection is ended where something has.
+  const failure = { status: 500, error: 'proxy_internal_error', says: 'the data sources\' proxy failed at this request' };
+  const failed = (error) => log(`The data sources' proxy failed at a request: ${error?.message ?? error}`);
+  const failedAt = (_incoming, outgoing) => (outgoing.headersSent ? outgoing.destroy() : refuse(outgoing, failure));
+  const guarded = (handle, answer) => (...given) => {
+    const fail = (error) => {
+      failed(error);
+      try {
+        answer(...given);
+      } catch {
+        // Nothing more is said where even that fails.
+      }
+    };
+    try {
+      Promise.resolve(handle(...given)).catch(fail);
+    } catch (error) {
+      fail(error);
+    }
+  };
+
   // What is asked of the proxy itself: whether a host may be reached, and whether it is up.
   const own = async (incoming, outgoing) => {
-    const { pathname, searchParams } = new URL(incoming.url, 'http://proxy');
+    const asked = URL.parse(incoming.url, 'http://proxy');
+    if (!asked) return refuse(outgoing, unread);
+    const { pathname, searchParams } = asked;
     if (pathname === '/health') {
       outgoing.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
       return outgoing.end('ok\n');
@@ -122,14 +149,9 @@ export function sourcesProxy({ privateHosts = [], lookup = resolved, dial = dial
     return outgoing.end();
   };
 
-  const server = createServer(async (incoming, outgoing) => {
+  const server = createServer(guarded(async (incoming, outgoing) => {
     if (incoming.url.startsWith('/')) return own(incoming, outgoing);
-    let url;
-    try {
-      url = new URL(incoming.url);
-    } catch {
-      url = null;
-    }
+    const url = URL.parse(incoming.url);
     if (url?.protocol !== 'http:') return refuse(outgoing, { status: 400, error: 'http_request_error', says: 'the proxy passes on a plain http:// request alone, and tunnels the rest by CONNECT' });
     const port = Number(url.port || 80);
     const way = await wayTo(url.hostname, url.host);
@@ -142,21 +164,21 @@ export function sourcesProxy({ privateHosts = [], lookup = resolved, dial = dial
       path: `${url.pathname}${url.search}`,
       headers: { host: url.host, ...passedOn(incoming.headers) },
       createConnection: () => dial({ host: bareHost(url.hostname), port, addresses: way.addresses }),
-    }, (answer) => {
+    }, guarded((answer) => {
       outgoing.writeHead(answer.statusCode, answer.statusMessage, passedOn(answer.headers));
       answer.pipe(outgoing);
-    });
+    }, () => failedAt(incoming, outgoing)));
     passing.on('error', (error) => {
       if (outgoing.headersSent) return outgoing.destroy();
       return refuse(outgoing, { status: 502, error: 'destination_unavailable', says: `${url.host} could not be reached: ${error.message}` });
     });
     outgoing.on('close', () => passing.destroy());
     return incoming.pipe(passing);
-  });
+  }, failedAt));
 
-  server.on('connect', async (incoming, socket, head) => {
+  server.on('connect', guarded(async (incoming, socket, head) => {
     socket.on('error', () => {});
-    const end = (code, reason, { error, says }) => socket.end(`HTTP/1.1 ${code} ${reason}\r\nProxy-Status: ${status(error)}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(`${says}\n`)}\r\nConnection: close\r\n\r\n${says}\n`);
+    const end = (code, reason, refusal) => answered(socket, code, reason, refusal);
     const [, host, given] = AUTHORITY.exec(incoming.url) ?? [];
     const port = Number(given);
     if (!host || port < 1 || port > 65535) return end(400, 'Bad Request', { error: 'http_request_error', says: 'a tunnel is asked for by a host and its port, host:port' });
@@ -180,7 +202,7 @@ export function sourcesProxy({ privateHosts = [], lookup = resolved, dial = dial
     });
     socket.on('close', () => far.destroy());
     return undefined;
-  });
+  }, (_incoming, socket) => (socket.bytesWritten > 0 ? socket.destroy() : answered(socket, failure.status, 'Internal Server Error', failure))));
 
   return server;
 }

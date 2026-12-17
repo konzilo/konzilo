@@ -6,6 +6,8 @@
 // stands in for its connections.
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { createServer, request } from 'node:http';
 import { connect } from 'node:net';
 import { after, before, describe, test } from 'node:test';
@@ -22,6 +24,16 @@ const lookup = async (host) => {
   if (!Object.hasOwn(HOSTS, host)) throw Object.assign(new Error(`getaddrinfo ENOTFOUND ${host}`), { code: 'ENOTFOUND' });
   return HOSTS[host].map((address) => ({ address, family: 4 }));
 };
+
+// What a server on the loopback at `port` says to `message`, written as it stands, to the end.
+const said = (port, message) => new Promise((resolve, reject) => {
+  const socket = connect({ host: '127.0.0.1', port });
+  let heard = '';
+  socket.on('data', (chunk) => { heard += chunk.toString('latin1'); });
+  socket.on('end', () => resolve(heard));
+  socket.on('error', reject);
+  socket.write(message);
+});
 
 describe('the data sources\' proxy', () => {
   // The far side: what it heard, and its port.
@@ -143,6 +155,36 @@ describe('the data sources\' proxy', () => {
     assert.equal((await tunnel('prices.example.com')).status, 400, 'a tunnel with no port');
     assert.equal((await ask('ftp://prices.example.com/close')).status, 400);
     assert.deepEqual(dialled, []);
+  });
+
+  test('answers a request it cannot read with 400, and its own failure with 500, and stays up for every other run', async () => {
+    // The proxy in a process of its own, as it runs in its container, where a throw that no handler
+    // catches ends it; its connections fail at once.
+    const running = spawn(process.execPath, ['--input-type=module', '-e', [
+      `const { sourcesProxy } = await import(${JSON.stringify(new URL('../src/sources/proxy.js', import.meta.url).href)});`,
+      'const lookup = async () => [{ address: \'93.184.215.14\', family: 4 }];',
+      'const dial = () => { throw new Error(\'no connection\'); };',
+      'const proxy = sourcesProxy({ lookup, dial, log: (line) => process.stderr.write(`${line}\\n`) }).listen(0, \'127.0.0.1\', () => process.stdout.write(`${proxy.address().port}\\n`));',
+    ].join('\n')], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let logged = '';
+    running.stderr.on('data', (chunk) => { logged += chunk; });
+    try {
+      const [line] = await once(running.stdout, 'data');
+      const at = Number(String(line).trim());
+      for (const target of ['//', '//[']) {
+        const answer = await said(at, `GET ${target} HTTP/1.1\r\nHost: proxy\r\nConnection: close\r\n\r\n`);
+        assert.match(answer, /^HTTP\/1\.1 400 /, target);
+        assert.match(answer, /\r\nProxy-Status: konzilo-sources-proxy; error=http_request_error\r\n/i, target);
+      }
+      const failed = await said(at, 'CONNECT prices.example.com:443 HTTP/1.1\r\nHost: prices.example.com:443\r\n\r\n');
+      assert.match(failed, /^HTTP\/1\.1 500 /);
+      assert.match(failed, /\r\nProxy-Status: konzilo-sources-proxy; error=proxy_internal_error\r\n/i);
+      assert.match(logged, /failed at a request: no connection/);
+      assert.match(await said(at, 'GET /health HTTP/1.1\r\nHost: proxy\r\nConnection: close\r\n\r\n'), /^HTTP\/1\.1 200 /);
+      assert.equal(running.exitCode, null, 'the proxy still runs');
+    } finally {
+      running.kill();
+    }
   });
 
   test('answers whether a host may be reached, as the core\'s fetch asks it, and that it is up', async () => {
