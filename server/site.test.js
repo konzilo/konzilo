@@ -74,8 +74,18 @@ const freePort = () => new Promise((resolve, reject) => {
 
 // An answer of `name` at `path`, over HTTPS with its certificate checked against the CA's roots,
 // as `servername` names it, or over HTTP; `host`, the Host it is asked for, `name`'s own unless
-// given: { status, headers, body, certificate }.
-const ask = ({ name, path = '/', servername = name, host = name, secure = true, method = 'GET', headers = {}, body }) => new Promise((resolve, reject) => {
+// given: { status, headers, body, certificate }. A name this machine's resolver does not find for a
+// moment, as it may while the run's records are new, is looked up again, three times at most.
+const ask = async (request, tries = 3) => {
+  try {
+    return await askOnce(request);
+  } catch (error) {
+    if (tries <= 1 || !['ENOTFOUND', 'EAI_AGAIN'].includes(error.code)) throw error;
+    await wait(5000);
+    return ask(request, tries - 1);
+  }
+};
+const askOnce = ({ name, path = '/', servername = name, host = name, secure = true, method = 'GET', headers = {}, body }) => new Promise((resolve, reject) => {
   const options = { host: name, path, method, headers: { host, ...headers }, timeout: 30_000, ...(secure ? { servername, ...(TRUSTED ? { ca: TRUSTED } : {}) } : {}) };
   const asked = (secure ? httpsRequest : httpRequest)(options, (answer) => {
     const chunks = [];
