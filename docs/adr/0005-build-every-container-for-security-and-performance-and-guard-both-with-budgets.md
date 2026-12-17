@@ -62,7 +62,6 @@ Numbers make security and performance checkable, and keep them from eroding one 
 - **Google's distroless image for the service.** It held the distribution's libraries at older versions than Debian had published fixes for, and has no package manager to take them by, so the service's image unpacks the same few packages itself, at their newest.
 - **Signing keylessly, or into Sigstore's transparency log.** Keyless signing needs an identity from CI, which is off until the first usable version; and a check that needs Sigstore's services online would hold every server to a service that is neither the site's nor its owner's (ADR 0003).
 - **A release that stops on whatever has a fix, with no acceptance.** Caddy's binary is built by its makers with the Go of its day, and npm holds `tar` at a major version whose advisories are fixed only in the next; no release could pass until they release, so an acceptance names each such one, for a time and a reason, and stops the release again when the time is out.
-
 - **Rootless Docker.** Its default driver loses the client's address, so the jail against guessing cannot work; its alternative driver is five times slower.
 - **Caddy's vendor image as it is, with every capability dropped.** It does not start: `exec /usr/bin/caddy: operation not permitted`, because of a file capability on the binary. Keeping `NET_BIND_SERVICE` was weighed; a one-line own image with `setcap -r` runs as UID 1000 with everything dropped and binds port 80.
 
