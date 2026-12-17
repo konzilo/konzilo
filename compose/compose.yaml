@@ -718,8 +718,8 @@ services:
       - ${KONZILO_SITE_DIR:-.}:/site:ro
 
   # The backup's program as `konzilo export` and `konzilo restore` run it where they need neither
-  # its secrets nor its way out (ADR 0099): to collect the site's parts, by `docker compose run
-  # --rm collect`, and to read and hand over again the purges not yet sent. It mounts what the
+  # its secrets nor its way out (ADR 0099), by `docker compose run --rm collect`: to collect the
+  # site's parts, `parts`, and to read the purges not yet sent, `unsent`. It mounts what the
   # backup mounts, alike, with no network and no secret, and runs only when asked.
   collect:
     <<: *hardened
