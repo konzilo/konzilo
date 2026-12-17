@@ -1,23 +1,29 @@
 // The server test (ADR 0002, ADR 0014): a site on a throwaway server of its own, with fresh names in
-// a test zone, started by the same files as a local copy and a `server.env`, as
-// compose/README.md, A site on a server of its own, says, from a release of this checkout that the
-// test makes as a release is made (ADR 0005, ADR 0011): the core's images for both platforms, in a
-// registry the test runs on this machine, listed, scanned and signed, and a site that
-// `new-site --release` makes from the release's files, having checked their signatures, with no
-// checkout of the core on the server, which checks the images' signatures and the lists of their
-// contents against the public key before it starts them. It proves there
-// what no local copy can:
+// a test zone, installed by the line that installs a site, compose/konzilo-install.sh, run with
+// flags as anyone runs it, from a release of this checkout that the test makes as a release is made
+// (ADR 0005, ADR 0011): the core's images for both platforms, in a registry the test runs on this
+// machine, listed, scanned and signed, and a site repository that `new-site --release` makes from
+// the release's files, having checked their signatures, which the test serves from this machine and
+// the line clones, with no checkout of the core on the server; the line checks the images'
+// signatures and the lists of their contents against the public key before it starts them. It proves there what no local copy can:
+// the server as the line prepares it, Docker with user namespaces, a firewall that lets in SSH, 80
+// and 443 alone, for containers' published ports too, and unattended security updates, and a second
+// run of the line that changes nothing;
 // HTTPS on every host with a certificate from a public CA's ACME, checked against the CA's root and
 // never ignored, Let's Encrypt's staging CA in an ordinary run and its production CA at a release;
 // `www` leading to the public host for good and a foreign name refused; Forgejo's `__Host-`
 // cookies; a seed with no person and no demo content; the first Admin's mail, to a stand-in SMTP
 // server the test runs on the server, and their sign-in with a second factor; a second start that
 // adds nobody; sign-in, save and publish in Chromium, Firefox and WebKit; the tag manager loaded
-// once the site is launched, and not before; a data source held to public addresses, by fetch and
-// by node:http, but a private host the settings name, and to its own settings; and a backup by SFTP
-// to a destination on a second throwaway server, restored onto that server, which takes the site's
-// names, making again the purge of a passage made after the backup, where the first Admin signs in
-// with the same second factor (ADR 0099). It removes the servers and their names whatever happened.
+// once the site is launched, and not before; an update by `konzilo update` from the release before
+// to this one, after a backup, which keeps the content, the people and their second factors, and
+// one to a version that does not come up, which brings this one back and takes the backup in again,
+// since that version had moved the service's data forward (ADR 0013); a data source held to public
+// addresses, by fetch and by node:http, but a private host the settings name, and to its own
+// settings; and a backup by SFTP to a destination on a second throwaway server, restored onto that
+// server by the line with the same answers and the backup's key, which takes the site's names,
+// making again the purge of a passage made after the backup, where the first Admin signs in with
+// the same second factor (ADR 0099). It removes the servers and their names whatever happened.
 //
 //   npm run server
 //
@@ -33,12 +39,12 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import sharp from 'sharp';
 
@@ -49,10 +55,11 @@ import { freePort } from '../acceptance/lib/site.js';
 import { totp } from '../src/totp.js';
 import { serverBrowsers } from './lib/browsers.js';
 import { labFrom, made as makings } from './lib/lab.js';
-import { coreImagesIn, cosignImage, verifyImages } from '../src/core-signatures.js';
-import { compose, COMPOSE, installDocker, PLACES, start, uploadSite, writeSettings } from './lib/prepare.js';
-import { makeRelease } from './lib/release.js';
+import { coreImagesIn } from '../src/core-signatures.js';
+import { asOwner, compose, COMPOSE, install, PLACES, start } from './lib/prepare.js';
+import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
+import { siteRepository } from './lib/site-repository.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
@@ -63,6 +70,16 @@ const PRODUCTION = process.env.KONZILO_TEST_CA === 'production';
 const CA = PRODUCTION ? 'https://acme-v02.api.letsencrypt.org/directory' : 'https://acme-staging-v02.api.letsencrypt.org/directory';
 const ROOTS = PRODUCTION ? [] : readdirSync(join(core, 'server/roots/letsencrypt-staging')).sort().map((file) => join(core, 'server/roots/letsencrypt-staging', file));
 const TRUSTED = PRODUCTION ? undefined : ROOTS.map((file) => readFileSync(file, 'utf8'));
+
+// The release this checkout is, and the release before it, whose site the line installs and
+// `konzilo update` takes to this one. No release before this one carries the core's images, so the
+// test makes a stand-in for it from this checkout, under a version before this one's, its images
+// labelled with that version so that their digests differ. Once a release with images is
+// published, this names it, such as 'v0.41.0', and the test takes its files from GitHub's release
+// and its images from GitHub's registry, as a site that pins it does.
+const RELEASE_BEFORE = null;
+const THIS = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version;
+const BEFORE = RELEASE_BEFORE ? RELEASE_BEFORE.slice(1) : `${THIS}-rc.1`;
 
 // The site repository's name, which names its Compose project and Forgejo's organisation.
 const SITE = 'site';
@@ -99,11 +116,14 @@ describe('a site on a server of its own', () => {
   let lab;
   let making;
   let remote;
-  let release;
-  let registryTunnel;
+  // The test's releases, the one before this one where the test makes it and this one, and the site
+  // repository, which the server clones from here.
+  let releases;
+  let repository;
+  let tunnelBack;
   // The core's images the site's Compose file names, each by its digest.
   let released;
-  let site;
+  const site = PLACES.site;
   let names;
   let origins;
   let browsers;
@@ -111,12 +131,18 @@ describe('a site on a server of its own', () => {
   let launch;
   let mailbox;
   let token;
+  // What the line said as it installed the site, and the backup's key it showed once.
+  let installed;
+  let backupKey;
   // The first Admin, once they have chosen a password and a second factor.
   let admin;
   // The second server, the backup's destination and the restore's (ADR 0099), { address, remote,
   // ready }, and the snapshot of the backup taken to it.
   let second;
   let snapshot;
+  // The public key the line checks the images' signatures against, where another key than the core's
+  // maintainers' signs them.
+  const publicKey = process.env.KONZILO_SIGNING_PUBLIC_KEY ? readFileSync(process.env.KONZILO_SIGNING_PUBLIC_KEY, 'utf8') : undefined;
 
   const api = async (method, path, body) => {
     const answer = await ask({ name: names.git, path: `/api/v1${path}`, method, headers: { authorization: `token ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -145,6 +171,14 @@ describe('a site on a server of its own', () => {
     }
     return null;
   };
+  // The people of each of the site's teams, by their logins.
+  const teamMembers = async () => {
+    const members = {};
+    for (const team of (await api('GET', `/orgs/${SITE}/teams`)).filter(({ name }) => ['admins', 'editors', 'reviewers'].includes(name))) {
+      members[team.name] = (await api('GET', `/teams/${team.id}/members`)).map(({ login }) => login);
+    }
+    return members;
+  };
   // The record of the last build, as the builder keeps it.
   const published = async () => JSON.parse(await compose(remote, site, 'exec -T builder cat /control/published.json', { quiet: true }));
   const landed = async (page, to) => {
@@ -154,18 +188,71 @@ describe('a site on a server of its own', () => {
       assert.fail(`at ${page.url()} rather than ${to}: ${(await page.locator('body').innerText()).slice(0, 1500)}`);
     }
   };
+  // The core's images that run on `server`, each { Service, Image }.
+  const running = async (server = remote) => JSON.parse(`[${(await compose(server, site, 'ps --all --format json', { quiet: true })).trim().split('\n').join(',')}]`).filter(({ Image }) => /\/konzilo-[a-z]+:/.test(Image));
+  // Waits for a certificate for each of the site's names, which comes by itself a moment after a
+  // start that has none.
+  const certificates = async (where = '') => {
+    for (const name of Object.values(names)) await until(`a certificate for ${name}${where}`, async () => (await ask({ name, path: name === names.git ? '/api/healthz' : '/' })).status > 0, 600_000, 5000);
+  };
+  // The first Admin signs in to the editor in Chromium, with the password and the second factor they
+  // chose.
+  const adminSignsIn = async () => {
+    const session = await openEditor('chromium', { origin: origins }, { start: `${origins.site}/admin`, launch });
+    try {
+      await signIn(session, { origin: origins }, admin);
+      await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+    } finally {
+      await session.browser.close();
+    }
+  };
+
+  // The line's answers, as flags: the site's names, the staging CA and its roots, the stand-in SMTP
+  // server, the first Admin, and the backup to the second server by SFTP, with the test's own key
+  // for it and the second server's host key, and no level, which gives the smallest; and the
+  // server's settings beside them, the test's own Compose file, which the site repository holds,
+  // and the private host a data source may reach.
+  const answers = () => [
+    '--repository', repository.address,
+    '--public-host', names.site,
+    '--admin-host', names.admin,
+    '--certificate-email', `${lab.label}@${lab.names.zone}`,
+    '--certificate-ca', CA,
+    ...(ROOTS.length > 0 ? ['--certificate-roots', `${PLACES.test}/certificate-roots.pem`] : []),
+    '--smtp', 'stand-in-mail:1025',
+    '--smtp-protocol', 'smtp',
+    '--mail-from', `konzilo@${names.site}`,
+    '--first-admin-username', ADMIN.login,
+    '--first-admin-name', ADMIN.name,
+    '--first-admin-email', ADMIN.email,
+    '--backup', `sftp:site-backup@${second.address}:/srv/backups/${SITE}`,
+    '--backup-ssh-key', `${PLACES.test}/backup-ssh-key`,
+    '--backup-known-hosts', `${PLACES.test}/backup-known-hosts`,
+    '--setting', 'COMPOSE_FILE=compose.yaml:vendor/konzilo/compose/server.yaml:server-test.yaml',
+    '--setting', `KONZILO_SOURCE_PRIVATE_HOSTS=${PRIVATE_HOST}`,
+  ];
+  // Puts what the line's flags name on `server`, and opens the way to the registry and the site
+  // repository here, by the addresses they have here.
+  const ready = async (server) => {
+    await server.run(`mkdir -p -m 0700 ${PLACES.test}`, { quiet: true });
+    if (ROOTS.length > 0) await server.write(`${PLACES.test}/certificate-roots.pem`, TRUSTED.join('\n'));
+    await server.write(`${PLACES.test}/backup-ssh-key`, readFileSync(join(keys, 'backup'), 'utf8'), '0600');
+    await server.write(`${PLACES.test}/backup-known-hosts`, `${second.address} ${second.hostKey}\n`);
+    return server.reverse({ [releases.port]: releases.port, [repository.port]: repository.port });
+  };
 
   // Whatever happened, the server and its names go, by their IDs.
   let removed = null;
   const removeAll = () => {
     removed ??= (async () => {
       tunnel?.close();
-      registryTunnel?.close();
-      second?.registryTunnel?.close();
+      tunnelBack?.close();
+      second?.tunnelBack?.close();
       try {
         await making?.remove();
       } finally {
-        release?.remove();
+        repository?.remove();
+        releases?.remove();
       }
       rmSync(keys, { recursive: true, force: true });
     })();
@@ -179,76 +266,57 @@ describe('a site on a server of its own', () => {
     lab = labFrom(process.env);
     say(`the log is ${log}; making ${lab.label} below ${lab.names.zone}, ${lab.servers.where}, with ${PRODUCTION ? 'Let\'s Encrypt\'s production' : 'Let\'s Encrypt\'s staging'} CA`);
     making = makings(lab, { log: say });
-    // The release first, which takes this machine some minutes and the lab nothing.
-    release = await makeRelease({ core, name: `konzilo-server-test-${lab.label}`, say });
+    // The releases first, which take this machine some minutes and the lab nothing: the stand-in for
+    // the release before, which is neither scanned nor published, and this one.
+    releases = await makeReleases({ core, name: `konzilo-server-test-${lab.label}`, versions: [...(RELEASE_BEFORE ? [] : [{ version: BEFORE, scan: false }]), { version: THIS, scan: true }], say });
+    // The site repository, which pins the release before, with the test's own Compose file: the
+    // stand-in SMTP server, the local mailbox's image, which keeps each mail and shows them on its
+    // page on the server's loopback alone, in the site's project, where Forgejo reaches it. It
+    // stands too for an interface on the server's own network, at a private address, which a data
+    // source reaches by the name the settings name, through the data sources' proxy.
+    repository = await siteRepository({
+      core,
+      name: SITE,
+      releases: RELEASE_BEFORE ? 'https://github.com/konzilo/konzilo/releases/download' : pathToFileURL(releases.releases).href,
+      tag: `v${BEFORE}`,
+      files: { 'server-test.yaml': ['services:', ...standInMail({ page: '127.0.0.1:8025:8025' }), '    networks:', '      default: {}', '      sources-way-out:', `        aliases: [${PRIVATE_HOST}]`, ''].join('\n') },
+      message: 'Add the server test\'s stand-in SMTP server',
+    });
+    released = coreImagesIn(repository.read('vendor/konzilo/compose/compose.yaml'));
     const zone = `${lab.label}.${lab.names.zone}`;
     names = { site: zone, www: `www.${zone}`, admin: `cms.${zone}`, git: `git.cms.${zone}`, preview: `preview.cms.${zone}` };
     origins = { site: `https://${names.site}`, admin: `https://${names.admin}`, git: `https://${names.git}`, preview: `https://${names.preview}` };
 
-    execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', lab.label, '-f', join(keys, 'key')]);
+    // A key for each server, since Hetzner takes a public key once in a project, and the backup's
+    // own, which the second server's SFTP account lets in.
+    for (const name of ['key', 'key-b', 'backup']) execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `${lab.label}-${name}`, '-f', join(keys, name)]);
     // IPv4 alone, which the site's names lead to by A records, sparing the lab's addresses.
-    const server = await making.server(lab.label, readFileSync(join(keys, 'key.pub'), 'utf8').trim(), { ipv6: false });
+    const [server, made] = await Promise.all([
+      making.server(lab.label, readFileSync(join(keys, 'key.pub'), 'utf8').trim(), { ipv6: false }),
+      making.server(`${lab.label}-b`, readFileSync(join(keys, 'key-b.pub'), 'utf8').trim(), { ipv6: false }),
+    ]);
     await making.point(Object.values(names), server.ipv4);
     remote = remoteServer({ address: server.ipv4, key: join(keys, 'key'), knownHosts: join(keys, 'known_hosts'), log });
-    await remote.reachable();
-    say('preparing the server');
-    await installDocker(remote);
-    // The server pulls the release's images from the registry here, by the address it has here.
-    registryTunnel = await remote.reverse({ [release.port]: release.port });
-    let siteCompose;
-    ({ site, compose: siteCompose } = await uploadSite(remote, core, SITE, release));
-    released = coreImagesIn(siteCompose);
-    // Each image the site runs is the release's, its signatures and the lists of its contents
-    // checked on the server, by cosign there, against the public key before anything starts.
-    await remote.write(`${PLACES.test}/image-signing-key.pub`, readFileSync(release.publicKey, 'utf8'));
-    say('checking the signatures of the release\'s images and their lists of contents on the server');
-    await verifyImages({
-      references: released,
-      key: `${PLACES.test}/image-signing-key.pub`,
-      cosign: cosignImage({ COSIGN: version('COSIGN'), COSIGN_DIGEST: version('COSIGN_DIGEST') }),
-      network: 'host',
-      docker: (args, what) => remote.run(`docker ${shellWords(args)}`, { quiet: true }).catch((error) => {
-        throw new Error(`${what}: ${error.message}`);
-      }),
-    });
-
-    // The stand-in SMTP server, the local mailbox's image, which keeps each mail and shows them on
-    // its page on the server's loopback alone, in the site's project, where Forgejo reaches it.
-    // It stands too for an interface on the server's own network, at a private address, which a
-    // data source reaches by the name the settings name, through the data sources' proxy.
-    await remote.write(`${site}/server-test.yaml`, [
-      'services:',
-      ...standInMail({ page: '127.0.0.1:8025:8025' }),
-      '    networks:',
-      '      default: {}',
-      '      sources-way-out:',
-      `        aliases: [${PRIVATE_HOST}]`,
-      '',
+    second = { address: made.ipv4, remote: remoteServer({ address: made.ipv4, key: join(keys, 'key-b'), knownHosts: join(keys, 'known_hosts'), log }), ready: false };
+    await Promise.all([remote.reachable(), second.remote.reachable()]);
+    // The backup's destination on the second server: an account of SFTP's that lets the backup's
+    // key in, not `backup`, which Ubuntu has already, as a system account no one signs in as.
+    await second.remote.run([
+      'id site-backup >/dev/null 2>&1 || useradd --create-home --shell /bin/sh site-backup',
+      'mkdir -p /home/site-backup/.ssh /srv/backups',
+      `printf '%s\\n' '${readFileSync(join(keys, 'backup.pub'), 'utf8').trim()}' > /home/site-backup/.ssh/authorized_keys`,
+      'chown -R site-backup:site-backup /home/site-backup/.ssh /srv/backups',
+      'chmod 700 /home/site-backup/.ssh && chmod 600 /home/site-backup/.ssh/authorized_keys',
     ].join('\n'));
-    if (ROOTS.length > 0) await remote.write(`${PLACES.test}/certificate-roots.pem`, TRUSTED.join('\n'));
-    await writeSettings(remote, site, {
-      COMPOSE_FILE: 'compose.yaml:vendor/konzilo/compose/server.yaml:server-test.yaml',
-      COMPOSE_PROFILES: '',
-      KONZILO_PORT_MAIL: '',
-      KONZILO_PUBLIC_HOST: names.site,
-      KONZILO_ADMIN_HOST: names.admin,
-      KONZILO_CERTIFICATE_EMAIL: `${lab.label}@${lab.names.zone}`,
-      KONZILO_CERTIFICATE_CA: CA,
-      ...(ROOTS.length > 0 ? { KONZILO_CERTIFICATE_ROOTS_FILE: `${PLACES.test}/certificate-roots.pem` } : {}),
-      KONZILO_FORGEJO_MAIL: 'true',
-      KONZILO_FORGEJO_MAIL_PROTOCOL: 'smtp',
-      KONZILO_FORGEJO_MAIL_FROM: `konzilo@${names.site}`,
-      KONZILO_FORGEJO_SMTP_ADDR: 'stand-in-mail',
-      KONZILO_FORGEJO_SMTP_PORT: '1025',
-      KONZILO_FIRST_ADMIN_USERNAME: ADMIN.login,
-      KONZILO_FIRST_ADMIN_NAME: ADMIN.name,
-      KONZILO_FIRST_ADMIN_EMAIL: ADMIN.email,
-      KONZILO_SOURCE_PRIVATE_HOSTS: PRIVATE_HOST,
-    });
+    second.hostKey = (await second.remote.run('cat /etc/ssh/ssh_host_ed25519_key.pub', { quiet: true })).trim().split(' ').slice(0, 2).join(' ');
+
+    tunnelBack = await ready(remote);
     say('waiting for the zone\'s servers to answer with the names');
     await making.served();
-    say('starting the site, its images pulled from the release by their digests');
-    await start(remote, site);
+    say(`installing the site, which pins ${BEFORE}, by the line`);
+    installed = await install(remote, core, answers(), { publicKey });
+    assert.equal(installed.status, 0, installed.said);
+    backupKey = /shown this once:\n\n {2}(\S+)\n/.exec(installed.said)?.[1];
     say('starting the browsers');
     browsers = await serverBrowsers(remote, core, ROOTS);
     const ports = { browsers: await freePort(), mail: await freePort() };
@@ -256,9 +324,8 @@ describe('a site on a server of its own', () => {
     launch = browsers.connect(ports.browsers);
     mailbox = `http://127.0.0.1:${ports.mail}`;
     token = (await compose(remote, site, 'run --rm --no-deps --entrypoint cat code /state/instance-token', { quiet: true })).trim();
-    // The certificates come by themselves, a moment after the start.
     say('waiting for the certificates');
-    for (const name of Object.values(names)) await until(`a certificate for ${name}`, async () => (await ask({ name, path: name === names.git ? '/api/healthz' : '/' })).status > 0, 300_000, 5000);
+    await certificates();
   }, { timeout: 3_600_000 });
 
   after(async () => {
@@ -279,15 +346,84 @@ describe('a site on a server of its own', () => {
   }, { timeout: 600_000 });
 
   test('runs the core\'s containers from the release\'s images, by their digests, with no checkout of the core on the server', async () => {
-    assert.deepEqual(released, Object.values(release.images).map(({ reference }) => reference).sort());
-    const running = JSON.parse(`[${(await compose(remote, site, 'ps --all --format json', { quiet: true })).trim().split('\n').join(',')}]`);
-    const core = running.filter(({ Image }) => /\/konzilo-[a-z]+:/.test(Image));
-    assert.ok(core.length >= 8, running.map(({ Service, Image }) => `${Service} ${Image}`).join('\n'));
+    if (!RELEASE_BEFORE) assert.deepEqual(released, Object.values(releases.made[BEFORE].images).map(({ reference }) => reference).sort());
+    const core = await running();
+    assert.ok(core.length >= 8, core.map(({ Service, Image }) => `${Service} ${Image}`).join('\n'));
     for (const { Service, Image } of core) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
     // A checkout holds the core's images' Dockerfiles and new-site, which no release carries, but
-    // for the images' own layers, where Docker keeps them.
-    assert.equal((await remote.run('find / -xdev \\( -path /var/lib/docker -o -path /var/lib/containerd \\) -prune -o \\( -name new-site -o -path \'*/compose/web/Dockerfile\' \\) -print -quit', { quiet: true })).trim(), '', 'no checkout of the core');
-    assert.match(await remote.run(`ls ${PLACES.sites}/${SITE}/vendor`, { quiet: true }), new RegExp(`^kntnt-konzilo-${release.tag.slice(1).replaceAll('.', '\\.')}\\.tgz$`, 'm'));
+    // for the images' own layers, where Docker keeps them, and the package the `konzilo` command
+    // runs from, which holds new-site among its commands.
+    assert.equal((await remote.run('find / -xdev \\( -path /var/lib/docker -o -path /var/lib/containerd -o -name node_modules \\) -prune -o \\( -name new-site -o -path \'*/compose/web/Dockerfile\' \\) -print -quit', { quiet: true })).trim(), '', 'no checkout of the core');
+    assert.match(await remote.run(`ls ${site}/vendor`, { quiet: true }), new RegExp(`^kntnt-konzilo-${BEFORE.replaceAll('.', '\\.')}\\.tgz$`, 'm'));
+  });
+
+  test('prepares the server as the line says: Docker at its pinned version, held there, with user namespaces, unattended security updates, and the account that owns the site', async () => {
+    const [engine, composer] = (await remote.run('docker version --format \'{{.Server.Version}}\'; docker compose version --short', { quiet: true })).trim().split('\n');
+    assert.deepEqual([engine, composer], [version('DOCKER'), version('DOCKER_COMPOSE')]);
+    assert.match(await remote.run('docker info --format \'{{json .SecurityOptions}}\'', { quiet: true }), /name=userns/);
+    assert.deepEqual((await remote.run('apt-mark showhold', { quiet: true })).trim().split('\n').sort(), ['containerd.io', 'docker-ce', 'docker-ce-cli', 'docker-compose-plugin']);
+    // A container's user 1000 is none of the server's: user namespaces shift it far above them.
+    const editors = (await compose(remote, site, 'ps -q editors', { quiet: true })).trim();
+    const uid = Number((await remote.run(`ps -o uid= -p "$(docker inspect -f '{{.State.Pid}}' ${editors})"`, { quiet: true })).trim());
+    assert.ok(uid >= 100_000, `editors runs as the server's user ${uid}`);
+    assert.match(await remote.run('apt-config dump APT::Periodic::Unattended-Upgrade', { quiet: true }), /"1";/);
+    assert.equal((await remote.run('systemctl is-enabled apt-daily-upgrade.timer unattended-upgrades.service', { quiet: true })).trim(), 'enabled\nenabled');
+    // The site's folder the account's, server.env readable by it alone, and the secrets by it and
+    // the containers' user alone.
+    assert.equal((await remote.run(`stat -c '%U %a' ${site} ${site}/server.env; stat -c '%u %G %a' ${PLACES.secrets}`, { quiet: true })).trim(), `konzilo 755\nkonzilo 600\n${uid} konzilo 750`);
+    // The backup at the smallest level, where no flag named one; the key shown once.
+    assert.match(await remote.run(`cat ${site}/server.env`, { quiet: true }), /^KONZILO_BACKUP_1_LEVEL=basic$/m);
+    assert.ok(backupKey, installed.said);
+    assert.equal((await remote.run(`cat ${PLACES.secrets}/backup-key`, { quiet: true })).trim(), backupKey);
+    assert.match(installed.said, /Keep it apart from this server/);
+    // Which records to set, and where the first Admin's mail went.
+    for (const name of Object.values(names)) assert.match(installed.said, new RegExp(`^ {2}${name.replaceAll('.', '\\.')}\\. +A +${remote.address.replaceAll('.', '\\.')}$`, 'm'));
+  });
+
+  // Whether this machine reaches `port` on the server, by TCP, within five seconds.
+  const reaches = (port) => new Promise((resolve) => {
+    const socket = connect({ host: remote.address, port, timeout: 5000 });
+    const done = (reached) => {
+      socket.destroy();
+      resolve(reached);
+    };
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+  });
+
+  test('lets in SSH, 80 and 443 alone, to the server itself and to every port a container publishes', async () => {
+    // A port a container publishes on every address, beside the site's, and one the server itself
+    // listens on, each answering on the server.
+    await remote.run([
+      `docker run -d --rm --name konzilo-test-published -p 8080:8025 axllent/mailpit:${version('MAILPIT')}@sha256:${version('MAILPIT_DIGEST')} >/dev/null`,
+      '(setsid python3 -m http.server 8081 --bind 0.0.0.0 --directory /tmp </dev/null >/dev/null 2>&1 &)',
+    ].join('\n'), { quiet: true });
+    try {
+      await until('both ports answering on the server', async () => (await remote.run('for port in 8080 8081; do curl -s -o /dev/null -w "%{http_code} " "http://127.0.0.1:$port/" || true; done', { quiet: true })).trim() === '200 200', 60_000);
+      assert.deepEqual({ 22: await reaches(22), 80: await reaches(80), 443: await reaches(443), 8080: await reaches(8080), 8081: await reaches(8081) }, { 22: true, 80: true, 443: true, 8080: false, 8081: false });
+    } finally {
+      await remote.run('docker rm -f konzilo-test-published >/dev/null 2>&1; pkill -f "^python3 -m http.server 8081" || true', { quiet: true });
+    }
+  });
+
+  test('changes nothing at a second run of the line with the same answers', async () => {
+    // What the line makes, its files and their owners, the firewall's rules, Docker's own process,
+    // and each container, by its ID and when it started.
+    const state = () => remote.run([
+      `md5sum /etc/docker/daemon.json /etc/apt/sources.list.d/docker.list /etc/apt/apt.conf.d/20auto-upgrades /usr/local/sbin/konzilo-firewall /etc/systemd/system/konzilo-firewall.service /usr/local/bin/konzilo /etc/konzilo/image-signing-key.pub ${site}/server.env ${PLACES.secrets}/*`,
+      `stat -c '%n %u %g %a' /srv/konzilo ${site} ${site}/server.env ${PLACES.secrets} ${PLACES.secrets}/*`,
+      'iptables -S; ip6tables -S',
+      'apt-mark showhold; pidof dockerd',
+      `git -c safe.directory=${site} -C ${site} rev-parse HEAD`,
+      'docker inspect -f \'{{.Name}} {{.Id}} {{.State.StartedAt}}\' $(docker ps -aq) | sort',
+    ].join('\n'), { quiet: true });
+    const before = await state();
+    const again = await install(remote, core, answers(), { publicKey });
+    assert.equal(again.status, 0, again.said);
+    assert.match(again.said, /konzilo-install: this server was prepared already, and nothing changed/);
+    assert.doesNotMatch(again.said, /shown this once/, 'the backup\'s key shown once alone');
+    assert.equal(await state(), before);
   });
 
   test('answers every host over HTTPS, with a certificate that verifies against the CA\'s root, for its name', async () => {
@@ -390,6 +526,16 @@ describe('a site on a server of its own', () => {
     assert.ok(remember, (page.headers['set-cookie'] ?? []).join('\n'));
     assert.match(remember, /;\s*Secure/i);
     assert.match(remember, /;\s*Path=\/(;|$)/i);
+  });
+
+  // What a jail against guessing passwords reads (compose/README.md): Forgejo's line of each sign-in
+  // that failed, in the system's journal, with the address it came from, as the web server tells it.
+  test('names the address a sign-in failed from in Forgejo\'s log in the system\'s journal, which a jail reads', async () => {
+    const from = (await remote.run('printf %s "${SSH_CLIENT%% *}"', { quiet: true })).trim();
+    const answer = await ask({ name: names.git, path: '/user/login', method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `user_name=${ADMIN.login}&password=not-the-password` });
+    assert.ok(answer.status < 500, String(answer.status));
+    const line = `Failed authentication attempt for ${ADMIN.login} from ${from}`;
+    await until('the failed sign-in in the journal', async () => (await remote.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-forgejo-1 --since -10min`, { quiet: true })).includes(line), 60_000);
   });
 
   test('adds nobody at a second start of the whole project, which finds an Admin', async () => {
@@ -505,6 +651,74 @@ describe('a site on a server of its own', () => {
     await until('the launched release, which loads the tag manager', loads, 60_000);
   });
 
+  // An update (ADR 0013): the site repository raises its pin to this release, and `konzilo update`,
+  // the command of the release the site pins, run on the server by the account that owns the site,
+  // checks the new images' signatures, takes a backup to the site's destination, pulls, starts this
+  // release and waits until each host answers.
+  test('updates the site from the release before to this one, after a backup, keeping its content, its people and their second factors', async () => {
+    assert.ok(admin, 'the first Admin has signed in');
+    const kept = { post: await savedPost('Published in chromium'), members: await teamMembers() };
+    const from = repository.head();
+    const raised = repository.raise(`v${THIS}`, releases.releases);
+    say(`updating the site from ${BEFORE} to ${THIS}`);
+    const { status, said } = await asOwner(remote, 'konzilo update');
+    assert.equal(status, 0, said);
+    const lines = said.split('\n');
+    const at = (pattern) => lines.findIndex((line) => pattern.test(line));
+    assert.ok(at(new RegExp(`^konzilo: checking the signatures of the \\d+ images of Konzilo ${THIS.replaceAll('.', '\\.')}, which ${raised.slice(0, 8)} pins$`)) >= 0, said);
+    // The backup to the site's destination, before anything is pulled.
+    const took = at(/^konzilo: took the snapshot [0-9a-f]{8} of backup destination 1$/);
+    assert.ok(at(/^konzilo: taking a backup first$/) >= 0 && at(/^konzilo: taking a backup first$/) < took, said);
+    assert.ok(took < at(/^konzilo: pulling /), 'the backup is taken before anything is pulled');
+    assert.ok(at(new RegExp(`^konzilo: updated the site from Konzilo ${BEFORE.replaceAll('.', '\\.')}, at ${from.slice(0, 8)}, to Konzilo ${THIS.replaceAll('.', '\\.')}, at ${raised.slice(0, 8)}$`)) >= 0, said);
+    // This release's images run, from the commit that raised the pin, and the backup is let go.
+    released = coreImagesIn(repository.read('vendor/konzilo/compose/compose.yaml'));
+    assert.deepEqual(released, Object.values(releases.made[THIS].images).map(({ reference }) => reference).sort());
+    for (const { Service, Image } of await running()) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
+    assert.equal((await remote.run(`git -c safe.directory=${site} -C ${site} rev-parse HEAD`, { quiet: true })).trim(), raised);
+    // The content and the people as they were, and the first Admin signs in with the same second
+    // factor.
+    assert.deepEqual({ post: await savedPost('Published in chromium'), members: await teamMembers() }, kept);
+    await until(`${kept.post.address} on the public site`, async () => (await ask({ name: names.site, path: kept.post.address })).status === 200, 300_000, 3000);
+    await adminSignsIn();
+  });
+
+  // A version that does not come up: the site repository's next commit has `editors` move the
+  // service's data forward, as a new release's step would, and stop, as a release with a fault would.
+  // The update brings this release back, and the backup it took, since the data had moved.
+  test('brings this release back where a new version does not come up, and takes the backup in again, since that version had moved the service\'s data forward', async () => {
+    const at = repository.head();
+    const stop = 'const { DatabaseSync } = require(\'node:sqlite\'); new DatabaseSync(\'/service-data/service.sqlite\').exec(\'PRAGMA user_version = 999\'); console.error(\'a version that moved the service\\\'s data forward, and does not start\'); process.exit(1);';
+    const broken = repository.commit('Start a version of the service that moves its data forward and stops', (work) => {
+      const file = join(work, 'vendor/konzilo/compose/compose.yaml');
+      const text = readFileSync(file, 'utf8');
+      const from = text.indexOf('\n  editors:\n');
+      const to = text.indexOf('\n  visitors:\n', from);
+      const block = text.slice(from, to).replace('restart: unless-stopped', 'restart: "no"').replace('command: ["node", "/konzilo/bin/konzilo-service.js", "editors"]', `command: ["node", "-e", ${JSON.stringify(stop)}]`);
+      assert.match(block, /restart: "no"[\s\S]*command: \["node", "-e"/);
+      writeFileSync(file, `${text.slice(0, from)}${block}${text.slice(to)}`);
+    });
+    say('updating the site to a version that does not come up');
+    const { status, said } = await asOwner(remote, 'konzilo update');
+    assert.equal(status, 1, said);
+    assert.match(said, new RegExp(`konzilo: Konzilo ${THIS.replaceAll('.', '\\.')} did not come up: editors stopped with status 1: a version that moved the service's data forward, and does not start`));
+    assert.match(said, /konzilo: taking the backup in again, the snapshot [0-9a-f]{8} of backup destination 1, since the service's data had moved forward/);
+    assert.match(said, new RegExp(`konzilo: the update to Konzilo ${THIS.replaceAll('.', '\\.')}, at ${broken.slice(0, 8)}, did not come up: .*\\. Konzilo ${THIS.replaceAll('.', '\\.')}, at ${at.slice(0, 8)}, runs again, with the site as the backup taken before the update held it`));
+    // The release before it runs again, from its commit, with the service's data as it was, and the
+    // backup kept.
+    assert.equal((await remote.run(`git -c safe.directory=${site} -C ${site} rev-parse HEAD`, { quiet: true })).trim(), at);
+    for (const { Service, Image } of await running()) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
+    const versions = JSON.parse((await compose(remote, site, 'run --rm --no-deps -T backup node /konzilo/bin/konzilo-data-versions.js', { quiet: true })).trim().split('\n').at(-1));
+    assert.ok(versions.service < 999, JSON.stringify(versions));
+    // The import took Caddy's data with the rest, so the certificates come again.
+    await certificates(' after the restore');
+    const { address } = await savedPost('Published in chromium');
+    await until(`${address} on the public site`, async () => (await ask({ name: names.site, path: address })).status === 200, 300_000, 3000);
+    await adminSignsIn();
+    // The site's developer takes the version back out of the site repository.
+    repository.revert();
+  });
+
   // A site's data sources on a server (ADR 0087): their network's one way out is the data sources'
   // proxy, which lets public addresses through alone, by whatever means a module reaches out, but a
   // private host the settings name, and a source reads none of the server's secrets. A source
@@ -580,35 +794,6 @@ describe('a site on a server of its own', () => {
 
   test('backs the site up by SFTP to a destination on a second server', async () => {
     assert.ok(admin, 'the first Admin has signed in');
-    // A key of its own for the second server, as Hetzner takes a public key once in a project, and
-    // the backup's own, which its SFTP account lets in.
-    for (const name of ['key-b', 'backup']) execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `${lab.label}-${name}`, '-f', join(keys, name)]);
-    say('making the second server, the backup\'s destination');
-    // IPv4 alone, which the site's names lead to, sparing the project's addresses.
-    const made = await making.server(`${lab.label}-b`, readFileSync(join(keys, 'key-b.pub'), 'utf8').trim(), { ipv6: false });
-    second = { address: made.ipv4, remote: remoteServer({ address: made.ipv4, key: join(keys, 'key-b'), knownHosts: join(keys, 'known_hosts'), log }), ready: false };
-    await second.remote.reachable();
-    await second.remote.run([
-      // Not `backup`, which Ubuntu has already, as a system account no one signs in as.
-      'id site-backup >/dev/null 2>&1 || useradd --create-home --shell /bin/sh site-backup',
-      'mkdir -p /home/site-backup/.ssh /srv/backups',
-      `printf '%s\\n' '${readFileSync(join(keys, 'backup.pub'), 'utf8').trim()}' > /home/site-backup/.ssh/authorized_keys`,
-      'chown -R site-backup:site-backup /home/site-backup/.ssh /srv/backups',
-      'chmod 700 /home/site-backup/.ssh && chmod 600 /home/site-backup/.ssh/authorized_keys',
-    ].join('\n'));
-    const hostKey = (await second.remote.run('cat /etc/ssh/ssh_host_ed25519_key.pub', { quiet: true })).trim().split(' ').slice(0, 2).join(' ');
-    await remote.write(`${PLACES.secrets}/backup-key`, `${randomBytes(24).toString('base64url')}\n`, '0600');
-    await remote.write(`${PLACES.secrets}/backup-ssh-key`, readFileSync(join(keys, 'backup'), 'utf8'), '0600');
-    await remote.write(`${PLACES.secrets}/backup-known-hosts`, `${made.ipv4} ${hostKey}\n`);
-    await remote.run(`chown 1000:1000 ${PLACES.secrets}/backup-*`, { quiet: true });
-    await remote.run(`cd ${site} && cat >> server.env`, { quiet: true, input: [
-      `KONZILO_BACKUP_1=sftp:site-backup@${made.ipv4}:/srv/backups/${SITE}`,
-      `KONZILO_BACKUP_KEY_FILE=${PLACES.secrets}/backup-key`,
-      `KONZILO_BACKUP_SSH_KEY_FILE=${PLACES.secrets}/backup-ssh-key`,
-      `KONZILO_BACKUP_KNOWN_HOSTS_FILE=${PLACES.secrets}/backup-known-hosts`,
-      '',
-    ].join('\n') });
-    await start(remote, site);
     await built(await changePost('Published in chromium', (text) => `${text.trimEnd()}\n\nAsk ${PASSAGE} about it.\n`, 'Name the contact'));
     say('backing up');
     const state = JSON.parse((await compose(remote, site, 'exec -T backup node /konzilo/bin/konzilo-backup.js now', { quiet: true })).trim().split('\n').at(-1));
@@ -635,47 +820,35 @@ describe('a site on a server of its own', () => {
     say('restoring onto the second server');
     await compose(remote, site, 'down');
     await making.repoint(Object.values(names), second.address);
-    // The second server: Docker, the site repository with its `server.env` as the first holds them,
-    // the backup's key and SSH key, an instance password of its own, the CA's roots, the way to the
-    // release's registry, and for the `konzilo` command, as `npx konzilo` runs it, Node from the
-    // image versions.env pins and the release's package from the site's vendor/, with no checkout
-    // of the core.
-    await installDocker(second.remote);
-    const folder = await remote.run(`tar -C ${PLACES.sites} -c ${SITE} | base64 -w0`, { quiet: true });
-    await second.remote.run(`mkdir -p ${PLACES.sites} && base64 -d | tar -x -C ${PLACES.sites}`, { input: folder, quiet: true });
-    const secrets = await remote.run(`tar -C ${PLACES.secrets} -c backup-key backup-ssh-key backup-known-hosts | base64 -w0`, { quiet: true });
-    await second.remote.run(`mkdir -p ${PLACES.secrets} && base64 -d | tar -x -C ${PLACES.secrets} && head -c 24 /dev/urandom | base64 | tr -d '/+=' > ${PLACES.secrets}/instance-password && chown -R 1000:1000 ${PLACES.secrets} && chmod 0700 ${PLACES.secrets} && chmod 0600 ${PLACES.secrets}/instance-password`, { input: secrets, quiet: true });
-    if (ROOTS.length > 0) await second.remote.write(`${PLACES.test}/certificate-roots.pem`, TRUSTED.join('\n'));
-    second.registryTunnel = await second.remote.reverse({ [release.port]: release.port });
-    const node = `node:${version('NODE_RELEASE')}-bookworm-slim@sha256:${version('NODE_DIGEST')}`;
-    const cli = `${PLACES.test}/konzilo`;
-    await second.remote.run(`docker create --name konzilo-node ${node} >/dev/null && docker cp konzilo-node:/usr/local/bin/node /usr/local/bin/node && docker rm konzilo-node >/dev/null
-mkdir -p ${cli}
-docker run --rm --volume ${site}/vendor:/vendor:ro --volume ${cli}:/cli --workdir /cli ${node} npm install --omit=dev --omit=peer --no-audit --no-fund --loglevel=error /vendor/kntnt-konzilo-${release.tag.slice(1)}.tgz`);
-    second.ready = true;
-
-    const restored = await second.remote.run(`cd ${site} && COMPOSE_ENV_FILES=.env,server.env node ${cli}/node_modules/@kntnt/konzilo/bin/konzilo.js restore 2>&1`);
-    assert.match(restored, new RegExp(`konzilo: restored the site ${SITE} from the snapshot ${snapshot.slice(0, 8)} of destination 1, taken `));
-    assert.match(restored, /konzilo: made again the purge of a passage, asked for by /);
-    assert.doesNotMatch(restored, new RegExp(PASSAGE), 'the passage is never said');
+    // The second server, prepared by the line with the same answers and the backup's key, which it
+    // was shown, which brings the site back from the newest backup before its first start. Its clone
+    // of the site repository holds the commit the first server's folder was at.
+    second.tunnelBack = await ready(second.remote);
+    await second.remote.write(`${PLACES.test}/backup-key`, `${backupKey}\n`, '0600');
     await making.served();
-    await start(second.remote, site);
-    for (const name of Object.values(names)) await until(`a certificate for ${name} on the second server`, async () => (await ask({ name, path: name === names.git ? '/api/healthz' : '/' })).status > 0, 600_000, 5000);
+    second.ready = true;
+    const restored = await install(second.remote, core, [...answers(), '--backup-key', `${PLACES.test}/backup-key`, '--restore'], { publicKey });
+    assert.equal(restored.status, 0, restored.said);
+    assert.match(restored.said, new RegExp(`konzilo: restored the site ${SITE} from the snapshot ${snapshot.slice(0, 8)} of destination 1, taken `));
+    assert.match(restored.said, /konzilo: made again the purge of a passage, asked for by /);
+    assert.doesNotMatch(restored.said, new RegExp(PASSAGE), 'the passage is never said');
+    assert.doesNotMatch(restored.said, /shown this once/, 'a key given is not shown');
+    await certificates(' on the second server');
 
     // Nothing of the passage in either repository's history, nor on the site.
-    const search = (repository) => [
+    const search = (searched) => [
       'set -e',
       'cd /tmp',
       'H="Authorization: Basic $(printf \'konzilo:%s\' "$(cat /secret/token)" | base64 -w0)"',
-      `git -c http.extraHeader="$H" clone --quiet --mirror http://forgejo:3000/${SITE}/${repository}.git r`,
+      `git -c http.extraHeader="$H" clone --quiet --mirror http://forgejo:3000/${SITE}/${searched}.git r`,
       'cd r',
       `for commit in $(git rev-list --all); do git grep -i -l -F -e '${PASSAGE}' "$commit" -- || [ $? -eq 1 ]; done`,
       `git log --all --format=%B | grep -i -c -F -e '${PASSAGE}' || [ $? -eq 1 ]`,
     ].join('\n');
-    for (const repository of ['source', 'content']) {
-      const found = await second.remote.run(`cd ${site} && ${COMPOSE} run --rm --no-deps -T --entrypoint sh purge -s`, { input: search(repository), quiet: true });
-      assert.equal(found.trim().split('\n').at(-1), '0', `${repository}: ${found}`);
-      assert.equal(found.trim().split('\n').length, 1, `${repository}: ${found}`);
+    for (const searched of ['source', 'content']) {
+      const found = await second.remote.run(`cd ${site} && ${COMPOSE} run --rm --no-deps -T --entrypoint sh purge -s`, { input: search(searched), quiet: true });
+      assert.equal(found.trim().split('\n').at(-1), '0', `${searched}: ${found}`);
+      assert.equal(found.trim().split('\n').length, 1, `${searched}: ${found}`);
     }
     const { address } = await savedPost('Published in chromium');
     const page = await until('the post on the restored site', async () => {

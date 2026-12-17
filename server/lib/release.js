@@ -1,13 +1,14 @@
-// The server test's release (ADR 0011, ADR 0005), made as docs/agents/release.md makes one, but for
-// where it publishes, by scripts/images.js: the package `npm pack` makes; the core's images built
-// from this checkout for both platforms, listed and scanned in the release's own registry, copied
-// by their digests into a registry the test runs on this machine, signed there by the key the
-// environment names, and tagged; and the release's Compose files, which name the images by their
-// digests, the package and the Compose files each signed by the same key; checked then as the
-// release checks them, signed out, against the public key; in a folder laid out as GitHub lays out
-// a release's files, which `new-site --release` fetches from. The server reaches the registry
-// through a tunnel, by the same address as this machine, 127.0.0.1 and the registry's port. The
-// registries and the folder go at remove().
+// The server test's releases (ADR 0011, ADR 0005), each made as docs/agents/release.md makes one,
+// but for where it publishes, by scripts/images.js: the package `npm pack` makes, with the release's
+// version; the core's images built from this checkout for both platforms, labelled with that
+// version, listed and scanned in the release's own registry, copied by their digests into a
+// registry the test runs on this machine, signed there by the key the environment names, and
+// tagged; and the release's Compose files, which name the images by their digests, the package and
+// the Compose files each signed by the same key; checked then as the release checks them, signed
+// out, against the public key; in a folder laid out as GitHub lays out a release's files, which
+// `new-site --release` fetches from. Two versions built of the same files so differ by their
+// digests. The server reaches the registry through a tunnel, by the same address as this machine,
+// 127.0.0.1 and the registry's port. The registries and the folder go at remove().
 //
 //   KONZILO_SIGNING_KEY          the file of the private key the release is signed by, cosign's,
 //                                whose password is COSIGN_PASSWORD; the maintainers' at a release
@@ -15,21 +16,43 @@
 //                                compose/image-signing-key.pub, which a release never sets
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
-import { check, localRegistry, release as makeImages } from '../../scripts/images.js';
+import { check, localRegistry, release as makeImages, STEPS } from '../../scripts/images.js';
 
-// Makes the release of this checkout `core`, its registry's container named `name`, saying each step
-// by `say`: { port, registry, tag, releases, images, publicKey, remove() }, `releases` the folder
-// new-site fetches from, `images` what images.json records of each image, and `publicKey` the file
-// of the key its signatures are checked against.
-export async function makeRelease({ core, name, say = () => {} }) {
+// Whether this machine's tar is libarchive's, macOS's own, which writes a file's own metadata as
+// files of their own unless told not to.
+const BSD_TAR = /bsdtar/.test(execFileSync('tar', ['--version'], { encoding: 'utf8' }));
+
+// The package of the checkout `core`, as `npm pack` makes it, with the version `version`, into the
+// folder `into`: its path.
+function pack(core, version, into) {
+  const work = mkdtempSync(join(tmpdir(), 'konzilo-server-pack-'));
+  try {
+    execFileSync('npm', ['pack', '--pack-destination', work], { cwd: core, stdio: 'ignore' });
+    const [packed] = readdirSync(work);
+    execFileSync('tar', ['-x', '-z', '-f', join(work, packed), '-C', work]);
+    const manifest = JSON.parse(readFileSync(join(work, 'package/package.json'), 'utf8'));
+    writeFileSync(join(work, 'package/package.json'), `${JSON.stringify({ ...manifest, version }, null, 2)}\n`);
+    const file = join(into, `kntnt-konzilo-${version}.tgz`);
+    execFileSync('tar', ['-c', '-z', '-f', file, ...(BSD_TAR ? ['--no-mac-metadata', '--no-xattrs'] : []), '-C', work, 'package'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+    return file;
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+// Makes a release of this checkout `core` for each of `versions`, [{ version, scan }], in that
+// order, into one registry, its container named `name`, saying each step by `say`, a version not
+// scanned where it says so: { port, registry, releases, made, publicKey, remove() }, `releases` the
+// folder new-site fetches from, `made` each version's { tag, images }, `images` what images.json
+// records of each image, and `publicKey` the file of the key its signatures are checked against.
+export async function makeReleases({ core, name, versions, say = () => {} }) {
   const key = process.env.KONZILO_SIGNING_KEY;
   if (!key || !process.env.COSIGN_PASSWORD) throw new Error('KONZILO_SIGNING_KEY names the key the release\'s images are signed by, and COSIGN_PASSWORD holds its password');
   const publicKey = process.env.KONZILO_SIGNING_PUBLIC_KEY || join(core, 'compose/image-signing-key.pub');
-  const { version: release } = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8'));
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-release-'));
   const stageName = `${name}-stage`;
   // Each registry by its name, which goes whether or not this run made it.
@@ -39,17 +62,21 @@ export async function makeRelease({ core, name, say = () => {} }) {
   };
   try {
     const { port, registry, network } = await localRegistry(`${name}-registry`);
-    const tag = `v${release}`;
     const releases = join(folder, 'releases');
-    mkdirSync(join(releases, tag), { recursive: true });
-    execFileSync('npm', ['pack', '--pack-destination', join(releases, tag)], { cwd: core, stdio: 'ignore' });
-    const pack = join(releases, tag, `kntnt-konzilo-${release}.tgz`);
-    const out = join(folder, 'images');
-    const { images, files: [asset] } = await makeImages({ registry, version: release, out, key, package: pack, network, stageName, say });
-    const compose = join(releases, tag, basename(asset));
-    for (const suffix of ['', '.sigstore.json']) renameSync(`${asset}${suffix}`, `${compose}${suffix}`);
-    await check({ out, key: publicKey, network, files: [pack, compose], say });
-    return { port, registry, tag, releases, images, publicKey, remove };
+    const made = {};
+    for (const { version, scan } of versions) {
+      const tag = `v${version}`;
+      mkdirSync(join(releases, tag), { recursive: true });
+      const packed = pack(core, version, join(releases, tag));
+      const out = join(folder, `images-${version}`);
+      const steps = scan ? STEPS : { ...STEPS, scan: () => ({ passed: true, text: '' }) };
+      const { images, files: [asset] } = await makeImages({ registry, version, out, key, package: packed, network, stageName, say: (text) => say(`${version}: ${text}`) }, steps);
+      const compose = join(releases, tag, basename(asset));
+      for (const suffix of ['', '.sigstore.json']) renameSync(`${asset}${suffix}`, `${compose}${suffix}`);
+      await check({ out, key: publicKey, network, files: [packed, compose], say: (text) => say(`${version}: ${text}`) });
+      made[version] = { tag, images };
+    }
+    return { port, registry, releases, made, publicKey, remove };
   } catch (error) {
     remove();
     throw error;

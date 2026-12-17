@@ -54,10 +54,13 @@ export const howItEnded = (status, signal) => (signal ? `stopped by ${signal}` :
 
 // `docker run` of the tool `image`, in the network `network` where given, as `user` where given,
 // with a folder in memory that anyone writes to at `tmpfs` where given, the Docker config in the
-// folder `auth` where given, `mounts` and the environment `env`.
+// folder `auth` where given, `mounts` and the environment `env`. In the machine's own network, it
+// has the machine's own users too, which Docker asks for where it runs containers under user
+// namespaces, as on a server.
 export const toolRun = (image, { network, auth, mounts = [], env = [], user, tmpfs } = {}) => [
   'run', '--rm',
   ...(network ? ['--network', network] : []),
+  ...(network === 'host' ? ['--userns', 'host'] : []),
   ...(user ? ['--user', user] : []),
   ...(tmpfs ? ['--tmpfs', `${tmpfs}:mode=1777`] : []),
   ...(auth ? ['--volume', `${resolve(auth)}:/auth:ro`, '--env', 'DOCKER_CONFIG=/auth'] : []),

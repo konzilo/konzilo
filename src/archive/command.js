@@ -55,6 +55,21 @@ const USAGES = {
          refusing a project that holds data unless given --replace, which stops it and removes its
          data first. --list lists the snapshots a destination holds, oldest first.`,
   },
+  start: {
+    lines: ['konzilo start [--key <file>]'],
+    text: `start    checks the signatures of the core's images the site pins against the core's maintainers'
+         public key, /etc/konzilo/image-signing-key.pub, where the install line puts it, unless
+         --key names another file, and starts the site: docker compose up --wait.`,
+  },
+  update: {
+    lines: ['konzilo update [--key <file>]'],
+    text: `update   takes the site on a server to the commit its repository's branch has moved to: checks
+         the signatures of the core's images its new pin names, as start does, takes a whole archive
+         of the site into updates/ beside its folder, pulls the commit and the images, starts it,
+         and waits until each host answers again. Where the new version does not come up, it brings
+         the previous one back, with the archive where Forgejo's or the service's data had moved
+         forward, says what failed, and exits 1.`,
+  },
   'first-password': {
     lines: ['konzilo first-password <name>'],
     text: `first-password
@@ -64,7 +79,8 @@ const USAGES = {
   },
 };
 
-// The usage of `command`, `export`, `import` or `first-password`, or of all where it is none.
+// The usage of `command`, `export`, `import`, `restore`, `start`, `update` or `first-password`, or of
+// all where it is none.
 export function usageOf(command) {
   const shown = Object.hasOwn(USAGES, command) ? [USAGES[command]] : Object.values(USAGES);
   return [
@@ -224,6 +240,16 @@ export function firstPasswordRequest(args) {
   if (rest.length > 1) throw new UsageError('first-password gives one person at a time a first password');
   if (!isPersonName(rest[0])) throw new UsageError(`"${rest[0]}" is no account's name: letters, digits and single dots, dashes or underscores between them`);
   return { name: rest[0] };
+}
+
+// What `konzilo start <args>` and `konzilo update <args>` ask: { key }, the file of the public key
+// the images' signatures are checked against, where another is named.
+export function serverRequest(command, args) {
+  const { given, rest } = split(args, [], { '--key': 'the file of a public key' });
+  if (rest.length > 0) throw new UsageError(`${command} takes no ${rest.length === 1 ? 'argument' : 'arguments'}, and was given ${rest.join(', ')}`);
+  const [key, ...more] = given.get('--key') ?? [];
+  if (more.length > 0) throw new UsageError(`${command} takes one key`);
+  return { key };
 }
 
 // A refusal that says `file` cannot be read, for `error`.

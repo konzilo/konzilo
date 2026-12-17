@@ -27,6 +27,7 @@ A Compose project runs these as programs of their own. Konzilo talks to them and
 | [Git](https://git-scm.com) and [Git LFS](https://git-lfs.com) | Keep the content, its history and the originals | GPL-2.0 and MIT |
 | [restic](https://restic.net) | Sends each backup, encrypted, to the site's backup destinations, storing only what changed | BSD-2-Clause |
 | [rclone](https://rclone.org) | Reaches a backup destination restic does not reach by itself, such as Google Drive or OneDrive | MIT |
+| [Docker Engine](https://docs.docker.com/engine/) and [Docker Compose](https://docs.docker.com/compose/) | Run a site's containers, on a server as the install line installs them from Docker's own packages | Apache-2.0 |
 
 The core's images are built on those of Node.js, Caddy and Typesense, and on Debian, Ubuntu and Alpine Linux below them, each with the licenses of what it holds; Forgejo and Mailpit run from their makers' own images. Caddy, Git LFS, restic and rclone are built from their makers' sources by [Go](https://go.dev), under BSD-3-Clause, each with the modules its makers chose but for two, raised for fixes not yet in a release of theirs: the Go project's x net, [`golang.org/x/net`](https://pkg.go.dev/golang.org/x/net), under BSD-3-Clause, and Klaus Post's klauspost compress, [`github.com/klauspost/compress`](https://github.com/klauspost/compress), under BSD-3-Clause and Apache-2.0.
 

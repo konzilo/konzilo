@@ -925,7 +925,7 @@ test('runs data sources in a container of their own, with a way out, nothing of 
   assert.match(networks, /^ {2}sources:$/m);
   assert.doesNotMatch(networks, /^ {2}sources:\n {4}internal: true$/m);
   // The hand-in in memory alone, owned by the programs' user.
-  assert.match(compose, /^ {2}sources-control:\n {4}driver_opts:\n {6}type: tmpfs\n {6}device: tmpfs\n {6}o: "size=64m,uid=1000,gid=1000,mode=0700"$/m);
+  assert.match(compose, /^ {2}sources-control:\n {4}driver_opts:\n {6}type: tmpfs\n {6}device: tmpfs\n {6}o: "size=64m,uid=\$\{KONZILO_CONTAINER_UID:-1000\},gid=\$\{KONZILO_CONTAINER_UID:-1000\},mode=0700"$/m);
   assert.match(compose, /^ {2}sources-work:$/m);
   assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/sources-control\b[^\n]*&& chown 1000:1000 [^\n]*\/sources-control\b/);
   assert.match(read('bin/konzilo-sources.js'), /sourcesControl\('\/sources-control'\)/);

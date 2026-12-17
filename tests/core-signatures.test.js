@@ -94,7 +94,7 @@ describe('the core images', () => {
     await verifyImages({ references: [reference], key: '/srv/keys/cosign.pub', cosign: COSIGN, network: 'host', docker });
     assert.equal(asked.length, 2);
     const [signatures, lists] = asked;
-    const run = ['run', '--rm', '--network', 'host', '--volume', '/srv/keys/cosign.pub:/cosign.pub:ro', COSIGN];
+    const run = ['run', '--rm', '--network', 'host', '--userns', 'host', '--volume', '/srv/keys/cosign.pub:/cosign.pub:ro', COSIGN];
     assert.deepEqual(signatures, [...run, 'verify', '--key', '/cosign.pub', '--insecure-ignore-tlog=true', '--output', 'text', '--allow-http-registry', reference, `${registry}/konzilo-web@${AMD64}`, `${registry}/konzilo-web@${ARM64}`]);
     assert.deepEqual(lists, [...run, 'verify-attestation', '--key', '/cosign.pub', '--insecure-ignore-tlog=true', '--type', 'spdxjson', '--allow-http-registry', `${registry}/konzilo-web@${AMD64}`, `${registry}/konzilo-web@${ARM64}`]);
   });

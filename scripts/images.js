@@ -145,10 +145,11 @@ export function releaseCompose({ compose, server, references, version }) {
 }
 
 // The paths, from the checkout `root`, of what a release carries beside its package for Compose:
-// versions.env, the Compose files, and every other file below compose/ that they name, none of
-// what an image is built of.
+// versions.env, with scripts/versions, its one reader, by which a server reads the pins of the
+// release its site pins, the Compose files, and every other file below compose/ that they name,
+// none of what an image is built of.
 export function releaseFiles(root) {
-  const files = ['versions.env'];
+  const files = ['versions.env', 'scripts/versions'];
   const below = (folder) => {
     for (const entry of readdirSync(join(root, folder), { withFileTypes: true }).sort((a, b) => byText(a.name, b.name))) {
       const path = `${folder}/${entry.name}`;
@@ -305,7 +306,9 @@ export async function localRegistry(name) {
 // Builds each image for PLATFORMS and pushes it to the stage, `stage`, as `<name>:<version>`,
 // taking its distribution's updates as they are on `day`, rather than from what an earlier build
 // left in Docker's cache: each image's name to { digest, platforms }, its index's digest and the
-// digest of each platform's image under it. The local copies go once pushed.
+// digest of each platform's image under it. Each is labelled with the version, as OCI's annotation
+// names it, so that two versions built of the same files are two images. The local copies go once
+// pushed.
 function build({ stage: { registry }, version, day }) {
   const built = {};
   for (const image of imagesOf(readFileSync(join(ROOT, 'compose/compose.yaml'), 'utf8'), pins())) {
@@ -313,7 +316,7 @@ function build({ stage: { registry }, version, day }) {
     const metadata = join(mkdtempSync(join(tmpdir(), 'konzilo-images-')), 'metadata.json');
     run('docker', ['buildx', 'build', '--platform', PLATFORMS.join(','), '--provenance=false', '--sbom=false', '--file', image.dockerfile,
       ...Object.entries({ ...image.args, UPDATED: day }).flatMap(([key, value]) => ['--build-arg', `${key}=${value}`]),
-      '--tag', staged, '--push', '--metadata-file', metadata, '.'], { what: `docker buildx, building ${image.name}` });
+      '--label', `org.opencontainers.image.version=${version}`, '--tag', staged, '--push', '--metadata-file', metadata, '.'], { what: `docker buildx, building ${image.name}` });
     const digest = JSON.parse(readFileSync(metadata, 'utf8'))['containerimage.digest'];
     rmSync(dirname(metadata), { recursive: true, force: true });
     const index = JSON.parse(run('docker', ['buildx', 'imagetools', 'inspect', '--raw', `${registry}/${image.name}@${digest}`], { capture: true, what: `docker buildx, reading ${image.name}'s index` }));
@@ -458,7 +461,8 @@ export function writeComposeAsset({ out, version, references }) {
   }
 }
 
-const STEPS = {
+// The release's steps, each a function, which a test may stand in for.
+export const STEPS = {
   stage: localRegistry,
   build,
   list,

@@ -1,6 +1,6 @@
 # The server test's browsers, on its throwaway server: Playwright's image, with Chromium, Firefox
-# and WebKit, which Playwright's own server hands the test on this machine, on the server's loopback
-# alone, reached through SSH. Each engine trusts the root certificates in roots/, where the CA is
+# and WebKit, which Playwright's own server hands the test on this machine, at a port the container
+# publishes on the server's loopback alone, reached through SSH. Each engine trusts the root certificates in roots/, where the CA is
 # none of the public ones, such as Let's Encrypt's staging CA, as Linux tells each to, and no check
 # of a certificate is turned off (ADR 0014): WebKit by the system's store, Chromium by the user's
 # NSS database, and Firefox by an enterprise policy, which Playwright's Firefox reads from the file
@@ -33,4 +33,4 @@ RUN set -eu; \
 	update-ca-certificates >/dev/null; \
 	printf '{"policies":{"Certificates":{"Install":[%s]}}}\n' "${installed%,}" >/browsers/policies.json
 ENV PLAYWRIGHT_FIREFOX_POLICIES_JSON=/browsers/policies.json
-CMD ["node", "playwright-core/cli.js", "run-server", "--host", "127.0.0.1", "--port", "3000"]
+CMD ["node", "playwright-core/cli.js", "run-server", "--host", "0.0.0.0", "--port", "3000"]

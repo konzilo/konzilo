@@ -2,12 +2,13 @@
 // `konzilo`, run in a site's folder on the machine whose Docker runs its Compose project (ADR
 // 0006): `konzilo export` writes one archive of the site, the release in use or both, and `konzilo
 // import` makes the folder's project the site an archive holds, `konzilo restore` makes it the
-// site a backup holds, making again every purge made since (ADR 0099), and `konzilo
-// first-password` gives a person a first password, after a scrubbed import where no mail brings
-// one. What it is asked is in
-// src/archive/command.js, and what it does in src/archive/export.js and src/archive/import.js. A
-// passphrase is asked for before anything else is done, so that no one waits on a long export to
-// be asked.
+// site a backup holds, making again every purge made since (ADR 0099), `konzilo start` starts the
+// site once its images' signatures check, `konzilo update` takes a server's site to the commit its
+// repository has moved to, bringing the previous version back where the new one does not come up
+// (ADR 0013), and `konzilo first-password` gives a person a first password, after a scrubbed
+// import where no mail brings one. What it is asked is in src/archive/command.js, and what it does
+// in src/archive/export.js, src/archive/import.js and src/update/update.js. A passphrase is asked
+// for before anything else is done, so that no one waits on a long export to be asked.
 //
 // As a command line's conventions have it: -h or --help, anywhere before `--`, which ends the
 // options, prints the usage, the command's own after one, and exits 0, as --version prints the
@@ -17,7 +18,7 @@
 // standard error is a diagnostic as GNU writes one, its progress among them: the command's name,
 // then the message from a lowercase start, its sentences as they are, with no full stop at the end.
 
-import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
+import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
 import { firstPassword } from '../src/archive/first-password.js';
 import { importSite } from '../src/archive/import.js';
@@ -25,6 +26,7 @@ import { PassphraseRefusal } from '../src/archive/passphrase.js';
 import { Refusal } from '../src/archive/refusal.js';
 import { restoreSite, shownMoment, snapshotsOf } from '../src/archive/restore.js';
 import { CORE_VERSION } from '../src/archive/version.js';
+import { serverOf, startSite, updateSite } from '../src/update/update.js';
 
 const log = (line) => process.stderr.write(`konzilo: ${line}\n`);
 const args = process.argv.slice(2);
@@ -78,6 +80,13 @@ try {
       log('start it with: docker compose up --wait');
       process.stdout.write(`${restored.snapshot.id}\n`);
     }
+  } else if (command === 'start') {
+    const { key } = serverRequest(command, rest);
+    await startSite(serverOf({ folder, key }), { log });
+    log('the site is started');
+  } else if (command === 'update') {
+    const { key } = serverRequest(command, rest);
+    await updateSite(serverOf({ folder, key }), { log });
   } else if (command === 'first-password') {
     const { name } = firstPasswordRequest(rest);
     const given = await firstPassword({ folder, name });
@@ -88,7 +97,7 @@ try {
   }
 } catch (error) {
   if (error instanceof UsageError) {
-    const own = ['export', 'import', 'restore', 'first-password'].includes(command) ? ` ${command}` : '';
+    const own = ['export', 'import', 'restore', 'start', 'update', 'first-password'].includes(command) ? ` ${command}` : '';
     process.stderr.write(`konzilo: ${error.message}\nTry 'konzilo${own} --help' for more information.\n`);
     process.exit(2);
   }

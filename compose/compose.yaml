@@ -781,12 +781,13 @@ volumes:
   accounts-secret:
   accounts-control:
   sources-work:
-  # In memory alone, so that a source's settings, handed in with its run, are written to no disk.
+  # In memory alone, so that a source's settings, handed in with its run, are written to no disk;
+  # owned by the containers' user, which on a server under user namespaces is another of the server's.
   sources-control:
     driver_opts:
       type: tmpfs
       device: tmpfs
-      o: "size=64m,uid=1000,gid=1000,mode=0700"
+      o: "size=64m,uid=${KONZILO_CONTAINER_UID:-1000},gid=${KONZILO_CONTAINER_UID:-1000},mode=0700"
   # What the backup shares: with the web server and `editors`, the mark that holds the saves and how
   # each destination stands; with the purge's program, each purge made, until the backup has sent it
   # to each destination; and its own work, the archive it sends and restic's cache (ADR 0099).
