@@ -1096,8 +1096,8 @@ tell() {
 
 main() {
 	read_options "$@"
-	restore_key
 	check_system
+	restore_key
 	if [ -f "$SETTINGS" ]; then
 		say "$SETTINGS is there already: its settings stand, and the answers are not asked or used"
 	else
