@@ -220,6 +220,13 @@ read_flags() {
 	done
 }
 
+# Refuses --restore without the backup's key, given or kept by a run before, since a key made anew
+# reads no backup, and the key a later run is given would not take its place.
+restore_key() {
+	[ "$restore" = 1 ] && [ -z "$backup_key" ] && [ ! -f "$SECRETS/backup-key" ] || return 0
+	usage_error "--restore reads the backup by the backup's key of the server whose backup it is: give it as --backup-key <file>"
+}
+
 # Whether the line may ask: a terminal on its standard input.
 interactive() { [ "${KONZILO_INSTALL_ASK:-}" = 1 ] || [ -t 0 ]; }
 
@@ -916,9 +923,9 @@ secrets() {
 	secret_from "$backup_access" backup-1-access
 	secret_from "$backup_key" backup-key
 	if [ ! -f "$SECRETS/backup-key" ]; then
+		unshown backup-key
 		made=$(head -c 32 /dev/urandom | base64)
 		secret_made backup-key <<<"$made"
-		unshown backup-key
 	fi
 	case $backup in sftp:*) ;; *) return 0 ;; esac
 	local host=${backup#sftp:}
@@ -926,10 +933,10 @@ secrets() {
 	host=${host%%:*}
 	secret_from "$backup_ssh_key" backup-ssh-key
 	if [ ! -f "$SECRETS/backup-ssh-key" ]; then
+		unshown backup-ssh-key
 		ssh-keygen -q -t ed25519 -N '' -C "backup@$(setting KONZILO_PUBLIC_HOST)" -f "$SECRETS/backup-ssh-key"
 		chown "$containers:$OWNER" "$SECRETS/backup-ssh-key" "$SECRETS/backup-ssh-key.pub"
 		chmod 0640 "$SECRETS/backup-ssh-key"
-		unshown backup-ssh-key
 		changed=1
 	fi
 	secret_from "$backup_known_hosts" backup-known-hosts 0644
@@ -952,15 +959,31 @@ secrets() {
 restore_site() {
 	if [ -f "$RESTORE_MARK" ]; then
 		[ "$restore" = 1 ] || fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by konzilo import, remove $RESTORE_MARK and run the line again"
+		let_in_first
 		say "bringing the site back from its newest backup again, over what the restore begun before left, once its images' signatures are checked"
 		(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore --replace) || fail "the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore"
 	else
 		[ "$restore" = 1 ] || return 0
-		if docker volume inspect "$(setting KONZILO_SITE)_forgejo-data" >/dev/null 2>&1; then return 0; fi
+		local volume
+		volume="$(setting KONZILO_SITE)_forgejo-data"
+		if docker volume inspect "$volume" >/dev/null 2>&1; then
+			say "the site's Forgejo volume, $volume, is there already, so --restore brings nothing back, and the site starts with what it holds. To bring it back from its newest backup over that, run konzilo restore --replace in $SITE_FOLDER, as $OWNER, which removes what the site holds first"
+			return 0
+		fi
+		let_in_first
 		say "bringing the site back from its newest backup, once its images' signatures are checked"
 		(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore) || fail "the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore"
 	fi
 	changed=1
+}
+
+# The public half of the SSH key the line made for an SFTP destination, where it has not shown it,
+# shown before a restore, which signs in by it: the SFTP server lets in no key before its owner adds
+# it, so the run stops there, and the next, once it is let in, restores.
+let_in_first() {
+	[ -f "$UNSHOWN/backup-ssh-key" ] || return 0
+	show_ssh_key
+	fail "the restore signs in to the SFTP server by the key above, which it does not let in yet: let it in, and run the line again with --restore"
 }
 
 # Whether the site runs: a container of each of its services, each running, and healthy where it
@@ -996,6 +1019,16 @@ addresses() {
 	[ -z "$six" ] || printf 'AAAA %s\n' "$six"
 }
 
+# The public half of the backup's SSH key, with where to let it in, shown once.
+show_ssh_key() {
+	local account
+	account=$(setting KONZILO_BACKUP_1)
+	account=${account#sftp:}
+	account=${account%%:*}
+	printf '\nLet the backup in at the SFTP server %s, as %s, by adding this key to that account'"'"'s ~/.ssh/authorized_keys:\n\n  %s\n' "${account#*@}" "${account%%@*}" "$(cat "$SECRETS/backup-ssh-key.pub")"
+	rm -f "$UNSHOWN/backup-ssh-key"
+}
+
 # What the person does now: the DNS records; what the line made and has not shown yet, the backup's
 # key and its SSH key's public half, each shown once, by this run or, where one stopped before its
 # end, by the next; and where the first Admin's mail went.
@@ -1013,20 +1046,14 @@ tell() {
 		printf 'Keep it apart from this server, such as in a password manager: without it no backup can be read.\n'
 		rm -f "$UNSHOWN/backup-key"
 	fi
-	if [ -f "$UNSHOWN/backup-ssh-key" ]; then
-		local account
-		account=$(setting KONZILO_BACKUP_1)
-		account=${account#sftp:}
-		account=${account%%:*}
-		printf '\nLet the backup in at the SFTP server %s, as %s, by adding this key to that account'"'"'s ~/.ssh/authorized_keys:\n\n  %s\n' "${account#*@}" "${account%%@*}" "$(cat "$SECRETS/backup-ssh-key.pub")"
-		rm -f "$UNSHOWN/backup-ssh-key"
-	fi
+	if [ -f "$UNSHOWN/backup-ssh-key" ]; then show_ssh_key; fi
 	printf '\nThe first Admin gets a link by mail to choose a password. If none comes, run in %s, as %s:\n  konzilo first-password %s\n' "$SITE_FOLDER" "$OWNER" "$(setting KONZILO_FIRST_ADMIN_USERNAME)"
 	printf 'Update the site with: sudo -u %s -i sh -c '"'"'cd site && konzilo update'"'"'\n' "$OWNER"
 }
 
 main() {
 	read_flags "$@"
+	restore_key
 	check_system
 	if [ -f "$SETTINGS" ]; then
 		say "$SETTINGS is there already: its settings stand, and the answers are not asked or used"

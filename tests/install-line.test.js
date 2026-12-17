@@ -186,7 +186,9 @@ test('restores the site where --restore asks and the project holds nothing, and 
   const restoring = (args, before = '') => line(args, `${stubs}; ${before} restore_site; echo "changed=$changed"`, { root });
   const command = join(root, 'usr/local/bin/konzilo');
   assert.equal(restoring([]).out, 'changed=0\n');
-  assert.equal(restoring(['--restore'], 'HELD=1;').out, 'changed=0\n', 'a project that holds data is left as it is');
+  const held = restoring(['--restore'], 'HELD=1;');
+  assert.equal(held.out, 'changed=0\n', 'a project that holds data is left as it is');
+  assert.equal(held.err, `konzilo-install: the site's Forgejo volume, site_forgejo-data, is there already, so --restore brings nothing back, and the site starts with what it holds. To bring it back from its newest backup over that, run konzilo restore --replace in ${join(root, 'srv/konzilo/site')}, as konzilo, which removes what the site holds first\n`);
   const failed = restoring(['--restore'], 'FAILS=1;');
   assert.equal(failed.status, 1);
   assert.equal(failed.out, `ran ${command} restore\n`);
@@ -288,6 +290,49 @@ test('shows the backup\'s key and the public half of its SSH key once, by the ne
   const again = line([], `${SERVER}; ${keyscan}; read_settings; secrets; tell`, { root });
   assert.equal(again.status, 0, again.err);
   assert.doesNotMatch(again.out, /shown this once|Let the backup in/);
+}));
+
+// A restore on a new server reads an SFTP destination by an SSH key the line made, which the SFTP
+// server has not let in yet: the line shows its public half before the restore, and stops there.
+test('shows the public half of the SSH key it made before a restore signs in by it, and stops until it is let in', () => inFolder((root) => {
+  const key = join(root, 'the-backup-key');
+  writeFileSync(key, 'the backup\'s key\n');
+  const stubs = `${SERVER}; ssh-keyscan() { echo "backup.example.net ${publicKey(root, 'host')}"; }; cd() { :; }; docker() { return 1; }; as_owner() { echo "ran $*"; }`;
+  const restoring = () => line(['--restore', '--backup-key', key], `${stubs}; read_settings; secrets; restore_site; echo restored`, { root });
+  const first = restoring();
+  assert.equal(first.status, 1);
+  const made = readFileSync(join(root, 'srv/konzilo/secrets/backup-ssh-key.pub'), 'utf8').trim();
+  assert.ok(first.out.includes(`Let the backup in at the SFTP server backup.example.net, as site-backup, by adding this key to that account's ~/.ssh/authorized_keys:\n\n  ${made}\n`), first.out);
+  assert.doesNotMatch(first.out, /^ran /m, 'no restore before the key is let in');
+  assert.match(first.err, /konzilo-install: the restore signs in to the SFTP server by the key above, which it does not let in yet: let it in, and run the line again with --restore\n$/);
+  const next = restoring();
+  assert.equal(next.status, 0, next.err);
+  assert.match(next.out, /^ran \S+\/usr\/local\/bin\/konzilo restore\nrestored\n$/);
+  assert.equal(readFileSync(join(root, 'srv/konzilo/secrets/backup-ssh-key.pub'), 'utf8').trim(), made, 'the same key');
+}));
+
+test('refuses a restore without the backup\'s key, which a key made anew could not read, before it changes anything', () => inFolder((root) => {
+  const refused = line(['--restore'], 'restore_key; echo went on', { root });
+  assert.equal(refused.status, 2);
+  assert.equal(refused.out, '');
+  assert.match(refused.err, /^konzilo-install: --restore reads the backup by the backup's key of the server whose backup it is: give it as --backup-key <file>\n/);
+  mkdirSync(join(root, 'srv/konzilo/secrets'), { recursive: true });
+  writeFileSync(join(root, 'srv/konzilo/secrets/backup-key'), 'kept by a run before\n');
+  assert.equal(line(['--restore'], 'restore_key; echo went on', { root }).out, 'went on\n');
+  assert.equal(line([], 'restore_key; echo went on', { root }).out, 'went on\n');
+}));
+
+test('marks a key to be shown before it makes it, so that no key it made goes unshown', () => inFolder((root) => {
+  const unmarked = line([], `${SERVER}; unshown() { fail "cannot mark the $1 to be shown"; }; read_settings; secrets`, { root });
+  assert.equal(unmarked.status, 1);
+  assert.match(unmarked.err, /cannot mark the backup-key to be shown/);
+  assert.equal(existsSync(join(root, 'srv/konzilo/secrets/backup-key')), false, 'no key it could not mark');
+  // The backup's key given, the SSH key is the one it makes.
+  writeFileSync(join(root, 'given'), 'given\n');
+  const given = line(['--backup-key', join(root, 'given')], `${SERVER}; unshown() { fail "cannot mark the $1 to be shown"; }; read_settings; secrets`, { root });
+  assert.equal(given.status, 1);
+  assert.match(given.err, /cannot mark the backup-ssh-key to be shown/);
+  assert.equal(existsSync(join(root, 'srv/konzilo/secrets/backup-ssh-key')), false, 'no SSH key it could not mark');
 }));
 
 test('trusts the SFTP server\'s host key only once it has read one, and shows its fingerprint', () => inFolder((root) => {
