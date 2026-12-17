@@ -47,6 +47,16 @@ const asked = (address, options = {}) => new Promise((done) => {
   asking.setTimeout(5000, () => asking.destroy(Object.assign(new Error('no answer'), { code: 'timeout' })));
   asking.on('error', (error) => done({ refused: error.code ?? error.message }));
 });
+// A redirect followed by hand through node:http, as a library on it follows one: the first answer's
+// status and where it leads, and what that address answered.
+const followed = (address) => new Promise((done) => {
+  get(address, (answer) => {
+    answer.resume();
+    const location = answer.headers.location ?? null;
+    if (location === null) return done({ status: answer.statusCode, location });
+    return asked(new URL(location, address).href).then((then) => done({ status: answer.statusCode, location, then }));
+  }).on('error', (error) => done({ refused: error.code ?? error.message }));
+});
 export async function read({ settings, fetch }) {
   return { state: {
     environment: Object.keys(process.env).sort(),
@@ -62,6 +72,7 @@ export async function read({ settings, fetch }) {
       named: await asked('http://source-stand-in:8080/prices'),
       unnamed: await asked('http://private-stand-in:8080/prices'),
     },
+    followed: await followed('http://public-stand-in:8080/inward'),
     // Straight out, by an agent of its own, which takes no proxy, to the public stand-in's address.
     straight: await asked('http://${PUBLIC}:8080/prices', { agent: new Agent() }),
     named: await lookup('public-stand-in').then(() => true, () => false),
@@ -196,11 +207,24 @@ describe('a site\'s data sources on a server of its own, on this machine', () =>
     assert.equal(state.fetched.inward.refused, 'private-stand-in:8080 leads to a private network, which a data source does not reach unless a setting names the host', 'nor where a public address leads there');
     assert.deepEqual(state.asked.public, { status: 200, proxyStatus: null, body: '{"close":118.25}' });
     assert.deepEqual(state.asked.named, { status: 200, proxyStatus: null, body: '{"close":118.25}' });
-    assert.equal(state.asked.unnamed.status, 403);
+    assert.equal(state.asked.unnamed.status, 502);
     assert.equal(state.asked.unnamed.proxyStatus, 'konzilo-sources-proxy; error=destination_ip_prohibited');
     assert.ok(state.straight.refused, `no way out but the proxy: ${JSON.stringify(state.straight)}`);
     assert.equal(state.named, false, 'and no name outside its network');
     assert.match(site.compose('logs', 'sources-proxy'), /refused private-stand-in:8080, which leads to a private network/);
+  }, { timeout: 180_000 });
+
+  test('refuses a redirect from a public address to a private one, which a module follows through node:http', () => {
+    const { state } = run({ name: 'probe', settings: { apiKey: 'probe-key' } }).answer;
+    assert.deepEqual(state.followed, {
+      status: 302,
+      location: 'http://private-stand-in:8080/prices',
+      then: {
+        status: 502,
+        proxyStatus: 'konzilo-sources-proxy; error=destination_ip_prohibited',
+        body: 'private-stand-in:8080 leads to a private network, which a data source does not reach unless a setting names the host\n',
+      },
+    });
   }, { timeout: 180_000 });
 
   test('hands a source its own settings, and none of the server\'s secrets, which lie outside the site repository', () => {
