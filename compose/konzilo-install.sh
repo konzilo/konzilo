@@ -480,16 +480,13 @@ site_repository() {
 	changed=1
 }
 
-# A pin of the core release the site pins, from its versions.env.
+# A pin of the core release the site pins, read by that release's own reader of its versions.env.
 pin() {
-	local value
-	value=$(sed -n "s/^$1=\([0-9A-Za-z.+~-]*\)$/\1/p" "$SITE_FOLDER/vendor/konzilo/versions.env")
-	[ -n "$value" ] || fail "the core release the site pins names no $1 in vendor/konzilo/versions.env"
-	printf '%s\n' "$value"
+	sh "$SITE_FOLDER/vendor/konzilo/scripts/versions" "$1" || fail "the core release the site pins names no $1 in vendor/konzilo/versions.env"
 }
 
 site_pins() {
-	[ -f "$SITE_FOLDER/vendor/konzilo/versions.env" ] && [ -f "$SITE_FOLDER/vendor/konzilo/compose/server.yaml" ] ||
+	[ -f "$SITE_FOLDER/vendor/konzilo/scripts/versions" ] && [ -f "$SITE_FOLDER/vendor/konzilo/compose/server.yaml" ] ||
 		fail "the site in $SITE_FOLDER pins no release of the core, whose files a server runs from its vendor/konzilo/ (site-template/README.md, A site that pins a release)"
 	DOCKER=$(pin DOCKER)
 	DOCKER_COMPOSE=$(pin DOCKER_COMPOSE)
@@ -668,9 +665,8 @@ fail() {
 	printf 'konzilo: %s\n' "$1" >&2
 	exit 1
 }
-pins=vendor/konzilo/versions.env
-[ -f "$pins" ] || fail "run it in the site's folder, /srv/konzilo/site, as konzilo: sudo -u konzilo -i, then cd site"
-pin() { sed -n "s/^$1=\([0-9A-Za-z.+~-]*\)$/\1/p" "$pins"; }
+[ -f vendor/konzilo/scripts/versions ] || fail "run it in the site's folder, /srv/konzilo/site, as konzilo: sudo -u konzilo -i, then cd site"
+pin() { sh vendor/konzilo/scripts/versions "$1"; }
 packages=(vendor/kntnt-konzilo-*.tgz)
 [ "${#packages[@]}" = 1 ] && [ -f "${packages[0]}" ] || fail "the site's vendor/ holds no one package of the core, kntnt-konzilo-<version>.tgz"
 package=${packages[0]##*/}

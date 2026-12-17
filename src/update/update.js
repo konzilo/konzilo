@@ -125,7 +125,9 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
     // registry is on its loopback.
     async verify(references) {
       if (!existsSync(key)) throw new UpdateRefusal(`there is no public key at ${key} to check the images' signatures against: give --key <file>, the core's maintainers' public key, as compose/image-signing-key.pub holds it`);
-      const cosign = cosignImage(pinsFrom(readFileSync(join(folder, 'vendor/konzilo/versions.env'), 'utf8')));
+      const pins = spawnSync('sh', [join(folder, 'vendor/konzilo/scripts/versions')], { cwd: folder, encoding: 'utf8' });
+      if (pins.status !== 0) throw new UpdateRefusal(`the pins of the release the site pins cannot be read: ${(pins.stderr || pins.error?.message || '').trim()}`);
+      const cosign = cosignImage(pinsFrom(pins.stdout));
       try {
         await verifyImages({ references, key, cosign, network: references.every(onLoopback) ? 'host' : undefined });
       } catch (error) {

@@ -104,11 +104,13 @@ test('refuses to write a release\'s Compose file without the digest of an image 
 
 // The release carries, beside its Compose files, every file of the core they name below
 // KONZILO_CORE, and versions.env, which a site's compose.yaml reads with them, so that a site that
-// pins a release runs with no checkout of the core.
+// pins a release runs with no checkout of the core, with scripts/versions, which reads it on a
+// server.
 test('carries every file of the core its Compose files name, and versions.env', () => {
   const { compose, server } = releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), references, version: '1.2.3' });
   const files = releaseFiles(fileURLToPath(new URL('../', import.meta.url)));
   assert.ok(files.includes('versions.env'));
+  assert.ok(files.includes('scripts/versions'), 'and its one reader');
   assert.ok(files.includes('compose/compose.yaml'));
   assert.ok(files.includes('compose/server.yaml'));
   const named = [...`${compose}\n${server}`.matchAll(/\$\{KONZILO_CORE\}\/([^\s:}]+)/g)].map(([, path]) => path);

@@ -145,10 +145,11 @@ export function releaseCompose({ compose, server, references, version }) {
 }
 
 // The paths, from the checkout `root`, of what a release carries beside its package for Compose:
-// versions.env, the Compose files, and every other file below compose/ that they name, none of
-// what an image is built of.
+// versions.env, with scripts/versions, its one reader, by which a server reads the pins of the
+// release its site pins, the Compose files, and every other file below compose/ that they name,
+// none of what an image is built of.
 export function releaseFiles(root) {
-  const files = ['versions.env'];
+  const files = ['versions.env', 'scripts/versions'];
   const below = (folder) => {
     for (const entry of readdirSync(join(root, folder), { withFileTypes: true }).sort((a, b) => byText(a.name, b.name))) {
       const path = `${folder}/${entry.name}`;
