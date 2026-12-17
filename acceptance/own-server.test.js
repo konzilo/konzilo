@@ -12,7 +12,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { createServer } from 'node:net';
@@ -97,6 +97,7 @@ describe('a site on a server of its own, on this machine', () => {
       `    image: axllent/mailpit:${version('MAILPIT')}@sha256:${version('MAILPIT_DIGEST')}`,
       '    read_only: true',
       '    cap_drop: [ALL]',
+      '    tmpfs: ["/tmp"]',
       '    user: "1000:1000"',
       '    environment:',
       '      MP_DISABLE_VERSION_CHECK: "true"',
@@ -117,7 +118,10 @@ describe('a site on a server of its own, on this machine', () => {
     const said = site.compose('logs', '--no-log-prefix', 'settings');
     assert.match(said, /^KONZILO_ADMIN_HOST: /m);
     assert.match(said, /^KONZILO_FORGEJO_MAIL: /m);
-    assert.deepEqual(site.compose('ps', '--all', '--format', '{{.Service}}').trim().split('\n').filter(Boolean).filter((one) => !['settings', 'stand-in-mail'].includes(one)), [], 'nothing of the site started');
+    // Compose makes every container before it starts the first, and starts none of the site's.
+    const states = site.compose('ps', '--all', '--format', '{{.Service}} {{.State}}').trim().split('\n').map((line) => line.split(' '));
+    assert.deepEqual(states.filter(([service, state]) => !['settings', 'stand-in-mail'].includes(service) && state !== 'created'), [], 'nothing of the site started');
+    assert.deepEqual(states.find(([service]) => service === 'settings'), ['settings', 'exited']);
   });
 
   test('starts with its settings in order, and answers each host over HTTPS by its name', async () => {
@@ -158,9 +162,24 @@ describe('a site on a server of its own, on this machine', () => {
     assert.equal(led.headers.location, `https://${names.admin}/`);
   });
 
-  test('gives Forgejo\'s session cookie a `__Host-` name, and every cookie Secure', async () => {
+  test('gives Forgejo\'s session and remember cookies `__Host-` names, and every cookie Secure', async () => {
+    // The sign-in page, and the first factor of the instance's account, after which Forgejo keeps a
+    // session until the second.
     const page = await ask({ port: ports.https, name: names.git, path: '/user/login', ca });
-    const cookies = page.headers['set-cookie'] ?? [];
+    const password = readFileSync(join(site.directory, 'local-secrets/instance-password'), 'utf8').trim();
+    const signedIn = await ask({
+      port: ports.https,
+      name: names.git,
+      path: '/user/login',
+      ca,
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: `https://${names.git}`, 'sec-fetch-site': 'same-origin' },
+      body: new URLSearchParams({ user_name: 'konzilo', password }).toString(),
+    });
+    assert.equal(signedIn.status, 303, signedIn.body.slice(0, 300));
+    assert.equal(signedIn.headers.location, '/user/two_factor');
+    const cookies = [...(page.headers['set-cookie'] ?? []), ...(signedIn.headers['set-cookie'] ?? [])];
+    assert.ok(cookies.some((cookie) => cookie.startsWith('__Host-forgejo_remember=')), cookies.join('\n'));
     assert.ok(cookies.some((cookie) => cookie.startsWith('__Host-forgejo_session=')), cookies.join('\n'));
     for (const cookie of cookies) {
       assert.match(cookie, /;\s*Secure/i, cookie);
