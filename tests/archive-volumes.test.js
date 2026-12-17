@@ -1,7 +1,7 @@
 // What a collection of the site's parts and an import do inside a container, against folders as
 // the volumes hold them: a purge that waits, runs or is unfinished named; the builds held as a purge
-// holds them, waiting for a build that runs, by a mark that says whose it is, let go only where the
-// collection held them; the service's data copied whole while it is written in WAL mode; and a
+// holds them, waiting for a build that runs, by a mark that says whose it is, left to the collection
+// that took it; the service's data copied whole while it is written in WAL mode; and a
 // release made the one in use.
 
 import assert from 'node:assert/strict';
@@ -79,15 +79,16 @@ test('holds the builds, waits for the one that runs, by a mark that says whose i
   assert.equal(control.buildsHeldBy(), another, 'and leaves as it was');
 });
 
-test('gives up on a build that runs too long, and takes its mark away', async () => {
+test('gives up on a build that runs too long, and leaves its mark to the collection that took it', async () => {
   const shared = fresh();
   const control = buildControl(shared);
   control.building(true);
   let clock = 0;
-  assert.deepEqual(await holdBuilds(shared, { within: 10, sleep: async () => {
+  const mark = collectionMark(collectionFor('backup'), clock);
+  assert.deepEqual(await holdBuilds(shared, { mark, within: 10, sleep: async () => {
     clock += 6;
-  }, now: () => clock }), { wroteMark: false, building: true, purging: false, collecting: false });
-  assert.equal(control.buildsHeld(), false);
+  }, now: () => clock }), { wroteMark: true, building: true, purging: false, collecting: false });
+  assert.equal(control.buildsHeldBy(), mark);
 });
 
 test('copies the service\'s data whole while it is written in WAL mode', async () => {

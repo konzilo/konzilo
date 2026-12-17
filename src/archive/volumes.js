@@ -33,8 +33,9 @@ export function purgeStanding(folder) {
 
 // Holds the builds back in the folder the builder shares, `/control`, and waits until none runs,
 // as a purge does: gives { wroteMark, building, purging, collecting }, whether it wrote the mark,
-// which only then is taken away again; whether a build still ran when it gave up waiting, its mark
-// then taken away; whether a purge's mark holds them, which a collection leaves the purge's and
+// which its caller then holds, renewing it while this waits, as a build may run for longer than a
+// mark stands unrenewed, and lets go of where it is still its own; whether a build still ran when
+// it gave up waiting; whether a purge's mark holds them, which a collection leaves the purge's and
 // waits for, as a purge waits for a collection's (ADR 0099); and whether another collection's that
 // runs holds them, which it leaves as it is. The mark is taken at once where there is none, so that
 // of the two one alone holds them, and a collection's that was stopped is taken over. `mark`: what
@@ -54,10 +55,7 @@ export async function holdBuilds(folder, { mark = '', every = 500, within = 15 *
   }
   const until = now() + within;
   while (control.isBuilding()) {
-    if (now() > until) {
-      control.releaseBuilds();
-      return { wroteMark: false, building: true, purging: false, collecting: false };
-    }
+    if (now() > until) return { wroteMark, building: true, purging: false, collecting: false };
     await sleep(every);
   }
   return { wroteMark, building: false, purging: false, collecting: false };
