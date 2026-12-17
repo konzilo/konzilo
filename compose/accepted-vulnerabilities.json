@@ -159,29 +159,5 @@
     ],
     "until": "2027-01-28",
     "why": "Caddy 2.11.9, its makers' latest release, is built with Go 1.27.3; the fixes wait on Caddy's next release, built with a later Go."
-  },
-  {
-    "image": "konzilo-backup",
-    "package": "golang.org/x/net",
-    "version": "v0.62.0",
-    "vulnerabilities": [
-      "GO-2026-7051",
-      "GO-2026-7052"
-    ],
-    "until": "2027-01-28",
-    "why": "restic 0.20.0, its makers' latest release, is built with this module; the fixes wait on restic's next release."
-  },
-  {
-    "image": "konzilo-backup",
-    "package": "stdlib",
-    "version": "go1.27.4",
-    "vulnerabilities": [
-      "GO-2026-7037",
-      "GO-2026-7038",
-      "GO-2026-7051",
-      "GO-2026-7052"
-    ],
-    "until": "2027-01-28",
-    "why": "restic 0.20.0, its makers' latest release, is built with Go 1.27.4; the fixes, in Go 1.27.5, wait on restic's next release."
   }
 ]
