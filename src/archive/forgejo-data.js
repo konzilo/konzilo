@@ -105,7 +105,8 @@ export async function forgejoRepositories(volume, into) {
       const repository = join(volume, REPOSITORIES, owner, name);
       const { stdout } = await git(repository, 'for-each-ref', '--count=1');
       if (stdout.trim() === '') continue;
-      await git(repository, 'bundle', 'create', '--quiet', await place(`forgejo/repositories/${owner}/${name.slice(0, -'.git'.length)}.bundle`), '--all');
+      // One thread, so that a repository that has not changed is bundled to the same bytes.
+      await git(repository, '-c', 'pack.threads=1', 'bundle', 'create', '--quiet', await place(`forgejo/repositories/${owner}/${name.slice(0, -'.git'.length)}.bundle`), '--all');
     }
   }
   return paths;

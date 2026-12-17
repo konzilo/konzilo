@@ -137,7 +137,7 @@ export async function collectParts({ into, work, by, holds = ['site', 'release']
     wroteMark = held.wroteMark;
     if (holds.includes('site')) {
       log('bundling the site repository');
-      await siteGit(folders.site, ['bundle', 'create', '--quiet', join(into, 'site.bundle'), '--all']);
+      await siteGit(folders.site, ['-c', 'pack.threads=1', 'bundle', 'create', '--quiet', join(into, 'site.bundle'), '--all']);
 
       log('holding the saves while Forgejo\'s data and the service\'s are copied');
       const database = join(work, 'forgejo.db');

@@ -92,7 +92,7 @@ async function archive() {
   await mkdir(join(WORK, 'archive'), { recursive: true });
   await rm(file, { force: true });
   try {
-    await writeArchive(file, { kind: 'whole', holds: ['site', 'release'], visitorsLeftOnServer: false, site, made: new Date(), core: CORE_VERSION, forgejo: environment.KONZILO_FORGEJO_VERSION, hosts, instruction: instructionOf, parts: listed, lock: null });
+    await writeArchive(file, { kind: 'whole', holds: ['site', 'release'], visitorsLeftOnServer: false, site, made: new Date(), core: CORE_VERSION, forgejo: environment.KONZILO_FORGEJO_VERSION, hosts, instruction: instructionOf, parts: listed, lock: null, mtime: 0 });
   } finally {
     await rm(parts, { recursive: true, force: true });
     await rm(join(WORK, 'pass'), { recursive: true, force: true });

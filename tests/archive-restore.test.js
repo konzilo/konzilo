@@ -32,3 +32,15 @@ test('takes the newest snapshot, or the one its ID names, and refuses one it doe
   assert.match(snapshotChosen(snapshots, 'ffff').refused, /holds no snapshot ffff: its snapshots are a1b2c3d4, a1ffffff/);
   assert.equal(snapshotChosen([]).refused, 'holds no backup of this site yet');
 });
+
+// A backup destination on a disk of the server's own may be a volume the project names and did not
+// make, which neither an import nor a restore that replaces the project's data removes.
+test('leaves out of the project\'s volumes one it did not make, which no import removes', async () => {
+  const { projectOf } = await import('../src/archive/compose-project.js');
+  const config = {
+    name: 'acme',
+    services: { seed: { environment: { KONZILO_SITE: 'acme' } }, forgejo: { image: 'data.forgejo.org/forgejo/forgejo:17.0.2-rootless@sha256:39362ab93a94c0c9b8b330d2a877ddbb3f02fa8c0cba1b8d686d437b39f36a04' }, builder: { image: 'konzilo-builder:acme', environment: {} } },
+    volumes: { 'forgejo-data': { name: 'acme_forgejo-data' }, destination: { name: 'backups-on-a-disk', external: true } },
+  };
+  assert.deepEqual(projectOf(config).volumes, { 'forgejo-data': 'acme_forgejo-data' });
+});

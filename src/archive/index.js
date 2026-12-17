@@ -61,8 +61,11 @@ async function measure(part) {
 // archive and its bytes, from a file on disk or as they are. A file is read twice, once for its
 // digest and once into the tar, and one that changes between them fails the writing. `lock`,
 // where it holds the site: { recipients }, the public keys `age1…` it is locked to, or
-// { passphrase }, or nothing where it is left unlocked. Whatever fails leaves no file behind.
-export async function writeArchive(file, { kind, holds, visitorsLeftOnServer, site, made = new Date(), core, forgejo, hosts, instruction, parts, lock }) {
+// { passphrase }, or nothing where it is left unlocked. `mtime`: the moment each member's header
+// gives, in seconds since 1970, the archive's own where none is given; a backup gives 0, so that an
+// unchanged part is the same bytes, header and all, in every archive, and restic stores it once
+// (ADR 0099). Whatever fails leaves no file behind.
+export async function writeArchive(file, { kind, holds, visitorsLeftOnServer, site, made = new Date(), core, forgejo, hosts, instruction, parts, lock, mtime: given = null }) {
   for (const part of parts) {
     if (pathFault(part.path) !== null || part.path === MANIFEST || part.path === INSTRUCTION) throw new TypeError(`An archive cannot hold a part at ${JSON.stringify(part.path)}`);
     if ((part.file === undefined) === (part.bytes === undefined)) throw new TypeError(`The part ${part.path} needs a file or bytes`);
@@ -79,7 +82,7 @@ export async function writeArchive(file, { kind, holds, visitorsLeftOnServer, si
   const fault = manifestFault(manifest);
   if (fault) throw new TypeError(`An archive cannot be written so: ${fault}`);
 
-  const mtime = Math.floor(Date.parse(manifest.made) / 1000);
+  const mtime = given ?? Math.floor(Date.parse(manifest.made) / 1000);
   const handle = await open(file, 'wx');
   let sink = null;
   try {

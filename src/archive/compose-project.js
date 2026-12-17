@@ -23,13 +23,15 @@ const ORIGINS = ['KONZILO_SITE_ORIGIN', 'KONZILO_ADMIN_ORIGIN', 'KONZILO_FORGEJO
 
 // What the resolved configuration `config`, as `docker compose config --format json` gives it,
 // says of the project: its name, the site's, each volume's name in Docker by its name in the
-// project, the core's image and Forgejo's, the version of Forgejo it pins, the hosts the site
+// project, but one it did not make, the core's image and Forgejo's, the version of Forgejo it pins, the hosts the site
 // answers on and whether they are a local copy's (ADR 0002), and the file the instance's password
 // is read from.
 export function projectOf(config) {
   const { builder, forgejo, seed } = config.services ?? {};
   if (!builder || !forgejo || !seed) throw new ProjectRefusal('this folder\'s Compose project is not a Konzilo site: it has no builder, Forgejo or seed. Run the command in the site\'s folder');
-  const volumes = Object.fromEntries(Object.entries(config.volumes ?? {}).map(([name, volume]) => [name, volume?.name ?? `${config.name}_${name}`]));
+  // A volume the project names but did not make, `external`, as a backup destination on a disk of
+  // its own may be, is none of the site's, and an import never removes it.
+  const volumes = Object.fromEntries(Object.entries(config.volumes ?? {}).filter(([, volume]) => volume?.external !== true).map(([name, volume]) => [name, volume?.name ?? `${config.name}_${name}`]));
   const forgejoVersion = /:(\d+\.\d+\.\d+)(?:-[a-z]+)?(?:@|$)/.exec(forgejo.image)?.[1];
   if (!forgejoVersion) throw new ProjectRefusal(`Forgejo's image, ${forgejo.image}, names no version, which an archive records. Pin it as the core's compose.yaml does`);
   const hosts = [...new Set(ORIGINS.map((name) => builder.environment?.[name]).filter(Boolean).map((origin) => new URL(origin).hostname))];
