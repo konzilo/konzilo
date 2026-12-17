@@ -5,7 +5,11 @@
 // to change. The site's names are the public host, the names that lead to it, and the admin host,
 // with Forgejo at `git.` and the live preview at `preview.` below it.
 
+import { lstatSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { checkColleague } from './accounts/colleague.js';
+import { FIRST_ADMIN_SETTINGS } from './accounts/first-admin.js';
 import { isLocalName } from './local-names.js';
 import { isCoreAccount } from './people.js';
 import { isEmailAddress } from './service/email-address.js';
@@ -20,9 +24,8 @@ export const SERVER_SETTINGS = Object.freeze([
   'KONZILO_LAUNCHED',
   'KONZILO_FORGEJO_MAIL',
   'KONZILO_FORGEJO_SMTP_ADDR',
-  'KONZILO_FIRST_ADMIN_USERNAME',
-  'KONZILO_FIRST_ADMIN_NAME',
-  'KONZILO_FIRST_ADMIN_EMAIL',
+  'KONZILO_FORGEJO_SMTP_PASSWORD_FILE',
+  ...Object.values(FIRST_ADMIN_SETTINGS),
   'KONZILO_PORT_MAIL',
   'KONZILO_SECRETS',
 ]);
@@ -50,25 +53,74 @@ export function serverNames(environment) {
   };
 }
 
-// What a host's setting, `setting`, holding `value`, is refused for, or null.
-const notName = (setting, value, what) => {
-  if (value === '') return `${what} is missing: give its name, such as ${setting === 'KONZILO_ADMIN_HOST' ? 'cms.example.org' : 'example.org'}`;
+// What a host's setting, holding `value`, is refused for, or null: `what` the host in words, and
+// `example` a name it might have.
+const notName = (value, what, example) => {
+  if (value === '') return `${what} is missing: give its name, such as ${example}`;
   if (isHostName(value)) return null;
-  return `${JSON.stringify(value)} is no name: give ${what}'s name alone, in lowercase, such as ${setting === 'KONZILO_ADMIN_HOST' ? 'cms.example.org' : 'example.org'}, with no scheme, port or path`;
+  return `${JSON.stringify(value)} is no name: give ${what}'s name alone, in lowercase, such as ${example}, with no scheme, port or path`;
 };
 
+// Why a folder or file of secrets is kept outside the site repository.
+const READ_THERE = 'since every program that reads the site\'s folder, a data source among them, reads what lies there';
+
+// The settings of `places`, { setting: path }, whose folder or file is `root` or lies within it,
+// found by its device and inode, as a mount of it shows them whatever path it was mounted by, so
+// that neither a path nor a link stands in the way: a folder or file within `root` is the same
+// as one below it there. A link is not followed, since a container that mounts `root` follows it
+// to a path of its own, and what cannot be read is passed over, as no program reads it there
+// either. The checker is given the site's folder and the others mounted read-only.
+export function settingsWithin(root, places) {
+  const wanted = new Map();
+  for (const [setting, path] of Object.entries(places)) {
+    if (!path) continue;
+    let found;
+    try {
+      found = statSync(path, { bigint: true });
+    } catch {
+      continue;
+    }
+    const key = `${found.dev}:${found.ino}`;
+    wanted.set(key, [...(wanted.get(key) ?? []), setting]);
+  }
+  const within = [];
+  const waiting = wanted.size > 0 ? [root] : [];
+  while (waiting.length > 0 && wanted.size > 0) {
+    const path = waiting.pop();
+    let found;
+    try {
+      found = lstatSync(path, { bigint: true });
+    } catch {
+      continue;
+    }
+    const key = `${found.dev}:${found.ino}`;
+    if (wanted.has(key)) {
+      within.push(...wanted.get(key));
+      wanted.delete(key);
+    }
+    if (!found.isDirectory()) continue;
+    try {
+      for (const name of readdirSync(path)) waiting.push(join(path, name));
+    } catch {
+      // A folder that cannot be read.
+    }
+  }
+  return within;
+}
+
 // Each refusal of `environment`'s settings, { setting, says }, in the order of SERVER_SETTINGS, or
-// none where the server may start.
-export function serverSettingsRefusals(environment) {
+// none where the server may start. `within`: the settings whose folder or file lies within the
+// site's folder, as settingsWithin() finds them.
+export function serverSettingsRefusals(environment, { within = [] } = {}) {
   const refusals = [];
   const refuse = (setting, says) => refusals.push({ setting, says });
   const names = serverNames(environment);
 
-  const site = notName('KONZILO_PUBLIC_HOST', names.site, 'the public host');
+  const site = notName(names.site, 'the public host', 'example.org');
   if (site) refuse('KONZILO_PUBLIC_HOST', site);
   const strange = names.redirects.filter((name) => !isHostName(name));
   if (strange.length > 0) refuse('KONZILO_REDIRECT_HOSTS', `${strange.map((name) => JSON.stringify(name)).join(', ')} ${strange.length === 1 ? 'is no name' : 'are no names'}: give each name that leads to the public host alone, in lowercase, apart by spaces, such as www.example.org`);
-  const admin = notName('KONZILO_ADMIN_HOST', names.admin, 'the admin host');
+  const admin = notName(names.admin, 'the admin host', 'cms.example.org');
   if (admin) refuse('KONZILO_ADMIN_HOST', admin);
 
   // Every name the site answers for is one host's alone. The names checked, each by the setting it
@@ -108,19 +160,20 @@ export function serverSettingsRefusals(environment) {
   } else if (text(environment.KONZILO_FORGEJO_SMTP_ADDR) === '') {
     refuse('KONZILO_FORGEJO_SMTP_ADDR', 'Forgejo\'s mail goes through no SMTP server: give its name, such as smtp.example.com, with its port, protocol, user and password as the server needs');
   }
+  if (within.includes('KONZILO_FORGEJO_SMTP_PASSWORD_FILE')) {
+    refuse('KONZILO_FORGEJO_SMTP_PASSWORD_FILE', `the file lies within the site's folder: keep it with the server's own secrets, outside the site repository, such as /srv/konzilo/secrets/forgejo-smtp-password, ${READ_THERE}`);
+  }
 
   // The first Admin, as the Users page would add them.
   const { problems = {} } = checkColleague({
-    login: environment.KONZILO_FIRST_ADMIN_USERNAME,
-    name: environment.KONZILO_FIRST_ADMIN_NAME,
-    email: environment.KONZILO_FIRST_ADMIN_EMAIL,
+    ...Object.fromEntries(Object.entries(FIRST_ADMIN_SETTINGS).map(([field, setting]) => [field, environment[setting]])),
     role: 'admin',
   });
-  const username = text(environment.KONZILO_FIRST_ADMIN_USERNAME);
-  if (problems.login) refuse('KONZILO_FIRST_ADMIN_USERNAME', `${problems.login === 'missing' ? 'the first Admin\'s username is missing' : `${JSON.stringify(username)} is no username`}: letters, digits and single dots, dashes or underscores between them, at most 40`);
-  else if (isCoreAccount(username)) refuse('KONZILO_FIRST_ADMIN_USERNAME', `${username} is an account Konzilo makes itself: give the person's own username`);
-  if (problems.name) refuse('KONZILO_FIRST_ADMIN_NAME', problems.name === 'missing' ? 'the first Admin\'s full name is missing' : 'the first Admin\'s full name is longer than 100 characters, or holds a control character');
-  if (problems.email) refuse('KONZILO_FIRST_ADMIN_EMAIL', `${problems.email === 'missing' ? 'the first Admin\'s e-mail address is missing' : `${JSON.stringify(text(environment.KONZILO_FIRST_ADMIN_EMAIL))} is no e-mail address`}: Forgejo mails the link to choose a password there`);
+  const username = text(environment[FIRST_ADMIN_SETTINGS.login]);
+  if (problems.login) refuse(FIRST_ADMIN_SETTINGS.login, `${problems.login === 'missing' ? 'the first Admin\'s username is missing' : `${JSON.stringify(username)} is no username`}: letters, digits and single dots, dashes or underscores between them, at most 40`);
+  else if (isCoreAccount(username)) refuse(FIRST_ADMIN_SETTINGS.login, `${username} is an account Konzilo makes itself: give the person's own username`);
+  if (problems.name) refuse(FIRST_ADMIN_SETTINGS.name, problems.name === 'missing' ? 'the first Admin\'s full name is missing' : 'the first Admin\'s full name is longer than 100 characters, or holds a control character');
+  if (problems.email) refuse(FIRST_ADMIN_SETTINGS.email, `${problems.email === 'missing' ? 'the first Admin\'s e-mail address is missing' : `${JSON.stringify(text(environment[FIRST_ADMIN_SETTINGS.email]))} is no e-mail address`}: Forgejo mails the link to choose a password there`);
 
   if (text(environment.KONZILO_PORT_MAIL) !== '') {
     refuse('KONZILO_PORT_MAIL', 'a server runs no local mailbox: set KONZILO_PORT_MAIL= and COMPOSE_PROFILES= in server.env, and name the SMTP server Forgejo sends its mail through');
@@ -129,8 +182,10 @@ export function serverSettingsRefusals(environment) {
   // the site's folder reads, a data source's module among them, and whose `local-secrets/` holds a
   // local copy's known passwords, which Compose takes where none is set (ADR 0087).
   const secrets = text(environment.KONZILO_SECRETS);
-  if (!secrets.startsWith('/')) {
-    refuse('KONZILO_SECRETS', `${secrets === '' || secrets === './local-secrets' ? 'the folder of the server\'s own secrets is not set, and the site repository\'s local-secrets/ holds a local copy\'s known passwords' : `${JSON.stringify(secrets)} is no absolute path`}: give the folder of the server's own secrets, outside the site repository, by its absolute path, such as /srv/konzilo/secrets, since every program that reads the site's folder, a data source among them, reads what lies there`);
+  const notSet = secrets === '' || secrets === './local-secrets' ? 'the folder of the server\'s own secrets is not set, and the site repository\'s local-secrets/ holds a local copy\'s known passwords' : null;
+  if (notSet || !secrets.startsWith('/') || within.includes('KONZILO_SECRETS')) {
+    const wrong = notSet ?? (secrets.startsWith('/') ? 'the folder lies within the site\'s folder' : `${JSON.stringify(secrets)} is no absolute path`);
+    refuse('KONZILO_SECRETS', `${wrong}: give the folder of the server's own secrets, outside the site repository, by its absolute path, such as /srv/konzilo/secrets, ${READ_THERE}`);
   }
 
   const order = (setting) => SERVER_SETTINGS.indexOf(setting);

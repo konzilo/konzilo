@@ -31,7 +31,10 @@ x-certificate-roots: &certificate-roots ${KONZILO_CERTIFICATE_ROOTS_FILE:-${KONZ
 
 services:
   # The checker of the server's settings, which runs first and alone, with no network, and stops
-  # the start where it refuses one, naming it in its log, `docker compose logs settings`.
+  # the start where it refuses one, naming it in its log, `docker compose logs settings`. It reads
+  # the site's folder, and the server's secrets and the file of Forgejo's SMTP password, each
+  # read-only and as it is, never made where it is missing, to find whether either lies within the
+  # site's folder, which every program that reads it reads (ADR 0087).
   settings:
     read_only: true
     cap_drop: [ALL]
@@ -42,6 +45,18 @@ services:
     restart: "no"
     mem_limit: 128m
     command: ["node", "/konzilo/bin/konzilo-server-settings.js"]
+    volumes:
+      - ${KONZILO_SITE_DIR:-.}:/site:ro
+      - type: bind
+        source: ${KONZILO_SECRETS:-./local-secrets}
+        target: /secrets
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${KONZILO_FORGEJO_SMTP_PASSWORD_FILE:-${KONZILO_CORE}/compose/forgejo/no-password}
+        target: /smtp-password
+        read_only: true
+        bind: { create_host_path: false }
     environment:
       KONZILO_PUBLIC_HOST: ${KONZILO_PUBLIC_HOST:-}
       KONZILO_REDIRECT_HOSTS: ${KONZILO_REDIRECT_HOSTS-www.${KONZILO_PUBLIC_HOST:-}}
@@ -51,6 +66,8 @@ services:
       KONZILO_LAUNCHED: ${KONZILO_LAUNCHED:-}
       KONZILO_FORGEJO_MAIL: ${KONZILO_FORGEJO_MAIL:-false}
       KONZILO_FORGEJO_SMTP_ADDR: ${KONZILO_FORGEJO_SMTP_ADDR:-}
+      # Where it finds the file of Forgejo's SMTP password, where the settings name one.
+      KONZILO_FORGEJO_SMTP_PASSWORD_FILE: ${KONZILO_FORGEJO_SMTP_PASSWORD_FILE:+/smtp-password}
       KONZILO_FIRST_ADMIN_USERNAME: ${KONZILO_FIRST_ADMIN_USERNAME:-}
       KONZILO_FIRST_ADMIN_NAME: ${KONZILO_FIRST_ADMIN_NAME:-}
       KONZILO_FIRST_ADMIN_EMAIL: ${KONZILO_FIRST_ADMIN_EMAIL:-}

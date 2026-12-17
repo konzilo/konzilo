@@ -4,10 +4,13 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { linkSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { serverNames, serverSettingsRefusals } from '../src/server-settings.js';
+import { serverNames, serverSettingsRefusals, settingsWithin } from '../src/server-settings.js';
 
 // A server whose every setting is in order, as Compose hands them on: its redirect name by the
 // default, `www.` and the public host, and Forgejo's mail through an SMTP server of its own.
@@ -127,6 +130,45 @@ test('refuses a server whose secrets are not outside the site repository, by an 
   assert.match(says, /local-secrets\/ holds a local copy's known passwords/);
   assert.match(says, /outside the site repository, by its absolute path, such as \/srv\/konzilo\/secrets/);
   assert.deepEqual(refused({ KONZILO_SECRETS: '/home/site/secrets' }), []);
+});
+
+// Where the server's secrets, or the file of Forgejo's SMTP password, lie within the site's folder,
+// as the checker finds them among what it is given mounted (settingsWithin()), by an absolute path
+// or not.
+test('refuses a server whose secrets, or Forgejo\'s SMTP password, lie within the site\'s folder', () => {
+  const within = (settings, changed = {}) => serverSettingsRefusals({ ...IN_ORDER, KONZILO_FORGEJO_SMTP_PASSWORD_FILE: '/srv/site/smtp-password', ...changed }, { within: settings });
+  assert.deepEqual(within(['KONZILO_SECRETS']).map(({ setting }) => setting), ['KONZILO_SECRETS']);
+  assert.match(within(['KONZILO_SECRETS'])[0].says, /lies within the site's folder/);
+  assert.match(within(['KONZILO_SECRETS'])[0].says, /outside the site repository, by its absolute path, such as \/srv\/konzilo\/secrets/);
+  assert.deepEqual(within(['KONZILO_FORGEJO_SMTP_PASSWORD_FILE']).map(({ setting }) => setting), ['KONZILO_FORGEJO_SMTP_PASSWORD_FILE']);
+  assert.match(within(['KONZILO_FORGEJO_SMTP_PASSWORD_FILE'])[0].says, /lies within the site's folder/);
+  assert.deepEqual(within(['KONZILO_SECRETS'], { KONZILO_SECRETS: './local-secrets' }).length, 1, 'one refusal of a setting');
+  assert.deepEqual(within([]), []);
+});
+
+// What the checker is given mounted: the site's folder, and the server's secrets and the file of
+// Forgejo's SMTP password, each by a path of its own, which say nothing of where they lie, so that
+// each is found by its device and inode, whatever path or link leads there.
+test('finds the settings whose folder or file lies within the site\'s folder, by device and inode', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-within-'));
+  try {
+    const site = join(folder, 'site');
+    mkdirSync(join(site, 'kept', 'secrets'), { recursive: true });
+    writeFileSync(join(site, 'kept', 'smtp-password'), 'secret\n');
+    mkdirSync(join(folder, 'secrets'));
+    writeFileSync(join(folder, 'smtp-password'), 'secret\n');
+    // A link in the site's folder to what lies outside leads nowhere in a container.
+    symlinkSync(join(folder, 'secrets'), join(site, 'secrets'));
+    assert.deepEqual(settingsWithin(site, { KONZILO_SECRETS: join(folder, 'secrets'), KONZILO_FORGEJO_SMTP_PASSWORD_FILE: join(folder, 'smtp-password') }), []);
+    assert.deepEqual(settingsWithin(site, { KONZILO_SECRETS: join(site, 'kept', 'secrets'), KONZILO_FORGEJO_SMTP_PASSWORD_FILE: join(site, 'kept', 'smtp-password') }).sort(), ['KONZILO_FORGEJO_SMTP_PASSWORD_FILE', 'KONZILO_SECRETS']);
+    assert.deepEqual(settingsWithin(site, { KONZILO_SECRETS: site }), ['KONZILO_SECRETS'], 'the site\'s folder itself');
+    linkSync(join(folder, 'smtp-password'), join(site, 'kept', 'linked'));
+    assert.deepEqual(settingsWithin(site, { KONZILO_FORGEJO_SMTP_PASSWORD_FILE: join(folder, 'smtp-password') }), ['KONZILO_FORGEJO_SMTP_PASSWORD_FILE'], 'a hard link within it');
+    assert.deepEqual(settingsWithin(site, { KONZILO_SECRETS: join(folder, 'missing'), KONZILO_FORGEJO_SMTP_PASSWORD_FILE: null }), [], 'nothing where nothing is mounted');
+    assert.deepEqual(settingsWithin(join(folder, 'no-site'), { KONZILO_SECRETS: join(folder, 'secrets') }), []);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test('says every refusal at once, in the order of the settings', () => {
