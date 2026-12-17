@@ -5,25 +5,26 @@
 // record of purges.
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { CollectRefusal } from '../src/backup/collect.js';
 import { backupDestinations } from '../src/backup/destinations.js';
 import { diagnostic } from '../src/backup/diagnostics.js';
 import { backupProgram, NO_DESTINATION } from '../src/backup/program.js';
-import { purgesRecord } from '../src/backup/purges.js';
 import { ResticFailure } from '../src/backup/restic.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-program-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
-// A destination as restic would hold it, in memory: its snapshots, its record of purges, and what
-// it was asked.
+// A destination as restic would hold it, in memory: its snapshots, its record of purges, a purge
+// each, and what it was asked.
 function standIn({ fails = null, sending = () => {} } = {}) {
-  const held = { snapshots: [], purges: null, forgot: [], asked: [] };
+  const held = { snapshots: [], purges: [], forgot: [], asked: [] };
   return {
     held,
     async ready() {
@@ -40,9 +41,11 @@ function standIn({ fails = null, sending = () => {} } = {}) {
       held.forgot.push(keep);
     },
     snapshots: async () => held.snapshots,
-    purges: async () => held.purges,
-    async sendPurges(text) {
-      held.purges = text;
+    async notePurge(purge) {
+      if (!held.purges.some(({ id }) => id === purge.id)) held.purges.push(purge);
+    },
+    async forgetPurges(before) {
+      held.purges = held.purges.filter(({ done }) => Math.floor(Date.parse(done) / 1000) >= Math.floor(before.valueOf() / 1000));
     },
   };
 }
@@ -153,7 +156,7 @@ test('sends each purge made to every destination\'s record of purges, and takes 
   const restic = { 1: standIn(), 2: standIn({ fails: new ResticFailure('unreachable', 'dial tcp: i/o timeout') }) };
   const { program } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic, made, rounds: 1 });
   await program.run();
-  assert.deepEqual(purgesRecord(restic[1].held.purges).purges.map(({ id, request }) => ({ id, request })), [{ id: 'p-1', request: { passage: 'Ebba Svensson' } }]);
+  assert.deepEqual(restic[1].held.purges.map(({ id, request }) => ({ id, request })), [{ id: 'p-1', request: { passage: 'Ebba Svensson' } }]);
   assert.ok(existsSync(join(made, 'p-1.json')), 'kept until the other destination has it too');
 
   const none = join(folder, 'made-none');
@@ -172,12 +175,12 @@ test('dates each destination\'s snapshot by when the parts were collected, so th
     1: standIn({ sending: () => (clock.now += 10 * 60_000) }),
     2: standIn(),
   };
-  restic[2].held.purges = JSON.stringify({ purges: [purge] });
+  restic[2].held.purges = [purge];
   const over = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic, rounds: 4 });
   clock = over.clock;
   await over.program.run();
   assert.deepEqual(restic[2].held.snapshots.map(({ time }) => time), ['2026-12-17T03:00:00.000Z'], 'when the parts were collected, not when restic began');
-  assert.deepEqual(purgesRecord(restic[2].held.purges).purges.map(({ id }) => id), ['p-9'], 'the snapshot holds what the purge took');
+  assert.deepEqual(restic[2].held.purges.map(({ id }) => id), ['p-9'], 'the snapshot holds what the purge took');
 });
 
 test('remembers a failed backup across a restart, warning at its start and telling the editor until a backup there succeeds', async () => {
@@ -198,4 +201,187 @@ test('remembers a failed backup across a restart, warning at its start and telli
   assert.deepEqual(states[0].destinations[0].last, remembered.destinations[0].last);
   assert.equal(states[0].destinations[1].failing, null);
   assert.equal(states.at(-1).destinations[0].failing, null, 'until a backup there succeeds');
+});
+
+// Runs of the backup's program beside one another, the backup at its time and one asked for by
+// `now`, over destinations restic holds in memory, shared by both, each of restic's calls one act,
+// as its lock makes it, and every act taken in the order a draw from `seed` gives; the purge's
+// program hands a purge over between any two. After every act, the invariant of ADR 0099: a purge
+// is in a destination's record, or handed over and not yet taken away, from the moment it is done
+// until no snapshot older than it remains there.
+async function runsBeside(seed, seen) {
+  let drawn = seed;
+  const draw = (n) => {
+    drawn = (drawn * 1103515245 + 12345) % 2147483648;
+    return Math.floor((drawn / 2147483648) * n);
+  };
+  const clock = { now: Date.parse('2026-12-17T02:59:30Z') };
+  const waiting = [];
+  const turn = () => new Promise((go) => waiting.push(go));
+  const second = (ms) => Math.floor(ms / 1000) * 1000;
+  // Each destination's repository: its archives, each dated to the second as restic dates it, and
+  // when its parts were in fact collected, and its purges, a snapshot each.
+  const repositories = { 1: { archives: [], purges: [], made: 0 }, 2: { archives: [], purges: [], made: 0 } };
+  const restic = (repository) => ({
+    async ready() {
+      await turn();
+      return 'opened';
+    },
+    // A send takes a drawn while, as an upload does, now and then a long one.
+    async send(file, { time }) {
+      for (let part = draw(3) === 0 ? 100 + draw(200) : draw(10); part >= 0; part -= 1) await turn();
+      repository.made += 1;
+      repository.archives.push({ id: `a${repository.made}`, time: second(time.valueOf()), at: time.valueOf() });
+      return { snapshot: `a${repository.made}`, added: 1 };
+    },
+    // The level keeps the two newest.
+    async forget() {
+      await turn();
+      repository.archives = repository.archives.sort((a, b) => a.time - b.time).slice(-2);
+    },
+    async snapshots() {
+      await turn();
+      return [...repository.archives].sort((a, b) => a.time - b.time).map(({ id, time }) => ({ id, time: new Date(time).toISOString() }));
+    },
+    async notePurge(purge) {
+      await turn();
+      if (repository.purges.some((one) => one.purge.id === purge.id)) return;
+      await turn();
+      repository.made += 1;
+      repository.purges.push({ id: `p${repository.made}`, time: second(Date.parse(purge.done)), purge });
+    },
+    async forgetPurges(before) {
+      await turn();
+      const ids = repository.purges.filter(({ time }) => time < second(before.valueOf())).map(({ id }) => id);
+      await turn();
+      repository.purges = repository.purges.filter(({ id }) => !ids.includes(id));
+      seen.forgotten += ids.length;
+    },
+  });
+  const made = join(folder, `beside-${seed}`);
+  mkdirSync(made);
+  // A backup each minute, of which the level keeps the two newest.
+  const { destinations } = backupDestinations({ KONZILO_BACKUP_KEY_FILE: '/run/secrets/backup-key', KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_1_LEVEL: 'custom', KONZILO_BACKUP_2: 's3:s3.example.com/b', KONZILO_BACKUP_2_LEVEL: 'custom', KONZILO_BACKUP_TIMES: Array.from({ length: 10 }, (_, minute) => `*:0${minute}`).join(' '), KONZILO_BACKUP_KEEP: 'last=2' });
+  // When each run's archive in hand began to be collected.
+  const inHand = new Map();
+  const run = (name, rounds) => {
+    let left = rounds;
+    return backupProgram({
+      destinations,
+      timeZone: 'UTC',
+      async archive() {
+        await turn();
+        const at = new Date(clock.now);
+        inHand.set(name, at);
+        return { file: `/backup-work/runs/${name}/acme.konzilo`, at, done: async () => inHand.delete(name) };
+      },
+      collectingSince: () => (inHand.size === 0 ? null : new Date(Math.min(...[...inHand.values()].map((at) => at.valueOf())))),
+      resticFor: ({ number }) => restic(repositories[number]),
+      handedOver: made,
+      writeState: () => {},
+      now: () => new Date(clock.now),
+      async sleep(ms) {
+        await turn();
+        clock.now += Math.min(ms, 5000);
+      },
+      going: () => (left -= 1) >= 0,
+      log: () => {},
+      warn: () => {},
+    });
+  };
+  // The purges handed over so far.
+  const purges = [];
+  const handOver = async () => {
+    for (let one = 1; one <= 3; one += 1) {
+      for (let wait = draw(60); wait > 0; wait -= 1) await turn();
+      const purge = { id: `purge-${one}`, at: new Date(clock.now - 500).toISOString(), done: new Date(clock.now).toISOString(), by: { login: 'anna', name: 'Anna' }, request: { passage: `Passage ${one}` } };
+      purges.push(purge);
+      writeFileSync(join(made, `${purge.id}.json`), JSON.stringify(purge));
+    }
+  };
+  const asked = async () => {
+    for (let time = 1; time <= 3; time += 1) {
+      for (let wait = draw(60); wait > 0; wait -= 1) await turn();
+      await run(`now-${time}`, 0).now();
+    }
+  };
+  const broken = [];
+  const check = () => {
+    for (const repository of Object.values(repositories)) for (const { purge } of repository.purges) seen.noted.add(purge.id);
+    for (const purge of purges) {
+      for (const [number, repository] of Object.entries(repositories)) {
+        const older = repository.archives.some(({ at }) => at < Date.parse(purge.done));
+        const kept = repository.purges.some((one) => one.purge.id === purge.id) || existsSync(join(made, `${purge.id}.json`));
+        if (older && !kept) broken.push(`${purge.id} is neither in destination ${number}'s record nor handed over, while it holds a snapshot older than it`);
+      }
+    }
+  };
+  let settled = false;
+  const all = Promise.all([run('daemon', 60).run(), asked(), handOver()]).finally(() => {
+    settled = true;
+  });
+  while (!settled) {
+    await new Promise((go) => setImmediate(go));
+    if (waiting.length === 0) continue;
+    const [go] = waiting.splice(draw(waiting.length), 1);
+    clock.now += 700;
+    go();
+    await new Promise((go) => setImmediate(go));
+    check();
+  }
+  await all;
+  seen.taken += purges.filter(({ id }) => !existsSync(join(made, `${id}.json`))).length;
+  rmSync(made, { recursive: true, force: true });
+  return [...new Set(broken)];
+}
+
+test('keeps each purge in every destination\'s record, or handed over, from when it is done until no snapshot older than it remains there, the backup at its time and one asked for now side by side', async () => {
+  const seen = { noted: new Set(), taken: 0, forgotten: 0 };
+  for (let seed = 1; seed <= 300; seed += 1) assert.deepEqual(await runsBeside(seed, seen), [], `drawn from ${seed}`);
+  assert.equal(seen.noted.size, 3, 'every purge noted at a destination in some draw');
+  assert.ok(seen.taken > 100, `taken off the disk once noted everywhere, ${seen.taken} times`);
+  assert.ok(seen.forgotten > 100, `and let go once no snapshot needs it, ${seen.forgotten} times`);
+});
+
+test('keeps a purge made after another run collected the archive it has yet to send, where the first snapshot a destination holds is newer than the purge', async () => {
+  // The backup at its time collects, and the purge is done; one asked for now collects after it,
+  // sends first, and lets go of what the destination's snapshots no longer need, before the first
+  // run's older archive reaches the destination.
+  const clock = { now: Date.parse('2026-12-17T03:00:00Z') };
+  const destination = standIn();
+  const { destinations } = backupDestinations({ KONZILO_BACKUP_KEY_FILE: '/run/secrets/backup-key', KONZILO_BACKUP_1: 's3:s3.example.com/a' });
+  const inHand = new Map([['daemon', new Date('2026-12-17T03:00:00Z')]]);
+  destination.held.purges = [{ id: 'p-1', at: '2026-12-17T03:00:30Z', done: '2026-12-17T03:01:00Z', by: { login: 'anna', name: 'Anna' }, request: { passage: 'Ebba Svensson' } }];
+  clock.now = Date.parse('2026-12-17T03:02:00Z');
+  const asked = backupProgram({
+    destinations,
+    timeZone: 'UTC',
+    archive: async () => {
+      inHand.set('now', new Date(clock.now));
+      return { file: '/backup-work/acme.konzilo', at: new Date(clock.now), done: async () => inHand.delete('now') };
+    },
+    collectingSince: () => new Date(Math.min(...[...inHand.values()].map((at) => at.valueOf()))),
+    resticFor: () => destination,
+    handedOver: join(folder, 'none'),
+    writeState: () => {},
+    now: () => new Date(clock.now),
+    log: () => {},
+    warn: () => {},
+  });
+  await asked.now();
+  assert.deepEqual(destination.held.snapshots.map(({ time }) => time), ['2026-12-17T03:02:00.000Z']);
+  assert.deepEqual(destination.held.purges.map(({ id }) => id), ['p-1'], 'the first run\'s archive, collected before it, is yet to come');
+});
+
+test('says what broke as it readies itself, an SSH key file that is not there among it, after its name on every line, and ends with 1', () => {
+  const key = join(folder, 'bin-backup-key');
+  writeFileSync(key, 'the backup\'s key\n');
+  const done = spawnSync(process.execPath, [fileURLToPath(new URL('../bin/konzilo-backup.js', import.meta.url)), 'snapshots', '1'], {
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH, KONZILO_SITE: 'acme', KONZILO_BACKUP_1: 'sftp:backup@example.org:/acme', KONZILO_BACKUP_KEY_FILE: key, KONZILO_BACKUP_SSH_KEY_FILE: join(folder, 'no-ssh-key'), KONZILO_BACKUP_KNOWN_HOSTS_FILE: join(folder, 'no-known-hosts') },
+  });
+  assert.equal(done.status, 1, done.stderr);
+  const lines = done.stderr.trimEnd().split('\n');
+  assert.ok(lines.every((line) => line.startsWith('konzilo-backup: ')), done.stderr);
+  assert.match(lines[0], /^konzilo-backup: error: Error: ENOENT: no such file or directory, open '.*no-ssh-key'$/);
 });

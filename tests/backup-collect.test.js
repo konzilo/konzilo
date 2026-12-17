@@ -3,8 +3,9 @@
 // purge's mark, and the saves held only while a consistent point is taken, each repository bundled
 // afterwards as it stood then, and both let go after; a hold that lasts longer than a save waits
 // given up, and one that broke, at the end too; an LFS object Forgejo is still writing left out; a
-// purge that waits or holds the builds refused, holding nothing, and a release in use built before
-// the last purge was done; and one collection at a time, two for the backup among them.
+// purge that waits or holds the builds refused, holding nothing; a release in use built before the
+// last purge was done, or none, left out, never refused; and one collection at a time, two for the
+// backup among them.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -15,7 +16,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 
-import { collectParts, CollectRefusal, FOLDERS, runFolder, sweepLeft } from '../src/backup/collect.js';
+import { archivesInHandSince, collectParts, CollectRefusal, FOLDERS, holdArchive, letArchiveGo, runFolder, sweepLeft } from '../src/backup/collect.js';
 import { backupMarks, collectionFor, STALE } from '../src/backup/marks.js';
 import { buildControl } from '../src/build/record.js';
 import { purgeControl } from '../src/purge/control.js';
@@ -270,19 +271,41 @@ test('refuses a hold that lapsed at its very end, before it could be renewed, as
   assert.equal(backupMarks(folders.backupControl).collecting(), null);
 });
 
-test('refuses where the release in use was built before the last purge was done, until a build makes it anew', async () => {
+test('never refuses for what only a build can end: collects the site without a release in use built before the last purge was done, or with none yet, saying why, and the release once a build has made it anew', async () => {
   const control = buildControl(folders.control);
+  const collect = (holds) => {
+    const into = fresh();
+    return collectParts({ into, work: `${into}-work`, collection: collectionFor('backup'), folders, holds, sleep: async () => {} });
+  };
+  const paths = ({ parts }) => parts.map(({ path }) => path);
+  // A purge done after the release in use was built, whose build has not run, or keeps failing.
   control.notePurged('2026-12-17T04:00:00.000Z');
-  const into = fresh();
-  await assert.rejects(collectParts({ into, work: `${into}-work`, collection: collectionFor('export'), folders, holds: ['release'], sleep: async () => {} }), (error) => error instanceof CollectRefusal && error.reason === 'rebuild' && /a purge was done at 2026-12-17T04:00:00Z, after the release in use was built/.test(error.message));
+  const stale = await collect(['site', 'release']);
+  assert.deepEqual(stale.holds, ['site']);
+  assert.ok(paths(stale).includes('forgejo/forgejo.db') && !paths(stale).some((path) => path.startsWith('release/')), 'the site, Forgejo\'s data among it, and no release');
+  assert.equal(stale.withoutRelease, 'it was built before the purge done at 2026-12-17T04:00:00Z, and may hold what the purge took; the site\'s next build makes it anew');
+  assert.deepEqual(await collect(['release']).then(({ holds, parts }) => ({ holds, parts })), { holds: [], parts: [] }, 'of the release alone, nothing');
   assert.equal(control.buildsHeld(), false);
+
   const anew = '20261217T040002.500Z-b2c3d4e5f6a1';
   mkdirSync(join(folders.public, 'releases', anew, 'pages'), { recursive: true });
   writeFileSync(join(folders.public, 'releases', anew, 'pages/index.html'), '<!doctype html>');
   rmSync(join(folders.public, 'current'));
   symlinkSync(`releases/${anew}`, join(folders.public, 'current'));
-  const again = fresh();
-  assert.deepEqual((await collectParts({ into: again, work: `${again}-work`, collection: collectionFor('export'), folders, holds: ['release'], sleep: async () => {} })).parts.map(({ path }) => path), ['release/pages/index.html']);
+  const built = await collect(['site', 'release']);
+  assert.deepEqual(built.holds, ['site', 'release']);
+  assert.equal(built.withoutRelease, null);
+  assert.ok(paths(built).includes('release/pages/index.html'));
+
+  // A site whose first build has not made a release, or keeps failing.
+  rmSync(join(folders.public, 'current'));
+  try {
+    const none = await collect(['site', 'release']);
+    assert.deepEqual(none.holds, ['site']);
+    assert.equal(none.withoutRelease, 'the site has none yet; its first build makes one');
+  } finally {
+    symlinkSync(`releases/${anew}`, join(folders.public, 'current'));
+  }
 });
 
 test('takes away the folder a killed run of the backup\'s program left in its work, once it has not renewed it for two minutes, and leaves a live run\'s', () => {
@@ -300,4 +323,22 @@ test('takes away the folder a killed run of the backup\'s program left in its wo
   assert.equal(existsSync(join(live, 'acme.konzilo')), true);
   assert.equal(said.length, 1, said.join('\n'));
   rmSync(live, { recursive: true });
+});
+
+test('tells when the earliest archive a run of the backup\'s program holds and has yet to send began to be collected, and forgets a killed run\'s with its folder', () => {
+  const work = join(folder, 'in-hand');
+  const atItsTime = runFolder(work, collectionFor('backup'));
+  const now = runFolder(work, collectionFor('backup'));
+  const killed = runFolder(work, collectionFor('backup'));
+  assert.equal(archivesInHandSince(work), null, 'none before any run');
+  for (const run of [atItsTime, now, killed]) mkdirSync(run, { recursive: true });
+  assert.equal(archivesInHandSince(work), null, 'a run that holds no archive');
+  holdArchive(now, new Date('2026-12-17T03:00:30.250Z'));
+  holdArchive(atItsTime, new Date('2026-12-17T03:00:10Z'));
+  holdArchive(killed, new Date('2026-12-17T02:00:00Z'));
+  utimesSync(killed, new Date(Date.now() - STALE - 1000), new Date(Date.now() - STALE - 1000));
+  sweepLeft({ folders: { ...folders, work } });
+  assert.deepEqual(archivesInHandSince(work), new Date('2026-12-17T03:00:10Z'));
+  letArchiveGo(atItsTime);
+  assert.deepEqual(archivesInHandSince(work), new Date('2026-12-17T03:00:30.250Z'));
 });

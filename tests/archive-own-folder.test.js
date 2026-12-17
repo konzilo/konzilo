@@ -8,7 +8,7 @@ import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { ownFolder } from '../src/archive/own-folder.js';
+import { onStop, ownFolder } from '../src/archive/own-folder.js';
 
 test('is read by its owner alone, and removed once done', async () => {
   const signals = new EventEmitter();
@@ -46,4 +46,21 @@ test('removes every own folder a signal finds, the restore\'s and the import\'s 
   await imported.remove();
   await restore.remove();
   assert.equal(signals.listenerCount('SIGINT'), 0);
+});
+
+test('runs every cleanup the command holds before a signal ends it, one that fails among them, and none it has let go', async () => {
+  const signals = new EventEmitter();
+  const ended = [];
+  const ran = [];
+  const own = await ownFolder('konzilo-restore-', { signals, exit: (code) => ended.push(code) });
+  onStop(() => {
+    throw new Error('Docker is gone');
+  }, { signals });
+  onStop(() => ran.push('the purge\'s program started again'), { signals });
+  const letGo = onStop(() => ran.push('what was let go'), { signals });
+  letGo();
+  signals.emit('SIGHUP', 'SIGHUP');
+  assert.deepEqual(ran, ['the purge\'s program started again']);
+  assert.equal(existsSync(own.folder), false);
+  assert.deepEqual(ended, [129]);
 });

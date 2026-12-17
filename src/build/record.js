@@ -13,6 +13,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renam
 import { dirname, join } from 'node:path';
 
 import { grantedOf } from '../granted.js';
+import { removeMarkIf } from '../mark-file.js';
 
 const REQUEST = 'build-request';
 const RECORD = 'published.json';
@@ -150,6 +151,9 @@ export function buildControl(folder) {
       }
     },
     releaseBuilds: () => rmSync(place(PURGING), { force: true }),
+    // Lets the builds go where the mark that holds them still says `mark`, as it was read, and gives
+    // whether it did, so that a mark another took over in between stays (src/mark-file.js).
+    releaseBuildsIf: (mark) => removeMarkIf(place(PURGING), mark),
     buildsHeld: () => existsSync(place(PURGING)),
     // What the mark that holds the builds back says, or null where none does.
     buildsHeldBy: () => {

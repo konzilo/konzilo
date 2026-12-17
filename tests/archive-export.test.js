@@ -1,6 +1,8 @@
 // `konzilo export` (ADR 0006, ADR 0099), with the project's collection of the parts stood in for:
 // an archive whose parts came back without one it cannot be without is refused, as one whose
-// collection was stopped before its end would leave out, and nothing is written.
+// collection was stopped before its end would leave out, and nothing is written; and one whose
+// collection left out the release in use, built before the last purge, holds the site alone, or,
+// of the release alone, is refused, saying why.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -35,8 +37,9 @@ function partsFolder(parts) {
   return into;
 }
 
-// Docker, its collection a child that writes the tar of `parts` and ends with `status`.
-function dockerHanding(parts, status = 0) {
+// Docker, its collection a child that writes the tar of `parts`, says `said` on its standard
+// error, and ends with `status`.
+function dockerHanding(parts, status = 0, said = '') {
   return {
     project: () => ({ site: 'acme', forgejo: '17.0.3', hosts: ['localhost'] }),
     collect() {
@@ -47,7 +50,7 @@ function dockerHanding(parts, status = 0) {
       child.stdout = Readable.from((async function* written() {
         yield* folderTar(partsFolder(parts));
         setImmediate(() => {
-          child.stderr.end();
+          child.stderr.end(said);
           child.emit('close', status);
         });
       })());
@@ -69,5 +72,23 @@ test('refuses an archive whose parts lack one it cannot be without, and writes n
 test('refuses an archive whose collection was stopped, whatever it handed back', async () => {
   const target = mkdtempSync(join(folder, 'target-'));
   await assert.rejects(exportSite({ folder: site, file: target, holds: ['site', 'release'], kind: 'whole', docker: dockerHanding(WHOLE, 143) }), /Collecting the site's parts failed \(143\)/);
+  assert.deepEqual(readdirSync(target), []);
+});
+
+const LEFT_OUT = 'konzilo-backup: without the release in use: it was built before the purge done at 2026-12-17T04:00:00Z, and may hold what the purge took; the site\'s next build makes it anew\n';
+
+test('writes the site without the release in use where the collection left it out, its manifest holding the site alone, and says why', async () => {
+  const target = mkdtempSync(join(folder, 'target-'));
+  const { 'release/pages/index.html': release, ...withoutRelease } = WHOLE;
+  assert.ok(release);
+  const said = [];
+  const { manifest } = await exportSite({ folder: site, file: target, holds: ['site', 'release'], kind: 'whole', docker: dockerHanding(withoutRelease, 0, LEFT_OUT), log: (line) => said.push(line) });
+  assert.deepEqual(manifest.holds, ['site']);
+  assert.ok(said.includes('the archive leaves out the release in use: it was built before the purge done at 2026-12-17T04:00:00Z, and may hold what the purge took; the site\'s next build makes it anew'), said.join('\n'));
+});
+
+test('refuses an archive of the release alone where the collection left it out, saying why, and writes nothing', async () => {
+  const target = mkdtempSync(join(folder, 'target-'));
+  await assert.rejects(exportSite({ folder: site, file: target, holds: ['release'], kind: 'release', docker: dockerHanding({}, 0, LEFT_OUT) }), (error) => error instanceof ExportRefusal && error.message === 'the release in use is not exported: it was built before the purge done at 2026-12-17T04:00:00Z, and may hold what the purge took; the site\'s next build makes it anew. Export it once that build is done');
   assert.deepEqual(readdirSync(target), []);
 });

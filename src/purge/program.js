@@ -32,14 +32,21 @@ const unfinished = (progress) => progress !== null && progress.steps.includes('s
 // request }, for each destination's record of purges, which a restore makes again (ADR 0099).
 export async function purgeOnRequest({ control, purgeControl, purge, search = async () => null, made: handOver = () => {}, every = 1000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, now = () => new Date(), warn = console.error }) {
   const holder = () => holderOf(control.buildsHeldBy(), now().valueOf());
-  // Holds the builds for a purge, at once where nothing holds them, and over its own mark or that of
-  // a collection that was stopped; gives false where a collection that runs holds them, as no purge
-  // may meanwhile.
+  // Holds the builds for a purge, at once where nothing holds them, and over its own mark; a
+  // collection's that was stopped it takes away, where it still says what was read, and then takes
+  // them as where none holds them, so that a collection that took it over in between keeps it;
+  // gives false where a collection that runs holds them, as no purge may meanwhile.
   const tookBuilds = () => {
     if (control.takeBuilds()) return true;
-    if (holder() === HOLDER.collection) return false;
-    control.holdBuilds();
-    return true;
+    const read = control.buildsHeldBy();
+    const holding = holderOf(read, now().valueOf());
+    if (holding === HOLDER.collection) return false;
+    if (holding === HOLDER.purge) {
+      control.holdBuilds();
+      return true;
+    }
+    if (holding === HOLDER.left) control.releaseBuildsIf(read);
+    return control.takeBuilds();
   };
   // A program stopped after its purge, before it let the builds go on, lets them go as it starts,
   // unless the purge is unfinished, or a collection holds them; one stopped while it purged purges

@@ -1,6 +1,8 @@
 // The mark of a restore on a server that has not finished (ADR 0099): a file beside the site's
 // folder, `restore-unfinished`, as the folder `updates` is beside it, written as a restore begins
-// to change the project, once it has read all it takes in, and removed once it has finished. A
+// to change the project, once it has read all it takes in, or at its start where the project
+// holds nothing yet, as the backup's program's first run then fills it with empty volumes, and
+// removed once it has finished. A
 // restore that failed after that leaves the site stopped, and half replaced, or holding what a
 // purge made since the backup took, so while the mark is there `konzilo start`, `konzilo update`
 // and the line that installs a site start nothing, and `konzilo restore --replace` restores it

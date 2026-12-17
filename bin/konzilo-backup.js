@@ -3,8 +3,9 @@
 // destinations' access and the SSH key that reaches an SFTP destination, each a Compose secret, and
 // it mounts each volume an archive takes something of, on a network of its own with a way out that
 // nothing else reaches. Run with no argument it sleeps, and wakes at each destination's times
-// (src/backup/program.js); the `konzilo` command runs the rest in a container of its own, by
-// `docker compose run`, in the site's folder:
+// (src/backup/program.js). The `konzilo` command runs `now` in the backup's own container, by
+// `docker compose exec`, as `konzilo update` takes a backup first, and each of the rest in a
+// container of its own, by `docker compose run`, in the site's folder:
 //
 //   now [<n>…]             backs up now to the destinations numbered, every one where none is,
 //                          whatever their times, and says how each stands, as JSON on its
@@ -14,14 +15,16 @@
 //                          Forgejo's keys and `state` where whole, and writes them as a tar on its
 //                          standard output, for `konzilo export`; with --go it says `held` once it
 //                          holds the saves, and copies once it has read a line on its standard
-//                          input, so that whoever asked may make a save meanwhile. It runs in a
+//                          input, so that whoever asked may make a save meanwhile; where it
+//                          leaves out the release in use, built before the last purge or none
+//                          yet, it says `without the release in use:` and why. It runs in a
 //                          container of the `collect` service's, which has neither the backup's
 //                          secrets nor its way out
 //   snapshots <n>          the archives' snapshots destination <n> holds, oldest first, as JSON,
 //                          { destination, snapshots: [{ id, short, time }] }
 //   dump <n> <ID>          the archive the snapshot <ID> of destination <n> holds, on its standard
 //                          output
-//   purges <n>             the newest record of purges destination <n> holds, as JSON
+//   purges <n>             the record of purges destination <n> holds, as JSON, { purges }
 //   unsent                 the purges handed over and not yet noted at every destination, as a
 //                          record of purges in JSON, which it leaves where they are; run, as
 //                          `parts` is, in a container of the `collect` service's
@@ -44,12 +47,12 @@ import { writeArchive } from '../src/archive/index.js';
 import { instructionOf } from '../src/archive/instruction.js';
 import { Refusal } from '../src/archive/refusal.js';
 import { CORE_VERSION } from '../src/archive/version.js';
-import { collectParts, FOLDERS, partsMissing, RENEW, runFolder, sweepLeft } from '../src/backup/collect.js';
+import { archivesInHandSince, collectParts, FOLDERS, holdArchive, letArchiveGo, partsMissing, RENEW, runFolder, sweepLeft } from '../src/backup/collect.js';
 import { backupDestinations } from '../src/backup/destinations.js';
-import { diagnostic } from '../src/backup/diagnostics.js';
+import { diagnostic, WITHOUT_RELEASE } from '../src/backup/diagnostics.js';
 import { backupMarks, collectionFor, markOfCollection } from '../src/backup/marks.js';
 import { backupProgram } from '../src/backup/program.js';
-import { purgesRecord, purgesFile, recordWith } from '../src/backup/purges.js';
+import { purgesFile, recordWith } from '../src/backup/purges.js';
 import { readySsh, resticOf } from '../src/backup/restic.js';
 import { buildControl } from '../src/build/record.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
@@ -87,7 +90,8 @@ async function ownWork() {
 function leave() {
   backupMarks(FOLDERS.backupControl).release(collection);
   const control = buildControl(FOLDERS.control);
-  if (markOfCollection(control.buildsHeldBy(), collection)) control.releaseBuilds();
+  const builds = control.buildsHeldBy();
+  if (markOfCollection(builds, collection)) control.releaseBuildsIf(builds);
   rmSync(own, { recursive: true, force: true });
 }
 for (const signal of ['SIGTERM', 'SIGINT']) {
@@ -98,13 +102,18 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
 }
 
 // Each destination, with what its access file sets, a remote of FTP without TLS refused as the
-// server's checker refuses it, which a local copy has none of.
-const { destinations, refusals } = backupDestinations(environment, { readAccess: (path) => readFileSync(path, 'utf8') });
-for (const { setting, unknown } of destinations) {
-  if (unknown.length > 0) say(`warning: ${setting}_ACCESS_FILE names ${unknown.join(', ')}, which neither restic nor rclone reads for a destination, and which is left out`);
+// server's checker refuses it, which a local copy has none of; read, and ssh readied for one over
+// SFTP, as the program begins, where what breaks is said as all else it says.
+let destinations = [];
+let refusals = [];
+async function ready() {
+  ({ destinations, refusals } = backupDestinations(environment, { readAccess: (path) => readFileSync(path, 'utf8') }));
+  for (const { setting, unknown } of destinations) {
+    if (unknown.length > 0) say(`warning: ${setting}_ACCESS_FILE names ${unknown.join(', ')}, which neither restic nor rclone reads for a destination, and which is left out`);
+  }
+  if (destinations.some(({ kind }) => kind === 'sftp')) await readySsh({ home: HOME, sshKey: environment.KONZILO_BACKUP_SSH_KEY_FILE, knownHosts: environment.KONZILO_BACKUP_KNOWN_HOSTS_FILE });
+  await mkdir(HOME, { recursive: true });
 }
-if (destinations.some(({ kind }) => kind === 'sftp')) await readySsh({ home: HOME, sshKey: environment.KONZILO_BACKUP_SSH_KEY_FILE, knownHosts: environment.KONZILO_BACKUP_KNOWN_HOSTS_FILE });
-await mkdir(HOME, { recursive: true });
 
 const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site });
 const numbered = (number) => {
@@ -117,19 +126,32 @@ const numbered = (number) => {
 const hosts = [...new Set(['KONZILO_SITE_ORIGIN', 'KONZILO_ADMIN_ORIGIN', 'KONZILO_FORGEJO_ORIGIN', 'KONZILO_PREVIEW_ORIGIN'].map((name) => environment[name]).filter(Boolean).map((origin) => new URL(origin).hostname))];
 
 // Collects the parts and writes the whole archive, unlocked, for restic to take, made when its
-// parts were.
+// parts were; marked in this run's folder from before it begins to collect until it is let go,
+// so that no run lets go of a purge it may need at a destination it has yet to reach.
 async function archive() {
   const folder = await ownWork();
   const parts = join(folder, 'parts');
   const pass = join(folder, 'pass');
   const file = join(folder, `${site}.konzilo`);
+  holdArchive(folder, new Date());
   try {
     const collected = await collectParts({ into: parts, work: pass, collection, log: say });
-    const missing = partsMissing(collected.parts, { holds: ['site', 'release'], whole: true });
+    if (collected.withoutRelease) say(`the archive leaves out the release in use, and its manifest says it holds the site alone: ${collected.withoutRelease}`);
+    const missing = partsMissing(collected.parts, { holds: collected.holds, whole: true });
     if (missing.length > 0) throw new Error(`the site's parts were collected without ${missing.join(', ')}`);
     await rm(file, { force: true });
-    await writeArchive(file, { kind: 'whole', holds: ['site', 'release'], visitorsLeftOnServer: false, site, made: collected.at, core: CORE_VERSION, forgejo: environment.KONZILO_FORGEJO_VERSION, hosts, instruction: instructionOf, parts: collected.parts, lock: null, mtime: 0 });
-    return { file, at: collected.at, done: () => rm(file, { force: true }) };
+    await writeArchive(file, { kind: 'whole', holds: collected.holds, visitorsLeftOnServer: false, site, made: collected.at, core: CORE_VERSION, forgejo: environment.KONZILO_FORGEJO_VERSION, hosts, instruction: instructionOf, parts: collected.parts, lock: null, mtime: 0 });
+    return {
+      file,
+      at: collected.at,
+      async done() {
+        await rm(file, { force: true });
+        letArchiveGo(folder);
+      },
+    };
+  } catch (error) {
+    letArchiveGo(folder);
+    throw error;
   } finally {
     await rm(parts, { recursive: true, force: true });
     await rm(pass, { recursive: true, force: true });
@@ -171,9 +193,10 @@ async function unsent() {
   return record;
 }
 
-const program = () => backupProgram({ destinations, refusals, timeZone: timeZone(), archive, resticFor, handedOver: HANDED_OVER, writeState, recall, sweep: () => sweepLeft({ log: say }), log: say, warn: say });
+const program = () => backupProgram({ destinations, refusals, timeZone: timeZone(), archive, resticFor, handedOver: HANDED_OVER, collectingSince: () => archivesInHandSince(WORK), writeState, recall, sweep: () => sweepLeft({ log: say }), log: say, warn: say });
 
 try {
+  await ready();
   if (command === 'run') {
     await program().run();
   } else if (command === 'now') {
@@ -196,7 +219,8 @@ try {
           process.stdin.once('end', go);
         });
       };
-      await collectParts({ into, work: pass, collection, holds: holds.length > 0 ? holds : ['site', 'release'], whole: rest.includes('--whole'), onHeld, log: say });
+      const collected = await collectParts({ into, work: pass, collection, holds: holds.length > 0 ? holds : ['site', 'release'], whole: rest.includes('--whole'), onHeld, log: say });
+      if (collected.withoutRelease) say(`${WITHOUT_RELEASE}${collected.withoutRelease}`);
       await pipeline(Readable.from(folderTar(into)), process.stdout);
     } finally {
       await rm(own, { recursive: true, force: true });
@@ -211,7 +235,7 @@ try {
     await restic.dump(rest[1], process.stdout);
   } else if (command === 'purges') {
     const restic = resticFor(numbered(rest[0]));
-    process.stdout.write(purgesFile(purgesRecord(await restic.purges())));
+    process.stdout.write(purgesFile(await restic.purges()));
   } else if (command === 'unsent') {
     process.stdout.write(purgesFile(await unsent()));
   } else {

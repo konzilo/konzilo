@@ -25,6 +25,8 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { removeMarkIf } from '../mark-file.js';
+
 export const COLLECTING = 'collecting';
 const SAVES_HELD = 'saves-held';
 // How long a collection's mark stands without being renewed before it counts as left behind.
@@ -90,11 +92,13 @@ export function backupMarks(folder, { now = Date.now } = {}) {
       throw error;
     }
   };
-  // Which collection runs, or null; a mark that says no collection's counts as one left long ago.
+  // Which collection a mark's text says runs; a mark that says no collection's counts as one left
+  // long ago.
+  const collectionOf = (text) => collectionIn(json(text)) ?? { by: '', id: '', at: new Date(0).toISOString() };
+  // Which collection runs, or null.
   const collecting = () => {
     const text = read(COLLECTING);
-    if (text === null) return null;
-    return collectionIn(json(text)) ?? { by: '', id: '', at: new Date(0).toISOString() };
+    return text === null ? null : collectionOf(text);
   };
   const isStale = (mark) => now() - Date.parse(mark.at) > STALE;
   const own = (mark, collection) => mark?.id === collection.id;
@@ -126,21 +130,25 @@ export function backupMarks(folder, { now = Date.now } = {}) {
 
     // Takes the collection's mark for `collection`, and gives { taken, left }: `taken` whether it
     // did, as it does where none runs, and `left`, the mark of one that was stopped, which it took
-    // over.
+    // over: taken away, where it still says what was read, and then taken as where none runs, so
+    // that of two that would take it over, one alone does.
     take(collection) {
       mkdirSync(folder, { recursive: true });
-      try {
-        writeFileSync(place(COLLECTING), JSON.stringify(markOf(collection, now())), { flag: 'wx' });
-        return { taken: true, left: null };
-      } catch (error) {
-        if (error.code !== 'EEXIST') throw error;
+      let left = null;
+      for (;;) {
+        try {
+          writeFileSync(place(COLLECTING), JSON.stringify(markOf(collection, now())), { flag: 'wx' });
+          return { taken: true, left };
+        } catch (error) {
+          if (error.code !== 'EEXIST') throw error;
+        }
+        const text = read(COLLECTING);
+        if (text === null) continue;
+        const other = collectionOf(text);
+        if (own(other, collection)) return { taken: true, left: null };
+        if (!isStale(other)) return { taken: false, left: null };
+        if (removeMarkIf(place(COLLECTING), text)) left = other;
       }
-      const other = collecting();
-      if (other === null) return this.take(collection);
-      if (own(other, collection)) return { taken: true, left: null };
-      if (!isStale(other)) return { taken: false, left: null };
-      write(COLLECTING, JSON.stringify(markOf(collection, now())));
-      return { taken: true, left: other };
     },
     // Renews the mark of `collection`, where it is still that one's.
     renew(collection) {
@@ -148,10 +156,11 @@ export function backupMarks(folder, { now = Date.now } = {}) {
     },
     // Takes away the mark of `collection`, and the saves' hold with it, where it is that one's.
     release(collection) {
-      if (!own(collecting(), collection)) return;
+      const text = read(COLLECTING);
+      if (text === null || !own(collectionOf(text), collection)) return;
       through = null;
       letGo();
-      rmSync(place(COLLECTING), { force: true });
+      removeMarkIf(place(COLLECTING), text);
     },
 
     // Holds the saves for `collection`, HELD_AHEAD seconds ahead, which renewSaves() moves on.
@@ -180,12 +189,12 @@ export function backupMarks(folder, { now = Date.now } = {}) {
     savesHeld: () => savesHeldIn(folder, now()),
 
     // Takes away what a collection that was stopped left: its mark, where it has not been renewed
-    // for STALE, and the seconds of the saves' hold that are past, or every one where no collection
-    // runs; gives the mark taken away, or null.
+    // for STALE and still says what was read, and the seconds of the saves' hold that are past, or
+    // every one where no collection runs; gives the mark taken away, or null.
     sweep() {
-      const other = collecting();
-      if (other !== null && isStale(other)) {
-        rmSync(place(COLLECTING), { force: true });
+      const text = read(COLLECTING);
+      const other = text === null ? null : collectionOf(text);
+      if (other !== null && isStale(other) && removeMarkIf(place(COLLECTING), text)) {
         letGo();
         return other;
       }

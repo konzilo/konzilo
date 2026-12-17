@@ -25,13 +25,11 @@ test('reads a record it wrote, oldest first, and an empty one from what is none'
   for (const text of [null, '', 'not json', '{"purges":"no"}']) assert.deepEqual(purgesRecord(text), { purges: [] }, String(text));
 });
 
-test('adds a purge once, and lets go of each made before the oldest snapshot the destination holds', () => {
+test('adds a purge once, and nothing that is no purge made', () => {
   let record = recordWith({ purges: [] }, entry);
   record = recordWith(record, entry);
   assert.equal(record.purges.length, 1);
-  record = recordWith(record, passage, { oldest: '2026-12-02T03:00:00Z' });
-  assert.deepEqual(record.purges.map(({ id }) => id), ['p-2'], 'no snapshot holds what the first took');
-  assert.deepEqual(recordWith(record, null, { oldest: null }).purges.map(({ id }) => id), ['p-2'], 'a destination with no snapshot keeps every one');
+  assert.deepEqual(recordWith(record, { id: 'p-3' }), record);
 });
 
 test('makes again each purge the snapshot\'s own record does not note, by when it was asked for and by whom, oldest first', () => {

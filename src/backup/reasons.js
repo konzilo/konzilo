@@ -18,15 +18,10 @@ export const REASON = Object.freeze({
   lapsed: 'lapsed',
   // A purge waited, ran or was unfinished, or ran while the parts were copied.
   purge: 'purge',
-  // A purge was made after the release in use was built, and the build that makes it anew had not
-  // run, so that the release could hold what it took.
-  rebuild: 'rebuild',
   // Another collection, a backup's or an export's, ran for longer than a backup waits for it.
   busy: 'busy',
   // A build ran for longer than a collection waits for one.
   building: 'building',
-  // The site has no release yet.
-  noRelease: 'no-release',
   // Anything else restic said.
   restic: 'restic',
   // Anything else that broke.
@@ -41,10 +36,8 @@ const WORDS = Object.freeze({
   [REASON.held]: 'backup.reasonHeld',
   [REASON.lapsed]: 'backup.reasonLapsed',
   [REASON.purge]: 'backup.reasonPurge',
-  [REASON.rebuild]: 'backup.reasonRebuild',
   [REASON.busy]: 'backup.reasonBusy',
   [REASON.building]: 'backup.reasonBuilding',
-  [REASON.noRelease]: 'backup.reasonNoRelease',
 });
 
 // The key of the words `reason` is said in.
