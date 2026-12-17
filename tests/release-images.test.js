@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parse } from 'yaml';
 
-import { contentsOf, imagesOf, pins, release, releaseCompose, releaseFiles, run, verdict } from '../scripts/images.js';
+import { contentsOf, imagesOf, pins, release, releaseCompose, releaseFiles, run, serviceImageOf, verdict } from '../scripts/images.js';
 import { coreImagesIn } from '../src/core-signatures.js';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
@@ -299,4 +299,11 @@ describe('a release\'s steps', () => {
     } }), /cosign, signing konzilo-web/);
     assert.deepEqual(ran, ['stage', 'build', 'list', 'scan', 'publish', 'stage gone']);
   });
+});
+
+// A vendor's image a site on a server runs, such as Forgejo's, which the gate holds to its size
+// budget beside the core's (acceptance/image-sizes.test.js), by the reference the Compose file names.
+test('names the image a service runs as the core\'s Compose file names it, with the pins versions.env gives it', () => {
+  assert.equal(serviceImageOf(read('compose/compose.yaml'), 'forgejo', versions), `data.forgejo.org/forgejo/forgejo:${versions.FORGEJO}-rootless@sha256:${versions.FORGEJO_DIGEST}`);
+  assert.throws(() => serviceImageOf(read('compose/compose.yaml'), 'elsewhere', versions), /no service elsewhere/);
 });

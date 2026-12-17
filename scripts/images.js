@@ -99,6 +99,14 @@ export function imagesOf(text, given) {
   return [...images.values()];
 }
 
+// The image the service `service` of the core's Compose file `text` runs, by the reference it names
+// it by, each `${NAME}` put in from `given`, such as Forgejo's, which no release builds.
+export function serviceImageOf(text, service, given) {
+  const { image } = parse(text, { merge: true }).services[service] ?? {};
+  if (!image) throw new Error(`the Compose file has no service ${service} that names its image`);
+  return withPins(image, given);
+}
+
 // A line's indentation.
 const indentOf = (line) => /^ */.exec(line)[0].length;
 
