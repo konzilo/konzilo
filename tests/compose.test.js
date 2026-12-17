@@ -91,7 +91,9 @@ test('says what every volume holds, and lists none that is gone', () => {
     .filter(Boolean);
   assert.ok(declared.length > 0);
   const readme = read('compose/README.md');
-  const listed = [...readme.matchAll(/^\| `([a-z-]+)` \|/gm)].map((match) => match[1]);
+  // The volumes' own section, since another table may name what is no volume, such as a level.
+  const section = readme.slice(readme.indexOf('\n## What each volume holds\n'), readme.indexOf('\n## ', readme.indexOf('\n## What each volume holds\n') + 1));
+  const listed = [...section.matchAll(/^\| `([a-z-]+)` \|/gm)].map((match) => match[1]);
   assert.deepEqual([...listed].sort(), [...declared].sort());
 });
 
