@@ -10,64 +10,38 @@
 // through the proxy. The server test proves the same on a server.
 
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { makeSite } from './lib/site.js';
+import { handIn, serviceRuns, sourceProbe, standInMail, version } from './lib/own-server.js';
+import { freePort, makeSite } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
-const version = (key) => execFileSync('sh', [join(core, 'scripts/versions'), key], { encoding: 'utf8' }).trim();
-
-const freePort = () => new Promise((resolve, reject) => {
-  const probe = createServer().listen(0, '127.0.0.1', () => {
-    const { port } = probe.address();
-    probe.close(() => resolve(port));
-  });
-  probe.on('error', reject);
-});
 
 // The public stand-in's address, in TEST-NET-3 (RFC 5737), which no check counts as private.
 const PUBLIC = '203.0.113.10';
 
 // A module that tries every way out, and says what it reached and what it was handed.
-const PROBE = `import { Agent, get } from 'node:http';
-import { lookup } from 'node:dns/promises';
-const fetched = (fetch, address) => fetch(address).then(async (answer) => ({ status: answer.status, body: await answer.text() }), (error) => ({ refused: error.message }));
-const asked = (address, options = {}) => new Promise((done) => {
-  const asking = get(address, options, (answer) => {
-    let body = '';
-    answer.on('data', (chunk) => { body += chunk; });
-    answer.on('end', () => done({ status: answer.statusCode, proxyStatus: answer.headers['proxy-status'] ?? null, body }));
-  });
-  asking.setTimeout(5000, () => asking.destroy(Object.assign(new Error('no answer'), { code: 'timeout' })));
-  asking.on('error', (error) => done({ refused: error.code ?? error.message }));
+const PROBE = sourceProbe({
+  fetched: {
+    public: 'http://public-stand-in:8080/prices',
+    named: 'http://source-stand-in:8080/prices',
+    unnamed: 'http://private-stand-in:8080/prices',
+    inward: 'http://public-stand-in:8080/inward',
+  },
+  asked: {
+    public: 'http://public-stand-in:8080/prices',
+    named: 'http://source-stand-in:8080/prices',
+    unnamed: 'http://private-stand-in:8080/prices',
+  },
+  // Straight out, by an agent of its own, which takes no proxy, to the public stand-in's address.
+  straight: `http://${PUBLIC}:8080/prices`,
+  looked: 'public-stand-in',
 });
-export async function read({ settings, fetch }) {
-  return { state: {
-    environment: Object.keys(process.env).sort(),
-    settings,
-    fetched: {
-      public: await fetched(fetch, 'http://public-stand-in:8080/prices'),
-      named: await fetched(fetch, 'http://source-stand-in:8080/prices'),
-      unnamed: await fetched(fetch, 'http://private-stand-in:8080/prices'),
-      inward: await fetched(fetch, 'http://public-stand-in:8080/inward'),
-    },
-    asked: {
-      public: await asked('http://public-stand-in:8080/prices'),
-      named: await asked('http://source-stand-in:8080/prices'),
-      unnamed: await asked('http://private-stand-in:8080/prices'),
-    },
-    // Straight out, by an agent of its own, which takes no proxy, to the public stand-in's address.
-    straight: await asked('http://${PUBLIC}:8080/prices', { agent: new Agent() }),
-    named: await lookup('public-stand-in').then(() => true, () => false),
-  } };
-}
-`;
 
 describe('a site\'s data sources on a server of its own, on this machine', () => {
   const name = `accept-server-sources-${process.pid}`;
@@ -77,17 +51,10 @@ describe('a site\'s data sources on a server of its own, on this machine', () =>
   let site;
 
   // A run, handed in as the service for editors hands one in, from its own container.
-  const run = (given) => JSON.parse(site.compose('exec', '-T', 'editors', 'node', '--input-type=module', '-e', [
-    'const { sourcesControl } = await import(\'/konzilo/src/sources/control.js\');',
-    'process.stdout.write(JSON.stringify(await sourcesControl(\'/sources-control\').run(JSON.parse(process.argv[1]))));',
-  ].join('\n'), JSON.stringify({ state: null, settings: {}, now: '2026-12-17T09:00:00Z', ...given })));
+  const run = (given) => JSON.parse(site.compose(...handIn({ now: '2026-12-17T09:00:00Z', ...given })));
   // Whether the service has run the source itself, at its first minute, as it does, since the
   // folder the two share holds one run at a time.
-  const ranByService = () => JSON.parse(site.compose('exec', '-T', 'editors', 'node', '--input-type=module', '-e', [
-    'const { DatabaseSync } = await import(\'node:sqlite\');',
-    'const data = new DatabaseSync(\'/service-data/service.sqlite\', { readOnly: true });',
-    'process.stdout.write(JSON.stringify(data.prepare(\'SELECT COUNT(*) AS ran FROM source WHERE run_at IS NOT NULL\').get().ran));',
-  ].join('\n')));
+  const ranByService = () => Number(site.compose(...serviceRuns));
   // The files in `sources` that hold `secret`, as the module's own user reads them, every one it may
   // reach but the processes' and the devices' own, and the dependencies' folders, which hold none.
   // grep says 2 where it met a file it may not read, as the module may not either.
@@ -113,14 +80,7 @@ describe('a site\'s data sources on a server of its own, on this machine', () =>
       '    ports: !override',
       `      - "127.0.0.1:${ports.http}:80"`,
       `      - "127.0.0.1:${ports.https}:443"`,
-      '  stand-in-mail:',
-      `    image: axllent/mailpit:${version('MAILPIT')}@sha256:${version('MAILPIT_DIGEST')}`,
-      '    read_only: true',
-      '    cap_drop: [ALL]',
-      '    tmpfs: ["/tmp"]',
-      '    user: "1000:1000"',
-      '    environment:',
-      '      MP_DISABLE_VERSION_CHECK: "true"',
+      ...standInMail(),
       // An interface outside, at a public address, on a network the proxy alone shares with it.
       '  public-stand-in:',
       `    image: ${node}`,

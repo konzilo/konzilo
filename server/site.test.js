@@ -8,7 +8,8 @@
 // server the test runs on the server, and their sign-in with a second factor; a second start that
 // adds nobody; sign-in, save and publish in Chromium, Firefox and WebKit; and the tag manager loaded
 // once the site is launched, and not before; and a data source held to public addresses, by fetch and
-// by node:http, and to its own settings. It removes the server and its names whatever happened.
+// by node:http, but a private host the settings name, and to its own settings. It removes the
+// server and its names whatever happened.
 //
 //   npm run server
 //
@@ -21,10 +22,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { request as httpRequest } from 'node:http';
-import { request as httpsRequest } from 'node:https';
-import { createServer } from 'node:net';
+import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -34,6 +32,8 @@ import sharp from 'sharp';
 
 import { mailsTo } from '../acceptance/lib/mailbox.js';
 import { openEditor, openNew, signIn, usedCode } from '../acceptance/lib/editor.js';
+import { ask as askWith, handIn, serviceRuns, shellWords, sourceProbe, standInMail } from '../acceptance/lib/own-server.js';
+import { freePort } from '../acceptance/lib/site.js';
 import { totp } from '../src/totp.js';
 import { serverBrowsers } from './lib/browsers.js';
 import { labFrom, made as makings } from './lib/lab.js';
@@ -41,7 +41,6 @@ import { compose, COMPOSE, installDocker, PLACES, start, uploadCore, uploadSite,
 import { remoteServer } from './lib/remote.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
-const version = (key) => execFileSync('sh', [join(core, 'scripts/versions'), key], { encoding: 'utf8' }).trim();
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 
 // The CA, and the roots its certificates are checked against: the staging CA's, kept here, or, at a
@@ -57,32 +56,15 @@ const ADMIN = { login: 'adam', name: 'Adam Admin', email: 'adam@example.org' };
 const PASSWORD = 'The-first-Admin-chose-this-1';
 // The words of the link beside the recovery key, which the editor gives (ADR 0007).
 const GO_ON = 'I have kept my single-use recovery key – go to the editor';
+// The name a data source reaches the stand-in SMTP server's page by, a private host the server's
+// settings name (ADR 0087).
+const PRIVATE_HOST = 'source-stand-in';
 // A tag manager in the site settings, whose instance a launched release's policy names (ADR 0050).
 const TAG_MANAGER = { manager: 'Matomo Tag Manager', address: 'https://matomo.example.com/', container: 'aBcD1234' };
 
-const freePort = () => new Promise((resolve, reject) => {
-  const probe = createServer().listen(0, '127.0.0.1', () => {
-    const { port } = probe.address();
-    probe.close(() => resolve(port));
-  });
-  probe.on('error', reject);
-});
-
-// An answer of `name` at `path`, over HTTPS with its certificate checked against the CA's roots,
-// as `servername` names it, or over HTTP; `host`, the Host it is asked for, `name`'s own unless
-// given: { status, headers, body, certificate }.
-const ask = ({ name, path = '/', servername = name, host = name, secure = true, method = 'GET', headers = {}, body }) => new Promise((resolve, reject) => {
-  const options = { host: name, path, method, headers: { host, ...headers }, timeout: 30_000, ...(secure ? { servername, ...(TRUSTED ? { ca: TRUSTED } : {}) } : {}) };
-  const asked = (secure ? httpsRequest : httpRequest)(options, (answer) => {
-    const chunks = [];
-    const certificate = secure ? answer.socket.getPeerCertificate(true) : null;
-    answer.on('data', (chunk) => chunks.push(chunk));
-    answer.on('end', () => resolve({ status: answer.statusCode, headers: answer.headers, body: Buffer.concat(chunks).toString('utf8'), certificate }));
-  });
-  asked.on('timeout', () => asked.destroy(new Error(`no answer from ${name} within 30 s`)));
-  asked.on('error', reject);
-  asked.end(body);
-});
+// An answer of `name` at `path`, over HTTPS with its certificate checked against the CA's roots, as
+// own-server.js asks.
+const ask = (options) => askWith({ ca: TRUSTED, ...options });
 
 describe('a site on a server of its own', () => {
   const keys = mkdtempSync(join(tmpdir(), 'konzilo-server-test-'));
@@ -176,18 +158,15 @@ describe('a site on a server of its own', () => {
 
     // The stand-in SMTP server, the local mailbox's image, which keeps each mail and shows them on
     // its page on the server's loopback alone, in the site's project, where Forgejo reaches it.
+    // It stands too for an interface on the server's own network, at a private address, which a
+    // data source reaches by the name the settings name, through the data sources' proxy.
     await remote.write(`${site}/server-test.yaml`, [
       'services:',
-      '  stand-in-mail:',
-      `    image: axllent/mailpit:${version('MAILPIT')}@sha256:${version('MAILPIT_DIGEST')}`,
-      '    read_only: true',
-      '    cap_drop: [ALL]',
-      '    tmpfs: ["/tmp"]',
-      '    user: "1000:1000"',
-      '    environment:',
-      '      MP_DISABLE_VERSION_CHECK: "true"',
-      '    ports:',
-      '      - "127.0.0.1:8025:8025"',
+      ...standInMail({ page: '127.0.0.1:8025:8025' }),
+      '    networks:',
+      '      default: {}',
+      '      sources-way-out:',
+      `        aliases: [${PRIVATE_HOST}]`,
       '',
     ].join('\n'));
     if (ROOTS.length > 0) await remote.write(`${PLACES.test}/certificate-roots.pem`, TRUSTED.join('\n'));
@@ -208,6 +187,7 @@ describe('a site on a server of its own', () => {
       KONZILO_FIRST_ADMIN_USERNAME: ADMIN.login,
       KONZILO_FIRST_ADMIN_NAME: ADMIN.name,
       KONZILO_FIRST_ADMIN_EMAIL: ADMIN.email,
+      KONZILO_SOURCE_PRIVATE_HOSTS: PRIVATE_HOST,
     });
     say('waiting for the zone\'s servers to answer with the names');
     await making.served();
@@ -343,8 +323,12 @@ describe('a site on a server of its own', () => {
     assert.match(remember, /;\s*Path=\/(;|$)/i);
   });
 
-  test('adds nobody at a start that finds an Admin', async () => {
-    await compose(remote, site, 'restart accounts');
+  test('adds nobody at a second start of the whole project, which finds an Admin', async () => {
+    // Every service of the site's stops, and the project starts again; the stand-in SMTP server,
+    // which keeps its mail in memory, goes on.
+    const services = (await compose(remote, site, 'ps --services', { quiet: true })).trim().split('\n').filter((service) => service !== 'stand-in-mail');
+    await compose(remote, site, `stop ${services.join(' ')}`);
+    await start(remote, site);
     await until('the accounts\' word at its start', async () => (await compose(remote, site, 'logs --no-log-prefix accounts', { quiet: true })).includes(`the site has an Admin, ${ADMIN.login}, so the first Admin is not added again`), 60_000);
     const links = (await mailsTo(mailbox, ADMIN.email)).filter(({ text }) => text.includes('/user/recover_account?code='));
     assert.equal(links.length, 1, 'one link to choose a password, and no second');
@@ -453,38 +437,22 @@ describe('a site on a server of its own', () => {
   });
 
   // A site's data sources on a server (ADR 0087): their network's one way out is the data sources'
-  // proxy, which lets public addresses through alone, by whatever means a module reaches out, and
-  // a source reads none of the server's secrets. A source declared in the site's folder, which
-  // `sources` prepares the site's code for through the proxy, tries the cloud's metadata address,
-  // a private one every provider has, and the site's own public host over HTTP, a public one.
-  test('holds a data source to public addresses, by fetch and by node:http, and to its own settings', async () => {
-    const probe = `import { readFileSync, readdirSync } from 'node:fs';
-import { Agent, get } from 'node:http';
-const fetched = (address) => fetch(address).then((answer) => ({ status: answer.status }), (error) => ({ refused: error.message }));
-const asked = (address, options = {}) => new Promise((done) => {
-  const asking = get(address, options, (answer) => {
-    answer.resume();
-    done({ status: answer.statusCode, location: answer.headers.location ?? null, proxyStatus: answer.headers['proxy-status'] ?? null });
-  });
-  asking.setTimeout(5000, () => asking.destroy(Object.assign(new Error('no answer'), { code: 'timeout' })));
-  asking.on('error', (error) => done({ refused: error.code ?? error.message }));
-});
-const readable = (path) => { try { return readFileSync(path, 'utf8').length > 0 ? 'read' : 'empty'; } catch (error) { return error.code; } };
-const listed = (path) => { try { return readdirSync(path); } catch (error) { return error.code; } };
-export async function read({ settings }) {
-  return { state: {
-    environment: Object.keys(process.env).sort(),
-    settings,
-    fetched: await fetched('http://169.254.169.254/'),
-    asked: await asked('http://169.254.169.254/'),
-    public: await asked('http://${names.site}/sources/'),
-    straight: await asked('http://${names.site}/sources/', { agent: new Agent() }),
-    serverEnv: readable('/site/server.env'),
-    secrets: readable('${PLACES.secrets}/instance-password'),
-    runSecrets: listed('/run/secrets'),
-  } };
-}
-`;
+  // proxy, which lets public addresses through alone, by whatever means a module reaches out, but a
+  // private host the settings name, and a source reads none of the server's secrets. A source
+  // declared in the site's folder, which `sources` prepares the site's code for through the proxy,
+  // tries the cloud's metadata address, a private one every provider has, the stand-in SMTP
+  // server's page by the private host the settings name, and the site's own public host over HTTP,
+  // a public one.
+  test('holds a data source to public addresses, by fetch and by node:http, but a private host the settings name, and to its own settings', async () => {
+    const metadata = 'http://169.254.169.254/';
+    const named = `http://${PRIVATE_HOST}:8025/`;
+    const probe = sourceProbe({
+      fetched: { metadata, named },
+      asked: { metadata, named, public: `http://${names.site}/sources/` },
+      straight: `http://${names.site}/sources/`,
+      readable: { serverEnv: '/site/server.env', secrets: `${PLACES.secrets}/instance-password` },
+      listed: { runSecrets: '/run/secrets' },
+    });
     const description = JSON.parse(await remote.run(`cat ${site}/site-description.json`, { quiet: true }));
     description.sources = { probe: { label: 'Probe', module: 'sources/probe.js', types: ['report'], every: 1440, staleAfter: 1440, settings: { apiKey: { label: 'API key', secret: true } } } };
     // A folder the containers' user reads, as a clone of the site repository makes one.
@@ -495,24 +463,25 @@ export async function read({ settings }) {
     await until('the site\'s code prepared for the source', async () => /sources runs probe/.test(await compose(remote, site, 'logs --no-log-prefix sources', { quiet: true })), 900_000, 5000);
     // The service runs it once at its first minute, and the folder the two share holds one run at a
     // time, so a run of the test's own is handed in after that.
-    const ran = async () => Number(await compose(remote, site, `exec -T editors node --input-type=module -e 'const { DatabaseSync } = await import("node:sqlite"); process.stdout.write(String(new DatabaseSync("/service-data/service.sqlite", { readOnly: true }).prepare("SELECT COUNT(*) AS ran FROM source WHERE run_at IS NOT NULL").get().ran));'`, { quiet: true }));
-    await until('the service\'s own run of the source', async () => (await ran()) > 0, 300_000, 5000);
-    const handed = JSON.stringify({ name: 'probe', state: null, settings: { apiKey: 'probe-key' }, now: new Date().toISOString() });
-    const result = JSON.parse(await compose(remote, site, `exec -T editors node --input-type=module -e 'const { sourcesControl } = await import("/konzilo/src/sources/control.js"); process.stdout.write(JSON.stringify(await sourcesControl("/sources-control").run(JSON.parse(process.argv[1]))));' '${handed}'`, { quiet: true }));
+    await until('the service\'s own run of the source', async () => Number(await compose(remote, site, shellWords(serviceRuns), { quiet: true })) > 0, 300_000, 5000);
+    const result = JSON.parse(await compose(remote, site, shellWords(handIn({ name: 'probe', settings: { apiKey: 'probe-key' } })), { quiet: true }));
     const { state } = result.answer ?? assert.fail(JSON.stringify(result));
-    assert.equal(state.fetched.refused, '169.254.169.254 leads to a private network, which a data source does not reach unless a setting names the host');
-    assert.equal(state.asked.status, 403, JSON.stringify(state.asked));
-    assert.equal(state.asked.proxyStatus, 'konzilo-sources-proxy; error=destination_ip_prohibited');
+    assert.equal(state.fetched.metadata.refused, '169.254.169.254 leads to a private network, which a data source does not reach unless a setting names the host');
+    assert.equal(state.asked.metadata.status, 403, JSON.stringify(state.asked.metadata));
+    assert.equal(state.asked.metadata.proxyStatus, 'konzilo-sources-proxy; error=destination_ip_prohibited');
+    // The private host the settings name is reached, by either.
+    assert.equal(state.fetched.named.status, 200, JSON.stringify(state.fetched.named));
+    assert.equal(state.asked.named.status, 200, JSON.stringify(state.asked.named));
     // The public host's web server answers HTTP by leading to HTTPS.
-    assert.ok([301, 308].includes(state.public.status), JSON.stringify(state.public));
-    assert.equal(state.public.location, `${origins.site}/sources/`);
+    assert.ok([301, 308].includes(state.asked.public.status), JSON.stringify(state.asked.public));
+    assert.equal(state.asked.public.location, `${origins.site}/sources/`);
     assert.ok(state.straight.refused, `no way out but the proxy: ${JSON.stringify(state.straight)}`);
     assert.match(await compose(remote, site, 'logs --no-log-prefix sources-proxy', { quiet: true }), /refused 169\.254\.169\.254, which leads to a private network/);
 
     assert.deepEqual(state.settings, { apiKey: 'probe-key' });
     assert.deepEqual(state.environment, ['HTTPS_PROXY', 'HTTP_PROXY', 'KONZILO_SOURCE_RUN', 'NODE_USE_ENV_PROXY', 'PATH', 'http_proxy', 'https_proxy']);
-    assert.deepEqual([state.serverEnv, state.secrets], ['EACCES', 'ENOENT'], 'server.env readable by its owner alone, and the secrets out of reach');
-    assert.ok(state.runSecrets === 'ENOENT' || state.runSecrets.length === 0, JSON.stringify(state.runSecrets));
+    assert.deepEqual([state.readable.serverEnv, state.readable.secrets], ['EACCES', 'ENOENT'], 'server.env readable by its owner alone, and the secrets out of reach');
+    assert.ok(state.listed.runSecrets === 'ENOENT' || state.listed.runSecrets.length === 0, JSON.stringify(state.listed.runSecrets));
     // Every file the container's user may read, but the processes' and devices' own and the
     // dependencies' folders, holds neither the instance's password nor its token.
     const swept = await remote.run(`cd ${site} && set +e; cat ${PLACES.secrets}/instance-password - | ${COMPOSE} exec -T sources grep -rlsF --exclude-dir=proc --exclude-dir=sys --exclude-dir=dev --exclude-dir=node_modules --exclude-dir=.git -f - /; echo "status=$?"`, { input: `${token}\n`, quiet: true });

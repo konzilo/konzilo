@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url';
 
 const core = fileURLToPath(new URL('../../', import.meta.url));
 
-const freePort = () => new Promise((resolve, reject) => {
+// A port of the loopback that is free just now.
+export const freePort = () => new Promise((resolve, reject) => {
   const probe = createServer().listen(0, '127.0.0.1', () => {
     const { port } = probe.address();
     probe.close(() => resolve(port));

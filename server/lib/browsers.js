@@ -4,12 +4,12 @@
 // of the same version, through a tunnel to Playwright's server on the server's loopback. A browser
 // there reaches the site by its public names, as a visitor's does.
 
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { chromium, firefox, webkit } from 'playwright-core';
 
+import { version } from '../../acceptance/lib/own-server.js';
 import { PLACES, upload } from './prepare.js';
 
 const ENGINES = { chromium, firefox, webkit };
@@ -20,7 +20,6 @@ const IMAGE = 'konzilo-test-browsers';
 // { connect(port) }, which gives, for a tunnel that forwards `port` here to that one, each
 // engine's browser there.
 export async function serverBrowsers(remote, core, roots) {
-  const version = (key) => execFileSync('sh', [join(core, 'scripts/versions'), key], { encoding: 'utf8' }).trim();
   const context = `${PLACES.test}/browsers`;
   await remote.run(`rm -rf ${context} && mkdir -p ${context}/roots`, { quiet: true });
   await upload(remote, join(core, 'server/browsers'), ['Dockerfile'], context);

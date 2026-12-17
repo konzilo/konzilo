@@ -4,49 +4,30 @@
 // being no public CA for them. A server whose settings are refused does not start, and says why; one
 // whose settings are in order answers each host over HTTPS by its name, leads `www` to the public
 // host for good, refuses a foreign name on both its ports, gives Forgejo's cookies `__Host-` names,
-// makes no person and no demo content, and mails its first Admin the link to choose a password,
-// once. The web server's ports, which a server publishes at 80 and 443, are published here on free
-// ports of the loopback, and a stand-in SMTP server, the local mailbox's image, takes Forgejo's
-// mail, by a file of this test's own beside the overlay. The server test proves the rest on a
-// server, with a public CA's certificates and three browsers.
+// makes no person and no demo content, mails its first Admin the link to choose a password once,
+// and at a second start adds nobody; and `konzilo first-password`, run in the site's folder as it
+// is, gives a person a first password there. The web server's ports, which a server publishes at
+// 80 and 443, are published here on free ports of the loopback, and a stand-in SMTP server, the
+// local mailbox's image, takes Forgejo's mail, by a file of this test's own beside the overlay. The
+// server's secrets lie outside the site's folder, which holds no `local-secrets/` of its own. The
+// server test proves the rest on a server, with a public CA's certificates and three browsers.
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
-import { request as httpRequest } from 'node:http';
-import { request as httpsRequest } from 'node:https';
-import { createServer } from 'node:net';
+import { spawnSync } from 'node:child_process';
+import { cpSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { mailsTo } from './lib/mailbox.js';
-import { makeSite } from './lib/site.js';
+import { ask as askAt, standInMail } from './lib/own-server.js';
+import { freePort, makeSite } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
-const version = (key) => execFileSync('sh', [join(core, 'scripts/versions'), key], { encoding: 'utf8' }).trim();
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 
-const freePort = () => new Promise((resolve, reject) => {
-  const probe = createServer().listen(0, '127.0.0.1', () => {
-    const { port } = probe.address();
-    probe.close(() => resolve(port));
-  });
-  probe.on('error', reject);
-});
-
-// An answer of the web server at `port` on the loopback for `name`, over HTTPS with the certificate
-// checked against `ca` and `servername` alone, or over HTTP: { status, headers, body }.
-const ask = ({ port, name, path = '/', ca, servername = name, secure = true, method = 'GET', headers = {}, body }) => new Promise((resolve, reject) => {
-  const options = { host: '127.0.0.1', port, path, method, headers: { host: name, ...headers }, ...(secure ? { ca, servername } : {}) };
-  const asked = (secure ? httpsRequest : httpRequest)(options, (answer) => {
-    const chunks = [];
-    answer.on('data', (chunk) => chunks.push(chunk));
-    answer.on('end', () => resolve({ status: answer.statusCode, headers: answer.headers, body: Buffer.concat(chunks).toString('utf8') }));
-  });
-  asked.on('error', reject);
-  asked.end(body);
-});
+// An answer of the web server at `port` on the loopback for `name`, as own-server.js asks.
+const ask = (options) => askAt({ address: '127.0.0.1', ...options });
 
 describe('a site on a server of its own, on this machine', () => {
   const name = `accept-server-${process.pid}`;
@@ -87,8 +68,9 @@ describe('a site on a server of its own, on this machine', () => {
 
   before(async () => {
     site = await makeSite({ name });
+    // The server's own secrets, outside the site's folder, which then holds none.
     secrets = join(site.directory, '..', 'server-secrets');
-    cpSync(join(site.directory, 'local-secrets'), secrets, { recursive: true });
+    renameSync(join(site.directory, 'local-secrets'), secrets);
     ports = { http: await freePort(), https: await freePort(), mail: await freePort() };
     // The ports a server publishes on every address, here on free ones of the loopback, and the
     // stand-in SMTP server, which keeps each mail and shows them on its page.
@@ -98,16 +80,7 @@ describe('a site on a server of its own, on this machine', () => {
       '    ports: !override',
       `      - "127.0.0.1:${ports.http}:80"`,
       `      - "127.0.0.1:${ports.https}:443"`,
-      '  stand-in-mail:',
-      `    image: axllent/mailpit:${version('MAILPIT')}@sha256:${version('MAILPIT_DIGEST')}`,
-      '    read_only: true',
-      '    cap_drop: [ALL]',
-      '    tmpfs: ["/tmp"]',
-      '    user: "1000:1000"',
-      '    environment:',
-      '      MP_DISABLE_VERSION_CHECK: "true"',
-      '    ports:',
-      `      - "127.0.0.1:${ports.mail}:8025"`,
+      ...standInMail({ page: `127.0.0.1:${ports.mail}:8025` }),
       '',
     ].join('\n'));
     // Read after `.env`, as a server's environment has Compose read it; the shell's own would go before.
@@ -117,16 +90,37 @@ describe('a site on a server of its own, on this machine', () => {
 
   after(() => site?.remove());
 
-  test('does not start with a setting refused, and says which', () => {
-    settings({ KONZILO_FORGEJO_MAIL: 'false', KONZILO_ADMIN_HOST: names.site });
-    assert.throws(() => site.up('--build'), /settings/);
-    const said = site.compose('logs', '--no-log-prefix', 'settings');
-    assert.match(said, /^KONZILO_ADMIN_HOST: /m);
-    assert.match(said, /^KONZILO_FORGEJO_MAIL: /m);
-    // Compose makes every container before it starts the first, and starts none of the site's.
-    const states = site.compose('ps', '--all', '--format', '{{.Service}} {{.State}}').trim().split('\n').map((line) => line.split(' '));
-    assert.deepEqual(states.filter(([service, state]) => !['settings', 'stand-in-mail'].includes(service) && state !== 'created'), [], 'nothing of the site started');
-    assert.deepEqual(states.find(([service]) => service === 'settings'), ['settings', 'exited']);
+  // Each refusal alone stops the start: the five a server's settings are refused for, and the
+  // server's secrets, or the file of Forgejo's SMTP password, within the site's folder.
+  test('does not start with any one setting refused, and says which', () => {
+    const within = join(site.directory, 'kept-secrets');
+    cpSync(secrets, within, { recursive: true });
+    writeFileSync(join(site.directory, 'smtp-password'), 'a password\n');
+    try {
+      const refusals = [
+        ['KONZILO_FORGEJO_MAIL', { KONZILO_FORGEJO_MAIL: 'false' }],
+        // With the names that lead to it as they would be, else they would be refused too.
+        ['KONZILO_PUBLIC_HOST', { KONZILO_PUBLIC_HOST: `https://${names.site}`, KONZILO_REDIRECT_HOSTS: names.www }],
+        ['KONZILO_ADMIN_HOST', { KONZILO_ADMIN_HOST: names.site }],
+        ['KONZILO_CERTIFICATE_CA', { KONZILO_CERTIFICATE_CA: 'http://acme.example.org/directory' }],
+        ['KONZILO_LAUNCHED', { KONZILO_LAUNCHED: '1' }],
+        ['KONZILO_SECRETS', { KONZILO_SECRETS: within }],
+        ['KONZILO_FORGEJO_SMTP_PASSWORD_FILE', { KONZILO_FORGEJO_SMTP_PASSWORD_FILE: join(site.directory, 'smtp-password') }],
+      ];
+      for (const [at, [setting, changed]] of refusals.entries()) {
+        settings(changed);
+        assert.throws(() => site.up(...(at === 0 ? ['--build'] : [])), /settings/, setting);
+        const said = site.compose('logs', '--no-log-prefix', 'settings');
+        assert.deepEqual(said.split('\n').filter((line) => /^KONZILO_[A-Z_]+: /.test(line)).map((line) => line.split(':')[0]), [setting], said);
+        // Compose makes every container before it starts the first, and starts none of the site's.
+        const states = site.compose('ps', '--all', '--format', '{{.Service}} {{.State}}').trim().split('\n').map((line) => line.split(' '));
+        assert.deepEqual(states.filter(([service, state]) => !['settings', 'stand-in-mail'].includes(service) && state !== 'created'), [], `nothing of the site started, with ${setting} refused`);
+        assert.deepEqual(states.find(([service]) => service === 'settings'), ['settings', 'exited'], setting);
+      }
+    } finally {
+      rmSync(within, { recursive: true, force: true });
+      rmSync(join(site.directory, 'smtp-password'), { force: true });
+    }
   });
 
   test('starts with its settings in order, and answers each host over HTTPS by its name', async () => {
@@ -221,8 +215,11 @@ describe('a site on a server of its own, on this machine', () => {
     assert.match(said, new RegExp(`konzilo first-password ${admin.login}`));
   });
 
-  test('adds nobody at a start that finds an Admin, and mails nothing more', async () => {
-    site.compose('restart', 'accounts');
+  test('adds nobody at a second start of the whole project, which finds an Admin, and mails nothing more', async () => {
+    // Every service of the site's stops, and the project starts again; the stand-in SMTP server,
+    // which keeps its mail in memory, goes on.
+    site.compose('stop', ...site.compose('ps', '--services').trim().split('\n').filter((service) => service !== 'stand-in-mail'));
+    site.up();
     let said = '';
     for (let tries = 0; tries < 30 && !/so the first Admin is not added again/.test(said); tries += 1) {
       await wait(1000);
@@ -236,5 +233,29 @@ describe('a site on a server of its own, on this machine', () => {
   test('hands the builder the launch, which it hands each build', () => {
     assert.equal(site.compose('exec', '-T', 'builder', 'printenv', 'KONZILO_LAUNCHED').trim(), '');
     assert.equal(site.compose('exec', '-T', 'builder', 'printenv', 'KONZILO_ORIGIN').trim(), `https://${names.site}`);
+  });
+
+  // As whoever runs the server runs it, in the site's folder, with nothing in the shell's
+  // environment of Compose's files: it reads `server.env` after `.env`, as the server's own
+  // `docker compose` is told to, and needs no `local-secrets/` in the site's folder.
+  test('gives a person a first password by `konzilo first-password`, run in the site\'s folder as it is', async () => {
+    const environment = { ...site.env };
+    delete environment.COMPOSE_ENV_FILES;
+    const given = spawnSync(process.execPath, [join(core, 'bin/konzilo.js'), 'first-password', admin.login], { cwd: site.directory, env: environment, encoding: 'utf8' });
+    assert.equal(given.status, 0, given.stderr);
+    const password = given.stdout.trim();
+    assert.match(password, /^[A-Za-z0-9_-]{24}$/);
+    // Forgejo takes it at the sign-in, and has the person choose their own before anything else.
+    const signedIn = await ask({
+      port: ports.https,
+      name: names.git,
+      path: '/user/login',
+      ca,
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: `https://${names.git}`, 'sec-fetch-site': 'same-origin' },
+      body: new URLSearchParams({ user_name: admin.login, password }).toString(),
+    });
+    assert.equal(signedIn.status, 303, signedIn.body.slice(0, 300));
+    assert.notEqual(signedIn.headers.location, '/user/login');
   });
 });
