@@ -196,7 +196,7 @@ describe('a site\'s data sources on a server of its own, on this machine', () =>
     assert.equal(state.fetched.inward.refused, 'private-stand-in:8080 leads to a private network, which a data source does not reach unless a setting names the host', 'nor where a public address leads there');
     assert.deepEqual(state.asked.public, { status: 200, proxyStatus: null, body: '{"close":118.25}' });
     assert.deepEqual(state.asked.named, { status: 200, proxyStatus: null, body: '{"close":118.25}' });
-    assert.equal(state.asked.unnamed.status, 403);
+    assert.equal(state.asked.unnamed.status, 502);
     assert.equal(state.asked.unnamed.proxyStatus, 'konzilo-sources-proxy; error=destination_ip_prohibited');
     assert.ok(state.straight.refused, `no way out but the proxy: ${JSON.stringify(state.straight)}`);
     assert.equal(state.named, false, 'and no name outside its network');

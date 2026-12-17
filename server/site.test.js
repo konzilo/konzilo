@@ -496,7 +496,7 @@ export async function read({ settings }) {
     const result = JSON.parse(await compose(remote, site, `exec -T editors node --input-type=module -e 'const { sourcesControl } = await import("/konzilo/src/sources/control.js"); process.stdout.write(JSON.stringify(await sourcesControl("/sources-control").run(JSON.parse(process.argv[1]))));' '${handed}'`, { quiet: true }));
     const { state } = result.answer ?? assert.fail(JSON.stringify(result));
     assert.equal(state.fetched.refused, '169.254.169.254 leads to a private network, which a data source does not reach unless a setting names the host');
-    assert.equal(state.asked.status, 403, JSON.stringify(state.asked));
+    assert.equal(state.asked.status, 502, JSON.stringify(state.asked));
     assert.equal(state.asked.proxyStatus, 'konzilo-sources-proxy; error=destination_ip_prohibited');
     // The public host's web server answers HTTP by leading to HTTPS.
     assert.ok([301, 308].includes(state.public.status), JSON.stringify(state.public));
