@@ -41,7 +41,7 @@ const entriesOf = (image) => new Promise((resolve, reject) => {
       // `-rwxr-xr-x 0/0 12 2026-12-17 12:00 usr/bin/x`, a link with ` -> ` or ` link to `.
       const [, mode, rest] = /^(\S+)\s+\S+\s+\d+\s+\S+\s+\S+\s+(.*)$/.exec(line) ?? [];
       const [path, link] = rest.split(/ -> | link to /);
-      return { path: path.replace(/^\.?\/*/, '').replace(/\/$/, ''), type: mode[0], executable: /x/.test(mode), link };
+      return { path: path.replace(/^\.\//, '').replace(/^\/+/, '').replace(/\/$/, ''), type: mode[0], executable: /x/.test(mode), link };
     }));
   });
 });
@@ -73,9 +73,14 @@ describe('the core\'s images', () => {
 
   test('holds Node and the service\'s code alone in the image visitors run', () => {
     const files = entries['konzilo-service'].filter(({ type, path }) => type !== 'd' && !DOCKER_OWN.test(path));
-    // The service's code: what its program loads, and nothing beside it.
-    const code = files.filter(({ path }) => path.startsWith('konzilo/')).map(({ path }) => path.slice('konzilo/'.length)).sort();
-    assert.deepEqual(code, serviceFiles(core, ['bin/konzilo-service.js']).sort());
+    // The service's code: what its program loads, and nothing beside it. A package built for one
+    // platform, such as sharp's or Sätteri's, is Linux's in the image and this machine's here, so
+    // such a package is the same by its name without the platform, and every other file by its path.
+    const PLATFORM = /^(node_modules\/(?:@[^/]+\/)?[^/]+?)-(?:darwin|linux|linuxmusl|win32|freebsd|android|wasm32)(?:-[a-z0-9]+)*\/.*$/;
+    const plainly = (list) => [...new Set(list.map((path) => path.replace(PLATFORM, '$1-<platform>')))].sort();
+    const code = files.filter(({ path }) => path.startsWith('konzilo/')).map(({ path }) => path.slice('konzilo/'.length));
+    assert.deepEqual(plainly(code), plainly(serviceFiles(core, ['bin/konzilo-service.js'])));
+    assert.ok(code.some((path) => /^node_modules\/@img\/sharp-linux-/.test(path)), 'sharp built for Linux');
     // Node, and the distribution's libraries it runs on, each with its record.
     const rest = files.filter(({ path }) => !path.startsWith('konzilo/'));
     const records = rest.filter(({ path }) => path.startsWith('var/lib/dpkg/status.d/')).map(({ path }) => path.split('/').at(-1)).sort();

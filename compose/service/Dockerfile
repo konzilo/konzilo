@@ -19,31 +19,31 @@ COPY compose/service/files.js /files.js
 RUN node /files.js bin/konzilo-service.js >/tmp/files \
 	&& mkdir /service && tar -cf - -T /tmp/files | tar -xf - -C /service
 
-FROM node:${NODE}-bookworm-slim@sha256:${NODE_DIGEST} AS root
+FROM node:${NODE}-bookworm-slim@sha256:${NODE_DIGEST} AS system
 # The day a release takes the distribution's updates, so that it takes them anew rather than from
 # what an earlier build left in Docker's cache; none for a build by Compose.
 ARG UPDATED
 RUN set -eu; \
 	apt-get update -qq; \
-	mkdir -p /packages /root/var/lib/dpkg/status.d; \
+	mkdir -p /packages /rootfs/var/lib/dpkg/status.d; \
 	cd /packages; \
 	apt-get download -qq base-files gcc-12-base libc6 libgcc-s1 libstdc++6 libatomic1 >/dev/null; \
 	for deb in *.deb; do \
-		dpkg-deb -x "$deb" /root; \
-		dpkg-deb -f "$deb" >"/root/var/lib/dpkg/status.d/$(dpkg-deb -f "$deb" Package)"; \
+		dpkg-deb -x "$deb" /rootfs; \
+		dpkg-deb -f "$deb" >"/rootfs/var/lib/dpkg/status.d/$(dpkg-deb -f "$deb" Package)"; \
 	done; \
-	printf 'root:x:0:0:root:/root:/nonexistent\nnode:x:1000:1000::/nonexistent:/nonexistent\n' >/root/etc/passwd; \
-	printf 'root:x:0:\nnode:x:1000:\n' >/root/etc/group; \
+	printf 'root:x:0:0:root:/root:/nonexistent\nnode:x:1000:1000::/nonexistent:/nonexistent\n' >/rootfs/etc/passwd; \
+	printf 'root:x:0:\nnode:x:1000:\n' >/rootfs/etc/group; \
 	rm -rf /var/lib/apt/lists/*; \
 	mkdir -p /mounts/service-data /mounts/secret /mounts/control /mounts/purge-control /mounts/accounts-control \
 		/mounts/sources-control /mounts/thumbnails /mounts/not-found /mounts/not-found-log /mounts/searches \
 		/mounts/searches-log /mounts/search-route /mounts/public /mounts/share-releases /mounts/site
 
 FROM scratch
-COPY --from=root /root/ /
+COPY --from=system /rootfs/ /
 COPY --from=files /usr/local/bin/node /usr/local/bin/node
 COPY --from=files /service /konzilo
 # A volume takes its first owner from the folder it is mounted on.
-COPY --from=root --chown=1000:1000 /mounts/ /
+COPY --from=system --chown=1000:1000 /mounts/ /
 ENV PATH=/usr/local/bin
 USER 1000:1000
