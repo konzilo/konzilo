@@ -31,6 +31,9 @@ readonly HOME_FOLDER=$root/srv/konzilo
 readonly SITE_FOLDER=$HOME_FOLDER/site
 readonly SECRETS=$HOME_FOLDER/secrets
 readonly SETTINGS=$SITE_FOLDER/server.env
+# The files Compose reads the site's settings from in its folder, the site's and then the server's,
+# as COMPOSE_ENV_FILES names them.
+readonly ENV_FILES=.env,server.env
 readonly SIGNING_KEY=$root/etc/konzilo/image-signing-key.pub
 readonly COMMAND=$root/usr/local/bin/konzilo
 readonly FIREWALL=$root/usr/local/sbin/konzilo-firewall
@@ -116,8 +119,9 @@ readonly MORE=(
 	"--certificate-roots|<file>|certificate_roots|its root certificates, PEM, where the system\ndoes not trust it"
 	"--setting|<KEY>=<value>|settings_given|any other setting of server.env, in place of\na line the answers give, as often as needed"
 	"--restore||restore|bring the site back from the newest backup at\nits destination before its first start, on a\nnew server, given its --backup-key"
-	"-h, --help|||print this help and exit"
 )
+# Its own help, which read_options() takes before the rest, listed last.
+readonly HELP="-h, --help|||print this help and exit"
 
 # The help of the options `entries`, a line each, and lines below where it goes on.
 options_help() {
@@ -150,11 +154,13 @@ USAGE
 	options_help "${ANSWERS[@]}"
 	printf '\nWhere they are needed:\n'
 	options_help "${MORE[@]}"
+	printf '\n'
+	options_help "$HELP"
 	cat <<'USAGE'
 
 A second run changes nothing, and asks nothing once server.env is written,
 whose settings then stand; a run that stopped goes on, run again, where it
-stopped.
+stopped, asking again for the SMTP server's password where it had not kept it.
 
 Exit status: 0 where the site is installed and runs, 1 where something failed,
 as said, and 2 where the options cannot be taken.
@@ -174,7 +180,7 @@ option_entry() {
 }
 
 # Reads the options in "$@" into the answers, refusing one it does not know.
-read_flags() {
+read_options() {
 	local given option value entry takes variable
 	while [ $# -gt 0 ]; do
 		given=$1
@@ -218,6 +224,13 @@ read_flags() {
 		esac
 		printf -v "$variable" '%s' "$value"
 	done
+}
+
+# Refuses --restore without the backup's key, given or kept by a run before, since a key made anew
+# reads no backup, and the key a later run is given would not take its place.
+restore_key() {
+	[ "$restore" = 1 ] && [ -z "$backup_key" ] && [ ! -f "$SECRETS/backup-key" ] || return 0
+	usage_error "--restore reads the backup by the backup's key of the server whose backup it is: give it as --backup-key <file>"
 }
 
 # Whether the line may ask: a terminal on its standard input.
@@ -516,10 +529,10 @@ owner_account() {
 		changed=1
 	fi
 	folder "$HOME_FOLDER" 0755 "$OWNER:$OWNER"
-	if ! grep -q '^export COMPOSE_ENV_FILES=.env,server.env$' "$HOME_FOLDER/.profile" 2>/dev/null; then
+	if ! grep -qxF "export COMPOSE_ENV_FILES=$ENV_FILES" "$HOME_FOLDER/.profile" 2>/dev/null; then
 		{
 			printf '\n# The site'"'"'s settings, then the server'"'"'s, for docker compose in %s.\n' "$SITE_FOLDER"
-			printf 'export COMPOSE_ENV_FILES=.env,server.env\n'
+			printf 'export COMPOSE_ENV_FILES=%s\n' "$ENV_FILES"
 		} >>"$HOME_FOLDER/.profile"
 		chown "$OWNER:$OWNER" "$HOME_FOLDER/.profile"
 		changed=1
@@ -527,6 +540,10 @@ owner_account() {
 }
 
 as_owner() { runuser -u "$OWNER" -- env HOME="$HOME_FOLDER" "$@"; }
+
+# Compose in the site's folder, as the account that owns it, reading the server's settings after
+# the site's.
+site_compose() { (cd "$SITE_FOLDER" && as_owner env COMPOSE_ENV_FILES="$ENV_FILES" docker compose "$@"); }
 
 # The host of the site repository, where it is reached by SSH.
 repository_host() {
@@ -541,6 +558,13 @@ host_keys() {
 	ssh-keygen -l -f "$1" 2>/dev/null | awk '{ print $2, $NF }'
 }
 
+# Says that `server` has the host keys whose fingerprints are `fingerprints`, a line each, as
+# host_keys() gives them, which `who` now trusts alone for it, to be checked.
+trusted_keys() {
+	say "$1 has the key below, which $2 now trusts alone for it; check it against what its provider says:"
+	printf '  %s\n' "${3//$'\n'/$'\n'  }" >&2
+}
+
 # Shows the keys of the site repository's server that the account took for it by this run's clone,
 # those of `known`, a known_hosts file, not among `before`, its fingerprints before the clone, so
 # that each is checked as the SFTP server's is.
@@ -548,8 +572,7 @@ accepted_keys() {
 	local known=$1 before=$2 added
 	added=$(host_keys "$known" | grep -vxF -f <(printf '%s\n' "$before") || true)
 	[ -n "$added" ] || return 0
-	say "the site repository's server $(repository_host) has the key below, which $OWNER now trusts alone for it; check it against what its provider says:"
-	printf '  %s\n' "${added//$'\n'/$'\n'  }" >&2
+	trusted_keys "the site repository's server $(repository_host)" "$OWNER" "$added"
 }
 
 # The site repository, cloned by the account that owns it; by SSH, with a key of the account's own,
@@ -682,11 +705,26 @@ containers_user() {
 	printf '%s\n' $((start + 1000))
 }
 
-# The ports sshd listens on, by its own configuration, apart by commas; 22 where it names none.
+# The ports sshd listens on, apart by commas: those its configuration names, by `sshd -T`, each
+# ListenAddress's among them; those systemd listens on for it, where ssh.socket starts it, which a
+# drop-in of its own may name; and those it listens on now, which a configuration changed since it
+# started may no longer name. Where it cannot tell, the line stops, and the firewall stays as it
+# was, since a port guessed could shut SSH out.
 ssh_ports() {
-	local ports
-	ports=$(sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' | sort -n -u | paste -s -d, -) || true
-	printf '%s\n' "${ports:-22}"
+	local config listening socket='' ports
+	local refused="The firewall is left as it was; once"
+	config=$(sshd -T 2>&1) || fail "cannot tell which ports sshd listens on, since sshd -T, which reads its configuration, failed: ${config##*$'\n'}. $refused sshd -T reads it, run the line again"
+	listening=$(ss -H -t -l -n -p 2>&1) || fail "cannot tell which ports sshd listens on, since ss, which lists what listens, failed: ${listening##*$'\n'}. $refused ss lists it, run the line again"
+	if systemctl is-active --quiet ssh.socket; then
+		socket=$(systemctl show --property=Listen --value ssh.socket 2>&1) || fail "cannot tell which ports systemd listens on for sshd, since systemctl failed: ${socket##*$'\n'}. $refused systemctl reads ssh.socket, run the line again"
+	fi
+	ports=$({
+		awk '$1 == "port" { print $2 } $1 == "listenaddress" { sub(/.*:/, "", $2); print $2 }' <<<"$config"
+		sed -n 's/.*:\([0-9][0-9]*\) (Stream)$/\1/p' <<<"$socket"
+		awk '/users:\(\("sshd",/ { sub(/.*:/, "", $4); print $4 }' <<<"$listening"
+	} | awk '/^[0-9]+$/' | sort -n -u | paste -s -d, -)
+	[ -n "$ports" ] || fail "cannot tell which ports sshd listens on: neither its configuration, by sshd -T, nor ssh.socket, nor what listens names one. The firewall is left as it was"
+	printf '%s\n' "$ports"
 }
 
 # The firewall's script, which lets in SSH at the ports `ports`, which sshd listens on.
@@ -859,7 +897,7 @@ server_settings() {
 # KEY=value a line, read once, after server.env is written.
 settings_read=''
 read_settings() {
-	settings_read=$(cd "$SITE_FOLDER" && as_owner env COMPOSE_ENV_FILES=.env,server.env docker compose config --environment) ||
+	settings_read=$(site_compose config --environment) ||
 		fail "Compose cannot read the site's settings in $SITE_FOLDER, as it says above"
 }
 
@@ -888,6 +926,19 @@ secret_from() {
 	changed=1
 }
 
+# Forgejo's SMTP password, copied from the file given, among the secrets, where server.env names it
+# there: a password typed at a terminal lives in a file of the run's own alone until then, so where
+# a run stopped between writing server.env and keeping it, the next asks for it again, or names the
+# option that gives it.
+smtp_password() {
+	local file=$SECRETS/forgejo-smtp-password
+	if [ -z "$smtp_password_file" ] && [ ! -f "$file" ] && [ "$(setting KONZILO_FORGEJO_SMTP_PASSWORD_FILE)" = "$file" ]; then
+		ask_secret_file smtp_password_file "The SMTP server's password, which server.env names and no run has kept"
+		[ -n "$smtp_password_file" ] || fail "server.env names Forgejo's SMTP password in $file, which no run has kept: give it by --smtp-password-file <file>, or run the line at a terminal, which asks for it"
+	fi
+	secret_from "$smtp_password_file" forgejo-smtp-password
+}
+
 # Marks `what` made and not yet shown, which tell() shows, at the end of this run or of the next to
 # reach it.
 unshown() {
@@ -905,31 +956,31 @@ secrets() {
 		made=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
 		secret_made instance-password <<<"$made"
 	fi
-	secret_from "$smtp_password_file" forgejo-smtp-password
+	smtp_password
 	if [ -n "$certificate_roots" ] && [ ! -f "$HOME_FOLDER/certificate-roots.pem" ]; then
 		install -m 0644 -o root -g root "$certificate_roots" "$HOME_FOLDER/certificate-roots.pem"
 		changed=1
 	fi
-	local backup
-	backup=$(setting KONZILO_BACKUP_1)
-	[ -n "$backup" ] || return 0
+	local destination
+	destination=$(setting KONZILO_BACKUP_1)
+	[ -n "$destination" ] || return 0
 	secret_from "$backup_access" backup-1-access
 	secret_from "$backup_key" backup-key
 	if [ ! -f "$SECRETS/backup-key" ]; then
+		unshown backup-key
 		made=$(head -c 32 /dev/urandom | base64)
 		secret_made backup-key <<<"$made"
-		unshown backup-key
 	fi
-	case $backup in sftp:*) ;; *) return 0 ;; esac
-	local host=${backup#sftp:}
+	case $destination in sftp:*) ;; *) return 0 ;; esac
+	local host=${destination#sftp:}
 	host=${host#*@}
 	host=${host%%:*}
 	secret_from "$backup_ssh_key" backup-ssh-key
 	if [ ! -f "$SECRETS/backup-ssh-key" ]; then
+		unshown backup-ssh-key
 		ssh-keygen -q -t ed25519 -N '' -C "backup@$(setting KONZILO_PUBLIC_HOST)" -f "$SECRETS/backup-ssh-key"
 		chown "$containers:$OWNER" "$SECRETS/backup-ssh-key" "$SECRETS/backup-ssh-key.pub"
 		chmod 0640 "$SECRETS/backup-ssh-key"
-		unshown backup-ssh-key
 		changed=1
 	fi
 	secret_from "$backup_known_hosts" backup-known-hosts 0644
@@ -937,8 +988,7 @@ secrets() {
 		made=$(ssh-keyscan -q -t ed25519 "$host" 2>/dev/null) || true
 		[ -n "$made" ] || fail "$host answers with no SSH host key, which the backup checks it by"
 		secret_made backup-known-hosts <<<"$made"
-		say "the SFTP server $host has the key below, which the backup now trusts alone; check it against what its provider says:"
-		ssh-keygen -l -f "$SECRETS/backup-known-hosts" >&2
+		trusted_keys "the SFTP server $host" 'the backup' "$(host_keys "$SECRETS/backup-known-hosts")"
 	fi
 }
 
@@ -952,23 +1002,39 @@ secrets() {
 restore_site() {
 	if [ -f "$RESTORE_MARK" ]; then
 		[ "$restore" = 1 ] || fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by konzilo import, remove $RESTORE_MARK and run the line again"
+		let_in_first
 		say "bringing the site back from its newest backup again, over what the restore begun before left, once its images' signatures are checked"
 		(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore --replace) || fail "the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore"
 	else
 		[ "$restore" = 1 ] || return 0
-		if docker volume inspect "$(setting KONZILO_SITE)_forgejo-data" >/dev/null 2>&1; then return 0; fi
+		local volume
+		volume="$(setting KONZILO_SITE)_forgejo-data"
+		if docker volume inspect "$volume" >/dev/null 2>&1; then
+			say "the site's Forgejo volume, $volume, is there already, so --restore brings nothing back, and the site starts with what it holds. To bring it back from its newest backup over that, run konzilo restore --replace in $SITE_FOLDER, as $OWNER, which removes what the site holds first"
+			return 0
+		fi
+		let_in_first
 		say "bringing the site back from its newest backup, once its images' signatures are checked"
 		(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore) || fail "the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore"
 	fi
 	changed=1
 }
 
+# The public half of the SSH key the line made for an SFTP destination, where it has not shown it,
+# shown before a restore, which signs in by it: the SFTP server lets in no key before its owner adds
+# it, so the run stops there, and the next, once it is let in, restores.
+let_in_first() {
+	[ -f "$UNSHOWN/backup-ssh-key" ] || return 0
+	show_ssh_key
+	fail "the restore signs in to the SFTP server by the key above, which it does not let in yet: let it in, and run the line again with --restore"
+}
+
 # Whether the site runs: a container of each of its services, each running, and healthy where it
 # has a check, or done.
 site_runs() {
 	local services containers state
-	services=$(cd "$SITE_FOLDER" && as_owner env COMPOSE_ENV_FILES=.env,server.env docker compose config --services 2>/dev/null | sort) || return 1
-	containers=$(cd "$SITE_FOLDER" && as_owner env COMPOSE_ENV_FILES=.env,server.env docker compose ps --all --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' 2>/dev/null) || return 1
+	services=$(site_compose config --services 2>/dev/null | sort) || return 1
+	containers=$(site_compose ps --all --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' 2>/dev/null) || return 1
 	[ -n "$services" ] && [ "$services" = "$(printf '%s\n' "$containers" | awk '{ print $1 }' | sort)" ] || return 1
 	while read -r state; do
 		case $state in
@@ -996,6 +1062,16 @@ addresses() {
 	[ -z "$six" ] || printf 'AAAA %s\n' "$six"
 }
 
+# The public half of the backup's SSH key, with where to let it in, shown once.
+show_ssh_key() {
+	local account
+	account=$(setting KONZILO_BACKUP_1)
+	account=${account#sftp:}
+	account=${account%%:*}
+	printf '\nLet the backup in at the SFTP server %s, as %s, by adding this key to that account'"'"'s ~/.ssh/authorized_keys:\n\n  %s\n' "${account#*@}" "${account%%@*}" "$(cat "$SECRETS/backup-ssh-key.pub")"
+	rm -f "$UNSHOWN/backup-ssh-key"
+}
+
 # What the person does now: the DNS records; what the line made and has not shown yet, the backup's
 # key and its SSH key's public half, each shown once, by this run or, where one stopped before its
 # end, by the next; and where the first Admin's mail went.
@@ -1013,21 +1089,15 @@ tell() {
 		printf 'Keep it apart from this server, such as in a password manager: without it no backup can be read.\n'
 		rm -f "$UNSHOWN/backup-key"
 	fi
-	if [ -f "$UNSHOWN/backup-ssh-key" ]; then
-		local account
-		account=$(setting KONZILO_BACKUP_1)
-		account=${account#sftp:}
-		account=${account%%:*}
-		printf '\nLet the backup in at the SFTP server %s, as %s, by adding this key to that account'"'"'s ~/.ssh/authorized_keys:\n\n  %s\n' "${account#*@}" "${account%%@*}" "$(cat "$SECRETS/backup-ssh-key.pub")"
-		rm -f "$UNSHOWN/backup-ssh-key"
-	fi
+	if [ -f "$UNSHOWN/backup-ssh-key" ]; then show_ssh_key; fi
 	printf '\nThe first Admin gets a link by mail to choose a password. If none comes, run in %s, as %s:\n  konzilo first-password %s\n' "$SITE_FOLDER" "$OWNER" "$(setting KONZILO_FIRST_ADMIN_USERNAME)"
 	printf 'Update the site with: sudo -u %s -i sh -c '"'"'cd site && konzilo update'"'"'\n' "$OWNER"
 }
 
 main() {
-	read_flags "$@"
+	read_options "$@"
 	check_system
+	restore_key
 	if [ -f "$SETTINGS" ]; then
 		say "$SETTINGS is there already: its settings stand, and the answers are not asked or used"
 	else

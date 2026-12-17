@@ -55,9 +55,10 @@ const USAGES = {
          given, and then makes again every purge made since the snapshot, before the site opens,
          refusing a project that holds data unless given --replace, which stops it and removes its
          data first. --list lists the snapshots a destination holds, oldest first. On a server, it
-         first checks the signatures of the core's images the site pins, as start does, before it
-         runs any of them, and marks the restore beside the site's folder until it has finished,
-         while which neither start nor update starts the site.`,
+         first checks the signatures of the core's images the site pins against the core's
+         maintainers' public key, /etc/konzilo/image-signing-key.pub, unless --key names another
+         file, as start does, before it runs any of them, and marks the restore beside the site's
+         folder until it has finished, while which neither start nor update starts the site.`,
   },
   start: {
     lines: ['konzilo start [--key <file>]'],
@@ -71,8 +72,9 @@ const USAGES = {
     text: `update   takes the site on a server to the commit its repository's branch has moved to: checks
          the signatures of the core's images its new pin names, as start does; takes a backup to
          each of the site's backup destinations, and changes nothing where none took it, or, where
-         the site names none, a whole archive of the site, unlocked, into /srv/konzilo/updates,
-         which only the account reads, and which goes once the update has passed; pulls the commit
+         the site names none, a whole archive of the site, unlocked, into the folder updates
+         beside the site's, /srv/konzilo/updates on a server the install line prepared, which only
+         the account reads, and which goes once the update has passed; pulls the commit
          and the images, starts it, and waits until each host that answered before answers again.
          Where the new version does not come up, it brings the previous one back, with the backup
          where Forgejo's or the service's data had moved forward, says what failed, and exits 1.`,
