@@ -3,8 +3,9 @@
 // destinations' access and the SSH key that reaches an SFTP destination, each a Compose secret, and
 // it mounts each volume an archive takes something of, on a network of its own with a way out that
 // nothing else reaches. Run with no argument it sleeps, and wakes at each destination's times
-// (src/backup/program.js); the `konzilo` command runs the rest in a container of its own, by
-// `docker compose run`, in the site's folder:
+// (src/backup/program.js). The `konzilo` command runs `now` in the backup's own container, by
+// `docker compose exec`, as `konzilo update` takes a backup first, and each of the rest in a
+// container of its own, by `docker compose run`, in the site's folder:
 //
 //   now [<n>…]             backs up now to the destinations numbered, every one where none is,
 //                          whatever their times, and says how each stands, as JSON on its
