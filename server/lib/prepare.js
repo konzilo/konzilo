@@ -1,9 +1,7 @@
-// The server test's own preparation of a throwaway server, step by step, until the line that
-// installs a server stands in its place: Docker from Docker's own packages, this checkout of the
-// core, a site repository as new-site makes one, pinned to that checkout, its secrets and its
-// `server.env`, and a start that builds the core's images from the checkout. Each step is a
-// function of its own, so that a later test can take another in its place, released images for
-// those built here among them.
+// The server test's own preparation of a throwaway server, step by step: Docker from Docker's own
+// packages, this checkout of the core, a site repository as new-site makes one, pinned to that
+// checkout, its secrets and its `server.env`, and a start that builds the core's images from the
+// checkout. Each step is a function of its own, which server/site.test.js calls in turn.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

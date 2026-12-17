@@ -36,7 +36,7 @@ import { INSTANCE_ACCOUNT } from '../src/forgejo.js';
 import { walk } from '../src/intake/content-folder.js';
 import { purgeMarks, purgeRecordReader } from '../src/purge/mark.js';
 import { stepRunner } from '../src/migrations/steps.js';
-import { launchedOf } from '../src/astro/tag-manager.js';
+import { isLaunched, launchedOf } from '../src/astro/tag-manager.js';
 import { adminPaths } from '../src/format/admin-path.js';
 import { prepareSiteCode } from '../src/site-code.js';
 import { readSiteDescription } from '../src/site-description.js';
@@ -162,7 +162,7 @@ const check = waitingCheck({
 const build = siteBuild({
   site,
   origin,
-  launched: launchedOf(process.env).KONZILO_LAUNCHED === '1',
+  launched: isLaunched(process.env),
   code,
   source,
   content,

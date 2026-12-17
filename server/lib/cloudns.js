@@ -32,11 +32,6 @@ export function cloudnsNames(environment, { get = fetch } = {}) {
       const { data } = await call('dns/add-record.json', { 'record-type': type, host: hostOf(name), record: value, ttl: '60' });
       return { id: String(data.id), name, type };
     },
-    // The records of `name`, each { id, name, type, value }.
-    async of(name) {
-      const listed = await call('dns/records.json', { host: hostOf(name) });
-      return Object.values(Array.isArray(listed) ? {} : listed).map(({ id, type, record }) => ({ id: String(id), name, type, value: record }));
-    },
     // Removes the record `id`; one already gone is no failure.
     async remove({ id }) {
       try {

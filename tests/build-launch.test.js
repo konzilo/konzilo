@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { launchedOf, pageTagManager } from '../src/astro/tag-manager.js';
+import { isLaunched, launchedOf, pageTagManager } from '../src/astro/tag-manager.js';
 
 const MATOMO = { manager: 'Matomo Tag Manager', address: 'https://matomo.example.com/', container: 'aBcD1234' };
 
@@ -29,12 +29,14 @@ function loaded(environment) {
 
 test('hands a build the launch where the server says the site is launched, and the tag manager loads', () => {
   assert.deepEqual(launchedOf({ KONZILO_LAUNCHED: '1' }), { KONZILO_LAUNCHED: '1' });
+  assert.equal(isLaunched({ KONZILO_LAUNCHED: '1' }), true);
   assert.equal(loaded({ KONZILO_LAUNCHED: '1' })?.service, 'matomo');
 });
 
 test('hands a build no launch where the server says none, and no tag manager loads', () => {
   for (const environment of [{}, { KONZILO_LAUNCHED: '' }, { KONZILO_LAUNCHED: '0' }]) {
     assert.deepEqual(launchedOf(environment), {}, JSON.stringify(environment));
+    assert.equal(isLaunched(environment), false, JSON.stringify(environment));
     assert.equal(loaded(environment), null, JSON.stringify(environment));
   }
 });
