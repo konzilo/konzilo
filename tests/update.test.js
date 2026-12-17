@@ -16,7 +16,7 @@ import { serverRequest, usageOf, UsageError } from '../src/archive/command.js';
 import { movedParts, restoreChoice } from '../src/update/choice.js';
 import { dataVersions } from '../src/update/data-versions.js';
 import { hostChecks, untilAnswering } from '../src/update/hosts.js';
-import { imagesIn, releaseOf, serverSettings, startSite, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
+import { backupTaken, imagesIn, releaseOf, serverSettings, startSite, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
 
 const FORGEJO = { version: 305, forgejo_version: 44, migrations: 120 };
 
@@ -117,6 +117,31 @@ test('takes a key\'s file for start and update, and nothing else', () => {
   assert.throws(() => serverRequest('update', ['--force']), /unknown option '--force'/);
   assert.match(usageOf('update'), /konzilo update \[--key <file>\]/);
   assert.match(usageOf(), /konzilo start \[--key <file>\]/);
+});
+
+// The backup an update takes first, as `konzilo-backup.js now` says it (bin/konzilo-backup.js): how
+// each destination stands, as JSON alone on its standard output, each diagnostic on its standard
+// error after `konzilo-backup:`, and its exit status, 1 where a destination did not take it, 3
+// where it refused, and 128 and the signal's number where a signal stopped it.
+test('reads the backup now took from the JSON on its standard output and its exit status, and says why none was taken', () => {
+  const snapshot = 'f'.repeat(64);
+  const took = { number: 1, destination: 'sftp:backup@example.net:/site', level: 'basic', next: '2026-12-18T03:00:00.000Z', last: { at: '2026-12-17T12:00:00.000Z', snapshot, added: 2048 }, failing: null };
+  // Its last snapshot an earlier backup's, which this one is not.
+  const failed = { number: 2, destination: 's3:s3.example.net/site', level: 'standard', next: '2026-12-17T12:05:00.000Z', last: { at: '2026-12-16T03:00:00.000Z', snapshot: 'e'.repeat(64), added: 0 }, failing: { at: '2026-12-17T12:00:00.000Z', reason: 'unreachable', message: 'Fatal: unable to open repository: dial tcp: i/o timeout' } };
+  const stdout = (...destinations) => `${JSON.stringify({ at: '2026-12-17T12:01:00.000Z', destinations, refused: [] })}\n`;
+  const stderr = 'konzilo-backup: backing up to KONZILO_BACKUP_1, KONZILO_BACKUP_2\nkonzilo-backup: backed up to KONZILO_BACKUP_1, sftp:backup@example.net:/site: the snapshot ffffffff, 2048 bytes added\n';
+  assert.deepEqual(backupTaken({ status: 0, signal: null, stdout: stdout(took), stderr }), { destination: 1, snapshot, said: [] });
+  assert.deepEqual(backupTaken({ status: 1, signal: null, stdout: stdout(failed, took), stderr: `${stderr}konzilo-backup: warning: the backup to KONZILO_BACKUP_2, s3:s3.example.net/site, failed\n` }), { destination: 1, snapshot, said: ['destination 2, s3:s3.example.net/site, Fatal: unable to open repository: dial tcp: i/o timeout'] });
+  const refusal = (message) => (error) => error instanceof UpdateRefusal && error.message === message;
+  assert.throws(() => backupTaken({ status: 1, signal: null, stdout: stdout(failed), stderr }), refusal('no backup destination took the backup, so nothing is updated: destination 2, s3:s3.example.net/site, Fatal: unable to open repository: dial tcp: i/o timeout'));
+  assert.throws(() => backupTaken({ status: 3, signal: null, stdout: '', stderr: 'konzilo-backup: refused: the site names no backup destination to back up to\n' }), refusal('the backup was refused, so nothing is updated: the site names no backup destination to back up to'));
+  assert.throws(() => backupTaken({ status: 143, signal: null, stdout: '', stderr: 'konzilo-backup: backing up to KONZILO_BACKUP_1\n' }), refusal('the backup was stopped by SIGTERM, so nothing is updated'));
+  assert.throws(() => backupTaken({ status: null, signal: 'SIGKILL', stdout: '', stderr: '' }), refusal('the backup was stopped by SIGKILL, so nothing is updated'));
+  // Docker's own words, where the backup's container does not run; the program's last diagnostic,
+  // or an uncaught error's own line, where it failed otherwise.
+  assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'service "backup" is not running\n' }), refusal('the backup could not be taken, so nothing is updated: service "backup" is not running'));
+  assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'konzilo-backup: backing up to KONZILO_BACKUP_1\nfile:///konzilo/bin/konzilo-backup.js:251\n  throw error;\n  ^\n\nError: EACCES: permission denied, open \'/backup-control/state.json.new\'\n    at writeFileSync (node:fs:2421:20)\n\nNode.js v26.15.0\n' }), refusal('the backup could not be taken, so nothing is updated: Error: EACCES: permission denied, open \'/backup-control/state.json.new\''));
+  assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'konzilo-backup: warning: the backup could not be made, and is tried again in a few minutes: the disk is full\n' }), refusal('the backup could not be taken, so nothing is updated: warning: the backup could not be made, and is tried again in a few minutes: the disk is full'));
 });
 
 // A server's site that does what `script` says, and records each step it takes in `steps`.

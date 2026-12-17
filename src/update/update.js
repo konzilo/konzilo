@@ -12,6 +12,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { constants } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { composeEnvironment, dockerOf } from '../archive/compose-project.js';
@@ -78,6 +79,42 @@ export function gitOf(folder) {
     forward: (commit) => run('merge', '--ff-only', '--quiet', commit),
     back: (commit) => run('reset', '--hard', '--quiet', commit),
   };
+}
+
+// What the backup's program writes before each line on its standard error.
+const BACKUP_SAYS = 'konzilo-backup: ';
+
+// The backup `now` took, from what `docker compose exec backup … now` gave, `done` as spawnSync()
+// gives it: { destination, snapshot, said }, of the first destination that took it, `said` how each
+// that did not stands. `now` writes how each destination stands as JSON alone on its standard
+// output, and ends with 0 where every destination took the backup, 1 where one did not, 3 where it
+// refused, saying why on its standard error after `konzilo-backup: refused: `, and 128 and the
+// signal's number where a signal stopped it (bin/konzilo-backup.js). Throws an UpdateRefusal where
+// no destination took it.
+export function backupTaken(done) {
+  const lines = String(done.stderr ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
+  const refused = lines.findLast((line) => line.startsWith(`${BACKUP_SAYS}refused: `));
+  if (done.status === 3 && refused) throw new UpdateRefusal(`the backup was refused, so nothing is updated: ${refused.slice(`${BACKUP_SAYS}refused: `.length)}`);
+  const signal = done.signal ?? (done.status > 128 ? Object.entries(constants.signals).find(([, number]) => number === done.status - 128)?.[0] ?? `the signal ${done.status - 128}` : null);
+  if (signal) throw new UpdateRefusal(`the backup was stopped by ${signal}, so nothing is updated`);
+  let state = null;
+  if (done.status === 0 || done.status === 1) {
+    try {
+      state = JSON.parse(String(done.stdout ?? ''));
+    } catch {
+      // Not the program's state: Docker's own failure, or the program's.
+    }
+  }
+  if (!Array.isArray(state?.destinations)) {
+    // An error's own line, as Node writes an uncaught one, else the program's last diagnostic, else
+    // Docker's last words.
+    const said = done.error?.message ?? lines.find((line) => /^[A-Za-z]*Error\b/.test(line)) ?? lines.findLast((line) => line.startsWith(BACKUP_SAYS))?.slice(BACKUP_SAYS.length) ?? lines.at(-1) ?? `it ended with ${done.status} and said nothing`;
+    throw new UpdateRefusal(`the backup could not be taken, so nothing is updated: ${said}`);
+  }
+  const took = state.destinations.filter(({ failing, last }) => !failing && last?.snapshot);
+  const said = state.destinations.filter((one) => !took.includes(one)).map(({ number, destination, failing }) => `destination ${number}, ${destination}, ${failing?.message ?? 'took no snapshot'}`);
+  if (took.length === 0) throw new UpdateRefusal(`no backup destination took the backup, so nothing is updated: ${said.join('; ')}`);
+  return { destination: took[0].number, snapshot: took[0].last.snapshot, said };
 }
 
 // The services of the project that did not come up, as `docker compose ps` lists them, each with
@@ -153,17 +190,7 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
         log(`the site names no backup destination, so the backup is a whole archive of it, in ${updates}`);
         return { file: (await exportSite({ folder, file: `${updates}/`, holds: ['site', 'release'], kind: 'whole', lock: null, docker, log })).file };
       }
-      const done = spawnSync('docker', ['compose', 'exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now'], { cwd: folder, env: composeEnvironment(folder), encoding: 'utf8' });
-      let state;
-      try {
-        state = JSON.parse(done.stdout.trim().split('\n').at(-1));
-      } catch {
-        throw new UpdateRefusal(`the backup could not be taken, so nothing is updated: ${(done.stderr || done.error?.message || '').trim().split('\n').at(-1)}`);
-      }
-      const took = state.destinations.filter(({ failing, last }) => !failing && last?.snapshot);
-      const said = state.destinations.filter((one) => !took.includes(one)).map(({ number, destination, failing }) => `destination ${number}, ${destination}, ${failing ?? 'took none'}`);
-      if (took.length === 0) throw new UpdateRefusal(`no backup destination took the backup, so nothing is updated: ${said.join('; ')}`);
-      return { destination: took[0].number, snapshot: took[0].last.snapshot, said };
+      return backupTaken(spawnSync('docker', ['compose', 'exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now'], { cwd: folder, env: composeEnvironment(folder), encoding: 'utf8', maxBuffer: 1 << 26 }));
     },
     // Takes `backup` in again, over the data the project holds.
     restore: (backup, log) => (backup.file
