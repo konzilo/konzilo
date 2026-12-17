@@ -22,7 +22,7 @@ const OVERRIDE = [{ tag: '!override', collection: 'seq', resolve: (seq) => seq }
 
 test('builds an image per role, each from its Dockerfile with the pins versions.env gives it', () => {
   const images = imagesOf(read('compose/compose.yaml'), versions);
-  assert.deepEqual(images.map(({ name }) => name), ['konzilo-web', 'konzilo-builder', 'konzilo-typesense', 'konzilo-service']);
+  assert.deepEqual(images.map(({ name }) => name), ['konzilo-web', 'konzilo-builder', 'konzilo-typesense', 'konzilo-service', 'konzilo-backup']);
   const byName = Object.fromEntries(images.map((image) => [image.name, image]));
   assert.equal(byName['konzilo-service'].dockerfile, 'compose/service/Dockerfile');
   assert.deepEqual(byName['konzilo-service'].services, ['editors', 'visitors']);
@@ -30,6 +30,8 @@ test('builds an image per role, each from its Dockerfile with the pins versions.
   assert.deepEqual(byName['konzilo-web'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, CADDY: versions.CADDY, CADDY_DIGEST: versions.CADDY_DIGEST });
   assert.deepEqual(byName['konzilo-typesense'].args, { TYPESENSE: versions.TYPESENSE, TYPESENSE_DIGEST: versions.TYPESENSE_DIGEST });
   assert.equal(byName['konzilo-builder'].args.GIT_LFS_ARM64_SHA256, versions.GIT_LFS_ARM64_SHA256);
+  assert.deepEqual(byName['konzilo-backup'].services, ['backup']);
+  assert.deepEqual(byName['konzilo-backup'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, RESTIC: versions.RESTIC, RESTIC_DIGEST: versions.RESTIC_DIGEST, RCLONE: versions.RCLONE, RCLONE_DIGEST: versions.RCLONE_DIGEST });
   for (const { name, args } of images) for (const [key, value] of Object.entries(args)) assert.doesNotMatch(value, /\$/, `${name} ${key}`);
 });
 
@@ -39,6 +41,7 @@ const references = {
   'konzilo-builder': `ghcr.io/konzilo/konzilo-builder:1.2.3@${DIGEST('b')}`,
   'konzilo-service': `ghcr.io/konzilo/konzilo-service:1.2.3@${DIGEST('c')}`,
   'konzilo-typesense': `ghcr.io/konzilo/konzilo-typesense:1.2.3@${DIGEST('d')}`,
+  'konzilo-backup': `ghcr.io/konzilo/konzilo-backup:1.2.3@${DIGEST('e')}`,
 };
 
 test('names each image of the release\'s Compose file by its digest, and builds none', () => {
@@ -49,6 +52,7 @@ test('names each image of the release\'s Compose file by its digest, and builds 
   assert.equal(services.builder.image, references['konzilo-builder']);
   assert.equal(services.web.image, references['konzilo-web']);
   assert.equal(services.typesense.image, references['konzilo-typesense']);
+  assert.equal(services.backup.image, references['konzilo-backup']);
   for (const [name, service] of Object.entries(services)) {
     assert.equal(service.build, undefined, `${name} builds nothing`);
     assert.match(service.image, /@sha256:(\$\{[A-Z_]+_DIGEST\}|[0-9a-f]{64})$/, `${name}: ${service.image}`);
@@ -77,7 +81,7 @@ test('mounts no checkout of the core, and changes nothing else of the core\'s Co
   assert.doesNotMatch(compose, /konzilo-[a-z]+:\$\{KONZILO_SITE\}/);
   // The source's lines in their order, but a build's, an image the release names by its digest in
   // its place, and a checkout's mount; the release's, after its own words above the source's.
-  const GONE = /^\s+(build:|context:|dockerfile:|args:|NODE:|NODE_DIGEST:|CADDY:|CADDY_DIGEST:|TYPESENSE:|TYPESENSE_DIGEST:|GIT_LFS:|GIT_LFS_AMD64_SHA256:|GIT_LFS_ARM64_SHA256:|- \$\{KONZILO_CORE\}:\$\{KONZILO_CORE\}:ro$)/;
+  const GONE = /^\s+(build:|context:|dockerfile:|args:|NODE:|NODE_DIGEST:|CADDY:|CADDY_DIGEST:|TYPESENSE:|TYPESENSE_DIGEST:|GIT_LFS:|GIT_LFS_AMD64_SHA256:|GIT_LFS_ARM64_SHA256:|RESTIC:|RESTIC_DIGEST:|RCLONE:|RCLONE_DIGEST:|- \$\{KONZILO_CORE\}:\$\{KONZILO_CORE\}:ro$)/;
   for (const [made, path] of [[compose, 'compose/compose.yaml'], [server, 'compose/server.yaml']]) {
     const source = read(path);
     const body = made.slice(made.indexOf(source.split('\n')[0]));

@@ -22,8 +22,9 @@ const unfinished = (progress) => progress !== null && progress.steps.includes('s
 // entry, { addresses } as entry.js does, and of a passage, { changed }, how much it changed, and of
 // both { renamed }, each save whose identity changed, by its new one, or null where it went.
 // `search(request)`: the files and revisions that hold the passage a request names, as passage.js
-// finds them.
-export async function purgeOnRequest({ control, purgeControl, purge, search = async () => null, every = 1000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, now = () => new Date(), warn = console.error }) {
+// finds them. `made(purge)`: hands the backup each purge once it is done, { id, at, done, by,
+// request }, for each destination's record of purges, which a restore makes again (ADR 0099).
+export async function purgeOnRequest({ control, purgeControl, purge, search = async () => null, made: handOver = () => {}, every = 1000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, now = () => new Date(), warn = console.error }) {
   // A program stopped after its purge, before it let the builds go on, lets them go as it starts,
   // unless the purge is unfinished; one stopped while it purged purges again.
   if (purgeControl.purgeRequest() === null && !unfinished(purgeControl.progress())) control.releaseBuilds();
@@ -67,6 +68,11 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
       const addresses = Array.isArray(made?.addresses) ? made.addresses.filter((one) => typeof one === 'string') : [];
       const renamed = made?.renamed !== null && typeof made?.renamed === 'object' && Object.keys(made.renamed).length > 0 ? made.renamed : null;
       say({ id, state: 'done', ...(made?.changed ? { changed: made.changed } : {}), ...(addresses.length > 0 ? { addresses } : {}), ...(renamed ? { renamed } : {}) });
+      try {
+        handOver({ id, at: progress.request.at, done: now().toISOString(), by: progress.request.by, request: progress.request });
+      } catch (error) {
+        warn(`The purge of ${progress.request.path ?? 'a passage'} could not be handed to the backup, so a restore of a backup made before it would not make it again: ${error.message}`);
+      }
       purgeControl.takeProgress(id);
     } catch (error) {
       const what = progress.request.path ?? 'a passage';

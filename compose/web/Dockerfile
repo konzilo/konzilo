@@ -36,11 +36,13 @@ FROM caddy:${CADDY}-alpine@sha256:${CADDY_DIGEST}
 # what an earlier build left in Docker's cache; none for a build by Compose.
 ARG UPDATED
 # The logs of addresses not found and of searches, each in a volume of its own, which takes its
-# first owner from here.
+# first owner from here, and the mark by which the backup holds the saves, in a volume the backup
+# writes (ADR 0099).
 RUN set -eu; \
 	apk upgrade --no-cache -q; \
 	setcap -r /usr/bin/caddy; \
 	mkdir -p /srv/not-found /srv/searches && chown 1000:1000 /srv/not-found /srv/searches; \
+	mkdir -p /srv/backup-control && chown 1000:1000 /srv/backup-control; \
 	apk del --no-cache -q apk-tools
 COPY compose/web/Caddyfile /etc/caddy/Caddyfile
 COPY --from=editor /editor /srv/admin

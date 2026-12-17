@@ -25,8 +25,10 @@ A Compose project runs these as programs of their own. Konzilo talks to them and
 | [Typesense](https://typesense.org) | Searches a site's posts, on a site that has search | GPL-3.0 |
 | [Mailpit](https://mailpit.axllent.org) | Keeps the mail a local copy sends, and shows it on a page of its own | MIT |
 | [Git](https://git-scm.com) and [Git LFS](https://git-lfs.com) | Keep the content, its history and the originals | GPL-2.0 and MIT |
+| [restic](https://restic.net) | Sends each backup, encrypted, to the site's backup destinations, storing only what changed | BSD-2-Clause |
+| [rclone](https://rclone.org) | Reaches a backup destination restic does not reach by itself, such as Google Drive or OneDrive | MIT |
 
-The core's images are built on those of Node.js, Caddy and Typesense, and on Debian, Ubuntu and Alpine Linux below them, each with the licenses of what it holds; Forgejo and Mailpit run from their makers' own images.
+The core's images are built on those of Node.js, Caddy and Typesense, with restic's and rclone's programs copied from their own, and on Debian, Ubuntu and Alpine Linux below them, each with the licenses of what it holds; Forgejo and Mailpit run from their makers' own images.
 
 ## What makes a release
 

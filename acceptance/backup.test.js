@@ -1,0 +1,237 @@
+// The backup (ADR 0099), against a real Compose project: a site with no destination warns at its
+// start, in the backup's log, and to an Admin on the Publishing page; given a destination in the
+// project, a folder restic writes in a volume of its own, it backs up at its level's time, a save
+// made while it copies waiting at the web server and then going through; the snapshot reads back
+// whole, its databases opening, its repositories passing `git fsck` and its LFS objects matching
+// their digests; a second backup with nothing changed stores almost nothing new; `konzilo export`
+// makes its archive by the same way; no container mounts Docker's socket; and a restore of a
+// snapshot taken before a purge of a passage, made after it, makes the purge again before the site
+// opens, says so, and leaves the passage nowhere in either repository's history nor on the site.
+
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { readArchive } from '../src/archive/index.js';
+import { NO_DESTINATION } from '../src/backup/program.js';
+import { partsOf, UTC } from '../src/format/time-zone.js';
+import { clonedAnew } from './lib/cloned.js';
+import { makeSite } from './lib/site.js';
+
+const core = fileURLToPath(new URL('../', import.meta.url));
+const CORE_VERSION = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version;
+// What is purged, a person's name and number, in a post's text.
+const PASSAGE = 'Ebba Svensson, 070-123 45 67';
+
+const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+async function until(what, check, within = 300_000) {
+  const deadline = Date.now() + within;
+  for (;;) {
+    const found = await check();
+    if (found) return found;
+    if (Date.now() > deadline) throw new Error(`waited in vain for ${what}`);
+    await wait(2000);
+  }
+}
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } });
+
+describe('a backup taken from within the project, and a restore that makes every later purge again', () => {
+  let site;
+  let token;
+  let work;
+  let destination;
+  let post;
+  let snapshot;
+
+  const get = async (url, init) => {
+    try {
+      return await fetch(url, init);
+    } catch (error) {
+      if (!['ECONNRESET', 'UND_ERR_SOCKET'].includes(error.cause?.code)) throw error;
+      return fetch(url, init);
+    }
+  };
+  const api = async (path, init = {}) => {
+    const answer = await get(`${site.origin.git}/api/v1${path}`, { ...init, headers: { authorization: `token ${token}`, ...(init.body ? { 'content-type': 'application/json' } : {}) } });
+    assert.ok(answer.ok, `${path}: ${answer.status}`);
+    const text = await answer.text();
+    return text ? JSON.parse(text) : null;
+  };
+  const service = async (path, init = {}) => {
+    const answer = await get(`${site.origin.admin}${path}`, { ...init, headers: { authorization: `token ${token}`, ...(init.body ? { 'content-type': 'application/json' } : {}) } });
+    return { status: answer.status, body: await answer.json().catch(() => null) };
+  };
+  const repository = () => `/repos/${site.name}/source`;
+  const fileOf = async (path) => {
+    const { content, sha } = await api(`${repository()}/contents/${path}`);
+    return { text: Buffer.from(content, 'base64').toString(), sha };
+  };
+  const save = async (path, text, message) => {
+    const { sha } = await fileOf(path);
+    await api(`${repository()}/contents`, { method: 'POST', body: JSON.stringify({ branch: 'main', message, files: [{ operation: 'update', path, sha, content: Buffer.from(text).toString('base64') }] }) });
+  };
+  const inBackup = (...command) => site.compose('exec', '-T', 'backup', ...command);
+  const stateOf = () => JSON.parse(inBackup('cat', '/backup-control/state.json'));
+  const konzilo = (...args) => spawnSync(process.execPath, [join(core, 'bin/konzilo.js'), ...args], { cwd: site.directory, env: site.env, encoding: 'utf8' });
+
+  before(async () => {
+    work = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-backup-acceptance-')));
+    site = await makeSite({ name: `t310-${process.pid}` });
+    site.up();
+    token = site.state('instance-token');
+    // A post whose text names a person, which every snapshot taken here holds.
+    const [first] = (await api(`${repository()}/contents/articles`)).filter(({ name }) => name.endsWith('.md'));
+    post = first.path;
+    const { text } = await fileOf(post);
+    await save(post, `${text.trimEnd()}\n\nAsk ${PASSAGE} about it.\n`, 'Name the contact');
+    // An original of 24 MB that nothing changes, kept in Git LFS, so that what a backup with nothing
+    // changed adds is measured against an archive of a site's size, and not against restic's
+    // smallest piece, half a megabyte.
+    await api(`${repository()}/contents`, { method: 'POST', body: JSON.stringify({ branch: 'main', message: 'An original nothing changes', files: [{ operation: 'create', path: 'media/ballast.bin', content: randomBytes(24 << 20).toString('base64') }] }) });
+  }, { timeout: 1_200_000 });
+
+  after(() => {
+    site?.remove();
+    if (destination) spawnSync('docker', ['volume', 'rm', destination]);
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test('warns at its start, and to an Admin on the Publishing page, where the site has no destination', async () => {
+    assert.ok(site.compose('logs', 'backup').includes(NO_DESTINATION), 'in the backup\'s log');
+    const { body } = await service('/_konzilo/status');
+    assert.deepEqual(body.backup, { none: true, failing: [], refused: [] });
+  });
+
+  test('backs up at its level\'s time, while a save made as it copies waits and then goes through', async () => {
+    // A destination in the project: a folder restic writes, in a volume the project did not make,
+    // which the restore below leaves as it is.
+    destination = `${site.name}-destination`;
+    execFileSync('docker', ['volume', 'create', destination], { stdio: 'pipe' });
+    execFileSync('docker', ['run', '--rm', '--user', '0', '--entrypoint', 'chown', '--volume', `${destination}:/d`, `konzilo-backup:${site.name}`, '1000:1000', '/d'], { stdio: 'pipe' });
+    writeFileSync(join(site.directory, 'compose.backup.yaml'), `services:\n  backup:\n    volumes:\n      - destination:/destination\nvolumes:\n  destination:\n    external: true\n    name: ${destination}\n`);
+    writeFileSync(join(work, 'backup-key'), 'the backup\'s own key, kept apart\n');
+    // Two minutes ahead, at the minute the site's clock shows then.
+    const zone = JSON.parse(readFileSync(join(site.directory, 'site-description.json'), 'utf8')).timeZone ?? UTC;
+    const minute = partsOf(Date.now() + 150_000, zone).minute;
+    Object.assign(site.env, {
+      COMPOSE_FILE: 'compose.yaml:compose.backup.yaml',
+      KONZILO_BACKUP_1: '/destination/restic',
+      KONZILO_BACKUP_1_LEVEL: 'custom',
+      KONZILO_BACKUP_TIMES: `*:${minute}`,
+      KONZILO_BACKUP_KEEP: 'last=10',
+      KONZILO_BACKUP_KEY_FILE: join(work, 'backup-key'),
+    });
+    site.up();
+    assert.equal(stateOf().destinations[0].level, 'custom');
+
+    // Once the backup holds the saves, as the web server sees it, a save waits until it lets go.
+    site.compose('exec', '-T', 'web', 'sh', '-c', 'until [ -e /srv/backup-control/saves-held ]; do sleep 0.05; done');
+    await wait(1500);
+    const before = (await fileOf(post)).text;
+    const started = Date.now();
+    await save(post, `${before}\nA line saved while the backup copies.\n`, 'Saved while the backup copies');
+    const took = Date.now() - started;
+    assert.ok(took >= 1000, `the save waited, ${took} ms`);
+    assert.match((await fileOf(post)).text, /A line saved while the backup copies\./, 'and went through');
+    const done = await until('the backup', () => stateOf().destinations[0].last);
+    assert.equal(stateOf().destinations[0].failing, null);
+    snapshot = done.snapshot;
+    assert.match(snapshot, /^[0-9a-f]{64}$/);
+  }, { timeout: 900_000 });
+
+  test('reads its snapshot back whole: its databases open, its repositories pass git fsck, its LFS objects match their digests', async () => {
+    const listed = konzilo('restore', '--list');
+    assert.equal(listed.status, 0, listed.stderr);
+    assert.match(listed.stdout, new RegExp(`^${snapshot.slice(0, 8)}  \\d{4}-\\d{2}-\\d{2}T`, 'm'));
+    const file = join(work, 'snapshot.konzilo');
+    writeFileSync(file, execFileSync('docker', ['compose', 'run', '--rm', '--no-deps', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'dump', '1', snapshot], { cwd: site.directory, env: site.env, maxBuffer: 1 << 30 }));
+    const into = join(work, 'snapshot');
+    const manifest = await readArchive(file, { into, core: CORE_VERSION, forgejo: manifestForgejo() });
+    assert.equal(manifest.kind, 'whole');
+    assert.deepEqual(manifest.holds, ['site', 'release']);
+    assert.equal(manifest.visitorsLeftOnServer, false, 'visitors\' data and all');
+    for (const database of ['forgejo/forgejo.db', 'service/service.sqlite']) {
+      const opened = new DatabaseSync(join(into, database), { readOnly: true });
+      assert.equal(opened.prepare('PRAGMA integrity_check').get().integrity_check, 'ok', database);
+      opened.close();
+    }
+    const bundles = [join(into, 'site.bundle'), ...readdirSync(join(into, 'forgejo/repositories', site.name)).map((name) => join(into, 'forgejo/repositories', site.name, name))];
+    for (const bundle of bundles) {
+      const clone = join(work, 'clones', bundle.split('/').at(-1));
+      mkdirSync(join(clone, '..'), { recursive: true });
+      git(work, 'clone', '--quiet', '--mirror', bundle, clone);
+      git(clone, 'fsck', '--full', '--strict');
+    }
+    const objects = readdirSync(join(into, 'forgejo/lfs'));
+    assert.ok(objects.length > 0, 'LFS objects');
+    for (const id of objects) assert.equal(createHash('sha256').update(readFileSync(join(into, 'forgejo/lfs', id))).digest('hex'), id);
+  }, { timeout: 600_000 });
+
+  test('stores almost nothing new in a second backup with nothing changed', async () => {
+    const now = () => JSON.parse(inBackup('node', '/konzilo/bin/konzilo-backup.js', 'now').trim().split('\n').at(-1)).destinations[0].last;
+    const first = now();
+    const second = now();
+    const size = readArchiveSize();
+    assert.ok(size > 24 << 20, `an archive of ${size} bytes, the original among them`);
+    assert.ok(second.added < size / 10, `the second added ${second.added} bytes of an archive of ${size}, the first ${first.added}`);
+  }, { timeout: 600_000 });
+
+  test('has konzilo export make its archive by the same way, and no container mount Docker\'s socket', async () => {
+    const made = konzilo('export', '--whole', '--unlocked', work);
+    assert.equal(made.status, 0, made.stderr);
+    assert.match(made.stderr, /collecting the site and the release in use from the site's project/);
+    const config = JSON.parse(site.compose('config', '--format', 'json'));
+    for (const [name, { volumes = [] }] of Object.entries(config.services)) {
+      assert.ok(!volumes.some(({ source }) => /docker\.sock/.test(source ?? '')), name);
+    }
+    assert.equal(inBackup('sh', '-c', 'ls /backup-control').trim(), 'state.json', 'no mark left behind');
+  }, { timeout: 600_000 });
+
+  test('restores a snapshot taken before a purge of a passage, making the purge again before the site opens, and says so', async () => {
+    // The Admin takes the passage out of the post by hand, and then purges it from every revision.
+    const { text } = await fileOf(post);
+    await save(post, text.replace(`Ask ${PASSAGE} about it.`, 'Ask the office about it.'), 'Leave the contact out');
+    await until('the build of the save without it', () => site.compose('exec', '-T', 'builder', 'sh', '-c', `grep -rl "${PASSAGE}" /public/current/pages || true`).trim() === '');
+    const asked = await service('/_konzilo/purge', { method: 'POST', body: JSON.stringify({ passage: PASSAGE, course: 'anyway' }) });
+    assert.equal(asked.status, 202, JSON.stringify(asked.body));
+    const purged = await until('the purge', async () => {
+      const { body } = await service('/_konzilo/purge');
+      return ['done', 'failed'].includes(body.purge?.state) && body.purge;
+    }, 900_000);
+    assert.equal(purged.state, 'done', JSON.stringify(purged));
+    // The backup takes the purge in, and notes it at its destination.
+    await until('the purge noted at the destination', () => inBackup('ls', '/purges-made').trim() === '');
+    const noted = JSON.parse(execFileSync('docker', ['compose', 'run', '--rm', '--no-deps', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'purges', '1'], { cwd: site.directory, env: site.env, encoding: 'utf8' }));
+    assert.equal(noted.purges.length, 1);
+    assert.equal(noted.purges[0].request.passage, PASSAGE);
+
+    const restored = konzilo('restore', '--replace', snapshot.slice(0, 8));
+    assert.equal(restored.status, 0, restored.stderr);
+    assert.equal(restored.stdout.trim(), snapshot);
+    assert.match(restored.stderr, new RegExp(`konzilo: restored the site ${site.name} from the snapshot ${snapshot.slice(0, 8)} of destination 1, taken `));
+    assert.match(restored.stderr, /konzilo: made again the purge of a passage, asked for by [^\n]*konzilo\)? at \d{4}-/);
+    assert.doesNotMatch(restored.stderr + restored.stdout, new RegExp(PASSAGE), 'the passage is never said');
+    site.up();
+    for (const name of ['source', 'content']) {
+      const { marked, messages } = clonedAnew(site, name, PASSAGE, { anyCase: true });
+      assert.deepEqual({ marked, messages }, { marked: [], messages: 0 }, name);
+    }
+    assert.equal(site.compose('exec', '-T', 'builder', 'sh', '-c', `grep -rl "${PASSAGE}" /public/ || true`).trim(), '', 'nowhere on the site');
+    assert.match((await fileOf(post)).text, /Ask\s+about it\./, 'the post stands, the passage taken out of it, nothing in its place');
+  }, { timeout: 1_800_000 });
+
+  // The Forgejo version the core pins, as an archive's manifest names it.
+  function manifestForgejo() {
+    return execFileSync(join(core, 'scripts/versions'), ['FORGEJO'], { encoding: 'utf8' }).trim();
+  }
+  // The size of the snapshot's archive, as read back above.
+  function readArchiveSize() {
+    return readFileSync(join(work, 'snapshot.konzilo')).length;
+  }
+});

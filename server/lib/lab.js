@@ -8,6 +8,10 @@
 //   KONZILO_TEST_LABELS    the labels each server and key is made with, key=value apart by commas,
 //                          `konzilo-test=server` where none are given
 //   KONZILO_TEST_PREFIX    what each run's fresh label below the zone starts with, `server` unless set
+//   KONZILO_TEST_MOST_SERVERS  how many servers may run at once among those with the labels
+//                          KONZILO_TEST_MOST_AMONG names, key=value apart by commas, this run's
+//                          among them; a server is made once there is room, and with neither set,
+//                          at once
 //
 // A run makes a fresh label below the zone, and every name it sets is below that label, so that it
 // touches no record it did not make. What it makes it remembers, and removes by ID whatever
@@ -34,25 +38,56 @@ export function labFrom(environment) {
   if (!names) throw new Error(`KONZILO_TEST_DNS names the adapter that sets the test's records, one of: ${Object.keys(NAMES).join(', ')}`);
   const prefix = environment.KONZILO_TEST_PREFIX || 'server';
   if (!/^[a-z0-9](?:[a-z0-9-]{0,40}[a-z0-9])?$/.test(prefix)) throw new Error(`KONZILO_TEST_PREFIX is a label's start, lowercase letters, digits and inner hyphens: ${prefix}`);
+  const most = environment.KONZILO_TEST_MOST_SERVERS ? Number(environment.KONZILO_TEST_MOST_SERVERS) : null;
+  if (most !== null && !(Number.isInteger(most) && most > 0 && environment.KONZILO_TEST_MOST_AMONG)) throw new Error('KONZILO_TEST_MOST_SERVERS is a whole number from 1, with KONZILO_TEST_MOST_AMONG naming the labels of the servers it counts');
   return {
     servers: servers(environment),
     names: names(environment),
     labels: labelsOf(environment.KONZILO_TEST_LABELS),
     label: `${prefix}-${randomBytes(3).toString('hex')}`,
+    room: most === null ? null : { most, among: labelsOf(environment.KONZILO_TEST_MOST_AMONG) },
   };
 }
 
+// Waits until fewer servers than the lab's room allows run among those it counts, looking every
+// `every` ms, for `within` ms at most.
+async function roomIn(lab, { every = 30_000, within = 3_600_000, log = () => {} } = {}) {
+  if (!lab.room) return;
+  const deadline = Date.now() + within;
+  for (let told = false; ; told = true) {
+    const running = (await lab.servers.list(lab.room.among)).length;
+    if (running < lab.room.most) return;
+    if (Date.now() > deadline) throw new Error(`no room for another server within ${within / 1000} s: ${running} of ${lab.room.most} run`);
+    if (!told) log(`waiting for room for another server: ${running} of ${lab.room.most} run`);
+    await new Promise((go) => setTimeout(go, every));
+  }
+}
+
 // What a run makes in `lab`, remembered as it is made, and removed by remove() whatever happened:
-// { server(name, publicKey), point(names, address), remove() }.
+// { server(name, publicKey), point(names, address), repoint(names, address), served(), remove() }.
 export function made(lab, { log = () => {} } = {}) {
   const servers = [];
   const records = [];
   return {
-    // A server named `name`, which `publicKey` signs in to, labelled with the lab's labels.
-    async server(name, publicKey) {
+    // A server named `name`, which `publicKey` signs in to, labelled with the lab's labels, made once
+    // the lab has room for it, and again a while later where the provider says the project has
+    // reached a limit, such as of its addresses. `options`, as the adapter takes them, such as
+    // { ipv6: false }.
+    async server(name, publicKey, options = {}) {
+      await roomIn(lab, { log });
       const placeholder = { id: null, key: null };
       servers.push(placeholder);
-      const server = await lab.servers.make({ name, labels: lab.labels, publicKey });
+      let server;
+      for (const deadline = Date.now() + 1_800_000; ;) {
+        try {
+          server = await lab.servers.make({ name, labels: lab.labels, publicKey, ...options });
+          break;
+        } catch (error) {
+          if (!/limit exceeded/i.test(error.message) || Date.now() > deadline) throw error;
+          log(`waiting for room for ${name}: ${error.message}`);
+          await new Promise((go) => setTimeout(go, 30_000));
+        }
+      }
       Object.assign(placeholder, server);
       log(`made the server ${name}, ${server.id}, at ${server.ipv4}`);
       return server;
@@ -65,6 +100,16 @@ export function made(lab, { log = () => {} } = {}) {
         records.push(await lab.names.set({ name, type: 'A', value: address }));
         log(`set ${name} A ${address}`);
       }
+    },
+    // Leads each of `names` to `address` alone: the records the run set for them go, and new ones
+    // are set, as a site moved to another server is.
+    async repoint(names, address) {
+      for (const record of records.filter((one) => names.includes(one.name))) {
+        await lab.names.remove(record);
+        records.splice(records.indexOf(record), 1);
+        log(`removed ${record.name} ${record.type}`);
+      }
+      await this.point(names, address);
     },
     // Waits until every server of the zone answers with what was set.
     async served(within = 600_000) {

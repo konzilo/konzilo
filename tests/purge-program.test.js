@@ -24,13 +24,14 @@ const controlOf = () => {
 };
 
 // Runs the program until it has looked `looks` times with nothing to do.
-const running = async (control, purge, { looks = 1, during = () => {}, search = async () => ({}) } = {}) => {
+const running = async (control, purge, { looks = 1, during = () => {}, search = async () => ({}), made = () => {} } = {}) => {
   let left = looks;
   await purgeOnRequest({
     control,
     purgeControl: control,
     purge,
     search,
+    made,
     now: () => new Date('2026-11-26T10:00:00Z'),
     warn: () => {},
     sleep: async () => {
@@ -86,6 +87,21 @@ describe('the purge\'s program', () => {
     const renamed = { ['a'.repeat(40)]: 'b'.repeat(40), ['c'.repeat(40)]: null };
     await running(control, async () => ({ renamed }));
     assert.deepEqual(control.purgeState(), { id: 'p9', state: 'done', at: '2026-11-26T10:00:00.000Z', renamed });
+  });
+
+  // So that a restore of a backup made before it makes it again (ADR 0099).
+  test('hands the backup each purge once it is done, with what it took, and none that failed', async () => {
+    const control = controlOf();
+    const handed = [];
+    const by = { login: 'anna', name: 'Anna' };
+    control.askPurge({ id: 'p1', passage: 'Ebba Svensson', by, at: '2026-11-26T09:58:00Z' });
+    await running(control, async () => ({ changed: { files: 1, revisions: 2, messages: 0 } }), { made: (one) => handed.push(one) });
+    assert.deepEqual(handed, [{ id: 'p1', at: '2026-11-26T09:58:00Z', done: '2026-11-26T10:00:00.000Z', by, request: { id: 'p1', passage: 'Ebba Svensson', by, at: '2026-11-26T09:58:00Z' } }]);
+    control.askPurge({ id: 'p2', path: 'articles/aaaaaaaaaaaa.md', by, at: '2026-11-26T09:59:00Z' });
+    await running(control, async () => {
+      throw new PurgeRefusal('not-deleted');
+    }, { made: (one) => handed.push(one) });
+    assert.equal(handed.length, 1, 'a purge not made is handed nothing');
   });
 
   test('waits for a build that runs to end before it starts', async () => {

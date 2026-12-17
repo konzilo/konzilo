@@ -66,8 +66,8 @@ describe('the core\'s images', () => {
     spawnSync('docker', ['image', 'rm', ...images.map(({ name }) => named(name))], { stdio: 'ignore' });
   });
 
-  test('builds the service\'s image, which editors and visitors run, and the builder\'s, web\'s and Typesense\'s', () => {
-    assert.deepEqual(images.map(({ name }) => name).sort(), ['konzilo-builder', 'konzilo-service', 'konzilo-typesense', 'konzilo-web']);
+  test('builds the service\'s image, which editors and visitors run, and the builder\'s, web\'s, Typesense\'s and the backup\'s', () => {
+    assert.deepEqual(images.map(({ name }) => name).sort(), ['konzilo-backup', 'konzilo-builder', 'konzilo-service', 'konzilo-typesense', 'konzilo-web']);
     assert.deepEqual(images.find(({ name }) => name === 'konzilo-service').services, ['editors', 'visitors']);
   });
 

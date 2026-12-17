@@ -2,7 +2,8 @@
 // what `docker compose config` resolves in the site's folder, with the machine's own settings, and
 // the few things the command asks of Docker. It reaches a volume only through a throwaway container
 // with no network, which mounts what it needs, or a container of a service of the project's own,
-// and no container gets Docker's socket (ADR 0005).
+// the backup's among them, which collects the site's parts (ADR 0099), and no container gets
+// Docker's socket (ADR 0005).
 
 import { spawn, spawnSync } from 'node:child_process';
 
@@ -22,13 +23,15 @@ const ORIGINS = ['KONZILO_SITE_ORIGIN', 'KONZILO_ADMIN_ORIGIN', 'KONZILO_FORGEJO
 
 // What the resolved configuration `config`, as `docker compose config --format json` gives it,
 // says of the project: its name, the site's, each volume's name in Docker by its name in the
-// project, the core's image and Forgejo's, the version of Forgejo it pins, the hosts the site
+// project, but one it did not make, the core's image and Forgejo's, the version of Forgejo it pins, the hosts the site
 // answers on and whether they are a local copy's (ADR 0002), and the file the instance's password
 // is read from.
 export function projectOf(config) {
   const { builder, forgejo, seed } = config.services ?? {};
   if (!builder || !forgejo || !seed) throw new ProjectRefusal('this folder\'s Compose project is not a Konzilo site: it has no builder, Forgejo or seed. Run the command in the site\'s folder');
-  const volumes = Object.fromEntries(Object.entries(config.volumes ?? {}).map(([name, volume]) => [name, volume?.name ?? `${config.name}_${name}`]));
+  // A volume the project names but did not make, `external`, as a backup destination on a disk of
+  // its own may be, is none of the site's, and an import never removes it.
+  const volumes = Object.fromEntries(Object.entries(config.volumes ?? {}).filter(([, volume]) => volume?.external !== true).map(([name, volume]) => [name, volume?.name ?? `${config.name}_${name}`]));
   const forgejoVersion = /:(\d+\.\d+\.\d+)(?:-[a-z]+)?(?:@|$)/.exec(forgejo.image)?.[1];
   if (!forgejoVersion) throw new ProjectRefusal(`Forgejo's image, ${forgejo.image}, names no version, which an archive records. Pin it as the core's compose.yaml does`);
   const hosts = [...new Set(ORIGINS.map((name) => builder.environment?.[name]).filter(Boolean).map((origin) => new URL(origin).hostname))];
@@ -93,6 +96,14 @@ export function dockerOf({ folder, env = process.env }) {
     run: (options) => must(throwaway({ ...options, interactive: options.input !== undefined }), { input: options.input }),
     // Starts a throwaway container, and gives the child process, its streams piped.
     start: (options) => spawn('docker', throwaway({ ...options, interactive: true }), { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] }),
+    // Starts the backup's program with `args` in a container of the `backup` service's own, which
+    // mounts what the service mounts, alone, and gives the child process, its streams piped. Compose
+    // says nothing of its own, not even as it builds the image first, which it would otherwise say
+    // on the standard output that carries what the program writes.
+    collect: (args, { volumes = [] } = {}) => spawn('docker', ['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', ...volumes.flatMap((volume) => ['--volume', volume]), 'backup', 'node', '/konzilo/bin/konzilo-backup.js', ...args], { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] }),
+    // Runs a service's command in a container of its own, which mounts what the service mounts and
+    // `volumes`, `input` its standard input, and gives what it wrote.
+    runService: (service, command, { input, volumes = [] } = {}) => must(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', ...volumes.flatMap((volume) => ['--volume', volume]), service, ...command], { input }),
   };
 }
 

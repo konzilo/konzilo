@@ -1,0 +1,154 @@
+// The one way a site's parts are collected (ADR 0099), against folders laid out as the backup's
+// container mounts the volumes: every part an archive holds, in its order; the builds held by a
+// purge's mark and the saves held while Forgejo's data and the service's are copied, and both let
+// go after; an LFS object Forgejo is still writing left out; a purge that waits refused, holding
+// nothing; and one collection at a time.
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { after, before, test } from 'node:test';
+
+import { collectParts, CollectRefusal, FOLDERS } from '../src/backup/collect.js';
+import { backupMarks } from '../src/backup/marks.js';
+import { buildControl } from '../src/build/record.js';
+import { purgeControl } from '../src/purge/control.js';
+
+const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-collect-'));
+after(() => rmSync(folder, { recursive: true, force: true }));
+
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'A', GIT_AUTHOR_EMAIL: 'a@example.com', GIT_COMMITTER_NAME: 'A', GIT_COMMITTER_EMAIL: 'a@example.com' } }).trim();
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+const ORIGINAL = 'the original image';
+const HALF = 'half an upload';
+
+// Each volume's folder, as the container mounts it, below `folder`.
+const folders = Object.fromEntries(Object.entries(FOLDERS).map(([name, path]) => [name, join(folder, 'volumes', path)]));
+const lfsPath = (oid) => join(folders.forgejo, 'git/lfs', oid.slice(0, 2), oid.slice(2, 4), oid.slice(4));
+
+before(() => {
+  for (const path of Object.values(folders)) mkdirSync(path, { recursive: true });
+  git(folders.site, 'init', '-q', '-b', 'main');
+  writeFileSync(join(folders.site, 'site-description.json'), '{}\n');
+  git(folders.site, 'add', '.');
+  git(folders.site, 'commit', '-q', '-m', 'The site');
+
+  mkdirSync(join(folders.forgejo, 'data'), { recursive: true });
+  const database = new DatabaseSync(join(folders.forgejo, 'data/gitea.db'));
+  database.exec("CREATE TABLE repository (id INTEGER PRIMARY KEY, owner_name TEXT, lower_name TEXT, default_branch TEXT); INSERT INTO repository (owner_name, lower_name, default_branch) VALUES ('acme', 'source', 'main')");
+  database.close();
+  const work = join(folder, 'source-work');
+  mkdirSync(work);
+  git(work, 'init', '-q', '-b', 'main');
+  writeFileSync(join(work, 'post.md'), '# A post\n');
+  git(work, 'add', '.');
+  git(work, 'commit', '-q', '-m', 'A post');
+  const source = join(folders.forgejo, 'git/repositories/acme/source.git');
+  mkdirSync(source, { recursive: true });
+  git(source, 'init', '-q', '--bare', '-b', 'main');
+  git(work, 'push', '-q', source, 'main');
+  for (const [oid, text] of [[sha256(ORIGINAL), ORIGINAL], [sha256('whole upload'), HALF]]) {
+    mkdirSync(join(lfsPath(oid), '..'), { recursive: true });
+    writeFileSync(lfsPath(oid), text);
+  }
+  mkdirSync(join(folders.forgejo, 'custom/conf'), { recursive: true });
+  writeFileSync(join(folders.forgejo, 'custom/conf/app.ini'), '[security]\nINTERNAL_TOKEN = internal-token-value\n');
+
+  const service = new DatabaseSync(join(folders.service, 'service.sqlite'));
+  service.exec("PRAGMA journal_mode = WAL; CREATE TABLE submission (id INTEGER PRIMARY KEY, text TEXT); INSERT INTO submission (text) VALUES ('Hello')");
+  service.close();
+  writeFileSync(join(folders.state, 'instance-token'), 'token\n');
+  mkdirSync(join(folders.public, 'releases/20261217T030000Z/pages'), { recursive: true });
+  writeFileSync(join(folders.public, 'releases/20261217T030000Z/pages/index.html'), '<!doctype html>');
+  symlinkSync('releases/20261217T030000Z', join(folders.public, 'current'));
+});
+
+let made = 0;
+const fresh = () => join(folder, `collected-${(made += 1)}`);
+
+test('collects every part an archive holds, in its order, holding the builds and, while Forgejo\'s data and the service\'s are copied, the saves', async () => {
+  const marks = backupMarks(folders.backupControl);
+  const control = buildControl(folders.control);
+  const seen = [];
+  const into = fresh();
+  const parts = await collectParts({
+    into,
+    work: `${into}-work`,
+    by: 'backup',
+    folders,
+    async sleep() {
+      seen.push({ saves: marks.savesHeld(), builds: control.buildsHeld() });
+    },
+  });
+  assert.deepEqual(parts.map(({ path }) => path), [
+    'site.bundle',
+    'forgejo/forgejo.db',
+    'forgejo/keys/app.ini',
+    `forgejo/lfs/${sha256(ORIGINAL)}`,
+    'forgejo/repositories/acme/source.bundle',
+    'service/service.sqlite',
+    'state/instance-token',
+    'release/pages/index.html',
+  ]);
+  assert.deepEqual(seen, [{ saves: true, builds: true }], 'held while it settled');
+  assert.equal(marks.savesHeld(), false, 'the saves let go');
+  assert.equal(control.buildsHeld(), false, 'the builds let go');
+  assert.equal(marks.collecting(), null);
+  const copy = new DatabaseSync(join(into, 'service/service.sqlite'), { readOnly: true });
+  assert.deepEqual(copy.prepare('SELECT text FROM submission').all().map((row) => ({ ...row })), [{ text: 'Hello' }]);
+  copy.close();
+  assert.match(git(folder, 'bundle', 'list-heads', join(into, 'forgejo/repositories/acme/source.bundle')), /refs\/heads\/main/);
+  assert.equal(readFileSync(join(into, `forgejo/lfs/${sha256(ORIGINAL)}`), 'utf8'), ORIGINAL);
+});
+
+test('takes neither Forgejo\'s keys nor `state` unless the archive is whole, and the release alone holding no save', async () => {
+  const into = fresh();
+  const held = [];
+  const parts = await collectParts({ into, work: `${into}-work`, by: 'export', folders, whole: false, sleep: async () => held.push(true) });
+  assert.ok(!parts.some(({ path }) => path.startsWith('state/') || path.startsWith('forgejo/keys/')));
+  const release = fresh();
+  assert.deepEqual((await collectParts({ into: release, work: `${release}-work`, by: 'export', folders, holds: ['release'], sleep: async () => assert.fail('no save held') })).map(({ path }) => path), ['release/pages/index.html']);
+});
+
+test('refuses while a purge waits, holding neither the builds nor the saves', async () => {
+  const purges = purgeControl(folders.purgeControl);
+  purges.askPurge({ id: 'waiting-1', path: 'articles/a0c000000002.md', by: { login: 'anna' }, at: '2026-12-17T03:00:00Z' });
+  try {
+    const into = fresh();
+    await assert.rejects(collectParts({ into, work: `${into}-work`, by: 'backup', folders, sleep: async () => {} }), (error) => error instanceof CollectRefusal && error.reason === 'purge' && /the purge of articles\/a0c000000002\.md waits to run/.test(error.message));
+    assert.equal(buildControl(folders.control).buildsHeld(), false);
+    assert.equal(backupMarks(folders.backupControl).collecting(), null);
+  } finally {
+    purges.takePurgeRequest('waiting-1');
+  }
+});
+
+test('waits while another collection runs, and takes over one that was stopped', async () => {
+  let time = Date.parse('2026-12-17T03:00:00Z');
+  const marks = backupMarks(folders.backupControl, { now: () => time });
+  marks.take('export');
+  const into = fresh();
+  let waited = 0;
+  const said = [];
+  await collectParts({
+    into,
+    work: `${into}-work`,
+    by: 'backup',
+    folders,
+    now: () => time,
+    log: (line) => said.push(line),
+    async sleep(ms) {
+      if (ms === 2000) {
+        waited += 1;
+        time += 60_000;
+      }
+    },
+  });
+  assert.equal(waited, 3, 'until the export\'s mark had stood two minutes unrenewed');
+  assert.ok(said.some((line) => /^the collection of an export that was stopped before it ended/.test(line)), said.join('\n'));
+  assert.equal(existsSync(join(folders.backupControl, 'collecting')), false);
+});

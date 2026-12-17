@@ -57,6 +57,21 @@ services:
       KONZILO_FIRST_ADMIN_EMAIL: ${KONZILO_FIRST_ADMIN_EMAIL:-}
       KONZILO_PORT_MAIL: ${KONZILO_PORT_MAIL:-}
       KONZILO_SECRETS: ${KONZILO_SECRETS:-./local-secrets}
+      # The backup's destinations, each with its level, and whether each file is given (ADR 0099).
+      KONZILO_BACKUP_1: ${KONZILO_BACKUP_1:-}
+      KONZILO_BACKUP_1_LEVEL: ${KONZILO_BACKUP_1_LEVEL:-basic}
+      KONZILO_BACKUP_1_ACCESS_FILE: ${KONZILO_BACKUP_1_ACCESS_FILE:+given}
+      KONZILO_BACKUP_2: ${KONZILO_BACKUP_2:-}
+      KONZILO_BACKUP_2_LEVEL: ${KONZILO_BACKUP_2_LEVEL:-basic}
+      KONZILO_BACKUP_2_ACCESS_FILE: ${KONZILO_BACKUP_2_ACCESS_FILE:+given}
+      KONZILO_BACKUP_3: ${KONZILO_BACKUP_3:-}
+      KONZILO_BACKUP_3_LEVEL: ${KONZILO_BACKUP_3_LEVEL:-basic}
+      KONZILO_BACKUP_3_ACCESS_FILE: ${KONZILO_BACKUP_3_ACCESS_FILE:+given}
+      KONZILO_BACKUP_KEY_FILE: ${KONZILO_BACKUP_KEY_FILE:+given}
+      KONZILO_BACKUP_SSH_KEY_FILE: ${KONZILO_BACKUP_SSH_KEY_FILE:+given}
+      KONZILO_BACKUP_KNOWN_HOSTS_FILE: ${KONZILO_BACKUP_KNOWN_HOSTS_FILE:+given}
+      KONZILO_BACKUP_TIMES: ${KONZILO_BACKUP_TIMES:-}
+      KONZILO_BACKUP_KEEP: ${KONZILO_BACKUP_KEEP:-}
 
   forgejo-init:
     depends_on:
@@ -200,6 +215,17 @@ services:
     command: ["node", "/konzilo/bin/konzilo-sources-proxy.js"]
     environment:
       KONZILO_SOURCE_PRIVATE_HOSTS: ${KONZILO_SOURCE_PRIVATE_HOSTS:-}
+
+  # The backup, which starts once the settings are taken, and names the site's hosts in each archive
+  # as the builder is given them (ADR 0099).
+  backup:
+    depends_on:
+      settings: { condition: service_completed_successfully }
+    environment:
+      KONZILO_SITE_ORIGIN: https://${KONZILO_PUBLIC_HOST:-}
+      KONZILO_ADMIN_ORIGIN: https://${KONZILO_ADMIN_HOST:-}
+      KONZILO_FORGEJO_ORIGIN: https://git.${KONZILO_ADMIN_HOST:-}
+      KONZILO_PREVIEW_ORIGIN: https://preview.${KONZILO_ADMIN_HOST:-}
 
 networks:
   # The data sources' own, with no way out on a server: what a run reaches outside, it reaches

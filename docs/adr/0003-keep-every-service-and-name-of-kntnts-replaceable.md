@@ -11,7 +11,7 @@ Nothing in the core may require a service or a name that only Kntnt has. Each co
 | DNS | ClouDNS | Records are set by hand; the command says which |
 | Mail, Forgejo's too | Postmark | SMTP, or none: a form keeps its submissions, and resets are done by command |
 | Monitoring | NodePing | No checks, and `status` still answers |
-| Off-site backup | Storage Box through restic | Any restic target, or none, with a warning |
+| Off-site backup | Storage Box through restic | Any destination restic writes, or one rclone reaches, or none, with a warning ([ADR 0099](0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md)) |
 | Core and code access | GitHub App | Public packages, or a token |
 | Hosts | `konzilo.app`, `konzilo.net` | Any domains, from settings, with `/konzilo` as a redirect to the admin host |
 | Search | Typesense | Optional |

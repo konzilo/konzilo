@@ -29,6 +29,21 @@ export function hetznerServers(environment, { get = fetch } = {}) {
     return parsed;
   };
   const selector = (labels) => Object.entries(labels).map(([key, value]) => `${key}=${value}`).join(',');
+  // Whether the server `id` runs, waiting three minutes at most for it: false where it is gone
+  // before it runs, as one Hetzner gave up on as it started is.
+  const started = async (id) => {
+    for (let tries = 0; tries < 60; tries += 1) {
+      try {
+        const { server: now } = await call('GET', `/servers/${id}`);
+        if (now.status === 'running') return true;
+      } catch (error) {
+        if (/\b404\b/.test(error.message)) return false;
+        throw error;
+      }
+      await new Promise((go) => setTimeout(go, 3000));
+    }
+    return true;
+  };
 
   return {
     where: `${types.join(' or ')} at ${locations.join(' or ')}, ${image}`,
@@ -37,36 +52,35 @@ export function hetznerServers(environment, { get = fetch } = {}) {
       const { servers } = await call('GET', `/servers?label_selector=${encodeURIComponent(selector(labels))}&per_page=50`);
       return servers.map(({ id, name }) => ({ id, name }));
     },
-    // A server named `name`, with `labels`, that the public key `publicKey` signs in to as root:
-    // { id, name, ipv4, ipv6, key }, once it runs.
-    async make({ name, labels, publicKey }) {
+    // A server named `name`, with `labels`, that the public key `publicKey` signs in to as root,
+    // with an IPv6 address unless `ipv6` is false, as one that needs none, which spares the
+    // project's primary addresses: { id, name, ipv4, ipv6, key }, once it runs.
+    async make({ name, labels, publicKey, ipv6 = true }) {
       const { ssh_key: key } = await call('POST', '/ssh_keys', { name, public_key: publicKey, labels });
-      let made = null;
       const refusals = [];
       try {
         for (const location of locations) {
           for (const type of types) {
-            if (made) break;
+            let made;
             try {
-              made = await call('POST', '/servers', { name, server_type: type, image, location, ssh_keys: [key.id], labels, start_after_create: true, public_net: { enable_ipv4: true, enable_ipv6: true } });
+              made = await call('POST', '/servers', { name, server_type: type, image, location, ssh_keys: [key.id], labels, start_after_create: true, public_net: { enable_ipv4: true, enable_ipv6: ipv6 !== false } });
             } catch (error) {
               if (!/\b412\b|placement|unavailable|not available/i.test(error.message)) throw error;
               refusals.push(`${type} at ${location}: ${error.message}`);
+              continue;
             }
+            const server = { id: made.server.id, name, key: key.id, ipv4: made.server.public_net.ipv4.ip, ipv6: made.server.public_net.ipv6?.ip ?? null };
+            if (await started(server.id)) return server;
+            // A server Hetzner gave up on as it started is gone, and the next place is tried.
+            refusals.push(`${type} at ${location}: the server was gone before it ran`);
+            await call('DELETE', `/servers/${server.id}`).catch(() => {});
           }
         }
-        if (!made) throw new Error(`Hetzner placed the server nowhere:\n${refusals.join('\n')}`);
+        throw new Error(`Hetzner placed the server nowhere:\n${refusals.join('\n')}`);
       } catch (error) {
         await call('DELETE', `/ssh_keys/${key.id}`).catch(() => {});
         throw error;
       }
-      const server = { id: made.server.id, name, key: key.id, ipv4: made.server.public_net.ipv4.ip, ipv6: made.server.public_net.ipv6?.ip ?? null };
-      for (let tries = 0; tries < 60; tries += 1) {
-        const { server: now } = await call('GET', `/servers/${server.id}`);
-        if (now.status === 'running') return server;
-        await new Promise((go) => setTimeout(go, 3000));
-      }
-      return server;
     },
     // Removes `server` and its key, by their IDs; one already gone is no failure.
     async remove({ id, key }) {

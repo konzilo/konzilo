@@ -49,6 +49,7 @@ import { hostsNamed } from '../src/public-addresses.js';
 import { purgeControl } from '../src/purge/control.js';
 import { sourceTokenFile } from '../src/people.js';
 import { sourcesControl } from '../src/sources/control.js';
+import { backupStateIn, savesHeldIn } from '../src/service/backup-shown.js';
 import { consentRetention } from '../src/service/consent-records.js';
 import { deletableIn } from '../src/service/deleted.js';
 import { editorsService, nextMinute } from '../src/service/editors.js';
@@ -107,6 +108,9 @@ const SEARCH = join('/search-route', SEARCH_FILE);
 // share that names the open links for it.
 const SHARE_RELEASES = '/share-releases';
 const SHARE_REQUESTS_FILE = join('/control', SHARE_REQUESTS);
+// What the backup shares with the service: how each destination stands, and the mark by which it
+// holds the saves, while which the feed reader and the data sources write nothing (ADR 0099).
+const BACKUP_CONTROL = '/backup-control';
 
 const { forgejo: FORGEJO, typesense: TYPESENSE, secrets, listen } = arrangement();
 
@@ -174,7 +178,7 @@ function editors(store) {
   // read while an Admin's purge waits or runs, as a save would start it again, and what came
   // meanwhile is read once it has ended (ADR 0078).
   const privateHosts = hostsNamed(process.env.KONZILO_FEED_PRIVATE_HOSTS);
-  const feeds = feedReader({ store, site: described, forgejo: FORGEJO, repository, token: feedToken, privateHosts, paused: () => service.purging() });
+  const feeds = feedReader({ store, site: described, forgejo: FORGEJO, repository, token: feedToken, privateHosts, paused: () => service.purging() || savesHeldIn(BACKUP_CONTROL) });
 
   // The data sources the site description declares, each run at its interval through `sources`, and
   // what it gives written under its own account, whose token the seed makes at each start for each
@@ -186,7 +190,7 @@ function editors(store) {
     return existsSync(file) ? readFileSync(file, 'utf8').trim() : null;
   };
   const builds = buildControl('/control');
-  const sources = sourceDuty({ store, site: described, forgejo: FORGEJO, repository, tokenOf: sourceToken, control: sourcesControl('/sources-control'), build: builds, paused: () => service.purging() });
+  const sources = sourceDuty({ store, site: described, forgejo: FORGEJO, repository, tokenOf: sourceToken, control: sourcesControl('/sources-control'), build: builds, paused: () => service.purging() || savesHeldIn(BACKUP_CONTROL) });
 
   // The names of the people the seed puts back in their role's team at every start, which it
   // writes at each start, and nothing else of the setting that lists them (ADR 0008).
@@ -240,6 +244,8 @@ function editors(store) {
     site: described,
     // The site's migration steps, read from its folder as it stands, as the description is (ADR 0091).
     steps: siteSteps({ siteFolder: '/site', site: described }),
+    // How the site's backup stands, which it shows Admins (ADR 0099).
+    backup: () => backupStateIn(BACKUP_CONTROL),
     feeds,
     sources,
     releases: RELEASES,

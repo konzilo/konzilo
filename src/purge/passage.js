@@ -222,8 +222,12 @@ function rulesWithout({ matcher, holding }) {
 // of the files of the source as it stands that hold it, which an Admin saves without it first;
 // `published`, with the `paths` of the files of the content repository's head that do, which a
 // build makes again from such a save, or which a post the build refused keeps until one of it is
-// published; or `not-found`, where neither history holds it.
-export async function purgePassage({ source, content, passage, by, at, pushedBy, tries, sleep, noted }) {
+// published; or `not-found`, where neither history holds it. `again`: whether the purge is made
+// again in a site restored from a backup made before it (ADR 0099), where a current version, and
+// the published text, may hold the passage still, as the Admin took it out after the backup: it goes
+// then from every version, the current ones and the content repository's head among them, with
+// nothing in its place, as no editor's save can take it out before the site opens.
+export async function purgePassage({ source, content, passage, by, at, pushedBy, tries, sleep, noted, again = false }) {
   const result = await purgeHistories({
     source,
     content,
@@ -235,9 +239,9 @@ export async function purgePassage({ source, content, passage, by, at, pushedBy,
     noted,
     plan: async ({ before }) => {
       const found = await passageIn(source.git, passage);
-      if (found.current.length > 0) throw new PurgeRefusal('current', { paths: found.current });
+      if (!again && found.current.length > 0) throw new PurgeRefusal('current', { paths: found.current });
       const published = before.content === null ? null : await passageIn(content.git, passage);
-      if (published?.current.length > 0) throw new PurgeRefusal('published', { paths: published.current });
+      if (!again && published?.current.length > 0) throw new PurgeRefusal('published', { paths: published.current });
       return {
         source: rulesWithout(found),
         content: () => rulesWithout(published),

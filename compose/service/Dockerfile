@@ -37,7 +37,8 @@ RUN set -eu; \
 	rm -rf /var/lib/apt/lists/*; \
 	mkdir -p /mounts/service-data /mounts/secret /mounts/control /mounts/purge-control /mounts/accounts-control \
 		/mounts/sources-control /mounts/thumbnails /mounts/not-found /mounts/not-found-log /mounts/searches \
-		/mounts/searches-log /mounts/search-route /mounts/public /mounts/share-releases /mounts/site
+		/mounts/searches-log /mounts/search-route /mounts/public /mounts/share-releases /mounts/site \
+		/mounts/backup-control
 
 FROM scratch
 COPY --from=system /rootfs/ /

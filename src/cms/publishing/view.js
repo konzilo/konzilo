@@ -16,6 +16,7 @@ import { labelShown, sourceFailureShown } from '../sources/client.js';
 import { momentShown } from '../submissions/client.js';
 import { zoneNote } from '../time-zone.js';
 import { languageOf, usePaneLocale } from '../form-language.js';
+import { backupReasonShown } from './backup.js';
 import { everyFile, filesOf, inPane, readStatus, statusWords, watchedStatus } from './status.js';
 import { PUBLISHING_WIDGET } from './widget.js';
 
@@ -134,6 +135,11 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
     // Each save a migration step could not bring forward, with the step, the file and why, for a
     // developer to read (ADR 0091).
     const stepFailures = status.steps ?? [];
+    // How the site's backup stands, to an Admin alone, which the service says to no one else: that
+    // the site has no destination, each destination whose last backup failed, until one succeeds,
+    // and each setting the backup did not take (ADR 0099).
+    const backup = status.backup ?? null;
+    const backupTold = backup !== null && (backup.none || backup.failing.length > 0 || backup.refused.length > 0);
     const entryOf = (post) => `#/collections/${collectionOf(post.file.split('/')[0])}/entries/${post.file.split('/').at(-1).replace(/\.md$/, '')}`;
     // Each waiting post the check after the last build found would be refused at its moment, or as
     // the site stands now, with each refusal, which its editor may still put right (ADR 0031).
@@ -141,6 +147,13 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
     const foreseen = posts.filter((post) => (post.status === 'scheduled' || post.status === 'held-back') && post.foreseen?.length > 0);
     return h('div', { style: { padding: 16, overflow: 'auto', height: '100%', boxSizing: 'border-box' } },
       status.reason ? h('p', { role: 'alert', style: { ...LINE, color: TONES.bad } }, wordsShown(status.reason)) : null,
+      backupTold ? h('section', { 'data-backup': '' },
+        h('h3', { style: HEADING }, say('publishing.backup')),
+        h('ul', { style: LIST }, [
+          ...(backup.none ? [h('li', { key: 'none', style: { color: TONES.bad } }, say('publishing.backupNone'))] : []),
+          ...backup.failing.map(({ setting, destination, at, reason, message }) => h('li', { key: setting, style: { color: TONES.bad } }, say('publishing.backupFailed', { destination, at: momentShown(at), reason: backupReasonShown(reason, message) }))),
+          ...backup.refused.map(({ setting, says }) => h('li', { key: `${setting}#refused`, style: { color: TONES.bad } }, say('publishing.backupRefused', { setting, reason: says }))),
+        ])) : null,
       failing.length > 0 ? h('section', { 'data-feeds': '' },
         h('h3', { style: { margin: '12px 0 4px', font: '600 15px/1.3 system-ui, sans-serif' } }, say('publishing.feeds')),
         h('ul', { style: LIST }, failing.flatMap(({ address, failure, refused = [] }) => [

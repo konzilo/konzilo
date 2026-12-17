@@ -77,6 +77,44 @@
 }
 import hosts_{$KONZILO_WEB_HTTPS:off}
 
+# Forgejo, as each host's way through to it passes a request on: one that would write to it, such
+# as a save, waits while the backup holds the saves, as the web server's own check below tells it
+# each second, for the seconds the backup copies, and a minute and a half at most, and then goes
+# through, so that no save fails for a backup (ADR 0099); every other request goes at once. A
+# host's block names what writes, `@konzilo_write`, since a snippet's matcher would be named again
+# in each place it is put.
+(forgejo_proxy) {
+	reverse_proxy @konzilo_write {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
+		header_up -X-Real-IP
+		health_upstream 127.0.0.1:2081
+		health_uri /saves
+		health_interval 1s
+		health_timeout 2s
+		lb_try_duration 90s
+		lb_try_interval 250ms
+	}
+	reverse_proxy {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
+		header_up -X-Real-IP
+	}
+}
+
+# Whether the saves may go to Forgejo: 503 while the backup's mark that holds them is there, in the
+# volume the backup shares with the web server, and 200 otherwise, on the loopback alone, locally
+# and on a server alike, for the web server's own checks above (ADR 0099).
+http://127.0.0.1:2081 {
+	bind 127.0.0.1
+	@konzilo_saves_held file {
+		root /srv/backup-control
+		try_files /saves-held
+	}
+	handle @konzilo_saves_held {
+		respond 503
+	}
+	handle {
+		respond 200
+	}
+}
+
 # The public site: static pages, and nothing that holds a draft. `current` moves to a new
 # release all at once (ADR 0031), and the release's headers and redirects are read from what
 # the build wrote beside its pages, which this server looks for by itself: it runs with
@@ -372,6 +410,7 @@ import hosts_{$KONZILO_WEB_HTTPS:off}
 # and it stands from the first start, since a token made before it goes on working.
 {$KONZILO_HOST_GIT}:{$KONZILO_PORT_GIT} {
 	import own_hosts
+	@konzilo_write not method GET HEAD OPTIONS
 	handle {
 		# First, and inside a handle: Caddy runs `handle` before a bare `respond`.
 		@refused path_regexp (?i)^/api/v1/(users/[^/]+/tokens|user/applications|user/keys|user/gpg_keys)
@@ -397,16 +436,12 @@ import hosts_{$KONZILO_WEB_HTTPS:off}
 			path /login/oauth/* /assets/* /avatars/* /api/v1/* /api/forgejo/* /api/healthz
 		}
 		handle @open {
-			reverse_proxy {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
-				header_up -X-Real-IP
-			}
+			import forgejo_proxy
 		}
 
 		@repository path_regexp ^/{$KONZILO_REPOSITORY}(\.git/info/lfs|/media|/raw)/
 		handle @repository {
-			reverse_proxy {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
-				header_up -X-Real-IP
-			}
+			import forgejo_proxy
 		}
 
 		# The content repository's LFS objects, its published documents, which Forgejo's LFS answers
@@ -414,9 +449,7 @@ import hosts_{$KONZILO_WEB_HTTPS:off}
 		# purge, downloads them (ADR 0078). A plain path, so that the setting is never read as a pattern.
 		@contentObjects path /{$KONZILO_CONTENT_REPOSITORY}.git/info/lfs/*
 		handle @contentObjects {
-			reverse_proxy {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
-				header_up -X-Real-IP
-			}
+			import forgejo_proxy
 		}
 
 		handle {

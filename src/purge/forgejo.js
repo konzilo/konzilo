@@ -34,8 +34,9 @@ const MOST_LOOKED_AT = 20;
 // `forgejo`: its peer address. `repository`: the source's, `<organisation>/source`. `token`: the
 // instance's account's, which may write every repository and run Forgejo's own tasks. `work`: a
 // folder of the program's own. `control`: as build/record.js gives it, whose build log loses each
-// line that names what went.
-export function forgejoPurge({ forgejo, repository, token, work, control = null, user = INSTANCE_ACCOUNT, get = fetch, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), now = Date.now }) {
+// line that names what went. `again`: whether each purge is made again in a site restored from a
+// backup made before it (ADR 0099), from the current versions too.
+export function forgejoPurge({ forgejo, repository, token, work, control = null, again = false, user = INSTANCE_ACCOUNT, get = fetch, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), now = Date.now }) {
   const organisation = repository.split('/')[0];
   const contentRepository = `${organisation}/content`;
   const api = async (method, path, { allow = [] } = {}) => {
@@ -123,8 +124,8 @@ export function forgejoPurge({ forgejo, repository, token, work, control = null,
         };
         const noted = (step, more) => progress.did(step, step === 'planned' ? { planned: more } : {});
         const given = { source, content, by: request.by, at: request.at, pushedBy, sleep, noted };
-        if (passage === null) await purgeEntry({ ...given, entry: request });
-        else await purgePassage({ ...given, passage });
+        if (passage === null) await purgeEntry({ ...given, entry: request, again });
+        else await purgePassage({ ...given, passage, again });
       } else if (!progress.has('content')) {
         const { before, after } = progress.planned;
         await pushContent({ content, before: before.content, after: after.content, sleep });

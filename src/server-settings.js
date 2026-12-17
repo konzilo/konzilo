@@ -6,6 +6,7 @@
 // with Forgejo at `git.` and the live preview at `preview.` below it.
 
 import { checkColleague } from './accounts/colleague.js';
+import { BACKUP_SETTINGS, backupRefusals } from './backup/destinations.js';
 import { isLocalName } from './local-names.js';
 import { isCoreAccount } from './people.js';
 import { isEmailAddress } from './service/email-address.js';
@@ -25,6 +26,8 @@ export const SERVER_SETTINGS = Object.freeze([
   'KONZILO_FIRST_ADMIN_EMAIL',
   'KONZILO_PORT_MAIL',
   'KONZILO_SECRETS',
+  // The backup's destinations, each with its level, and its key (ADR 0099).
+  ...BACKUP_SETTINGS,
 ]);
 
 // A host's name as a certificate names it: labels of lowercase letters, digits and inner hyphens,
@@ -132,6 +135,10 @@ export function serverSettingsRefusals(environment) {
   if (!secrets.startsWith('/')) {
     refuse('KONZILO_SECRETS', `${secrets === '' || secrets === './local-secrets' ? 'the folder of the server\'s own secrets is not set, and the site repository\'s local-secrets/ holds a local copy\'s known passwords' : `${JSON.stringify(secrets)} is no absolute path`}: give the folder of the server's own secrets, outside the site repository, by its absolute path, such as /srv/konzilo/secrets, since every program that reads the site's folder, a data source among them, reads what lies there`);
   }
+  // A backup destination without the backup's key, one it cannot write, or one whose level it does
+  // not know, refused before the server starts rather than found at the first backup's time
+  // (ADR 0099). No destination at all is no refusal, but a warning at every start.
+  for (const { setting, says } of backupRefusals(environment)) refuse(setting, says);
 
   const order = (setting) => SERVER_SETTINGS.indexOf(setting);
   return refusals.sort((one, other) => order(one.setting) - order(other.setting));

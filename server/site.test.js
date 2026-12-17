@@ -11,9 +11,12 @@
 // `www` leading to the public host for good and a foreign name refused; Forgejo's `__Host-`
 // cookies; a seed with no person and no demo content; the first Admin's mail, to a stand-in SMTP
 // server the test runs on the server, and their sign-in with a second factor; a second start that
-// adds nobody; sign-in, save and publish in Chromium, Firefox and WebKit; and the tag manager loaded
-// once the site is launched, and not before; and a data source held to public addresses, by fetch and
-// by node:http, and to its own settings. It removes the server and its names whatever happened.
+// adds nobody; sign-in, save and publish in Chromium, Firefox and WebKit; the tag manager loaded
+// once the site is launched, and not before; a data source held to public addresses, by fetch and
+// by node:http, and to its own settings; and a backup by SFTP to a destination on a second
+// throwaway server, restored onto that server, which takes the site's names, making again the purge
+// of a passage made after the backup, where the first Admin signs in with the same second factor
+// (ADR 0099). It removes the servers and their names whatever happened.
 //
 //   npm run server
 //
@@ -29,6 +32,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
@@ -80,8 +84,18 @@ const freePort = () => new Promise((resolve, reject) => {
 
 // An answer of `name` at `path`, over HTTPS with its certificate checked against the CA's roots,
 // as `servername` names it, or over HTTP; `host`, the Host it is asked for, `name`'s own unless
-// given: { status, headers, body, certificate }.
-const ask = ({ name, path = '/', servername = name, host = name, secure = true, method = 'GET', headers = {}, body }) => new Promise((resolve, reject) => {
+// given: { status, headers, body, certificate }. A name this machine's resolver does not find for a
+// moment, as it may while the run's records are new, is looked up again, three times at most.
+const ask = async (request, tries = 3) => {
+  try {
+    return await askOnce(request);
+  } catch (error) {
+    if (tries <= 1 || !['ENOTFOUND', 'EAI_AGAIN'].includes(error.code)) throw error;
+    await wait(5000);
+    return ask(request, tries - 1);
+  }
+};
+const askOnce = ({ name, path = '/', servername = name, host = name, secure = true, method = 'GET', headers = {}, body }) => new Promise((resolve, reject) => {
   // No agent, so that no TLS session is resumed: a resumed one shows no certificate.
   const options = { host: name, path, method, headers: { host, ...headers }, timeout: 30_000, agent: false, ...(secure ? { servername, ...(TRUSTED ? { ca: TRUSTED } : {}) } : {}) };
   const asked = (secure ? httpsRequest : httpRequest)(options, (answer) => {
@@ -119,6 +133,10 @@ describe('a site on a server of its own', () => {
   let token;
   // The first Admin, once they have chosen a password and a second factor.
   let admin;
+  // The second server, the backup's destination and the restore's (ADR 0099), { address, remote,
+  // ready }, and the snapshot of the backup taken to it.
+  let second;
+  let snapshot;
 
   const api = async (method, path, body) => {
     const answer = await ask({ name: names.git, path: `/api/v1${path}`, method, headers: { authorization: `token ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -187,7 +205,8 @@ describe('a site on a server of its own', () => {
     origins = { site: `https://${names.site}`, admin: `https://${names.admin}`, git: `https://${names.git}`, preview: `https://${names.preview}` };
 
     execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', lab.label, '-f', join(keys, 'key')]);
-    const server = await making.server(lab.label, readFileSync(join(keys, 'key.pub'), 'utf8').trim());
+    // IPv4 alone, which the site's names lead to by A records, sparing the lab's addresses.
+    const server = await making.server(lab.label, readFileSync(join(keys, 'key.pub'), 'utf8').trim(), { ipv6: false });
     await making.point(Object.values(names), server.ipv4);
     remote = remoteServer({ address: server.ipv4, key: join(keys, 'key'), knownHosts: join(keys, 'known_hosts'), log });
     await remote.reachable();
@@ -260,10 +279,11 @@ describe('a site on a server of its own', () => {
   after(async () => {
     try {
       if (remote) await compose(remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs\n${said}`), () => {});
+      if (second?.ready) await compose(second.remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs on the second server\n${said}`), () => {});
     } finally {
       await removeAll();
       // Nothing of the run is left where the lab keeps servers.
-      if (lab) assert.deepEqual((await lab.servers.list(lab.labels)).filter(({ name }) => name === lab.label), [], 'no server of the run left');
+      if (lab) assert.deepEqual((await lab.servers.list(lab.labels)).filter(({ name }) => name === lab.label || name.startsWith(`${lab.label}-`)), [], 'no server of the run left');
       say('removed the server and its names');
     }
   }, { timeout: 600_000 });
@@ -558,4 +578,138 @@ export async function read({ settings }) {
     assert.match(swept, /status=[12]\n?$/, swept);
     assert.equal(swept.replace(/status=\d\n?$/, '').trim(), '', 'no file a source reads holds a secret of the server\'s');
   }, { timeout: 1_800_000 });
+
+  // The backup (ADR 0099): to a destination on a second server, by SFTP, with the backup's own SSH
+  // key and the second server's host key alone; a post that names a person in the snapshot.
+  const PASSAGE = 'Ebba Svensson, 070-123 45 67';
+  const built = async (commit) => until(`a build of ${commit}`, async () => {
+    const record = await published();
+    return record.source === commit && record;
+  }, 300_000, 3000);
+  // Changes the source file of the post `title` by `change`, as the instance's account, and gives
+  // the commit.
+  const changePost = async (title, change, message) => {
+    const { path } = await savedPost(title);
+    const { sha, content } = await api('GET', `/repos/${SITE}/source/contents/${path}?ref=main`);
+    const text = change(Buffer.from(content, 'base64').toString());
+    return (await api('POST', `/repos/${SITE}/source/contents`, { branch: 'main', message, files: [{ operation: 'update', path, sha, content: Buffer.from(text).toString('base64') }] })).commit.sha;
+  };
+  const service = async (method, path, body) => {
+    const answer = await ask({ name: names.admin, path, method, headers: { authorization: `token ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: answer.status, body: answer.body ? JSON.parse(answer.body) : null };
+  };
+
+  test('backs the site up by SFTP to a destination on a second server', async () => {
+    assert.ok(admin, 'the first Admin has signed in');
+    // A key of its own for the second server, as Hetzner takes a public key once in a project, and
+    // the backup's own, which its SFTP account lets in.
+    for (const name of ['key-b', 'backup']) execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `${lab.label}-${name}`, '-f', join(keys, name)]);
+    say('making the second server, the backup\'s destination');
+    // IPv4 alone, which the site's names lead to, sparing the project's addresses.
+    const made = await making.server(`${lab.label}-b`, readFileSync(join(keys, 'key-b.pub'), 'utf8').trim(), { ipv6: false });
+    second = { address: made.ipv4, remote: remoteServer({ address: made.ipv4, key: join(keys, 'key-b'), knownHosts: join(keys, 'known_hosts'), log }), ready: false };
+    await second.remote.reachable();
+    await second.remote.run([
+      // Not `backup`, which Ubuntu has already, as a system account no one signs in as.
+      'id site-backup >/dev/null 2>&1 || useradd --create-home --shell /bin/sh site-backup',
+      'mkdir -p /home/site-backup/.ssh /srv/backups',
+      `printf '%s\\n' '${readFileSync(join(keys, 'backup.pub'), 'utf8').trim()}' > /home/site-backup/.ssh/authorized_keys`,
+      'chown -R site-backup:site-backup /home/site-backup/.ssh /srv/backups',
+      'chmod 700 /home/site-backup/.ssh && chmod 600 /home/site-backup/.ssh/authorized_keys',
+    ].join('\n'));
+    const hostKey = (await second.remote.run('cat /etc/ssh/ssh_host_ed25519_key.pub', { quiet: true })).trim().split(' ').slice(0, 2).join(' ');
+    await remote.write(`${PLACES.secrets}/backup-key`, `${randomBytes(24).toString('base64url')}\n`, '0600');
+    await remote.write(`${PLACES.secrets}/backup-ssh-key`, readFileSync(join(keys, 'backup'), 'utf8'), '0600');
+    await remote.write(`${PLACES.secrets}/backup-known-hosts`, `${made.ipv4} ${hostKey}\n`);
+    await remote.run(`chown 1000:1000 ${PLACES.secrets}/backup-*`, { quiet: true });
+    await remote.run(`cd ${site} && cat >> server.env`, { quiet: true, input: [
+      `KONZILO_BACKUP_1=sftp:site-backup@${made.ipv4}:/srv/backups/${SITE}`,
+      `KONZILO_BACKUP_KEY_FILE=${PLACES.secrets}/backup-key`,
+      `KONZILO_BACKUP_SSH_KEY_FILE=${PLACES.secrets}/backup-ssh-key`,
+      `KONZILO_BACKUP_KNOWN_HOSTS_FILE=${PLACES.secrets}/backup-known-hosts`,
+      '',
+    ].join('\n') });
+    await start(remote, site);
+    await built(await changePost('Published in chromium', (text) => `${text.trimEnd()}\n\nAsk ${PASSAGE} about it.\n`, 'Name the contact'));
+    say('backing up');
+    const state = JSON.parse((await compose(remote, site, 'exec -T backup node /konzilo/bin/konzilo-backup.js now', { quiet: true })).trim().split('\n').at(-1));
+    const [destination] = state.destinations;
+    assert.equal(destination.failing, null, JSON.stringify(destination));
+    snapshot = destination.last.snapshot;
+    assert.match(snapshot, /^[0-9a-f]{64}$/);
+  });
+
+  test('restores onto the second server, which takes the site\'s names, making again a purge made after the backup, and the first Admin signs in there with the same second factor', async () => {
+    assert.ok(snapshot, 'a backup was taken');
+    // After the backup: the passage taken out of the post by hand, and purged from every revision.
+    await built(await changePost('Published in chromium', (text) => text.replace(`Ask ${PASSAGE} about it.`, 'Ask the office about it.'), 'Leave the contact out'));
+    const asked = await service('POST', '/_konzilo/purge', { passage: PASSAGE, course: 'anyway' });
+    assert.equal(asked.status, 202, JSON.stringify(asked.body));
+    const purge = await until('the purge', async () => {
+      const { body } = await service('GET', '/_konzilo/purge');
+      return ['done', 'failed'].includes(body?.purge?.state) && body.purge;
+    }, 900_000, 5000);
+    assert.equal(purge.state, 'done', JSON.stringify(purge));
+    await until('the purge noted at the destination', async () => (await compose(remote, site, 'exec -T backup ls /purges-made', { quiet: true })).trim() === '', 300_000, 5000);
+
+    // The first server stops, and the site's names lead to the second.
+    say('restoring onto the second server');
+    await compose(remote, site, 'down');
+    await making.repoint(Object.values(names), second.address);
+    // The second server: Docker, the core, the site repository with its `server.env` as the first
+    // holds them, the backup's key and SSH key, an instance password of its own, the CA's roots, and
+    // Node from the image versions.env pins, for the `konzilo` command.
+    await installDocker(second.remote);
+    await uploadCore(second.remote, core);
+    const folder = await remote.run(`tar -C ${PLACES.sites} -c ${SITE} | base64 -w0`, { quiet: true });
+    await second.remote.run(`mkdir -p ${PLACES.sites} && base64 -d | tar -x -C ${PLACES.sites}`, { input: folder, quiet: true });
+    const secrets = await remote.run(`tar -C ${PLACES.secrets} -c backup-key backup-ssh-key backup-known-hosts | base64 -w0`, { quiet: true });
+    await second.remote.run(`mkdir -p ${PLACES.secrets} && base64 -d | tar -x -C ${PLACES.secrets} && head -c 24 /dev/urandom | base64 | tr -d '/+=' > ${PLACES.secrets}/instance-password && chown -R 1000:1000 ${PLACES.secrets} && chmod 0700 ${PLACES.secrets} && chmod 0600 ${PLACES.secrets}/instance-password`, { input: secrets, quiet: true });
+    if (ROOTS.length > 0) await second.remote.write(`${PLACES.test}/certificate-roots.pem`, TRUSTED.join('\n'));
+    const node = `node:${version('NODE_RELEASE')}-bookworm-slim@sha256:${version('NODE_DIGEST')}`;
+    await second.remote.run(`docker create --name konzilo-node ${node} >/dev/null && docker cp konzilo-node:/usr/local/bin/node /usr/local/bin/node && docker rm konzilo-node >/dev/null
+docker run --rm --volume ${PLACES.core}:/core --workdir /core ${node} npm ci --omit=dev --omit=peer --no-audit --no-fund --loglevel=error`);
+    second.ready = true;
+
+    const restored = await second.remote.run(`cd ${site} && COMPOSE_ENV_FILES=.env,server.env node ${PLACES.core}/bin/konzilo.js restore 2>&1`);
+    assert.match(restored, new RegExp(`konzilo: restored the site ${SITE} from the snapshot ${snapshot.slice(0, 8)} of destination 1, taken `));
+    assert.match(restored, /konzilo: made again the purge of a passage, asked for by /);
+    assert.doesNotMatch(restored, new RegExp(PASSAGE), 'the passage is never said');
+    await making.served();
+    await start(second.remote, site, '--build');
+    for (const name of Object.values(names)) await until(`a certificate for ${name} on the second server`, async () => (await ask({ name, path: name === names.git ? '/api/healthz' : '/' })).status > 0, 600_000, 5000);
+
+    // Nothing of the passage in either repository's history, nor on the site.
+    const search = (repository) => [
+      'set -e',
+      'cd /tmp',
+      'H="Authorization: Basic $(printf \'konzilo:%s\' "$(cat /secret/token)" | base64 -w0)"',
+      `git -c http.extraHeader="$H" clone --quiet --mirror http://forgejo:3000/${SITE}/${repository}.git r`,
+      'cd r',
+      `for commit in $(git rev-list --all); do git grep -i -l -F -e '${PASSAGE}' "$commit" -- || [ $? -eq 1 ]; done`,
+      `git log --all --format=%B | grep -i -c -F -e '${PASSAGE}' || [ $? -eq 1 ]`,
+    ].join('\n');
+    for (const repository of ['source', 'content']) {
+      const found = await second.remote.run(`cd ${site} && ${COMPOSE} run --rm --no-deps -T --entrypoint sh purge -s`, { input: search(repository), quiet: true });
+      assert.equal(found.trim().split('\n').at(-1), '0', `${repository}: ${found}`);
+      assert.equal(found.trim().split('\n').length, 1, `${repository}: ${found}`);
+    }
+    const { address } = await savedPost('Published in chromium');
+    const page = await until('the post on the restored site', async () => {
+      const answer = await ask({ name: names.site, path: address });
+      return answer.status === 200 && answer;
+    }, 300_000, 5000);
+    assert.doesNotMatch(page.body, /Ebba Svensson/);
+
+    // The first Admin signs in on the second server with the password and the second factor they
+    // chose on the first, the browsers reaching it by the site's names.
+    await until('the names leading to the second server where the browsers are', async () => (await remote.run(`getent ahostsv4 ${names.admin} | head -1`, { quiet: true })).startsWith(second.address), 300_000, 5000);
+    const session = await openEditor('chromium', { origin: origins }, { start: `${origins.site}/admin`, launch });
+    try {
+      await signIn(session, { origin: origins }, admin);
+      await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+    } finally {
+      await session.browser.close();
+    }
+  });
 });
