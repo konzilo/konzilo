@@ -1,10 +1,13 @@
 // The marks a backup holds a site by while it collects its parts (ADR 0099), in the folder the
-// backup's program shares with the web server and the service for editors, `backup-control`:
+// backup's program shares with the web server and the service for editors, `backup-control`. Each
+// is a collection's, which says whom it collects for, `backup` or `export`, and has an identity of
+// its own, so that two collections for the same, as the backup at its time and one asked for by
+// `konzilo-backup now` are, never take or let go of each other's marks:
 //
-//   collecting           which collection runs, { by, at }, taken by one at a time, so that a
-//                        backup at its time and an export's never collect together; renewed every
-//                        few seconds, and taken from one that has not renewed it for two minutes,
-//                        as one stopped by SIGKILL leaves it
+//   collecting           which collection runs, { by, id, at }, taken by one at a time, so that
+//                        no two collect together; renewed every few seconds, and taken from one
+//                        that has not renewed it for two minutes, as one stopped by SIGKILL leaves
+//                        it
 //   saves-held-<second>  the saves' hold, a file for each second it runs, by the second's Unix
 //                        time, written a few seconds ahead and renewed each half second, for the
 //                        seconds a consistent point of the site is taken: the web server holds
@@ -18,11 +21,12 @@
 // whose it is in the same way, so that the mark of a collection that was stopped is taken away too,
 // and so that a purge waits for a collection that holds it.
 
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const COLLECTING = 'collecting';
-export const SAVES_HELD = 'saves-held';
+const SAVES_HELD = 'saves-held';
 // How long a collection's mark stands without being renewed before it counts as left behind.
 export const STALE = 120_000;
 // How many seconds ahead the saves' hold is written, so that one whose holder is gone ends within
@@ -39,21 +43,35 @@ const json = (text) => {
 
 const secondOf = (ms) => Math.floor(ms / 1000);
 // The file of the saves' hold for the second `second`, as the web server looks for it.
-export const savesHeldFile = (second) => `${SAVES_HELD}-${second}`;
+const savesHeldFile = (second) => `${SAVES_HELD}-${second}`;
 const HELD_FILE = new RegExp(`^${SAVES_HELD}-(\\d+)$`);
 
 // Whether the saves are held in `folder` at the moment `at`, in ms.
 export const savesHeldIn = (folder, at = Date.now()) => existsSync(join(folder, savesHeldFile(secondOf(at))));
 
-// The mark a collection holds the builds by, saying whose it is and when it was last renewed.
-export const collectionMark = (by, at) => JSON.stringify({ backup: { by, at: new Date(at).toISOString() } });
+// A collection, { by, id }: whom it collects for, `backup` or `export`, and an identity of its own.
+export const collectionFor = (by) => Object.freeze({ by, id: randomBytes(8).toString('hex') });
 
-// Whether `mark`, as a mark that holds the builds back says it, is a collection's that has not been
-// renewed for STALE, by `now`; null where it is no collection's.
-export function staleCollection(mark, now = Date.now()) {
-  const by = json(mark ?? '')?.backup;
-  if (typeof by?.by !== 'string' || Number.isNaN(Date.parse(by.at))) return null;
-  return now - Date.parse(by.at) > STALE;
+// What a mark of the collection `collection` says, when it was last renewed being `at`, in ms.
+const markOf = ({ by, id }, at) => ({ by, id, at: new Date(at).toISOString() });
+// The mark `read` says, where it is a collection's, or null.
+const collectionIn = (read) => (typeof read?.by === 'string' && typeof read?.id === 'string' && !Number.isNaN(Date.parse(read.at)) ? read : null);
+
+// The mark a collection holds the builds by, saying whose it is and when it was last renewed.
+export const collectionMark = (collection, at) => JSON.stringify({ backup: markOf(collection, at) });
+
+// Whether the mark that holds the builds back, as buildsHeldBy() reads it, is `collection`'s own.
+export const markOfCollection = (mark, collection) => json(mark ?? '')?.backup?.id === collection.id;
+
+// Whose the mark that holds the builds back is, by what it says, as buildsHeldBy() reads it:
+// nobody's, where there is none; a purge's, which says nothing of a collection; a collection's that
+// runs; or one a collection left, which has not been renewed for STALE.
+export const HOLDER = Object.freeze({ none: 'none', purge: 'purge', collection: 'collection', left: 'left' });
+export function holderOf(mark, now = Date.now()) {
+  if (mark === null || mark === undefined) return HOLDER.none;
+  const held = collectionIn(json(mark)?.backup);
+  if (held === null) return HOLDER.purge;
+  return now - Date.parse(held.at) > STALE ? HOLDER.left : HOLDER.collection;
 }
 
 // The marks in `folder`. `now()`: the time, in ms.
@@ -64,18 +82,22 @@ export function backupMarks(folder, { now = Date.now } = {}) {
     writeFileSync(`${place(name)}.new`, text);
     renameSync(`${place(name)}.new`, place(name));
   };
-  // A mark of `by`, as `collecting` and each second of the saves' hold say whose they are.
-  const markOf = (by) => JSON.stringify({ by, at: new Date(now()).toISOString() });
-  const collecting = () => {
+  const read = (name) => {
     try {
-      const read = json(readFileSync(place(COLLECTING), 'utf8'));
-      return typeof read?.by === 'string' && !Number.isNaN(Date.parse(read.at)) ? read : { by: '', at: new Date(0).toISOString() };
+      return readFileSync(place(name), 'utf8');
     } catch (error) {
       if (error.code === 'ENOENT') return null;
       throw error;
     }
   };
+  // Which collection runs, or null; a mark that says no collection's counts as one left long ago.
+  const collecting = () => {
+    const text = read(COLLECTING);
+    if (text === null) return null;
+    return collectionIn(json(text)) ?? { by: '', id: '', at: new Date(0).toISOString() };
+  };
   const isStale = (mark) => now() - Date.parse(mark.at) > STALE;
+  const own = (mark, collection) => mark?.id === collection.id;
   // The seconds of the saves' hold written, each by its file's second.
   const heldSeconds = () => {
     try {
@@ -91,55 +113,63 @@ export function backupMarks(folder, { now = Date.now } = {}) {
   };
   // The last second the saves' hold was written through by this holder, or null.
   let through = null;
-  // Writes the saves' hold of `by` from this second to HELD_AHEAD seconds ahead.
-  const holdThrough = (by) => {
+  // Writes the saves' hold of `collection` from this second to HELD_AHEAD seconds ahead.
+  const holdThrough = (collection) => {
     const second = secondOf(now());
-    for (let ahead = Math.max(second, (through ?? -1) + 1); ahead <= second + HELD_AHEAD; ahead += 1) write(savesHeldFile(ahead), markOf(by));
+    for (let ahead = Math.max(second, (through ?? -1) + 1); ahead <= second + HELD_AHEAD; ahead += 1) write(savesHeldFile(ahead), JSON.stringify(markOf(collection, now())));
     through = second + HELD_AHEAD;
     letGo(second);
   };
   return {
-    // Which collection runs, { by, at }, or null.
+    // Which collection runs, { by, id, at }, or null.
     collecting,
 
-    // Takes the collection's mark for `by`, and gives { taken, left }: `taken` whether it did, as
-    // it does where none runs, and `left`, the mark of one that was stopped, which it took over.
-    take(by) {
+    // Takes the collection's mark for `collection`, and gives { taken, left }: `taken` whether it
+    // did, as it does where none runs, and `left`, the mark of one that was stopped, which it took
+    // over.
+    take(collection) {
       mkdirSync(folder, { recursive: true });
       try {
-        writeFileSync(place(COLLECTING), markOf(by), { flag: 'wx' });
+        writeFileSync(place(COLLECTING), JSON.stringify(markOf(collection, now())), { flag: 'wx' });
         return { taken: true, left: null };
       } catch (error) {
         if (error.code !== 'EEXIST') throw error;
       }
       const other = collecting();
-      if (other === null) return this.take(by);
-      if (other.by !== by && !isStale(other)) return { taken: false, left: null };
-      write(COLLECTING, markOf(by));
-      return { taken: true, left: other.by === by ? null : other };
+      if (other === null) return this.take(collection);
+      if (own(other, collection)) return { taken: true, left: null };
+      if (!isStale(other)) return { taken: false, left: null };
+      write(COLLECTING, JSON.stringify(markOf(collection, now())));
+      return { taken: true, left: other };
     },
-    // Renews the mark of `by`, where it is still that one's.
-    renew(by) {
-      if (collecting()?.by === by) write(COLLECTING, markOf(by));
+    // Renews the mark of `collection`, where it is still that one's.
+    renew(collection) {
+      if (own(collecting(), collection)) write(COLLECTING, JSON.stringify(markOf(collection, now())));
     },
-    // Takes away the mark of `by`, and the saves' hold with it.
-    release(by) {
-      if (collecting()?.by !== by) return;
+    // Takes away the mark of `collection`, and the saves' hold with it, where it is that one's.
+    release(collection) {
+      if (!own(collecting(), collection)) return;
+      through = null;
       letGo();
       rmSync(place(COLLECTING), { force: true });
     },
 
-    // Holds the saves for `by`, HELD_AHEAD seconds ahead, which renewSaves() moves on.
-    holdSaves(by) {
+    // Holds the saves for `collection`, HELD_AHEAD seconds ahead, which renewSaves() moves on.
+    holdSaves(collection) {
       through = null;
-      holdThrough(by);
+      holdThrough(collection);
     },
-    // Moves the saves' hold of `by` on, and gives whether it held unbroken since it was last
-    // written: false where its holder was kept from it for longer than the seconds written ahead,
-    // so that a save may have gone through meanwhile.
-    renewSaves(by) {
-      const unbroken = through !== null && through >= secondOf(now());
-      holdThrough(by);
+    // Whether the saves' hold of `collection` has held unbroken since it was last written: false
+    // where its holder was kept from it for longer than the seconds written ahead, or where the
+    // file of this second is gone or another's, so that a save may have gone through meanwhile.
+    heldUnbroken(collection) {
+      return through !== null && through >= secondOf(now()) && own(json(read(savesHeldFile(secondOf(now())))), collection);
+    },
+    // Moves the saves' hold of `collection` on, and gives whether it held unbroken until then, as
+    // heldUnbroken() says.
+    renewSaves(collection) {
+      const unbroken = this.heldUnbroken(collection);
+      holdThrough(collection);
       return unbroken;
     },
     releaseSaves() {

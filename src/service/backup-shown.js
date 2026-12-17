@@ -7,8 +7,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { savesHeldIn } from '../backup/marks.js';
-
 // What the backup's program last said of the destinations in `folder`, or null where it has said
 // nothing, as before it first starts.
 export function backupStateIn(folder) {
@@ -18,9 +16,6 @@ export function backupStateIn(folder) {
     return null;
   }
 }
-
-// Whether the backup holds the saves now, while which the service writes nothing of its own.
-export { savesHeldIn };
 
 const text = (value) => (typeof value === 'string' ? value : '');
 

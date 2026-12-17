@@ -23,21 +23,20 @@
 //                          output
 //   purges <n>             the newest record of purges destination <n> holds, as JSON
 //   unsent                 the purges handed over and not yet noted at every destination, as a
-//                          record of purges in JSON
-//   keep-unsent            hands over again each purge of the record of purges on its standard
-//                          input, to be noted at each destination
+//                          record of purges in JSON, which it leaves where they are; run, as
+//                          `parts` is, in a container of the `collect` service's
 //
 // Every line it writes on standard error is `konzilo-backup:` and a diagnostic, as GNU writes one,
 // and standard output holds what a command gives alone; a collection or a request it refuses ends
-// it with 3, its last line saying why after `refused:`; a signal that stops it ends it with 128 and
-// the signal's number, as a shell has it.
+// it with 3, its last line saying why after `refused:`; what broke in its own code ends it with 1,
+// after `error:` and the stack; a signal that stops it ends it with 128 and the signal's number, as
+// a shell has it.
 
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdir, readdir, readFile, rm, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
-import { text } from 'node:stream/consumers';
 import { constants } from 'node:os';
 
 import { folderTar } from '../src/archive/files.js';
@@ -45,21 +44,21 @@ import { writeArchive } from '../src/archive/index.js';
 import { instructionOf } from '../src/archive/instruction.js';
 import { Refusal } from '../src/archive/refusal.js';
 import { CORE_VERSION } from '../src/archive/version.js';
-import { collectParts, FOLDERS, partsMissing, sweepLeft } from '../src/backup/collect.js';
+import { collectParts, FOLDERS, partsMissing, RENEW, runFolder, sweepLeft } from '../src/backup/collect.js';
 import { backupDestinations } from '../src/backup/destinations.js';
-import { backupMarks } from '../src/backup/marks.js';
-import { backupProgram } from '../src/backup/program.js';
+import { backupMarks, collectionFor, markOfCollection } from '../src/backup/marks.js';
+import { backupProgram, diagnostic } from '../src/backup/program.js';
 import { purgesRecord, purgesFile, recordWith } from '../src/backup/purges.js';
 import { readySsh, resticOf } from '../src/backup/restic.js';
 import { buildControl } from '../src/build/record.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
 
-const WORK = '/backup-work';
+const WORK = FOLDERS.work;
 // Where the purge's program hands each purge made over, a file each.
 const HANDED_OVER = '/purges-made';
 const HOME = '/tmp/home';
 const STATE = join(FOLDERS.backupControl, 'state.json');
-const say = (line) => process.stderr.write(`konzilo-backup: ${line}\n`);
+const say = (line) => process.stderr.write(diagnostic(line));
 const refused = (message) => {
   say(`refused: ${message}`);
   process.exit(3);
@@ -68,18 +67,27 @@ const refused = (message) => {
 const environment = process.env;
 const site = environment.KONZILO_SITE;
 const [command = 'run', ...rest] = process.argv.slice(2);
-const by = command === 'parts' ? 'export' : 'backup';
+// This run's collection, by which its marks are its own, apart from any other run's, the backup at
+// its time and one asked for by `now`, in the same container, among them.
+const collection = collectionFor(command === 'parts' ? 'export' : 'backup');
+// This run's own folder in the backup's work, for the parts it collects and the archive it writes,
+// renewed while it runs, so that the backup's sweep takes away one a killed run left.
+const own = runFolder(WORK, collection);
+let renewingOwn = null;
+async function ownWork() {
+  await mkdir(own, { recursive: true });
+  renewingOwn ??= setInterval(() => utimes(own, new Date(), new Date()).catch(() => {}), RENEW);
+  renewingOwn.unref();
+  return own;
+}
 
-// Lets go of what a collection by `by` holds, as it is stopped: the saves at once, so that no save
-// waits for its hold to end by itself.
+// Lets go of what this run holds, as it is stopped: the saves at once, so that no save waits for
+// its hold to end by itself, the builds where its collection holds them, and its own folder.
 function leave() {
-  backupMarks(FOLDERS.backupControl).release(by);
+  backupMarks(FOLDERS.backupControl).release(collection);
   const control = buildControl(FOLDERS.control);
-  try {
-    if (JSON.parse(control.buildsHeldBy() ?? 'null')?.backup?.by === by) control.releaseBuilds();
-  } catch {
-    // Another's mark, which stays.
-  }
+  if (markOfCollection(control.buildsHeldBy(), collection)) control.releaseBuilds();
+  rmSync(own, { recursive: true, force: true });
 }
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, () => {
@@ -110,21 +118,20 @@ const hosts = [...new Set(['KONZILO_SITE_ORIGIN', 'KONZILO_ADMIN_ORIGIN', 'KONZI
 // Collects the parts and writes the whole archive, unlocked, for restic to take, made when its
 // parts were.
 async function archive() {
-  const parts = join(WORK, 'parts');
-  await rm(parts, { recursive: true, force: true });
-  await rm(join(WORK, 'pass'), { recursive: true, force: true });
-  const file = join(WORK, 'archive', `${site}.konzilo`);
+  const folder = await ownWork();
+  const parts = join(folder, 'parts');
+  const pass = join(folder, 'pass');
+  const file = join(folder, `${site}.konzilo`);
   try {
-    const collected = await collectParts({ into: parts, work: join(WORK, 'pass'), by: 'backup', log: say });
+    const collected = await collectParts({ into: parts, work: pass, collection, log: say });
     const missing = partsMissing(collected.parts, { holds: ['site', 'release'], whole: true });
     if (missing.length > 0) throw new Error(`the site's parts were collected without ${missing.join(', ')}`);
-    await mkdir(join(WORK, 'archive'), { recursive: true });
     await rm(file, { force: true });
     await writeArchive(file, { kind: 'whole', holds: ['site', 'release'], visitorsLeftOnServer: false, site, made: collected.at, core: CORE_VERSION, forgejo: environment.KONZILO_FORGEJO_VERSION, hosts, instruction: instructionOf, parts: collected.parts, lock: null, mtime: 0 });
     return { file, at: collected.at, done: () => rm(file, { force: true }) };
   } finally {
     await rm(parts, { recursive: true, force: true });
-    await rm(join(WORK, 'pass'), { recursive: true, force: true });
+    await rm(pass, { recursive: true, force: true });
   }
 }
 
@@ -167,19 +174,18 @@ const program = () => backupProgram({ destinations, refusals, timeZone: timeZone
 
 try {
   if (command === 'run') {
-    // A backup this container was making when it last stopped is over.
-    leave();
     await program().run();
   } else if (command === 'now') {
     const chosen = rest.length > 0 ? rest.map(numbered) : destinations;
     if (chosen.length === 0) refused('the site names no backup destination to back up to');
     const state = await program().now(chosen);
+    await rm(own, { recursive: true, force: true });
     process.stdout.write(`${JSON.stringify(state)}\n`);
     if (state.destinations.some(({ number, failing }) => failing && chosen.some((one) => one.number === number))) process.exit(1);
   } else if (command === 'parts') {
     const holds = ['site', 'release'].filter((part) => rest.includes(`--${part}`));
-    const into = join(WORK, 'export');
-    await rm(into, { recursive: true, force: true });
+    const into = join(await ownWork(), 'parts');
+    const pass = join(own, 'pass');
     try {
       const onHeld = async () => {
         if (!rest.includes('--go')) return;
@@ -189,11 +195,10 @@ try {
           process.stdin.once('end', go);
         });
       };
-      await collectParts({ into, work: join(WORK, 'export-pass'), by: 'export', holds: holds.length > 0 ? holds : ['site', 'release'], whole: rest.includes('--whole'), onHeld, log: say });
+      await collectParts({ into, work: pass, collection, holds: holds.length > 0 ? holds : ['site', 'release'], whole: rest.includes('--whole'), onHeld, log: say });
       await pipeline(Readable.from(folderTar(into)), process.stdout);
     } finally {
-      await rm(into, { recursive: true, force: true });
-      await rm(join(WORK, 'export-pass'), { recursive: true, force: true });
+      await rm(own, { recursive: true, force: true });
     }
   } else if (command === 'snapshots') {
     const destination = numbered(rest[0]);
@@ -208,18 +213,12 @@ try {
     process.stdout.write(purgesFile(purgesRecord(await restic.purges())));
   } else if (command === 'unsent') {
     process.stdout.write(purgesFile(await unsent()));
-  } else if (command === 'keep-unsent') {
-    await mkdir(HANDED_OVER, { recursive: true });
-    for (const purge of purgesRecord(await text(process.stdin)).purges) {
-      const file = join(HANDED_OVER, `${purge.id.replaceAll(/[^A-Za-z0-9-]/g, '-')}.json`);
-      writeFileSync(`${file}.new`, `${JSON.stringify(purge)}\n`, { mode: 0o600 });
-      renameSync(`${file}.new`, file);
-    }
   } else {
     refused(`no command ${command}`);
   }
 } catch (error) {
-  if (error instanceof Refusal) refused(error.message);
-  if (error?.reason) refused(`${error.message}`);
-  throw error;
+  if (error instanceof Refusal || typeof error?.reason === 'string') refused(error.message);
+  say(`error: ${error?.stack ?? error}`);
+  leave();
+  process.exit(1);
 }
