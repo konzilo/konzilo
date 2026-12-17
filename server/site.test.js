@@ -39,7 +39,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -50,7 +50,7 @@ import sharp from 'sharp';
 
 import { mailsTo } from '../acceptance/lib/mailbox.js';
 import { openEditor, openNew, signIn, usedCode } from '../acceptance/lib/editor.js';
-import { ask as askWith, handIn, serviceRuns, shellWords, sourceProbe, standInMail, version } from '../acceptance/lib/own-server.js';
+import { handIn, serviceRuns, shellWords, sourceProbe, standInMail, version } from '../acceptance/lib/own-server.js';
 import { freePort } from '../acceptance/lib/site.js';
 import { totp } from '../src/totp.js';
 import { serverBrowsers } from './lib/browsers.js';
@@ -59,17 +59,14 @@ import { coreImagesIn } from '../src/core-signatures.js';
 import { asOwner, compose, COMPOSE, install, PLACES, start } from './lib/prepare.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
+import { asking, certificateAuthority, forgejoApi, removedOnce, until } from './lib/run.js';
 import { siteRepository } from './lib/site-repository.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
-const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 
 // The CA, and the roots its certificates are checked against: the staging CA's, kept here, or, at a
 // release, the production CA's, which every system trusts.
-const PRODUCTION = process.env.KONZILO_TEST_CA === 'production';
-const CA = PRODUCTION ? 'https://acme-v02.api.letsencrypt.org/directory' : 'https://acme-staging-v02.api.letsencrypt.org/directory';
-const ROOTS = PRODUCTION ? [] : readdirSync(join(core, 'server/roots/letsencrypt-staging')).sort().map((file) => join(core, 'server/roots/letsencrypt-staging', file));
-const TRUSTED = PRODUCTION ? undefined : ROOTS.map((file) => readFileSync(file, 'utf8'));
+const { production: PRODUCTION, directory: CA, roots: ROOTS, trusted: TRUSTED } = certificateAuthority(core, process.env);
 
 // The release this checkout is, and the release before it, whose site the line installs and
 // `konzilo update` takes to this one. No release before 0.41.0, the first that carries the core's
@@ -96,18 +93,8 @@ const PRIVATE_HOST = 'source-stand-in';
 // A tag manager in the site settings, whose instance a launched release's policy names (ADR 0050).
 const TAG_MANAGER = { manager: 'Matomo Tag Manager', address: 'https://matomo.example.com/', container: 'aBcD1234' };
 
-// An answer of `name` at `path`, over HTTPS with its certificate checked against the CA's roots, as
-// own-server.js asks. A name this machine's resolver does not find for a moment, as it may while
-// the run's records are new, is looked up again, three times at most.
-const ask = async (options, tries = 3) => {
-  try {
-    return await askWith({ ca: TRUSTED, ...options });
-  } catch (error) {
-    if (tries <= 1 || !['ENOTFOUND', 'EAI_AGAIN'].includes(error.code)) throw error;
-    await wait(5000);
-    return ask(options, tries - 1);
-  }
-};
+// An answer of `name` at `path`, over HTTPS with its certificate checked against the CA's roots.
+const ask = asking(TRUSTED);
 
 describe('a site on a server of its own', () => {
   const keys = mkdtempSync(join(tmpdir(), 'konzilo-server-test-'));
@@ -147,25 +134,7 @@ describe('a site on a server of its own', () => {
   // maintainers' signs them.
   const publicKey = process.env.KONZILO_SIGNING_PUBLIC_KEY ? readFileSync(process.env.KONZILO_SIGNING_PUBLIC_KEY, 'utf8') : undefined;
 
-  const api = async (method, path, body) => {
-    const answer = await ask({ name: names.git, path: `/api/v1${path}`, method, headers: { authorization: `token ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
-    if (answer.status >= 400) throw new Error(`${method} ${path}: ${answer.status} ${answer.body.slice(0, 300)}`);
-    return answer.body ? JSON.parse(answer.body) : null;
-  };
-  const until = async (what, look, within = 120_000, every = 2000) => {
-    const deadline = Date.now() + within;
-    for (;;) {
-      let found;
-      try {
-        found = await look();
-      } catch (error) {
-        if (Date.now() > deadline) throw error;
-      }
-      if (found) return found;
-      if (Date.now() > deadline) assert.fail(`no ${what} within ${within / 1000} s`);
-      await wait(every);
-    }
-  };
+  const api = (method, path, body) => forgejoApi(ask, { name: names.git, token }, method, path, body);
   // The source file of the post titled `title`, { path, text, address }, or null.
   const savedPost = async (title) => {
     for (const { path } of await api('GET', `/repos/${SITE}/source/contents/articles?ref=main`)) {
@@ -245,25 +214,18 @@ describe('a site on a server of its own', () => {
   };
 
   // Whatever happened, the server and its names go, by their IDs.
-  let removed = null;
-  const removeAll = () => {
-    removed ??= (async () => {
-      tunnel?.close();
-      tunnelBack?.close();
-      second?.tunnelBack?.close();
-      try {
-        await making?.remove();
-      } finally {
-        repository?.remove();
-        releases?.remove();
-      }
-      rmSync(keys, { recursive: true, force: true });
-    })();
-    return removed;
-  };
-  for (const signal of ['SIGINT', 'SIGTERM']) {
-    process.once(signal, () => removeAll().finally(() => process.exit(1)));
-  }
+  const removeAll = removedOnce(async () => {
+    tunnel?.close();
+    tunnelBack?.close();
+    second?.tunnelBack?.close();
+    try {
+      await making?.remove();
+    } finally {
+      repository?.remove();
+      releases?.remove();
+    }
+    rmSync(keys, { recursive: true, force: true });
+  });
 
   before(async () => {
     lab = labFrom(process.env);
