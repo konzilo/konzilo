@@ -504,8 +504,8 @@ test('mounts Docker\'s socket nowhere', () => {
 // two, since Docker refuses to start a container given more than the machine has. A ceiling
 // reserves nothing, so what works in the background weighs an eighth of the rest, and under
 // contention the public site, `visitors`, Forgejo, which editors wait on, Typesense and `editors`
-// come before the builds, the live preview, the data sources and their proxy, the purge and the
-// backup.
+// come before the builds, the live preview, the data sources and their proxy, the purge, the
+// backup and an export's collection.
 test('limits every container\'s processor, memory and processes, none to more than two processors, and weighs the background below the site', () => {
   const services = (path) => parse(read(path), { merge: true, customTags: [{ tag: '!override', collection: 'seq', resolve: (seq) => seq }] }).services;
   const core = services('compose/compose.yaml');
@@ -519,7 +519,7 @@ test('limits every container\'s processor, memory and processes, none to more th
     assert.ok(service.mem_limit, `${name} states mem_limit:`);
     assert.ok(Number.isInteger(service.pids_limit), `${name} has pids_limit:`);
   }
-  const BACKGROUND = ['builder', 'preview', 'sources', 'sources-proxy', 'purge', 'backup'];
+  const BACKGROUND = ['builder', 'preview', 'sources', 'sources-proxy', 'purge', 'backup', 'collect'];
   for (const name of BACKGROUND) assert.equal(all[name].cpu_shares, 128, `${name} works in the background`);
   for (const [name, service] of Object.entries(all)) if (!BACKGROUND.includes(name)) assert.equal(service.cpu_shares, 1024, `${name} weighs Docker's default`);
 });
