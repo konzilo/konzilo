@@ -24,6 +24,8 @@ import { REASON } from './reasons.js';
 export const ARCHIVE_TAG = 'konzilo-archive';
 export const PURGES_TAG = 'konzilo-purges';
 const PURGES_FILE = 'purges.json';
+// How long a call waits for another's lock on the repository, as restic writes a duration.
+const RETRY_LOCK = '30m';
 
 // Why a destination was not written, by its reason (reasons.js), and what restic said.
 export class ResticFailure extends Error {
@@ -77,7 +79,9 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
   // Runs restic with `args`, its standard input from `input`, a stream, where given, and its
   // standard output to `output`, a stream, where given; gives { status, out, said, fed }, `fed` the
   // error that cut its standard input off, or null.
-  const options = repository.startsWith('sftp:') ? ['-o', `sftp.args=-F${sshConfigIn(home)}`] : [];
+  // Every call waits for another's lock on the repository, as the backup at its time and one
+  // asked for by `konzilo-backup now` may send to it at once, and one prunes what the other reads.
+  const options = ['--retry-lock', RETRY_LOCK, ...(repository.startsWith('sftp:') ? ['-o', `sftp.args=-F${sshConfigIn(home)}`] : [])];
   const restic = (args, { input = null, output = null } = {}) => new Promise((resolve, reject) => {
     const child = spawn(command, [...options, ...args], { env: environment, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
     const out = [];
