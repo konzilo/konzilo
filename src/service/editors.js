@@ -42,6 +42,7 @@ import { feedsPage } from './feeds-admin.js';
 import { sourcesPage } from './sources-admin.js';
 import { sourceRecords } from './source-records.js';
 import { sourcesFailing } from './sources-shown.js';
+import { backupShown } from './backup-shown.js';
 import { isAdminsForm, isForm, isTab, lockTable } from './locks.js';
 import { mailPage } from './mail-admin.js';
 import { notFoundPage } from './not-found-admin.js';
@@ -143,8 +144,9 @@ const PICTURE_HOLDS = 3600;
 // registry from, or null.
 // `steps`: the site's migration steps, as steps.js's siteSteps() gives them, which bring a form's
 // revisions, a deleted entry's last revision and what a form opened before the code changed saves
-// to the shape of the code in use (ADR 0091), or null where the service runs none.
-export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), mailbox = null, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, steps = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
+// to the shape of the code in use (ADR 0091), or null where the service runs none. `backup()`: how
+// the site's backup stands, as backup-shown.js's backupStateIn() reads it, or null (ADR 0099).
+export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), mailbox = null, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, steps = null, backup = () => null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // When the service started, from which a data source that has never succeeded is counted stale.
   const started = now();
   const bringing = bringInTries();
@@ -194,6 +196,9 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     const role = await roleOf(credential);
     return role === null ? null : usesAdminPages(role);
   };
+  // The same, as Forgejo said it lately, for what every tab asks again and again, such as how
+  // publishing stands.
+  const adminLately = heldLately(adminOf);
   // The list of titles an internal link is chosen from (ADR 0035), to whoever may read the source,
   // a Reviewer too, who writes nothing anyway (ADR 0008): each post and term a link may lead to,
   // drafts among them, as titles.js lists them. Whoever may not read is told nothing.
@@ -860,7 +865,12 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
         // version's file that still stands though the version has gone out and is its post
         // (ADR 0098).
         const listed = await adminsAlone(await coming.every(standing), incoming.headers.authorization, (one) => one.versionOf ?? null, () => settingsAt(standing['settings.json']));
-        return answerJson(outgoing, 200, { posts, coming: listed, wentOut: coming.out(standing), others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [] }, feeds: failing, sources: failingSources, steps: [...stepFailures.values()], reason: record?.reason ?? null, at: record?.at ?? null });
+        // How the site's backup stands, to an Admin alone, as the page shows a failure, and only where
+        // it has anything to tell (ADR 0099).
+        const backupStands = backupShown(backup());
+        const told = backupStands !== null && (backupStands.none || backupStands.failing.length > 0 || backupStands.refused.length > 0);
+        const backedUp = told && await adminLately(incoming.headers.authorization) === true ? backupStands : null;
+        return answerJson(outgoing, 200, { posts, coming: listed, wentOut: coming.out(standing), others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [] }, feeds: failing, sources: failingSources, steps: [...stepFailures.values()], backup: backedUp, reason: record?.reason ?? null, at: record?.at ?? null });
       }
       if (pathname === '/_konzilo/thumbnail') return answerPicture(incoming, outgoing, searchParams.get('of'));
       if (pathname === SUBMISSIONS || pathname.startsWith(`${SUBMISSIONS}/`)) return answerSubmissions(incoming, outgoing, pathname.slice(SUBMISSIONS.length), searchParams);
