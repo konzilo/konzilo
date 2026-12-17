@@ -13,11 +13,11 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { serviceFiles } from '../compose/service/files.js';
-import { imagesOf, versionsOf } from '../scripts/images.js';
+import { imagesOf, pins } from '../scripts/images.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const TAG = `images-${process.pid}`;
-const images = imagesOf(readFileSync(`${core}compose/compose.yaml`, 'utf8'), versionsOf(readFileSync(`${core}versions.env`, 'utf8')));
+const images = imagesOf(readFileSync(`${core}compose/compose.yaml`, 'utf8'), pins());
 const named = (name) => `${name}:${TAG}`;
 // A pin, as scripts/versions reads it, and as a pattern of its own text.
 const pinned = (key) => execFileSync('sh', [`${core}scripts/versions`, key], { encoding: 'utf8' }).trim();
