@@ -1,8 +1,8 @@
-// The line that installs a site on a server (compose/konzilo-install.sh, ADR 0002): its flags, one
-// for each question, and the server.env they give; a run with no terminal refused, naming each flag
-// that is missing; the backup's level, the smallest where no flag names one, and asked among the
-// three and one's own times and counts where it may ask; and what it holds that the repository holds
-// too. The line's work on a server is proved by the server test (server/site.test.js).
+// The line that installs a site on a server (compose/konzilo-install.sh, ADR 0002): its options,
+// one for each question, and the server.env they give; a run with no terminal refused, naming each
+// option that is missing; the backup's level, the smallest where no option names one, and asked
+// among the three and one's own times and counts where it may ask; and what it holds that the
+// repository holds too. The line's work on a server is proved by the server test (server/site.test.js).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -19,7 +19,7 @@ const LINE = join(core, 'compose/konzilo-install.sh');
 // standard input, asking where `ask` says so, and with the server's folders below `root` where it
 // is given: { status, out, err }.
 function line(args, commands, { input = '', ask = false, root, env = {} } = {}) {
-  const done = spawnSync('bash', ['-c', `source "$0"; read_flags "$@"; ${commands}`, LINE, ...args], {
+  const done = spawnSync('bash', ['-c', `source "$0"; read_options "$@"; ${commands}`, LINE, ...args], {
     input,
     encoding: 'utf8',
     env: { PATH: process.env.PATH, KONZILO_INSTALL_SOURCED: '1', ...(ask ? { KONZILO_INSTALL_ASK: '1' } : {}), ...(root ? { KONZILO_INSTALL_ROOT: root } : {}), ...env },
@@ -234,6 +234,9 @@ test('prints its help on standard output, from a Usage line, with every option i
     assert.doesNotMatch(line([`${option}=x`], 'true').err, /unknown option/, option);
   }
   assert.match(help, /^ {2}--smtp <host>\[:<port>\] {2,}/m);
+  // Its own help last, apart from the options a server needs, as GNU lists --help.
+  assert.match(help, /\n\n {2}-h, --help {2,}print this help and exit\n\nA second run/);
+  assert.doesNotMatch(help.slice(help.indexOf('Where they are needed:'), help.indexOf('-h, --help')), /\n\n[\s\S]*\n\n/, 'nothing else between');
 });
 
 test('is listed in the guide by the options its help lists, the SMTP server in the same form', () => {
@@ -367,8 +370,8 @@ test('trusts the SFTP server\'s host key only once it has read one, and shows it
   const fingerprint = execFileSync('ssh-keygen', ['-l', '-f', join(root, 'host.pub')], { encoding: 'utf8' }).split(' ')[1];
   const read = line([], `${SERVER}; ssh-keyscan() { echo "backup.example.net ${host}"; }; read_settings; secrets`, { root });
   assert.equal(read.status, 0, read.err);
-  assert.match(read.err, /the SFTP server backup\.example\.net has the key below, which the backup now trusts alone/);
-  assert.ok(read.err.includes(fingerprint), read.err);
+  // In the form the site repository's server's is shown in.
+  assert.ok(read.err.includes(`the SFTP server backup.example.net has the key below, which the backup now trusts alone for it; check it against what its provider says:\n  ${fingerprint} (ED25519)\n`), read.err);
 }));
 
 test('shows the fingerprint of the site repository\'s host key that the clone took, as it shows the SFTP server\'s', () => inFolder((root) => {

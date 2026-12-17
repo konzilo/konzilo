@@ -116,8 +116,9 @@ readonly MORE=(
 	"--certificate-roots|<file>|certificate_roots|its root certificates, PEM, where the system\ndoes not trust it"
 	"--setting|<KEY>=<value>|settings_given|any other setting of server.env, in place of\na line the answers give, as often as needed"
 	"--restore||restore|bring the site back from the newest backup at\nits destination before its first start, on a\nnew server, given its --backup-key"
-	"-h, --help|||print this help and exit"
 )
+# Its own help, which read_options() takes before the rest, listed last.
+readonly HELP="-h, --help|||print this help and exit"
 
 # The help of the options `entries`, a line each, and lines below where it goes on.
 options_help() {
@@ -150,6 +151,8 @@ USAGE
 	options_help "${ANSWERS[@]}"
 	printf '\nWhere they are needed:\n'
 	options_help "${MORE[@]}"
+	printf '\n'
+	options_help "$HELP"
 	cat <<'USAGE'
 
 A second run changes nothing, and asks nothing once server.env is written,
@@ -174,7 +177,7 @@ option_entry() {
 }
 
 # Reads the options in "$@" into the answers, refusing one it does not know.
-read_flags() {
+read_options() {
 	local given option value entry takes variable
 	while [ $# -gt 0 ]; do
 		given=$1
@@ -548,6 +551,13 @@ host_keys() {
 	ssh-keygen -l -f "$1" 2>/dev/null | awk '{ print $2, $NF }'
 }
 
+# Says that `server` has the host keys whose fingerprints are `fingerprints`, a line each, as
+# host_keys() gives them, which `who` now trusts alone for it, to be checked.
+trusted_keys() {
+	say "$1 has the key below, which $2 now trusts alone for it; check it against what its provider says:"
+	printf '  %s\n' "${3//$'\n'/$'\n'  }" >&2
+}
+
 # Shows the keys of the site repository's server that the account took for it by this run's clone,
 # those of `known`, a known_hosts file, not among `before`, its fingerprints before the clone, so
 # that each is checked as the SFTP server's is.
@@ -555,8 +565,7 @@ accepted_keys() {
 	local known=$1 before=$2 added
 	added=$(host_keys "$known" | grep -vxF -f <(printf '%s\n' "$before") || true)
 	[ -n "$added" ] || return 0
-	say "the site repository's server $(repository_host) has the key below, which $OWNER now trusts alone for it; check it against what its provider says:"
-	printf '  %s\n' "${added//$'\n'/$'\n'  }" >&2
+	trusted_keys "the site repository's server $(repository_host)" "$OWNER" "$added"
 }
 
 # The site repository, cloned by the account that owns it; by SSH, with a key of the account's own,
@@ -945,9 +954,9 @@ secrets() {
 		install -m 0644 -o root -g root "$certificate_roots" "$HOME_FOLDER/certificate-roots.pem"
 		changed=1
 	fi
-	local backup
-	backup=$(setting KONZILO_BACKUP_1)
-	[ -n "$backup" ] || return 0
+	local destination
+	destination=$(setting KONZILO_BACKUP_1)
+	[ -n "$destination" ] || return 0
 	secret_from "$backup_access" backup-1-access
 	secret_from "$backup_key" backup-key
 	if [ ! -f "$SECRETS/backup-key" ]; then
@@ -955,8 +964,8 @@ secrets() {
 		made=$(head -c 32 /dev/urandom | base64)
 		secret_made backup-key <<<"$made"
 	fi
-	case $backup in sftp:*) ;; *) return 0 ;; esac
-	local host=${backup#sftp:}
+	case $destination in sftp:*) ;; *) return 0 ;; esac
+	local host=${destination#sftp:}
 	host=${host#*@}
 	host=${host%%:*}
 	secret_from "$backup_ssh_key" backup-ssh-key
@@ -972,8 +981,7 @@ secrets() {
 		made=$(ssh-keyscan -q -t ed25519 "$host" 2>/dev/null) || true
 		[ -n "$made" ] || fail "$host answers with no SSH host key, which the backup checks it by"
 		secret_made backup-known-hosts <<<"$made"
-		say "the SFTP server $host has the key below, which the backup now trusts alone; check it against what its provider says:"
-		ssh-keygen -l -f "$SECRETS/backup-known-hosts" >&2
+		trusted_keys "the SFTP server $host" 'the backup' "$(host_keys "$SECRETS/backup-known-hosts")"
 	fi
 }
 
@@ -1080,7 +1088,7 @@ tell() {
 }
 
 main() {
-	read_flags "$@"
+	read_options "$@"
 	restore_key
 	check_system
 	if [ -f "$SETTINGS" ]; then

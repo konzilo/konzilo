@@ -381,14 +381,16 @@ test('takes the backup by the backup\'s own program through Compose, and reads w
 test('says in its help that it backs up to the destinations, and archives the site only where there are none', () => {
   const help = usageOf('update').replace(/\s+/g, ' ');
   assert.match(help, /takes a backup to each of the site's backup destinations, and changes nothing where none took it/);
-  assert.match(help, /where the site names none, a whole archive of the site, unlocked, into \/srv\/konzilo\/updates, which only the account reads, and which goes once the update has passed/);
-  assert.doesNotMatch(help, /takes a whole archive\s+of the site into updates\//);
+  // The folder `updates` beside the site's, which is /srv/konzilo/updates on a server the line
+  // prepared, and elsewhere wherever the site's folder is.
+  assert.match(help, /where the site names none, a whole archive of the site, unlocked, into the folder updates beside the site's, \/srv\/konzilo\/updates on a server the install line prepared, which only the account reads, and which goes once the update has passed/);
 });
 
 test('checks the signatures of the core\'s images on a server before a restore runs any of them, and takes the key to check them against', () => {
   assert.deepEqual(restoreRequest(['--key', 'key.pub']).key, 'key.pub');
   assert.equal('key' in restoreRequest([]), false);
   assert.match(usageOf('restore'), /konzilo restore \[--destination <n>\] \[--replace\] \[--key <file>\] \[<snapshot>\]/);
+  assert.match(usageOf('restore').replace(/\s+/g, ' '), /against the core's maintainers' public key, \/etc\/konzilo\/image-signing-key\.pub, unless --key names another file, as start does/);
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-restore-check-'));
   try {
     // Docker, which says it was asked, and Compose's settings, which are none.
@@ -401,7 +403,8 @@ test('checks the signatures of the core\'s images on a server before a restore r
     for (const args of [['restore'], ['restore', '--list']]) {
       const done = spawnSync(process.execPath, [bin, ...args], { cwd: join(folder, 'site'), encoding: 'utf8', env: { PATH: `${join(folder, 'bin')}:${process.env.PATH}` } });
       assert.equal(done.status, 1, done.stderr);
-      assert.match(done.stderr, /^konzilo: checking the signatures of the core's images the site pins, before any of them runs\nkonzilo: the site pins no release of the core whose images a server pulls/);
+      // Said once, by the check itself, where the site pins a release.
+      assert.match(done.stderr, /^konzilo: the site pins no release of the core whose images a server pulls/);
       assert.ok(!readFileSync(join(folder, 'asked'), 'utf8').split('\n').some((line) => / run /.test(` ${line} `)), 'no image run');
     }
   } finally {
