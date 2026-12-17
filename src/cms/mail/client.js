@@ -24,9 +24,10 @@ const answered = (init, { credential, ask }) => askAsAdmin(MAIL_PATH, init, {
   },
 });
 
-// How the site sends mail, and to whom: { mailbox, adapter, smtp, forms, failure }, as { settings },
-// `mailbox` the address of a local copy's mailbox's page where mail goes there, else null, and
-// `failure` the last mail that could not be sent, { at, kind, reply }, or null.
+// How the site sends mail, and to whom: { mailbox, ownServer, adapter, smtp, forms, failure }, as
+// { settings }, `mailbox` the address of a local copy's mailbox's page where mail goes there, else
+// null, `ownServer` whether the site runs on a server of its own, and `failure` the last mail that
+// could not be sent, { at, kind, reply }, or null.
 export const readMail = ({ credential, ask = fetching() }) => answered({ method: 'GET' }, { credential, ask });
 
 // What an Admin gives, { adapter, smtp, forms: { <form>: { recipients, retention } } }, saved.

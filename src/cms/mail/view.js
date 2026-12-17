@@ -139,8 +139,9 @@ export function mailPage({ credential = signedInCredential } = {}) {
 
     return page(
       h('p', { style: LINE }, say('mail.intro')),
-      // Forgejo's own mail is the server's settings', which Forgejo reads only when it starts.
-      h('p', { style: LINE }, say('mail.forgejo')),
+      // On a server of its own, Forgejo's own mail is the server's settings', which Forgejo reads only
+      // when it starts.
+      settings.ownServer ? h('p', { style: LINE }, say('mail.forgejo')) : null,
       // Where the mail server in use is a local copy's mailbox (ADR 0003), which keeps each mail.
       settings.mailbox ? h('p', { style: LINE }, say('mail.mailbox'), ' ', newTabLink(settings.mailbox, say('mail.mailboxOpen'), say('mail.newTab'))) : null,
       settings.failure ? h('p', { role: 'alert', style: { ...LINE, ...PROBLEM } }, say('mail.failure', { at: momentShown(settings.failure.at), reason: failureShown(settings.failure) })) : null,

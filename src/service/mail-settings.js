@@ -28,15 +28,17 @@ const wholeOf = (value) => {
 // What the page is shown: the adapter and its settings, the password by whether there is one;
 // each form the site declares, by its name and label, with its recipients and the days its
 // submissions are kept; the address of the local mailbox's page where mail goes there, else null;
-// and the last mail that could not be sent, { at, kind, reply }, why by its kind and the server's
-// reply where it gave one (mail.js), or null. `mailbox`: a local copy's mailbox, as
+// whether the site runs on a server of its own, `ownServer`, where Forgejo's own mail is set in the
+// server's settings; and the last mail that could not be sent, { at, kind, reply }, why by its kind
+// and the server's reply where it gave one (mail.js), or null. `mailbox`: a local copy's mailbox, as
 // local-mailbox.js gives it, whose settings are those in use until an Admin keeps any, or null.
-export function mailSettingsShown({ store, forms, mailbox = null }) {
+export function mailSettingsShown({ store, forms, mailbox = null, ownServer = false }) {
   const mail = mailSettingsIn(store, mailbox?.start);
   const smtp = { ...SMTP_UNSET, ...mail.smtp };
   const kept = store.formSettings();
   return {
     mailbox: mailbox !== null && mail.adapter === 'smtp' && mailbox.receives(smtp) ? mailbox.page : null,
+    ownServer,
     adapter: mail.adapter,
     smtp: { ...smtp, password: smtp.password !== '' },
     forms: Object.values(forms).map(({ name, label }) => ({ name, label, recipients: kept[name]?.recipients ?? [], retention: kept[name]?.retention ?? RETENTION_DAYS })),
