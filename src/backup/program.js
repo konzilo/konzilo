@@ -5,10 +5,11 @@
 // destination holds, so that a restore makes it again, and lets go of what that record no longer
 // needs, keeping the invariant of ADR 0099 however many runs of it send at once: a purge is in a
 // destination's record, or handed over and not yet taken away, from the moment it is done until
-// no snapshot older than it remains there. It says how each destination stands in `backup-control`, which the service for editors
-// reads, so that an Admin is told in the editor, as at every start in its log, when the site has
-// no destination or a backup failed, naming the destination and the reason, until a backup there
-// succeeds, however often the program starts again meanwhile.
+// no snapshot older than it remains there. It says how each destination stands in
+// `backup-control`, which the service for editors reads, so that an Admin is told in the editor,
+// as at every start in its log, when the site has no destination or a backup failed, naming the
+// destination and the reason, until a backup there succeeds, however often the program starts
+// again meanwhile.
 //
 // A backup refused while a purge waits or runs, a build runs or an export collects is tried again
 // a few minutes later, and says so meanwhile.
