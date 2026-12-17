@@ -528,6 +528,16 @@ describe('a site on a server of its own', () => {
     assert.match(remember, /;\s*Path=\/(;|$)/i);
   });
 
+  // What a jail against guessing passwords reads (compose/README.md): Forgejo's line of each sign-in
+  // that failed, in the system's journal, with the address it came from, as the web server tells it.
+  test('names the address a sign-in failed from in Forgejo\'s log in the system\'s journal, which a jail reads', async () => {
+    const from = (await remote.run('printf %s "${SSH_CLIENT%% *}"', { quiet: true })).trim();
+    const answer = await ask({ name: names.git, path: '/user/login', method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `user_name=${ADMIN.login}&password=not-the-password` });
+    assert.ok(answer.status < 500, String(answer.status));
+    const line = `Failed authentication attempt for ${ADMIN.login} from ${from}`;
+    await until('the failed sign-in in the journal', async () => (await remote.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-forgejo-1 --since -10min`, { quiet: true })).includes(line), 60_000);
+  });
+
   test('adds nobody at a second start of the whole project, which finds an Admin', async () => {
     // Every service of the site's stops, and the project starts again; the stand-in SMTP server,
     // which keeps its mail in memory, goes on.
@@ -643,8 +653,8 @@ describe('a site on a server of its own', () => {
 
   // An update (ADR 0013): the site repository raises its pin to this release, and `konzilo update`,
   // the command of the release the site pins, run on the server by the account that owns the site,
-  // checks the new images' signatures, takes a backup of the whole site, pulls, starts this release
-  // and waits until each host answers.
+  // checks the new images' signatures, takes a backup to the site's destination, pulls, starts this
+  // release and waits until each host answers.
   test('updates the site from the release before to this one, after a backup, keeping its content, its people and their second factors', async () => {
     assert.ok(admin, 'the first Admin has signed in');
     const kept = { post: await savedPost('Published in chromium'), members: await teamMembers() };
@@ -656,15 +666,16 @@ describe('a site on a server of its own', () => {
     const lines = said.split('\n');
     const at = (pattern) => lines.findIndex((line) => pattern.test(line));
     assert.ok(at(new RegExp(`^konzilo: checking the signatures of the \\d+ images of Konzilo ${THIS.replaceAll('.', '\\.')}, which ${raised.slice(0, 8)} pins$`)) >= 0, said);
-    assert.ok(at(/^konzilo: taking a backup of the whole site first$/) < at(/^konzilo: writing \/srv\/konzilo\/updates\/site-.*\.konzilo$/), said);
-    assert.ok(at(/^konzilo: writing \/srv\/konzilo\/updates\//) < at(/^konzilo: pulling /), 'the backup is taken before anything is pulled');
+    // The backup to the site's destination, before anything is pulled.
+    const took = at(/^konzilo: took the snapshot [0-9a-f]{8} of backup destination 1$/);
+    assert.ok(at(/^konzilo: taking a backup first$/) >= 0 && at(/^konzilo: taking a backup first$/) < took, said);
+    assert.ok(took < at(/^konzilo: pulling /), 'the backup is taken before anything is pulled');
     assert.ok(at(new RegExp(`^konzilo: updated the site from Konzilo ${BEFORE.replaceAll('.', '\\.')}, at ${from.slice(0, 8)}, to Konzilo ${THIS.replaceAll('.', '\\.')}, at ${raised.slice(0, 8)}$`)) >= 0, said);
     // This release's images run, from the commit that raised the pin, and the backup is let go.
     released = coreImagesIn(repository.read('vendor/konzilo/compose/compose.yaml'));
     assert.deepEqual(released, Object.values(releases.made[THIS].images).map(({ reference }) => reference).sort());
     for (const { Service, Image } of await running()) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
     assert.equal((await remote.run(`git -C ${site} rev-parse HEAD`, { quiet: true })).trim(), raised);
-    assert.equal((await remote.run(`ls -A ${PLACES.updates}`, { quiet: true })).trim(), '');
     // The content and the people as they were, and the first Admin signs in with the same second
     // factor.
     assert.deepEqual({ post: await savedPost('Published in chromium'), members: await teamMembers() }, kept);
@@ -691,7 +702,7 @@ describe('a site on a server of its own', () => {
     const { status, said } = await asOwner(remote, 'konzilo update');
     assert.equal(status, 1, said);
     assert.match(said, new RegExp(`konzilo: Konzilo ${THIS.replaceAll('.', '\\.')} did not come up: editors stopped with status 1: a version that moved the service's data forward, and does not start`));
-    assert.match(said, /konzilo: taking the backup in again, since the service's data had moved forward/);
+    assert.match(said, /konzilo: taking the backup in again, the snapshot [0-9a-f]{8} of backup destination 1, since the service's data had moved forward/);
     assert.match(said, new RegExp(`konzilo: the update to Konzilo ${THIS.replaceAll('.', '\\.')}, at ${broken.slice(0, 8)}, did not come up: .*\\. Konzilo ${THIS.replaceAll('.', '\\.')}, at ${at.slice(0, 8)}, runs again, with the site as the backup taken before the update held it`));
     // The release before it runs again, from its commit, with the service's data as it was, and the
     // backup kept.
@@ -699,7 +710,6 @@ describe('a site on a server of its own', () => {
     for (const { Service, Image } of await running()) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
     const versions = JSON.parse((await compose(remote, site, 'run --rm --no-deps -T backup node /konzilo/bin/konzilo-data-versions.js', { quiet: true })).trim().split('\n').at(-1));
     assert.ok(versions.service < 999, JSON.stringify(versions));
-    assert.match(await remote.run(`ls ${PLACES.updates}`, { quiet: true }), /^site-.*\.konzilo$/m);
     // The import took Caddy's data with the rest, so the certificates come again.
     await certificates(' after the restore');
     const { address } = await savedPost('Published in chromium');

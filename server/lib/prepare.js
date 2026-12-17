@@ -9,12 +9,10 @@ import { join } from 'node:path';
 
 import { shellWords } from '../../acceptance/lib/own-server.js';
 
-// Where the line keeps the site, its secrets and the backups an update takes, and where the test
-// keeps what it brings.
+// Where the line keeps the site and its secrets, and where the test keeps what it brings.
 export const PLACES = Object.freeze({
   site: '/srv/konzilo/site',
   secrets: '/srv/konzilo/secrets',
-  updates: '/srv/konzilo/updates',
   test: '/root/konzilo-test',
 });
 

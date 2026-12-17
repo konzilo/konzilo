@@ -486,6 +486,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **First Admin**: The person a server's settings name, whom the first start that finds no Admin invites by mail, as the *Users* page invites a colleague, so that nobody else can become a new server's Admin. _Avoid_: superuser, initial account, root user.
 
+**Install line**: The line that prepares a fresh Ubuntu server and installs a site on it, run as root, which each core release carries with its SHA-256, `konzilo-install.sh`: Docker with user namespaces, a firewall, the system's unattended updates, the account `konzilo` that owns the site, the site repository cloned, `server.env` written from its answers or its flags, the secrets, and the first start. _Avoid_: installer, bootstrap script, setup script.
+
 **Server test**: The test, `npm run server`, that makes a throwaway server and fresh names in the test zone, starts a site there as an own server is started, proves what no local copy can, and removes the server and its names. _Avoid_: end-to-end test, smoke test, live test.
 
 **Core image**: One of the container images a core release builds, one per role where the roles need different things: the web server's, the builder's, the service's, which `editors` and `visitors` run, Typesense's and the backup's; pushed to `ghcr.io/konzilo`, signed by the core's maintainers' key, listed and scanned, and named by its digest. Forgejo's and the mailbox's are their makers' images. _Avoid_: base image, container (the running one).
@@ -496,7 +498,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Pin**: A package a site repository holds at one exact version. _Avoid_: dependency.
 
-**Update**: A change that raises one or more pins.
+**Update**: A change that raises one or more pins. On an own server, `konzilo update` takes it there once the site repository holds it, after a backup, and brings the version before back where the new one does not come up.
 
 **Security fix**: An update that moves each pin to a later version with the same first two numbers, and changes nothing but pins. _Avoid_: hotfix.
 

@@ -137,7 +137,18 @@ A site that pins the core by a checkout's path, as `new-site` makes one without 
 
 ## A site on a server of its own
 
-A server runs this repository as it is, with the core's server overlay beside its `compose.yaml`, `vendor/konzilo/compose/server.yaml` where the site pins a release, and a settings file of the server's own, `server.env`, beside `.env`, which names the site's hosts, its certificates' CA, Forgejo's mail server, the first Admin and the backup's destinations, and which this repository's `.gitignore` keeps out of Git ([`compose/`](../compose/README.md#a-site-on-a-server-of-its-own)). A server's site starts with no person and no demo content: its first Admin is invited by mail, and its content is written in the editor or brought from a local copy's archive, as [A site brought from an archive](#a-site-brought-from-an-archive) says. The site backs itself up to the destinations `server.env` names, and `konzilo restore` brings a backup back, on that server or on a new one with the same settings and the backup's key ([`compose/`](../compose/README.md#backing-a-site-up)).
+A server runs this repository as it is, with the core's server overlay beside its `compose.yaml`, `vendor/konzilo/compose/server.yaml` where the site pins a release, and a settings file of the server's own, `server.env`, beside `.env`, which names the site's hosts, its certificates' CA, Forgejo's mail server, the first Admin and the backup's destinations, and which this repository's `.gitignore` keeps out of Git ([`compose/`](../compose/README.md#a-site-on-a-server-of-its-own)). A server runs a site that pins a release alone, as [A site that pins a release](#a-site-that-pins-a-release) says.
+
+To run the site on a server, push this repository where the server can clone it, make a fresh Ubuntu 26.04 LTS server with two processors at least, and run the line the core's release gives, as root, which asks for the rest and starts the site ([`compose/`](../compose/README.md#installing-a-site-by-one-line)):
+
+```bash
+curl -fsSLO https://github.com/konzilo/konzilo/releases/download/vX.Y.Z/konzilo-install.sh &&
+  echo '<its SHA-256>  konzilo-install.sh' | sha256sum -c - && sudo bash konzilo-install.sh
+```
+
+It prepares the server, clones this repository into `/srv/konzilo/site`, owned by the account `konzilo`, writes `server.env` of the answers, starts the site, says which DNS records to set, and shows the backup's key once, to be kept apart from the server. Each answer is a flag too, for a server installed with no terminal. A server's site starts with no person and no demo content: its first Admin is invited by mail, and its content is written in the editor or brought from a local copy's archive, as [A site brought from an archive](#a-site-brought-from-an-archive) says.
+
+To update it, raise the pin here and push, then run `konzilo update` on the server, as `konzilo` in the site's folder, `sudo -u konzilo -i sh -c 'cd site && konzilo update'`: it checks the new images' signatures, takes a backup, pulls this repository and the images, and starts the new version, bringing the one before back where the new one does not come up, and saying why ([`compose/`](../compose/README.md#updating-a-site-on-a-server)). The site backs itself up to the destinations `server.env` names, and `konzilo restore` brings a backup back, on that server or on a new one the line prepares with the same answers and the backup's key ([`compose/`](../compose/README.md#backing-a-site-up)).
 
 ## A site brought from an archive
 

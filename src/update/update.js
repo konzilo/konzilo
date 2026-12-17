@@ -2,21 +2,23 @@
 // owns it (ADR 0002, ADR 0013). `start` checks the signatures of the core's images the site's pin
 // names, and starts the site. `update` takes the site from the commit its folder is at to the one
 // its repository's branch has moved to, which raised its pin: it checks the signatures of what the
-// new pin names, takes a backup, a whole archive by the backup's own way (ADR 0099), into the
-// folder `updates` beside the site's, pulls the site repository and the images, starts the site,
-// and waits until each host that answered before answers again. Where the new version does not come
-// up, it stops it, brings the previous commit back, takes the backup in again where Forgejo or the
-// service had already moved their data forward (choice.js), starts the previous images again, and
-// says what failed. No timer runs it; the update flow of #144 does, or a person.
+// new pin names, takes a backup to each of the site's backup destinations (ADR 0099), or, where it
+// names none, a whole archive of the site into the folder `updates` beside the site's, pulls the
+// site repository and the images, starts the site, and waits until each host that answered before
+// answers again. Where the new version does not come up, it stops it, brings the previous commit
+// back, takes the backup in again where Forgejo or the service had already moved their data
+// forward (choice.js), starts the previous images again, and says what failed. No timer runs it;
+// the update flow of #144 does, or a person.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 
-import { dockerOf } from '../archive/compose-project.js';
+import { composeEnvironment, dockerOf } from '../archive/compose-project.js';
 import { exportSite } from '../archive/export.js';
 import { importSite } from '../archive/import.js';
 import { Refusal } from '../archive/refusal.js';
+import { restoreSite } from '../archive/restore.js';
 import { restoreChoice } from './choice.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
 import { coreImagesIn, cosignImage, pinsOf, RELEASE_COMPOSE_FILES, releaseOf, SIGNING_KEY, verifyArgs } from './signatures.js';
@@ -120,17 +122,44 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
     dataVersions: () => JSON.parse(docker.runService('backup', ['node', '/konzilo/bin/konzilo-data-versions.js']).trim().split('\n').at(-1)),
     answering: () => answering(checks(), { ca }),
     untilAnswering: (names) => untilAnswering(checks(), names, { ca }),
-    // A whole archive of the site, unlocked, in `updates` beside the site's folder, which only the
-    // account reads.
+    // A backup to each of the site's backup destinations, by the backup's own program in its
+    // container, as `now` takes it: { destination, snapshot, said }, of the first destination that
+    // took it, `said` how each that did not stands. Where the site names no destination, a whole
+    // archive of the site, unlocked, in `updates` beside the site's folder, which only the account
+    // reads: { file }.
     async backup(log) {
-      const updates = join(dirname(folder), 'updates');
-      mkdirSync(updates, { recursive: true, mode: 0o700 });
-      return (await exportSite({ folder, file: `${updates}/`, holds: ['site', 'release'], kind: 'whole', lock: null, docker, log })).file;
+      if (![1, 2, 3].some((number) => settings?.[`KONZILO_BACKUP_${number}`])) {
+        const updates = join(dirname(folder), 'updates');
+        mkdirSync(updates, { recursive: true, mode: 0o700 });
+        log(`the site names no backup destination, so the backup is a whole archive of it, in ${updates}`);
+        return { file: (await exportSite({ folder, file: `${updates}/`, holds: ['site', 'release'], kind: 'whole', lock: null, docker, log })).file };
+      }
+      const done = spawnSync('docker', ['compose', 'exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now'], { cwd: folder, env: composeEnvironment(folder), encoding: 'utf8' });
+      let state;
+      try {
+        state = JSON.parse(done.stdout.trim().split('\n').at(-1));
+      } catch {
+        throw new UpdateRefusal(`the backup could not be taken, so nothing is updated: ${(done.stderr || done.error?.message || '').trim().split('\n').at(-1)}`);
+      }
+      const took = state.destinations.filter(({ failing, last }) => !failing && last?.snapshot);
+      const said = state.destinations.filter((one) => !took.includes(one)).map(({ number, destination, failing }) => `destination ${number}, ${destination}, ${failing ?? 'took none'}`);
+      if (took.length === 0) throw new UpdateRefusal(`no backup destination took the backup, so nothing is updated: ${said.join('; ')}`);
+      return { destination: took[0].number, snapshot: took[0].last.snapshot, said };
     },
-    restore: (file, log) => importSite({ folder, file, replace: true, docker, log }),
-    forget: (file) => rmSync(file, { force: true }),
+    // Takes `backup` in again, over the data the project holds.
+    restore: (backup, log) => (backup.file
+      ? importSite({ folder, file: backup.file, replace: true, docker, log })
+      : restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker, log })),
+    // Lets go of `backup` where the update kept it: an archive goes, and a snapshot stays at its
+    // destination, which its level lets go of in time.
+    forget: (backup) => {
+      if (backup.file) rmSync(backup.file, { force: true });
+    },
   };
 }
+
+// The backup `backup` is, said.
+const shownBackup = (backup) => (backup.file ? `the archive ${backup.file}` : `the snapshot ${backup.snapshot.slice(0, 8)} of backup destination ${backup.destination}`);
 
 // The last line of what a failed command said, without the words that name the command.
 const lastWords = (error) => error.message.trim().split('\n').at(-1).replace(/^(docker|git) \S+ failed \(\d+\): /, '');
@@ -176,15 +205,17 @@ export async function updateSite(server, { log = () => {} } = {}) {
   server.verify(references);
 
   const before = { data: server.dataVersions(), hosts: await server.answering() };
-  log('taking a backup of the whole site first');
-  const archive = await server.backup(log);
+  log('taking a backup first');
+  const backup = await server.backup(log);
+  for (const words of backup.said ?? []) log(`the backup was not taken at ${words}`);
+  log(`took ${shownBackup(backup)}`);
   log(`pulling ${to.slice(0, 8)} and the images it names`);
   server.git.forward(to);
   try {
     server.pull();
   } catch (error) {
     server.git.back(from);
-    server.forget(archive);
+    server.forget(backup);
     throw new UpdateRefusal(`the images of ${named(files)} could not be pulled, so the site runs as it was, at ${from.slice(0, 8)}: ${lastWords(error)}`);
   }
 
@@ -198,7 +229,7 @@ export async function updateSite(server, { log = () => {} } = {}) {
   }
   if (failed.length === 0) failed = await server.untilAnswering(before.hosts);
   if (failed.length === 0) {
-    server.forget(archive);
+    server.forget(backup);
     log(`updated the site from ${named(previous)}, at ${from.slice(0, 8)}, to ${named(files)}, at ${to.slice(0, 8)}`);
     return { from, to, updated: true };
   }
@@ -210,14 +241,14 @@ export async function updateSite(server, { log = () => {} } = {}) {
   const choice = restoreChoice({ before: before.data, after: server.dataVersions() });
   const parts = choice.moved.map((part) => (part === 'forgejo' ? 'Forgejo\'s' : 'the service\'s')).join(' and ');
   if (choice.restore) {
-    log(`taking the backup in again, since ${parts} data had moved forward, which ${named(previous)} cannot read`);
-    await server.restore(archive, log);
+    log(`taking the backup in again, ${shownBackup(backup)}, since ${parts} data had moved forward, which ${named(previous)} cannot read`);
+    await server.restore(backup, log);
   }
   try {
     server.up();
   } catch (error) {
     const still = server.failing().map(({ said }) => said);
-    throw new UpdateFailure(`the update to ${named(files)} did not come up, ${failed.join('; ')}, and ${named(previous)} did not come up again either: ${(still.length > 0 ? still : [lastWords(error)]).join('; ')}. The backup taken before the update is ${archive}`);
+    throw new UpdateFailure(`the update to ${named(files)} did not come up, ${failed.join('; ')}, and ${named(previous)} did not come up again either: ${(still.length > 0 ? still : [lastWords(error)]).join('; ')}. The backup taken before the update is ${shownBackup(backup)}`);
   }
-  throw new UpdateFailure(`the update to ${named(files)}, at ${to.slice(0, 8)}, did not come up: ${failed.join('; ')}. ${named(previous)}, at ${from.slice(0, 8)}, runs again${choice.restore ? `, with the site as the backup taken before the update held it, since ${parts} data had moved forward` : ', with its data as it was, which had not moved forward'}; the backup is kept, ${basename(archive)}, in ${dirname(archive)}`);
+  throw new UpdateFailure(`the update to ${named(files)}, at ${to.slice(0, 8)}, did not come up: ${failed.join('; ')}. ${named(previous)}, at ${from.slice(0, 8)}, runs again${choice.restore ? `, with the site as the backup taken before the update held it, since ${parts} data had moved forward` : ', with its data as it was, which had not moved forward'}; the backup taken before the update is ${shownBackup(backup)}`);
 }

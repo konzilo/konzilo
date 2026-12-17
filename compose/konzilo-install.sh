@@ -491,7 +491,8 @@ docker_version_of() {
 
 # Docker Engine and Compose from Docker's own packages, at the versions the site's core release
 # names, held there, with user namespaces, under which a container's users are none of the server's,
-# and logs it rotates by itself.
+# and the containers' logs in the system's journal, which keeps them within its bounds, and where a
+# jail against guessing passwords reads them (compose/README.md).
 docker_engine() {
 	# shellcheck disable=SC1091
 	. /etc/os-release
@@ -510,7 +511,7 @@ SOURCES
 	write_file /etc/docker/daemon.json 0644 root:root <<'DAEMON' && daemon_changed=1 || daemon_changed=0
 {
   "userns-remap": "default",
-  "log-driver": "local"
+  "log-driver": "journald"
 }
 DAEMON
 	local engine compose

@@ -169,7 +169,7 @@ function standIn(script = {}) {
         return versions === 1 ? { forgejo: FORGEJO, service: 23 } : (script.after ?? { forgejo: FORGEJO, service: 23 });
       },
       answering: async () => step('answering', ['example.org', 'cms.example.org']),
-      backup: async () => step('backup', '/srv/konzilo/updates/site-2026-12-17T12-00-00Z.konzilo'),
+      backup: async () => step('backup', script.backup ?? { destination: 1, snapshot: 'f'.repeat(64), said: [] }),
       pull: () => step('pull'),
       up: () => {
         const tries = steps.filter((one) => one === 'up').length;
@@ -187,9 +187,10 @@ function standIn(script = {}) {
 }
 
 test('updates a site whose new version comes up: the signatures checked, a backup taken, then the pull and the start, and the backup let go', async () => {
-  const { server, steps } = standIn();
+  const { server, steps } = standIn({ backup: { destination: 2, snapshot: 'f'.repeat(64), said: ['destination 1, sftp:backup@example.net:/site, cannot reach the server'] } });
   const said = [];
   const done = await updateSite(server, { log: (line) => said.push(line) });
+  assert.deepEqual(said.slice(1, 4), ['taking a backup first', 'the backup was not taken at destination 1, sftp:backup@example.net:/site, cannot reach the server', 'took the snapshot ffffffff of backup destination 2']);
   assert.deepEqual(done, { from: 'a'.repeat(40), to: 'b'.repeat(40), updated: true });
   assert.deepEqual(steps, ['fetch', 'verify', 'data', 'answering', 'backup', 'forward', 'pull', 'up', 'untilAnswering', 'forget']);
   assert.equal(said.at(-1), `updated the site from Konzilo 0.40.0, at aaaaaaaa, to Konzilo 0.41.0, at bbbbbbbb`);
@@ -217,7 +218,7 @@ test('brings the previous version back where the new one does not come up, with 
   const { server, steps } = standIn({ up: new Error('docker compose failed (1): container site-editors-1 exited (1)'), failing: [{ service: 'editors', said: 'editors stopped with status 1: the service cannot start' }] });
   await assert.rejects(updateSite(server), (error) => {
     assert.ok(error instanceof UpdateFailure);
-    assert.equal(error.message, 'the update to Konzilo 0.41.0, at bbbbbbbb, did not come up: editors stopped with status 1: the service cannot start. Konzilo 0.40.0, at aaaaaaaa, runs again, with its data as it was, which had not moved forward; the backup is kept, site-2026-12-17T12-00-00Z.konzilo, in /srv/konzilo/updates');
+    assert.equal(error.message, 'the update to Konzilo 0.41.0, at bbbbbbbb, did not come up: editors stopped with status 1: the service cannot start. Konzilo 0.40.0, at aaaaaaaa, runs again, with its data as it was, which had not moved forward; the backup taken before the update is the snapshot ffffffff of backup destination 1');
     return true;
   });
   assert.deepEqual(steps, ['fetch', 'verify', 'data', 'answering', 'backup', 'forward', 'pull', 'up', 'failing', 'stop', 'back', 'data', 'up']);
@@ -236,8 +237,8 @@ test('brings the previous version back where a host that answered before does no
 });
 
 test('says so where the previous version does not come up again either, and names the backup', async () => {
-  const { server } = standIn({ up: new Error('failed'), upAgain: new Error('docker compose failed (1): container site-web-1 is unhealthy'), failing: [] });
-  await assert.rejects(updateSite(server), (error) => error instanceof UpdateFailure && /did not come up again either: container site-web-1 is unhealthy\. The backup taken before the update is \/srv\/konzilo\/updates\//.test(error.message));
+  const { server } = standIn({ up: new Error('failed'), upAgain: new Error('docker compose failed (1): container site-web-1 is unhealthy'), failing: [], backup: { file: '/srv/konzilo/updates/site-2026-12-17T12-00-00Z.konzilo' } });
+  await assert.rejects(updateSite(server), (error) => error instanceof UpdateFailure && /did not come up again either: container site-web-1 is unhealthy\. The backup taken before the update is the archive \/srv\/konzilo\/updates\/site-2026-12-17T12-00-00Z\.konzilo$/.test(error.message));
 });
 
 test('leaves the site as it was where the new images cannot be pulled', async () => {

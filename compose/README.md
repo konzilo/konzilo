@@ -134,7 +134,7 @@ COMPOSE_ENV_FILES=.env,server.env docker compose up --wait
 
 `server.env` is readable by its owner alone, the user that runs Compose, since Compose reads it and no container does: on a server the containers run under user namespaces ([ADR 0005](../docs/adr/0005-build-every-container-for-security-and-performance-and-guard-both-with-budgets.md)), which shift their users, the uid 1000 most run as among them, away from the host's, so that no container's user is its owner, whatever the owner's uid. It holds no secret, each password being a file in `KONZILO_SECRETS` that it names by its path, but every program that reads the site's folder would read it, and no copy of the site's code holds it.
 
-Before the first start and after each raise of the pin, check that each of the core's images the site's Compose files name is the one the core's maintainers signed, against their public key, [`image-signing-key.pub`](image-signing-key.pub), with cosign, `cosign verify --key image-signing-key.pub --insecure-ignore-tlog=true <image>`, as [`site-template/README.md`](../site-template/README.md#a-site-that-pins-a-release) says.
+Before the first start and after each raise of the pin, check that each of the core's images the site's Compose files name is the one the core's maintainers signed, against their public key, [`image-signing-key.pub`](image-signing-key.pub), with cosign, `cosign verify --key image-signing-key.pub --insecure-ignore-tlog=true <image>`, as [`site-template/README.md`](../site-template/README.md#a-site-that-pins-a-release) says. `konzilo start` and `konzilo update` do so by themselves, on a server the line below prepared ([Installing a site by one line](#installing-a-site-by-one-line)).
 
 Before anything else of the server starts, `settings`, a container of the overlay's own with no network, checks the settings, and a server it refuses does not start: `up` says that `settings` did not complete, and `docker compose logs settings` names each setting it refuses, one a line, with what to give. It refuses a server without Forgejo's mail, `KONZILO_FORGEJO_MAIL=true` and an SMTP server, since every way in is by mail: the first Admin's, a colleague's from the *Users* page, and a lost password's from Forgejo's *Forgot password*, with `konzilo first-password` when mail fails ([ADR 0003](../docs/adr/0003-keep-every-service-and-name-of-kntnts-replaceable.md), [ADR 0007](../docs/adr/0007-sign-in-through-the-customers-own-forgejo-with-two-factors-and-close-the-rest-at-the-proxy.md)); a host that is no name; two of the site's names that are one, the admin host the public host's among them; a CA that is no `https://` address; a launch that is not `1`, or one on a public host under `localhost`; a server without an address for its certificates, or without its first Admin, or with one the *Users* page would refuse as a colleague; a local copy's mailbox, `KONZILO_PORT_MAIL`; a folder of secrets, `KONZILO_SECRETS`, that is not given by an absolute path, since the site repository's `local-secrets/`, which Compose takes where none is set, holds a local copy's known passwords, and every program that reads the site's folder, a data source among them, reads what lies there; that folder, or the file of Forgejo's SMTP password, `KONZILO_FORGEJO_SMTP_PASSWORD_FILE`, where it lies within the site's folder; and a backup destination without the backup's key, one restic writes no repository to, or one whose level it does not know ([Backing a site up](#backing-a-site-up)). The checker is given the site's folder and both of them read-only, never made where they are missing, and finds either within the site's folder by its device and inode, whatever path or link leads there. A server with no destination starts, and warns.
 
@@ -150,7 +150,67 @@ The seed on a server makes no person, keeps no person's key and seeds no demo co
 
 A site's data sources reach public addresses alone on a server, by every means a module has ([ADR 0087](../docs/adr/0087-run-a-sites-own-data-sources-in-a-container-of-their-own-and-write-what-each-gives-through-the-intake.md)). The overlay takes away the way out of their network, `sources`, which then knows no name outside it, and adds the data sources' proxy, `sources-proxy`, a container of its own in the builder's image, the one other container on that network, which alone has a way out, in a network of its own, `sources-way-out`. It takes a tunnel asked for by `CONNECT` and a plain HTTP request passed on, on the port 3128, as Node, npm, curl and Git ask for them by `HTTP_PROXY` and `HTTPS_PROXY`; looks each name up once; refuses with `502`, saying why and with `Proxy-Status: konzilo-sources-proxy; error=destination_ip_prohibited` (RFC 9209), where one address the name leads to is on the loopback, a private, link-local or unique-local network, carrier-grade NAT or the unspecified address, unless `KONZILO_SOURCE_PRIVATE_HOSTS` names the host; and connects to the addresses it checked and no other. A redirect is a request of its own, which it checks again. The core's `fetch` asks it at `/reachable` whether each address may be reached before it asks the address, and refuses just as it does without a proxy. `docker compose logs sources-proxy` names each host and port it refused, and nothing of a path. A module that reaches the outside otherwise, by `node:net` or by an agent of its own, reaches nothing there. A source is handed its own settings alone, and reads none of the server's secrets, which lie outside the site repository.
 
-The server test, `npm run server`, makes a release of the core as a release is made, into a registry of its own, makes a throwaway server and its names, prepares it, starts a site there that pins that release, with no checkout of the core, after checking its images' signatures there, and proves what this section says, and removes the server and its names whatever happened ([`docs/agents/release.md`](../docs/agents/release.md)).
+The server test, `npm run server`, makes a release of the core as a release is made, and a stand-in for the release before it, into a registry of its own, makes two throwaway servers and their names, installs a site that pins the release before on the first by the line with flags, with no checkout of the core, updates it to this release, and to a version that does not come up, and restores its backup onto the second, which the line prepares with the same answers, proves what this section says, and removes the servers and their names whatever happened ([`docs/agents/release.md`](../docs/agents/release.md)).
+
+### Installing a site by one line
+
+On a fresh Ubuntu 26.04 LTS server with two processors at least, as root, the line each release carries with its SHA-256, which the release's notes give, installs a site ([ADR 0002](../docs/adr/0002-let-the-core-know-one-site-and-run-it-everywhere-with-docker-compose.md)):
+
+```bash
+curl -fsSLO https://github.com/konzilo/konzilo/releases/download/vX.Y.Z/konzilo-install.sh &&
+  echo '<its SHA-256>  konzilo-install.sh' | sha256sum -c - && sudo bash konzilo-install.sh
+```
+
+The line, [`konzilo-install.sh`](konzilo-install.sh), prepares the server and installs the site on it, in this order:
+
+1. **Docker** from Docker's own packages, at the versions the core release the site pins names in its `versions.env`, `DOCKER` and `DOCKER_COMPOSE`, held there, with every container under user namespaces, `userns-remap`, so that a container's users, the uid 1000 most run as among them, are none of the server's ([ADR 0005](../docs/adr/0005-build-every-container-for-security-and-performance-and-guard-both-with-budgets.md)), and the containers' logs in the system's journal.
+2. **A firewall**, `konzilo-firewall`, set again at each boot before Docker starts, which lets in SSH, 80 and 443, and 443 over UDP, and nothing else, to the server itself, on `INPUT`, and to each port a container publishes, on `DOCKER-USER`, which Docker's own rules would let in.
+3. **The system's unattended security updates**, which Ubuntu turns on, kept on.
+4. **The account `konzilo`**, which owns the site and runs it, in the group `docker`, whose shell has `COMPOSE_ENV_FILES=.env,server.env`, and the site repository, cloned into `/srv/konzilo/site`; by SSH with a key of the account's own, which the line shows, to be added to the repository as a read-only deploy key.
+5. **The answers**: the public host, the admin host, the address for certificates, the SMTP server and the address Forgejo's mail comes from, the first Admin, and the backup's destination, or none, and its level, among the three levels and one's own times and counts ([Backing a site up](#backing-a-site-up)). It writes `server.env` of them, readable by `konzilo` alone.
+6. **The secrets**, in `/srv/konzilo/secrets`, readable by `konzilo` and the containers' user alone: the instance's password, the backup's key, and, for an SFTP destination, the backup's SSH key, whose public half it shows, to be let in at the SFTP server, and the SFTP server's host key, whose fingerprint it shows, to be checked against what its provider says.
+7. **The `konzilo` command**, which runs the command of the core release the site in its folder pins, from the package in its `vendor/`, with Node from the image that release pins, each fetched into the account's cache the first time; and the core's maintainers' public key, in `/etc/konzilo/image-signing-key.pub`.
+8. **The start**, by `konzilo start`, which checks the signatures of the core's images the site pins against that key, and starts nothing where one does not check.
+
+It then says which DNS records to set, shows the backup's key once, to be kept apart from the server, without which no backup can be read, and says where the first Admin's mail went.
+
+Each answer is a flag too, and with no terminal the line runs where every one is given, and names each that is missing otherwise: `--repository`, `--public-host`, `--admin-host`, `--certificate-email`, `--smtp <host>:<port>`, `--mail-from`, `--first-admin-username`, `--first-admin-name`, `--first-admin-email`, and `--backup <destination>` or `--backup none`; and, where they are needed, `--smtp-user`, `--smtp-password-file`, `--smtp-protocol`, `--backup-access`, `--backup-ssh-key`, `--backup-known-hosts`, `--certificate-ca`, `--certificate-roots`, and `--setting KEY=value`, for any other setting of [What a server sets](#what-a-server-sets). `--backup-level` names `basic`, `standard` or `extended`, and with none the level is `basic`; one's own times and counts are set in `server.env` afterwards. `bash konzilo-install.sh --help` lists them all.
+
+A second run changes nothing, and asks nothing once `server.env` is written, whose settings then stand; a run that stopped, such as at a repository that did not yet let the key in, goes on where it stopped. With the answers of a server whose backup it is, its backup's key, `--backup-key <file>`, and `--restore`, the line brings the site back from the newest backup at the first destination before the first start, on a new server ([Backing a site up](#backing-a-site-up)).
+
+### Updating a site on a server
+
+`konzilo update`, run as `konzilo` in the site's folder, `sudo -u konzilo -i sh -c 'cd site && konzilo update'`, takes the site to the commit its repository's branch has moved to, such as one that raised the pin to a new release ([ADR 0013](../docs/adr/0013-update-a-site-through-its-repository-and-land-a-security-fix-when-the-suites-pass.md)):
+
+1. It checks the signatures of the core's images the new commit's Compose files name, as `konzilo start` does, and changes nothing where one does not check.
+2. It takes a backup to every backup destination, and changes nothing where none took it; a site with no destination gets a whole archive of itself, unlocked, in `/srv/konzilo/updates` instead.
+3. It pulls the commit and the images, starts the site, `docker compose up --wait`, and waits until each host that answered over HTTPS before the update answers again.
+
+Where the new version does not come up, it stops it, brings the previous commit back, takes the backup in again where Forgejo's or the service's data had already moved forward, which the previous version cannot read, and starts the previous images again; where neither had moved, the data stays as it is, so that nothing saved meanwhile is lost. It says what failed, and exits with 1. A site at its branch's commit already changes nothing. No timer on the server runs it: the update flow runs it where a security fix lands, or a person does.
+
+### A jail against guessing passwords
+
+The core has none, since every sign-in needs a second factor as well ([ADR 0007](../docs/adr/0007-sign-in-through-the-customers-own-forgejo-with-two-factors-and-close-the-rest-at-the-proxy.md)). A server that wants one adds [fail2ban](https://github.com/fail2ban/fail2ban), which reads Forgejo's log in the system's journal, where Forgejo names the address of each sign-in that failed, the web server telling it the visitor's, and bans an address on both `INPUT` and `DOCKER-USER`, since a request to a container's published port is no request to the server itself. With the site's name, `KONZILO_SITE` in its `.env`, for `<site>`:
+
+```ini
+# /etc/fail2ban/filter.d/konzilo-forgejo.conf
+[Definition]
+failregex = Failed authentication attempt for .* from <ADDR>
+journalmatch = CONTAINER_NAME=<site>-forgejo-1
+
+# /etc/fail2ban/jail.d/konzilo-forgejo.conf
+[konzilo-forgejo]
+enabled = true
+backend = systemd
+filter = konzilo-forgejo
+maxretry = 5
+findtime = 10m
+bantime = 1h
+action = iptables-allports[name=konzilo-forgejo, chain=INPUT]
+         iptables-allports[name=konzilo-forgejo-docker, chain=DOCKER-USER]
+```
+
+`apt-get install fail2ban`, the two files, and `systemctl restart fail2ban` put it in place; `fail2ban-client status konzilo-forgejo` lists whom it bans.
 
 ## What a server sets
 

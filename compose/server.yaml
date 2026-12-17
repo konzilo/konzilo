@@ -27,12 +27,16 @@ x-certificate-ca: &certificate-ca ${KONZILO_CERTIFICATE_CA:-https://acme-v02.api
 # What Forgejo is told on a server: its root address and the editor's, which it lets in across
 # origins, and its cookies by names a browser takes from this host alone, sent over HTTPS alone.
 # The CSRF cookie keeps the name Compose gives it, as `lang` and `redirect_to` keep Forgejo's own.
+# It takes the visitor's address from the web server's X-Forwarded-For, from an address of the
+# project's own networks, which Docker gives from the private ranges, so that its log names the
+# address a sign-in failed from, which a jail against guessing passwords reads (README.md).
 x-forgejo-server: &forgejo-server
   FORGEJO__server__ROOT_URL: https://git.${KONZILO_ADMIN_HOST:-}/
   FORGEJO__cors__ALLOW_DOMAIN: *admin-origin
   FORGEJO__security__COOKIE_REMEMBER_NAME: __Host-forgejo_remember
   FORGEJO__session__COOKIE_NAME: __Host-forgejo_session
   FORGEJO__session__COOKIE_SECURE: "true"
+  FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
 
 # The CA's root certificates, where the CA is not one the containers' systems trust, such as Let's
 # Encrypt's staging CA, which what reaches Forgejo under its public name, as an LFS answer names it,
