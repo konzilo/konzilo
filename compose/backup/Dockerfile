@@ -28,10 +28,11 @@ FROM node:${NODE}-bookworm-slim@sha256:${NODE_DIGEST}
 ARG UPDATED
 # The distribution's newest packages, its security updates among them; then apt and dpkg go,
 # their record staying, so that the image holds neither and the list of its contents names what
-# is in it. Perl and bash go by dpkg too, while a shell runs its scripts, and dash, the shell,
-# last, by its own list of files, its record and its hold on /bin/sh with it, since no script can
-# run once it is gone. A volume takes its first owner from the folder it is mounted on, the
-# containers' user, as each other image that mounts it gives it.
+# is in it. Perl, adduser and debconf, which are written in it, and bash go by dpkg too, while a
+# shell runs their scripts, and dash, the shell, last, by its own list of files, its record and
+# its hold on /bin/sh with it, since no script can run once it is gone. A volume takes its first
+# owner from the folder it is mounted on, the containers' user, as each other image that mounts it
+# gives it.
 RUN set -eu; \
 	export DEBIAN_FRONTEND=noninteractive; \
 	apt-get update -qq; \
@@ -42,7 +43,7 @@ RUN set -eu; \
 	rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/docker-entrypoint.sh; \
 	mkdir -p /forgejo-data /service-data /state /public /control /purge-control /backup-control /backup-work /purges-made; \
 	chown 1000:1000 /forgejo-data /service-data /state /public /control /purge-control /backup-control /backup-work /purges-made; \
-	dpkg --purge --force-remove-essential --force-depends bash perl perl-base perl-modules-5.36 libperl5.36 liberror-perl >/dev/null 2>&1; \
+	dpkg --purge --force-remove-essential --force-depends adduser debconf bash perl perl-base perl-modules-5.36 libperl5.36 liberror-perl >/dev/null 2>&1; \
 	dpkg --purge --force-remove-essential --force-depends dpkg >/dev/null 2>&1; \
 	while read -r path; do [ -d "$path" ] || rm -f "$path"; done </var/lib/dpkg/info/dash.list; \
 	rm -f /var/lib/dpkg/info/dash.*; \

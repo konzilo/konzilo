@@ -115,7 +115,8 @@ describe('the core\'s images', () => {
   test('holds no shell and no Perl in the backup\'s image, and starts each of its programs without one', () => {
     const programs = entries['konzilo-backup'].filter(({ path }) => PROGRAM_FOLDERS.test(path)).map(({ path }) => path.split('/').at(-1));
     assert.deepEqual(programs.filter((program) => /^(sh|bash|rbash|dash|ash|busybox)$|^perl/.test(program)), []);
-    assert.ok(!entries['konzilo-backup'].some(({ path }) => /^usr\/(share|lib)\/perl/.test(path)), 'Perl\'s modules');
+    // Perl's own library; a program's modules may stay, such as Git's, which nothing can run.
+    assert.deepEqual(entries['konzilo-backup'].filter(({ path }) => /^usr\/(share|lib\/[^/]+)\/perl(-base)?\//.test(path)).map(({ path }) => path), [], 'Perl\'s library');
     for (const [program, ...args] of [['node', '--version'], ['git', '--version'], ['restic', 'version'], ['rclone', 'version'], ['ssh', '-V']]) {
       const done = spawnSync('docker', ['run', '--rm', named('konzilo-backup'), program, ...args], { encoding: 'utf8' });
       assert.equal(done.status, 0, `${program}: ${done.stderr}`);
