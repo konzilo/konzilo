@@ -89,7 +89,8 @@ const dialled = ({ host, port, addresses }) => connect({
 
 // `privateHosts`: the hosts reached although they lead to a private address. `lookup`: as
 // publicAddresses() takes it. `dial({ host, port, addresses })`: gives a connection, a socket.
-// `log(line)`: what is said of each refusal. Gives the proxy, an http.Server not yet listening.
+// `log(line)`: what is said of each refusal, and of each failure of the proxy's own. Gives the
+// proxy, an http.Server not yet listening.
 export function sourcesProxy({ privateHosts = [], lookup = resolved, dial = dialled, log = (line) => console.error(line) } = {}) {
   // Where `host` is reached: { addresses } checked, every one public, or { addresses: undefined }
   // for a host the setting names; or a refusal, { status, error, says }, which names it as `shown`,
