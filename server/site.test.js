@@ -400,7 +400,7 @@ describe('a site on a server of its own', () => {
       '(setsid python3 -m http.server 8081 --bind 0.0.0.0 --directory /tmp </dev/null >/dev/null 2>&1 &)',
     ].join('\n'), { quiet: true });
     try {
-      await until('both ports answering on the server', async () => (await remote.run('curl -s -o /dev/null -w "%{http_code} " http://127.0.0.1:8080/ http://127.0.0.1:8081/ || true', { quiet: true })).trim() === '200 200', 60_000);
+      await until('both ports answering on the server', async () => (await remote.run('for port in 8080 8081; do curl -s -o /dev/null -w "%{http_code} " "http://127.0.0.1:$port/" || true; done', { quiet: true })).trim() === '200 200', 60_000);
       assert.deepEqual({ 22: await reaches(22), 80: await reaches(80), 443: await reaches(443), 8080: await reaches(8080), 8081: await reaches(8081) }, { 22: true, 80: true, 443: true, 8080: false, 8081: false });
     } finally {
       await remote.run('docker rm -f konzilo-test-published >/dev/null 2>&1; pkill -f "^python3 -m http.server 8081" || true', { quiet: true });
@@ -415,7 +415,7 @@ describe('a site on a server of its own', () => {
       `stat -c '%n %u %g %a' /srv/konzilo ${site} ${site}/server.env ${PLACES.secrets} ${PLACES.secrets}/*`,
       'iptables -S; ip6tables -S',
       'apt-mark showhold; pidof dockerd',
-      `git -C ${site} rev-parse HEAD`,
+      `git -c safe.directory=${site} -C ${site} rev-parse HEAD`,
       'docker inspect -f \'{{.Name}} {{.Id}} {{.State.StartedAt}}\' $(docker ps -aq) | sort',
     ].join('\n'), { quiet: true });
     const before = await state();
@@ -675,7 +675,7 @@ describe('a site on a server of its own', () => {
     released = coreImagesIn(repository.read('vendor/konzilo/compose/compose.yaml'));
     assert.deepEqual(released, Object.values(releases.made[THIS].images).map(({ reference }) => reference).sort());
     for (const { Service, Image } of await running()) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
-    assert.equal((await remote.run(`git -C ${site} rev-parse HEAD`, { quiet: true })).trim(), raised);
+    assert.equal((await remote.run(`git -c safe.directory=${site} -C ${site} rev-parse HEAD`, { quiet: true })).trim(), raised);
     // The content and the people as they were, and the first Admin signs in with the same second
     // factor.
     assert.deepEqual({ post: await savedPost('Published in chromium'), members: await teamMembers() }, kept);
@@ -706,7 +706,7 @@ describe('a site on a server of its own', () => {
     assert.match(said, new RegExp(`konzilo: the update to Konzilo ${THIS.replaceAll('.', '\\.')}, at ${broken.slice(0, 8)}, did not come up: .*\\. Konzilo ${THIS.replaceAll('.', '\\.')}, at ${at.slice(0, 8)}, runs again, with the site as the backup taken before the update held it`));
     // The release before it runs again, from its commit, with the service's data as it was, and the
     // backup kept.
-    assert.equal((await remote.run(`git -C ${site} rev-parse HEAD`, { quiet: true })).trim(), at);
+    assert.equal((await remote.run(`git -c safe.directory=${site} -C ${site} rev-parse HEAD`, { quiet: true })).trim(), at);
     for (const { Service, Image } of await running()) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
     const versions = JSON.parse((await compose(remote, site, 'run --rm --no-deps -T backup node /konzilo/bin/konzilo-data-versions.js', { quiet: true })).trim().split('\n').at(-1));
     assert.ok(versions.service < 999, JSON.stringify(versions));
