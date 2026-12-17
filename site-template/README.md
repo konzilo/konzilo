@@ -114,16 +114,27 @@ A change of the site's code that changes its content's shape, a field renamed, r
 
 `new-site --release vX.Y.Z` fetches the release's package, `kntnt-konzilo-X.Y.Z.tgz`, the file attached to the core's GitHub release, into the site's `vendor/`, and pins it there: `"@kntnt/konzilo": "file:vendor/kntnt-konzilo-X.Y.Z.tgz"`. Git tracks the file, so the site installs on any machine, a build needs nothing from GitHub, and the lock's `integrity` holds its bytes ([ADR 0011](../docs/adr/0011-pin-a-versioned-core-in-each-site-repository.md)). Run it from a checkout of the core at the same tag, since the site's files come from the checkout's template. `KONZILO_RELEASES` names another place to fetch them from: an address under which a release's file is at `<tag>/<file>`, as under GitHub's `https://github.com/konzilo/konzilo/releases/download`.
 
-It fetches the release's Compose files too, `konzilo-compose-X.Y.Z.tgz`, the file attached beside the package, and unpacks them into the site's `vendor/konzilo/`: the core's `compose.yaml` and server overlay, each of the core's images named by the digest the release pushed to `ghcr.io/konzilo`, signed, listed and scanned, with the files of the core they name and `versions.env`. The site's `compose.yaml` includes them from there, and its `.env` names `./vendor/konzilo` as `KONZILO_CORE`, so that `docker compose up --wait` pulls the release's images and needs no checkout of the core on the machine ([ADR 0011](../docs/adr/0011-pin-a-versioned-core-in-each-site-repository.md)). Git tracks them, as it tracks the package. Each image's signature is checked against the core's maintainers' public key, [`compose/image-signing-key.pub`](../compose/image-signing-key.pub), with cosign, `cosign verify --key image-signing-key.pub --insecure-ignore-tlog=true <image>`, for each image `vendor/konzilo/compose/compose.yaml` names by `ghcr.io/konzilo/`; the signatures are in the registry beside the images, and in no transparency log, which is what the flag says.
+It fetches the release's Compose files too, `konzilo-compose-X.Y.Z.tgz`, the file attached beside the package, and unpacks them into the site's `vendor/konzilo/`: the core's `compose.yaml` and server overlay, each of the core's images named by the digest the release pushed to `ghcr.io/konzilo`, signed, listed and scanned, with the files of the core they name and `versions.env`. The site's `compose.yaml` includes them from there, and its `.env` names `./vendor/konzilo` as `KONZILO_CORE`, so that `docker compose up --wait` pulls the release's images and needs no checkout of the core on the machine ([ADR 0011](../docs/adr/0011-pin-a-versioned-core-in-each-site-repository.md)). Git tracks them, as it tracks the package. Before it reads either file, it checks each against the bundle of its signature, `<file>.sigstore.json`, attached beside it, and the core's maintainers' public key, [`compose/image-signing-key.pub`](../compose/image-signing-key.pub), by the cosign `versions.env` pins, in Docker, and makes no site from a release whose files that key did not sign; `KONZILO_SIGNING_PUBLIC_KEY` names another public key, for a release signed by another key, such as a test's. Each image's signature, and each platform's list of its contents, is checked against the same key with cosign, `cosign verify --key image-signing-key.pub --insecure-ignore-tlog=true <image>` for each image `vendor/konzilo/compose/compose.yaml` names by `ghcr.io/konzilo/`, and `cosign verify-attestation --key image-signing-key.pub --insecure-ignore-tlog=true --type spdxjson <image>@<platform's digest>` for each platform's list ([`compose/README.md`](../compose/README.md#a-site-on-a-server-of-its-own)); the signatures are in the registry beside the images, and in no transparency log, which is what the flag says.
 
-To raise the pin to the release vX.Y.Z, in the site repository, with the package and the Compose files in one commit, so that the images move with the code:
+To raise the pin to the release vX.Y.Z, in the site repository, with the package and the Compose files in one commit, so that the images move with the code, first fetch both files with their signatures and check each against the core's maintainers' public key, `image-signing-key.pub` from the core's `compose/`:
 
 ```bash
-curl -fsSL -o vendor/kntnt-konzilo-X.Y.Z.tgz https://github.com/konzilo/konzilo/releases/download/vX.Y.Z/kntnt-konzilo-X.Y.Z.tgz
+release=https://github.com/konzilo/konzilo/releases/download/vX.Y.Z
+for file in kntnt-konzilo-X.Y.Z.tgz konzilo-compose-X.Y.Z.tgz; do
+  curl -fsSL -o "vendor/$file" "$release/$file"
+  curl -fsSL -o "vendor/$file.sigstore.json" "$release/$file.sigstore.json"
+  cosign verify-blob --key image-signing-key.pub --insecure-ignore-tlog=true --bundle "vendor/$file.sigstore.json" "vendor/$file"
+done
+```
+
+Go on only where cosign says `Verified OK` of both; a file it refuses is not the release the core's maintainers signed, so remove the files fetched and use nothing of them. Then:
+
+```bash
+rm vendor/*.sigstore.json
 npm install @kntnt/konzilo@file:vendor/kntnt-konzilo-X.Y.Z.tgz   # writes the pin and the lock
 git rm vendor/kntnt-konzilo-<the old version>.tgz
 git rm -r -q vendor/konzilo && mkdir vendor/konzilo
-curl -fsSL https://github.com/konzilo/konzilo/releases/download/vX.Y.Z/konzilo-compose-X.Y.Z.tgz | tar -xzf - -C vendor/konzilo
+tar -xzf vendor/konzilo-compose-X.Y.Z.tgz -C vendor/konzilo && rm vendor/konzilo-compose-X.Y.Z.tgz
 git add vendor package.json package-lock.json
 ```
 

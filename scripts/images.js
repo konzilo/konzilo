@@ -1,71 +1,94 @@
 #!/usr/bin/env node
 // The release's images (ADR 0005, ADR 0011): the core's images, one per role, as compose.yaml builds
-// them, for each platform of PLATFORMS under one index digest, pushed to a registry, each with a
-// list of its contents and scanned, the release stopped on a known vulnerability rated critical or
-// high for which a fix is available, unless compose/accepted-vulnerabilities.json lets it through
-// for a time and a reason; then signed by the core's maintainers' key, the list of each platform's
-// contents attested by the same key; and the release's Compose files, the core's with each image by
-// its digest, in a tarball with every file of the core they name, which a site keeps in its
-// vendor/ (site-template/README.md). docs/agents/release.md runs it at a release, against GitHub's
-// registry, and the server test against a registry of its own (server/site.test.js).
+// them, for each platform of PLATFORMS under one index digest, each with a list of its contents
+// and scanned, the release stopped on a known vulnerability rated critical or high for which a fix
+// is available, unless compose/accepted-vulnerabilities.json lets it through for a time and a
+// reason; then pushed to a registry, signed by the core's maintainers' key, the list of each
+// platform's contents attested by the same key, and tagged with the version; and the release's
+// Compose files, the core's with each image by its digest, in a tarball with every file of the
+// core they name, which a site keeps in its vendor/ (site-template/README.md), signed by the same
+// key as the release's package is, each signature a bundle beside its file, `<file>.sigstore.json`.
+// docs/agents/release.md runs it at a release, against GitHub's registry, and the server test
+// against a registry of its own (server/site.test.js).
 //
-// The tools run from their images, which versions.env pins by digest: cosign signs and verifies,
-// syft lists, grype scans. Signatures and attestations are written to the registry beside each
-// image, in no transparency log, so that checking one needs the registry and the public key alone.
+// Nothing reaches the registry before the scan passes, and nothing there bears the version's tag
+// before it is signed, so that a release the scan stops leaves no tag anywhere. Docker's own
+// builder pushes by a tag alone, so each image is built into a registry of the release's own on
+// this machine, the stage, which goes when the release ends; listed there and scanned; then copied
+// into the registry by its digest alone, signed there, and only then tagged.
+//
+// The tools run from their images, which versions.env pins by digest: cosign signs, syft lists,
+// grype scans, and the stage is Docker's registry. Signatures and attestations are written to the
+// registry beside each image, in no transparency log, so that checking one needs the registry and
+// the public key alone (src/core-signatures.js).
 //
 //   images.js release --registry <registry> --version <X.Y.Z> --out <folder> --key <cosign.key>
-//                     [--network <a container's network>] [--auth <folder>] [--platforms <list>]
-//   images.js build | list | scan | sign | compose   one step, with the same options
-//   images.js verify --key <cosign.pub> [--network …] <reference>...
+//                     [--package <kntnt-konzilo-X.Y.Z.tgz>] [--network <network>] [--auth <folder>]
+//   images.js check --key <cosign.pub> --out <folder> [--network <network>] [<file>...]
 //
 // `--registry` is where the images go, such as ghcr.io/konzilo or 127.0.0.1:5000/konzilo, the
 // latter's plain HTTP being taken for a registry on the loopback alone. `--network` runs each tool
-// in another's network, such as `container:<registry>` for a registry in a container whose ports
-// are those of this machine's loopback. `--auth` is a folder with a Docker config.json that signs
-// the tools in to the registry. The signing key's password is COSIGN_PASSWORD in the environment.
-// `--out` gets images.json, what was pushed; lists/ and scans/, each platform's list of contents
-// and grype's findings; and konzilo-compose-<version>.tgz.
+// that reaches the registry in another's network, such as `container:<registry>` for a registry in
+// a container whose ports are those of this machine's loopback. `--auth` is a folder with a Docker
+// config.json that signs the tools in to the registry; Docker's own copy and tag go by Docker's
+// own sign-in. The signing key's password is COSIGN_PASSWORD in the environment. `--out` gets
+// images.json, what was pushed; lists/ and scans/, each platform's list of contents, as SPDX, with
+// what syft found of its distribution, and grype's findings; and konzilo-compose-<version>.tgz.
+// `--package` names the release's package, whose signature goes beside it.
+//
+// `check` reads what the release `--out` records as anyone does, signed out: with a Docker config
+// of its own and empty, it pulls each image for each platform, checks each signature and each
+// list's attestation against the public key, that the version's tag names the image signed, and
+// each of the files given against the bundle of its signature.
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse } from 'yaml';
 
+import { cosignImage, dockerHere, howItEnded, manifestOf, onLoopback, PLATFORMS, pinsFrom, toolRun, verifyFiles, verifyImages } from '../src/core-signatures.js';
+
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
-export const PLATFORMS = Object.freeze(['linux/amd64', 'linux/arm64']);
+export { PLATFORMS };
 
 // By code units, since a sort by the machine's language would differ between machines.
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-// The pins of a versions.env, KEY to value, as scripts/versions reads them.
-export function versionsOf(text) {
-  const pins = {};
-  for (const line of text.split('\n')) {
-    const match = /^([A-Z][A-Z0-9_]*)=([0-9A-Za-z.+~-]+)$/.exec(line);
-    if (match) pins[match[1]] = match[2];
-  }
-  return pins;
+// Runs `command` with `args`, its output to this one's, or, with `capture`, gives what it printed;
+// where it fails, an error that says `what` it did and how it ended, what the command said on
+// standard error being this one's.
+export function run(command, args, { capture = false, input, env, what = `${command} ${args[0] ?? ''}`.trim() } = {}) {
+  const done = spawnSync(command, args, { cwd: ROOT, input, env: env ?? process.env, encoding: 'utf8', maxBuffer: 1 << 30, stdio: [input === undefined ? 'ignore' : 'pipe', capture ? 'pipe' : 'inherit', 'inherit'] });
+  if (done.error) throw new Error(`${what}: ${done.error.message}`);
+  if (done.status !== 0) throw new Error(`${what}: ${howItEnded(done.status, done.signal)}`);
+  return done.stdout;
 }
 
-// `text` with each `${NAME}` put in from `pins`.
-const pinned = (text, pins) => String(text).replace(/\$\{([A-Z][A-Z0-9_]*)\}/g, (_, name) => {
-  if (!Object.hasOwn(pins, name)) throw new Error(`versions.env pins no ${name}`);
-  return pins[name];
+// The pins of versions.env, KEY to value, read by scripts/versions.
+let pinsRead;
+export const pins = () => (pinsRead ??= pinsFrom(run('sh', [join(ROOT, 'scripts/versions')], { capture: true, what: 'scripts/versions' })));
+
+// `text` with each `${NAME}` put in from `given`, KEY to value.
+const withPins = (text, given) => String(text).replace(/\$\{([A-Z][A-Z0-9_]*)\}/g, (_, name) => {
+  if (!Object.hasOwn(given, name)) throw new Error(`versions.env pins no ${name}`);
+  return given[name];
 });
 
 // The images the core's Compose file `text` builds, each once, in the order of the services that
 // first build it: { name, dockerfile, args, services }, `name` the image's name before its tag.
-export function imagesOf(text, pins) {
+export function imagesOf(text, given) {
   const images = new Map();
   for (const [service, { build, image }] of Object.entries(parse(text, { merge: true }).services)) {
     if (!build) continue;
     const name = /^(konzilo-[a-z]+):\$\{KONZILO_SITE\}$/.exec(image ?? '')?.[1];
     if (!name) throw new Error(`${service} builds an image it does not name konzilo-<role>:\${KONZILO_SITE}: ${image}`);
-    const args = Object.fromEntries(Object.entries(build.args ?? {}).map(([key, value]) => [key, pinned(value, pins)]));
+    const args = Object.fromEntries(Object.entries(build.args ?? {}).map(([key, value]) => [key, withPins(value, given)]));
     const known = images.get(name);
     if (known && (known.dockerfile !== build.dockerfile || JSON.stringify(known.args) !== JSON.stringify(args))) throw new Error(`${service} builds ${name} otherwise than ${known.services[0]}`);
     if (known) known.services.push(service);
@@ -121,19 +144,6 @@ export function releaseCompose({ compose, server, references, version }) {
   return made;
 }
 
-// The core's images that the release's Compose file `text` runs, each once, by the reference it
-// names it by, for a server to check their signatures before it starts them; a vendor's, such as
-// Forgejo's, is none of them.
-export function coreImagesIn(text) {
-  const services = parse(text, { merge: true, customTags: [{ tag: '!override', collection: 'seq', resolve: (seq) => seq }] }).services ?? {};
-  const found = new Set();
-  for (const [name, { build, image }] of Object.entries(services)) {
-    if (build) throw new Error(`${name} builds its image, which no release's Compose file does`);
-    if (/\/konzilo-[a-z]+:[^/@]+@sha256:[0-9a-f]{64}$/.test(image ?? '')) found.add(image);
-  }
-  return [...found].sort(byText);
-}
-
 // The paths, from the checkout `root`, of what a release carries beside its package for Compose:
 // versions.env, the Compose files, and every other file below compose/ that they name, none of
 // what an image is built of.
@@ -158,10 +168,21 @@ export function releaseFiles(root) {
 
 const SERIOUS = new Set(['Critical', 'High']);
 
-// The scan's verdict on `scans`, [{ image, platform, matches }] as grype finds them, with what the
-// maintainers accepted, `accepted`, on `today`, an ISO date: { stops, stale, text }, `stops` each
-// vulnerability rated critical or high for which a fix is available and that no acceptance in force
-// lets through, `stale` each acceptance that meets nothing, and `text` what to say of both.
+// How far ahead of a release's day an acceptance may run: six weeks, by when it is looked at again.
+const ACCEPTED_DAYS = 42;
+
+// The ISO date `days` after the ISO date `day`.
+const daysAfter = (day, days) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+// The scan's verdict on `scans`, [{ image, platform, matches, distribution, osPackages }], grype's
+// findings in each platform's list of contents, the distribution the list names, or null, and how
+// many of its packages, with what the maintainers accepted, `accepted`, on `today`, the release's
+// day, an ISO date: { passed, stops, stale, ahead, blind, text }, `stops` each vulnerability rated
+// critical or high for which a fix is available and that no acceptance in force lets through,
+// `stale` each acceptance that meets nothing, `ahead` each that runs more than six weeks past
+// `today`, `blind` each list that names its distribution and none of its packages, which a scan
+// would find nothing in, `passed` whether the release goes on, with none of them, and `text` what
+// to say of them.
 export function verdict({ scans, accepted, today }) {
   const stops = [];
   const met = new Set();
@@ -176,7 +197,14 @@ export function verdict({ scans, accepted, today }) {
     }
   }
   const stale = accepted.filter((entry) => !met.has(entry));
+  const latest = daysAfter(today, ACCEPTED_DAYS);
+  const ahead = accepted.filter((entry) => entry.until > latest);
+  const blind = scans.filter(({ distribution, osPackages }) => distribution && !(osPackages > 0)).map(({ image, platform, distribution }) => ({ image, platform, distribution }));
   const lines = [];
+  if (blind.length > 0) {
+    lines.push('A list of contents names its distribution and none of its packages, whose records the image has lost, so that a scan finds nothing of them:');
+    for (const { image, platform, distribution } of blind) lines.push(`- ${image}, ${platform}: ${distribution}`);
+  }
   if (stops.length > 0) {
     lines.push('A known vulnerability rated critical or high, for which a fix is available, stops the release:');
     for (const stop of stops) lines.push(`- ${stop.image}, ${stop.platform}: ${stop.package} ${stop.version}, ${stop.id}, ${stop.severity}, fixed in ${stop.fixed.join(', ') || 'a later version'}${stop.until ? `, accepted until ${stop.until}, which has passed` : ''}`);
@@ -184,6 +212,10 @@ export function verdict({ scans, accepted, today }) {
   if (stale.length > 0) {
     lines.push('An acceptance in compose/accepted-vulnerabilities.json meets nothing any more; remove it:');
     for (const entry of stale) lines.push(`- ${entry.image}: ${entry.package} ${entry.version}, ${entry.vulnerabilities.join(', ')}`);
+  }
+  if (ahead.length > 0) {
+    lines.push(`An acceptance in compose/accepted-vulnerabilities.json runs more than six weeks after the release's day, ${today}; give it ${latest} at the latest:`);
+    for (const entry of ahead) lines.push(`- ${entry.image}: ${entry.package} ${entry.version}, ${entry.vulnerabilities.join(', ')}, until ${entry.until}`);
   }
   if (stops.length > 0) {
     // What would let each package through, for a maintainer who takes the vulnerability rather than
@@ -199,153 +231,208 @@ export function verdict({ scans, accepted, today }) {
     lines.push('Raise what holds it, or, where no raise is to be had, accept it for a time in compose/accepted-vulnerabilities.json, with a reason:');
     lines.push(JSON.stringify([...entries.values()], null, 2));
   }
-  return { stops, stale, text: lines.join('\n') };
+  return { passed: stops.length + stale.length + ahead.length + blind.length === 0, stops, stale, ahead, blind, text: lines.join('\n') };
+}
+
+// The packages of a distribution, by their purls' types, which grype scans by its records.
+const OS_PACKAGES = /^pkg:(deb|apk|rpm|alpm)\//;
+
+// What `scan` gives the verdict of a platform's list of contents, from the list as SPDX, `spdx`,
+// and syft's own record of the same scan, `syft`: { distribution, osPackages }, the distribution
+// syft read from the image's os-release, or null, and how many of the list's packages are a
+// distribution's.
+export function contentsOf({ spdx, syft }) {
+  const distro = syft.distro ?? {};
+  const distribution = distro.prettyName || [distro.name ?? distro.id, distro.version ?? distro.versionID].filter(Boolean).join(' ') || null;
+  const osPackages = (spdx.packages ?? []).filter(({ externalRefs = [] }) => externalRefs.some(({ referenceType, referenceLocator }) => referenceType === 'purl' && OS_PACKAGES.test(referenceLocator))).length;
+  return { distribution, osPackages };
 }
 
 // --- What runs Docker. ---
 
-const PINS = () => versionsOf(readFileSync(join(ROOT, 'versions.env'), 'utf8'));
-const tool = (name) => {
-  const pins = PINS();
+// The image of the tool `name`, by the digest versions.env pins.
+const toolImage = (name) => {
+  const all = pins();
+  if (name === 'cosign') return cosignImage(all);
   const images = {
-    cosign: `ghcr.io/sigstore/cosign/cosign:v${pins.COSIGN}@sha256:${pins.COSIGN_DIGEST}`,
-    syft: `docker.io/anchore/syft:v${pins.SYFT}@sha256:${pins.SYFT_DIGEST}`,
-    grype: `docker.io/anchore/grype:v${pins.GRYPE}@sha256:${pins.GRYPE_DIGEST}`,
+    syft: `docker.io/anchore/syft:v${all.SYFT}@sha256:${all.SYFT_DIGEST}`,
+    grype: `docker.io/anchore/grype:v${all.GRYPE}@sha256:${all.GRYPE_DIGEST}`,
+    registry: `docker.io/library/registry:${all.REGISTRY}@sha256:${all.REGISTRY_DIGEST}`,
   };
   return images[name];
 };
 
-// Runs `command` with `args`, its output to this one's, or, with `capture`, gives what it printed.
-function run(command, args, { capture = false, input, env } = {}) {
-  const done = spawnSync(command, args, { cwd: ROOT, input, env: env ?? process.env, encoding: 'utf8', maxBuffer: 1 << 30, stdio: [input === undefined ? 'ignore' : 'pipe', capture ? 'pipe' : 'inherit', 'inherit'] });
-  if (done.error) throw done.error;
-  if (done.status !== 0) throw new Error(`${command} ${args.slice(0, 3).join(' ')} … failed (${done.status})`);
-  return done.stdout;
+// Runs the tool `name` with `args`, as `options` say (toolRun), and gives what it printed: `what`
+// it does names it where it fails.
+const runTool = (name, options, args, what) => run('docker', [...toolRun(toolImage(name), options), ...args], { capture: true, what: `${name}, ${what}` });
+
+// This machine's user and group, `uid:gid`, which a tool that writes here runs as, so that what it
+// writes is this user's.
+const userAndGroup = () => `${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`;
+
+const today = () => new Date().toISOString().slice(0, 10);
+const record = (out) => JSON.parse(readFileSync(join(out, 'images.json'), 'utf8'));
+const listName = (name, platform) => `${name}.${platform.replaceAll('/', '-')}`;
+const plural = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`;
+
+const freePort = () => new Promise((done, fail) => {
+  const probe = createServer().listen(0, '127.0.0.1', () => {
+    const { port } = probe.address();
+    probe.close(() => done(port));
+  });
+  probe.on('error', fail);
+});
+
+// A registry of this machine's own, in a container named `name`, on a free port of its loopback,
+// the same within the container, so that a tool in its network and Docker here reach it by one
+// address: { port, registry, network, remove() }, `registry` its `konzilo` namespace. A release's
+// stage is one, and the registry the server test publishes its release to another.
+export async function localRegistry(name) {
+  const port = await freePort();
+  run('docker', ['run', '--detach', '--name', name, '--env', `REGISTRY_HTTP_ADDR=:${port}`, '--publish', `127.0.0.1:${port}:${port}`, toolImage('registry')], { capture: true, what: `docker, starting the registry ${name}` });
+  const remove = () => spawnSync('docker', ['rm', '--force', '--volumes', name], { stdio: 'ignore' });
+  for (let tries = 0; ; tries += 1) {
+    if (await fetch(`http://127.0.0.1:${port}/v2/`).then((answer) => answer.ok, () => false)) break;
+    if (tries > 60) {
+      remove();
+      throw new Error(`the registry ${name} did not answer`);
+    }
+    await new Promise((go) => setTimeout(go, 500));
+  }
+  return { port, registry: `127.0.0.1:${port}/konzilo`, network: `container:${name}`, remove };
 }
 
-// Whether `registry` is on the loopback, which is reached by plain HTTP.
-const onLoopback = (registry) => /^(localhost|127\.[0-9.]+|\[::1\])(:\d+)?(\/|$)/.test(registry);
-
-// `docker run` of a tool, in the network `network` where given, signed in by `auth` where given.
-const toolRun = (name, { network, auth, mounts = [], env = [], user } = {}) => [
-  'run', '--rm',
-  ...(network ? ['--network', network] : []),
-  ...(user ? ['--user', user] : []),
-  ...(auth ? ['--volume', `${resolve(auth)}:/auth:ro`, '--env', 'DOCKER_CONFIG=/auth'] : []),
-  ...mounts.flatMap((mount) => ['--volume', mount]),
-  ...env.flatMap((pair) => ['--env', pair]),
-  tool(name),
-];
-
-const own = () => `${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`;
-
-const record = (out) => JSON.parse(readFileSync(join(out, 'images.json'), 'utf8'));
-const listName = (name, platform) => `${name}.${platform.replaceAll('/', '-')}.spdx.json`;
-
-// Builds each image for `platforms` and pushes it to `registry` as `<name>:<version>`, and writes
-// what was pushed to `out`/images.json: each image's reference by its index's digest, and the
+// Builds each image for PLATFORMS and pushes it to the stage, `stage`, as `<name>:<version>`,
+// taking its distribution's updates as they are on `day`, rather than from what an earlier build
+// left in Docker's cache: each image's name to { digest, platforms }, its index's digest and the
 // digest of each platform's image under it. Each is labelled with the version, as OCI's annotation
-// names it, so that two versions built of the same files are two images. Each takes its distribution's updates as they are on
-// `today`, rather than from what an earlier build left in Docker's cache. The local copies go once
+// names it, so that two versions built of the same files are two images. The local copies go once
 // pushed.
-export function build({ registry, version, out, platforms = PLATFORMS, today = new Date().toISOString().slice(0, 10) }) {
-  mkdirSync(out, { recursive: true });
-  const images = {};
-  for (const image of imagesOf(readFileSync(join(ROOT, 'compose/compose.yaml'), 'utf8'), PINS())) {
-    const tagged = `${registry}/${image.name}:${version}`;
+function build({ stage: { registry }, version, day }) {
+  const built = {};
+  for (const image of imagesOf(readFileSync(join(ROOT, 'compose/compose.yaml'), 'utf8'), pins())) {
+    const staged = `${registry}/${image.name}:${version}`;
     const metadata = join(mkdtempSync(join(tmpdir(), 'konzilo-images-')), 'metadata.json');
-    run('docker', ['buildx', 'build', '--platform', platforms.join(','), '--provenance=false', '--sbom=false', '--file', image.dockerfile,
-      ...Object.entries({ ...image.args, UPDATED: today }).flatMap(([key, value]) => ['--build-arg', `${key}=${value}`]),
-      '--label', `org.opencontainers.image.version=${version}`, '--tag', tagged, '--push', '--metadata-file', metadata, '.']);
+    run('docker', ['buildx', 'build', '--platform', PLATFORMS.join(','), '--provenance=false', '--sbom=false', '--file', image.dockerfile,
+      ...Object.entries({ ...image.args, UPDATED: day }).flatMap(([key, value]) => ['--build-arg', `${key}=${value}`]),
+      '--label', `org.opencontainers.image.version=${version}`, '--tag', staged, '--push', '--metadata-file', metadata, '.'], { what: `docker buildx, building ${image.name}` });
     const digest = JSON.parse(readFileSync(metadata, 'utf8'))['containerimage.digest'];
     rmSync(dirname(metadata), { recursive: true, force: true });
-    const index = JSON.parse(run('docker', ['buildx', 'imagetools', 'inspect', '--raw', `${registry}/${image.name}@${digest}`], { capture: true }));
-    const under = Object.fromEntries(index.manifests.filter(({ platform }) => platform && platform.os !== 'unknown').map(({ digest: one, platform }) => [`${platform.os}/${platform.architecture}`, one]));
-    if (JSON.stringify(Object.keys(under).sort()) !== JSON.stringify([...platforms].sort())) throw new Error(`${tagged} holds ${Object.keys(under).join(', ')}, not ${platforms.join(', ')}`);
-    images[image.name] = { reference: `${tagged}@${digest}`, platforms: under };
-    spawnSync('docker', ['image', 'rm', tagged], { stdio: 'ignore' });
+    const index = JSON.parse(run('docker', ['buildx', 'imagetools', 'inspect', '--raw', `${registry}/${image.name}@${digest}`], { capture: true, what: `docker buildx, reading ${image.name}'s index` }));
+    const platforms = Object.fromEntries(index.manifests.filter(({ platform }) => platform && platform.os !== 'unknown').map(({ digest: one, platform }) => [`${platform.os}/${platform.architecture}`, one]));
+    if (JSON.stringify(Object.keys(platforms).sort()) !== JSON.stringify([...PLATFORMS].sort())) throw new Error(`${staged} holds ${Object.keys(platforms).join(', ')}, not ${PLATFORMS.join(', ')}`);
+    built[image.name] = { digest, platforms };
+    spawnSync('docker', ['image', 'rm', staged], { stdio: 'ignore' });
   }
-  writeFileSync(join(out, 'images.json'), `${JSON.stringify({ registry, version, images }, null, 2)}\n`);
-  return images;
+  return built;
 }
 
-// Lists each platform's image's contents, as SPDX, into `out`/lists.
-export function list({ out, network, auth }) {
-  const { registry, images } = record(out);
+// Lists each platform's image's contents in the stage, into `out`/lists: as SPDX, and syft's own
+// record of the same scan, which names the distribution it read from the image's os-release.
+function list({ stage: { registry, network }, built, out }) {
   mkdirSync(join(out, 'lists'), { recursive: true });
-  for (const [name, { platforms }] of Object.entries(images)) {
+  for (const [name, { platforms }] of Object.entries(built)) {
     for (const [platform, digest] of Object.entries(platforms)) {
-      const said = run('docker', [...toolRun('syft', { network, auth, env: ['SYFT_CHECK_FOR_APP_UPDATE=false', ...(onLoopback(registry) ? ['SYFT_REGISTRY_INSECURE_USE_HTTP=true'] : [])] }),
-        'scan', `registry:${registry}/${name}@${digest}`, '--output', 'spdx-json', '--quiet'], { capture: true });
-      writeFileSync(join(out, 'lists', listName(name, platform)), said);
+      const file = listName(name, platform);
+      runTool('syft', { network, user: userAndGroup(), tmpfs: '/tmp', mounts: [`${resolve(out, 'lists')}:/lists`], env: ['TMPDIR=/tmp', 'SYFT_CACHE_DIR=/tmp/cache', 'SYFT_CHECK_FOR_APP_UPDATE=false', 'SYFT_REGISTRY_INSECURE_USE_HTTP=true'] },
+        ['scan', `registry:${registry}/${name}@${digest}`, '--output', `spdx-json=/lists/${file}.spdx.json`, '--output', `syft-json=/lists/${file}.syft.json`, '--quiet'], `listing ${name} for ${platform}`);
     }
   }
 }
 
-// Scans each list of contents with grype, into `out`/scans, and gives the verdict, with what
-// compose/accepted-vulnerabilities.json lets through, on `today`.
-export function scan({ out, today = new Date().toISOString().slice(0, 10) }) {
-  const { images } = record(out);
+// Scans each list of contents with grype, into `out`/scans, and gives the verdict on `day`, with
+// what compose/accepted-vulnerabilities.json lets through.
+function scan({ built, out, day }) {
   const database = mkdtempSync(join(out, 'scanner-'));
   mkdirSync(join(out, 'scans'), { recursive: true });
   const scans = [];
   try {
-    for (const [name, { platforms }] of Object.entries(images)) {
+    for (const [name, { platforms }] of Object.entries(built)) {
       for (const platform of Object.keys(platforms)) {
         const file = listName(name, platform);
-        const said = run('docker', [...toolRun('grype', { user: own(), mounts: [`${resolve(out, 'lists')}:/lists:ro`, `${resolve(database)}:/database`], env: ['GRYPE_DB_CACHE_DIR=/database', 'TMPDIR=/database', 'GRYPE_CHECK_FOR_APP_UPDATE=false'] }),
-          `sbom:/lists/${file}`, '--output', 'json', '--quiet'], { capture: true });
-        writeFileSync(join(out, 'scans', file.replace(/\.spdx\.json$/, '.grype.json')), said);
-        scans.push({ image: name, platform, matches: JSON.parse(said).matches ?? [] });
+        const said = runTool('grype', { user: userAndGroup(), mounts: [`${resolve(out, 'lists')}:/lists:ro`, `${resolve(database)}:/database`], env: ['GRYPE_DB_CACHE_DIR=/database', 'TMPDIR=/database', 'GRYPE_CHECK_FOR_APP_UPDATE=false'] },
+          [`sbom:/lists/${file}.spdx.json`, '--output', 'json', '--quiet'], `scanning ${name} for ${platform}`);
+        writeFileSync(join(out, 'scans', `${file}.grype.json`), said);
+        const contents = contentsOf({ spdx: JSON.parse(readFileSync(join(out, 'lists', `${file}.spdx.json`), 'utf8')), syft: JSON.parse(readFileSync(join(out, 'lists', `${file}.syft.json`), 'utf8')) });
+        scans.push({ image: name, platform, matches: JSON.parse(said).matches ?? [], ...contents });
       }
     }
   } finally {
     rmSync(database, { recursive: true, force: true });
   }
-  return verdict({ scans, accepted: JSON.parse(readFileSync(join(ROOT, 'compose/accepted-vulnerabilities.json'), 'utf8')), today });
+  return verdict({ scans, accepted: JSON.parse(readFileSync(join(ROOT, 'compose/accepted-vulnerabilities.json'), 'utf8')), today: day });
+}
+
+// Copies each image from the stage into `registry` by its digest alone, with no tag: each image's
+// name to { reference, platforms }, `reference` the one the release's Compose file names it by.
+function publish({ stage: { registry: from }, built, registry, version }) {
+  const images = {};
+  for (const [name, { digest, platforms }] of Object.entries(built)) {
+    run('docker', ['buildx', 'imagetools', 'create', '--tag', `${registry}/${name}@${digest}`, `${from}/${name}@${digest}`], { what: `docker buildx, copying ${name} into ${registry} by its digest` });
+    images[name] = { reference: `${registry}/${name}:${version}@${digest}`, platforms };
+  }
+  return images;
 }
 
 // A signing configuration with no transparency log and no timestamp authority, so that a signature
 // is made and checked with the key alone, written by cosign itself into `folder`.
 function signingConfig(folder) {
   const file = join(folder, 'signing-config.json');
-  writeFileSync(file, run('docker', [...toolRun('cosign'), 'signing-config', 'create'], { capture: true }));
+  writeFileSync(file, runTool('cosign', {}, ['signing-config', 'create'], 'writing a signing configuration with no transparency log'));
   return file;
 }
 
-// Signs each image, its index and each platform's image, with the key `key`, and attests each
-// platform's list of contents with it, in the registry beside them.
-export function sign({ out, key, network, auth }) {
+// Runs `then` with the folder of a copy of the key `key` and a signing configuration of cosign's,
+// which goes after.
+function withKey(key, then) {
   if (!existsSync(key)) throw new Error(`no signing key at ${key}`);
   if (!process.env.COSIGN_PASSWORD) throw new Error('COSIGN_PASSWORD holds the signing key\'s password');
-  const { registry, images } = record(out);
   const work = mkdtempSync(join(tmpdir(), 'konzilo-signing-'));
   try {
     copyFileSync(key, join(work, 'cosign.key'));
     signingConfig(work);
-    const plain = onLoopback(registry) ? ['--allow-http-registry'] : [];
-    const cosign = (...args) => run('docker', [...toolRun('cosign', { network, auth, user: own(), mounts: [`${work}:/signing:ro`, `${resolve(out, 'lists')}:/lists:ro`], env: ['COSIGN_PASSWORD'] }), ...args]);
-    for (const [name, { reference, platforms }] of Object.entries(images)) {
-      cosign('sign', '--key', '/signing/cosign.key', '--signing-config', '/signing/signing-config.json', '--recursive', '--yes', ...plain, reference);
-      for (const [platform, digest] of Object.entries(platforms)) {
-        cosign('attest', '--key', '/signing/cosign.key', '--signing-config', '/signing/signing-config.json', '--type', 'spdxjson', '--predicate', `/lists/${listName(name, platform)}`, '--yes', ...plain, `${registry}/${name}@${digest}`);
-      }
-    }
+    return then(work);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 }
 
-// The argument list of `docker` that checks the signatures of `references` against the public key
-// in the file `key` and of each platform's list of contents, with the pinned cosign.
-export function verifyCommand(references, { key, network, plain = references.every((reference) => onLoopback(reference)) }) {
-  return [...toolRun('cosign', { network, mounts: [`${key}:/cosign.pub:ro`] }), 'verify', '--key', '/cosign.pub', '--insecure-ignore-tlog=true', '--output', 'text', ...(plain ? ['--allow-http-registry'] : []), ...references];
+// Signs each image in `registry`, its index and each platform's image, with the key `key`, and
+// attests each platform's list of contents with it, in the registry beside them.
+function sign({ registry, images, out, key, network, auth }) {
+  withKey(key, (work) => {
+    const http = onLoopback(registry) ? ['--allow-http-registry'] : [];
+    const cosign = (args, what) => runTool('cosign', { network, auth, user: userAndGroup(), mounts: [`${work}:/signing:ro`, `${resolve(out, 'lists')}:/lists:ro`], env: ['COSIGN_PASSWORD'] }, args, what);
+    for (const [name, { reference, platforms }] of Object.entries(images)) {
+      cosign(['sign', '--key', '/signing/cosign.key', '--signing-config', '/signing/signing-config.json', '--recursive', '--yes', ...http, reference], `signing ${name}`);
+      for (const [platform, digest] of Object.entries(platforms)) {
+        cosign(['attest', '--key', '/signing/cosign.key', '--signing-config', '/signing/signing-config.json', '--type', 'spdxjson', '--predicate', `/lists/${listName(name, platform)}.spdx.json`, '--yes', ...http, `${registry}/${name}@${digest}`], `attesting ${name}'s list for ${platform}`);
+      }
+    }
+  });
 }
 
-// Checks the signatures of `references` against the public key `key`.
-export function verify({ references, key, network }) {
-  if (references.length === 0) throw new Error('no image to check');
-  run('docker', verifyCommand(references, { key: resolve(key), network }));
+// Tags each signed image in `registry` with `version`, the index as it is, and reads the tag back.
+function tag({ registry, images, version }) {
+  for (const [name, { reference }] of Object.entries(images)) {
+    const digest = reference.slice(reference.indexOf('@') + 1);
+    run('docker', ['buildx', 'imagetools', 'create', '--tag', `${registry}/${name}:${version}`, `${registry}/${name}@${digest}`], { what: `docker buildx, tagging ${name} ${version}` });
+    const index = run('docker', ['buildx', 'imagetools', 'inspect', '--raw', `${registry}/${name}:${version}`], { capture: true, what: `docker buildx, reading ${name}:${version}` });
+    const tagged = `sha256:${createHash('sha256').update(index).digest('hex')}`;
+    if (tagged !== digest) throw new Error(`${registry}/${name}:${version} names ${tagged}, not the image signed, ${digest}`);
+  }
+}
+
+// Signs each of `files` with the key `key`, the bundle of each signature beside its file, as
+// `<file>.sigstore.json`.
+export function signFiles({ files, key }) {
+  withKey(key, (work) => {
+    for (const file of files) {
+      const name = basename(file);
+      runTool('cosign', { network: 'none', user: userAndGroup(), mounts: [`${work}:/signing:ro`, `${resolve(dirname(file))}:/files`], env: ['COSIGN_PASSWORD'] },
+        ['sign-blob', '--key', '/signing/cosign.key', '--signing-config', '/signing/signing-config.json', '--bundle', `/files/${name}.sigstore.json`, '--yes', `/files/${name}`], `signing ${name}`);
+    }
+  });
 }
 
 // Writes the Compose files of the release `version`, each image the core builds by `references`,
@@ -353,45 +440,121 @@ export function verify({ references, key, network }) {
 // `out`/konzilo-compose-<version>.tgz, which a site unpacks into vendor/konzilo/.
 export function writeComposeAsset({ out, version, references }) {
   const made = releaseCompose({ compose: readFileSync(join(ROOT, 'compose/compose.yaml'), 'utf8'), server: readFileSync(join(ROOT, 'compose/server.yaml'), 'utf8'), references, version });
-  const stage = mkdtempSync(join(tmpdir(), 'konzilo-compose-'));
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-compose-'));
   try {
     const files = releaseFiles(ROOT);
     for (const file of files) {
-      mkdirSync(join(stage, dirname(file)), { recursive: true });
-      copyFileSync(join(ROOT, file), join(stage, file));
+      mkdirSync(join(folder, dirname(file)), { recursive: true });
+      copyFileSync(join(ROOT, file), join(folder, file));
     }
-    writeFileSync(join(stage, 'compose/compose.yaml'), made.compose);
-    writeFileSync(join(stage, 'compose/server.yaml'), made.server);
+    writeFileSync(join(folder, 'compose/compose.yaml'), made.compose);
+    writeFileSync(join(folder, 'compose/server.yaml'), made.server);
     mkdirSync(out, { recursive: true });
     const asset = join(resolve(out), `konzilo-compose-${version}.tgz`);
-    const plain = /bsdtar/.test(run('tar', ['--version'], { capture: true })) ? ['--no-mac-metadata', '--no-xattrs'] : [];
-    run('tar', ['-c', '-z', '-f', asset, ...plain, '-C', stage, ...files], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+    // macOS's tar, libarchive's, writes a file's own metadata as files of their own unless told not to.
+    const noMetadata = /bsdtar/.test(run('tar', ['--version'], { capture: true })) ? ['--no-mac-metadata', '--no-xattrs'] : [];
+    run('tar', ['-c', '-z', '-f', asset, ...noMetadata, '-C', folder, ...files], { env: { ...process.env, COPYFILE_DISABLE: '1' }, what: `tar, writing ${basename(asset)}` });
     return asset;
   } finally {
-    rmSync(stage, { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true });
   }
 }
 
-// The release's Compose files of what `out`/images.json says was pushed.
-export function composeAsset({ out }) {
-  const { version, images } = record(out);
-  return writeComposeAsset({ out, version, references: Object.fromEntries(Object.entries(images).map(([name, { reference }]) => [name, reference])) });
+// The release's steps, each a function, which a test may stand in for.
+export const STEPS = {
+  stage: localRegistry,
+  build,
+  list,
+  scan,
+  publish,
+  sign,
+  tag,
+  compose: ({ out, version, images }) => writeComposeAsset({ out, version, references: Object.fromEntries(Object.entries(images).map(([name, { reference }]) => [name, reference])) }),
+  signFiles,
+};
+
+// Makes the release `version` of the core's images into `registry`, as the header says, each step
+// by `steps`, with `out` its folder, `key` the signing key's file, `package` the release's package
+// where given, `network` and `auth` how a tool reaches the registry, `stageName` the stage's
+// container's name, and `say` what tells of each step: { images, files }, what was pushed, as
+// `out`/images.json records it, and the files signed.
+export async function release({ registry, version, out, key, package: pack, network, auth, stageName = `konzilo-release-stage-${process.pid}`, day = today(), say = (text) => console.log(`images: ${text}`) }, steps = STEPS) {
+  mkdirSync(out, { recursive: true });
+  say(`starting the release's own registry, ${stageName}`);
+  const staged = await steps.stage(stageName);
+  try {
+    say(`building the images for ${PLATFORMS.join(' and ')} into ${staged.registry}`);
+    const built = steps.build({ stage: staged, version, day });
+    say('listing what each image holds');
+    steps.list({ stage: staged, built, out });
+    say('scanning the lists');
+    const said = steps.scan({ built, out, day });
+    if (!said.passed) throw new Error(`the scan stops the release:\n${said.text}`);
+    say(`copying the images into ${registry} by their digests`);
+    const images = steps.publish({ stage: staged, built, registry, version });
+    writeFileSync(join(out, 'images.json'), `${JSON.stringify({ registry, version, images }, null, 2)}\n`);
+    say('signing the images and attesting their lists');
+    steps.sign({ registry, images, out, key, network, auth });
+    say(`tagging the images ${version}`);
+    steps.tag({ registry, images, version });
+    const files = [steps.compose({ out, version, images }), ...(pack ? [resolve(pack)] : [])];
+    say(`signing ${files.map((file) => basename(file)).join(' and ')}`);
+    steps.signFiles({ files, key });
+    return { images, files };
+  } finally {
+    staged.remove();
+  }
 }
 
-// The command line: `<step> --option value …`, each step in the order a release takes them.
+// The address of the Docker this machine's Docker config leads to, for a check run with a config of
+// its own, which holds no context.
+const dockerHost = () => process.env.DOCKER_HOST || run('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], { capture: true, what: 'docker context, reading where Docker is' }).trim();
+
+// Checks the release `out` records as anyone reads it, signed out, against the public key `key`, as
+// the header says, with `network` how cosign reaches the registry, and each of `files` against the
+// bundle of its signature beside it.
+export async function check({ out, key, network, files = [], say = (text) => console.log(`images: ${text}`) }) {
+  const { version, images } = record(out);
+  const references = Object.values(images).map(({ reference }) => reference);
+  const config = mkdtempSync(join(tmpdir(), 'konzilo-signed-out-'));
+  const env = { ...process.env, DOCKER_CONFIG: config, DOCKER_HOST: dockerHost() };
+  const byDigest = (reference) => reference.replace(/:[^:/@]+@/, '@');
+  try {
+    say(`pulling ${plural(references.length, 'image')} for ${PLATFORMS.join(' and ')}, signed out`);
+    for (const reference of references) {
+      for (const platform of PLATFORMS) run('docker', ['pull', '--quiet', '--platform', platform, byDigest(reference)], { capture: true, env, what: `docker, pulling ${reference} for ${platform} signed out` });
+    }
+    say('checking their signatures and their lists of contents');
+    await verifyImages({ references, key: resolve(key), cosign: cosignImage(pins()), network, docker: (args, what) => dockerHere(args, what, { env }) });
+    for (const reference of references) {
+      const tagged = reference.replace(/@sha256:[0-9a-f]{64}$/, '');
+      const { digest } = await manifestOf(tagged);
+      if (`${tagged}@${digest}` !== reference) throw new Error(`${tagged} names ${digest}, not the image signed`);
+    }
+    if (files.length > 0) {
+      say(`checking ${files.map((file) => basename(file)).join(' and ')}`);
+      await verifyFiles({ files: files.map((file) => resolve(file)), key: resolve(key), cosign: cosignImage(pins()), docker: (args, what) => dockerHere(args, what, { env }) });
+    }
+    say(`${version}: every image pulled signed out, and every signature and list checked`);
+  } finally {
+    spawnSync('docker', ['image', 'rm', ...references.map(byDigest)], { stdio: 'ignore', env });
+    rmSync(config, { recursive: true, force: true });
+  }
+}
+
+// The command line: `<step> --option value …`, and what is not an option.
 function options(argv) {
-  const given = { references: [] };
+  const given = { rest: [] };
   for (let at = 0; at < argv.length; at += 1) {
     const arg = argv[at];
     if (!arg.startsWith('--')) {
-      given.references.push(arg);
+      given.rest.push(arg);
       continue;
     }
     const name = arg.slice(2);
-    if (!['registry', 'version', 'out', 'key', 'network', 'auth', 'platforms'].includes(name) || at + 1 >= argv.length) throw new Error(`unknown option or no value: ${arg}`);
+    if (!['registry', 'version', 'out', 'key', 'network', 'auth', 'package'].includes(name) || at + 1 >= argv.length) throw new Error(`unknown option or no value: ${arg}`);
     given[name] = argv[(at += 1)];
   }
-  if (given.platforms) given.platforms = given.platforms.split(',');
   return given;
 }
 
@@ -399,51 +562,30 @@ const need = (given, ...names) => {
   for (const name of names) if (!given[name]) throw new Error(`--${name} is needed`);
 };
 
-const STEPS = {
-  build: (given) => {
-    need(given, 'registry', 'version', 'out');
-    build(given);
-  },
-  list: (given) => {
-    need(given, 'out');
-    list(given);
-  },
-  scan: (given) => {
-    need(given, 'out');
-    const said = scan(given);
-    if (said.text) console.error(said.text);
-    if (said.stops.length > 0 || said.stale.length > 0) throw new Error('the scan stops the release');
-    console.log('images: the scan found nothing that stops the release');
-  },
-  sign: (given) => {
-    need(given, 'out', 'key');
-    sign(given);
-  },
-  compose: (given) => {
-    need(given, 'out');
-    console.log(`images: ${composeAsset(given)}`);
-  },
-  release: (given) => {
-    need(given, 'registry', 'version', 'out', 'key');
-    for (const step of ['build', 'list', 'scan', 'sign', 'compose']) {
-      console.log(`images: ${step}`);
-      STEPS[step](given);
-    }
-  },
-  verify: (given) => {
-    need(given, 'key');
-    verify(given);
-  },
-};
-
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // A release stopped by a signal takes its own registry with it.
+  const stageName = `konzilo-release-stage-${process.pid}`;
+  for (const [signal, number] of [['SIGINT', 2], ['SIGTERM', 15]]) {
+    process.once(signal, () => {
+      spawnSync('docker', ['rm', '--force', '--volumes', stageName], { stdio: 'ignore' });
+      process.exit(128 + number);
+    });
+  }
   try {
     const [step, ...rest] = process.argv.slice(2);
-    if (!STEPS[step]) throw new Error(`usage: images.js ${Object.keys(STEPS).join(' | ')} [--option value]…`);
-    STEPS[step](options(rest));
+    const given = options(rest);
+    if (step === 'release') {
+      need(given, 'registry', 'version', 'out', 'key');
+      await release({ ...given, stageName });
+      console.log(`images: ${resolve(given.out, `konzilo-compose-${given.version}.tgz`)}`);
+    } else if (step === 'check') {
+      need(given, 'out', 'key');
+      await check({ ...given, files: given.rest });
+    } else {
+      throw new Error('usage: images.js release | check [--option value]… [file]…');
+    }
   } catch (error) {
     console.error(`images: ${error.message}`);
     process.exitCode = 1;
   }
 }
-

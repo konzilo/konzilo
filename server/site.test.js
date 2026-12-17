@@ -3,9 +3,9 @@
 // flags as anyone runs it, from a release of this checkout that the test makes as a release is made
 // (ADR 0005, ADR 0011): the core's images for both platforms, in a registry the test runs on this
 // machine, listed, scanned and signed, and a site repository that `new-site --release` makes from
-// the release's files, which the test serves from this machine and the line clones, with no
-// checkout of the core on the server; the line checks the images' signatures against the public key
-// before it starts them. It proves there what no local copy can:
+// the release's files, having checked their signatures, which the test serves from this machine and
+// the line clones, with no checkout of the core on the server; the line checks the images'
+// signatures and the lists of their contents against the public key before it starts them. It proves there what no local copy can:
 // the server as the line prepares it, Docker with user namespaces, a firewall that lets in SSH, 80
 // and 443 alone, for containers' published ports too, and unattended security updates, and a second
 // run of the line that changes nothing;
@@ -55,7 +55,7 @@ import { freePort } from '../acceptance/lib/site.js';
 import { totp } from '../src/totp.js';
 import { serverBrowsers } from './lib/browsers.js';
 import { labFrom, made as makings } from './lib/lab.js';
-import { coreImagesIn } from '../scripts/images.js';
+import { coreImagesIn } from '../src/core-signatures.js';
 import { asOwner, compose, COMPOSE, install, PLACES, start } from './lib/prepare.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';

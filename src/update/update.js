@@ -21,7 +21,19 @@ import { Refusal } from '../archive/refusal.js';
 import { restoreSite } from '../archive/restore.js';
 import { restoreChoice } from './choice.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
-import { coreImagesIn, cosignImage, pinsOf, RELEASE_COMPOSE_FILES, releaseOf, SIGNING_KEY, verifyArgs } from './signatures.js';
+import { coreImagesIn, cosignImage, onLoopback, pinsFrom, verifyImages } from '../core-signatures.js';
+
+// Where the install line puts the core's maintainers' public key (compose/konzilo-install.sh).
+export const SIGNING_KEY = '/etc/konzilo/image-signing-key.pub';
+
+// The Compose files of a release, in a site's folder, which name the core's images.
+export const RELEASE_COMPOSE_FILES = Object.freeze(['vendor/konzilo/compose/compose.yaml', 'vendor/konzilo/compose/server.yaml']);
+
+// The release the Compose file `text` is of, as its first line names it, or null.
+export const releaseOf = (text) => /^# The Compose file of Konzilo (\S+)'s release/.exec(text)?.[1] ?? null;
+
+// The core's images the release's Compose files `texts` name, each once.
+export const imagesIn = (texts) => [...new Set(texts.filter((text) => text.trim()).flatMap((text) => coreImagesIn(text)))].sort();
 
 // What `start` or `update` will not do, said in plain words; nothing is changed where it is thrown.
 export class UpdateRefusal extends Refusal {}
@@ -108,12 +120,17 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
       if (commit) return git.show(commit, path);
       return existsSync(join(folder, path)) ? readFileSync(join(folder, path), 'utf8') : '';
     }),
-    // Checks the signatures of `references` against the key, by the cosign the folder's pin names.
-    verify(references) {
+    // Checks the signatures of `references` and the lists of their contents against the key, by the
+    // cosign the folder's pin names (src/core-signatures.js), in the server's own network where the
+    // registry is on its loopback.
+    async verify(references) {
       if (!existsSync(key)) throw new UpdateRefusal(`there is no public key at ${key} to check the images' signatures against: give --key <file>, the core's maintainers' public key, as compose/image-signing-key.pub holds it`);
-      const pins = pinsOf(readFileSync(join(folder, 'vendor/konzilo/versions.env'), 'utf8'));
-      const done = spawnSync('docker', verifyArgs({ references, key, cosign: cosignImage(pins) }), { cwd: folder, encoding: 'utf8' });
-      if (done.status !== 0) throw new UpdateRefusal(`the images' signatures do not check against the key ${key}, so nothing is started: ${(done.stderr || done.error?.message || '').trim().split('\n').at(-1)}`);
+      const cosign = cosignImage(pinsFrom(readFileSync(join(folder, 'vendor/konzilo/versions.env'), 'utf8')));
+      try {
+        await verifyImages({ references, key, cosign, network: references.every(onLoopback) ? 'host' : undefined });
+      } catch (error) {
+        throw new UpdateRefusal(`the images' signatures or the lists of their contents do not check against the key ${key}, so nothing is started: ${error.message}`);
+      }
     },
     up: () => docker.compose('up', '--wait', '--wait-timeout', String(WAIT), '--remove-orphans', '--quiet-pull'),
     pull: () => docker.compose('pull', '--quiet'),
@@ -171,10 +188,10 @@ const named = (files) => (releaseOf(files[0]) ? `Konzilo ${releaseOf(files[0])}`
 // pin names check: { release }.
 export async function startSite(server, { log = () => {} } = {}) {
   const files = server.composeFiles();
-  const references = coreImagesIn(files.filter(Boolean));
+  const references = imagesIn(files);
   if (references.length === 0) throw new UpdateRefusal('the site pins no release of the core whose images a server pulls, in vendor/konzilo/ (site-template/README.md, A site that pins a release)');
   log(`checking the signatures of the ${references.length} images of ${named(files)}`);
-  server.verify(references);
+  await server.verify(references);
   log('starting the site, which waits until every container is up');
   try {
     server.up();
@@ -204,10 +221,10 @@ export async function updateSite(server, { log = () => {} } = {}) {
   }
   if (!server.git.contains(from, to)) throw new UpdateRefusal(`the site's folder is at ${from.slice(0, 8)}, which its repository's branch does not hold: the branch was rewritten, or the folder has commits of its own. Bring the folder to the branch by hand`);
   const files = server.composeFiles(to);
-  const references = coreImagesIn(files.filter(Boolean));
+  const references = imagesIn(files);
   if (references.length === 0) throw new UpdateRefusal(`the site at ${to.slice(0, 8)} pins no release of the core whose images a server pulls, in vendor/konzilo/`);
   log(`checking the signatures of the ${references.length} images of ${named(files)}, which ${to.slice(0, 8)} pins`);
-  server.verify(references);
+  await server.verify(references);
 
   const before = { data: server.dataVersions(), hosts: await server.answering() };
   log('taking a backup first');

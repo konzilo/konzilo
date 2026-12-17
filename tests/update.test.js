@@ -1,7 +1,8 @@
 // `konzilo update` and `konzilo start` on a server (ADR 0013): the choice of what an update that did
 // not come up restores, by whether Forgejo's or the service's data moved forward, as a pure
 // function; how far forward each is, read from their databases; the core's images a release's
-// Compose files name and the check of their signatures; the hosts it checks; and the update's steps,
+// Compose files name, whose signatures src/core-signatures.js checks; the hosts it checks; and the
+// update's steps,
 // against stand-ins for Git, Docker and the site, each way it can go.
 
 import assert from 'node:assert/strict';
@@ -15,8 +16,7 @@ import { serverRequest, usageOf, UsageError } from '../src/archive/command.js';
 import { movedParts, restoreChoice } from '../src/update/choice.js';
 import { dataVersions } from '../src/update/data-versions.js';
 import { hostChecks, untilAnswering } from '../src/update/hosts.js';
-import { coreImagesIn, cosignImage, releaseOf, verifyArgs } from '../src/update/signatures.js';
-import { serverSettings, startSite, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
+import { imagesIn, releaseOf, serverSettings, startSite, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
 
 const FORGEJO = { version: 305, forgejo_version: 44, migrations: 120 };
 
@@ -69,18 +69,9 @@ const COMPOSE = [
 const SERVER = ['services:', `  settings:\n    image: ghcr.io/konzilo/konzilo-builder:0.41.0@sha256:${'b'.repeat(64)}`, '  web:\n    ports: !override\n      - "80:80"', ''].join('\n');
 
 test('names the core\'s images a release\'s Compose files run, each once, and the release they are of', () => {
-  assert.deepEqual(coreImagesIn([COMPOSE, SERVER]), [`ghcr.io/konzilo/konzilo-builder:0.41.0@sha256:${'b'.repeat(64)}`, `ghcr.io/konzilo/konzilo-web:0.41.0@sha256:${DIGEST}`]);
+  assert.deepEqual(imagesIn([COMPOSE, SERVER, '']), [`ghcr.io/konzilo/konzilo-builder:0.41.0@sha256:${'b'.repeat(64)}`, `ghcr.io/konzilo/konzilo-web:0.41.0@sha256:${DIGEST}`]);
   assert.equal(releaseOf(COMPOSE), '0.41.0');
   assert.equal(releaseOf('services: {}\n'), null);
-});
-
-test('checks the signatures by the pinned cosign, in the server\'s own network, plain HTTP for a registry on its loopback alone', () => {
-  const cosign = cosignImage({ COSIGN: '3.1.6', COSIGN_DIGEST: DIGEST });
-  assert.equal(cosign, `ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:${DIGEST}`);
-  const references = [`ghcr.io/konzilo/konzilo-web:0.41.0@sha256:${DIGEST}`];
-  assert.deepEqual(verifyArgs({ references, key: '/etc/konzilo/image-signing-key.pub', cosign }), ['run', '--rm', '--network', 'host', '--userns', 'host', '--volume', '/etc/konzilo/image-signing-key.pub:/cosign.pub:ro', cosign, 'verify', '--key', '/cosign.pub', '--insecure-ignore-tlog=true', '--output', 'text', ...references]);
-  const local = [`127.0.0.1:5000/konzilo/konzilo-web:0.41.0@sha256:${DIGEST}`];
-  assert.ok(verifyArgs({ references: local, key: 'k', cosign }).includes('--allow-http-registry'));
 });
 
 test('checks each host of a server by its name, Forgejo\'s by its health, and none of a local copy\'s', () => {

@@ -4,20 +4,25 @@
 // digest and nothing a checkout of the core holds but what the release carries beside them; and
 // the scan's verdict, which stops the release on a known vulnerability rated critical or high for
 // which a fix is available, unless the core's maintainers have let that one through, for a time and
-// a reason. Building, listing, scanning and signing for real is the server test's
-// (server/site.test.js), which runs a site from the images it releases to a registry of its own.
+// a reason; and the order of a release's steps, which publishes nothing before the scan and tags
+// nothing before it is signed. Building, listing, scanning and signing for real is the server
+// test's (server/site.test.js), which runs a site from the images it releases to a registry of its
+// own.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { parse } from 'yaml';
 
-import { coreImagesIn, imagesOf, releaseCompose, releaseFiles, verdict, versionsOf } from '../scripts/images.js';
+import { contentsOf, imagesOf, pins, release, releaseCompose, releaseFiles, run, verdict } from '../scripts/images.js';
+import { coreImagesIn } from '../src/core-signatures.js';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
-const versions = versionsOf(read('versions.env'));
+const versions = pins();
 const OVERRIDE = [{ tag: '!override', collection: 'seq', resolve: (seq) => seq }];
 
 test('builds an image per role, each from its Dockerfile with the pins versions.env gives it', () => {
@@ -81,7 +86,8 @@ test('mounts no checkout of the core, and changes nothing else of the core\'s Co
   assert.doesNotMatch(compose, /konzilo-[a-z]+:\$\{KONZILO_SITE\}/);
   // The source's lines in their order, but a build's, an image the release names by its digest in
   // its place, and a checkout's mount; the release's, after its own words above the source's.
-  const GONE = /^\s+(build:|context:|dockerfile:|args:|NODE:|NODE_DIGEST:|CADDY:|CADDY_DIGEST:|TYPESENSE:|TYPESENSE_DIGEST:|GIT_LFS:|GIT_LFS_AMD64_SHA256:|GIT_LFS_ARM64_SHA256:|RESTIC:|RESTIC_DIGEST:|RCLONE:|RCLONE_DIGEST:|- \$\{KONZILO_CORE\}:\$\{KONZILO_CORE\}:ro$)/;
+  const args = [...new Set(imagesOf(read('compose/compose.yaml'), versions).flatMap((image) => Object.keys(image.args)))];
+  const GONE = new RegExp(`^\\s+(build:|context:|dockerfile:|args:|${args.map((arg) => `${arg}:`).join('|')}|- \\$\\{KONZILO_CORE\\}:\\$\\{KONZILO_CORE\\}:ro$)`);
   for (const [made, path] of [[compose, 'compose/compose.yaml'], [server, 'compose/server.yaml']]) {
     const source = read(path);
     const body = made.slice(made.indexOf(source.split('\n')[0]));
@@ -158,6 +164,40 @@ test('stops the release on an acceptance that meets no finding, and says what to
   assert.match(said.text, /meets nothing.*konzilo-web.*zlib 1\.3/s);
 });
 
+// A list that names an image's distribution, from its os-release, and none of the packages the
+// distribution's records hold, says the records are gone, and a scan of it would find nothing of
+// them, so it stops the release rather than pass it; an image with no distribution has none to name.
+test('stops the release on a list that names its image\'s distribution and none of that distribution\'s packages', () => {
+  const said = verdict({
+    scans: [
+      { image: 'konzilo-service', platform: 'linux/amd64', matches: [], distribution: 'Debian GNU/Linux 13 (trixie)', osPackages: 0 },
+      { image: 'konzilo-service', platform: 'linux/arm64', matches: [], distribution: 'Debian GNU/Linux 13 (trixie)', osPackages: 6 },
+      { image: 'konzilo-web', platform: 'linux/amd64', matches: [], distribution: 'Alpine Linux v3.24', osPackages: 32 },
+      { image: 'konzilo-scratch', platform: 'linux/amd64', matches: [], distribution: null, osPackages: 0 },
+    ],
+    accepted: [],
+    today: TODAY,
+  });
+  assert.equal(said.passed, false);
+  assert.deepEqual(said.blind, [{ image: 'konzilo-service', platform: 'linux/amd64', distribution: 'Debian GNU/Linux 13 (trixie)' }]);
+  assert.match(said.text, /names its distribution and none of its packages.*\n- konzilo-service, linux\/amd64: Debian GNU\/Linux 13 \(trixie\)$/s);
+});
+
+// An acceptance is a promise to look again within six weeks (docs/agents/release.md), so one whose
+// day lies further from the release's day than that stops the release, though it meets what it lets
+// through.
+test('stops the release on an acceptance whose day is more than six weeks after the release\'s', () => {
+  const scans = [{ image: 'konzilo-builder', platform: 'linux/arm64', matches: [finding('GHSA-1', 'High', 'tar', '7.5.22')] }];
+  const until = (day) => [{ image: 'konzilo-builder', package: 'tar', version: '7.5.22', vulnerabilities: ['GHSA-1'], until: day, why: 'npm holds tar 7, and the fix is in tar 8.' }];
+  const sixWeeks = verdict({ scans, accepted: until('2027-01-28'), today: TODAY });
+  assert.equal(sixWeeks.passed, true, sixWeeks.text);
+  const further = verdict({ scans, accepted: until('2027-01-29'), today: TODAY });
+  assert.equal(further.passed, false);
+  assert.deepEqual(further.stops, []);
+  assert.deepEqual(further.ahead.map(({ until: day }) => day), ['2027-01-29']);
+  assert.match(further.text, /more than six weeks after the release's day, 2026-12-17; give it 2027-01-28 at the latest:\n- konzilo-builder: tar 7\.5\.22, GHSA-1, until 2027-01-29/);
+});
+
 test('says, for what stops it, the entry that would let each package through, for a maintainer to give a reason and a day', () => {
   const said = verdict({ scans: [{ image: 'konzilo-web', platform: 'linux/amd64', matches: [finding('CVE-1', 'High', 'zlib', '1.3'), finding('CVE-2', 'Critical', 'zlib', '1.3')] }, { image: 'konzilo-web', platform: 'linux/arm64', matches: [finding('CVE-1', 'High', 'zlib', '1.3')] }], accepted: [], today: TODAY });
   const entries = JSON.parse(said.text.slice(said.text.indexOf('[')));
@@ -175,4 +215,75 @@ test('holds the list of what is let through to its shape, each with a reason and
     assert.ok(entry.vulnerabilities.length > 0);
     assert.ok(entry.why.length > 20, `${entry.package}: a reason`);
   }
+});
+
+// What scan() gives the verdict of each platform's list: the distribution syft read from the
+// image's os-release, and how many of the list's packages are a distribution's, by their purls.
+test('reads from a list of contents the distribution it names and how many of its packages are a distribution\'s', () => {
+  const spdx = { packages: [
+    { name: 'busybox', externalRefs: [{ referenceCategory: 'PACKAGE-MANAGER', referenceType: 'purl', referenceLocator: 'pkg:apk/alpine/busybox@1.37.0-r32?arch=aarch64&distro=alpine-3.24.0' }] },
+    { name: 'libc6', externalRefs: [{ referenceCategory: 'PACKAGE-MANAGER', referenceType: 'purl', referenceLocator: 'pkg:deb/debian/libc6@2.41-12?arch=arm64&distro=debian-13' }] },
+    { name: 'stdlib', externalRefs: [{ referenceCategory: 'PACKAGE-MANAGER', referenceType: 'purl', referenceLocator: 'pkg:golang/stdlib@1.27.3' }] },
+    { name: 'docker.io/library/caddy', externalRefs: [{ referenceCategory: 'PACKAGE-MANAGER', referenceType: 'purl', referenceLocator: 'pkg:oci/caddy@sha256%3Aabc' }] },
+    { name: 'a file', externalRefs: [] },
+  ] };
+  assert.deepEqual(contentsOf({ spdx, syft: { distro: { prettyName: 'Alpine Linux v3.24', id: 'alpine', versionID: '3.24.0' } } }), { distribution: 'Alpine Linux v3.24', osPackages: 2 });
+  assert.deepEqual(contentsOf({ spdx: { packages: [] }, syft: { distro: {} } }), { distribution: null, osPackages: 0 });
+});
+
+// A step that fails says which tool did what, and how it ended, its own words on standard error.
+test('names the tool, what it did and how it ended where a step fails, a signal by its name', () => {
+  assert.throws(() => run('sh', ['-c', 'exit 3'], { what: 'syft, listing konzilo-web for linux/arm64' }), { message: 'syft, listing konzilo-web for linux/arm64: exit status 3' });
+  assert.throws(() => run('sh', ['-c', 'kill -TERM $$'], { what: 'grype, scanning konzilo-web for linux/amd64' }), { message: 'grype, scanning konzilo-web for linux/amd64: stopped by SIGTERM' });
+});
+
+// The release's steps, each a stand-in that says when it runs: nothing reaches the registry the
+// release publishes to before the scan passes, nothing there is tagged before it is signed, and the
+// release's own registry, the stage, goes whatever happened.
+describe('a release\'s steps', () => {
+  const stepsOf = (passed) => {
+    const ran = [];
+    const built = { 'konzilo-web': { digest: DIGEST('a'), platforms: { 'linux/amd64': DIGEST('1'), 'linux/arm64': DIGEST('2') } } };
+    const steps = {
+      stage: async () => {
+        ran.push('stage');
+        return { registry: '127.0.0.1:5999/konzilo', network: 'container:stage', remove: () => ran.push('stage gone') };
+      },
+      build: () => ran.push('build') && built,
+      list: () => ran.push('list'),
+      scan: () => ran.push('scan') && { passed, text: passed ? '' : 'A known vulnerability … stops the release:' },
+      publish: ({ registry }) => ran.push('publish') && { 'konzilo-web': { reference: `${registry}/konzilo-web:1.2.3@${DIGEST('a')}`, platforms: built['konzilo-web'].platforms } },
+      sign: () => ran.push('sign'),
+      tag: () => ran.push('tag'),
+      compose: ({ out }) => ran.push('compose') && `${out}/konzilo-compose-1.2.3.tgz`,
+      signFiles: ({ files }) => ran.push(`sign ${files.map((file) => file.split('/').at(-1)).join(' and ')}`),
+    };
+    return { ran, steps };
+  };
+  let out;
+  before(() => {
+    out = mkdtempSync(join(tmpdir(), 'konzilo-release-steps-'));
+  });
+  after(() => rmSync(out, { recursive: true, force: true }));
+
+  test('lists and scans in its own registry, then copies to the registry by digest, signs, tags, and signs its files', async () => {
+    const { ran, steps } = stepsOf(true);
+    await release({ registry: 'ghcr.io/konzilo', version: '1.2.3', out, key: '/k/cosign.key', package: '/p/kntnt-konzilo-1.2.3.tgz', say: () => {} }, steps);
+    assert.deepEqual(ran, ['stage', 'build', 'list', 'scan', 'publish', 'sign', 'tag', 'compose', 'sign konzilo-compose-1.2.3.tgz and kntnt-konzilo-1.2.3.tgz', 'stage gone']);
+    assert.equal(JSON.parse(readFileSync(join(out, 'images.json'), 'utf8')).images['konzilo-web'].reference, `ghcr.io/konzilo/konzilo-web:1.2.3@${DIGEST('a')}`);
+  });
+
+  test('publishes, signs and tags nothing where the scan stops it', async () => {
+    const { ran, steps } = stepsOf(false);
+    await assert.rejects(release({ registry: 'ghcr.io/konzilo', version: '1.2.3', out, key: '/k/cosign.key', say: () => {} }, steps), /the scan stops the release:\nA known vulnerability/);
+    assert.deepEqual(ran, ['stage', 'build', 'list', 'scan', 'stage gone']);
+  });
+
+  test('tags nothing where signing fails', async () => {
+    const { ran, steps } = stepsOf(true);
+    await assert.rejects(release({ registry: 'ghcr.io/konzilo', version: '1.2.3', out, key: '/k/cosign.key', say: () => {} }, { ...steps, sign: () => {
+      throw new Error('cosign, signing konzilo-web: exit status 1');
+    } }), /cosign, signing konzilo-web/);
+    assert.deepEqual(ran, ['stage', 'build', 'list', 'scan', 'publish', 'stage gone']);
+  });
 });
