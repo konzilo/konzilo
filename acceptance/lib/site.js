@@ -97,7 +97,7 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     remove() {
       spawnSync('docker', ['compose', 'down', '--volumes', '--remove-orphans', '--timeout', '2'], { cwd: directory, env });
       // A site's images go by its name, and Docker's cache keeps what they are made of.
-      if (images) spawnSync('docker', ['image', 'rm', `konzilo-web:${name}`, `konzilo-builder:${name}`, `konzilo-typesense:${name}`], { env });
+      if (images) spawnSync('docker', ['image', 'rm', `konzilo-web:${name}`, `konzilo-builder:${name}`, `konzilo-service:${name}`, `konzilo-typesense:${name}`], { env });
       rmSync(folder, { recursive: true, force: true });
     },
   };

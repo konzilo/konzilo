@@ -34,7 +34,7 @@ const versions = read('versions.env');
 test('names the images it builds by the site, so that sites on one machine keep their own', () => {
   const built = [...compose.matchAll(/^\s+image: (konzilo-\S+)$/gm)].map(([, reference]) => reference);
   assert.ok(built.length > 0);
-  for (const reference of built) assert.match(reference, /^konzilo-(web|builder|typesense):\$\{KONZILO_SITE\}$/, reference);
+  for (const reference of built) assert.match(reference, /^konzilo-(web|builder|service|typesense):\$\{KONZILO_SITE\}$/, reference);
 });
 
 // A test's site removes its images by its name, since nothing else does: every one Compose
@@ -54,9 +54,10 @@ test('names every image by a digest from versions.env, and holds no version of i
   for (const [, key] of compose.matchAll(/\$\{([A-Z_]+_DIGEST|FORGEJO|CADDY|NODE_RELEASE|TYPESENSE|MAILPIT)\}/g)) {
     assert.match(versions, new RegExp(`^${key}=`, 'm'), key);
   }
-  for (const dockerfile of ['compose/web/Dockerfile', 'compose/builder/Dockerfile', 'compose/typesense/Dockerfile']) {
-    for (const [, from] of read(dockerfile).matchAll(/^FROM (\S+)/gm)) {
-      assert.match(from, /@sha256:\$\{[A-Z_]+_DIGEST\}$/, `${dockerfile}: ${from}`);
+  // Every stage from an image by its digest, but one from nothing, `scratch`, which is no image.
+  for (const dockerfile of ['compose/web/Dockerfile', 'compose/builder/Dockerfile', 'compose/service/Dockerfile', 'compose/typesense/Dockerfile']) {
+    for (const [, from] of read(dockerfile).matchAll(/^FROM (?:--platform=\S+ )?(\S+)/gm)) {
+      if (from !== 'scratch') assert.match(from, /@sha256:\$\{[A-Z_]+_DIGEST\}$/, `${dockerfile}: ${from}`);
     }
   }
 });
@@ -485,6 +486,23 @@ test('logs each first page of a search with words, with the time, the words and 
 
 test('mounts Docker\'s socket nowhere', () => {
   assert.doesNotMatch(compose, /docker\.sock/);
+});
+
+// Every container is held to a share of the processor beside its memory and its processes
+// (ADR 0005), so that a build cannot starve the public site: each service of `compose.yaml`, and
+// each the server overlay adds, states the three, none more processors than the smallest server
+// has, two, since Docker refuses to start a container given more than the machine has.
+test('limits every container\'s processor, memory and processes, none to more than two processors', () => {
+  const services = (path) => parse(read(path), { merge: true, customTags: [{ tag: '!override', collection: 'seq', resolve: (seq) => seq }] }).services;
+  const core = services('compose/compose.yaml');
+  const added = Object.fromEntries(Object.entries(services('compose/server.yaml')).filter(([name]) => !Object.hasOwn(core, name)));
+  assert.ok(Object.keys(added).length > 0, 'the server overlay adds its settings\' checker');
+  for (const [name, service] of Object.entries({ ...core, ...added })) {
+    assert.equal(typeof service.cpus, 'number', `${name} states cpus: beside mem_limit:`);
+    assert.ok(service.cpus > 0 && service.cpus <= 2, `${name}: cpus ${service.cpus}`);
+    assert.ok(service.mem_limit, `${name} states mem_limit:`);
+    assert.ok(Number.isInteger(service.pids_limit), `${name} has pids_limit:`);
+  }
 });
 
 // The git host's part of the Caddyfile, Forgejo's, whose handles run in order.

@@ -40,6 +40,7 @@ services:
     image: konzilo-builder:${KONZILO_SITE}
     network_mode: none
     restart: "no"
+    cpus: 0.25
     mem_limit: 128m
     command: ["node", "/konzilo/bin/konzilo-server-settings.js"]
     environment:
@@ -176,7 +177,7 @@ services:
   # lets through what a run asks of a public address alone, by a tunnel asked for by CONNECT or a
   # plain HTTP request passed on, every address a name or a redirect leads to checked, unless
   # KONZILO_SOURCE_PRIVATE_HOSTS names the host, and says in its log each host it refuses. It holds
-  # no credential and mounts nothing.
+  # no credential and mounts nothing. It runs from the builder's image, which holds the core.
   sources-proxy:
     read_only: true
     cap_drop: [ALL]
@@ -189,6 +190,7 @@ services:
     networks: [sources, sources-way-out]
     restart: unless-stopped
     stop_grace_period: 1s
+    cpus: 0.25
     mem_limit: 128m
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3128/health').then((a) => process.exit(a.ok ? 0 : 1), () => process.exit(1))"]

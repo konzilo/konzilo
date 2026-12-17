@@ -26,7 +26,18 @@ A Compose project runs these as programs of their own. Konzilo talks to them and
 | [Mailpit](https://mailpit.axllent.org) | Keeps the mail a local copy sends, and shows it on a page of its own | MIT |
 | [Git](https://git-scm.com) and [Git LFS](https://git-lfs.com) | Keep the content, its history and the originals | GPL-2.0 and MIT |
 
-The images are built on those of Node.js, Caddy and Forgejo, and on Debian and Alpine Linux below them, each with the licenses of what it holds.
+The core's images are built on those of Node.js, Caddy and Typesense, and on Debian, Ubuntu and Alpine Linux below them, each with the licenses of what it holds; Forgejo and Mailpit run from their makers' own images.
+
+## What makes a release
+
+A release runs these as programs of their own, each from its maker's image, to sign the core's images, list what each holds and scan the lists. None is part of a site.
+
+| Program | What it does for a release | License |
+|---|---|---|
+| [cosign](https://github.com/sigstore/cosign), by the Sigstore project | Signs each image, and attests its list of contents, by the maintainers' key, and checks a signature | Apache-2.0 |
+| [Syft](https://github.com/anchore/syft), by Anchore | Lists what each image holds | Apache-2.0 |
+| [Grype](https://github.com/anchore/grype), by Anchore | Scans each list for known vulnerabilities | Apache-2.0 |
+| [Distribution](https://distribution.github.io/distribution/)'s registry | Holds the images the server test releases, on the machine that runs it | Apache-2.0 |
 
 ## Libraries the code uses directly
 
