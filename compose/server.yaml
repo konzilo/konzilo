@@ -54,6 +54,7 @@ services:
     network_mode: none
     restart: "no"
     cpus: 0.25
+    cpu_shares: 1024
     mem_limit: 128m
     command: ["node", "/konzilo/bin/konzilo-server-settings.js"]
     volumes:
@@ -233,6 +234,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 1s
     cpus: 0.25
+    cpu_shares: 128
     mem_limit: 128m
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3128/health').then((a) => process.exit(a.ok ? 0 : 1), () => process.exit(1))"]

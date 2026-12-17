@@ -497,21 +497,30 @@ test('mounts Docker\'s socket nowhere', () => {
   assert.doesNotMatch(compose, /docker\.sock/);
 });
 
-// Every container is held to a share of the processor beside its memory and its processes
-// (ADR 0005), so that a build cannot starve the public site: each service of `compose.yaml`, and
-// each the server overlay adds, states the three, none more processors than the smallest server
-// has, two, since Docker refuses to start a container given more than the machine has.
-test('limits every container\'s processor, memory and processes, none to more than two processors', () => {
+// Every container is held to a ceiling on the processor beside its memory and its processes, and
+// weighs what it does while the processors are busy (ADR 0005): each service of `compose.yaml`, and
+// each the server overlay adds, states the four, none more processors than the smallest server has,
+// two, since Docker refuses to start a container given more than the machine has. A ceiling
+// reserves nothing, so what works in the background weighs an eighth of the rest, and under
+// contention the public site, `visitors`, Forgejo, which editors wait on, Typesense and `editors`
+// come before the builds, the live preview, the data sources and their proxy, the purge and the
+// backup.
+test('limits every container\'s processor, memory and processes, none to more than two processors, and weighs the background below the site', () => {
   const services = (path) => parse(read(path), { merge: true, customTags: [{ tag: '!override', collection: 'seq', resolve: (seq) => seq }] }).services;
   const core = services('compose/compose.yaml');
   const added = Object.fromEntries(Object.entries(services('compose/server.yaml')).filter(([name]) => !Object.hasOwn(core, name)));
   assert.ok(Object.keys(added).length > 0, 'the server overlay adds its settings\' checker');
-  for (const [name, service] of Object.entries({ ...core, ...added })) {
+  const all = { ...core, ...added };
+  for (const [name, service] of Object.entries(all)) {
     assert.equal(typeof service.cpus, 'number', `${name} states cpus: beside mem_limit:`);
     assert.ok(service.cpus > 0 && service.cpus <= 2, `${name}: cpus ${service.cpus}`);
+    assert.ok(Number.isInteger(service.cpu_shares), `${name} states cpu_shares: beside cpus:`);
     assert.ok(service.mem_limit, `${name} states mem_limit:`);
     assert.ok(Number.isInteger(service.pids_limit), `${name} has pids_limit:`);
   }
+  const BACKGROUND = ['builder', 'preview', 'sources', 'sources-proxy', 'purge', 'backup'];
+  for (const name of BACKGROUND) assert.equal(all[name].cpu_shares, 128, `${name} works in the background`);
+  for (const [name, service] of Object.entries(all)) if (!BACKGROUND.includes(name)) assert.equal(service.cpu_shares, 1024, `${name} weighs Docker's default`);
 });
 
 // The git host's part of the Caddyfile, Forgejo's, whose handles run in order.
