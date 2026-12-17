@@ -83,6 +83,25 @@ describe('the lab', () => {
     ]);
   });
 
+  // A second server, for a backup's destination and its restore (ADR 0099), made once the lab has
+  // room, and the site's names led to it alone.
+  test('makes a server once there is room among those it counts, and leads names to another server alone', async () => {
+    const { lab, asked } = standInLab();
+    let running = 3;
+    lab.room = { most: 3, among: { 'konzilo-run': '147' } };
+    lab.servers.list = async (labels) => (asked.push(['list', labels]), Array.from({ length: running -= 1 }, (unused, at) => ({ id: at })));
+    const run = made(lab);
+    await run.server(`${lab.label}-b`, 'key');
+    assert.deepEqual(asked.filter(([what]) => what === 'list').length, 1, 'two of three ran, so there was room');
+    await run.point(['server-abc123.example.org'], '192.0.2.7');
+    await run.repoint(['server-abc123.example.org'], '192.0.2.8');
+    assert.deepEqual(asked.filter(([what]) => what !== 'list').slice(1), [
+      ['set', 'server-abc123.example.org', 'A', '192.0.2.7'],
+      ['remove record', 'r-server-abc123.example.org'],
+      ['set', 'server-abc123.example.org', 'A', '192.0.2.8'],
+    ]);
+  });
+
   test('removes all it can, and names what it could not', async () => {
     const { lab, asked } = standInLab({ failing: ['r-server-abc123.example.org'] });
     const run = made(lab);
