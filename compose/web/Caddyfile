@@ -1,6 +1,9 @@
-# One port per host, each its own origin, as ADR 0002 has it locally. Each peer is reached where
-# a setting of its own says, KONZILO_PEER_*, by default where Compose puts it, which Compose leaves
-# as it is (compose/README.md, What another arrangement sets).
+# One port per host, each its own origin, as ADR 0002 has it locally; on a server, one name per
+# host, each with a certificate Caddy obtains by itself, which the server overlay says by
+# KONZILO_WEB_HTTPS=on and the hosts' names, KONZILO_HOST_*, each at the port 443. A local copy sets
+# neither, and each host is addressed by its port alone. Each peer is reached where a setting of its
+# own says, KONZILO_PEER_*, by default where Compose puts it, which Compose leaves as it is
+# (compose/README.md, What another arrangement sets).
 #
 # Each host answers for the web server's own names alone, KONZILO_WEB_HOSTS, by default a local
 # copy's, the loopback's, which a page elsewhere cannot make its own, as it can a name of its own
@@ -8,11 +11,22 @@
 # runs: Caddy runs a release's redirects and headers before any `handle`, and a `handle` with a path
 # before one without, so each host's own is in the one `handle` after the refusal.
 
+# How certificates are had: a local copy's hosts have none, and a server's each have one from the
+# CA its settings name, Let's Encrypt's unless another is set, with the address the CA may write to
+# about them.
+(https_off) {
+	auto_https off
+}
+(https_on) {
+	email {$KONZILO_CERTIFICATE_EMAIL}
+	acme_ca {$KONZILO_CERTIFICATE_CA}
+}
+
 {
 	admin off
-	auto_https off
 	persist_config off
 	skip_install_trust
+	import https_{$KONZILO_WEB_HTTPS:off}
 }
 
 # Misdirected, with nothing of the host's, and nothing logged.
@@ -23,12 +37,53 @@
 	}
 }
 
+# A server's names that lead to its public host, such as www, which the public host's block answers
+# for too: each answers with a permanent redirect to the same path on the public host, and nothing
+# of the site's. A local copy has none.
+(redirects_off) {
+}
+(redirects_on) {
+	@konzilo_redirected not host {$KONZILO_HOST_SITE}
+	handle @konzilo_redirected {
+		redir https://{$KONZILO_HOST_SITE}{uri} permanent
+	}
+}
+
+# What a server answers beside its hosts, whose blocks answer for their names alone: every other
+# name, over HTTP and over HTTPS, misdirected with nothing in it, and nothing logged, as within each
+# host's block; and the health check's own host, on the loopback alone and over HTTP, which needs no
+# certificate, with the editor's page and Forgejo's health through the proxy, as a local copy's are
+# checked at their hosts' ports. A name with no certificate here meets no TLS at all. A local copy
+# has none of these, each of its hosts at a port of its own.
+(hosts_off) {
+}
+(hosts_on) {
+	:80 {
+		respond 421
+	}
+	:443 {
+		respond 421
+	}
+	http://127.0.0.1:2080 {
+		bind 127.0.0.1
+		handle /api/healthz {
+			reverse_proxy {$KONZILO_PEER_FORGEJO:http://forgejo:3000}
+		}
+		handle {
+			root * /srv/admin
+			file_server
+		}
+	}
+}
+import hosts_{$KONZILO_WEB_HTTPS:off}
+
 # The public site: static pages, and nothing that holds a draft. `current` moves to a new
 # release all at once (ADR 0031), and the release's headers and redirects are read from what
 # the build wrote beside its pages, which this server looks for by itself: it runs with
 # `--watch`, and reloads only when they have changed. There are none before the first build.
-:{$KONZILO_PORT_SITE} {
+{$KONZILO_HOST_SITE}:{$KONZILO_PORT_SITE} {$KONZILO_REDIRECT_HOSTS} {
 	import own_hosts
+	import redirects_{$KONZILO_WEB_HTTPS:off}
 	# Where its files are, which its errors read too, until the release's rules name its own.
 	root * /srv/site/current/pages
 	# The log of addresses not found (ADR 0040): a line for each 404 the host answers a GET or a
@@ -220,7 +275,7 @@
 # opener policy, since its sign-in uses a popup. It holds a write token in the
 # browser, so it never shows anything an editor wrote as HTML: the page in its preview
 # pane comes from the preview's origin (ADR 0032).
-:{$KONZILO_PORT_ADMIN} {
+{$KONZILO_HOST_ADMIN}:{$KONZILO_PORT_ADMIN} {
 	import own_hosts
 	handle {
 		encode zstd gzip
@@ -290,7 +345,7 @@
 # link's address, /share/ and below, which the service in its role for editors answers from the
 # share's build, checking the share's cookie at every request, so that a link never reaches the
 # dev server. A secret posted is cut off at four kilobytes, and nothing is logged.
-:{$KONZILO_PORT_PREVIEW} {
+{$KONZILO_HOST_PREVIEW}:{$KONZILO_PORT_PREVIEW} {
 	import own_hosts
 	handle {
 		@share path /share /share/*
@@ -315,7 +370,7 @@
 # Forgejo, closed at the proxy but for what signing in, saving and media need
 # (ADR 0007). No Forgejo setting turns tokens off, so this is the one place to do it,
 # and it stands from the first start, since a token made before it goes on working.
-:{$KONZILO_PORT_GIT} {
+{$KONZILO_HOST_GIT}:{$KONZILO_PORT_GIT} {
 	import own_hosts
 	handle {
 		# First, and inside a handle: Caddy runs `handle` before a bare `respond`.

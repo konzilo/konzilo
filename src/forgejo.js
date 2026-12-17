@@ -2,11 +2,15 @@
 
 import { totp } from './totp.js';
 
-// What Git needs to reach a repository with a credential that is never written to disk.
-export const gitEnvironment = ({ user, token, home }) => ({
-  PATH: process.env.PATH,
+// What Git needs to reach a repository with a credential that is never written to disk, and, where
+// `environment`, the program's, names the CA's roots in KONZILO_CERTIFICATE_ROOTS, as a server
+// whose CA no system trusts does, those roots, which Git and Git LFS check Forgejo's certificate
+// against where an LFS answer leads to its public address.
+export const gitEnvironment = ({ user, token, home }, environment = process.env) => ({
+  PATH: environment.PATH,
   HOME: home,
   GIT_TERMINAL_PROMPT: '0',
+  ...(environment.KONZILO_CERTIFICATE_ROOTS ? { GIT_SSL_CAINFO: environment.KONZILO_CERTIFICATE_ROOTS } : {}),
   GIT_CONFIG_COUNT: '1',
   GIT_CONFIG_KEY_0: 'http.extraHeader',
   GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`${user}:${token}`).toString('base64')}`,

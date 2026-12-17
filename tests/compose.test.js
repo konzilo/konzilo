@@ -124,12 +124,18 @@ test('says that the service\'s data holds the data sources, their settings, secr
 });
 
 // What a server sets in place of a local copy's defaults, each in the guide's table with its
-// default, so that a variable with a default no one is told of cannot slip in. One that only
-// another arrangement sets is in that table instead. An empty default is said in words, since a
-// code span cannot be empty.
-test('names every variable it has a default for in the guide, with that default', () => {
-  const defaults = Object.fromEntries([...compose.matchAll(/\$\{([A-Z_]+):-((?:[^${}]|\$\{[A-Z_]+\})*)\}/g)].map(([, name, value]) => [name, value === '' ? null : value]));
+// default, so that a variable with a default no one is told of cannot slip in, the server
+// overlay's among them, which a server's settings are. One that only another arrangement sets is
+// in that table instead. An empty default is said in words, since a code span cannot be empty, and
+// a default within a default is written as a plain `${NAME}`.
+test('names every variable it or the server overlay has a default for in the guide, with that default', () => {
+  const defaultsIn = (text) => Object.fromEntries([...text.matchAll(/\$\{([A-Z_]+):?-((?:[^${}]|\$\{[A-Z_]+(?::-)?\})*)\}/g)].map(([, name, value]) => [name, value === '' ? null : value.replaceAll(':-}', '}')]));
+  const local = defaultsIn(compose);
+  const overlay = defaultsIn(read('compose/server.yaml'));
+  for (const [name, value] of Object.entries(overlay)) if (Object.hasOwn(local, name)) assert.equal(value, local[name], `${name} has one default`);
+  const defaults = { ...local, ...overlay };
   assert.ok(Object.hasOwn(defaults, 'KONZILO_FORGEJO_MAIL'));
+  assert.ok(Object.hasOwn(defaults, 'KONZILO_PUBLIC_HOST'));
   const arranged = tableOf('What another arrangement sets');
   assert.deepEqual(tableOf('What a server sets'), Object.fromEntries(Object.entries(defaults).filter(([name]) => !Object.hasOwn(arranged, name))));
   for (const [name, value] of Object.entries(defaults)) if (Object.hasOwn(arranged, name)) assert.equal(arranged[name], value, name);
@@ -315,7 +321,7 @@ test('lets what shares the web server\'s network reach it by the local name', ()
 // by the scheme http:, and any other as it is (ADR 0002).
 test('names Forgejo and the live preview in the editor\'s policy as a policy can, a local copy\'s at [::1] by the scheme', () => {
   const caddyfile = read('compose/web/Caddyfile');
-  const admin = /^:\{\$KONZILO_PORT_ADMIN\} \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
+  const admin = /^\{\$KONZILO_HOST_ADMIN\}:\{\$KONZILO_PORT_ADMIN\} \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
   const policy = /^\t{3}Content-Security-Policy "([^"]+)"$/m.exec(admin)[1];
   assert.doesNotMatch(policy, /\{\$KONZILO_[A-Z]+_ORIGIN\}/, 'no origin as Compose writes it');
   for (const [name, placeholder] of [['FORGEJO', 'konzilo_forgejo_source'], ['PREVIEW', 'konzilo_preview_source']]) {
@@ -368,7 +374,9 @@ test('answers for its own names alone, on each of its four hosts, and refuses ev
   assert.equal(fallback, 'localhost 127.0.0.1 ::1 *.localhost');
   // At its own level, as Caddy sorts it: the refusal, and one handle that holds the rest.
   const level = (block, depth) => code(block).split('\n').filter((line) => new RegExp(`^\\t{${depth}}[^\\t}]`).test(line)).map((line) => line.trim());
-  const hosts = [...caddyfile.matchAll(/^:\{\$KONZILO_PORT_([A-Z]+)\} \{\n([\s\S]*?)\n\}$/gm)];
+  // Each by its port locally and by its name on a server, the public host's with the names that
+  // lead to it.
+  const hosts = [...caddyfile.matchAll(/^\{\$KONZILO_HOST_([A-Z]+)\}:\{\$KONZILO_PORT_\1\}(?: \{\$KONZILO_REDIRECT_HOSTS\})? \{\n([\s\S]*?)\n\}$/gm)];
   assert.deepEqual(hosts.map(([, name]) => name).sort(), ['ADMIN', 'GIT', 'PREVIEW', 'SITE']);
   for (const [, name, block] of hosts) {
     const directives = level(block, 1);
@@ -376,7 +384,7 @@ test('answers for its own names alone, on each of its four hosts, and refuses ev
     // `root` only sets where the files are, which the public site's errors read too, and the logs
     // of addresses not found and of searches only what is written of an answer, which nothing is
     // of a refusal.
-    const own = name === 'SITE' ? ['log_skip', 'log not_found {', 'log searches {', 'handle {', 'handle_errors {'] : ['handle {'];
+    const own = name === 'SITE' ? ['import redirects_{$KONZILO_WEB_HTTPS:off}', 'log_skip', 'log not_found {', 'log searches {', 'handle {', 'handle_errors {'] : ['handle {'];
     assert.deepEqual(directives.slice(1).filter((line) => !line.startsWith('root ')), own, name);
   }
   const errors = hosts.find(([, name]) => name === 'SITE')[2].split('\n\thandle_errors {\n')[1];
@@ -392,7 +400,7 @@ test('answers for its own names alone, on each of its four hosts, and refuses ev
 // reads every line it writes.
 test('logs the public host\'s addresses not found with the time and the path alone, and nothing of any other answer or host', () => {
   const caddyfile = read('compose/web/Caddyfile');
-  const host = /^:\{\$KONZILO_PORT_SITE\} \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
+  const host = /^\{\$KONZILO_HOST_SITE\}:\{\$KONZILO_PORT_SITE\} \{\$KONZILO_REDIRECT_HOSTS\} \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
   assert.deepEqual(caddyfile.match(/^\t+log\b.*\{$/gm), ['\tlog not_found {', '\tlog searches {'], 'two logs, the public host\'s');
   assert.match(host, /^\tlog_skip$/m);
   const log = /^\tlog not_found \{\n([\s\S]*?)\n\t\}$/m.exec(host)[1];
@@ -420,7 +428,7 @@ test('logs the public host\'s addresses not found with the time and the path alo
 // writes it in the acceptance suite, which reads every line it writes.
 test('logs each first page of a search with words, with the time, the words and their language alone, in a log of its own that the service folds', () => {
   const caddyfile = read('compose/web/Caddyfile');
-  const host = /^:\{\$KONZILO_PORT_SITE\} \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
+  const host = /^\{\$KONZILO_HOST_SITE\}:\{\$KONZILO_PORT_SITE\} \{\$KONZILO_REDIRECT_HOSTS\} \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
   const log = /^\tlog searches \{\n([\s\S]*?)\n\t\}$/m.exec(host)[1];
   assert.match(log, /^\t\toutput file \/srv\/searches\/searches\.log \{\n\t\t\troll_size 10MiB\n\t\t\troll_keep 1\n\t\t\troll_uncompressed\n\t\t\}$/m);
   const deleted = [...log.matchAll(/^\t{4}([a-z_]+) delete$/gm)].map(([, field]) => field).sort();

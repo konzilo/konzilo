@@ -27,6 +27,11 @@ export function isLocalOrigin(value) {
   return url.protocol === 'http:' && isLocalName(url.hostname) && url.origin === value;
 }
 
+// Whether a copy whose hosts' origins are `origins` is a local copy: each of them a local copy's
+// origin. A server's are not, nor a copy that gives no origin; what a local copy alone has, such as
+// demo content and the people a setting lists, follows from this alone (ADR 0002).
+export const isLocalCopy = (origins) => origins.length > 0 && origins.every(isLocalOrigin);
+
 // How a Content Security Policy names the origin `value`: as it is, but a local copy's at `[::1]`,
 // an IPv6 address, which no browser takes in a policy, and each drops, by the scheme `http:`, which
 // lets in every web host, over `http` or `https`. That copy's policies are the wider for it

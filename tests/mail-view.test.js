@@ -53,3 +53,17 @@ test('says nothing of a mailbox where mail goes elsewhere', async () => {
   assert.deepEqual(find(tree, (element) => element.type === 'a'), []);
   assert.doesNotMatch(textOf(tree), /mailbox/);
 });
+
+// Forgejo reads its mailer only when it starts, so its mail is the server's settings', apart from
+// the forms' mail this page sets (ADR 0003), which the page says to an Admin under its first line.
+test('says that Forgejo\'s own mail is set in the server\'s settings, apart from what the page sets', async () => {
+  for (const [language, said] of [
+    ['en', 'The mail the site’s Forgejo sends, such as a colleague’s link to choose a password, is not set here: it goes through the mail server the server’s settings name, which whoever runs the server changes.'],
+    ['sv', 'E-posten som webbplatsens Forgejo skickar, som länken där en kollega väljer sitt lösenord, ställs inte in här: den går genom den e-postserver som serverns inställningar anger, och som den som driver servern ändrar.'],
+  ]) {
+    useInterfaceLanguage(language);
+    const tree = await drawn(SETTINGS);
+    const lines = find(tree, (element) => element.type === 'p').map(textOf);
+    assert.equal(lines[1], said, language);
+  }
+});

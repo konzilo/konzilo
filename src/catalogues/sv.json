@@ -956,6 +956,7 @@
   "notification.more": "Alla inskick finns på sidan Inskick i redigeraren.",
   "mail.page": "E-post",
   "mail.intro": "Hur webbplatsen skickar varje formulärs inskick per e-post, till vem, och hur länge den sparar dem. Bara en Admin ser och ändrar det här.",
+  "mail.forgejo": "E-posten som webbplatsens Forgejo skickar, som länken där en kollega väljer sitt lösenord, ställs inte in här: den går genom den e-postserver som serverns inställningar anger, och som den som driver servern ändrar.",
   "mail.adminOnly": "Bara en Admin får se och ändra hur webbplatsen skickar e-post och hur länge den sparar inskicken.",
   "mail.unknown": "Kan inte visa hur webbplatsen skickar e-post just nu.",
   "mail.mailbox": "Webbplatsens e-post hamnar i den här lokala kopians brevlåda, som behåller den och inte skickar den vidare.",

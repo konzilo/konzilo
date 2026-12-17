@@ -956,6 +956,7 @@
   "notification.more": "Every submission is on the Submissions page in the editor.",
   "mail.page": "Mail",
   "mail.intro": "How the site mails each form’s submissions, to whom, and how long it keeps them. Only an Admin sees and changes this.",
+  "mail.forgejo": "The mail the site’s Forgejo sends, such as a colleague’s link to choose a password, is not set here: it goes through the mail server the server’s settings name, which whoever runs the server changes.",
   "mail.adminOnly": "Only an Admin may see and change how the site sends mail and how long it keeps the submissions.",
   "mail.unknown": "Cannot show how the site sends mail just now.",
   "mail.mailbox": "The site’s mail lands in this local copy’s mailbox, which keeps it and sends it no further.",

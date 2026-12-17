@@ -1,0 +1,163 @@
+# A site on a server of its own (ADR 0002): the same files as a local copy, and this overlay, which
+# `server.env` names in COMPOSE_FILE after the site repository's `compose.yaml`. `server.env` is
+# kept on the server beside the site repository's `.env`, outside Git, and read after it, as
+# `COMPOSE_ENV_FILES=.env,server.env` in the environment Compose runs in has it, so that each of
+# its settings goes before the site's own. compose/README.md, What a server sets, lists them.
+#
+# It changes the names, the ports and the origins, and nothing of what each container may do: the
+# web server answers on the ports 80 and 443 on every address, each host by its name with a
+# certificate Caddy obtains by itself from the CA the settings name, and every program is given
+# its origins as https:// and those names. Forgejo's session and remember cookies are `__Host-`
+# and `Secure` (ADR 0004). The seed makes no person and no demo content, since its origins are no
+# local copy's, and the first Admin is invited by mail at the first start that finds none (ADR 0007).
+# Nothing of the server starts before its settings' checker has taken them.
+
+# What Forgejo is told on a server: its root address and the editor's, which it lets in across
+# origins, and its cookies by names a browser takes from this host alone, sent over HTTPS alone.
+# The CSRF cookie keeps the name Compose gives it, as `lang` and `redirect_to` keep Forgejo's own.
+x-forgejo-server: &forgejo-server
+  FORGEJO__server__ROOT_URL: https://git.${KONZILO_ADMIN_HOST:-}/
+  FORGEJO__cors__ALLOW_DOMAIN: https://${KONZILO_ADMIN_HOST:-}
+  FORGEJO__security__COOKIE_REMEMBER_NAME: __Host-forgejo_remember
+  FORGEJO__session__COOKIE_NAME: __Host-forgejo_session
+  FORGEJO__session__COOKIE_SECURE: "true"
+
+# The CA's root certificates, where the CA is not one the containers' systems trust, such as Let's
+# Encrypt's staging CA, which what reaches Forgejo under its public name, as an LFS answer names it,
+# trusts beside its system's own; none by default.
+x-certificate-roots: &certificate-roots ${KONZILO_CERTIFICATE_ROOTS_FILE:-${KONZILO_CORE}/compose/builder/no-certificate-roots.pem}:/certificate-roots.pem:ro
+
+services:
+  # The checker of the server's settings, which runs first and alone, with no network, and stops
+  # the start where it refuses one, naming it in its log, `docker compose logs settings`.
+  settings:
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    image: konzilo-builder:${KONZILO_SITE}
+    network_mode: none
+    restart: "no"
+    mem_limit: 128m
+    command: ["node", "/konzilo/bin/konzilo-server-settings.js"]
+    environment:
+      KONZILO_PUBLIC_HOST: ${KONZILO_PUBLIC_HOST:-}
+      KONZILO_REDIRECT_HOSTS: ${KONZILO_REDIRECT_HOSTS-www.${KONZILO_PUBLIC_HOST:-}}
+      KONZILO_ADMIN_HOST: ${KONZILO_ADMIN_HOST:-}
+      KONZILO_CERTIFICATE_EMAIL: ${KONZILO_CERTIFICATE_EMAIL:-}
+      KONZILO_CERTIFICATE_CA: ${KONZILO_CERTIFICATE_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      KONZILO_LAUNCHED: ${KONZILO_LAUNCHED:-}
+      KONZILO_FORGEJO_MAIL: ${KONZILO_FORGEJO_MAIL:-false}
+      KONZILO_FORGEJO_SMTP_ADDR: ${KONZILO_FORGEJO_SMTP_ADDR:-}
+      KONZILO_FIRST_ADMIN_USERNAME: ${KONZILO_FIRST_ADMIN_USERNAME:-}
+      KONZILO_FIRST_ADMIN_NAME: ${KONZILO_FIRST_ADMIN_NAME:-}
+      KONZILO_FIRST_ADMIN_EMAIL: ${KONZILO_FIRST_ADMIN_EMAIL:-}
+      KONZILO_PORT_MAIL: ${KONZILO_PORT_MAIL:-}
+
+  forgejo-init:
+    depends_on:
+      settings: { condition: service_completed_successfully }
+    environment:
+      <<: *forgejo-server
+      KONZILO_ADMIN_ORIGIN: https://${KONZILO_ADMIN_HOST:-}
+
+  forgejo:
+    environment: *forgejo-server
+
+  # Each host by its name, on the ports 80 and 443, and 443 over UDP for HTTP/3, on every address.
+  # Forgejo goes by its public name in the site's own network, so that what shares the web server's
+  # network, the seed, `builder` and `preview`, and `purge`, reaches it at the address an LFS answer
+  # names, without leaving the server. Its health is checked on the loopback, over HTTP, which
+  # needs no certificate, so that a start does not wait for one.
+  web:
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    networks:
+      default:
+        aliases: !override ["git.${KONZILO_ADMIN_HOST:-}"]
+    environment:
+      KONZILO_WEB_HTTPS: "on"
+      KONZILO_HOST_SITE: ${KONZILO_PUBLIC_HOST:-}
+      KONZILO_HOST_ADMIN: ${KONZILO_ADMIN_HOST:-}
+      KONZILO_HOST_GIT: git.${KONZILO_ADMIN_HOST:-}
+      KONZILO_HOST_PREVIEW: preview.${KONZILO_ADMIN_HOST:-}
+      KONZILO_PORT_SITE: "443"
+      KONZILO_PORT_ADMIN: "443"
+      KONZILO_PORT_GIT: "443"
+      KONZILO_PORT_PREVIEW: "443"
+      KONZILO_REDIRECT_HOSTS: ${KONZILO_REDIRECT_HOSTS-www.${KONZILO_PUBLIC_HOST:-}}
+      KONZILO_CERTIFICATE_EMAIL: ${KONZILO_CERTIFICATE_EMAIL:-}
+      KONZILO_CERTIFICATE_CA: ${KONZILO_CERTIFICATE_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      KONZILO_FORGEJO_ORIGIN: https://git.${KONZILO_ADMIN_HOST:-}
+      KONZILO_PREVIEW_ORIGIN: https://preview.${KONZILO_ADMIN_HOST:-}
+      KONZILO_ADMIN_ORIGIN: https://${KONZILO_ADMIN_HOST:-}
+      KONZILO_WEB_HOSTS: "${KONZILO_PUBLIC_HOST:-} ${KONZILO_REDIRECT_HOSTS-www.${KONZILO_PUBLIC_HOST:-}} ${KONZILO_ADMIN_HOST:-} git.${KONZILO_ADMIN_HOST:-} preview.${KONZILO_ADMIN_HOST:-}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2080/ && wget -q -O /dev/null http://127.0.0.1:2080/api/healthz"]
+
+  # No person and no demo content, since its origins are no local copy's; and no person's password.
+  seed:
+    secrets: !override [instance-password]
+    environment:
+      KONZILO_FORGEJO_ORIGIN: https://git.${KONZILO_ADMIN_HOST:-}
+      KONZILO_ADMIN_ORIGIN: https://${KONZILO_ADMIN_HOST:-}
+      KONZILO_PREVIEW_ORIGIN: https://preview.${KONZILO_ADMIN_HOST:-}
+      KONZILO_CERTIFICATE_ROOTS: ${KONZILO_CERTIFICATE_ROOTS_FILE:+/certificate-roots.pem}
+    volumes:
+      - *certificate-roots
+
+  # Every release for the public host's origin (ADR 0041), and with the tag manager once the site is
+  # launched (ADR 0050).
+  builder:
+    environment:
+      KONZILO_ORIGIN: https://${KONZILO_PUBLIC_HOST:-}
+      KONZILO_SITE_ORIGIN: https://${KONZILO_PUBLIC_HOST:-}
+      KONZILO_ADMIN_ORIGIN: https://${KONZILO_ADMIN_HOST:-}
+      KONZILO_FORGEJO_ORIGIN: https://git.${KONZILO_ADMIN_HOST:-}
+      KONZILO_PREVIEW_ORIGIN: https://preview.${KONZILO_ADMIN_HOST:-}
+      KONZILO_LAUNCHED: ${KONZILO_LAUNCHED:-}
+      KONZILO_CERTIFICATE_ROOTS: ${KONZILO_CERTIFICATE_ROOTS_FILE:+/certificate-roots.pem}
+    volumes:
+      - *certificate-roots
+
+  editors:
+    environment:
+      KONZILO_PREVIEW_ORIGIN: https://preview.${KONZILO_ADMIN_HOST:-}
+      KONZILO_SITE_ORIGIN: https://${KONZILO_PUBLIC_HOST:-}
+
+  visitors:
+    depends_on:
+      settings: { condition: service_completed_successfully }
+    environment:
+      KONZILO_SITE_ORIGIN: https://${KONZILO_PUBLIC_HOST:-}
+
+  preview:
+    environment:
+      KONZILO_SITE_ORIGIN: https://${KONZILO_PUBLIC_HOST:-}
+      KONZILO_ADMIN_ORIGIN: https://${KONZILO_ADMIN_HOST:-}
+      KONZILO_FORGEJO_ORIGIN: https://git.${KONZILO_ADMIN_HOST:-}
+      KONZILO_PREVIEW_ORIGIN: https://preview.${KONZILO_ADMIN_HOST:-}
+      KONZILO_CERTIFICATE_ROOTS: ${KONZILO_CERTIFICATE_ROOTS_FILE:+/certificate-roots.pem}
+    volumes:
+      - *certificate-roots
+
+  sources:
+    depends_on:
+      settings: { condition: service_completed_successfully }
+
+  # A purge pushes both repositories again, their LFS objects too, at the address an LFS answer names.
+  purge:
+    environment:
+      KONZILO_CERTIFICATE_ROOTS: ${KONZILO_CERTIFICATE_ROOTS_FILE:+/certificate-roots.pem}
+    volumes:
+      - *certificate-roots
+
+  # The first Admin, whom a start that finds no Admin adds as the Users page adds a colleague, so
+  # that Forgejo mails them the link to choose a password (ADR 0007, ADR 0008).
+  accounts:
+    environment:
+      KONZILO_FIRST_ADMIN_USERNAME: ${KONZILO_FIRST_ADMIN_USERNAME:-}
+      KONZILO_FIRST_ADMIN_NAME: ${KONZILO_FIRST_ADMIN_NAME:-}
+      KONZILO_FIRST_ADMIN_EMAIL: ${KONZILO_FIRST_ADMIN_EMAIL:-}

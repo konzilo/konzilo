@@ -28,7 +28,8 @@ export const hasSignedIn = (user) => Date.parse(user?.last_login ?? '') > 0;
 // credential. `password()`: a password nobody is given, which the account is made with.
 //
 // Gives { add(colleague), setRole(login, role), remove(login), removed(), restore(login, role),
-// delete(login, typed), sendLink(login) }, each with what came of it, or a refusal by its reason.
+// delete(login, typed), sendLink(login), firstAdmin(colleague) }, each with what came of it, or a
+// refusal by its reason.
 export function forgejoAccounts({ forgejo, organisation, token, get = fetch, password = () => randomBytes(24).toString('base64url') }) {
   const call = async (method, path, body) => {
     const answer = await get(`${forgejo}/api/v1${path}`, {
@@ -126,7 +127,7 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
     if (edited.status !== 200) throw new Error(`${prohibited ? 'shutting' : 'opening'} the sign-in of ${login}: ${edited.status} ${JSON.stringify(edited.body)}`);
   };
 
-  return {
+  const accounts = {
     // `colleague`: { login, name, email, role }, each as the service checked it. Gives { added,
     // sent }, `sent` false where Forgejo held the mail back, or { refused }: `noMail` where Forgejo
     // cannot send mail, so that nobody would know the first password; `removed`, with the account's
@@ -268,5 +269,18 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
       if (!await forgejoSendsMail({ forgejo, get })) return { refused: 'noMail' };
       return await recoveryMail(user.email) ? { sent: true } : { refused: 'tooSoon' };
     },
+
+    // The first Admin of a server (ADR 0007), `colleague`, { login, name, email }, as the server's
+    // settings name them: added as an Admin, as add() adds a colleague, where the site has no
+    // Admin, counted as setRole() counts one, so that Forgejo mails them the link to choose a
+    // password. Gives what add() gives, or { admin }, the login of an Admin the site has, where it
+    // adds none.
+    async firstAdmin(colleague) {
+      const people = await withRoles(await teams());
+      const admin = [...people.values()].find(({ user, role }) => role === 'admin' && user.prohibit_login !== true);
+      if (admin) return { admin: admin.user.login };
+      return accounts.add({ ...colleague, role: 'admin' });
+    },
   };
+  return accounts;
 }
