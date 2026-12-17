@@ -16,7 +16,9 @@ const ENGINES = { chromium, firefox, webkit };
 const IMAGE = 'konzilo-test-browsers';
 
 // Builds the browsers' image on the server with the roots `roots`, each a PEM file here, and
-// starts them. Gives { launch(engine), stop() }, once `tunnel` forwards `port` here to them.
+// starts them on the server's loopback at the port 3000, where they stay until the server goes. Gives
+// { connect(port) }, which gives, for a tunnel that forwards `port` here to that one, each
+// engine's browser there.
 export async function serverBrowsers(remote, core, roots) {
   const version = (key) => execFileSync('sh', [join(core, 'scripts/versions'), key], { encoding: 'utf8' }).trim();
   const context = `${PLACES.test}/browsers`;
@@ -29,6 +31,5 @@ export async function serverBrowsers(remote, core, roots) {
   return {
     // Each browser of `engine` there, through the tunnel at `port` here.
     connect: (port) => (engine) => ENGINES[engine].connect(`ws://127.0.0.1:${port}/`, { timeout: 60_000 }),
-    stop: () => remote.run(`docker rm -f ${IMAGE} >/dev/null 2>&1 || true`, { quiet: true }),
   };
 }
