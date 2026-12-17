@@ -73,9 +73,11 @@ test('names each setting a flag gives that is not asked for by default, and any 
       '--smtp-user', 'konzilo@example.org', '--smtp-password-file', join(folder, 'password'), '--smtp-protocol', 'smtp+starttls',
       '--backup-ssh-key', join(folder, 'ssh-key'), '--backup-known-hosts', join(folder, 'known-hosts'),
       '--certificate-ca=https://acme-staging-v02.api.letsencrypt.org/directory', '--certificate-roots', join(folder, 'roots.pem'),
-      '--setting', 'KONZILO_REDIRECT_HOSTS=', '--setting', 'KONZILO_SHARE_LINKS=personal'], 'gather; settings_text');
+      '--setting', 'KONZILO_REDIRECT_HOSTS=', '--setting', 'KONZILO_SHARE_LINKS=personal', '--setting', 'COMPOSE_FILE=compose.yaml:vendor/konzilo/compose/server.yaml:more.yaml'], 'gather; settings_text');
     assert.equal(status, 0, err);
+    assert.equal(out.match(/^COMPOSE_FILE=/gm).length, 1, 'a setting given takes the place of the line the answers give');
     const given = settings(out);
+    assert.equal(given.COMPOSE_FILE, 'compose.yaml:vendor/konzilo/compose/server.yaml:more.yaml');
     assert.deepEqual([given.KONZILO_FORGEJO_SMTP_USER, given.KONZILO_FORGEJO_SMTP_PASSWORD_FILE, given.KONZILO_FORGEJO_MAIL_PROTOCOL], ['konzilo@example.org', '/srv/konzilo/secrets/forgejo-smtp-password', 'smtp+starttls']);
     assert.deepEqual([given.KONZILO_BACKUP_1, given.KONZILO_BACKUP_1_LEVEL, given.KONZILO_BACKUP_SSH_KEY_FILE, given.KONZILO_BACKUP_KNOWN_HOSTS_FILE], ['sftp:backup@backup.example.net:/srv/backups/site', 'extended', '/srv/konzilo/secrets/backup-ssh-key', '/srv/konzilo/secrets/backup-known-hosts']);
     assert.equal(given.KONZILO_BACKUP_1_ACCESS_FILE, undefined);

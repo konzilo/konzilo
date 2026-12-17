@@ -1,40 +1,25 @@
-// The server test's own preparation of a throwaway server, step by step: Docker from Docker's own
-// packages, a site repository as `new-site --release` makes one from the test's release
-// (release.js), with no checkout of the core, its secrets and its `server.env`, and a start that
-// pulls the release's images by their digests. Each step is a function of its own, which
-// server/site.test.js calls in turn.
+// The server test's preparation of a throwaway server: the line that installs a site,
+// compose/konzilo-install.sh from this checkout, run with flags as anyone runs it, with no terminal,
+// which clones the site repository the test serves (site-repository.js); and what the test then
+// runs there, as root, or as the account that owns the site, as the line says to.
 
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-// Where the server keeps what the test brings.
+import { shellWords } from '../../acceptance/lib/own-server.js';
+
+// Where the line keeps the site, its secrets and the backups an update takes, and where the test
+// keeps what it brings.
 export const PLACES = Object.freeze({
-  sites: '/srv/konzilo/sites',
+  site: '/srv/konzilo/site',
   secrets: '/srv/konzilo/secrets',
-  test: '/srv/konzilo/test',
+  updates: '/srv/konzilo/updates',
+  test: '/root/konzilo-test',
 });
 
 // What `docker compose` is run with on the server: the site's `.env`, then its `server.env`.
 export const COMPOSE = 'COMPOSE_ENV_FILES=.env,server.env docker compose';
-
-// Docker Engine and its Compose plugin, from Docker's own packages for the server's release.
-export async function installDocker(remote) {
-  await remote.run(`
-cloud-init status --wait >/dev/null 2>&1 || true
-export DEBIAN_FRONTEND=noninteractive
-apt-get -o DPkg::Lock::Timeout=600 update -qq
-apt-get -o DPkg::Lock::Timeout=600 install -qq -y ca-certificates curl >/dev/null
-install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release; echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list
-apt-get -o DPkg::Lock::Timeout=600 update -qq
-apt-get -o DPkg::Lock::Timeout=600 install -qq -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
-docker version --format '{{.Server.Version}}'
-docker compose version --short`);
-}
 
 // Whether this machine's tar is libarchive's, macOS's own, which writes a file's own metadata as
 // files of their own unless told not to.
@@ -47,28 +32,24 @@ export function upload(remote, folder, paths, place) {
   return remote.run(`mkdir -p ${place} && tar -x -f - -C ${place} --no-same-owner`, { input: tar.stdout });
 }
 
-// A site repository named `name`, as `new-site --release <tag>` makes it from this checkout `core`
-// and the folder of releases `releases`, at PLACES.sites/<name>, with no checkout of the core
-// beside it; and the release's Compose file in it, which names the images it runs.
-export async function uploadSite(remote, core, name, { releases, tag }) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-site-'));
-  let compose;
-  try {
-    execFileSync(join(core, 'bin/new-site'), ['--release', tag, name], { cwd: folder, stdio: 'pipe', env: { ...process.env, KONZILO_RELEASES: pathToFileURL(releases).href } });
-    compose = readFileSync(join(folder, name, 'vendor/konzilo/compose/compose.yaml'), 'utf8');
-    await upload(remote, folder, [name], PLACES.sites);
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-  return { site: `${PLACES.sites}/${name}`, compose };
+// Runs this checkout's line on the server with `flags`, as root, with no terminal: { status, said },
+// what it wrote on both its outputs. `publicKey`, where given, is the key the line checks the
+// images' signatures against, in place of the core's maintainers', where another key signs them.
+export async function install(remote, core, flags, { publicKey } = {}) {
+  let line = readFileSync(join(core, 'compose/konzilo-install.sh'), 'utf8');
+  if (publicKey) line = line.replace(readFileSync(join(core, 'compose/image-signing-key.pub'), 'utf8').trim(), publicKey.trim());
+  await remote.write('/root/konzilo-install.sh', line, '0755');
+  const said = await remote.run(`set +e; bash /root/konzilo-install.sh ${shellWords(flags)} 2>&1; echo "status=$?"`);
+  const [, status] = /status=(\d+)\n?$/.exec(said);
+  return { status: Number(status), said: said.replace(/status=\d+\n?$/, '') };
 }
 
-// The site's `server.env`, of `settings`, readable by its owner alone, since Compose reads it and
-// no container does, and the instance's password, which the seed and Forgejo's first start read,
-// in PLACES.secrets, owned by the containers' user.
-export async function writeSettings(remote, site, settings) {
-  await remote.run(`mkdir -p ${PLACES.secrets} && head -c 24 /dev/urandom | base64 | tr -d '/+=' > ${PLACES.secrets}/instance-password && chown -R 1000:1000 ${PLACES.secrets} && chmod 0700 ${PLACES.secrets} && chmod 0600 ${PLACES.secrets}/instance-password`, { quiet: true });
-  await remote.write(`${site}/server.env`, `${Object.entries({ KONZILO_SECRETS: PLACES.secrets, ...settings }).map(([setting, value]) => `${setting}=${value}`).join('\n')}\n`, '0600');
+// Runs `command` in the site's folder as the account that owns it, as the line says to: { status,
+// said }, what it wrote on both its outputs.
+export async function asOwner(remote, command) {
+  const said = await remote.run(`set +e; sudo -u konzilo -i sh -c ${shellWords([`cd site && ${command}`])} 2>&1; echo "status=$?"`);
+  const [, status] = /status=(\d+)\n?$/.exec(said);
+  return { status: Number(status), said: said.replace(/status=\d+\n?$/, '') };
 }
 
 // Starts the site, pulling the images its Compose files name, and returns once its hosts answer, or

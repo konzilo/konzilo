@@ -244,7 +244,8 @@ const listName = (name, platform) => `${name}.${platform.replaceAll('/', '-')}.s
 
 // Builds each image for `platforms` and pushes it to `registry` as `<name>:<version>`, and writes
 // what was pushed to `out`/images.json: each image's reference by its index's digest, and the
-// digest of each platform's image under it. Each takes its distribution's updates as they are on
+// digest of each platform's image under it. Each is labelled with the version, as OCI's annotation
+// names it, so that two versions built of the same files are two images. Each takes its distribution's updates as they are on
 // `today`, rather than from what an earlier build left in Docker's cache. The local copies go once
 // pushed.
 export function build({ registry, version, out, platforms = PLATFORMS, today = new Date().toISOString().slice(0, 10) }) {
@@ -255,7 +256,7 @@ export function build({ registry, version, out, platforms = PLATFORMS, today = n
     const metadata = join(mkdtempSync(join(tmpdir(), 'konzilo-images-')), 'metadata.json');
     run('docker', ['buildx', 'build', '--platform', platforms.join(','), '--provenance=false', '--sbom=false', '--file', image.dockerfile,
       ...Object.entries({ ...image.args, UPDATED: today }).flatMap(([key, value]) => ['--build-arg', `${key}=${value}`]),
-      '--tag', tagged, '--push', '--metadata-file', metadata, '.']);
+      '--label', `org.opencontainers.image.version=${version}`, '--tag', tagged, '--push', '--metadata-file', metadata, '.']);
     const digest = JSON.parse(readFileSync(metadata, 'utf8'))['containerimage.digest'];
     rmSync(dirname(metadata), { recursive: true, force: true });
     const index = JSON.parse(run('docker', ['buildx', 'imagetools', 'inspect', '--raw', `${registry}/${image.name}@${digest}`], { capture: true }));

@@ -295,8 +295,19 @@ check_answers() {
 	return 0
 }
 
-# The lines of server.env the answers give.
+# The lines of server.env the answers give, each --setting in place of a line of the same setting.
 settings_text() {
+	local keys line
+	keys=$(sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' <<<"$settings_given")
+	while IFS= read -r line; do
+		if [[ $line != \#* ]] && [ -n "$keys" ] && grep -qx "${line%%=*}" <<<"$keys"; then continue; fi
+		printf '%s\n' "$line"
+	done < <(answered_settings)
+	printf '%s' "$settings_given"
+}
+
+# The lines of server.env the answers give.
+answered_settings() {
 	local host=${smtp%%:*} port='' roots=''
 	[ "$host" = "$smtp" ] || port=${smtp#*:}
 	[ -z "$certificate_roots" ] || roots=$HOME_FOLDER/certificate-roots.pem
@@ -339,7 +350,6 @@ SETTINGS
 			printf 'KONZILO_BACKUP_KEEP=%s\n' "$backup_keep"
 		fi
 	fi
-	printf '%s' "$settings_given"
 }
 
 # --- The server. ---
@@ -515,9 +525,17 @@ DAEMON
 		say "installing Docker Engine $DOCKER and Docker Compose $DOCKER_COMPOSE"
 		apt-mark unhold docker-ce docker-ce-cli docker-compose-plugin containerd.io >/dev/null 2>&1 || true
 		apt_install --allow-downgrades docker-ce="$engine" docker-ce-cli="$engine" docker-compose-plugin="$compose" containerd.io
-		apt-mark hold docker-ce docker-ce-cli docker-compose-plugin containerd.io >/dev/null
 		daemon_changed=1
 	fi
+	# Held where they are, so that no upgrade of the system's moves them.
+	local package held
+	held=$(apt-mark showhold)
+	for package in docker-ce docker-ce-cli docker-compose-plugin containerd.io; do
+		if ! grep -qx "$package" <<<"$held"; then
+			apt-mark hold "$package" >/dev/null
+			changed=1
+		fi
+	done
 	if [ "$daemon_changed" = 1 ]; then
 		systemctl restart docker
 		changed=1
@@ -646,7 +664,7 @@ if [ ! -x "$node" ]; then
 	mkdir -p "$cache/node"
 	work=$(mktemp -d "$cache/node/.new-XXXXXX")
 	name=konzilo-node-$$
-	docker create --name "$name" "$node_image" >/dev/null
+	docker create --quiet --name "$name" "$node_image" >/dev/null
 	docker cp "$name:/usr/local/bin/node" "$work/node" >/dev/null || { docker rm "$name" >/dev/null; fail "cannot take Node from $node_image"; }
 	docker rm "$name" >/dev/null
 	rm -rf "${node%/node}"
@@ -655,9 +673,9 @@ fi
 if [ ! -f "$cli/node_modules/@kntnt/konzilo/package.json" ]; then
 	mkdir -p "$cache/cli"
 	work=$(mktemp -d "$cache/cli/.new-XXXXXX")
-	docker run --rm --userns host --user "$(id -u):$(id -g)" --env HOME=/tmp --env npm_config_cache=/tmp/npm \
+	docker run --rm --userns host --user "$(id -u):$(id -g)" --env HOME=/tmp --env npm_config_cache=/tmp/npm --env npm_config_update_notifier=false \
 		--volume "$PWD/vendor/$package:/vendor/$package:ro" --volume "$work:/cli" --workdir /cli "$node_image" \
-		npm install --omit=dev --omit=peer --no-audit --no-fund --loglevel=error "/vendor/$package" >&2 || { rm -rf "$work"; fail "cannot install the command of $package"; }
+		npm install --omit=dev --omit=peer --no-audit --no-fund --no-progress --loglevel=error "/vendor/$package" >/dev/null || { rm -rf "$work"; fail "cannot install the command of $package"; }
 	rm -rf "$cli"
 	mv "$work" "$cli"
 fi
