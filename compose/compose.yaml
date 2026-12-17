@@ -705,7 +705,7 @@ services:
     # of a database in WAL mode marks its place there, so that the service's writes and its copy
     # see each other; the builds' mark, by which it holds them; its own marks and state; its work;
     # and the purges handed over, which it takes away once each destination has them.
-    volumes: &backup-volumes
+    volumes:
       - forgejo-data:/forgejo-data:ro
       - service-data:/service-data
       - state:/state:ro
@@ -735,7 +735,17 @@ services:
     command: ["node", "/konzilo/bin/konzilo-backup.js", "parts"]
     environment:
       KONZILO_SITE: ${KONZILO_SITE}
-    volumes: *backup-volumes
+    volumes:
+      - forgejo-data:/forgejo-data:ro
+      - service-data:/service-data
+      - state:/state:ro
+      - site-public:/public:ro
+      - build-control:/control
+      - purge-control:/purge-control:ro
+      - backup-control:/backup-control
+      - backup-work:/backup-work
+      - purges-made:/purges-made
+      - ${KONZILO_SITE_DIR:-.}:/site:ro
 
 # Files, since Compose can write no secret into a read-only container, and a secret
 # is never in the environment (ADR 0005). A local copy's passwords are known. Every person

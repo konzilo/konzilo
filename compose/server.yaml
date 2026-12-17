@@ -43,6 +43,13 @@ x-forgejo-server: &forgejo-server
 # trusts beside its system's own; none by default.
 x-certificate-roots: &certificate-roots ${KONZILO_CERTIFICATE_ROOTS_FILE:-${KONZILO_CORE}/compose/builder/no-certificate-roots.pem}:/certificate-roots.pem:ro
 
+# A file or folder of the host's the settings' checker reads as it is, read-only, and never made
+# where it is missing.
+x-as-it-is: &as-it-is
+  type: bind
+  read_only: true
+  bind: { create_host_path: false }
+
 services:
   # The checker of the server's settings, which runs first and alone, with no network, and stops
   # the start where it refuses one, naming it in its log, `docker compose logs settings`. It reads
@@ -64,41 +71,27 @@ services:
     command: ["node", "/konzilo/bin/konzilo-server-settings.js"]
     volumes:
       - ${KONZILO_SITE_DIR:-.}:/site:ro
-      - type: bind
+      - <<: *as-it-is
         source: ${KONZILO_SECRETS:-./local-secrets}
         target: /secrets
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
+      - <<: *as-it-is
         source: ${KONZILO_FORGEJO_SMTP_PASSWORD_FILE:-${KONZILO_CORE}/compose/forgejo/no-password}
         target: /smtp-password
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
+      - <<: *as-it-is
         source: ${KONZILO_BACKUP_KEY_FILE:-${KONZILO_CORE}/compose/backup/none}
         target: /backup/key
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
+      - <<: *as-it-is
         source: ${KONZILO_BACKUP_1_ACCESS_FILE:-${KONZILO_CORE}/compose/backup/none}
         target: /backup/1-access
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
+      - <<: *as-it-is
         source: ${KONZILO_BACKUP_2_ACCESS_FILE:-${KONZILO_CORE}/compose/backup/none}
         target: /backup/2-access
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
+      - <<: *as-it-is
         source: ${KONZILO_BACKUP_3_ACCESS_FILE:-${KONZILO_CORE}/compose/backup/none}
         target: /backup/3-access
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
+      - <<: *as-it-is
         source: ${KONZILO_BACKUP_SSH_KEY_FILE:-${KONZILO_CORE}/compose/backup/none}
         target: /backup/ssh-key
-        read_only: true
-        bind: { create_host_path: false }
     environment:
       KONZILO_PUBLIC_HOST: ${KONZILO_PUBLIC_HOST:-}
       KONZILO_REDIRECT_HOSTS: ${KONZILO_REDIRECT_HOSTS-www.${KONZILO_PUBLIC_HOST:-}}

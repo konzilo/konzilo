@@ -26,24 +26,27 @@ const isTrue = (value) => value === true || /^(?:1|t|true)$/i.test(String(value 
 function remoteOf(spec) {
   const onTheFly = spec.startsWith(':');
   let at = onTheFly ? 1 : 0;
-  let head = '';
-  while (at < spec.length && spec[at] !== ',' && spec[at] !== ':') head += spec[(at += 1) - 1];
+  // The characters from `at` on that `goesOn` takes, read past.
+  const readWhile = (goesOn) => {
+    const from = at;
+    while (at < spec.length && goesOn(spec[at])) at += 1;
+    return spec.slice(from, at);
+  };
+  const head = readWhile((character) => character !== ',' && character !== ':');
   const options = new Map();
   while (spec[at] === ',') {
     at += 1;
-    let name = '';
-    while (at < spec.length && !',:='.includes(spec[at])) name += spec[(at += 1) - 1];
+    const name = readWhile((character) => !',:='.includes(character));
     let value = true;
     if (spec[at] === '=') {
       at += 1;
-      value = '';
       const quote = spec[at] === '"' || spec[at] === '\'' ? spec[at] : null;
       if (quote) {
         at += 1;
-        while (at < spec.length && spec[at] !== quote) value += spec[(at += 1) - 1];
+        value = readWhile((character) => character !== quote);
         at += 1;
       } else {
-        while (at < spec.length && spec[at] !== ',' && spec[at] !== ':') value += spec[(at += 1) - 1];
+        value = readWhile((character) => character !== ',' && character !== ':');
       }
     }
     if (name !== '') options.set(optionName(name), value);
