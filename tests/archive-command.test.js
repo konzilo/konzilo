@@ -15,7 +15,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { exportRequest as exportRequestOf, firstPasswordRequest, importRequest, lockFor, lockWarning, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
-import { projectOf } from '../src/archive/compose-project.js';
+import { composeEnvironment, projectOf } from '../src/archive/compose-project.js';
 import { targetOf } from '../src/archive/export.js';
 import { refusalOf } from '../src/archive/import.js';
 import { instructionOf } from '../src/archive/instruction.js';
@@ -259,6 +259,26 @@ test('reads the project as Compose resolves it, under a project name of its own'
   assert.deepEqual(projectOf(server).hosts, ['acme.example', 'admin.acme.example', 'git.acme.example', 'preview.acme.example']);
   assert.equal(projectOf(server).local, false);
   assert.throws(() => projectOf({ name: 'x', services: {} }), { name: 'ProjectRefusal', message: /not a Konzilo site/ });
+});
+
+// On a server, the site's folder holds a `server.env` beside its `.env`, which Compose reads after
+// it where COMPOSE_ENV_FILES says so (compose/README.md): each command reads it as the server's own
+// `docker compose` does, so that it runs the project with the server overlay, and a folder without
+// one is a local copy's, whose environment is left as it is.
+test('reads a server\'s settings after the site\'s .env, where the site\'s folder has them and the environment names no files of its own', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-compose-environment-'));
+  try {
+    const shell = { PATH: '/usr/bin', HOME: '/home/site' };
+    writeFileSync(join(folder, '.env'), 'KONZILO_SITE=acme\n');
+    assert.deepEqual(composeEnvironment(folder, shell), shell, 'a local copy\'s');
+    writeFileSync(join(folder, 'server.env'), 'KONZILO_PUBLIC_HOST=acme.example\n');
+    assert.deepEqual(composeEnvironment(folder, shell), { ...shell, COMPOSE_ENV_FILES: '.env,server.env' });
+    assert.deepEqual(composeEnvironment(folder, { ...shell, COMPOSE_ENV_FILES: '.env,other.env' }), { ...shell, COMPOSE_ENV_FILES: '.env,other.env' }, 'the files the environment names');
+    rmSync(join(folder, '.env'));
+    assert.deepEqual(composeEnvironment(folder, shell), { ...shell, COMPOSE_ENV_FILES: 'server.env' });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 const manifest = (more = {}) => ({ format: 1, kind: 'whole', holds: ['site', 'release'], visitorsLeftOnServer: false, site: 'acme', made: '2026-12-08T09:38:05Z', core: '0.32.0', forgejo: '17.0.2', hosts: ['localhost'], parts: [], ...more });
