@@ -4,7 +4,8 @@
 // address a redirect leads to among them, unless KONZILO_SOURCE_PRIVATE_HOSTS names the host, as
 // the core's fetch is held to where no proxy stands between (public-addresses.js). It takes what
 // HTTP_PROXY and HTTPS_PROXY have Node, npm and the common tools ask of a proxy: a tunnel asked for
-// by CONNECT, as HTTPS and anything else asks, and a plain HTTP request passed on. It looks a name up
+// by CONNECT, as HTTPS and anything else asks, and a plain HTTP request passed on, with its target's
+// Host, and itself in Via, as a proxy passes one on (RFC 9112, RFC 9110). It looks a name up
 // once, checks every address it leads to, and connects to those addresses and no other, so that a
 // name answered otherwise a moment later leads nowhere else. A refusal says why in its answer and in
 // Proxy-Status (RFC 9209), and the proxy's log names its host and port, and nothing of its path. It
@@ -21,15 +22,19 @@ import { bareHost, publicAddresses } from '../public-addresses.js';
 // The port the proxy listens on, a forward proxy's usual one.
 export const PROXY_PORT = 3128;
 
-// The proxy's name in Proxy-Status.
+// The proxy's name in Proxy-Status and Via.
 const NAME = 'konzilo-sources-proxy';
 
 // The headers of one connection alone, which a request passed on, or its answer, does not carry
 // further, beside those its Connection header names.
 const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']);
-const passedOn = (headers) => {
+// The headers of `message`, a request or an answer, as the proxy passes it on: without those of one
+// connection alone, and with the proxy named after whatever else it came through in Via, by the
+// version of HTTP it came in (RFC 9110, 7.6.3).
+const passedOn = ({ headers, httpVersion }) => {
   const named = new Set(String(headers.connection ?? '').split(',').map((name) => name.trim().toLowerCase()));
-  return Object.fromEntries(Object.entries(headers).filter(([name]) => !HOP_BY_HOP.has(name) && !named.has(name)));
+  const kept = Object.fromEntries(Object.entries(headers).filter(([name]) => !HOP_BY_HOP.has(name) && !named.has(name)));
+  return { ...kept, via: [kept.via, `${httpVersion} ${NAME}`].filter(Boolean).join(', ') };
 };
 
 // A host and a port, as CONNECT names them, `host:port` or `[address]:port`.
@@ -168,10 +173,11 @@ export function sourcesProxy({ privateHosts = [], lookup = resolved, dial = dial
     const passing = request({
       method: incoming.method,
       path: `${url.pathname}${url.search}`,
-      headers: { host: url.host, ...passedOn(incoming.headers) },
+      // The target's authority in Host, whatever the request came with (RFC 9112, 3.2.2).
+      headers: { ...passedOn(incoming), host: url.host },
       createConnection: () => dial({ host: bareHost(url.hostname), port, addresses: way.addresses }),
     }, guarded((answer) => {
-      outgoing.writeHead(answer.statusCode, answer.statusMessage, passedOn(answer.headers));
+      outgoing.writeHead(answer.statusCode, answer.statusMessage, passedOn(answer));
       answer.pipe(outgoing);
     }, () => failedAt(incoming, outgoing)));
     passing.on('error', (error) => {

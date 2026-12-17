@@ -119,6 +119,22 @@ describe('the data sources\' proxy', () => {
     assert.equal(heard[0].headers['proxy-connection'], undefined);
   });
 
+  test('passes a request on with its target\'s Host in place of the one it came with (RFC 9112, 3.2.2)', async () => {
+    heard.length = 0;
+    await ask('http://prices.example.com/close', { host: 'internal.example.com' });
+    await ask('http://stand-in:8080/prices', { host: 'elsewhere.example.org' });
+    assert.deepEqual(heard.map(({ host }) => host), ['prices.example.com', 'stand-in:8080']);
+  });
+
+  test('names itself in Via on what it passes on, both ways (RFC 9110, 7.6.3)', async () => {
+    heard.length = 0;
+    const answer = await ask('http://prices.example.com/close', { host: 'prices.example.com' });
+    assert.equal(heard[0].headers.via, '1.1 konzilo-sources-proxy');
+    assert.equal(answer.headers.via, '1.1 konzilo-sources-proxy');
+    await ask('http://prices.example.com/close', { host: 'prices.example.com', via: '1.1 first-proxy' });
+    assert.equal(heard[1].headers.via, '1.1 first-proxy, 1.1 konzilo-sources-proxy', 'after those it came through');
+  });
+
   test('opens a tunnel to a public address asked for by CONNECT, as HTTPS asks for one', async () => {
     heard.length = 0;
     dialled.length = 0;
