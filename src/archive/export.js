@@ -46,11 +46,9 @@ const SERVICE_CLASSES = 'each table with what a scrub does with it, kept, emptie
 // what each is given in the list.
 const unknownRefusal = ({ database, list, unknown, mayHold, archive, add }) => new ExportRefusal(`${database} holds ${unknown.join(', ')}, which ${list} does not name, and which may hold ${mayHold}, so no ${archive} is written. Add ${unknown.length === 1 ? 'it' : 'them'} to ${list} in Konzilo's src/archive/scrub.js, ${add}, and export again`);
 
-// The words after which the backup's program says why it refused, that it holds the saves, and why
-// it left out the release in use.
-const REFUSED = BACKUP_REFUSED;
+// The words by which the backup's program says that it holds the saves, and why it left out the
+// release in use.
 const HELD = `${BACKUP_SAYS}held`;
-const SAID = BACKUP_SAYS;
 const LEFT_OUT = `${BACKUP_SAYS}${WITHOUT_RELEASE}`;
 
 // The steps that take the parts, each into `parts`, the folder of parts, from `context`:
@@ -75,11 +73,11 @@ export const steps = {
         const lines = rest.split('\n');
         rest = lines.pop();
         for (const line of lines) {
-          if (line.startsWith(REFUSED)) refused = line.slice(REFUSED.length);
+          if (line.startsWith(BACKUP_REFUSED)) refused = line.slice(BACKUP_REFUSED.length);
           else if (line.startsWith(LEFT_OUT)) withoutRelease = line.slice(LEFT_OUT.length);
           else if (line === HELD) {
             Promise.resolve(onHeld()).finally(() => child.stdin.end('go\n'));
-          } else if (line.startsWith(SAID)) log(line.slice(SAID.length));
+          } else if (line.startsWith(BACKUP_SAYS)) log(line.slice(BACKUP_SAYS.length));
           else said.push(line);
         }
       });

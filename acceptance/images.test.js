@@ -160,10 +160,10 @@ describe('the core\'s images', () => {
     const programs = [
       { image: 'konzilo-web', path: '/usr/bin/caddy', module: 'github.com/caddyserver/caddy/v2', version: pinned.CADDY, raised: ['golang.org/x/net', 'github.com/klauspost/compress'], tags: 'nobadger,nomysql,nopgx', says: ['caddy', 'version'], saying: `v${pinned.CADDY} ` },
       { image: 'konzilo-builder', path: '/usr/local/bin/git-lfs', module: 'github.com/git-lfs/git-lfs/v3', version: pinned.GIT_LFS, raised: ['golang.org/x/net', 'github.com/klauspost/compress'], says: ['git', 'lfs', 'version'], saying: `git-lfs/${pinned.GIT_LFS} (GitHub; linux ` },
-      { image: 'konzilo-backup', path: '/usr/local/bin/restic', module: 'github.com/restic/restic', version: pinned.RESTIC, raised: ['golang.org/x/net'], tags: 'selfupdate,disable_grpc_modules', says: ['restic', 'version'], saying: `restic ${pinned.RESTIC} compiled with go${pinned.GO} ` },
-      { image: 'konzilo-backup', path: '/usr/local/bin/rclone', module: 'github.com/rclone/rclone', version: pinned.RCLONE, raised: ['golang.org/x/net'], says: ['rclone', 'version'], saying: `rclone v${pinned.RCLONE}\n` },
+      { image: 'konzilo-backup', path: '/usr/local/bin/restic', module: 'github.com/restic/restic', version: pinned.RESTIC, raised: ['golang.org/x/net', 'github.com/pierrec/lz4/v4'], tags: 'selfupdate,disable_grpc_modules', says: ['restic', 'version'], saying: `restic ${pinned.RESTIC} compiled with go${pinned.GO} ` },
+      { image: 'konzilo-backup', path: '/usr/local/bin/rclone', module: 'github.com/rclone/rclone', version: pinned.RCLONE, raised: ['golang.org/x/net', 'github.com/pierrec/lz4/v4', 'github.com/gabriel-vasile/mimetype'], says: ['rclone', 'version'], saying: `rclone v${pinned.RCLONE}\n` },
     ];
-    const RAISED = { 'golang.org/x/net': pinned.X_NET, 'github.com/klauspost/compress': pinned.KLAUSPOST_COMPRESS };
+    const RAISED = { 'golang.org/x/net': pinned.X_NET, 'github.com/klauspost/compress': pinned.KLAUSPOST_COMPRESS, 'github.com/pierrec/lz4/v4': pinned.PIERREC_LZ4, 'github.com/gabriel-vasile/mimetype': pinned.MIMETYPE };
     for (const { image, path, module, version, raised, tags, says, saying } of programs) {
       const built = goBuildOf(named(image), path);
       assert.equal(built.go, `go${pinned.GO}`, path);

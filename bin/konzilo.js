@@ -73,10 +73,7 @@ try {
     // On a server, the core's images the site pins are checked before the backup's runs, and the
     // restore is marked until it has finished, so that nothing starts a site it left half made.
     const onServer = existsSync(join(folder, 'server.env'));
-    if (onServer) {
-      log('checking the signatures of the core\'s images the site pins, before any of them runs');
-      await checkImages(serverOf({ folder, key: request.key }), { log });
-    }
+    if (onServer) await checkImages(serverOf({ folder, key: request.key }), { log });
     if (request.list) {
       const { destination, snapshots } = await snapshotsOf({ folder, destination: request.destination });
       log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? ', oldest first, each by its ID and when it was taken' : ''}`);
