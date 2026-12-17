@@ -154,7 +154,7 @@ USAGE
 
 A second run changes nothing, and asks nothing once server.env is written,
 whose settings then stand; a run that stopped goes on, run again, where it
-stopped.
+stopped, asking again for the SMTP server's password where it had not kept it.
 
 Exit status: 0 where the site is installed and runs, 1 where something failed,
 as said, and 2 where the options cannot be taken.
@@ -910,6 +910,19 @@ secret_from() {
 	changed=1
 }
 
+# Forgejo's SMTP password, copied from the file given, among the secrets, where server.env names it
+# there: a password typed at a terminal lives in a file of the run's own alone until then, so where
+# a run stopped between writing server.env and keeping it, the next asks for it again, or names the
+# option that gives it.
+smtp_password() {
+	local file=$SECRETS/forgejo-smtp-password
+	if [ -z "$smtp_password_file" ] && [ ! -f "$file" ] && [ "$(setting KONZILO_FORGEJO_SMTP_PASSWORD_FILE)" = "$file" ]; then
+		ask_secret_file smtp_password_file "The SMTP server's password, which server.env names and no run has kept"
+		[ -n "$smtp_password_file" ] || fail "server.env names Forgejo's SMTP password in $file, which no run has kept: give it by --smtp-password-file <file>, or run the line at a terminal, which asks for it"
+	fi
+	secret_from "$smtp_password_file" forgejo-smtp-password
+}
+
 # Marks `what` made and not yet shown, which tell() shows, at the end of this run or of the next to
 # reach it.
 unshown() {
@@ -927,7 +940,7 @@ secrets() {
 		made=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
 		secret_made instance-password <<<"$made"
 	fi
-	secret_from "$smtp_password_file" forgejo-smtp-password
+	smtp_password
 	if [ -n "$certificate_roots" ] && [ ! -f "$HOME_FOLDER/certificate-roots.pem" ]; then
 		install -m 0644 -o root -g root "$certificate_roots" "$HOME_FOLDER/certificate-roots.pem"
 		changed=1

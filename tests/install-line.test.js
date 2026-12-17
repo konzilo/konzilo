@@ -276,6 +276,29 @@ const SERVER = [
   'read_settings() { settings_read=$\'KONZILO_PUBLIC_HOST=example.org\\nKONZILO_ADMIN_HOST=cms.example.org\\nKONZILO_BACKUP_1=sftp:site-backup@backup.example.net:/srv/backups/site\\nKONZILO_FIRST_ADMIN_USERNAME=anna\\nKONZILO_SITE=site\'; }',
 ].join('\n');
 
+// A password typed at a terminal lives in a file of the run's own until the secrets are made: where
+// a run stopped between writing server.env, which names it, and making them, the next finds it
+// missing, and asks for it again, or names the option that gives it.
+test('asks again for Forgejo\'s SMTP password where server.env names it and no run kept it', () => inFolder((root) => {
+  const secret = join(root, 'srv/konzilo/secrets/forgejo-smtp-password');
+  const settings = `read_settings() { settings_read="KONZILO_PUBLIC_HOST=example.org"$'\\n'"KONZILO_FORGEJO_SMTP_PASSWORD_FILE=${secret}"; }`;
+  const making = (args, options) => line(args, `${SERVER}; ${settings}; read_settings; secrets; echo made`, { root, ...options });
+  const unasked = making([]);
+  assert.equal(unasked.status, 1);
+  assert.equal(unasked.out, '');
+  assert.equal(unasked.err, `konzilo-install: server.env names Forgejo's SMTP password in ${secret}, which no run has kept: give it by --smtp-password-file <file>, or run the line at a terminal, which asks for it\n`);
+  assert.equal(existsSync(secret), false);
+  const asked = making([], { ask: true, input: 'secret-2\n' });
+  assert.equal(asked.status, 0, asked.err);
+  assert.equal(readFileSync(secret, 'utf8'), 'secret-2\n');
+  rmSync(secret);
+  writeFileSync(join(root, 'password'), 'secret-3\n');
+  assert.equal(making(['--smtp-password-file', join(root, 'password')]).status, 0);
+  assert.equal(readFileSync(secret, 'utf8'), 'secret-3\n');
+  // Kept, it is asked no more.
+  assert.equal(making([], { ask: true, input: '' }).out, 'made\n');
+}));
+
 test('shows the backup\'s key and the public half of its SSH key once, by the next run where a run stopped before it showed them', () => inFolder((root) => {
   const keyscan = `ssh-keyscan() { echo "backup.example.net ${publicKey(root, 'host')}"; }`;
   const stopped = line([], `${SERVER}; ${keyscan}; read_settings; secrets; exit 3`, { root });
