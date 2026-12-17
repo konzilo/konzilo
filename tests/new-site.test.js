@@ -299,16 +299,29 @@ describe('new-site', () => {
 // files, which name its images by their digests, into vendor/konzilo/, which the site's
 // compose.yaml includes, so that it runs with no checkout of the core. A tarball packed from this
 // checkout and the Compose files written from it, with digests that stand in for the release's,
-// in a folder laid out as GitHub lays out a release's files, stand in for the release.
+// in a folder laid out as GitHub lays out a release's files, stand in for the release. Each file
+// has the bundle of its signature beside it, which new-site checks by cosign, in Docker, against
+// the core's maintainers' public key before it reads the file: here a stand-in Docker says what
+// cosign would, refusing the files STAND_IN_REFUSES names, and acceptance/release-files.test.js
+// has cosign check real signatures.
 describe('new-site --release', () => {
   const { version } = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8'));
   const release = `v${version}`;
   const file = `kntnt-konzilo-${version}.tgz`;
+  const asset = `konzilo-compose-${version}.tgz`;
   const references = Object.fromEntries(['web', 'builder', 'service', 'typesense', 'backup'].map((role, at) => [`konzilo-${role}`, `ghcr.io/konzilo/konzilo-${role}:${version}@sha256:${String(at + 1).repeat(64)}`]));
+  const signed = (path) => writeFileSync(`${path}.sigstore.json`, '{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}\n');
   let folder;
   let releases;
   let site;
   let env;
+  let asked;
+  // What the stand-in Docker was asked since the last call, each run's arguments.
+  const askedSince = () => {
+    const said = existsSync(asked) ? readFileSync(asked, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [];
+    rmSync(asked, { force: true });
+    return said;
+  };
 
   before(() => {
     folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-new-site-release-')));
@@ -317,9 +330,22 @@ describe('new-site --release', () => {
     const packed = run('npm', ['pack', '--pack-destination', join(releases, release)], core);
     assert.equal(packed.status, 0, packed.stderr);
     writeComposeAsset({ out: join(releases, release), version, references });
+    for (const made of [file, asset]) signed(join(releases, release, made));
     site = join(folder, 'sites', 'beacon');
     mkdirSync(join(folder, 'sites'));
-    env = { ...environment, KONZILO_RELEASES: pathToFileURL(releases).href };
+    mkdirSync(join(folder, 'bin'));
+    asked = join(folder, 'asked');
+    writeFileSync(join(folder, 'bin', 'docker'), [
+      '#!/usr/bin/env node',
+      'const { appendFileSync } = require(\'node:fs\');',
+      'const args = process.argv.slice(2);',
+      'appendFileSync(process.env.STAND_IN_ASKED, `${JSON.stringify(args)}\\n`);',
+      'const refused = (process.env.STAND_IN_REFUSES ?? \'\').split(\',\').filter(Boolean);',
+      'process.exit(args.some((arg) => refused.some((name) => arg === `/check/${name}`)) ? 1 : 0);',
+      '',
+    ].join('\n'), { mode: 0o755 });
+    env = { ...environment, KONZILO_RELEASES: pathToFileURL(releases).href, PATH: `${join(folder, 'bin')}:${process.env.PATH}`, STAND_IN_ASKED: asked };
+    delete env.KONZILO_SIGNING_PUBLIC_KEY;
   });
 
   after(() => rmSync(folder, { recursive: true, force: true }));
@@ -341,6 +367,8 @@ describe('new-site --release', () => {
   test('refuses a file that is not the release\'s package, and makes nothing', () => {
     mkdirSync(join(releases, 'v9.9.9'));
     copyFileSync(join(releases, release, file), join(releases, 'v9.9.9', 'kntnt-konzilo-9.9.9.tgz'));
+    copyFileSync(join(releases, release, asset), join(releases, 'v9.9.9', 'konzilo-compose-9.9.9.tgz'));
+    for (const made of ['kntnt-konzilo-9.9.9.tgz', 'konzilo-compose-9.9.9.tgz']) signed(join(releases, 'v9.9.9', made));
     const made = run(join(core, 'bin/new-site'), ['--release', 'v9.9.9', 'beacon'], join(folder, 'sites'), env);
     assert.equal(made.status, 1, made.stderr);
     assert.match(made.stderr, /is not the package of @kntnt\/konzilo 9\.9\.9/);
@@ -359,10 +387,58 @@ describe('new-site --release', () => {
     writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), version: '9.9.8' }));
     rmSync(join(releases, 'v9.9.8', given));
     run('tar', ['-c', '-z', '-f', join(releases, 'v9.9.8', 'kntnt-konzilo-9.9.8.tgz'), '-C', unpacked, 'package'], folder);
+    signed(join(releases, 'v9.9.8', 'kntnt-konzilo-9.9.8.tgz'));
     const made = run(join(core, 'bin/new-site'), ['--release', 'v9.9.8', 'beacon'], join(folder, 'sites'), env);
     assert.equal(made.status, 1, made.stderr);
     assert.match(made.stderr, /cannot fetch .*v9\.9\.8\/konzilo-compose-9\.9\.8\.tgz/);
     assert.deepEqual(readdirSync(join(folder, 'sites')), []);
+  });
+
+  test('refuses a release whose files have no signature beside them, and makes nothing', () => {
+    const unsigned = join(folder, 'unsigned');
+    mkdirSync(join(unsigned, release), { recursive: true });
+    for (const made of [file, asset]) copyFileSync(join(releases, release, made), join(unsigned, release, made));
+    const made = run(join(core, 'bin/new-site'), ['--release', release, 'beacon'], join(folder, 'sites'), { ...env, KONZILO_RELEASES: pathToFileURL(unsigned).href });
+    assert.equal(made.status, 1, made.stderr);
+    assert.match(made.stderr, new RegExp(`cannot fetch .*${release.replaceAll('.', '\\.')}/${file.replaceAll('.', '\\.')}\\.sigstore\\.json`));
+    assert.deepEqual(readdirSync(join(folder, 'sites')), []);
+  });
+
+  // A file changed on its way, or signed by another key, is not the release the core's maintainers
+  // made, however it looks inside.
+  test('refuses a release whose package or Compose files cosign finds not signed by the core\'s maintainers\' key, and makes nothing', () => {
+    for (const refused of [file, asset]) {
+      askedSince();
+      const made = run(join(core, 'bin/new-site'), ['--release', release, 'beacon'], join(folder, 'sites'), { ...env, STAND_IN_REFUSES: refused });
+      assert.equal(made.status, 1, made.stderr);
+      assert.match(made.stderr, new RegExp(`${refused.replaceAll('.', '\\.')} is not signed by the key .*compose/image-signing-key\\.pub`));
+      assert.match(made.stderr, new RegExp(`new-site: the files of the release ${release.replaceAll('.', '\\.')} are not signed by the key `));
+      assert.deepEqual(readdirSync(join(folder, 'sites')), []);
+    }
+    askedSince();
+  });
+
+  test('checks the package and the Compose files by the pinned cosign, with no network, against the public key KONZILO_SIGNING_PUBLIC_KEY names in place of the core\'s maintainers\'', () => {
+    const elsewhere = join(folder, 'elsewhere');
+    mkdirSync(elsewhere);
+    const key = join(folder, 'other-signing-key.pub');
+    writeFileSync(key, '-----BEGIN PUBLIC KEY-----\n-----END PUBLIC KEY-----\n');
+    askedSince();
+    const made = run(join(core, 'bin/new-site'), ['--release', release, 'lantern'], elsewhere, { ...env, KONZILO_SIGNING_PUBLIC_KEY: key });
+    assert.equal(made.status, 0, made.stderr);
+    const pin = (name) => run('sh', [join(core, 'scripts/versions'), name], core).stdout.trim();
+    const vendor = join(elsewhere, 'lantern', 'vendor');
+    assert.deepEqual(askedSince(), [file, asset].map((checked) => [
+      'run', '--rm', '--network', 'none',
+      '--volume', `${key}:/cosign.pub:ro`,
+      '--volume', `${vendor}/${checked}:/check/${checked}:ro`,
+      '--volume', `${vendor}/${checked}.sigstore.json:/check/${checked}.sigstore.json:ro`,
+      `ghcr.io/sigstore/cosign/cosign:v${pin('COSIGN')}@sha256:${pin('COSIGN_DIGEST')}`,
+      'verify-blob', '--key', '/cosign.pub', '--insecure-ignore-tlog=true', '--bundle', `/check/${checked}.sigstore.json`, `/check/${checked}`,
+    ]));
+    // The bundles go once checked, and the Compose files once unpacked.
+    assert.deepEqual(readdirSync(vendor).sort(), [file, 'konzilo']);
+    rmSync(elsewhere, { recursive: true, force: true });
   });
 
   test('keeps the release\'s package in the site\'s vendor/, pinned by that path and committed', () => {

@@ -9,16 +9,21 @@
 # it, is fetched into the site's vendor/ and pinned by that path, so that the
 # site installs anywhere, and the release's Compose files, which name its images
 # by their digests, are unpacked into vendor/konzilo/, which compose.yaml
-# includes, so that the site runs with no checkout of the core; KONZILO_RELEASES
-# names where releases' files are, by default GitHub's. Without it, the core is
-# pinned by this checkout's path, and compose.yaml names this checkout, which
-# Compose builds the images from, for the core's own development.
+# includes, so that the site runs with no checkout of the core. Each is first
+# checked against the bundle of its signature attached beside it and the core's
+# maintainers' public key, compose/image-signing-key.pub, by the cosign
+# versions.env pins, in Docker (src/core-signatures.js). KONZILO_RELEASES names
+# where releases' files are, by default GitHub's, and KONZILO_SIGNING_PUBLIC_KEY
+# another public key, for a release signed by another key, such as a test's.
+# Without --release, the core is pinned by this checkout's path, and
+# compose.yaml names this checkout, which Compose builds the images from, for
+# the core's own development.
 #
 # A site's demo content, which is fictional, comes the first time `npm run dev` or `npm run build` runs and finds no content/ folder: from
 # the site's own demo-content/, which it may add, else from the core.
 #
 # The name becomes the folder, and later the site's hostnames, so it must be a
-# hostname label. Needs git, Node and npm, and curl for a release.
+# hostname label. Needs git, Node and npm, and curl and Docker for a release.
 
 set -eu
 
@@ -52,10 +57,11 @@ fi
 
 core=$(cd "$(dirname "$0")/.." && pwd -P)
 target="$(pwd -P)/$name"
+key=${KONZILO_SIGNING_PUBLIC_KEY:-$core/compose/image-signing-key.pub}
 [ ! -e "$target" ] || fail "$target already exists"
 
 tools="git node npm"
-[ -z "$release" ] || tools="$tools curl tar"
+[ -z "$release" ] || tools="$tools curl tar docker"
 for tool in $tools; do
 	command -v "$tool" >/dev/null 2>&1 || fail "needs $tool on the PATH"
 done
@@ -74,14 +80,23 @@ mkdir "$target"
 pin="file:$core"
 compose_core=$core
 if [ -n "$release" ]; then
-	# The release's package, as `npm pack` names it, kept in the site and pinned there, so
-	# that a build needs nothing from where releases are, and the lock's integrity holds it.
+	# The release's package, as `npm pack` names it, and its Compose files, each with the
+	# bundle of its signature beside it, checked against the core's maintainers' public key
+	# before anything of either is read.
 	releases="${KONZILO_RELEASES:-https://github.com/konzilo/konzilo/releases/download}"
 	package="kntnt-konzilo-${release#v}.tgz"
-	source="$releases/$release/$package"
+	asset="konzilo-compose-${release#v}.tgz"
 	mkdir "$target/vendor"
-	curl --fail --silent --show-error --location --output "$target/vendor/$package" "$source" ||
-		fail "cannot fetch $source"
+	for file in "$package" "$package.sigstore.json" "$asset" "$asset.sigstore.json"; do
+		curl --fail --silent --show-error --location --output "$target/vendor/$file" "$releases/$release/$file" ||
+			fail "cannot fetch $releases/$release/$file"
+	done
+	sh "$core/scripts/versions" | node "$core/src/core-signatures.js" files --key "$key" "$target/vendor/$package" "$target/vendor/$asset" ||
+		fail "the files of the release $release are not signed by the key $key"
+	rm "$target/vendor/$package.sigstore.json" "$target/vendor/$asset.sigstore.json"
+	# The package, kept in the site and pinned there, so that a build needs nothing from where
+	# releases are, and the lock's integrity holds it.
+	source="$releases/$release/$package"
 	tar -xzOf "$target/vendor/$package" package/package.json | node -e '
 		let text = "";
 		process.stdin.on("data", (chunk) => (text += chunk)).on("end", () => {
@@ -97,10 +112,7 @@ if [ -n "$release" ]; then
 	# The release's Compose files, with the files of the core they name, unpacked where
 	# compose.yaml and .env name the core, so that Compose pulls the release's images by
 	# their digests and needs no checkout of the core.
-	asset="konzilo-compose-${release#v}.tgz"
 	source="$releases/$release/$asset"
-	curl --fail --silent --show-error --location --output "$target/vendor/$asset" "$source" ||
-		fail "cannot fetch $source"
 	mkdir "$target/vendor/konzilo"
 	tar -xzf "$target/vendor/$asset" -C "$target/vendor/konzilo" 2>/dev/null &&
 		head -n 1 "$target/vendor/konzilo/compose/compose.yaml" | grep -Fq "of Konzilo ${release#v}'s release" ||
