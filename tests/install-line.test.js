@@ -235,8 +235,19 @@ test('prints its help on standard output, from a Usage line, with every option i
   }
   assert.match(help, /^ {2}--smtp <host>\[:<port>\] {2,}/m);
   // Its own help last, apart from the options a server needs, as GNU lists --help.
-  assert.match(help, /\n\n {2}-h, --help {2,}print this help and exit\n\nA second run/);
+  assert.match(help, /\n\n {2}-h, --help {2,}print this help and exit\n\nOnce server\.env is written/);
   assert.doesNotMatch(help.slice(help.indexOf('Where they are needed:'), help.indexOf('-h, --help')), /\n\n[\s\S]*\n\n/, 'nothing else between');
+});
+
+// Once server.env is written, a run asks for none of its answers again; the SMTP server's password,
+// which server.env names and no run kept, is the one thing it asks again.
+test('says in its help and in the guide alike what a run asks once server.env is written', () => {
+  const { out } = line(['--help'], '');
+  const help = out.replace(/\s+/g, ' ');
+  const guide = readFileSync(join(core, 'compose/README.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(help, /Once server\.env is written, its settings stand, and no run asks for them again: a second run changes nothing, and one that stopped goes on, run again, where it stopped, asking for one thing alone, the SMTP server's password, where it stopped before it kept it\./);
+  assert.match(guide, /Once `server\.env` is written, its settings stand, as Compose reads them, and no run asks for them again: a second run changes nothing, and one that stopped, such as at a repository that did not yet let the key in, goes on, run again, where it stopped, asking for one thing alone, Forgejo's SMTP password, where it stopped before it kept it, since a password typed is kept nowhere else meanwhile\./);
+  assert.doesNotMatch(`${help} ${guide}`, /asks nothing once/);
 });
 
 test('is listed in the guide by the options its help lists, the SMTP server in the same form', () => {
@@ -291,6 +302,10 @@ test('asks again for Forgejo\'s SMTP password where server.env names it and no r
   assert.equal(unasked.out, '');
   assert.equal(unasked.err, `konzilo-install: server.env names Forgejo's SMTP password in ${secret}, which no run has kept: give it by --smtp-password-file <file>, or run the line at a terminal, which asks for it\n`);
   assert.equal(existsSync(secret), false);
+  // At a terminal, it asks with no offer of none, which it refuses, and names no option.
+  const empty = making([], { ask: true, input: '\n' });
+  assert.equal(empty.status, 1);
+  assert.equal(empty.err, `\nkonzilo-install: no password was typed for the SMTP server, which server.env names in ${secret} and no run has kept: run the line again, and type it\n`);
   const asked = making([], { ask: true, input: 'secret-2\n' });
   assert.equal(asked.status, 0, asked.err);
   assert.equal(readFileSync(secret, 'utf8'), 'secret-2\n');
@@ -346,6 +361,43 @@ test('refuses a restore without the backup\'s key, which a key made anew could n
   writeFileSync(join(root, 'srv/konzilo/secrets/backup-key'), 'kept by a run before\n');
   assert.equal(line(['--restore'], 'restore_key; echo went on', { root }).out, 'went on\n');
   assert.equal(line([], 'restore_key; echo went on', { root }).out, 'went on\n');
+}));
+
+// A restore reads the backup by the files it is given, so one a run before was given, which may be
+// the wrong one, gives way to one that differs from it; any other run keeps what the server has,
+// and refuses a file that differs, rather than leave it unused.
+test('takes a backup\'s file given to a restore in place of a kept one that differs, saying so, and refuses one that differs in any other run, before it changes anything', () => inFolder((root) => {
+  const secrets = join(root, 'srv/konzilo/secrets');
+  const host = publicKey(root, 'host');
+  const files = Object.fromEntries(['wrong-key', 'right-key', 'ssh-key', 'known-hosts'].map((name) => [name, join(root, name)]));
+  writeFileSync(files['wrong-key'], 'the wrong key\n');
+  writeFileSync(files['right-key'], 'the right key\n');
+  writeFileSync(files['known-hosts'], `backup.example.net ${publicKey(root, 'other-host')}\n`);
+  execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'own', '-f', files['ssh-key']]);
+  const run = (args) => line(args, `${SERVER}; ssh-keyscan() { echo "backup.example.net ${host}"; }; kept_files; read_settings; secrets; echo kept`, { root });
+  const first = run(['--restore', '--backup-key', files['wrong-key']]);
+  assert.equal(first.status, 0, first.err);
+  assert.equal(readFileSync(join(secrets, 'backup-key'), 'utf8'), 'the wrong key\n');
+  assert.ok(existsSync(join(secrets, 'backup-ssh-key.pub')), 'the SSH key it made');
+
+  const again = run(['--restore', '--backup-key', files['right-key'], '--backup-ssh-key', files['ssh-key'], '--backup-known-hosts', files['known-hosts']]);
+  assert.equal(again.status, 0, again.err);
+  for (const [name, from] of [['backup-key', 'right-key'], ['backup-ssh-key', 'ssh-key'], ['backup-known-hosts', 'known-hosts']]) {
+    assert.equal(readFileSync(join(secrets, name), 'utf8'), readFileSync(files[from], 'utf8'), name);
+    assert.ok(again.err.includes(`konzilo-install: putting ${files[from]} in place of ${join(secrets, name)}, which differs from it, since a restore reads the backup by what it is given\n`), again.err);
+  }
+  assert.equal(existsSync(join(secrets, 'backup-ssh-key.pub')), false, 'no public half of a key it no longer holds');
+  const same = run(['--restore', '--backup-key', files['right-key']]);
+  assert.equal(same.status, 0, same.err);
+  assert.doesNotMatch(same.err, /in place of/);
+
+  const refused = line(['--backup-key', files['wrong-key']], 'kept_files; echo went on', { root });
+  assert.equal(refused.status, 2);
+  assert.equal(refused.out, '');
+  assert.match(refused.err, new RegExp(`^konzilo-install: --backup-key names ${files['wrong-key']}, which differs from ${join(secrets, 'backup-key')}, the one this server keeps: a run without --restore keeps what the server has, so leave --backup-key out, or put the new one in that file's place by hand\n`));
+  assert.equal(readFileSync(join(secrets, 'backup-key'), 'utf8'), 'the right key\n');
+  assert.equal(line(['--backup-key', files['right-key'], '--backup-known-hosts', files['known-hosts']], 'kept_files; echo went on', { root }).out, 'went on\n', 'the same files');
+  assert.match(line(['--backup-ssh-key', join(root, 'none')], 'kept_files', { root }).err, /^konzilo-install: --backup-ssh-key names a file that is not there: /);
 }));
 
 test('marks a key to be shown before it makes it, so that no key it made goes unshown', () => inFolder((root) => {
