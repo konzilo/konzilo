@@ -329,7 +329,7 @@ export async function updateSite(server, { log = () => {} } = {}) {
     stop: 'docker compose stop',
     back: `git reset --hard ${from}`,
     restore: backup.file ? `konzilo import --replace ${backup.file}` : `konzilo restore --replace --destination ${backup.destination} ${backup.snapshot}`,
-    up: 'docker compose up --wait',
+    up: 'konzilo start',
   };
   const finishBy = (steps) => `Finish it by hand, as ${server.owner()} in the site's folder: ${steps.map((step) => byHand[step]).join(', then ')}`;
   const stepBack = async (doing, run, left) => {
