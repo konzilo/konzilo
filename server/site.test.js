@@ -560,7 +560,8 @@ export async function read({ settings }) {
     // the backup's own, which its SFTP account lets in.
     for (const name of ['key-b', 'backup']) execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `${lab.label}-${name}`, '-f', join(keys, name)]);
     say('making the second server, the backup\'s destination');
-    const made = await making.server(`${lab.label}-b`, readFileSync(join(keys, 'key-b.pub'), 'utf8').trim());
+    // IPv4 alone, which the site's names lead to, sparing the project's addresses.
+    const made = await making.server(`${lab.label}-b`, readFileSync(join(keys, 'key-b.pub'), 'utf8').trim(), { ipv6: false });
     second = { address: made.ipv4, remote: remoteServer({ address: made.ipv4, key: join(keys, 'key-b'), knownHosts: join(keys, 'known_hosts'), log }), ready: false };
     await second.remote.reachable();
     await second.remote.run([

@@ -37,9 +37,10 @@ export function hetznerServers(environment, { get = fetch } = {}) {
       const { servers } = await call('GET', `/servers?label_selector=${encodeURIComponent(selector(labels))}&per_page=50`);
       return servers.map(({ id, name }) => ({ id, name }));
     },
-    // A server named `name`, with `labels`, that the public key `publicKey` signs in to as root:
-    // { id, name, ipv4, ipv6, key }, once it runs.
-    async make({ name, labels, publicKey }) {
+    // A server named `name`, with `labels`, that the public key `publicKey` signs in to as root,
+    // with an IPv6 address unless `ipv6` is false, as one that needs none, which spares the
+    // project's primary addresses: { id, name, ipv4, ipv6, key }, once it runs.
+    async make({ name, labels, publicKey, ipv6 = true }) {
       const { ssh_key: key } = await call('POST', '/ssh_keys', { name, public_key: publicKey, labels });
       let made = null;
       const refusals = [];
@@ -48,7 +49,7 @@ export function hetznerServers(environment, { get = fetch } = {}) {
           for (const type of types) {
             if (made) break;
             try {
-              made = await call('POST', '/servers', { name, server_type: type, image, location, ssh_keys: [key.id], labels, start_after_create: true, public_net: { enable_ipv4: true, enable_ipv6: true } });
+              made = await call('POST', '/servers', { name, server_type: type, image, location, ssh_keys: [key.id], labels, start_after_create: true, public_net: { enable_ipv4: true, enable_ipv6: ipv6 !== false } });
             } catch (error) {
               if (!/\b412\b|placement|unavailable|not available/i.test(error.message)) throw error;
               refusals.push(`${type} at ${location}: ${error.message}`);

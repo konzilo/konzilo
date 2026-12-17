@@ -70,12 +70,24 @@ export function made(lab, { log = () => {} } = {}) {
   const records = [];
   return {
     // A server named `name`, which `publicKey` signs in to, labelled with the lab's labels, made once
-    // the lab has room for it.
-    async server(name, publicKey) {
+    // the lab has room for it, and again a while later where the provider says the project has
+    // reached a limit, such as of its addresses. `options`, as the adapter takes them, such as
+    // { ipv6: false }.
+    async server(name, publicKey, options = {}) {
       await roomIn(lab, { log });
       const placeholder = { id: null, key: null };
       servers.push(placeholder);
-      const server = await lab.servers.make({ name, labels: lab.labels, publicKey });
+      let server;
+      for (const deadline = Date.now() + 1_800_000; ;) {
+        try {
+          server = await lab.servers.make({ name, labels: lab.labels, publicKey, ...options });
+          break;
+        } catch (error) {
+          if (!/limit exceeded/i.test(error.message) || Date.now() > deadline) throw error;
+          log(`waiting for room for ${name}: ${error.message}`);
+          await new Promise((go) => setTimeout(go, 30_000));
+        }
+      }
       Object.assign(placeholder, server);
       log(`made the server ${name}, ${server.id}, at ${server.ipv4}`);
       return server;
