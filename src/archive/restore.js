@@ -79,13 +79,19 @@ export function snapshotChosen(snapshots, chosen) {
 // the newest, and gives { destination, snapshot, manifest, made, found }, `made` each purge made
 // again and `found` each the snapshot held nothing of, each { at, by, path } or { at, by, passage:
 // true }. `replace`: whether a project that holds data is stopped and its data replaced. `log`: a
-// line for whoever runs the command. `importArchive`: what takes the archive in, as importSite().
-export async function restoreSite({ folder, destination = 1, snapshot, replace = false, docker = dockerOf({ folder }), log = () => {}, importArchive = importSite }) {
+// line for whoever runs the command. `changing()`: what runs as the restore begins to change the
+// project, as the import begins to replace its data, once all is read, or, where it holds none
+// yet, at once (src/update/restore-mark.js). `importArchive`: what takes the archive
+// in, as importSite().
+export async function restoreSite({ folder, destination = 1, snapshot, replace = false, docker = dockerOf({ folder }), log = () => {}, changing = () => {}, importArchive = importSite }) {
   const project = docker.project();
   // What the project holds before the backup's program, in containers of its own, makes the
   // volumes it mounts, empty, which the import then replaces.
   const held = docker.existing(Object.values(project.volumes));
   if (held.length > 0 && !replace) throw new RestoreRefusal(`this site's Compose project, ${project.name}, holds data already, in ${held.join(', ')}. Give --replace to stop it and replace its data with the backup's, or restore into a project of its own`);
+  // A project that holds nothing is changed by the backup's program's first run, which makes every
+  // volume it mounts, empty, which a later start would take for a site.
+  if (held.length === 0) changing();
   const listed = await snapshotsOf({ folder, destination, docker });
   const { snapshot: chosen, refused } = snapshotChosen(listed.snapshots, snapshot);
   if (refused) throw new RestoreRefusal(`destination ${destination}, ${listed.destination}, ${refused}`);
@@ -108,7 +114,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     }
     let manifest;
     try {
-      manifest = await importArchive({ folder, file, replace: true, keep: ['purges-made'], docker, log });
+      manifest = await importArchive({ folder, file, replace: true, keep: ['purges-made'], changing, docker, log });
     } catch (error) {
       if (!(error instanceof ImportBroke)) throw error;
       purgesHeld = false;

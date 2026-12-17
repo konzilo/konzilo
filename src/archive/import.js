@@ -127,9 +127,10 @@ export function refusalOf(manifest, project, { bundled }) {
 // manifest. `unlock`: what opens it where it is locked, as readArchive() takes it. `replace`:
 // whether a project that holds data is stopped and its volumes removed first. `keep`: the volumes,
 // by their names in the project, that a replace leaves as they are, as a restore keeps the purges
-// handed to the backup and not yet sent. Throws an ImportBroke where it broke once it had begun to
-// change the project.
-export async function importSite({ folder, file, unlock, replace = false, keep = [], docker = dockerOf({ folder }), log = () => {} }) {
+// handed to the backup and not yet sent. `changing()`: what runs as it begins to change the
+// project, once the archive is read and checked, as a restore marks itself unfinished. Throws an
+// ImportBroke where it broke once it had begun to change the project.
+export async function importSite({ folder, file, unlock, replace = false, keep = [], changing = () => {}, docker = dockerOf({ folder }), log = () => {} }) {
   const project = docker.project();
   // The archive unlocked, every secret in it, which only its owner reads and nothing leaves behind.
   const own = await ownFolder('konzilo-import-');
@@ -155,6 +156,7 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
     await writeFile(join(forgejo, IMPORT_FOLDER, 'instance-password'), instancePassword);
 
     // Nothing is changed before this point.
+    changing();
     let step;
     const doing = (what) => log(step = what);
     try {

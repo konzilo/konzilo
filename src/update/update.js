@@ -210,7 +210,7 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
     // has finished (restore-mark.js).
     restore: (backup, log) => (backup.file
       ? importSite({ folder, file: backup.file, replace: true, docker, log })
-      : markedRestore(folder, () => restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker, log }))),
+      : markedRestore(folder, (changing) => restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker, log, changing }))),
     // The mark of a restore on the server that has not finished, or null.
     restoreUnfinished: () => restoreUnfinished(folder),
     // Lets go of `backup` where the update kept it: an archive goes, and a snapshot stays at its

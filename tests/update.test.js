@@ -419,22 +419,33 @@ test('starts and updates no site a restore on the server left unfinished, and sa
   assert.deepEqual(updating.steps, []);
 });
 
-test('marks a restore on a server beside the site\'s folder until it has finished, and leaves the mark where it failed', async () => {
+test('marks a restore on a server beside the site\'s folder from when it begins to change the project until it has finished, and leaves the mark where it failed after', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-restore-mark-'));
   try {
     const site = join(folder, 'site');
     mkdirSync(site);
     const mark = join(folder, 'restore-unfinished');
     assert.equal(restoreUnfinished(site), null);
-    assert.equal(await markedRestore(site, async () => {
-      assert.equal(restoreUnfinished(site), mark, 'marked while it runs');
+    assert.equal(await markedRestore(site, async (changing) => {
+      assert.equal(restoreUnfinished(site), null, 'not while it only reads');
+      changing();
+      assert.equal(restoreUnfinished(site), mark, 'marked once it changes the project');
       return 'restored';
     }), 'restored');
     assert.equal(existsSync(mark), false);
     await assert.rejects(markedRestore(site, async () => {
       throw new Error('restic failed (1): unable to open the repository');
     }), /unable to open the repository/);
+    assert.equal(restoreUnfinished(site), null, 'a restore that changed nothing leaves no mark');
+    await assert.rejects(markedRestore(site, async (changing) => {
+      changing();
+      throw new Error('Making Forgejo\'s data failed (1): no space left on device');
+    }), /no space left/);
     assert.equal(restoreUnfinished(site), mark);
+    await assert.rejects(markedRestore(site, async () => {
+      throw new Error('restic failed (1): unable to open the repository');
+    }), /unable to open the repository/);
+    assert.equal(restoreUnfinished(site), mark, 'nor takes away the mark one before it left');
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

@@ -82,7 +82,7 @@ try {
       log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? ', oldest first, each by its ID and when it was taken' : ''}`);
       for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${momentOf(time)}\n`);
     } else {
-      const restore = () => restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log });
+      const restore = (changing) => restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing });
       const restored = await (onServer ? markedRestore(folder, restore) : restore());
       for (const line of restoreSaid(restored, request.destination)) log(line);
       process.stdout.write(`${restored.snapshot.id}\n`);

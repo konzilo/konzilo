@@ -130,6 +130,26 @@ test('holds the purges once the destination is read, joins those not yet sent to
   assert.deepEqual(docker.calls.find((call) => call.runService).input.purges.map(({ id }) => id), ['p-3'], 'made again');
 });
 
+test('says when it begins to change the project, as the import does, and never where it refuses before', async () => {
+  const docker = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }) });
+  const said = [];
+  await restoreSite({ folder: '/srv/acme', replace: true, docker, changing: () => said.push('changing'), importArchive: async ({ changing }) => {
+    said.push('reading the archive');
+    changing();
+    said.push('replacing the data');
+    return { site: 'acme' };
+  } });
+  assert.deepEqual(said, ['reading the archive', 'changing', 'replacing the data']);
+  const refusing = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }) });
+  await assert.rejects(restoreSite({ folder: '/srv/acme', docker: refusing, changing: () => assert.fail('nothing changed'), importArchive: imported }), RestoreRefusal);
+  // A project that holds nothing yet gets every volume the backup's program mounts, empty, as it
+  // first runs, which a later start would take for a site.
+  const fresh = dockerOf({ answers: answering({ purges: [] }) });
+  const seen = [];
+  await restoreSite({ folder: '/srv/acme', docker: { ...fresh, backup: (args) => seen.push(args[0]) && fresh.backup(args) }, changing: () => seen.push('changing'), importArchive: imported });
+  assert.deepEqual(seen.slice(0, 2), ['changing', 'snapshots']);
+});
+
 test('starts the purge\'s program again where the import refuses before it changes anything', async () => {
   const docker = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }) });
   await assert.rejects(restoreSite({ folder: '/srv/acme', replace: true, docker, importArchive: async () => {
