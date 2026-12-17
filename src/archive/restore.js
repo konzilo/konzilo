@@ -146,7 +146,13 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     }
     return { destination: listed.destination, snapshot: chosen, manifest, ...again };
   } finally {
-    if (purgesHeld) docker.compose('start', 'purge');
+    if (purgesHeld) {
+      try {
+        docker.compose('start', 'purge');
+      } catch (error) {
+        log(`the purge's program could not be started again: ${String(error.message ?? error).trim()}; start it with: docker compose up --wait`);
+      }
+    }
     await own.remove();
   }
 }
