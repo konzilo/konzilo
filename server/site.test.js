@@ -229,9 +229,14 @@ describe('a site on a server of its own', () => {
     try {
       if (remote) await compose(remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs\n${said}`), () => {});
     } finally {
-      await removeAll();
-      // Nothing of the run is left where the lab keeps servers.
-      if (lab) assert.deepEqual((await lab.servers.list(lab.labels)).filter(({ name }) => name === lab.label), [], 'no server of the run left');
+      const failed = await removeAll().then(() => null, (error) => error);
+      // Nothing of the run is left where the lab keeps servers: a server or key of the run's name
+      // that is left all the same goes by that name.
+      if (lab) {
+        await lab.servers.remove({ name: lab.label });
+        assert.deepEqual((await lab.servers.list(lab.labels)).filter(({ name }) => name === lab.label), [], 'no server of the run left');
+      }
+      if (failed) throw failed;
       say('removed the server and its names');
     }
   }, { timeout: 600_000 });

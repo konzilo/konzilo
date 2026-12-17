@@ -10,8 +10,9 @@
 //   KONZILO_TEST_PREFIX    what each run's fresh label below the zone starts with, `server` unless set
 //
 // A run makes a fresh label below the zone, and every name it sets is below that label, so that it
-// touches no record it did not make. What it makes it remembers, and removes by ID whatever
-// happened: the server, its key, and each record.
+// touches no record it did not make. What it makes it remembers as soon as it is made, and removes
+// by ID whatever happened, a server by its name where no ID is known: the server, its key, and each
+// record.
 
 import { randomBytes } from 'node:crypto';
 
@@ -49,11 +50,13 @@ export function made(lab, { log = () => {} } = {}) {
   const records = [];
   return {
     // A server named `name`, which `publicKey` signs in to, labelled with the lab's labels.
+    // What is made is remembered as soon as the adapter says it is, so that a making that fails
+    // after it removes it by its ID, and by its name where no ID is known.
     async server(name, publicKey) {
-      const placeholder = { id: null, key: null };
-      servers.push(placeholder);
-      const server = await lab.servers.make({ name, labels: lab.labels, publicKey });
-      Object.assign(placeholder, server);
+      const remembered = { id: null, key: null, name };
+      servers.push(remembered);
+      const server = await lab.servers.make({ name, labels: lab.labels, publicKey }, { made: (part) => Object.assign(remembered, part) });
+      Object.assign(remembered, server);
       log(`made the server ${name}, ${server.id}, at ${server.ipv4}`);
       return server;
     },
@@ -74,7 +77,8 @@ export function made(lab, { log = () => {} } = {}) {
         await new Promise((go) => setTimeout(go, 5000));
       }
     },
-    // Removes every record and server made, by ID, and says what could not be.
+    // Removes every record and server made, by ID, a server by its name where no ID is known, and
+    // says what could not be.
     async remove() {
       const failed = [];
       for (const record of records.splice(0)) {
@@ -87,10 +91,10 @@ export function made(lab, { log = () => {} } = {}) {
       }
       for (const server of servers.splice(0)) {
         try {
-          if (server.id || server.key) await lab.servers.remove(server);
-          log(`removed the server ${server.name ?? server.id}`);
+          await lab.servers.remove(server);
+          log(`removed the server ${server.name}`);
         } catch (error) {
-          failed.push(`${server.name ?? server.id}: ${error.message}`);
+          failed.push(`${server.name}: ${error.message}`);
         }
       }
       if (failed.length > 0) throw new Error(`not removed, which must be by hand:\n${failed.join('\n')}`);
