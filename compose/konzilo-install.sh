@@ -388,7 +388,7 @@ folder() {
 }
 
 apt_install() {
-	DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -qq -y --no-install-recommends "$@" >/dev/null
+	DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get -o DPkg::Lock::Timeout=600 install -qq -y --no-install-recommends "$@" >/dev/null
 	changed=1
 }
 
@@ -510,8 +510,13 @@ docker_engine() {
 	if [ ! -f /etc/apt/keyrings/docker.asc ]; then
 		install -m 0755 -d /etc/apt/keyrings
 		curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc.new
-		[ "$(gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc.new | awk -F: '/^fpr/ { print $10; exit }')" = "$DOCKER_REPOSITORY_KEY" ] ||
+		local keys
+		keys=$(mktemp -d)
+		[ "$(GNUPGHOME=$keys gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc.new 2>/dev/null | awk -F: '/^fpr/ { print $10; exit }')" = "$DOCKER_REPOSITORY_KEY" ] || {
+			rm -rf "$keys"
 			fail "the key at download.docker.com is not Docker's, $DOCKER_REPOSITORY_KEY"
+		}
+		rm -rf "$keys"
 		mv /etc/apt/keyrings/docker.asc.new /etc/apt/keyrings/docker.asc
 		chmod 0644 /etc/apt/keyrings/docker.asc
 		changed=1
@@ -811,8 +816,8 @@ start_site() {
 # This server's public addresses, each `A <address>` or `AAAA <address>`.
 addresses() {
 	local four six
-	four=$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1)
-	six=$(ip -6 route get 2001:db8::1 2>/dev/null | sed -n 's/.* src \([0-9a-f:]*\).*/\1/p' | head -n 1)
+	four=$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1) || true
+	six=$(ip -6 route get 2001:db8::1 2>/dev/null | sed -n 's/.* src \([0-9a-f:]*\).*/\1/p' | head -n 1) || true
 	[ -z "$four" ] || printf 'A %s\n' "$four"
 	[ -z "$six" ] || printf 'AAAA %s\n' "$six"
 }

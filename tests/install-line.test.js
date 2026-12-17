@@ -140,6 +140,13 @@ test('asked, offers the three levels and one\'s own times and counts', () => {
   assert.match(again.err, /each time is HH:MM or \*:MM/);
 });
 
+test('says the server\'s addresses for the DNS records, of IPv4 alone where it has no IPv6', () => {
+  const route = 'ip() { if [ "$1" = -4 ]; then echo "192.0.2.1 via 172.31.1.1 dev eth0 src 198.51.100.7 uid 0"; else echo "RTNETLINK answers: Network is unreachable" >&2; return 2; fi; }';
+  const { status, out, err } = line([], `${route}; addresses; echo went on`);
+  assert.equal(status, 0, err);
+  assert.equal(out, 'A 198.51.100.7\nwent on\n');
+});
+
 test('holds the core\'s maintainers\' public key, as compose/ does, and reads its pins of Docker from the release the site pins', () => {
   const { out } = line([], 'printf "%s\\n" "$IMAGE_SIGNING_KEY"');
   assert.equal(out, readFileSync(join(core, 'compose/image-signing-key.pub'), 'utf8'));
