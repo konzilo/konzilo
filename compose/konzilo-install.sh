@@ -1,59 +1,41 @@
 #!/usr/bin/env bash
 # The line that installs a Konzilo site on a fresh Ubuntu 26.04 LTS server (ADR 0002, ADR 0005), run
-# as root, which each release carries with its SHA-256 (docs/agents/release.md):
-#
-#   curl -fsSLO https://github.com/konzilo/konzilo/releases/download/vX.Y.Z/konzilo-install.sh &&
-#     echo '<its SHA-256>  konzilo-install.sh' | sha256sum -c - && sudo bash konzilo-install.sh
+# as root. Each release carries it signed by the core's maintainers' key, and the guide at the
+# release's tag gives it with its SHA-256, compose/README.md, Installing a site by one line, which
+# docs/agents/release.md writes at the release's commit.
 #
 # It prepares the server: Docker from Docker's own packages, at the version the site's core release
 # names in its versions.env, with user namespaces, so that no container's user is one of the
-# server's; a firewall that lets in SSH, 80 and 443 alone, for the server itself and for every port a
-# container publishes; the system's unattended security updates; and the account `konzilo`, which
-# owns the site and runs it. Then it clones the site repository into /srv/konzilo/site, asks for the
-# site's names, the SMTP server, the first Admin and the backup's destination and level, writes
-# server.env, makes the secrets in /srv/konzilo/secrets, checks the signatures of the core's images
-# the site pins against the core's maintainers' key, starts the site, says which DNS records to set,
-# and shows the backup's key once. compose/README.md, A site on a server of its own, says the rest.
+# server's; a firewall that lets in SSH, at the ports sshd listens on, and 80 and 443 alone, for the
+# server itself and for every port a container publishes; the system's unattended security updates;
+# and the account `konzilo`, which owns the site and runs it. Then it clones the site repository into
+# /srv/konzilo/site, asks for the site's names, the SMTP server, the first Admin and the backup's
+# destination and level, writes server.env, makes the secrets in /srv/konzilo/secrets, checks the
+# signatures of the core's images the site pins against the core's maintainers' key before any of
+# them runs, brings the site back from its backup where it is asked to, starts the site, says which
+# DNS records to set, and shows the backup's key once, or, where a run stops before its end, at the
+# end of the next. compose/README.md says the rest.
 #
-# Each answer may be given as a flag instead, and with no terminal it runs where every one is given,
-# naming each that is missing otherwise; the level's flag names one of the three levels, `basic`
-# where none is given, and one's own times and counts are set in server.env afterwards. A second run
-# changes nothing, and asks nothing once server.env is written. Given the backup's key of a server
-# whose backup it is, and --restore, it brings the site back from the newest backup before its first
-# start, on a new server, with the same answers.
-#
-#   --repository <address>          the site repository, which `konzilo` clones; by SSH, the key it
-#                                   makes for it, which it shows, is to be added as a read-only
-#                                   deploy key
-#   --public-host <name>            the public site's name, such as example.org
-#   --admin-host <name>             the editor's, such as cms.example.org, with Forgejo at git. and
-#                                   the live preview at preview. before it
-#   --certificate-email <address>   the address the CA may write to about the certificates
-#   --smtp <host>[:<port>]          the SMTP server Forgejo sends its mail through
-#   --mail-from <address>           the address Forgejo's mail comes from
-#   --first-admin-username <name>, --first-admin-name <name>, --first-admin-email <address>
-#                                   the first Admin, whom the first start invites by mail
-#   --backup <destination>|none     the backup's destination, a restic repository as restic names
-#                                   one, such as sftp:<user>@<host>:<path> or s3:<host>/<bucket>, or
-#                                   none, with a warning at every start
-#   --backup-level basic|standard|extended
-#   and, where they are needed, --smtp-user <name>, --smtp-password-file <file>,
-#   --smtp-protocol smtps|smtp+starttls|smtp, --backup-access <file>, --backup-ssh-key <file>,
-#   --backup-known-hosts <file>, --backup-key <file>, --certificate-ca <address>,
-#   --certificate-roots <file>, --setting <KEY>=<value>, as often as needed, for any other setting
-#   of server.env, and --restore.
+# Each answer may be given as an option instead. ANSWERS and MORE below list the options once, for
+# the parser, the help and the check of what is missing alike, and server.env is read as Compose
+# reads it, by Compose itself (read_settings).
 
 set -euo pipefail
 
-# Where the server keeps the site, by the account that owns it.
+# Where the server keeps the site, by the account that owns it, below KONZILO_INSTALL_ROOT where a
+# test sources the line.
+root=''
+if [ "${KONZILO_INSTALL_SOURCED:-}" = 1 ]; then root=${KONZILO_INSTALL_ROOT:-}; fi
 readonly OWNER=konzilo
-readonly HOME_FOLDER=/srv/konzilo
-readonly SITE_FOLDER=/srv/konzilo/site
-readonly SECRETS=/srv/konzilo/secrets
-readonly SETTINGS=/srv/konzilo/site/server.env
-readonly SIGNING_KEY=/etc/konzilo/image-signing-key.pub
-readonly COMMAND=/usr/local/bin/konzilo
-readonly FIREWALL=/usr/local/sbin/konzilo-firewall
+readonly HOME_FOLDER=$root/srv/konzilo
+readonly SITE_FOLDER=$HOME_FOLDER/site
+readonly SECRETS=$HOME_FOLDER/secrets
+readonly SETTINGS=$SITE_FOLDER/server.env
+readonly SIGNING_KEY=$root/etc/konzilo/image-signing-key.pub
+readonly COMMAND=$root/usr/local/bin/konzilo
+readonly FIREWALL=$root/usr/local/sbin/konzilo-firewall
+# What the line made and has not yet shown, a file each, which the run that reaches its end shows.
+readonly UNSHOWN=$root/var/lib/konzilo-install/unshown
 
 # The public half of the key the core's maintainers sign each release's images by, the same as
 # compose/image-signing-key.pub, which a test holds it to.
@@ -71,8 +53,29 @@ fail() {
 	exit "${2:-1}"
 }
 
+# A request the line cannot take, said as GNU says one, with where its help is.
+usage_error() { fail "$1"$'\n'"Try 'bash konzilo-install.sh --help' for more information." 2; }
+
 # Whether anything on the server was changed by this run.
 changed=0
+
+# The temporary files and folders of this run, a line each, which go when it ends, however it ends.
+temporary=''
+remove_temporary() {
+	local path
+	while IFS= read -r path; do
+		[ -z "$path" ] || rm -rf -- "$path"
+	done <<<"$temporary"
+}
+trap remove_temporary EXIT
+
+# Makes a temporary file, or a folder with -d, which goes when the run ends, into `variable`.
+temporary() {
+	local made
+	made=$(mktemp ${2:+"$2"}) || fail "cannot make a temporary file"
+	temporary="$temporary$made"$'\n'
+	printf -v "$1" '%s' "$made"
+}
 
 # --- The answers. ---
 
@@ -80,80 +83,142 @@ repository='' public_host='' admin_host='' certificate_email='' smtp='' mail_fro
 first_admin_username='' first_admin_name='' first_admin_email=''
 backup='' backup_level='' backup_access='' backup_ssh_key='' backup_known_hosts='' backup_key=''
 smtp_user='' smtp_password_file='' smtp_protocol='' certificate_ca='' certificate_roots=''
-backup_times='' backup_keep='' settings_given='' restore=0
+backup_times='' backup_keep='' settings_given='' restore=''
 
-# Whether the line may ask: a terminal on its standard input.
-interactive() { [ "${KONZILO_INSTALL_ASK:-}" = 1 ] || [ -t 0 ]; }
+# The options, each `option|value|variable|what it gives`, the value empty where it takes none,
+# and `\n` in what it gives where the help goes on below: the answers, each asked at a terminal
+# where it is not given, then those given where they are needed.
+readonly ANSWERS=(
+	"--repository|<address>|repository|the site repository, as git clones it; by\nSSH, the key the line makes for the account\nkonzilo, which it shows, is to be added to\nthe repository as a read-only deploy key"
+	"--public-host|<name>|public_host|the public site's name, such as example.org"
+	"--admin-host|<name>|admin_host|the editor's, such as cms.example.org, with\nForgejo at git. and the live preview at\npreview. before it"
+	"--certificate-email|<address>|certificate_email|the address the certificates' CA may write to"
+	"--smtp|<host>[:<port>]|smtp|the SMTP server Forgejo sends its mail through,\nat its protocol's own port where none is given"
+	"--mail-from|<address>|mail_from|the address Forgejo's mail comes from"
+	"--first-admin-username|<name>|first_admin_username|the first Admin's username, whom the first\nstart invites by mail"
+	"--first-admin-name|<name>|first_admin_name|the first Admin's full name"
+	"--first-admin-email|<address>|first_admin_email|the first Admin's e-mail address, where the\nlink to choose a password goes"
+	"--backup|<destination>|backup|the backup's destination, a restic repository\nas restic names one, such as\nsftp:<user>@<host>:<path> or\ns3:<host>/<bucket>, or none, which warns at\nevery start"
+	"--backup-level|<level>|backup_level|basic, standard or extended, basic where none\nis given; one's own times and counts are set\nin server.env afterwards"
+)
+readonly MORE=(
+	"--smtp-user|<name>|smtp_user|the username Forgejo signs in to the SMTP\nserver with"
+	"--smtp-password-file|<file>|smtp_password_file|the file of its password"
+	"--smtp-protocol|<protocol>|smtp_protocol|smtps, smtp+starttls or smtp; by the port where\nnone is given"
+	"--backup-access|<file>|backup_access|the file of what reaches the destination,\nKEY=value lines, such as an S3 access key"
+	"--backup-ssh-key|<file>|backup_ssh_key|the SSH key the backup signs in to an SFTP\ndestination by; where none is given, one is\nmade, whose public half is shown"
+	"--backup-known-hosts|<file>|backup_known_hosts|the SFTP server's host key, as known_hosts\nholds it; where none is given, it is read from\nthe server, and its fingerprint shown"
+	"--backup-key|<file>|backup_key|the backup's key, of a server whose backup it\nis; where none is given, one is made and shown"
+	"--certificate-ca|<address>|certificate_ca|the ACME directory of a CA other than\nLet's Encrypt's"
+	"--certificate-roots|<file>|certificate_roots|its root certificates, PEM, where the system\ndoes not trust it"
+	"--setting|<KEY>=<value>|settings_given|any other setting of server.env, in place of\na line the answers give, as often as needed"
+	"--restore||restore|bring the site back from the newest backup at\nits destination before its first start, on a\nnew server, given its --backup-key"
+	"-h, --help|||print this help and exit"
+)
 
-usage() {
-	sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "${BASH_SOURCE[0]:-konzilo-install.sh}" >&2 2>/dev/null || true
+# The help of the options `entries`, a line each, and lines below where it goes on.
+options_help() {
+	local entry option value variable what line first
+	for entry in "$@"; do
+		IFS='|' read -r option value variable what <<<"$entry"
+		first="$option${value:+ $value}"
+		while IFS= read -r line; do
+			printf '  %-29s  %s\n' "$first" "$line"
+			first=''
+		done < <(printf '%b\n' "$what")
+	done
 }
 
-# The flags that take a value.
-readonly FLAGS='--repository --public-host --admin-host --certificate-email --certificate-ca --certificate-roots --smtp --smtp-user --smtp-password-file --smtp-protocol --mail-from --first-admin-username --first-admin-name --first-admin-email --backup --backup-level --backup-access --backup-ssh-key --backup-known-hosts --backup-key --setting'
+usage() {
+	cat <<'USAGE'
+Usage: sudo bash konzilo-install.sh [OPTION]...
+Prepare this fresh Ubuntu 26.04 LTS server and install a Konzilo site on it:
+Docker with user namespaces, a firewall, unattended security updates, the
+account konzilo, the site repository in /srv/konzilo/site, its settings in
+server.env there, its secrets in /srv/konzilo/secrets, and its start, once the
+signatures of the core's images check. Then say which DNS records to set, and
+show the backup's key once.
 
-# Reads the flags in "$@" into the answers, refusing one it does not know.
+At a terminal, it asks for each answer not given as an option; with no
+terminal, each is given, and it names each that is missing.
+
+The answers:
+USAGE
+	options_help "${ANSWERS[@]}"
+	printf '\nWhere they are needed:\n'
+	options_help "${MORE[@]}"
+	cat <<'USAGE'
+
+A second run changes nothing, and asks nothing once server.env is written,
+whose settings then stand; a run that stopped goes on, run again, where it
+stopped.
+
+Exit status: 0 where the site is installed and runs, 1 where something failed,
+as said, and 2 where the options cannot be taken.
+USAGE
+}
+
+# The entry of the option `option` among ANSWERS and MORE, or none.
+option_entry() {
+	local entry
+	for entry in "${ANSWERS[@]}" "${MORE[@]}"; do
+		if [ "${entry%%|*}" = "$1" ]; then
+			printf '%s\n' "$entry"
+			return 0
+		fi
+	done
+	return 1
+}
+
+# Reads the options in "$@" into the answers, refusing one it does not know.
 read_flags() {
+	local given option value entry takes variable
 	while [ $# -gt 0 ]; do
-		local flag=$1 value=''
-		case $flag in
-		--restore)
-			restore=1
-			shift
-			continue
-			;;
+		given=$1
+		shift
+		case $given in
 		-h | --help)
 			usage
 			exit 0
 			;;
-		--*=*)
-			value=${flag#*=}
-			flag=${flag%%=*}
-			shift
-			;;
-		--*)
-			case " $FLAGS " in *" $flag "*) ;; *) fail "unknown option '$flag'; try 'konzilo-install.sh --help'" 2 ;; esac
-			[ $# -ge 2 ] || fail "$flag needs a value" 2
-			value=$2
-			shift 2
-			;;
-		*) fail "unknown argument '$flag'; try 'konzilo-install.sh --help'" 2 ;;
+		--*=*) option=${given%%=*} ;;
+		--*) option=$given ;;
+		*) usage_error "unknown argument '$given'" ;;
 		esac
-		case $flag in
-		--repository) repository=$value ;;
-		--public-host) public_host=$value ;;
-		--admin-host) admin_host=$value ;;
-		--certificate-email) certificate_email=$value ;;
-		--certificate-ca) certificate_ca=$value ;;
-		--certificate-roots) certificate_roots=$value ;;
-		--smtp) smtp=$value ;;
-		--smtp-user) smtp_user=$value ;;
-		--smtp-password-file) smtp_password_file=$value ;;
-		--smtp-protocol) smtp_protocol=$value ;;
-		--mail-from) mail_from=$value ;;
-		--first-admin-username) first_admin_username=$value ;;
-		--first-admin-name) first_admin_name=$value ;;
-		--first-admin-email) first_admin_email=$value ;;
-		--backup) backup=$value ;;
+		entry=$(option_entry "$option") || usage_error "unknown option '$option'"
+		IFS='|' read -r _ takes variable _ <<<"$entry"
+		if [ -z "$takes" ]; then
+			[ "$given" = "$option" ] || usage_error "$option takes no value"
+			printf -v "$variable" '%s' 1
+			continue
+		fi
+		if [ "$given" = "$option" ]; then
+			[ $# -ge 1 ] || usage_error "$option needs a value"
+			value=$1
+			shift
+		else
+			value=${given#*=}
+		fi
+		case $option in
 		--backup-level)
 			case $value in
-			basic | standard | extended) backup_level=$value ;;
+			basic | standard | extended) ;;
 			custom) fail "--backup-level takes basic, standard or extended; one's own times and counts are set in server.env afterwards, as KONZILO_BACKUP_TIMES and KONZILO_BACKUP_KEEP (compose/README.md, The backup's settings)" 2 ;;
 			*) fail "--backup-level takes basic, standard or extended, not $value" 2 ;;
 			esac
 			;;
-		--backup-access) backup_access=$value ;;
-		--backup-ssh-key) backup_ssh_key=$value ;;
-		--backup-known-hosts) backup_known_hosts=$value ;;
-		--backup-key) backup_key=$value ;;
 		--setting)
 			grep -Eq '^[A-Z][A-Z0-9_]*=' <<<"$value" || fail "--setting takes KEY=value: $value" 2
 			settings_given="$settings_given$value"$'\n'
+			continue
 			;;
-		*) fail "unknown option '$flag'; try 'konzilo-install.sh --help'" 2 ;;
 		esac
+		printf -v "$variable" '%s' "$value"
 	done
 }
+
+# Whether the line may ask: a terminal on its standard input.
+interactive() { [ "${KONZILO_INSTALL_ASK:-}" = 1 ] || [ -t 0 ]; }
 
 # Asks `question` where the line may ask and `variable` holds nothing, with `offered` as the answer
 # an empty line gives.
@@ -180,7 +245,8 @@ ask_optional() {
 	printf -v "$variable" '%s' "$answer"
 }
 
-# Asks for a password, unseen, into the file it makes, where the line may ask and none is given.
+# Asks for a password, unseen, where the line may ask and none is given, into a file of the run's
+# own, which goes when the run ends.
 ask_secret_file() {
 	local variable=$1 question=$2 answer file
 	[ -z "${!variable}" ] || return 0
@@ -188,12 +254,12 @@ ask_secret_file() {
 	read -r -s -p "$question (empty for none): " answer || true
 	printf '\n' >&2
 	[ -n "$answer" ] || return 0
-	file=$(mktemp)
+	temporary file
 	printf '%s\n' "$answer" >"$file"
 	printf -v "$variable" '%s' "$file"
 }
 
-# The backup's level: `basic` where no flag names one and nothing may be asked; asked otherwise,
+# The backup's level: `basic` where no option names one and nothing may be asked; asked otherwise,
 # among the three and one's own times and counts.
 choose_level() {
 	[ -z "$backup_level" ] || return 0
@@ -242,13 +308,13 @@ LEVELS
 	done
 }
 
-# Asks for what is not given, where it may, and refuses, naming each flag, what is still missing.
+# Asks for what is not given, where it may, and refuses, naming each option, what is still missing.
 gather() {
 	ask repository 'The site repository, as git clones it'
 	ask public_host 'The public site'"'"'s name, such as example.org'
 	ask admin_host 'The editor'"'"'s name, with Forgejo at git. and the live preview at preview. before it' "${public_host:+cms.$public_host}"
 	ask certificate_email 'An address the certificates'"'"' CA may write to'
-	ask smtp 'The SMTP server Forgejo sends its mail through, <host>:<port>'
+	ask smtp 'The SMTP server Forgejo sends its mail through, <host>[:<port>]'
 	ask_optional smtp_user 'Its username'
 	if [ -n "$smtp_user" ]; then ask_secret_file smtp_password_file 'Its password'; fi
 	ask mail_from 'The address Forgejo'"'"'s mail comes from' "${public_host:+konzilo@$public_host}"
@@ -265,22 +331,23 @@ gather() {
 		esac
 	fi
 
-	local missing='' variable
-	for variable in repository public_host admin_host certificate_email smtp mail_from \
-		first_admin_username first_admin_name first_admin_email backup; do
-		[ -n "${!variable}" ] || missing="$missing --${variable//_/-}"
+	# Each answer but the level, which has its own where none is given.
+	local missing='' entry option variable
+	for entry in "${ANSWERS[@]}"; do
+		IFS='|' read -r option _ variable _ <<<"$entry"
+		[ "$variable" = backup_level ] || [ -n "${!variable}" ] || missing="$missing $option"
 	done
-	[ -z "$missing" ] || fail "with no terminal, every answer is a flag, and these are missing:$missing" 2
+	[ -z "$missing" ] || fail "with no terminal, every answer is an option, and these are missing:$missing" 2
 	check_answers
 }
 
-# Refuses an answer the site would refuse, naming its flag, before anything is changed.
+# Refuses an answer the site would refuse, naming its option, before anything is changed.
 check_answers() {
 	local name='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$'
 	grep -Eq "$name" <<<"$public_host" || fail "--public-host is a name, such as example.org, not $public_host" 2
 	grep -Eq "$name" <<<"$admin_host" || fail "--admin-host is a name, such as cms.example.org, not $admin_host" 2
 	[ "$admin_host" != "$public_host" ] || fail "--admin-host is another name than the public host's" 2
-	grep -Eq '^[A-Za-z0-9.-]+(:[0-9]+)?$' <<<"$smtp" || fail "--smtp is a host and a port, such as smtp.example.net:587, not $smtp" 2
+	grep -Eq '^[A-Za-z0-9.-]+(:[0-9]+)?$' <<<"$smtp" || fail "--smtp is a host and, where it is not its protocol's own, a port, such as smtp.example.net:587, not $smtp" 2
 	local address
 	for address in certificate_email mail_from first_admin_email; do
 		grep -Eq '^[^@ ]+@[^@ ]+\.[^@ ]+$' <<<"${!address}" || fail "--${address//_/-} is an e-mail address, not ${!address}" 2
@@ -365,17 +432,19 @@ numbers() {
 # Whether `path` has `mode` and `owner`.
 holds() { [ "$(stat -c '%a %u:%g' "$1")" = "${2#0} $(numbers "$3")" ]; }
 
-# Writes standard input to `path`, with `mode` and `owner`, where it differs from what is there.
+# Writes standard input to `path`, with `mode` and `owner`, where it differs from what is there,
+# whole or not at all, and returns 1 where it was so already. Its callers run it in an `if`, or
+# after `||` or `&&`, where a failed step would not end the line by itself, so each step is
+# checked here. It is never the end of a pipeline, which would run it in a shell of its own.
 write_file() {
 	local path=$1 mode=$2 owner=$3 new
-	new=$(mktemp)
-	cat >"$new"
-	if [ -f "$path" ] && cmp -s "$new" "$path" && holds "$path" "$mode" "$owner"; then
-		rm -f "$new"
-		return 1
+	temporary new
+	cat >"$new" || fail "cannot write $path"
+	if [ -f "$path" ] && cmp -s "$new" "$path" && holds "$path" "$mode" "$owner"; then return 1; fi
+	if ! install -D -m "$mode" -o "${owner%%:*}" -g "${owner#*:}" "$new" "$path.new" || ! mv -f "$path.new" "$path"; then
+		rm -f "$path.new"
+		fail "cannot write $path"
 	fi
-	install -D -m "$mode" -o "${owner%%:*}" -g "${owner#*:}" "$new" "$path"
-	rm -f "$new"
 	changed=1
 }
 
@@ -434,7 +503,9 @@ UPDATES
 	done
 }
 
-# The account that owns the site and runs it, whose shell has Compose read server.env after .env.
+# The account that owns the site and runs it, whose login shell has Compose read server.env after
+# .env, in ~/.profile, which a login shell reads with a terminal or without one, as
+# `sudo -u konzilo -i` starts it.
 owner_account() {
 	if ! id "$OWNER" >/dev/null 2>&1; then
 		say "making the account $OWNER, which owns the site"
@@ -442,22 +513,48 @@ owner_account() {
 		changed=1
 	fi
 	folder "$HOME_FOLDER" 0755 "$OWNER:$OWNER"
-	if ! grep -q '^export COMPOSE_ENV_FILES=.env,server.env$' "$HOME_FOLDER/.bashrc" 2>/dev/null; then
+	if ! grep -q '^export COMPOSE_ENV_FILES=.env,server.env$' "$HOME_FOLDER/.profile" 2>/dev/null; then
 		{
 			printf '\n# The site'"'"'s settings, then the server'"'"'s, for docker compose in %s.\n' "$SITE_FOLDER"
 			printf 'export COMPOSE_ENV_FILES=.env,server.env\n'
-		} >>"$HOME_FOLDER/.bashrc"
-		chown "$OWNER:$OWNER" "$HOME_FOLDER/.bashrc"
+		} >>"$HOME_FOLDER/.profile"
+		chown "$OWNER:$OWNER" "$HOME_FOLDER/.profile"
 		changed=1
 	fi
 }
 
 as_owner() { runuser -u "$OWNER" -- env HOME="$HOME_FOLDER" "$@"; }
 
+# The host of the site repository, where it is reached by SSH.
+repository_host() {
+	local address=${repository#ssh://}
+	address=${address#*@}
+	printf '%s\n' "${address%%[:/]*}"
+}
+
+# The fingerprints of the keys in the known_hosts file `file`, a line each, `SHA256:… (TYPE)`.
+host_keys() {
+	[ -s "$1" ] || return 0
+	ssh-keygen -l -f "$1" 2>/dev/null | awk '{ print $2, $NF }'
+}
+
+# Shows the keys of the site repository's server that the account took for it by this run's clone,
+# those of `known`, a known_hosts file, not among `before`, its fingerprints before the clone, so
+# that each is checked as the SFTP server's is.
+accepted_keys() {
+	local known=$1 before=$2 added
+	added=$(host_keys "$known" | grep -vxF -f <(printf '%s\n' "$before") || true)
+	[ -n "$added" ] || return 0
+	say "the site repository's server $(repository_host) has the key below, which $OWNER now trusts alone for it; check it against what its provider says:"
+	printf '  %s\n' "${added//$'\n'/$'\n'  }" >&2
+}
+
 # The site repository, cloned by the account that owns it; by SSH, with a key of the account's own,
-# shown, which the repository is to let in as a read-only deploy key.
+# shown, which the repository is to let in as a read-only deploy key, the server's host key taken
+# at the first connection, and its fingerprint shown.
 site_repository() {
 	if [ -d "$SITE_FOLDER/.git" ]; then return 0; fi
+	local known=$HOME_FOLDER/.ssh/known_hosts before=''
 	case $repository in
 	http://* | https://* | file://* | /*) ;;
 	*)
@@ -467,16 +564,19 @@ site_repository() {
 			changed=1
 		fi
 		as_owner git config --global core.sshCommand 'ssh -o StrictHostKeyChecking=accept-new'
+		before=$(host_keys "$known")
 		;;
 	esac
 	say "cloning $repository into $SITE_FOLDER"
 	if ! as_owner git clone --quiet "$repository" "$SITE_FOLDER"; then
+		accepted_keys "$known" "$before"
 		if [ -f "$HOME_FOLDER/.ssh/id_ed25519.pub" ]; then
 			say "the repository did not let $OWNER in. Add this key to it as a read-only deploy key, and run the line again:"
 			cat "$HOME_FOLDER/.ssh/id_ed25519.pub"
 		fi
 		fail "cannot clone $repository"
 	fi
+	accepted_keys "$known" "$before"
 	changed=1
 }
 
@@ -492,6 +592,26 @@ site_pins() {
 	DOCKER_COMPOSE=$(pin DOCKER_COMPOSE)
 }
 
+# Whether the file `file` holds Docker's key alone: one key, whose fingerprint is Docker's.
+only_docker_key() {
+	local keys listed
+	temporary keys -d
+	listed=$(GNUPGHOME=$keys gpg --batch --show-keys --with-colons "$1" 2>/dev/null) || return 1
+	[ "$(awk -F: '$1 == "pub" { keys++; next_fingerprint = 1; next } $1 == "fpr" && next_fingerprint { print $10; next_fingerprint = 0 } END { if (keys != 1) print "and others" }' <<<"$listed")" = "$DOCKER_REPOSITORY_KEY" ]
+}
+
+# The key apt checks Docker's packages by, which holds Docker's key alone, checked at every run, and
+# fetched again where it holds another.
+docker_key() {
+	local file=$root/etc/apt/keyrings/docker.asc new
+	if [ -f "$file" ] && only_docker_key "$file"; then return 0; fi
+	[ ! -f "$file" ] || say "$file holds another key than Docker's, $DOCKER_REPOSITORY_KEY, or more; fetching Docker's again"
+	temporary new
+	curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o "$new" || fail "cannot fetch Docker's key from download.docker.com"
+	only_docker_key "$new" || fail "the key at download.docker.com is not Docker's alone, $DOCKER_REPOSITORY_KEY"
+	write_file "$file" 0644 root:root <"$new" || true
+}
+
 # The newest of Docker's packages of `package` whose version is `version`.
 docker_version_of() {
 	apt-cache madison "$1" | awk '{ print $3 }' | grep -E "^([0-9]+:)?${2//./\\.}-" | head -n 1
@@ -504,20 +624,7 @@ docker_version_of() {
 docker_engine() {
 	# shellcheck disable=SC1091
 	. /etc/os-release
-	if [ ! -f /etc/apt/keyrings/docker.asc ]; then
-		install -m 0755 -d /etc/apt/keyrings
-		curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc.new
-		local keys
-		keys=$(mktemp -d)
-		[ "$(GNUPGHOME=$keys gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc.new 2>/dev/null | awk -F: '/^fpr/ { print $10; exit }')" = "$DOCKER_REPOSITORY_KEY" ] || {
-			rm -rf "$keys"
-			fail "the key at download.docker.com is not Docker's, $DOCKER_REPOSITORY_KEY"
-		}
-		rm -rf "$keys"
-		mv /etc/apt/keyrings/docker.asc.new /etc/apt/keyrings/docker.asc
-		chmod 0644 /etc/apt/keyrings/docker.asc
-		changed=1
-	fi
+	docker_key
 	if write_file /etc/apt/sources.list.d/docker.list 0644 root:root <<SOURCES; then apt-get -o DPkg::Lock::Timeout=600 update -qq; fi
 deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $VERSION_CODENAME stable
 SOURCES
@@ -572,14 +679,22 @@ containers_user() {
 	printf '%s\n' $((start + 1000))
 }
 
-# The firewall: SSH, 80 and 443 alone, and 443 over UDP for HTTP/3, for the server itself and for
-# every port a container publishes, by chains of its own that INPUT and DOCKER-USER jump to, set
-# again at each boot before Docker starts, and kept when Docker starts again.
-firewall() {
-	write_file "$FIREWALL" 0755 root:root <<'RULES' || true
-#!/bin/sh
-# Konzilo's firewall, which konzilo-install.sh wrote: SSH, 80 and 443 alone, and 443 over UDP, for
-# this server and for each port a container publishes, which Docker's own rules would let in.
+# The ports sshd listens on, by its own configuration, apart by commas; 22 where it names none.
+ssh_ports() {
+	local ports
+	ports=$(sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' | sort -n -u | paste -s -d, -) || true
+	printf '%s\n' "${ports:-22}"
+}
+
+# The firewall's script, which lets in SSH at the ports `ports`, which sshd listens on.
+firewall_script() {
+	printf '#!/bin/sh\n'
+	printf '# Konzilo'"'"'s firewall, which konzilo-install.sh wrote: SSH, at the ports sshd listened on as it\n'
+	printf '# ran, 80 and 443 alone, and 443 over UDP, for this server and for each port a container\n'
+	printf '# publishes, which Docker'"'"'s own rules would let in; and, to the server itself, ICMP and\n'
+	printf '# DHCP'"'"'s answers, which keep its addresses.\n'
+	printf 'ssh=%s\n' "$1"
+	cat <<'RULES'
 set -eu
 for tables in iptables ip6tables; do
 	icmp=icmp
@@ -596,7 +711,7 @@ for tables in iptables ip6tables; do
 	$tables -w -A KONZILO-INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
 	$tables -w -A KONZILO-INPUT -m conntrack --ctstate INVALID -j DROP
 	$tables -w -A KONZILO-INPUT -p "$icmp" -j RETURN
-	$tables -w -A KONZILO-INPUT -p tcp -m multiport --dports 22,80,443 -j RETURN
+	$tables -w -A KONZILO-INPUT -p tcp -m multiport --dports "$ssh,80,443" -j RETURN
 	$tables -w -A KONZILO-INPUT -p udp --dport 443 -j RETURN
 	# shellcheck disable=SC2086
 	$tables -w -A KONZILO-INPUT -p udp $dhcp -j RETURN
@@ -613,6 +728,16 @@ for tables in iptables ip6tables; do
 	$tables -w -C DOCKER-USER -j KONZILO-FORWARD 2>/dev/null || $tables -w -I DOCKER-USER 1 -j KONZILO-FORWARD
 done
 RULES
+}
+
+# The firewall: SSH, at the ports sshd listens on, which a later run takes up where they changed,
+# 80 and 443 alone, and 443 over UDP for HTTP/3, for the server itself and for every port a
+# container publishes, by chains of its own that INPUT and DOCKER-USER jump to, set again at each
+# boot before Docker starts, and kept when Docker starts again.
+firewall() {
+	local ports
+	ports=$(ssh_ports)
+	write_file "$FIREWALL" 0755 root:root < <(firewall_script "$ports") || true
 	write_file /etc/systemd/system/konzilo-firewall.service 0644 root:root <<UNIT || true
 [Unit]
 Description=Konzilo's firewall: SSH, 80 and 443 alone, for the server and its containers
@@ -652,14 +777,17 @@ firewall_rules() {
 }
 
 # The `konzilo` command, which runs the command of the core release the site in its folder pins,
-# from that release's package in its vendor/, with Node from the image that release pins, each
-# fetched by the account that runs it the first time it is needed.
+# from that release's package in its vendor/, with the dependencies that release's lock pins by
+# their integrity, and Node from the image that release pins, each fetched into the account's cache
+# the first time it is needed.
 konzilo_command() {
 	write_file "$COMMAND" 0755 root:root <<'KONZILO' || true
 #!/bin/bash
 # `konzilo`, as konzilo-install.sh installs it: the command of the core release the site in the
-# folder it runs in pins, from that release's package in the site's vendor/, run by Node from the
-# image the release pins by its digest, each fetched into the account's cache the first time.
+# folder it runs in pins, from that release's package in the site's vendor/, with the dependencies
+# the release's lock in vendor/konzilo/ names, each checked against the integrity the lock gives
+# and none of their install scripts run, by Node from the image the release pins by its digest,
+# each fetched into the account's cache the first time.
 set -euo pipefail
 fail() {
 	printf 'konzilo: %s\n' "$1" >&2
@@ -669,12 +797,16 @@ fail() {
 pin() { sh vendor/konzilo/scripts/versions "$1"; }
 packages=(vendor/kntnt-konzilo-*.tgz)
 [ "${#packages[@]}" = 1 ] && [ -f "${packages[0]}" ] || fail "the site's vendor/ holds no one package of the core, kntnt-konzilo-<version>.tgz"
-package=${packages[0]##*/}
+package=${packages[0]}
+lock=vendor/konzilo/package-lock.json
+[ -f "$lock" ] || fail "the core release the site pins holds no lock of its dependencies, $lock"
 release=$(pin NODE_RELEASE)
 node_image="node:$release-bookworm-slim@sha256:$(pin NODE_DIGEST)"
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/konzilo
 node=$cache/node/$release/node
-cli=$cache/cli/$(sha256sum "vendor/$package" | cut -c1-16)
+cli=$cache/cli/$(cat "$package" "$lock" | sha256sum | cut -c1-16)
+work=''
+trap '[ -z "$work" ] || rm -rf "$work"' EXIT
 if [ ! -x "$node" ]; then
 	mkdir -p "$cache/node"
 	work=$(mktemp -d "$cache/node/.new-XXXXXX")
@@ -684,40 +816,63 @@ if [ ! -x "$node" ]; then
 	docker rm "$name" >/dev/null
 	rm -rf "${node%/node}"
 	mv "$work" "${node%/node}"
+	work=''
 fi
 if [ ! -f "$cli/node_modules/@kntnt/konzilo/package.json" ]; then
 	mkdir -p "$cache/cli"
 	work=$(mktemp -d "$cache/cli/.new-XXXXXX")
+	tar -x -z -f "$package" -C "$work" --strip-components=1 package/package.json || fail "cannot read $package"
+	cp "$lock" "$work/package-lock.json"
 	docker run --rm --userns host --user "$(id -u):$(id -g)" --env HOME=/tmp --env npm_config_cache=/tmp/npm --env npm_config_update_notifier=false \
-		--volume "$PWD/vendor/$package:/vendor/$package:ro" --volume "$work:/cli" --workdir /cli "$node_image" \
-		npm install --omit=dev --omit=peer --no-audit --no-fund --no-progress --loglevel=error "/vendor/$package" >/dev/null || { rm -rf "$work"; fail "cannot install the command of $package"; }
+		--volume "$work:/cli" --workdir /cli "$node_image" \
+		npm ci --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund --no-progress --loglevel=error >/dev/null || fail "cannot install the dependencies of $package by $lock"
+	mkdir -p "$work/node_modules/@kntnt/konzilo"
+	tar -x -z -f "$package" -C "$work/node_modules/@kntnt/konzilo" --strip-components=1 || fail "cannot unpack $package"
 	rm -rf "$cli"
 	mv "$work" "$cli"
+	work=''
 fi
+trap - EXIT
 exec "$node" "$cli/node_modules/@kntnt/konzilo/bin/konzilo.js" "$@"
 KONZILO
 	write_file "$SIGNING_KEY" 0644 root:root <<<"$IMAGE_SIGNING_KEY" || true
 }
 
 # server.env, of the answers, readable by the account alone, since Compose reads it and no
-# container does, with the server's user the containers' is under user namespaces; a second run
-# leaves it as it is.
+# container does, with the server's user the containers' is under user namespaces, written whole
+# or not at all; a second run leaves it as it is.
 server_settings() {
-	if [ -f "$SETTINGS" ]; then return 0; fi
-	{
-		settings_text
-		grep -q '^KONZILO_CONTAINER_UID=' <<<"$settings_given" || printf 'KONZILO_CONTAINER_UID=%s\n' "$(containers_user)"
-	} | write_file "$SETTINGS" 0600 "$OWNER:$OWNER" || true
+	[ ! -f "$SETTINGS" ] || return 0
+	local text uid
+	text=$(settings_text) || exit 1
+	if ! grep -q '^KONZILO_CONTAINER_UID=' <<<"$settings_given"; then
+		uid=$(containers_user) || exit 1
+		text="$text"$'\n'"KONZILO_CONTAINER_UID=$uid"
+	fi
+	write_file "$SETTINGS" 0600 "$OWNER:$OWNER" <<<"$text" || true
 }
+
+# The settings as Compose reads them in the site's folder, server.env after .env, by Compose itself,
+# KEY=value a line, read once, after server.env is written.
+settings_read=''
+read_settings() {
+	settings_read=$(cd "$SITE_FOLDER" && as_owner env COMPOSE_ENV_FILES=.env,server.env docker compose config --environment) ||
+		fail "Compose cannot read the site's settings in $SITE_FOLDER, as it says above"
+}
+
+# The value of the setting `key`, as read_settings() read it, empty where it is not set.
+setting() { awk -v key="$1=" 'index($0, key) == 1 { value = substr($0, length(key) + 1) } END { print value }' <<<"$settings_read"; }
+
+# Whether the setting `key` is set, empty or not.
+setting_set() { grep -q "^$1=" <<<"$settings_read"; }
 
 # Writes standard input to the secret `name`, readable by the containers' user and the account that
 # owns the site alone.
 secret_made() {
 	local file
-	file=$(mktemp)
-	cat >"$file"
-	install -m 0640 -o "$containers" -g "$OWNER" "$file" "$SECRETS/$1"
-	rm -f "$file"
+	temporary file
+	cat >"$file" || fail "cannot write the secret $1"
+	install -m 0640 -o "$containers" -g "$OWNER" "$file" "$SECRETS/$1" || fail "cannot write the secret $1 into $SECRETS"
 	changed=1
 }
 
@@ -726,30 +881,41 @@ secret_made() {
 secret_from() {
 	local from=$1 name=$2 mode=${3:-0640}
 	[ -n "$from" ] && [ ! -f "$SECRETS/$name" ] || return 0
-	install -m "$mode" -o "$containers" -g "$OWNER" "$from" "$SECRETS/$name"
+	install -m "$mode" -o "$containers" -g "$OWNER" "$from" "$SECRETS/$name" || fail "cannot copy $from into $SECRETS"
 	changed=1
+}
+
+# Marks `what` made and not yet shown, which tell() shows, at the end of this run or of the next to
+# reach it.
+unshown() {
+	if ! mkdir -p "$UNSHOWN" || ! chmod 0700 "$UNSHOWN" || ! : >"$UNSHOWN/$1"; then fail "cannot mark the $1 to be shown in $UNSHOWN"; fi
 }
 
 # The secrets the settings name, each made where it is not there and copied where it is given:
 # the instance's password, the backup's key, which is shown once, its SSH key and the SFTP server's
 # key, the file of what reaches the destination, Forgejo's SMTP password, and the CA's roots.
 secrets() {
-	containers=$(containers_user)
+	containers=$(containers_user) || exit 1
 	folder "$SECRETS" 0750 "$containers:$OWNER"
+	local made
 	if [ ! -f "$SECRETS/instance-password" ]; then
-		head -c 24 /dev/urandom | base64 | tr -d '/+=' | secret_made instance-password
+		made=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
+		secret_made instance-password <<<"$made"
 	fi
 	secret_from "$smtp_password_file" forgejo-smtp-password
 	if [ -n "$certificate_roots" ] && [ ! -f "$HOME_FOLDER/certificate-roots.pem" ]; then
 		install -m 0644 -o root -g root "$certificate_roots" "$HOME_FOLDER/certificate-roots.pem"
 		changed=1
 	fi
-	[ -n "$backup" ] && [ "$backup" != none ] || return 0
+	local backup
+	backup=$(setting KONZILO_BACKUP_1)
+	[ -n "$backup" ] || return 0
 	secret_from "$backup_access" backup-1-access
 	secret_from "$backup_key" backup-key
 	if [ ! -f "$SECRETS/backup-key" ]; then
-		head -c 32 /dev/urandom | base64 | secret_made backup-key
-		shown_key=$(cat "$SECRETS/backup-key")
+		made=$(head -c 32 /dev/urandom | base64)
+		secret_made backup-key <<<"$made"
+		unshown backup-key
 	fi
 	case $backup in sftp:*) ;; *) return 0 ;; esac
 	local host=${backup#sftp:}
@@ -757,30 +923,29 @@ secrets() {
 	host=${host%%:*}
 	secret_from "$backup_ssh_key" backup-ssh-key
 	if [ ! -f "$SECRETS/backup-ssh-key" ]; then
-		ssh-keygen -q -t ed25519 -N '' -C "backup@$public_host" -f "$SECRETS/backup-ssh-key"
+		ssh-keygen -q -t ed25519 -N '' -C "backup@$(setting KONZILO_PUBLIC_HOST)" -f "$SECRETS/backup-ssh-key"
 		chown "$containers:$OWNER" "$SECRETS/backup-ssh-key" "$SECRETS/backup-ssh-key.pub"
 		chmod 0640 "$SECRETS/backup-ssh-key"
-		shown_ssh_key=1
+		unshown backup-ssh-key
 		changed=1
 	fi
 	secret_from "$backup_known_hosts" backup-known-hosts 0644
 	if [ ! -f "$SECRETS/backup-known-hosts" ]; then
-		ssh-keyscan -q -t ed25519 "$host" 2>/dev/null | secret_made backup-known-hosts
-		[ -s "$SECRETS/backup-known-hosts" ] || fail "$host answers with no SSH host key, which the backup checks it by"
+		made=$(ssh-keyscan -q -t ed25519 "$host" 2>/dev/null) || true
+		[ -n "$made" ] || fail "$host answers with no SSH host key, which the backup checks it by"
+		secret_made backup-known-hosts <<<"$made"
 		say "the SFTP server $host has the key below, which the backup now trusts alone; check it against what its provider says:"
 		ssh-keygen -l -f "$SECRETS/backup-known-hosts" >&2
-		changed=1
 	fi
 }
 
 # The site, brought back from the newest backup at its destination, where --restore asks for it and
-# the project holds nothing yet.
+# the project holds nothing yet, by `konzilo restore`, which checks the signatures of the core's
+# images the site pins before it runs any of them.
 restore_site() {
 	[ "$restore" = 1 ] || return 0
-	local name
-	name=$(sed -n 's/^KONZILO_SITE=//p' "$SITE_FOLDER/.env")
-	if docker volume inspect "${name}_forgejo-data" >/dev/null 2>&1; then return 0; fi
-	say "bringing the site back from its newest backup"
+	if docker volume inspect "$(setting KONZILO_SITE)_forgejo-data" >/dev/null 2>&1; then return 0; fi
+	say "bringing the site back from its newest backup, once its images' signatures are checked"
 	(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore) || fail "the restore failed, as said above"
 	changed=1
 }
@@ -818,29 +983,32 @@ addresses() {
 	[ -z "$six" ] || printf 'AAAA %s\n' "$six"
 }
 
-# What the person does now: the DNS records, the backup's key, once, and where the first Admin's
-# mail went.
+# What the person does now: the DNS records; what the line made and has not shown yet, the backup's
+# key and its SSH key's public half, each shown once, by this run or, where one stopped before its
+# end, by the next; and where the first Admin's mail went.
 tell() {
-	local redirects names name record
-	redirects=$(sed -n 's/^KONZILO_REDIRECT_HOSTS=//p' "$SETTINGS" | tail -n 1)
-	grep -q '^KONZILO_REDIRECT_HOSTS=' "$SETTINGS" || redirects="www.$(sed -n 's/^KONZILO_PUBLIC_HOST=//p' "$SETTINGS" | tail -n 1)"
-	local site admin
-	site=$(sed -n 's/^KONZILO_PUBLIC_HOST=//p' "$SETTINGS" | tail -n 1)
-	admin=$(sed -n 's/^KONZILO_ADMIN_HOST=//p' "$SETTINGS" | tail -n 1)
-	names="$site $redirects $admin git.$admin preview.$admin"
+	local site admin redirects name record
+	site=$(setting KONZILO_PUBLIC_HOST)
+	admin=$(setting KONZILO_ADMIN_HOST)
+	if setting_set KONZILO_REDIRECT_HOSTS; then redirects=$(setting KONZILO_REDIRECT_HOSTS); else redirects="www.$site"; fi
 	printf '\nSet these records at the names'"'"' DNS provider, if they are not set: the certificates come once they lead here.\n'
-	for name in $names; do
+	for name in $site $redirects $admin "git.$admin" "preview.$admin"; do
 		addresses | while read -r record; do printf '  %-40s %-4s %s\n' "$name." "${record%% *}" "${record#* }"; done
 	done
-	if [ -n "${shown_key:-}" ]; then
-		printf '\nThe backup'"'"'s key, which a restore needs beside server.env, shown this once:\n\n  %s\n\n' "$shown_key"
+	if [ -f "$UNSHOWN/backup-key" ]; then
+		printf '\nThe backup'"'"'s key, which a restore needs beside server.env, shown this once:\n\n  %s\n\n' "$(cat "$SECRETS/backup-key")"
 		printf 'Keep it apart from this server, such as in a password manager: without it no backup can be read.\n'
+		rm -f "$UNSHOWN/backup-key"
 	fi
-	if [ -n "${shown_ssh_key:-}" ]; then
-		local account=${backup#sftp:}
+	if [ -f "$UNSHOWN/backup-ssh-key" ]; then
+		local account
+		account=$(setting KONZILO_BACKUP_1)
+		account=${account#sftp:}
+		account=${account%%:*}
 		printf '\nLet the backup in at the SFTP server %s, as %s, by adding this key to that account'"'"'s ~/.ssh/authorized_keys:\n\n  %s\n' "${account#*@}" "${account%%@*}" "$(cat "$SECRETS/backup-ssh-key.pub")"
+		rm -f "$UNSHOWN/backup-ssh-key"
 	fi
-	printf '\nThe first Admin gets a link by mail to choose a password. If none comes, run in %s, as %s:\n  konzilo first-password %s\n' "$SITE_FOLDER" "$OWNER" "$(sed -n 's/^KONZILO_FIRST_ADMIN_USERNAME=//p' "$SETTINGS" | tail -n 1)"
+	printf '\nThe first Admin gets a link by mail to choose a password. If none comes, run in %s, as %s:\n  konzilo first-password %s\n' "$SITE_FOLDER" "$OWNER" "$(setting KONZILO_FIRST_ADMIN_USERNAME)"
 	printf 'Update the site with: sudo -u %s -i sh -c '"'"'cd site && konzilo update'"'"'\n' "$OWNER"
 }
 
@@ -849,10 +1017,6 @@ main() {
 	check_system
 	if [ -f "$SETTINGS" ]; then
 		say "$SETTINGS is there already: its settings stand, and the answers are not asked or used"
-		# What the settings name, where the secrets are made from.
-		backup=$(sed -n 's/^KONZILO_BACKUP_1=//p' "$SETTINGS" | tail -n 1)
-		public_host=$(sed -n 's/^KONZILO_PUBLIC_HOST=//p' "$SETTINGS" | tail -n 1)
-		backup=${backup:-none}
 	else
 		gather
 	fi
@@ -864,6 +1028,7 @@ main() {
 	firewall
 	konzilo_command
 	server_settings
+	read_settings
 	secrets
 	restore_site
 	start_site

@@ -7,14 +7,15 @@
 // site repository and the images, starts the site, and waits until each host that answered before
 // answers again. Where the new version does not come up, it stops it, brings the previous commit
 // back, takes the backup in again where Forgejo or the service had already moved their data
-// forward (choice.js), starts the previous images again, and says what failed. No timer runs it;
-// the update flow of #144 does, or a person.
+// forward (choice.js), starts the previous images again, and says what failed, and where a step of
+// that fails in turn, which, and the commands that finish it by hand. No timer runs it; the update
+// flow does, or a person.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { composeEnvironment, dockerOf } from '../archive/compose-project.js';
+import { dockerOf } from '../archive/compose-project.js';
 import { exportSite } from '../archive/export.js';
 import { importSite } from '../archive/import.js';
 import { Refusal } from '../archive/refusal.js';
@@ -45,16 +46,23 @@ export class UpdateFailure extends Refusal {}
 // the site's dependencies again.
 const WAIT = 900;
 
-// The settings of the server's settings file in `folder`, KEY to value, or null where there is none.
-export function serverSettings(folder) {
-  const file = join(folder, 'server.env');
-  if (!existsSync(file)) return null;
+// The settings of the site in `folder`, KEY to value, as Compose reads its `.env` and then its
+// `server.env`, by Compose itself, `docker` as dockerOf() gives it, so that quotes, comments and
+// `${}` read as they read for the site; null where the folder holds no server.env.
+export function serverSettings(folder, docker = dockerOf({ folder })) {
+  if (!existsSync(join(folder, 'server.env'))) return null;
   const settings = {};
-  for (const line of readFileSync(file, 'utf8').split('\n')) {
+  for (const line of docker.compose('config', '--environment').split('\n')) {
     const match = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line);
     if (match) settings[match[1]] = match[2];
   }
   return settings;
+}
+
+// The name of the account `uid` is, or `the user <uid>` where it has none.
+function accountOf(uid) {
+  const done = spawnSync('id', ['-nu', String(uid)], { encoding: 'utf8' });
+  return done.status === 0 && done.stdout.trim() ? done.stdout.trim() : `the user ${uid}`;
 }
 
 // Git in the site's folder `folder`.
@@ -102,9 +110,9 @@ function failingOf(docker) {
 }
 
 // What a server's site is, from its folder `folder`, to `start` and `update`, each step a seam a
-// test may stand in for.
-export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder }), git = gitOf(folder) }) {
-  const settings = serverSettings(folder);
+// test may stand in for, `exportArchive` what writes an archive, as exportSite().
+export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder }), git = gitOf(folder), exportArchive = exportSite }) {
+  const settings = serverSettings(folder, docker);
   const roots = settings?.KONZILO_CERTIFICATE_ROOTS_FILE && existsSync(settings.KONZILO_CERTIFICATE_ROOTS_FILE) ? readFileSync(settings.KONZILO_CERTIFICATE_ROOTS_FILE, 'utf8') : null;
   const ca = rootsWith(roots);
   const checks = () => hostChecks(JSON.parse(docker.compose('config', '--format', 'json')));
@@ -114,7 +122,8 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
     docker,
     server: settings !== null,
     owned: () => statSync(folder).uid === process.getuid?.(),
-    owner: () => statSync(folder).uid,
+    // The account that owns the site's folder, by its name.
+    owner: () => accountOf(statSync(folder).uid),
     // The release's Compose files at `commit`, or as the folder holds them where none is given.
     composeFiles: (commit) => RELEASE_COMPOSE_FILES.map((path) => {
       if (commit) return git.show(commit, path);
@@ -140,25 +149,30 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
     failing: () => failingOf(docker),
     dataVersions: () => JSON.parse(docker.runService('backup', ['node', '/konzilo/bin/konzilo-data-versions.js']).trim().split('\n').at(-1)),
     answering: () => answering(checks(), { ca }),
+    // The names of the site's hosts, each that an update may check.
+    hosts: () => checks().map(({ name }) => name),
     untilAnswering: (names) => untilAnswering(checks(), names, { ca }),
     // A backup to each of the site's backup destinations, by the backup's own program in its
     // container, as `now` takes it: { destination, snapshot, said }, of the first destination that
     // took it, `said` how each that did not stands. Where the site names no destination, a whole
-    // archive of the site, unlocked, in `updates` beside the site's folder, which only the account
-    // reads: { file }.
+    // archive of the site, unlocked, in `updates` beside the site's folder, a folder only the
+    // account reads, mode 700 whatever it was, as a file only the account reads: { file }.
     async backup(log) {
       if (![1, 2, 3].some((number) => settings?.[`KONZILO_BACKUP_${number}`])) {
         const updates = join(dirname(folder), 'updates');
         mkdirSync(updates, { recursive: true, mode: 0o700 });
-        log(`the site names no backup destination, so the backup is a whole archive of it, in ${updates}`);
-        return { file: (await exportSite({ folder, file: `${updates}/`, holds: ['site', 'release'], kind: 'whole', lock: null, docker, log })).file };
+        chmodSync(updates, 0o700);
+        log(`the site names no backup destination, so the backup is a whole archive of it, unlocked, in ${updates}, which only the account reads, and which goes once the update has passed`);
+        const { file } = await exportArchive({ folder, file: `${updates}/`, holds: ['site', 'release'], kind: 'whole', lock: null, docker, log });
+        chmodSync(file, 0o600);
+        return { file };
       }
-      const done = spawnSync('docker', ['compose', 'exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now'], { cwd: folder, env: composeEnvironment(folder), encoding: 'utf8' });
+      const done = docker.composeDone('exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now');
       let state;
       try {
-        state = JSON.parse(done.stdout.trim().split('\n').at(-1));
+        state = JSON.parse(String(done.stdout).trim().split('\n').at(-1));
       } catch {
-        throw new UpdateRefusal(`the backup could not be taken, so nothing is updated: ${(done.stderr || done.error?.message || '').trim().split('\n').at(-1)}`);
+        throw new UpdateRefusal(`the backup could not be taken, so nothing is updated: ${String(done.stderr || done.error?.message || '').trim().split('\n').at(-1)}`);
       }
       const took = state.destinations.filter(({ failing, last }) => !failing && last?.snapshot);
       const said = state.destinations.filter((one) => !took.includes(one)).map(({ number, destination, failing }) => `destination ${number}, ${destination}, ${failing ?? 'took none'}`);
@@ -177,6 +191,8 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
   };
 }
 
+const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+
 // The backup `backup` is, said.
 const shownBackup = (backup) => (backup.file ? `the archive ${backup.file}` : `the snapshot ${backup.snapshot.slice(0, 8)} of backup destination ${backup.destination}`);
 
@@ -186,14 +202,22 @@ const lastWords = (error) => error.message.trim().split('\n').at(-1).replace(/^(
 // The release the commit's Compose files are of, for what is said.
 const named = (files) => (releaseOf(files[0]) ? `Konzilo ${releaseOf(files[0])}` : 'the core');
 
-// Starts the site of `server`, as serverOf() gives it, once the signatures of the core's images its
-// pin names check: { release }.
-export async function startSite(server, { log = () => {} } = {}) {
+// Checks the signatures of the core's images the pin of the site of `server`, as serverOf() gives
+// it, names, and the lists of their contents, before any of them runs: the Compose files of the
+// release it pins.
+export async function checkImages(server, { log = () => {} } = {}) {
   const files = server.composeFiles();
   const references = imagesIn(files);
   if (references.length === 0) throw new UpdateRefusal('the site pins no release of the core whose images a server pulls, in vendor/konzilo/ (site-template/README.md, A site that pins a release)');
   log(`checking the signatures of the ${references.length} images of ${named(files)}`);
   await server.verify(references);
+  return files;
+}
+
+// Starts the site of `server`, as serverOf() gives it, once the signatures of the core's images its
+// pin names check: { release }.
+export async function startSite(server, { log = () => {} } = {}) {
+  const files = await checkImages(server, { log });
   log('starting the site, which waits until every container is up');
   try {
     server.up();
@@ -209,7 +233,7 @@ export async function startSite(server, { log = () => {} } = {}) {
 // previous version is back, or not.
 export async function updateSite(server, { log = () => {} } = {}) {
   if (!server.server) throw new UpdateRefusal('this folder holds no server.env: konzilo update runs on a server, in the site\'s folder');
-  if (!server.owned()) throw new UpdateRefusal(`run it as the account that owns the site's folder, the user ${server.owner()}, such as: sudo -u konzilo -i sh -c 'cd site && konzilo update'`);
+  if (!server.owned()) throw new UpdateRefusal(`run it as the account that owns the site's folder, ${server.owner()}, such as: sudo -u ${server.owner()} -i sh -c 'cd site && konzilo update'`);
   const changes = server.git.changes();
   if (changes.length > 0) throw new UpdateRefusal(`the site's folder has changes Git tracks and no commit holds, which an update would leave out or lose: ${changes.map((line) => line.slice(3)).join(', ')}. Commit them to the site repository, or set them aside, and update again`);
   server.git.fetch();
@@ -229,6 +253,11 @@ export async function updateSite(server, { log = () => {} } = {}) {
   await server.verify(references);
 
   const before = { data: server.dataVersions(), hosts: await server.answering() };
+  // The hosts that did not answer before the update, such as where a name does not lead here yet,
+  // which no check after it could tell from a failed start.
+  const silent = server.hosts().filter((name) => !before.hosts.includes(name));
+  if (before.hosts.length === 0) log('no host of the site answered over HTTPS before the update, such as where its names do not lead to this server yet, so none is checked after it: the update goes by the containers\' health checks alone');
+  else if (silent.length > 0) log(`${LIST.format(silent)} did not answer over HTTPS before the update, so ${silent.length === 1 ? 'it is' : 'they are'} not checked after it`);
   log('taking a backup first');
   const backup = await server.backup(log);
   for (const words of backup.said ?? []) log(`the backup was not taken at ${words}`);
@@ -260,19 +289,36 @@ export async function updateSite(server, { log = () => {} } = {}) {
 
   log(`${named(files)} did not come up: ${failed.join('; ')}`);
   log(`bringing ${named(previous)}, at ${from.slice(0, 8)}, back`);
-  server.stop();
-  server.git.back(from);
-  const choice = restoreChoice({ before: before.data, after: server.dataVersions() });
+  // Each step of bringing it back, which where it fails says so, and the commands, from its own on,
+  // that finish it by hand; the backup taken in again where it is not known whether the data moved.
+  const byHand = {
+    stop: 'docker compose stop',
+    back: `git reset --hard ${from}`,
+    restore: backup.file ? `konzilo import --replace ${backup.file}` : `konzilo restore --replace --destination ${backup.destination} ${backup.snapshot}`,
+    up: 'docker compose up --wait',
+  };
+  const finishBy = (steps) => `Finish it by hand, as ${server.owner()} in the site's folder: ${steps.map((step) => byHand[step]).join(', then ')}`;
+  const stepBack = async (doing, run, left) => {
+    try {
+      return await run();
+    } catch (error) {
+      throw new UpdateFailure(`the update to ${named(files)}, at ${to.slice(0, 8)}, did not come up: ${failed.join('; ')}; and bringing ${named(previous)}, at ${from.slice(0, 8)}, back failed as it ${doing}: ${lastWords(error)}. ${finishBy(left)}`);
+    }
+  };
+  await stepBack('stopped the new version', () => server.stop(), ['stop', 'back', 'restore', 'up']);
+  await stepBack('brought the previous commit back', () => server.git.back(from), ['back', 'restore', 'up']);
+  const after = await stepBack('read how far forward Forgejo\'s and the service\'s data had moved', () => server.dataVersions(), ['restore', 'up']);
+  const choice = restoreChoice({ before: before.data, after });
   const parts = choice.moved.map((part) => (part === 'forgejo' ? 'Forgejo\'s' : 'the service\'s')).join(' and ');
   if (choice.restore) {
     log(`taking the backup in again, ${shownBackup(backup)}, since ${parts} data had moved forward, which ${named(previous)} cannot read`);
-    await server.restore(backup, log);
+    await stepBack('took the backup in again', () => server.restore(backup, log), ['restore', 'up']);
   }
   try {
     server.up();
   } catch (error) {
     const still = server.failing().map(({ said }) => said);
-    throw new UpdateFailure(`the update to ${named(files)} did not come up, ${failed.join('; ')}, and ${named(previous)} did not come up again either: ${(still.length > 0 ? still : [lastWords(error)]).join('; ')}. The backup taken before the update is ${shownBackup(backup)}`);
+    throw new UpdateFailure(`the update to ${named(files)} did not come up, ${failed.join('; ')}, and ${named(previous)} did not come up again either: ${(still.length > 0 ? still : [lastWords(error)]).join('; ')}. The backup taken before the update is ${shownBackup(backup)}. Once that is put right, start it by hand, as ${server.owner()} in the site's folder: ${byHand.up}`);
   }
   throw new UpdateFailure(`the update to ${named(files)}, at ${to.slice(0, 8)}, did not come up: ${failed.join('; ')}. ${named(previous)}, at ${from.slice(0, 8)}, runs again${choice.restore ? `, with the site as the backup taken before the update held it, since ${parts} data had moved forward` : ', with its data as it was, which had not moved forward'}; the backup taken before the update is ${shownBackup(backup)}`);
 }

@@ -46,14 +46,16 @@ const USAGES = {
   },
   restore: {
     lines: [
-      'konzilo restore [--destination <n>] [--replace] [<snapshot>]',
-      'konzilo restore --list [--destination <n>]',
+      'konzilo restore [--destination <n>] [--replace] [--key <file>] [<snapshot>]',
+      'konzilo restore --list [--destination <n>] [--key <file>]',
     ],
     text: `restore  makes this folder's Compose project the site a backup holds, the newest snapshot of
          backup destination 1 unless a snapshot's ID, or the start of it, or another destination is
          given, and then makes again every purge made since the snapshot, before the site opens,
          refusing a project that holds data unless given --replace, which stops it and removes its
-         data first. --list lists the snapshots a destination holds, oldest first.`,
+         data first. --list lists the snapshots a destination holds, oldest first. On a server, it
+         first checks the signatures of the core's images the site pins, as start does, before it
+         runs any of them.`,
   },
   start: {
     lines: ['konzilo start [--key <file>]'],
@@ -64,11 +66,13 @@ const USAGES = {
   update: {
     lines: ['konzilo update [--key <file>]'],
     text: `update   takes the site on a server to the commit its repository's branch has moved to: checks
-         the signatures of the core's images its new pin names, as start does, takes a whole archive
-         of the site into updates/ beside its folder, pulls the commit and the images, starts it,
-         and waits until each host answers again. Where the new version does not come up, it brings
-         the previous one back, with the archive where Forgejo's or the service's data had moved
-         forward, says what failed, and exits 1.`,
+         the signatures of the core's images its new pin names, as start does; takes a backup to
+         each of the site's backup destinations, and changes nothing where none took it, or, where
+         the site names none, a whole archive of the site, unlocked, into /srv/konzilo/updates,
+         which only the account reads, and which goes once the update has passed; pulls the commit
+         and the images, starts it, and waits until each host that answered before answers again.
+         Where the new version does not come up, it brings the previous one back, with the backup
+         where Forgejo's or the service's data had moved forward, says what failed, and exits 1.`,
   },
   'first-password': {
     lines: ['konzilo first-password <name>'],
@@ -219,17 +223,21 @@ export function importRequest(args) {
   return { file: rest[0], replace: given.has('--replace'), identities: given.get('--identity') ?? [] };
 }
 
-// What `konzilo restore <args>` asks: { list, destination, replace, snapshot }, `destination` the
-// number of the destination, 1 where none is given, and `snapshot` the ID given, or none.
+// What `konzilo restore <args>` asks: { list, destination, replace, snapshot, key }, `destination`
+// the number of the destination, 1 where none is given, `snapshot` the ID given, or none, and
+// `key`, where it is given, the file of the public key a server checks the images' signatures
+// against.
 export function restoreRequest(args) {
-  const { given, rest } = split(args, ['--list', '--replace'], { '--destination': 'the number of a backup destination, 1 to 3' });
+  const { given, rest } = split(args, ['--list', '--replace'], { '--destination': 'the number of a backup destination, 1 to 3', '--key': 'the file of a public key' });
+  const [key, ...keys] = given.get('--key') ?? [];
+  if (keys.length > 0) throw new UsageError('restore takes one key');
   const [destination = '1', ...more] = given.get('--destination') ?? [];
   if (more.length > 0) throw new UsageError('restore takes one destination');
   if (!/^[1-3]$/.test(destination)) throw new UsageError(`--destination takes the number of a backup destination, 1 to 3, as KONZILO_BACKUP_1 to KONZILO_BACKUP_3 name them, and was given ${destination}`);
   if (rest.length > 1) throw new UsageError(`restore takes one snapshot, and was given ${rest.length}: ${rest.join(', ')}`);
   if (given.has('--list') && (rest.length > 0 || given.has('--replace'))) throw new UsageError('--list lists the snapshots and restores none: leave out the snapshot and --replace');
   if (rest.length === 1 && !/^[0-9a-f]{4,64}$/.test(rest[0])) throw new UsageError(`${JSON.stringify(rest[0])} is no snapshot's ID: give it, or the start of it, as --list lists it`);
-  return { list: given.has('--list'), destination: Number(destination), replace: given.has('--replace'), snapshot: rest[0] };
+  return { list: given.has('--list'), destination: Number(destination), replace: given.has('--replace'), snapshot: rest[0], ...(key ? { key } : {}) };
 }
 
 // What `konzilo first-password <args>` asks: { name }, the person's account. The password is never

@@ -3,11 +3,11 @@
 // version; the core's images built from this checkout for both platforms, labelled with that
 // version, listed and scanned in the release's own registry, copied by their digests into a
 // registry the test runs on this machine, signed there by the key the environment names, and
-// tagged; and the release's Compose files, which name the images by their digests, the package and
-// the Compose files each signed by the same key; checked then as the release checks them, signed
-// out, against the public key; in a folder laid out as GitHub lays out a release's files, which
-// `new-site --release` fetches from. Two versions built of the same files so differ by their
-// digests. The server reaches the registry through a tunnel, by the same address as this machine,
+// tagged; and the release's Compose files, which name the images by their digests, the package,
+// the Compose files and the line that installs a site each signed by the same key; checked then as
+// the release checks them, signed out, against the public key; in a folder laid out as GitHub lays
+// out a release's files, which `new-site --release` fetches from. Versions built of the same files
+// so differ by their digests. The server reaches the registry through a tunnel, by the same address as this machine,
 // 127.0.0.1 and the registry's port. The registries and the folder go at remove().
 //
 //   KONZILO_SIGNING_KEY          the file of the private key the release is signed by, cosign's,
@@ -70,10 +70,10 @@ export async function makeReleases({ core, name, versions, say = () => {} }) {
       const packed = pack(core, version, join(releases, tag));
       const out = join(folder, `images-${version}`);
       const steps = scan ? STEPS : { ...STEPS, scan: () => ({ passed: true, text: '' }) };
-      const { images, files: [asset] } = await makeImages({ registry, version, out, key, package: packed, network, stageName, say: (text) => say(`${version}: ${text}`) }, steps);
+      const { images, files: [asset, line] } = await makeImages({ registry, version, out, key, package: packed, network, stageName, say: (text) => say(`${version}: ${text}`) }, steps);
       const compose = join(releases, tag, basename(asset));
       for (const suffix of ['', '.sigstore.json']) renameSync(`${asset}${suffix}`, `${compose}${suffix}`);
-      await check({ out, key: publicKey, network, files: [packed, compose], say: (text) => say(`${version}: ${text}`) });
+      await check({ out, key: publicKey, network, files: [packed, compose, line], say: (text) => say(`${version}: ${text}`) });
       made[version] = { tag, images };
     }
     return { port, registry, releases, made, publicKey, remove };

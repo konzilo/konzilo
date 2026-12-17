@@ -5,8 +5,8 @@
 // too. The line's work on a server is proved by the server test (server/site.test.js).
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -15,15 +15,32 @@ import { fileURLToPath } from 'node:url';
 const core = fileURLToPath(new URL('../', import.meta.url));
 const LINE = join(core, 'compose/konzilo-install.sh');
 
-// Runs `commands` in bash with the line's functions, given `args` as its flags, `input` on its
-// standard input, and asking where `ask` says so: { status, out, err }.
-function line(args, commands, { input = '', ask = false } = {}) {
+// Runs `commands` in bash with the line's functions, given `args` as its options, `input` on its
+// standard input, asking where `ask` says so, and with the server's folders below `root` where it
+// is given: { status, out, err }.
+function line(args, commands, { input = '', ask = false, root, env = {} } = {}) {
   const done = spawnSync('bash', ['-c', `source "$0"; read_flags "$@"; ${commands}`, LINE, ...args], {
     input,
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, KONZILO_INSTALL_SOURCED: '1', ...(ask ? { KONZILO_INSTALL_ASK: '1' } : {}) },
+    env: { PATH: process.env.PATH, KONZILO_INSTALL_SOURCED: '1', ...(ask ? { KONZILO_INSTALL_ASK: '1' } : {}), ...(root ? { KONZILO_INSTALL_ROOT: root } : {}), ...env },
   });
   return { status: done.status, out: done.stdout, err: done.stderr };
+}
+
+// A folder of the test's own, which goes after `use`.
+function inFolder(use) {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-install-'));
+  try {
+    return use(folder);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+// An SSH public key, as a known_hosts line or authorized_keys takes it, made in `folder`.
+function publicKey(folder, name) {
+  execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', name, '-f', join(folder, name)]);
+  return readFileSync(join(folder, `${name}.pub`), 'utf8').trim().split(' ').slice(0, 2).join(' ');
 }
 
 const FLAGS = [
@@ -103,10 +120,10 @@ test('takes no level of one\'s own as a flag, and says where it is set', () => {
   assert.match(line([...FLAGS, '--backup-level', 'hourly'], 'gather').err, /--backup-level takes basic, standard or extended, not hourly/);
 });
 
-test('refuses a run with no terminal that lacks an answer, naming each missing flag, before it changes anything', () => {
+test('refuses a run with no terminal that lacks an answer, naming each missing option, before it changes anything', () => {
   const { status, err } = line(['--repository', 'git@github.com:acme/site.git', '--public-host', 'example.org'], 'gather; echo went on');
   assert.equal(status, 2);
-  assert.equal(err.trim(), 'konzilo-install: with no terminal, every answer is a flag, and these are missing: --admin-host --certificate-email --smtp --mail-from --first-admin-username --first-admin-name --first-admin-email --backup');
+  assert.equal(err.trim(), 'konzilo-install: with no terminal, every answer is an option, and these are missing: --admin-host --certificate-email --smtp --mail-from --first-admin-username --first-admin-name --first-admin-email --backup');
 });
 
 test('refuses an answer the site would refuse, naming its flag', () => {
@@ -117,7 +134,9 @@ test('refuses an answer the site would refuse, naming its flag', () => {
   assert.match(refused([...without('--first-admin-email'), '--first-admin-email', 'anna']), /--first-admin-email is an e-mail address, not anna$/);
   assert.match(refused([...without('--backup'), '--backup', 'ftp://backup.example.net/site']), /--backup is a restic repository/);
   assert.match(refused([...FLAGS, '--backup-key', '/no/such/key']), /--backup-key names a file that is not there: \/no\/such\/key$/);
-  assert.match(refused([...FLAGS, '--colour']), /unknown option '--colour'/);
+  assert.match(refused([...FLAGS, '--colour']), /^konzilo-install: unknown option '--colour'\nTry 'bash konzilo-install\.sh --help' for more information\.$/);
+  assert.equal(line([...FLAGS, '--colour']).status, 2);
+  assert.match(refused([...FLAGS, '--restore=yes']), /--restore takes no value/);
   assert.match(refused([...FLAGS, '--setting', 'lower=case']), /--setting takes KEY=value: lower=case$/);
 });
 
@@ -162,4 +181,216 @@ test('holds the core\'s maintainers\' public key, as compose/ does, and reads it
   for (const [, pin] of text.matchAll(/\$\(pin ([A-Z_]+)\)/g)) assert.match(versions, new RegExp(`^${pin}=`, 'm'), pin);
   assert.match(text, /\$\(pin DOCKER\)/);
   assert.equal(spawnSync('bash', ['-n', LINE]).status, 0);
+});
+
+// The options the help lists, each as the parser takes it.
+const listed = (help) => [...help.matchAll(/^ {2}(?:-h, )?(--[a-z-]+)/gm)].map(([, option]) => option);
+
+test('prints its help on standard output, from a Usage line, with every option it takes and nothing a server does not hold, and exits 0', () => {
+  for (const asked of ['--help', '-h']) {
+    const { status, out, err } = line([asked], 'echo never');
+    assert.equal(status, 0, err);
+    assert.equal(err, '');
+    assert.match(out, /^Usage: sudo bash konzilo-install\.sh \[OPTION\]\.\.\.\n/);
+    assert.doesNotMatch(out, /ADR|docs\/|README|never/);
+    for (const text of out.split('\n')) assert.ok(text.length <= 80, text);
+  }
+  const help = line(['--help'], '').out;
+  const options = listed(help);
+  assert.deepEqual(options.slice(0, 3), ['--repository', '--public-host', '--admin-host']);
+  assert.ok(options.includes('--restore') && options.includes('--setting') && options.includes('--help'));
+  // Each option the help lists is one the parser takes, and none it does not list.
+  for (const option of options.filter((one) => one !== '--help')) {
+    assert.doesNotMatch(line([`${option}=x`], 'true').err, /unknown option/, option);
+  }
+  assert.match(help, /^ {2}--smtp <host>\[:<port>\] {2,}/m);
+});
+
+test('is listed in the guide by the options its help lists, the SMTP server in the same form', () => {
+  const guide = readFileSync(join(core, 'compose/README.md'), 'utf8');
+  const section = guide.slice(guide.indexOf('### Installing a site by one line'), guide.indexOf('### Updating a site on a server'));
+  const named = new Set([...section.matchAll(/`(--[a-z-]+)/g)].map(([, option]) => option));
+  assert.deepEqual([...named].sort(), listed(line(['--help'], '').out).filter((option) => option !== '--help').sort());
+  assert.match(section, /`bash konzilo-install\.sh --help` lists them/);
+  assert.match(section, /`--smtp <host>\[:<port>\]`/);
+});
+
+test('writes a file whole or not at all, and stops where a step of writing it fails', () => inFolder((root) => {
+  const failing = line([], `holds() { return 1; }; install() { return 1; }; if write_file "${root}/x" 0600 a:b <<<"x"; then echo changed; else echo as it was; fi`);
+  assert.equal(failing.status, 1);
+  assert.equal(failing.out, '');
+  assert.match(failing.err, /^konzilo-install: cannot write .*\/x$/m);
+  assert.equal(existsSync(join(root, 'x')), false);
+  // A step of making server.env that fails writes none of it, which a later run would not look at.
+  const unwritten = line(FLAGS, `gather; containers_user() { fail "no range of users for Docker's user namespaces in /etc/subuid"; }; write_file() { cat >/dev/null; echo wrote; }; server_settings; echo went on`, { root });
+  assert.equal(unwritten.status, 1);
+  assert.equal(unwritten.out, '');
+  assert.match(unwritten.err, /no range of users/);
+}));
+
+test('leaves no file of the password it was given at a terminal', () => {
+  const { status, out, err } = line([], 'ask_secret_file smtp_password_file "Its password"; printf "%s\\n" "$smtp_password_file" "$(cat "$smtp_password_file")"', { ask: true, input: 'secret-1\n' });
+  assert.equal(status, 0, err);
+  const [file, said] = out.trim().split('\n');
+  assert.equal(said, 'secret-1');
+  assert.equal(existsSync(file), false, `${file} is left`);
+});
+
+// The line's server, below `root`: what stands in for the commands it changes the server by.
+const SERVER = [
+  'install() { local last=${!#}; if [[ " $* " == *" -d "* ]]; then mkdir -p "$last"; else cp "${@: -2:1}" "$last"; fi; }',
+  'holds() { return 1; }',
+  'chown() { :; }',
+  'containers_user() { echo 101000; }',
+  'addresses() { echo "A 198.51.100.7"; }',
+  'read_settings() { settings_read=$\'KONZILO_PUBLIC_HOST=example.org\\nKONZILO_ADMIN_HOST=cms.example.org\\nKONZILO_BACKUP_1=sftp:site-backup@backup.example.net:/srv/backups/site\\nKONZILO_FIRST_ADMIN_USERNAME=anna\\nKONZILO_SITE=site\'; }',
+].join('\n');
+
+test('shows the backup\'s key and the public half of its SSH key once, by the next run where a run stopped before it showed them', () => inFolder((root) => {
+  const keyscan = `ssh-keyscan() { echo "backup.example.net ${publicKey(root, 'host')}"; }`;
+  const stopped = line([], `${SERVER}; ${keyscan}; read_settings; secrets; exit 3`, { root });
+  assert.equal(stopped.status, 3, stopped.err);
+  assert.doesNotMatch(stopped.out, /shown this once/);
+  const key = readFileSync(join(root, 'srv/konzilo/secrets/backup-key'), 'utf8').trim();
+  const next = line([], `${SERVER}; ${keyscan}; read_settings; secrets; tell`, { root });
+  assert.equal(next.status, 0, next.err);
+  assert.ok(next.out.includes(`shown this once:\n\n  ${key}\n`), next.out);
+  assert.ok(next.out.includes(`Let the backup in at the SFTP server backup.example.net, as site-backup, by adding this key to that account's ~/.ssh/authorized_keys:\n\n  ssh-ed25519 `), next.out);
+  assert.match(next.out, /^ {2}example\.org\. +A +198\.51\.100\.7$/m);
+  const again = line([], `${SERVER}; ${keyscan}; read_settings; secrets; tell`, { root });
+  assert.equal(again.status, 0, again.err);
+  assert.doesNotMatch(again.out, /shown this once|Let the backup in/);
+}));
+
+test('trusts the SFTP server\'s host key only once it has read one, and shows its fingerprint', () => inFolder((root) => {
+  const silent = line([], `${SERVER}; ssh-keyscan() { return 1; }; read_settings; secrets`, { root });
+  assert.equal(silent.status, 1);
+  assert.match(silent.err, /backup\.example\.net answers with no SSH host key, which the backup checks it by/);
+  assert.equal(existsSync(join(root, 'srv/konzilo/secrets/backup-known-hosts')), false);
+  const host = publicKey(root, 'host');
+  const fingerprint = execFileSync('ssh-keygen', ['-l', '-f', join(root, 'host.pub')], { encoding: 'utf8' }).split(' ')[1];
+  const read = line([], `${SERVER}; ssh-keyscan() { echo "backup.example.net ${host}"; }; read_settings; secrets`, { root });
+  assert.equal(read.status, 0, read.err);
+  assert.match(read.err, /the SFTP server backup\.example\.net has the key below, which the backup now trusts alone/);
+  assert.ok(read.err.includes(fingerprint), read.err);
+}));
+
+test('shows the fingerprint of the site repository\'s host key that the clone took, as it shows the SFTP server\'s', () => inFolder((root) => {
+  const known = join(root, 'known_hosts');
+  writeFileSync(known, `example.net ${publicKey(root, 'old')}\n`);
+  const taken = publicKey(root, 'github');
+  const fingerprint = execFileSync('ssh-keygen', ['-l', '-f', join(root, 'github.pub')], { encoding: 'utf8' }).split(' ')[1];
+  const shown = line(['--repository', 'git@github.com:acme/site.git'], `before=$(host_keys "${known}"); echo "github.com ${taken}" >>"${known}"; accepted_keys "${known}" "$before"`);
+  assert.equal(shown.status, 0, shown.err);
+  assert.equal(shown.err, `konzilo-install: the site repository's server github.com has the key below, which konzilo now trusts alone for it; check it against what its provider says:\n  ${fingerprint} (ED25519)\n`);
+  assert.equal(line([], `accepted_keys "${known}" "$(host_keys "${known}")"`).err, '', 'nothing where the clone took none');
+}));
+
+test('trusts Docker\'s packages by a file that holds Docker\'s key alone, and fetches it again where it holds another', () => inFolder((root) => {
+  const docker = ['pub:-:4096:1:8D81803C0EBFCD88:1487788586:::-:::scESA::::::23::0:', 'fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:', 'sub:-:4096:1:7EA0A9C3F273FCD8:1487792064::::::s::::::23:', 'fpr:::::::::D3306A018370199E527AE7997EA0A9C3F273FCD8:'];
+  const other = ['pub:-:4096:1:0123456789ABCDEF:1487788586:::-:::scESA::::::23::0:', 'fpr:::::::::00000000000000000000000000000123456789AB:'];
+  // gpg lists the keys of the file it is given, by its contents: `docker`, `other` or both.
+  const gpg = `gpg() { case "$(cat "\${@: -1}")" in docker) printf '%s\\n' ${docker.map((one) => `'${one}'`).join(' ')} ;; other) printf '%s\\n' ${other.map((one) => `'${one}'`).join(' ')} ;; both) printf '%s\\n' ${[...docker, ...other].map((one) => `'${one}'`).join(' ')} ;; *) return 2 ;; esac; }`;
+  const only = (contents) => line([], `${gpg}; printf '%s' '${contents}' >"${root}/key"; only_docker_key "${root}/key" && echo yes || echo no`).out.trim();
+  assert.deepEqual(['docker', 'both', 'other', 'nothing'].map(only), ['yes', 'no', 'no', 'no']);
+  const keyring = join(root, 'etc/apt/keyrings/docker.asc');
+  mkdirSync(join(root, 'etc/apt/keyrings'), { recursive: true });
+  const fetched = (served) => line([], `${gpg}; holds() { return 0; }; install() { cp "\${@: -2:1}" "\${@: -1}"; }; curl() { printf '%s' '${served}' >"\${@: -1}"; echo fetched >&2; }; docker_key; echo "changed=$changed"`, { root });
+  writeFileSync(keyring, 'both');
+  const again = fetched('docker');
+  assert.equal(again.status, 0, again.err);
+  assert.match(again.err, /holds another key than Docker's, 9DC858229FC7DD38854AE2D88D81803C0EBFCD88, or more; fetching Docker's again\nfetched/);
+  assert.equal(readFileSync(keyring, 'utf8'), 'docker');
+  assert.equal(again.out.trim(), 'changed=1');
+  const kept = fetched('docker');
+  assert.equal(kept.err, '', 'a file of Docker\'s key alone is kept, unfetched');
+  writeFileSync(keyring, 'other');
+  const refused = fetched('both');
+  assert.equal(refused.status, 1);
+  assert.match(refused.err, /the key at download\.docker\.com is not Docker's alone/);
+  assert.equal(readFileSync(keyring, 'utf8'), 'other', 'and nothing written');
+}));
+
+test('lets in SSH at the ports sshd listens on, 22 where it names none, with 80 and 443', () => inFolder((root) => {
+  assert.equal(line([], 'sshd() { printf "port 2222\\nport 22\\naddressfamily any\\n"; }; ssh_ports').out, '22,2222\n');
+  assert.equal(line([], 'sshd() { return 1; }; ssh_ports').out, '22\n');
+  writeFileSync(join(root, 'firewall'), line([], 'firewall_script 22,2222').out);
+  mkdirSync(join(root, 'bin'));
+  for (const tables of ['iptables', 'ip6tables']) {
+    writeFileSync(join(root, 'bin', tables), `#!/bin/sh\nprintf '%s\\n' "${tables} $*" >>"${root}/rules"\n`);
+    chmodSync(join(root, 'bin', tables), 0o755);
+  }
+  execFileSync('sh', [join(root, 'firewall')], { env: { PATH: `${join(root, 'bin')}:${process.env.PATH}` } });
+  const rules = readFileSync(join(root, 'rules'), 'utf8');
+  for (const tables of ['iptables', 'ip6tables']) assert.ok(rules.includes(`${tables} -w -A KONZILO-INPUT -p tcp -m multiport --dports 22,2222,80,443 -j RETURN`), rules);
+}));
+
+test('gives the account that owns the site Compose\'s two files of settings in a login shell, with a terminal or without one', () => inFolder((root) => {
+  const made = line([], 'id() { return 0; }; folder() { mkdir -p "$1"; }; chown() { :; }; owner_account; owner_account', { root });
+  assert.equal(made.status, 0, made.err);
+  const home = join(root, 'srv/konzilo');
+  assert.equal(readFileSync(join(home, '.profile'), 'utf8').match(/^export COMPOSE_ENV_FILES=\.env,server\.env$/gm).length, 1, 'once, at a second run too');
+  // As `sudo -u konzilo -i sh -c '…'` runs it: a login shell, with no terminal.
+  const shell = spawnSync('bash', ['--login', '-c', 'sh -c \'printf %s "$COMPOSE_ENV_FILES"\''], { encoding: 'utf8', env: { HOME: home, PATH: process.env.PATH } });
+  assert.equal(shell.stdout, '.env,server.env');
+}));
+
+test('runs the konzilo command with the dependencies the release\'s lock pins, each checked by its integrity, and none of their install scripts', () => inFolder((root) => {
+  const commandFile = join(root, 'konzilo');
+  const wrote = line([], `write_file() { [ "$1" = "$COMMAND" ] && cat >"${commandFile}" || cat >/dev/null; }; konzilo_command`, { root });
+  assert.equal(wrote.status, 0, wrote.err);
+  chmodSync(commandFile, 0o755);
+  // A site that pins a release: its package, which holds a command that says what it was given, and
+  // the release's lock and reader of its pins.
+  const site = join(root, 'site');
+  mkdirSync(join(root, 'package/package/bin'), { recursive: true });
+  writeFileSync(join(root, 'package/package/package.json'), '{"name":"@kntnt/konzilo","version":"1.2.3","type":"module","dependencies":{"yaml":"2.9.1"}}\n');
+  writeFileSync(join(root, 'package/package/bin/konzilo.js'), 'console.log(`ran ${process.argv.slice(2).join(\' \')}`);\n');
+  mkdirSync(join(site, 'vendor/konzilo/scripts'), { recursive: true });
+  execFileSync('tar', ['-c', '-z', '-f', join(site, 'vendor/kntnt-konzilo-1.2.3.tgz'), '-C', join(root, 'package'), 'package']);
+  writeFileSync(join(site, 'vendor/konzilo/package-lock.json'), '{"lockfileVersion":3}\n');
+  writeFileSync(join(site, 'vendor/konzilo/scripts/versions'), 'case $1 in NODE_RELEASE) echo 26.15.0 ;; NODE_DIGEST) echo abc ;; esac\n');
+  // Docker, which hands out Node, this machine's, and runs npm by recording what it is asked, as
+  // npm ci would, given the lock beside the package's manifest.
+  mkdirSync(join(root, 'bin'));
+  writeFileSync(join(root, 'bin/docker'), [
+    '#!/bin/bash',
+    `printf '%s\\n' "$*" >>"${root}/docker"`,
+    'case $1 in',
+    `cp) printf '#!/bin/sh\\nexec ${process.execPath} "$@"\\n' >"\${3}"; chmod +x "$3" ;;`,
+    'run) for one; do case $one in *:/cli) folder=${one%:/cli} ;; esac; done',
+    '  [ -f "$folder/package-lock.json" ] && [ -f "$folder/package.json" ] || exit 1',
+    '  mkdir -p "$folder/node_modules/yaml" ;;',
+    'esac',
+  ].join('\n'));
+  chmodSync(join(root, 'bin/docker'), 0o755);
+  const run = (...args) => spawnSync(commandFile, args, { cwd: site, encoding: 'utf8', env: { HOME: root, PATH: `${join(root, 'bin')}:${process.env.PATH}` } });
+  const first = run('update', '--key', 'key.pub');
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(first.stdout, 'ran update --key key.pub\n');
+  const npm = readFileSync(join(root, 'docker'), 'utf8').split('\n').find((one) => one.startsWith('run '));
+  assert.match(npm, / npm ci --omit=dev --omit=peer --ignore-scripts /);
+  assert.doesNotMatch(npm, /npm install|\/vendor\//);
+  // A second run takes both from the account's cache.
+  rmSync(join(root, 'docker'));
+  assert.equal(run('start').stdout, 'ran start\n');
+  assert.equal(existsSync(join(root, 'docker')), false);
+  // A release that carries no lock runs nothing.
+  rmSync(join(site, 'vendor/konzilo/package-lock.json'));
+  const unlocked = run('start');
+  assert.equal(unlocked.status, 1);
+  assert.match(unlocked.stderr, /holds no lock of its dependencies, vendor\/konzilo\/package-lock\.json/);
+}));
+
+test('is given in the guide with the release it is of and its SHA-256, which the guide holds, from the first release that carries it', () => {
+  const { version } = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8'));
+  const guide = readFileSync(join(core, 'compose/README.md'), 'utf8');
+  const [, release, sum] = /releases\/download\/(v[^/]+)\/konzilo-install\.sh &&\n {2}echo '([^']+) {2}konzilo-install\.sh' \| sha256sum -c - && sudo bash konzilo-install\.sh/.exec(guide) ?? assert.fail('no line in the guide');
+  const [major, minor] = version.split('.').map(Number);
+  if (major === 0 && minor < 41) {
+    assert.deepEqual([release, sum], ['vX.Y.Z', '<its SHA-256>'], 'no release before 0.41.0 carries the line');
+  } else {
+    assert.equal(release, `v${version}`, 'docs/agents/release.md, step 3, writes the release and the sum');
+    assert.match(sum, /^[0-9a-f]{64}$/);
+  }
 });

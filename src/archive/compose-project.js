@@ -95,6 +95,10 @@ export function dockerOf({ folder, env: given = process.env }) {
       return projectOf(JSON.parse(done.stdout));
     },
     compose: (...args) => must(['compose', ...args]),
+    // The project's command `args` run to its end, whatever its status, as spawnSync() gives it:
+    // { status, signal, stdout, stderr, error }, for a program whose status and output say more
+    // than that it failed.
+    composeDone: (...args) => sync(['compose', ...args]),
     // The project's command `args`, `input` its standard input.
     composeWith: ({ input }, ...args) => must(['compose', ...args], { input }),
     // The volumes of `names` that Docker has.
