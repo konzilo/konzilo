@@ -523,7 +523,7 @@ describe('the archive', () => {
     assert.deepEqual(readdirSync(work), [], 'no archive written');
   });
 
-  test('exports the site whole while a save waits for Forgejo, paused, and goes through', async () => {
+  test('exports the site whole while a save waits, held at the web server, and goes through', async () => {
     const path = 'articles/a0c000000006.md';
     let pausedFor = null;
     keys = await makeKeyPair();
