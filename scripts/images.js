@@ -283,22 +283,23 @@ const freePort = () => new Promise((done, fail) => {
   probe.on('error', fail);
 });
 
-// The release's own registry, the stage, in a container named `name`, on a free port of this
-// machine's loopback, the same within the container, so that a tool in its network and Docker here
-// reach it by one address: { registry, network, remove() }.
-async function stage(name) {
+// A registry of this machine's own, in a container named `name`, on a free port of its loopback,
+// the same within the container, so that a tool in its network and Docker here reach it by one
+// address: { port, registry, network, remove() }, `registry` its `konzilo` namespace. A release's
+// stage is one, and the registry the server test publishes its release to another.
+export async function localRegistry(name) {
   const port = await freePort();
-  run('docker', ['run', '--detach', '--name', name, '--env', `REGISTRY_HTTP_ADDR=:${port}`, '--publish', `127.0.0.1:${port}:${port}`, toolImage('registry')], { capture: true, what: `starting the release's own registry, ${name}` });
+  run('docker', ['run', '--detach', '--name', name, '--env', `REGISTRY_HTTP_ADDR=:${port}`, '--publish', `127.0.0.1:${port}:${port}`, toolImage('registry')], { capture: true, what: `docker, starting the registry ${name}` });
   const remove = () => spawnSync('docker', ['rm', '--force', '--volumes', name], { stdio: 'ignore' });
   for (let tries = 0; ; tries += 1) {
     if (await fetch(`http://127.0.0.1:${port}/v2/`).then((answer) => answer.ok, () => false)) break;
     if (tries > 60) {
       remove();
-      throw new Error(`the release's own registry, ${name}, did not answer`);
+      throw new Error(`the registry ${name} did not answer`);
     }
     await new Promise((go) => setTimeout(go, 500));
   }
-  return { registry: `127.0.0.1:${port}/konzilo`, network: `container:${name}`, remove };
+  return { port, registry: `127.0.0.1:${port}/konzilo`, network: `container:${name}`, remove };
 }
 
 // Builds each image for PLATFORMS and pushes it to the stage, `stage`, as `<name>:<version>`,
@@ -422,7 +423,7 @@ function tag({ registry, images, version }) {
 
 // Signs each of `files` with the key `key`, the bundle of each signature beside its file, as
 // `<file>.sigstore.json`.
-function signFiles({ files, key }) {
+export function signFiles({ files, key }) {
   withKey(key, (work) => {
     for (const file of files) {
       const name = basename(file);
@@ -458,7 +459,7 @@ export function writeComposeAsset({ out, version, references }) {
 }
 
 const STEPS = {
-  stage,
+  stage: localRegistry,
   build,
   list,
   scan,

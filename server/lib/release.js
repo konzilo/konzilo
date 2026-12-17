@@ -16,21 +16,10 @@
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
-import { check, release as makeImages } from '../../scripts/images.js';
-
-const freePort = () => new Promise((resolve, reject) => {
-  const probe = createServer().listen(0, '127.0.0.1', () => {
-    const { port } = probe.address();
-    probe.close(() => resolve(port));
-  });
-  probe.on('error', reject);
-});
-
-const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+import { check, localRegistry, release as makeImages } from '../../scripts/images.js';
 
 // Makes the release of this checkout `core`, its registry's container named `name`, saying each step
 // by `say`: { port, registry, tag, releases, images, publicKey, remove() }, `releases` the folder
@@ -40,28 +29,16 @@ export async function makeRelease({ core, name, say = () => {} }) {
   const key = process.env.KONZILO_SIGNING_KEY;
   if (!key || !process.env.COSIGN_PASSWORD) throw new Error('KONZILO_SIGNING_KEY names the key the release\'s images are signed by, and COSIGN_PASSWORD holds its password');
   const publicKey = process.env.KONZILO_SIGNING_PUBLIC_KEY || join(core, 'compose/image-signing-key.pub');
-  const version = (pin) => execFileSync('sh', [join(core, 'scripts/versions'), pin], { encoding: 'utf8' }).trim();
   const { version: release } = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8'));
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-release-'));
-  const port = await freePort();
-  const container = `${name}-registry`;
   const stageName = `${name}-stage`;
+  // Each registry by its name, which goes whether or not this run made it.
   const remove = () => {
-    for (const made of [container, stageName]) spawnSync('docker', ['rm', '--force', '--volumes', made], { stdio: 'ignore' });
+    for (const made of [`${name}-registry`, stageName]) spawnSync('docker', ['rm', '--force', '--volumes', made], { stdio: 'ignore' });
     rmSync(folder, { recursive: true, force: true });
   };
   try {
-    // The registry listens on the same port in its container as on this machine's loopback, so that
-    // a tool in its network and Docker here reach it by one address.
-    execFileSync('docker', ['run', '--detach', '--name', container, '--env', `REGISTRY_HTTP_ADDR=:${port}`, '--publish', `127.0.0.1:${port}:${port}`,
-      `docker.io/library/registry:${version('REGISTRY')}@sha256:${version('REGISTRY_DIGEST')}`], { stdio: 'ignore' });
-    for (let tries = 0; ; tries += 1) {
-      if (await fetch(`http://127.0.0.1:${port}/v2/`).then((answer) => answer.ok, () => false)) break;
-      if (tries > 60) throw new Error('the registry did not answer');
-      await wait(500);
-    }
-    const registry = `127.0.0.1:${port}/konzilo`;
-    const network = `container:${container}`;
+    const { port, registry, network } = await localRegistry(`${name}-registry`);
     const tag = `v${release}`;
     const releases = join(folder, 'releases');
     mkdirSync(join(releases, tag), { recursive: true });
