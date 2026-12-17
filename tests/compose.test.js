@@ -34,7 +34,7 @@ const versions = read('versions.env');
 test('names the images it builds by the site, so that sites on one machine keep their own', () => {
   const built = [...compose.matchAll(/^\s+image: (konzilo-\S+)$/gm)].map(([, reference]) => reference);
   assert.ok(built.length > 0);
-  for (const reference of built) assert.match(reference, /^konzilo-(web|builder|typesense):\$\{KONZILO_SITE\}$/, reference);
+  for (const reference of built) assert.match(reference, /^konzilo-(web|builder|typesense|backup):\$\{KONZILO_SITE\}$/, reference);
 });
 
 // A test's site removes its images by its name, since nothing else does: every one Compose
@@ -54,7 +54,7 @@ test('names every image by a digest from versions.env, and holds no version of i
   for (const [, key] of compose.matchAll(/\$\{([A-Z_]+_DIGEST|FORGEJO|CADDY|NODE_RELEASE|TYPESENSE|MAILPIT)\}/g)) {
     assert.match(versions, new RegExp(`^${key}=`, 'm'), key);
   }
-  for (const dockerfile of ['compose/web/Dockerfile', 'compose/builder/Dockerfile', 'compose/typesense/Dockerfile']) {
+  for (const dockerfile of ['compose/web/Dockerfile', 'compose/builder/Dockerfile', 'compose/typesense/Dockerfile', 'compose/backup/Dockerfile']) {
     for (const [, from] of read(dockerfile).matchAll(/^FROM (\S+)/gm)) {
       assert.match(from, /@sha256:\$\{[A-Z_]+_DIGEST\}$/, `${dockerfile}: ${from}`);
     }
@@ -154,7 +154,9 @@ test('sets none of the settings by which another arrangement places the programs
 
 test('reaches each peer in the web server where a setting says, by default where Compose puts it', () => {
   const caddyfile = read('compose/web/Caddyfile');
-  const upstreams = [...caddyfile.matchAll(/^\t*reverse_proxy (\S+)/gm)].map(([, upstream]) => upstream);
+  // A matcher before the upstream, such as Forgejo's writes', which wait while the backup holds the
+  // saves (ADR 0099).
+  const upstreams = [...caddyfile.matchAll(/^\t*reverse_proxy (?:@\w+ )?(\S+)/gm)].map(([, upstream]) => upstream);
   assert.ok(upstreams.length >= 5);
   const seen = {};
   for (const upstream of upstreams) {
@@ -219,7 +221,9 @@ test('tells the seed its people, and lets the code command, alone with their key
   for (const [name, block] of Object.entries(blocks)) {
     // A block ends with the comment over the next.
     const settings = block.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
-    if (!['seed', 'code'].includes(name)) assert.doesNotMatch(settings, /- state:/, name);
+    // The backup takes `state` whole into each archive (ADR 0006, ADR 0099), read-only.
+    if (name === 'backup') assert.match(settings, /^ {6}- state:\/state:ro$/m);
+    else if (!['seed', 'code'].includes(name)) assert.doesNotMatch(settings, /- state:/, name);
     if (name !== 'seed') assert.doesNotMatch(settings, /KONZILO_PEOPLE/, name);
   }
 });
@@ -275,6 +279,8 @@ const ORIGINS = {
   editors: { KONZILO_PREVIEW_ORIGIN: 'preview', KONZILO_SITE_ORIGIN: 'site', KONZILO_LOCAL_MAILBOX: 'mail' },
   visitors: { KONZILO_SITE_ORIGIN: 'site' },
   preview: { KONZILO_SITE_ORIGIN: 'site', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview' },
+  // The hosts an archive names, which the backup writes into each (ADR 0006, ADR 0099).
+  backup: { KONZILO_SITE_ORIGIN: 'site', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview' },
 };
 const PORTS = { site: '4401', admin: '4402', git: '4403', preview: '4404', mail: '4405' };
 // The four hosts the web server answers on, beside the local mailbox's page.
@@ -384,7 +390,8 @@ test('answers for its own names alone, on each of its four hosts, and refuses ev
     // `root` only sets where the files are, which the public site's errors read too, and the logs
     // of addresses not found and of searches only what is written of an answer, which nothing is
     // of a refusal.
-    const own = name === 'SITE' ? ['import redirects_{$KONZILO_WEB_HTTPS:off}', 'log_skip', 'log not_found {', 'log searches {', 'handle {', 'handle_errors {'] : ['handle {'];
+    // Forgejo's names what writes to it, which waits while the backup holds the saves (ADR 0099).
+    const own = { SITE: ['import redirects_{$KONZILO_WEB_HTTPS:off}', 'log_skip', 'log not_found {', 'log searches {', 'handle {', 'handle_errors {'], GIT: ['@konzilo_write not method GET HEAD OPTIONS', 'handle {'] }[name] ?? ['handle {'];
     assert.deepEqual(directives.slice(1).filter((line) => !line.startsWith('root ')), own, name);
   }
   const errors = hosts.find(([, name]) => name === 'SITE')[2].split('\n\thandle_errors {\n')[1];
@@ -492,6 +499,11 @@ const forgejoHost = () => {
   const caddyfile = read('compose/web/Caddyfile');
   return caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_GIT}'));
 };
+// The way each of Forgejo's host's handles passes a request on, a snippet of its own.
+const forgejoProxy = () => {
+  const caddyfile = read('compose/web/Caddyfile');
+  return /^\(forgejo_proxy\) \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)?.[1] ?? '';
+};
 
 test('refuses making tokens and keys before anything else reaches Forgejo', () => {
   const host = forgejoHost();
@@ -500,8 +512,10 @@ test('refuses making tokens and keys before anything else reaches Forgejo', () =
   assert.match(host, /^\t\t@root path \/\n\t\thandle @root \{\n\t\t\tredir \{\$KONZILO_ADMIN_ORIGIN\}\/ 303\n\t\t\}$/m);
   assert.match(servicesOf(compose).web, /^ {6}KONZILO_ADMIN_ORIGIN: http:\/\/\$\{KONZILO_LOCAL_HOST:-localhost\}:\$\{KONZILO_PORT_ADMIN\}$/m);
   assert.match(host, /@refused path_regexp \(\?i\)\^\/api\/v1\/\(users\/\[\^\/\]\+\/tokens\|user\/applications\|user\/keys\|user\/gpg_keys\)/);
-  assert.match(host, /header_up -X-Real-IP/);
-  assert.equal((host.match(/reverse_proxy/g) ?? []).length, (host.match(/header_up -X-Real-IP/g) ?? []).length);
+  const proxy = forgejoProxy();
+  assert.match(proxy, /header_up -X-Real-IP/);
+  assert.equal((proxy.match(/reverse_proxy/g) ?? []).length, (proxy.match(/header_up -X-Real-IP/g) ?? []).length);
+  assert.doesNotMatch(host, /reverse_proxy/, 'every way through by the snippet');
 });
 
 // What reaches Forgejo is what ADR 0007 lists, and nothing more, nor less: the link beside a
@@ -531,7 +545,7 @@ test('lets through to Forgejo the paths ADR 0007 lists, and no other', () => {
   assert.deepEqual(sorted(named.filter((path) => path.startsWith('/<org>/'))), sorted(['/<org>/<repo>.git/info/lfs/*', '/<org>/<repo>/media/*', '/<org>/<repo>/raw/*', '/<org>/content.git/info/lfs/*']), 'what @repository and @contentObjects pass on');
   // Besides `@open`, only the source repository's media and LFS and the content repository's LFS
   // objects are passed on; the root is a redirect (the test above).
-  assert.equal((host.match(/reverse_proxy/g) ?? []).length, 3);
+  assert.equal((host.match(/import forgejo_proxy/g) ?? []).length, 3);
   assert.deepEqual([...host.matchAll(/^\t\thandle (@\w+) \{$/gm)].map(([, name]) => name), ['@refused', '@root', '@open', '@repository', '@contentObjects']);
 });
 
@@ -619,8 +633,10 @@ test('runs the service for visitors in a container of its own, which the web ser
   assert.match(visitors, /^ {6}- site-public:\/public:ro$/m);
   assert.match(blocks.editors, /^ {6}- site-public:\/public:ro$/m);
   assert.match(blocks.builder, /^ {6}- site-public:\/public$/m);
+  // The backup takes the release in use into each archive, read-only (ADR 0099).
+  assert.match(blocks.backup, /^ {6}- site-public:\/public:ro$/m);
   for (const [name, block] of Object.entries(blocks)) {
-    if (!['web', 'builder', 'visitors', 'editors'].includes(name)) assert.doesNotMatch(block, /site-public:/, name);
+    if (!['web', 'builder', 'visitors', 'editors', 'backup'].includes(name)) assert.doesNotMatch(block, /site-public:/, name);
   }
   // The site's folder, not its description alone: a mount of one file holds on to the file it was
   // made with, and a description replaced, as Git writes one, would never reach the service.
@@ -633,7 +649,8 @@ test('runs the service for visitors in a container of its own, which the web ser
   assert.match(compose, /^ {2}visitors:\n {4}internal: true$/m);
   for (const [name, block] of Object.entries(blocks)) {
     if (!['web', 'visitors'].includes(name)) assert.doesNotMatch(block, /^ {4}networks:.*visitors/m, name);
-    if (!['visitors', 'editors'].includes(name)) assert.doesNotMatch(block, /service-data:/, name);
+    // The backup copies it by SQLite's backup API, as the service writes it (ADR 0099).
+    if (!['visitors', 'editors', 'backup'].includes(name)) assert.doesNotMatch(block, /service-data:/, name);
   }
   // A volume takes its first owner from the folder it is mounted on.
   assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/service-data\b[^\n]*&& chown node:node [^\n]*\/service-data\b/);
@@ -780,6 +797,8 @@ test('passes an Admin\'s purge to the service for editors, and keeps its credent
   assert.match(blocks.purge, /^ {6}- build-control:\/control$/m);
   for (const [name, block] of Object.entries(blocks)) {
     if (['purge', 'editors'].includes(name)) assert.match(block, /^ {6}- purge-control:\/purge-control$/m, name);
+    // The backup reads how a purge stands, which it waits for, read-only (ADR 0099).
+    else if (name === 'backup') assert.match(block, /^ {6}- purge-control:\/purge-control:ro$/m, name);
     else assert.doesNotMatch(block, /purge-control/, name);
   }
   assert.match(compose, /^volumes:[\s\S]*^ {2}purge-control:$/m);

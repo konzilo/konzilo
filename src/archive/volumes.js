@@ -1,8 +1,8 @@
-// What the export and the import do inside a throwaway container of the core's own image, with a
-// project's volumes mounted, each at the folder its services mount it at: the builds held while an
-// export copies, as a purge holds them (ADR 0078), and a purge that waits, runs or is unfinished
-// named; the service's data copied through SQLite's backup API while both its roles run (ADR 0006);
-// and the release in use, read and put back. in-container.js runs each by its name.
+// What a collection of the site's parts (src/backup/collect.js) and the import do inside a
+// container, with a project's volumes mounted, each at the folder its services mount it at: the
+// builds held while the parts are copied, as a purge holds them (ADR 0078), and a purge that waits,
+// runs or is unfinished named; the service's data copied through SQLite's backup API while both its
+// roles run (ADR 0006); and the release in use, read and put back.
 
 import { mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -31,8 +31,8 @@ export function purgeStanding(folder) {
 // Holds the builds back in the folder the builder shares, `/control`, and waits until none runs,
 // as a purge does: gives { wroteMark, building }, whether it wrote the mark, which only then is
 // taken away again, and whether a build still ran when it gave up waiting, its mark then taken
-// away. A mark there already, a purge's or another export's, holds them as well. `mark`: what the
-// mark says, the export's own words (export.js).
+// away. A mark there already, a purge's or another collection's, holds them as well. `mark`: what
+// the mark says, whose it is (src/backup/marks.js).
 export async function holdBuilds(folder, { mark = '', every = 500, within = 15 * 60_000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), now = Date.now } = {}) {
   const control = buildControl(folder);
   const wroteMark = !control.buildsHeld();
@@ -46,19 +46,6 @@ export async function holdBuilds(folder, { mark = '', every = 500, within = 15 *
     await sleep(every);
   }
   return { wroteMark, building: false };
-}
-
-// What the mark that holds the builds back in `folder` says, or null where none does.
-export const buildsHeldBy = (folder) => buildControl(folder).buildsHeldBy();
-
-// Takes away the mark that holds the builds back in `folder` where it says `mark`, and gives
-// whether it did, so that an export takes away its own mark alone, and the mark a stopped one
-// left only as it was read.
-export function releaseBuilds(folder, mark) {
-  const control = buildControl(folder);
-  if (control.buildsHeldBy() !== mark) return false;
-  control.releaseBuilds();
-  return true;
 }
 
 // Copies the service's data in `from` into `to` through SQLite's backup API, page by page, while

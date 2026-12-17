@@ -31,6 +31,8 @@ FROM caddy:${CADDY}-alpine@sha256:${CADDY_DIGEST}
 RUN setcap -r /usr/bin/caddy
 # The log of addresses not found, in a volume of its own, which takes its first owner from here.
 RUN mkdir -p /srv/not-found /srv/searches && chown 1000:1000 /srv/not-found /srv/searches
+# The mark by which the backup holds the saves, in a volume the backup writes (ADR 0099).
+RUN mkdir -p /srv/backup-control && chown 1000:1000 /srv/backup-control
 COPY compose/web/Caddyfile /etc/caddy/Caddyfile
 COPY --from=editor /editor /srv/admin
 USER 1000:1000

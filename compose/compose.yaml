@@ -174,6 +174,9 @@ services:
       # The log of searches without results, with the time and the words alone, which `editors`
       # folds (ADR 0053).
       - searches-log:/srv/searches
+      # The mark by which the backup holds every save while it copies, which holds each request that
+      # would write to Forgejo until it goes (ADR 0099).
+      - backup-control:/srv/backup-control:ro
     healthcheck:
       test:
         - CMD-SHELL
@@ -384,6 +387,9 @@ services:
       - share-releases:/share-releases:ro
       # Where it hands each run of a data source to `sources`, and gets the answer back.
       - sources-control:/sources-control
+      # How each backup destination stands, which it shows Admins, and the mark by which the backup
+      # holds every save, while which it writes nothing of its own (ADR 0099).
+      - backup-control:/backup-control:ro
       # The site's folder, for its site description: a mount of the file alone would hold on to the
       # file it was made with, and never show one replaced, as Git and an editor write one.
       - ${KONZILO_SITE_DIR:-.}:/site:ro
@@ -513,6 +519,8 @@ services:
       - purge-work:/work
       - build-control:/control
       - purge-control:/purge-control
+      # Where it hands the backup each purge made, for each destination's record of purges (ADR 0099).
+      - purges-made:/purges-made
 
   # The accounts (ADR 0008): it sleeps until the service asks for a colleague an Admin adds on the
   # Users page, or a new link for one, in a folder only the two of them share, makes the account,
@@ -577,6 +585,75 @@ services:
     volumes:
       - state:/state:ro
 
+  # The backup (ADR 0099): it sleeps, and wakes at the times of each destination's level, which the
+  # settings name, KONZILO_BACKUP_1 to KONZILO_BACKUP_3 (README.md, What a server sets), and backs
+  # the site up to each due by restic, from within the project, as no container gets Docker's
+  # socket and nothing is put on the host. It holds the builds by a purge's mark and, for the
+  # seconds Forgejo's data and the service's are copied, every save, by a mark in `backup-control`,
+  # which the web server and `editors` read; collects the site's parts as an archive holds them
+  # (ADR 0006), its databases by SQLite's own means; lets the saves go; and sends the whole archive,
+  # unlocked, to each destination, a restic repository encrypted by restic's own key, which the
+  # backup's key opens, so that a snapshot stores only what changed. It sends each purge made, as
+  # the purge's program hands it over in `purges-made`, to each destination's record of purges,
+  # which a restore makes again. It says how each destination stands in `backup-control`, which
+  # `editors` shows Admins, and at its start, in its log, warns where the site has none. It is in a
+  # network of its own with a way out, which nothing else reaches, and alone holds the backup's key
+  # and what reaches each destination. `konzilo export` collects its parts by the same way, in a
+  # container of this service's own.
+  backup:
+    <<: *hardened
+    build:
+      context: ${KONZILO_CORE}
+      dockerfile: compose/backup/Dockerfile
+      args:
+        NODE: ${NODE_RELEASE}
+        NODE_DIGEST: ${NODE_DIGEST}
+        RESTIC: ${RESTIC}
+        RESTIC_DIGEST: ${RESTIC_DIGEST}
+        RCLONE: ${RCLONE}
+        RCLONE_DIGEST: ${RCLONE_DIGEST}
+    image: konzilo-backup:${KONZILO_SITE}
+    init: true
+    networks: [backup]
+    restart: unless-stopped
+    stop_grace_period: 10s
+    mem_limit: 1g
+    command: ["node", "/konzilo/bin/konzilo-backup.js"]
+    environment:
+      KONZILO_SITE: ${KONZILO_SITE}
+      KONZILO_FORGEJO_VERSION: ${FORGEJO}
+      KONZILO_SITE_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_SITE}
+      KONZILO_ADMIN_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_ADMIN}
+      KONZILO_FORGEJO_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_GIT}
+      KONZILO_PREVIEW_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_PREVIEW}
+      # Each destination and its level; each file, where one is given, by where its secret is.
+      KONZILO_BACKUP_1: ${KONZILO_BACKUP_1:-}
+      KONZILO_BACKUP_1_LEVEL: ${KONZILO_BACKUP_1_LEVEL:-basic}
+      KONZILO_BACKUP_1_ACCESS_FILE: ${KONZILO_BACKUP_1_ACCESS_FILE:+/run/secrets/backup-1-access}
+      KONZILO_BACKUP_2: ${KONZILO_BACKUP_2:-}
+      KONZILO_BACKUP_2_LEVEL: ${KONZILO_BACKUP_2_LEVEL:-basic}
+      KONZILO_BACKUP_2_ACCESS_FILE: ${KONZILO_BACKUP_2_ACCESS_FILE:+/run/secrets/backup-2-access}
+      KONZILO_BACKUP_3: ${KONZILO_BACKUP_3:-}
+      KONZILO_BACKUP_3_LEVEL: ${KONZILO_BACKUP_3_LEVEL:-basic}
+      KONZILO_BACKUP_3_ACCESS_FILE: ${KONZILO_BACKUP_3_ACCESS_FILE:+/run/secrets/backup-3-access}
+      KONZILO_BACKUP_KEY_FILE: ${KONZILO_BACKUP_KEY_FILE:+/run/secrets/backup-key}
+      KONZILO_BACKUP_SSH_KEY_FILE: ${KONZILO_BACKUP_SSH_KEY_FILE:+/run/secrets/backup-ssh-key}
+      KONZILO_BACKUP_KNOWN_HOSTS_FILE: ${KONZILO_BACKUP_KNOWN_HOSTS_FILE:+/run/secrets/backup-known-hosts}
+      KONZILO_BACKUP_TIMES: ${KONZILO_BACKUP_TIMES:-}
+      KONZILO_BACKUP_KEEP: ${KONZILO_BACKUP_KEEP:-}
+    secrets: [backup-key, backup-1-access, backup-2-access, backup-3-access, backup-ssh-key, backup-known-hosts]
+    volumes:
+      - forgejo-data:/forgejo-data
+      - service-data:/service-data
+      - state:/state:ro
+      - site-public:/public:ro
+      - build-control:/control
+      - purge-control:/purge-control:ro
+      - backup-control:/backup-control
+      - backup-work:/backup-work
+      - purges-made:/purges-made
+      - ${KONZILO_SITE_DIR:-.}:/site:ro
+
 # Files, since Compose can write no secret into a read-only container, and a secret
 # is never in the environment (ADR 0005). A local copy's passwords are known. Every person
 # the seed makes has account-password, unless the seed is given one of their own,
@@ -590,6 +667,20 @@ secrets:
   # mail to its mailbox, has empty.
   forgejo-smtp-password:
     file: ${KONZILO_FORGEJO_SMTP_PASSWORD_FILE:-${KONZILO_CORE}/compose/forgejo/no-password}
+  # The backup's key, what reaches each destination, and the SSH key and known hosts of an SFTP
+  # destination (ADR 0099), each empty where the settings give none.
+  backup-key:
+    file: ${KONZILO_BACKUP_KEY_FILE:-${KONZILO_CORE}/compose/backup/none}
+  backup-1-access:
+    file: ${KONZILO_BACKUP_1_ACCESS_FILE:-${KONZILO_CORE}/compose/backup/none}
+  backup-2-access:
+    file: ${KONZILO_BACKUP_2_ACCESS_FILE:-${KONZILO_CORE}/compose/backup/none}
+  backup-3-access:
+    file: ${KONZILO_BACKUP_3_ACCESS_FILE:-${KONZILO_CORE}/compose/backup/none}
+  backup-ssh-key:
+    file: ${KONZILO_BACKUP_SSH_KEY_FILE:-${KONZILO_CORE}/compose/backup/none}
+  backup-known-hosts:
+    file: ${KONZILO_BACKUP_KNOWN_HOSTS_FILE:-${KONZILO_CORE}/compose/backup/none}
 
 networks:
   default:
@@ -601,6 +692,8 @@ networks:
     internal: true
   # The data sources' own, with a way out and nothing else of the site's on it.
   sources:
+  # The backup's own, with a way out and nothing else of the site's on it.
+  backup:
 
 volumes:
   forgejo-data:
@@ -636,3 +729,9 @@ volumes:
       type: tmpfs
       device: tmpfs
       o: "size=64m,uid=1000,gid=1000,mode=0700"
+  # What the backup shares: with the web server and `editors`, the mark that holds the saves and how
+  # each destination stands; with the purge's program, each purge made, until the backup has sent it
+  # to each destination; and its own work, the archive it sends and restic's cache (ADR 0099).
+  backup-control:
+  backup-work:
+  purges-made:

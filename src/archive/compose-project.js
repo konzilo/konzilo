@@ -2,7 +2,8 @@
 // what `docker compose config` resolves in the site's folder, with the machine's own settings, and
 // the few things the command asks of Docker. It reaches a volume only through a throwaway container
 // with no network, which mounts what it needs, or a container of a service of the project's own,
-// and no container gets Docker's socket (ADR 0005).
+// the backup's among them, which collects the site's parts (ADR 0099), and no container gets
+// Docker's socket (ADR 0005).
 
 import { spawn, spawnSync } from 'node:child_process';
 
@@ -93,6 +94,12 @@ export function dockerOf({ folder, env = process.env }) {
     run: (options) => must(throwaway({ ...options, interactive: options.input !== undefined }), { input: options.input }),
     // Starts a throwaway container, and gives the child process, its streams piped.
     start: (options) => spawn('docker', throwaway({ ...options, interactive: true }), { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] }),
+    // Starts the backup's program with `args` in a container of the `backup` service's own, which
+    // mounts what the service mounts, alone, and gives the child process, its streams piped.
+    collect: (args, { volumes = [] } = {}) => spawn('docker', ['compose', 'run', '--rm', '--no-deps', '-T', ...volumes.flatMap((volume) => ['--volume', volume]), 'backup', 'node', '/konzilo/bin/konzilo-backup.js', ...args], { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] }),
+    // Runs a service's command in a container of its own, which mounts what the service mounts and
+    // `volumes`, `input` its standard input, and gives what it wrote.
+    runService: (service, command, { input, volumes = [] } = {}) => must(['compose', 'run', '--rm', '--no-deps', '-T', ...volumes.flatMap((volume) => ['--volume', volume]), service, ...command], { input }),
   };
 }
 

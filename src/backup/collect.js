@@ -64,8 +64,8 @@ const who = (by) => WHO[by] ?? `a collection by ${by}`;
 
 function purgeWords({ standing, what }) {
   const purge = what === 'a passage' ? 'the purge of a passage' : `the purge of ${what}`;
-  if (standing === 'waits') return `${purge} waits to run, and an archive made now would hold what it is to take. Make it once the purge is done, as the Purge page says`;
-  if (standing === 'runs') return `${purge} runs, and an archive made now would hold half of it. Make it once the purge is done, as the Purge page says`;
+  if (standing === 'waits') return `${purge} waits to run, and an archive made now would hold what it is to take. Try again once it is done, as the Purge page says`;
+  if (standing === 'runs') return `${purge} runs, and an archive made now would hold half of it. Try again once it is done, as the Purge page says`;
   return `${purge} is unfinished, and an archive made now would hold a purge no import can finish. Finish it on the Purge page first`;
 }
 
@@ -100,9 +100,10 @@ async function copyDatabase(from, to) {
 // passed through, and gives them as partsIn() does. `by`: who collects, `backup` or `export`, as
 // the marks say. `holds`: ['site'], ['release'] or both. `whole`: whether Forgejo's keys and
 // `state` are taken, as of a whole archive. `settle`: how long the saves are held before the copy
-// begins, so that the web server has seen the mark and a save under way has ended. `log`: a line
-// for whoever runs it. Throws a CollectRefusal where it is not made.
-export async function collectParts({ into, work, by, holds = ['site', 'release'], whole = true, folders = FOLDERS, settle = 3000, renewEvery = 10_000, now = Date.now, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), log = () => {} }) {
+// begins, so that the web server has seen the mark and a save under way has ended. `onHeld()`: what
+// runs while the saves are held, before anything is copied. `log`: a line for whoever runs it.
+// Throws a CollectRefusal where it is not made.
+export async function collectParts({ into, work, by, holds = ['site', 'release'], whole = true, folders = FOLDERS, settle = 3000, onHeld = async () => {}, renewEvery = 10_000, now = Date.now, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), log = () => {} }) {
   const marks = backupMarks(folders.backupControl, { now });
   for (const until = now() + WAIT_FOR_OTHER; ;) {
     const { taken, left } = marks.take(by);
@@ -144,6 +145,7 @@ export async function collectParts({ into, work, by, holds = ['site', 'release']
       marks.holdSaves(by);
       try {
         await sleep(settle);
+        await onHeld();
         await copyDatabase(join(folders.forgejo, 'data/gitea.db'), database);
         await forgejoRepositories(folders.forgejo, into);
         await mkdir(join(into, 'service'), { recursive: true });
