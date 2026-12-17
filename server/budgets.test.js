@@ -65,13 +65,17 @@ const SITE = 'site';
 const STAND_IN = 'stand-in-mail';
 const ADMIN = { login: 'adam', name: 'Adam Admin', email: 'adam@example.org' };
 // Where the server keeps the content the test pushes, outside the site's folder, readable by the
-// containers' user.
+// containers' user; and where the push clones the source repository, on the server's disk, since
+// the container's temporary folder, in memory, holds less than the photographs twice over, as a
+// clone with them holds them.
 const CONTENT = '/var/tmp/konzilo-budget-content';
+const CLONE = '/var/tmp/konzilo-budget-clone';
 
 // Pushes the content in CONTENT to the site's source repository, in one commit, as the seed pushes a
 // local copy's demo content: from a container of the seed's own, in the web server's network, with
 // the instance's credential, each original by Git LFS, at the address an LFS answer names, which
-// the CA's roots the server's settings name are checked against. It says the commit.
+// the CA's roots the server's settings name are checked against, from a clone in CLONE. It says the
+// commit.
 const PUSH = [
   'set -e',
   'export HOME=/tmp/home GIT_TERMINAL_PROMPT=0',
@@ -80,13 +84,13 @@ const PUSH = [
   'export GIT_CONFIG_COUNT=4 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_KEY_1=user.name GIT_CONFIG_VALUE_1=Konzilo GIT_CONFIG_KEY_2=user.email GIT_CONFIG_VALUE_2=konzilo@localhost.invalid GIT_CONFIG_KEY_3=advice.ignoredHook GIT_CONFIG_VALUE_3=false',
   'GIT_CONFIG_VALUE_0="Authorization: Basic $(printf \'konzilo:%s\' "$(cat /state/instance-token)" | base64 -w0)"',
   'export GIT_CONFIG_VALUE_0',
-  `git clone --quiet http://forgejo:3000/${SITE}/source.git /tmp/source`,
-  'cd /tmp/source',
+  `git clone --quiet http://forgejo:3000/${SITE}/source.git /clone/source`,
+  'cd /clone/source',
   'git lfs install --local --skip-repo >/dev/null',
   'cp -R /content/. .',
   'git add --all',
   'git commit --quiet --message="Add the content the budgets are measured against"',
-  // Hooks cannot run from a noexec temporary folder, so LFS is pushed by name.
+  // LFS's hooks are not installed, so LFS is pushed by name.
   'git lfs push --all origin main >/dev/null',
   'git push --quiet origin main',
   'git rev-parse HEAD',
@@ -215,10 +219,11 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
 
     say(`pushing ${wanted.content}, ${articles.length.toLocaleString('en-GB')} articles in all`);
     await upload(remote, join(work, 'content'), ['.'], CONTENT);
-    await remote.run(`chmod -R a+rX ${CONTENT}`, { quiet: true });
+    await remote.run(`chmod -R a+rX ${CONTENT} && mkdir -p -m 1777 ${CLONE}`, { quiet: true });
     const pushed = Date.now();
-    const commit = (await compose(remote, site, `run --rm --no-deps -T --volume ${CONTENT}:/content:ro --entrypoint sh seed -s`, { input: PUSH })).trim().split('\n').at(-1);
+    const commit = (await compose(remote, site, `run --rm --no-deps -T --volume ${CONTENT}:/content:ro --volume ${CLONE}:/clone --entrypoint sh seed -s`, { input: PUSH })).trim().split('\n').at(-1);
     assert.match(commit, /^[0-9a-f]{40}$/);
+    await remote.run(`rm -rf ${CONTENT} ${CLONE}`, { quiet: true });
     say(`waiting for the first build of ${commit.slice(0, 8)}`);
     await built(commit, 10_800_000);
     say(`the first build with ${wanted.content} was public ${((Date.now() - pushed) / 60_000).toFixed(1)} min after the push`);
