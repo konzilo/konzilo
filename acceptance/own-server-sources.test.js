@@ -38,6 +38,8 @@ const PROBE = sourceProbe({
     named: 'http://source-stand-in:8080/prices',
     unnamed: 'http://private-stand-in:8080/prices',
   },
+  // A redirect from the public stand-in to the private one, followed by hand through node:http.
+  followed: { inward: 'http://public-stand-in:8080/inward' },
   // Straight out, by an agent of its own, which takes no proxy, to the public stand-in's address.
   straight: `http://${PUBLIC}:8080/prices`,
   looked: 'public-stand-in',
@@ -156,11 +158,24 @@ describe('a site\'s data sources on a server of its own, on this machine', () =>
     assert.equal(state.fetched.inward.refused, 'private-stand-in:8080 leads to a private network, which a data source does not reach unless a setting names the host', 'nor where a public address leads there');
     assert.deepEqual(state.asked.public, { status: 200, proxyStatus: null, body: '{"close":118.25}' });
     assert.deepEqual(state.asked.named, { status: 200, proxyStatus: null, body: '{"close":118.25}' });
-    assert.equal(state.asked.unnamed.status, 403);
+    assert.equal(state.asked.unnamed.status, 502);
     assert.equal(state.asked.unnamed.proxyStatus, 'konzilo-sources-proxy; error=destination_ip_prohibited');
     assert.ok(state.straight.refused, `no way out but the proxy: ${JSON.stringify(state.straight)}`);
     assert.equal(state.named, false, 'and no name outside its network');
     assert.match(site.compose('logs', 'sources-proxy'), /refused private-stand-in:8080, which leads to a private network/);
+  }, { timeout: 180_000 });
+
+  test('refuses a redirect from a public address to a private one, which a module follows through node:http', () => {
+    const { state } = run({ name: 'probe', settings: { apiKey: 'probe-key' } }).answer;
+    assert.deepEqual(state.followed.inward, {
+      status: 302,
+      location: 'http://private-stand-in:8080/prices',
+      then: {
+        status: 502,
+        proxyStatus: 'konzilo-sources-proxy; error=destination_ip_prohibited',
+        body: 'private-stand-in:8080 leads to a private network, which a data source does not reach unless a setting names the host\n',
+      },
+    });
   }, { timeout: 180_000 });
 
   test('hands a source its own settings, and none of the server\'s secrets, which lie outside the site repository', () => {

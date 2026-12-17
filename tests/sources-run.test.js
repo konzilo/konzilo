@@ -240,13 +240,13 @@ describe('a run of a data source', () => {
       const { state } = answer;
       assert.deepEqual(state.environment, ['HTTPS_PROXY', 'HTTP_PROXY', 'KONZILO_SOURCE_RUN', 'NODE_USE_ENV_PROXY', 'PATH', 'http_proxy', 'https_proxy']);
       assert.deepEqual(state.named, { status: 200, proxyStatus: null, body: '{"heard":"/named"}' });
-      assert.equal(state.unnamed.status, 403);
+      assert.equal(state.unnamed.status, 502);
       assert.equal(state.unnamed.proxyStatus, 'konzilo-sources-proxy; error=destination_ip_prohibited');
       assert.match(state.unnamed.body, /127\.0\.0\.1:\d+ leads to a private network/);
       assert.equal(state.tunnelled.refused, 'ERR_PROXY_TUNNEL');
       assert.deepEqual(state.fetchedNamed, { status: 200, body: '{"heard":"/fetched"}' });
       assert.match(state.fetchedUnnamed.refused, /^127\.0\.0\.1:\d+ leads to a private network/);
-      assert.equal(state.started, '403', 'a program the module starts goes through the proxy too');
+      assert.equal(state.started, '502', 'a program the module starts goes through the proxy too');
     } finally {
       standIn.close();
       proxy.close();

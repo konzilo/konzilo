@@ -467,7 +467,7 @@ describe('a site on a server of its own', () => {
     const result = JSON.parse(await compose(remote, site, shellWords(handIn({ name: 'probe', settings: { apiKey: 'probe-key' } })), { quiet: true }));
     const { state } = result.answer ?? assert.fail(JSON.stringify(result));
     assert.equal(state.fetched.metadata.refused, '169.254.169.254 leads to a private network, which a data source does not reach unless a setting names the host');
-    assert.equal(state.asked.metadata.status, 403, JSON.stringify(state.asked.metadata));
+    assert.equal(state.asked.metadata.status, 502, JSON.stringify(state.asked.metadata));
     assert.equal(state.asked.metadata.proxyStatus, 'konzilo-sources-proxy; error=destination_ip_prohibited');
     // The private host the settings name is reached, by either.
     assert.equal(state.fetched.named.status, 200, JSON.stringify(state.fetched.named));

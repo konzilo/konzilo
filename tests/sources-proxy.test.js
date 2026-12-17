@@ -6,6 +6,8 @@
 // stands in for its connections.
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { createServer, request } from 'node:http';
 import { connect } from 'node:net';
 import { after, before, describe, test } from 'node:test';
@@ -16,6 +18,7 @@ const HOSTS = {
   'prices.example.com': ['93.184.215.14'],
   'mixed.example.com': ['93.184.215.14', '10.0.0.7'],
   'internal.example.com': ['10.0.0.7'],
+  'down.example.com': ['93.184.215.15'],
   'stand-in': ['172.18.0.5'],
 };
 const lookup = async (host) => {
@@ -23,17 +26,30 @@ const lookup = async (host) => {
   return HOSTS[host].map((address) => ({ address, family: 4 }));
 };
 
+// What a server on the loopback at `port` says to `message`, written as it stands, to the end.
+const said = (port, message) => new Promise((resolve, reject) => {
+  const socket = connect({ host: '127.0.0.1', port });
+  let heard = '';
+  socket.on('data', (chunk) => { heard += chunk.toString('latin1'); });
+  socket.on('end', () => resolve(heard));
+  socket.on('error', reject);
+  socket.write(message);
+});
+
 describe('the data sources\' proxy', () => {
   // The far side: what it heard, and its port.
   const heard = [];
   let far;
   let proxy;
   let port;
-  // Each connection the proxy made, with the addresses it was to reach, which all go to the far side.
+  // A port nothing listens on.
+  let shut;
+  // Each connection the proxy made, with the addresses it was to reach, which all go to the far side,
+  // but those to down.example.com, which go nowhere.
   const dialled = [];
   const dial = ({ host, port: to, addresses }) => {
     dialled.push({ host, port: to, addresses: addresses?.map(({ address }) => address) });
-    return connect({ host: '127.0.0.1', port: far.address().port });
+    return connect({ host: '127.0.0.1', port: host === 'down.example.com' ? shut : far.address().port });
   };
   const refusals = [];
 
@@ -44,6 +60,10 @@ describe('the data sources\' proxy', () => {
       outgoing.end('{"close":118.25}');
     });
     await new Promise((go) => far.listen(0, '127.0.0.1', go));
+    const closed = createServer();
+    await new Promise((go) => closed.listen(0, '127.0.0.1', go));
+    shut = closed.address().port;
+    await new Promise((go) => closed.close(go));
     proxy = sourcesProxy({ lookup, privateHosts: ['stand-in'], dial, log: (line) => refusals.push(line) });
     await new Promise((go) => proxy.listen(0, '127.0.0.1', go));
     port = proxy.address().port;
@@ -99,6 +119,22 @@ describe('the data sources\' proxy', () => {
     assert.equal(heard[0].headers['proxy-connection'], undefined);
   });
 
+  test('passes a request on with its target\'s Host in place of the one it came with (RFC 9112, 3.2.2)', async () => {
+    heard.length = 0;
+    await ask('http://prices.example.com/close', { host: 'internal.example.com' });
+    await ask('http://stand-in:8080/prices', { host: 'elsewhere.example.org' });
+    assert.deepEqual(heard.map(({ host }) => host), ['prices.example.com', 'stand-in:8080']);
+  });
+
+  test('names itself in Via on what it passes on, both ways (RFC 9110, 7.6.3)', async () => {
+    heard.length = 0;
+    const answer = await ask('http://prices.example.com/close', { host: 'prices.example.com' });
+    assert.equal(heard[0].headers.via, '1.1 konzilo-sources-proxy');
+    assert.equal(answer.headers.via, '1.1 konzilo-sources-proxy');
+    await ask('http://prices.example.com/close', { host: 'prices.example.com', via: '1.1 first-proxy' });
+    assert.equal(heard[1].headers.via, '1.1 first-proxy, 1.1 konzilo-sources-proxy', 'after those it came through');
+  });
+
   test('opens a tunnel to a public address asked for by CONNECT, as HTTPS asks for one', async () => {
     heard.length = 0;
     dialled.length = 0;
@@ -114,11 +150,11 @@ describe('the data sources\' proxy', () => {
     refusals.length = 0;
     for (const host of ['internal.example.com', 'mixed.example.com', '127.0.0.1', '[::1]', '169.254.169.254', '100.64.0.1', '[fd00::1]']) {
       const passed = await ask(`http://${host}/secret`, { host });
-      assert.equal(passed.status, 403, host);
+      assert.equal(passed.status, 502, host);
       assert.equal(passed.headers['proxy-status'], 'konzilo-sources-proxy; error=destination_ip_prohibited', host);
       assert.match(passed.body, new RegExp(`${host.replace(/[[\].]/g, '\\$&')} leads to a private network`), host);
       const tunnelled = await tunnel(`${host}:443`);
-      assert.equal(tunnelled.status, 403, host);
+      assert.equal(tunnelled.status, 502, host);
       assert.match(tunnelled.head, /\r\nProxy-Status: konzilo-sources-proxy; error=destination_ip_prohibited(\r\n|$)/i, host);
     }
     assert.deepEqual(dialled, []);
@@ -138,21 +174,66 @@ describe('the data sources\' proxy', () => {
     dialled.length = 0;
     const nowhere = await ask('http://nowhere.example.com/', { host: 'nowhere.example.com' });
     assert.equal(nowhere.status, 502);
-    assert.match(nowhere.headers['proxy-status'], /^konzilo-sources-proxy; error=dns_error/);
-    assert.equal((await tunnel('nowhere.example.com:443')).status, 502);
+    assert.equal(nowhere.headers['proxy-status'], 'konzilo-sources-proxy; error=dns_error');
+    const tunnelled = await tunnel('nowhere.example.com:443');
+    assert.equal(tunnelled.status, 502);
+    assert.match(tunnelled.head, /\r\nProxy-Status: konzilo-sources-proxy; error=dns_error(\r\n|$)/i);
     assert.equal((await tunnel('prices.example.com')).status, 400, 'a tunnel with no port');
     assert.equal((await ask('ftp://prices.example.com/close')).status, 400);
     assert.deepEqual(dialled, []);
+  });
+
+  test('says a public address it cannot reach is unavailable, passed on or tunnelled', async () => {
+    const passed = await ask('http://down.example.com/close', { host: 'down.example.com' });
+    assert.equal(passed.status, 503);
+    assert.equal(passed.headers['proxy-status'], 'konzilo-sources-proxy; error=destination_unavailable');
+    assert.match(passed.body, /^down\.example\.com could not be reached: /);
+    const tunnelled = await tunnel('down.example.com:443');
+    assert.equal(tunnelled.status, 503);
+    assert.match(tunnelled.head, /^HTTP\/1\.1 503 Service Unavailable\r\n/);
+    assert.match(tunnelled.head, /\r\nProxy-Status: konzilo-sources-proxy; error=destination_unavailable(\r\n|$)/i);
+  });
+
+  test('answers a request it cannot read with 400, and its own failure with 500, and stays up for every other run', async () => {
+    // The proxy in a process of its own, as it runs in its container, where a throw that no handler
+    // catches ends it; its connections fail at once.
+    const running = spawn(process.execPath, ['--input-type=module', '-e', [
+      `const { sourcesProxy } = await import(${JSON.stringify(new URL('../src/sources/proxy.js', import.meta.url).href)});`,
+      'const lookup = async () => [{ address: \'93.184.215.14\', family: 4 }];',
+      'const dial = () => { throw new Error(\'no connection\'); };',
+      'const proxy = sourcesProxy({ lookup, dial, log: (line) => process.stderr.write(`${line}\\n`) }).listen(0, \'127.0.0.1\', () => process.stdout.write(`${proxy.address().port}\\n`));',
+    ].join('\n')], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let logged = '';
+    running.stderr.on('data', (chunk) => { logged += chunk; });
+    try {
+      const [line] = await once(running.stdout, 'data');
+      const at = Number(String(line).trim());
+      for (const target of ['//', '//[']) {
+        const answer = await said(at, `GET ${target} HTTP/1.1\r\nHost: proxy\r\nConnection: close\r\n\r\n`);
+        assert.match(answer, /^HTTP\/1\.1 400 /, target);
+        assert.match(answer, /\r\nProxy-Status: konzilo-sources-proxy; error=http_request_error\r\n/i, target);
+      }
+      const failed = await said(at, 'CONNECT prices.example.com:443 HTTP/1.1\r\nHost: prices.example.com:443\r\n\r\n');
+      assert.match(failed, /^HTTP\/1\.1 500 /);
+      assert.match(failed, /\r\nProxy-Status: konzilo-sources-proxy; error=proxy_internal_error\r\n/i);
+      assert.match(logged, /failed at a request: no connection/);
+      assert.match(await said(at, 'GET /health HTTP/1.1\r\nHost: proxy\r\nConnection: close\r\n\r\n'), /^HTTP\/1\.1 200 /);
+      assert.equal(running.exitCode, null, 'the proxy still runs');
+    } finally {
+      running.kill();
+    }
   });
 
   test('answers whether a host may be reached, as the core\'s fetch asks it, and that it is up', async () => {
     assert.equal((await ask('/reachable?host=prices.example.com')).status, 204);
     assert.equal((await ask('/reachable?host=stand-in')).status, 204);
     const refused = await ask('/reachable?host=internal.example.com');
-    assert.equal(refused.status, 403);
+    assert.equal(refused.status, 502);
     assert.equal(refused.headers['proxy-status'], 'konzilo-sources-proxy; error=destination_ip_prohibited');
-    assert.equal((await ask('/reachable?host=%5B%3A%3A1%5D')).status, 403);
-    assert.equal((await ask('/reachable?host=nowhere.example.com')).status, 502);
+    assert.equal((await ask('/reachable?host=%5B%3A%3A1%5D')).status, 502);
+    const nowhere = await ask('/reachable?host=nowhere.example.com');
+    assert.equal(nowhere.status, 502);
+    assert.equal(nowhere.headers['proxy-status'], 'konzilo-sources-proxy; error=dns_error');
     assert.equal((await ask('/reachable')).status, 400);
     assert.equal((await ask('/health')).status, 200);
     assert.equal((await ask('/elsewhere')).status, 404);

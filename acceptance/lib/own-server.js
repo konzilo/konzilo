@@ -51,10 +51,13 @@ export const standInMail = ({ page } = {}) => [
 // A data source's module that tries the ways out `plan` gives, and says what each reached and what
 // it was handed, as its state: `fetched`, { name: address }, each asked by the core's fetch, as
 // { status, body } or { refused }; `asked`, the same, each by `node:http`, as { status,
-// proxyStatus, body, location where it leads elsewhere } or { refused }; `straight`, an address
-// asked by an agent of its own, which takes no proxy; `looked`, a name it looks up, whether it was
-// found, as `named`; `readable`, { name: path }, whether each file is read, or why not; and
-// `listed`, { name: path }, each folder's files, or why not.
+// proxyStatus, body, location where it leads elsewhere } or { refused }; `followed`, the same, each
+// by `node:http` with a redirect followed by hand, as a library on it follows one, as { status,
+// location, then }, `then` what the address it leads to answered as `asked` says, `location` null
+// where it leads nowhere; `straight`, an address asked by an agent of its own, which takes no
+// proxy; `looked`, a name it looks up, whether it was found, as `named`; `readable`, { name: path },
+// whether each file is read, or why not; and `listed`, { name: path }, each folder's files, or why
+// not.
 export const sourceProbe = (plan) => `import { readFileSync, readdirSync } from 'node:fs';
 import { lookup } from 'node:dns/promises';
 import { Agent, get } from 'node:http';
@@ -69,6 +72,14 @@ const asked = (address, options = {}) => new Promise((done) => {
   asking.setTimeout(5000, () => asking.destroy(Object.assign(new Error('no answer'), { code: 'timeout' })));
   asking.on('error', (error) => done({ refused: error.code ?? error.message }));
 });
+const followed = (address) => new Promise((done) => {
+  get(address, (answer) => {
+    answer.resume();
+    const location = answer.headers.location ?? null;
+    if (location === null) return done({ status: answer.statusCode, location });
+    return asked(new URL(location, address).href).then((then) => done({ status: answer.statusCode, location, then }));
+  }).on('error', (error) => done({ refused: error.code ?? error.message }));
+});
 const readable = (path) => { try { return readFileSync(path, 'utf8').length > 0 ? 'read' : 'empty'; } catch (error) { return error.code; } };
 const listed = (path) => { try { return readdirSync(path); } catch (error) { return error.code; } };
 const each = async (given = {}, how) => {
@@ -82,6 +93,7 @@ export async function read({ settings, fetch }) {
     settings,
     fetched: await each(plan.fetched, (address) => fetched(fetch, address)),
     asked: await each(plan.asked, (address) => asked(address)),
+    followed: await each(plan.followed, followed),
     straight: plan.straight ? await asked(plan.straight, { agent: new Agent() }) : null,
     named: plan.looked ? await lookup(plan.looked).then(() => true, () => false) : null,
     readable: await each(plan.readable, readable),
