@@ -66,12 +66,12 @@ const secret = (name) => readFileSync(join(secrets, name), 'utf8').trim();
 const token = secret('token');
 const access = { user: ACCOUNT, token, home: HOME };
 
-// What names the site's code as it stands: the files it was given, none of what a local copy
-// keeps beside them, and the core it has installed. Not the folder it builds in, where a build
-// leaves files of its own.
+// What names the site's code as it stands: the files it was given, none of what a local copy or a
+// server keeps beside them, such as a server's settings, which only their owner reads, and the core
+// it has installed. Not the folder it builds in, where a build leaves files of its own.
 function codeOf(site, core) {
   const hash = createHash('sha256');
-  const own = readdirSync(site).filter((name) => !['node_modules', 'dist', 'content', 'demo-content', 'local-secrets'].includes(name) && !name.startsWith('.'));
+  const own = readdirSync(site).filter((name) => !['node_modules', 'dist', 'content', 'demo-content', 'local-secrets', 'server.env'].includes(name) && !name.startsWith('.'));
   const files = [
     ...own.flatMap((name) => (statSync(join(site, name)).isDirectory() ? walk(join(site, name)) : [join(site, name)])),
     ...walk(core).filter((path) => !relative(core, path).includes('node_modules')),
