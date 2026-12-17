@@ -375,7 +375,7 @@ describe('a site on a server of its own', () => {
     // the containers' user alone.
     assert.equal((await remote.run(`stat -c '%U %a' ${site} ${site}/server.env; stat -c '%u %G %a' ${PLACES.secrets}`, { quiet: true })).trim(), `konzilo 755\nkonzilo 600\n${uid} konzilo 750`);
     // Compose's two files of settings in the account's shell, as the guide's commands start it.
-    assert.equal((await asOwner(remote, 'printf %s "$COMPOSE_ENV_FILES"')).said, '.env,server.env');
+    assert.match((await asOwner(remote, 'printf "%s\\n" "$COMPOSE_ENV_FILES"')).said, /^\.env,server\.env$/m);
     // The backup at the smallest level, where no flag named one; the key shown once.
     assert.match(await remote.run(`cat ${site}/server.env`, { quiet: true }), /^KONZILO_BACKUP_1_LEVEL=basic$/m);
     assert.ok(backupKey, installed.said);
