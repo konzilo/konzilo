@@ -16,16 +16,16 @@
     "type": "ccx13",
     "content": {
       "demo": {
-        "start": 19,
-        "idleMemory": 570,
-        "saveToPublicPage": 11,
-        "firstByte": 7.4
+        "start": 23,
+        "idleMemory": 580,
+        "saveToPublicPage": 14,
+        "firstByte": 7.7
       },
       "1000": {
         "start": 45,
-        "idleMemory": 840,
+        "idleMemory": 860,
         "saveToPublicPage": 120,
-        "firstByte": 13
+        "firstByte": 8
       }
     }
   }
