@@ -193,7 +193,8 @@ function leaveStopped(docker) {
 
 // What a restore says it did, `restored` as restoreSite() gives it, from destination `destination`:
 // a line each, the snapshot, each purge made again or found nothing of, never the passage, each
-// moment as an archive's manifest gives one, and how to start the site.
+// moment as an archive's manifest gives one, that the snapshot holds no release in use where it
+// was taken without one, and how to start the site.
 export function restoreSaid({ manifest, snapshot, made, found }, destination) {
   const who = ({ by }) => (by.name && by.name !== by.login ? `${by.name} (${by.login})` : by.login);
   const what = (purge) => (purge.path ? `the purge of ${purge.path}` : 'the purge of a passage');
@@ -202,6 +203,7 @@ export function restoreSaid({ manifest, snapshot, made, found }, destination) {
     ...made.map((purge) => `made again ${what(purge)}, asked for by ${who(purge)} at ${momentOf(purge.at)}`),
     ...found.map((purge) => `found nothing of ${what(purge)}, asked for by ${who(purge)} at ${momentOf(purge.at)}, in the snapshot`),
     ...(made.length === 0 && found.length === 0 ? ['no purge was made since the snapshot'] : []),
+    ...(Array.isArray(manifest.holds) && !manifest.holds.includes('release') ? ['the snapshot holds no release in use, as the site\'s had been built before a purge or there was none: the site answers once its first build has made one'] : []),
     'start it with: docker compose up --wait',
   ];
 }

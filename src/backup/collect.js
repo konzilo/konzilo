@@ -21,9 +21,11 @@
 // and the service's, and the list of LFS objects, so that the hold does not grow with the site; a
 // hold that lasts longer than a save waits, or that its holder was kept from renewing until the
 // point was taken, is given up, and the collection refused. It refuses while a purge waits, runs or
-// is unfinished, where one ran while it collected, and where the release in use was built before
-// the last purge was done, which it may hold what it took of; and waits while another collection
-// runs, the backup's and one asked for by `konzilo-backup now` told apart.
+// is unfinished, and where one ran while it collected; and waits while another collection runs,
+// the backup's and one asked for by `konzilo-backup now` told apart. It never refuses for what only
+// a build can end, which would leave a site whose builds keep failing with no backup: a release in
+// use built before the last purge was done, which may hold what the purge took, or none yet, it
+// leaves out, collecting the rest.
 
 import { execFile } from 'node:child_process';
 import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -209,8 +211,9 @@ async function holdingSaves(marks, collection, { atMost, take }) {
 }
 
 // Collects the site's parts into the folder `into`, with `work` a folder of its own for what is
-// passed through, and gives { parts, at }: the parts as partsIn() does, and when the consistent
-// point was taken, which dates the archive. `collection`: which it is, as collectionFor() gives
+// passed through, and gives { parts, at, holds, withoutRelease }: the parts as partsIn() does; when
+// the consistent point was taken, which dates the archive; what of `holds` they hold; and, where
+// they leave out the release in use, why, else null. `collection`: which it is, as collectionFor() gives
 // it, by which the marks say whose they are. `holds`: ['site'], ['release'] or both. `whole`:
 // whether Forgejo's keys and `state` are taken, as of a whole archive. `settle`: how long the saves
 // are held before the copy begins, so that the web server has seen the mark and a save under way
@@ -246,11 +249,15 @@ export async function collectParts({ into, work, collection, holds = ['site', 'r
     if (held.purging) throw new CollectRefusal(REASON.purge, 'a purge holds the builds, and an archive made now could hold half of it. Try again once it is done, as the Purge page says');
     if (held.building) throw new CollectRefusal(REASON.building, 'a build has run for longer than a collection waits for one. Try again once it is done');
     if (held.collecting) throw new CollectRefusal(REASON.busy, 'another collection holds the builds. Try again once it is done');
-    // A purge done since the release in use was built may have taken what that release holds, and
-    // the build it asked for, which makes the release anew, has not run yet.
-    const purged = control.purgedAt();
+    // The release in use, which no build changes while the builds are held, left out where there is
+    // none yet, or where a purge done since it was built may have taken what it holds and the build
+    // the purge asked for, which makes it anew, has not run yet, or keeps failing.
     const release = holds.includes('release') ? releaseInUse(folders.public) : null;
-    if (release !== null && Date.parse(purged ?? '') >= (releaseMade(release) ?? -Infinity)) throw new CollectRefusal(REASON.rebuild, `a purge was done at ${momentOf(purged)}, after the release in use was built, and the build that makes it anew has not run yet, so an archive made now would hold in the release what the purge took. Try again once the site is published anew`);
+    const purged = control.purgedAt();
+    let withoutRelease = null;
+    if (holds.includes('release') && release === null) withoutRelease = 'the site has none yet; its first build makes one';
+    else if (release !== null && Date.parse(purged ?? '') >= (releaseMade(release) ?? -Infinity)) withoutRelease = `it was built before the purge done at ${momentOf(purged)}, and may hold what the purge took; the site's next build makes it anew`;
+    const taken = withoutRelease === null ? holds : holds.filter((part) => part !== 'release');
     let at = new Date(now());
     if (holds.includes('site')) {
       log('bundling the site repository');
@@ -290,13 +297,11 @@ export async function collectParts({ into, work, collection, holds = ['site', 'r
         await cp(folders.state, join(into, 'state'), { recursive: true });
       }
     }
-    if (holds.includes('release')) {
-      const name = releaseInUse(folders.public);
-      if (name === null) throw new CollectRefusal(REASON.noRelease, 'the site has no release yet: start it, and try again once its first build is done');
+    if (taken.includes('release')) {
       log('copying the release in use');
-      await cp(join(folders.public, 'releases', name), join(into, 'release'), { recursive: true });
+      await cp(join(folders.public, 'releases', release), join(into, 'release'), { recursive: true });
     }
-    return { parts: await partsIn(into), at };
+    return { parts: await partsIn(into), at, holds: taken, withoutRelease };
   } finally {
     clearInterval(renewing);
     if (wroteMark && control.buildsHeldBy() === buildsMark) control.releaseBuilds();

@@ -11,7 +11,8 @@
 //                         repository bundled, its LFS objects, and, of a whole archive, its keys
 //   the service's data    copied by SQLite's backup API while both its roles run
 //   `state`               the seed's keys and the instance's token, in a whole archive
-//   the release in use    what `current` points to
+//   the release in use    what `current` points to, left out, as the collection says why, where it
+//                         was built before the last purge was done, or there is none yet
 //
 // A scrubbed archive's two databases are then scrubbed (scrub.js), by the data sources the site's
 // folder declares, and refused where either holds a table the scrub does not know. Where asked,
@@ -22,7 +23,7 @@ import { mkdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { partsIn, partsMissing } from '../backup/collect.js';
-import { BACKUP_REFUSED, BACKUP_SAYS } from '../backup/diagnostics.js';
+import { BACKUP_REFUSED, BACKUP_SAYS, WITHOUT_RELEASE } from '../backup/diagnostics.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../site-description.js';
 import { dockerOf } from './compose-project.js';
 import { extractTar } from './files.js';
@@ -45,10 +46,12 @@ const SERVICE_CLASSES = 'each table with what a scrub does with it, kept, emptie
 // what each is given in the list.
 const unknownRefusal = ({ database, list, unknown, mayHold, archive, add }) => new ExportRefusal(`${database} holds ${unknown.join(', ')}, which ${list} does not name, and which may hold ${mayHold}, so no ${archive} is written. Add ${unknown.length === 1 ? 'it' : 'them'} to ${list} in Konzilo's src/archive/scrub.js, ${add}, and export again`);
 
-// The words after which the backup's program says why it refused, and that it holds the saves.
+// The words after which the backup's program says why it refused, that it holds the saves, and why
+// it left out the release in use.
 const REFUSED = BACKUP_REFUSED;
 const HELD = `${BACKUP_SAYS}held`;
 const SAID = BACKUP_SAYS;
+const LEFT_OUT = `${BACKUP_SAYS}${WITHOUT_RELEASE}`;
 
 // The steps that take the parts, each into `parts`, the folder of parts, from `context`:
 // { folder, docker, parts, holds, kind, visitorsLeftOnServer, onHeld, log }.
@@ -57,9 +60,13 @@ export const steps = {
   // says each step on its standard error, and `held` while it holds the saves, waiting then for a
   // line, after `onHeld`. A collection that ends otherwise than at its end, a signal's among them,
   // hands back no part, and one that leaves out a part the archive cannot be without is refused.
+  // Gives what of `holds` the parts hold: all, or the site without the release in use, which the
+  // collection leaves out where it was built before the last purge or there is none yet, saying
+  // why; an archive of the release alone is then refused.
   async parts({ docker, parts, holds, kind, onHeld = async () => {}, log = () => {} }) {
     const child = docker.collect(['parts', ...holds.map((part) => `--${part}`), ...(kind === 'whole' ? ['--whole'] : []), '--go']);
     let refused = null;
+    let withoutRelease = null;
     const said = [];
     let rest = '';
     const heard = new Promise((resolve_) => {
@@ -69,6 +76,7 @@ export const steps = {
         rest = lines.pop();
         for (const line of lines) {
           if (line.startsWith(REFUSED)) refused = line.slice(REFUSED.length);
+          else if (line.startsWith(LEFT_OUT)) withoutRelease = line.slice(LEFT_OUT.length);
           else if (line === HELD) {
             Promise.resolve(onHeld()).finally(() => child.stdin.end('go\n'));
           } else if (line.startsWith(SAID)) log(line.slice(SAID.length));
@@ -87,8 +95,14 @@ export const steps = {
     if (status === 3 && refused !== null) throw new ExportRefusal(refused);
     if (status !== 0) throw new Error(`Collecting the site's parts failed (${status}): ${[...said, rest].join('\n').trim()}`);
     await unpacked;
-    const missing = partsMissing(await partsIn(parts), { holds, whole: kind === 'whole' });
+    const held = withoutRelease === null ? holds : holds.filter((part) => part !== 'release');
+    if (withoutRelease !== null) {
+      if (held.length === 0) throw new ExportRefusal(`the release in use is not exported: ${withoutRelease}. Export it once that build is done`);
+      log(`the archive leaves out the release in use: ${withoutRelease}`);
+    }
+    const missing = partsMissing(await partsIn(parts), { holds: held, whole: kind === 'whole' });
     if (missing.length > 0) throw new ExportRefusal(`the site's parts came back without ${missing.join(', ')}, which the archive cannot be without, so none is written. Export again`);
+    return held;
   },
 
   // What logs in, resets a login or opens something, taken out of the databases taken, and, where
@@ -145,7 +159,7 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
   try {
     await mkdir(parts);
     log(`collecting the ${site ? (holds.includes('release') ? 'site and the release in use' : 'site') : 'release in use'} from the site's project`);
-    await steps.parts(context);
+    const held = await steps.parts(context);
     if (kind === 'scrubbed') log('taking every secret out');
     if (visitorsLeftOnServer) log('leaving visitors\' data, each form\'s submissions and the consent records, on the server');
     if (site && kind === 'scrubbed') await steps.scrub(context);
@@ -154,7 +168,7 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
     log(`writing ${target}`);
     const manifest = await writeArchive(target, {
       kind: site ? kind : 'release',
-      holds,
+      holds: held,
       ...(site ? { visitorsLeftOnServer } : {}),
       site: project.site,
       made,

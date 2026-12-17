@@ -62,7 +62,7 @@ describe('the Publishing page\'s part of the backup', () => {
   test('says a reason of each kind in its own words, none of them the log\'s', async () => {
     for (const language of ['en', 'sv']) {
       const [other] = linesOf(partOf(await drawn(FAILED('broke', 'what the log says'), language)));
-      for (const reason of ['key', 'unreachable', 'cut', 'held', 'lapsed', 'purge', 'rebuild', 'busy', 'building', 'no-release', 'broke']) {
+      for (const reason of ['key', 'unreachable', 'cut', 'held', 'lapsed', 'purge', 'busy', 'building', 'broke']) {
         const [line] = linesOf(partOf(await drawn(FAILED(reason, 'what the log says'), language)));
         assert.doesNotMatch(line, /what the log says|\{reason\}|backup\.reason/, `${reason} ${language}`);
         if (reason !== 'broke') assert.notEqual(line, other, `${reason} ${language}: words of its own`);

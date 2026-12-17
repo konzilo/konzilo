@@ -309,3 +309,9 @@ test('says which snapshot it restored and each purge it made again, each moment 
   ]);
   assert.deepEqual(restoreSaid({ ...restored, made: [], found: [] }, 2).slice(1), ['no purge was made since the snapshot', 'start it with: docker compose up --wait']);
 });
+
+test('says where the snapshot holds no release in use, which the site\'s first build then makes', () => {
+  const restored = { manifest: { site: 'acme', holds: ['site'] }, snapshot: SNAPSHOT, made: [], found: [] };
+  assert.deepEqual(restoreSaid(restored, 1).slice(1), ['no purge was made since the snapshot', 'the snapshot holds no release in use, as the site\'s had been built before a purge or there was none: the site answers once its first build has made one', 'start it with: docker compose up --wait']);
+  assert.ok(!restoreSaid({ ...restored, manifest: { site: 'acme', holds: ['site', 'release'] } }, 1).some((line) => /no release/.test(line)));
+});

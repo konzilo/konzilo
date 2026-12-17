@@ -14,7 +14,9 @@
 //                          Forgejo's keys and `state` where whole, and writes them as a tar on its
 //                          standard output, for `konzilo export`; with --go it says `held` once it
 //                          holds the saves, and copies once it has read a line on its standard
-//                          input, so that whoever asked may make a save meanwhile. It runs in a
+//                          input, so that whoever asked may make a save meanwhile; where it
+//                          leaves out the release in use, built before the last purge or none
+//                          yet, it says `without the release in use:` and why. It runs in a
 //                          container of the `collect` service's, which has neither the backup's
 //                          secrets nor its way out
 //   snapshots <n>          the archives' snapshots destination <n> holds, oldest first, as JSON,
@@ -46,7 +48,7 @@ import { Refusal } from '../src/archive/refusal.js';
 import { CORE_VERSION } from '../src/archive/version.js';
 import { archivesInHandSince, collectParts, FOLDERS, holdArchive, letArchiveGo, partsMissing, RENEW, runFolder, sweepLeft } from '../src/backup/collect.js';
 import { backupDestinations } from '../src/backup/destinations.js';
-import { diagnostic } from '../src/backup/diagnostics.js';
+import { diagnostic, WITHOUT_RELEASE } from '../src/backup/diagnostics.js';
 import { backupMarks, collectionFor, markOfCollection } from '../src/backup/marks.js';
 import { backupProgram } from '../src/backup/program.js';
 import { purgesFile, recordWith } from '../src/backup/purges.js';
@@ -127,10 +129,11 @@ async function archive() {
   holdArchive(folder, new Date());
   try {
     const collected = await collectParts({ into: parts, work: pass, collection, log: say });
-    const missing = partsMissing(collected.parts, { holds: ['site', 'release'], whole: true });
+    if (collected.withoutRelease) say(`the archive leaves out the release in use, and its manifest says it holds the site alone: ${collected.withoutRelease}`);
+    const missing = partsMissing(collected.parts, { holds: collected.holds, whole: true });
     if (missing.length > 0) throw new Error(`the site's parts were collected without ${missing.join(', ')}`);
     await rm(file, { force: true });
-    await writeArchive(file, { kind: 'whole', holds: ['site', 'release'], visitorsLeftOnServer: false, site, made: collected.at, core: CORE_VERSION, forgejo: environment.KONZILO_FORGEJO_VERSION, hosts, instruction: instructionOf, parts: collected.parts, lock: null, mtime: 0 });
+    await writeArchive(file, { kind: 'whole', holds: collected.holds, visitorsLeftOnServer: false, site, made: collected.at, core: CORE_VERSION, forgejo: environment.KONZILO_FORGEJO_VERSION, hosts, instruction: instructionOf, parts: collected.parts, lock: null, mtime: 0 });
     return {
       file,
       at: collected.at,
@@ -208,7 +211,8 @@ try {
           process.stdin.once('end', go);
         });
       };
-      await collectParts({ into, work: pass, collection, holds: holds.length > 0 ? holds : ['site', 'release'], whole: rest.includes('--whole'), onHeld, log: say });
+      const collected = await collectParts({ into, work: pass, collection, holds: holds.length > 0 ? holds : ['site', 'release'], whole: rest.includes('--whole'), onHeld, log: say });
+      if (collected.withoutRelease) say(`${WITHOUT_RELEASE}${collected.withoutRelease}`);
       await pipeline(Readable.from(folderTar(into)), process.stdout);
     } finally {
       await rm(own, { recursive: true, force: true });

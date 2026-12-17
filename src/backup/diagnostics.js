@@ -3,6 +3,8 @@
 // it, such as `konzilo update`, read what it said.
 export const BACKUP_SAYS = 'konzilo-backup: ';
 export const BACKUP_REFUSED = `${BACKUP_SAYS}refused: `;
+// What a collection for an export says, before why, where it leaves out the release in use.
+export const WITHOUT_RELEASE = 'without the release in use: ';
 
 // `text` as the backup's program writes it on its standard error: each of its lines a diagnostic
 // as GNU writes one, after the program's name, those of a message or a stack that runs over
