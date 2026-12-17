@@ -47,7 +47,7 @@ describe('the lab', () => {
         servers: {
           make: async ({ name, labels }) => (asked.push(['make', name, labels]), { id: 7, key: 8, name, ipv4: '192.0.2.7' }),
           remove: async (server) => {
-            asked.push(['remove server', server.id, server.key]);
+            asked.push(['remove server', server.id, server.key, ...(server.id === null ? [server.name] : [])]);
             if (failing.includes('server')) throw new Error('refused');
           },
         },
@@ -110,14 +110,42 @@ describe('the lab', () => {
     await assert.rejects(run.remove(), /server-abc123\.example\.org: refused/);
     assert.ok(asked.some(([what]) => what === 'remove server'), 'the server goes all the same');
   });
+
+  // A making that fails after the server was made, as a wait for it to run that Hetzner does not
+  // answer, leaves the server and its key: what was made is removed by its ID, as soon as one is
+  // known, and by its name where none is.
+  test('removes a server whose making failed after it was made, by its ID, and by its name where no ID is known', async () => {
+    const said = [];
+    const { lab, asked } = standInLab();
+    lab.servers.make = async ({ name }, { made: noted }) => {
+      noted({ key: 8 });
+      noted({ id: 7 });
+      throw new Error(`Hetzner answered GET /servers/7 for ${name} with 503`);
+    };
+    const run = made(lab, { log: (line) => said.push(line) });
+    await assert.rejects(run.server(lab.label, 'key'), /503/);
+    await run.remove();
+    assert.deepEqual(asked, [['remove server', 7, 8]]);
+    assert.deepEqual(said, ['removed the server server-abc123']);
+
+    const nothing = standInLab();
+    nothing.lab.servers.make = async () => {
+      throw new Error('no answer within 30 s');
+    };
+    const unknown = made(nothing.lab);
+    await assert.rejects(unknown.server(nothing.lab.label, 'key'), /no answer/);
+    await unknown.remove();
+    assert.deepEqual(nothing.asked, [['remove server', null, null, 'server-abc123']]);
+  });
 });
 
 describe('Hetzner\'s adapter', () => {
-  // A stand-in for Hetzner Cloud's API, with no room for `full`, each `type@location`.
-  const standIn = ({ full = [] } = {}) => {
+  // A stand-in for Hetzner Cloud's API, with no room for `full`, each `type@location`, and, where
+  // `unwell`, no answer but 503 to a question about the server it made.
+  const standIn = ({ full = [], unwell = false } = {}) => {
     const asked = [];
     const get = async (url, init = {}) => {
-      const { pathname, search } = new URL(url);
+      const { pathname, search, searchParams } = new URL(url);
       const method = init.method ?? 'GET';
       asked.push(`${method} ${pathname}${search}`);
       assert.equal(init.headers.authorization, 'Bearer token');
@@ -127,7 +155,9 @@ describe('Hetzner\'s adapter', () => {
         if (full.includes(`${body.server_type}@${body.location}`)) return json({ error: { code: 'resource_unavailable', message: 'error during placement' } }, 412);
         return json({ server: { id: 22, status: 'initializing', public_net: { ipv4: { ip: '192.0.2.22' }, ipv6: { ip: '2001:db8::/64' } } } }, 201);
       }
-      if (method === 'GET' && pathname === '/v1/servers/22') return json({ server: { id: 22, status: 'running' } });
+      if (method === 'GET' && pathname === '/v1/servers/22') return unwell ? json({ error: { code: 'unavailable', message: 'try again' } }, 503) : json({ server: { id: 22, status: 'running' } });
+      if (method === 'GET' && pathname === '/v1/servers' && searchParams.has('name')) return json({ servers: searchParams.get('name') === 'server-abc123' ? [{ id: 22, name: 'server-abc123' }] : [] });
+      if (method === 'GET' && pathname === '/v1/ssh_keys') return json({ ssh_keys: searchParams.get('name') === 'server-abc123' ? [{ id: 11, name: 'server-abc123' }] : [] });
       if (method === 'GET' && pathname === '/v1/servers') return json({ servers: [{ id: 22, name: 'server-abc123' }] });
       if (method === 'DELETE') return json({}, 200);
       throw new Error(`the stand-in has no ${method} ${pathname}`);
@@ -150,6 +180,29 @@ describe('Hetzner\'s adapter', () => {
     const hetzner = standIn({ full: ['cx33@hel1', 'cpx32@hel1', 'cx33@nbg1', 'cpx32@nbg1'] });
     await assert.rejects(hetznerServers(environment, { get: hetzner.get }).make({ name: 'server-abc123', labels: {}, publicKey: 'k' }), /placed the server nowhere[\s\S]*cpx32 at nbg1/);
     assert.deepEqual(hetzner.asked.filter((line) => line.startsWith('DELETE')), ['DELETE /v1/ssh_keys/11']);
+  });
+
+  test('says what it made as soon as Hetzner answers, and removes the server and its key where it fails to see it run', async () => {
+    const hetzner = standIn({ unwell: true });
+    const noted = [];
+    await assert.rejects(hetznerServers(environment, { get: hetzner.get }).make({ name: 'server-abc123', labels: {}, publicKey: 'k' }, { made: (part) => noted.push(part) }), /503/);
+    assert.deepEqual(noted, [{ key: 11 }, { id: 22, ipv4: '192.0.2.22', ipv6: '2001:db8::/64' }]);
+    assert.deepEqual(hetzner.asked.filter((line) => line.startsWith('DELETE')), ['DELETE /v1/servers/22', 'DELETE /v1/ssh_keys/11']);
+  });
+
+  test('removes a server and its key by their name where it knows no ID, and nothing where there is none', async () => {
+    const hetzner = standIn();
+    const servers = hetznerServers(environment, { get: hetzner.get });
+    await servers.remove({ id: null, key: null, name: 'server-abc123' });
+    assert.deepEqual(hetzner.asked, [
+      'GET /v1/servers?name=server-abc123',
+      'DELETE /v1/servers/22',
+      'GET /v1/ssh_keys?name=server-abc123',
+      'DELETE /v1/ssh_keys/11',
+    ]);
+    hetzner.asked.length = 0;
+    await servers.remove({ name: 'server-def456' });
+    assert.deepEqual(hetzner.asked, ['GET /v1/servers?name=server-def456', 'GET /v1/ssh_keys?name=server-def456']);
   });
 
   test('lists the servers with every one of the labels', async () => {

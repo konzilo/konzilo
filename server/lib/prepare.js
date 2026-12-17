@@ -1,8 +1,8 @@
-// The server test's own preparation of a throwaway server, step by step, until the line that
-// installs a server stands in its place: Docker from Docker's own packages, a site repository as
-// `new-site --release` makes one from the test's release (release.js), with no checkout of the core,
-// its secrets and its `server.env`, and a start that pulls the release's images by their digests.
-// Each step is a function of its own, so that a later test can take another in its place.
+// The server test's own preparation of a throwaway server, step by step: Docker from Docker's own
+// packages, a site repository as `new-site --release` makes one from the test's release
+// (release.js), with no checkout of the core, its secrets and its `server.env`, and a start that
+// pulls the release's images by their digests. Each step is a function of its own, which
+// server/site.test.js calls in turn.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';

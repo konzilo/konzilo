@@ -3,9 +3,12 @@
 // the few things the command asks of Docker. It reaches a volume only through a throwaway container
 // with no network, which mounts what it needs, or a container of a service of the project's own,
 // the backup's among them, which collects the site's parts (ADR 0099), and no container gets
-// Docker's socket (ADR 0005).
+// Docker's socket (ADR 0005). On a server, Compose reads the server's settings after the site's
+// `.env`, as the server's own `docker compose` does.
 
 import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { isLocalName } from '../local-names.js';
 import { Refusal } from './refusal.js';
@@ -50,9 +53,20 @@ export function projectOf(config) {
 // A command's failure, with what it said.
 const failed = (what, { status, stderr }) => new Error(`${what} failed (${status}): ${String(stderr ?? '').trim()}`);
 
-// Docker, as the command uses it, from the site's folder `folder` with the environment `env`: the
-// project's own commands, and throwaway containers.
-export function dockerOf({ folder, env = process.env }) {
+// The environment `environment` Compose is run in from the site's folder `folder`: as it is, but
+// with COMPOSE_ENV_FILES naming the site's `.env` and then its `server.env`, where the folder holds
+// a server's settings and the environment names no files of its own, since Compose reads no second
+// file of settings by itself (compose/README.md, A site on a server of its own).
+export function composeEnvironment(folder, environment = process.env) {
+  if (environment.COMPOSE_ENV_FILES || !existsSync(join(folder, 'server.env'))) return environment;
+  return { ...environment, COMPOSE_ENV_FILES: ['.env', 'server.env'].filter((file) => existsSync(join(folder, file))).join(',') };
+}
+
+// Docker, as the command uses it, from the site's folder `folder` with the environment `given`, a
+// server's settings read as composeEnvironment() says: the project's own commands, and throwaway
+// containers.
+export function dockerOf({ folder, env: given = process.env }) {
+  const env = composeEnvironment(folder, given);
   const sync = (args, { input } = {}) => {
     const done = spawnSync('docker', args, { cwd: folder, env, input, maxBuffer: 1 << 28 });
     if (done.error?.code === 'ENOENT') throw new ProjectRefusal('Docker is not installed here, or not on the PATH: run the command on the machine whose Docker runs the site');

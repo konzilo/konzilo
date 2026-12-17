@@ -82,8 +82,8 @@ describe('the mail settings, for Admins', () => {
     return { status: answer.status, body: await answer.json() };
   };
 
-  const serving = async ({ mailbox = null } = {}) => {
-    const service = editorsService({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', rolesToken: 'roles', control: buildControl(join(folder, 'control')), store, forms: () => forms, mailbox, get: forgejo, now: () => new Date('2026-11-12T10:00:00Z') });
+  const serving = async ({ mailbox = null, ownServer } = {}) => {
+    const service = editorsService({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', rolesToken: 'roles', control: buildControl(join(folder, 'control')), store, forms: () => forms, mailbox, ownServer, get: forgejo, now: () => new Date('2026-11-12T10:00:00Z') });
     server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
     await new Promise((go) => server.listen(0, '127.0.0.1', go));
     origin = `http://127.0.0.1:${server.address().port}`;
@@ -114,6 +114,7 @@ describe('the mail settings, for Admins', () => {
     assert.equal(status, 200);
     assert.deepEqual(body, {
       mailbox: null,
+      ownServer: false,
       adapter: 'none',
       smtp: { host: '', port: 587, security: 'starttls', username: '', password: false, sender: '' },
       forms: [{ name: 'contact', label: 'Contact us', recipients: [], retention: 30 }, { name: 'note', label: 'A note', recipients: [], retention: 30 }],
@@ -150,7 +151,7 @@ describe('the mail settings, for Admins', () => {
       forms: { contact: { recipients: [' anna@example.com', 'bo@example.com', 'anna@example.com'], retention: ' 90 ' }, note: { recipients: [], retention: 7 } },
     });
     assert.equal(status, 200, JSON.stringify(body));
-    const shown = { mailbox: null, adapter: 'smtp', smtp: { ...SMTP, port: 465, security: 'tls', password: true }, forms: [{ name: 'contact', label: 'Contact us', recipients: ['anna@example.com', 'bo@example.com'], retention: 90 }, { name: 'note', label: 'A note', recipients: [], retention: 7 }], failure: null };
+    const shown = { mailbox: null, ownServer: false, adapter: 'smtp', smtp: { ...SMTP, port: 465, security: 'tls', password: true }, forms: [{ name: 'contact', label: 'Contact us', recipients: ['anna@example.com', 'bo@example.com'], retention: 90 }, { name: 'note', label: 'A note', recipients: [], retention: 7 }], failure: null };
     assert.deepEqual(body, shown);
     assert.deepEqual((await read()).body, shown);
     assert.doesNotMatch(JSON.stringify((await read()).body), /a secret/);
@@ -257,6 +258,15 @@ describe('the mail settings, for Admins', () => {
     store.setSetting('mail-failure', { at: '2026-11-12T09:00:00.000Z', kind: 'sign-in', reply: '535 Wrong' });
     const { body } = await read();
     assert.deepEqual(body.failure, { at: '2026-11-12T09:00:00.000Z', kind: 'sign-in', reply: '535 Wrong' });
+  });
+
+  // Forgejo's own mail is the server's settings' on a server of its own, which the page says there
+  // alone, as the service is told by its origins (ADR 0002, ADR 0003).
+  test('says whether the site runs on a server of its own, where Forgejo\'s mail is the server\'s settings\'', async () => {
+    await stop();
+    await serving({ ownServer: true });
+    assert.equal((await read()).body.ownServer, true);
+    assert.equal((await save({ adapter: 'none', smtp: SMTP, forms: {} })).body.ownServer, true);
   });
 
   // A local copy's mailbox (ADR 0003): the settings start with it, and the page links to it wherever

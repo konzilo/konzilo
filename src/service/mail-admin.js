@@ -16,11 +16,12 @@ const SETTINGS_LIMIT = 64 * 1024;
 
 // The page's answers. `store`: as store.js opens it, or null. `forms()`: the forms the site
 // description in use declares. `mailbox`: a local copy's mailbox, as local-mailbox.js gives it, or
-// null.
+// null. `ownServer`: whether the site runs on a server of its own, where Forgejo's mail is set in
+// the server's settings.
 // `adminOf(credential)`: as answers.js's asAdmin() takes it. `now()`: the moment.
 //
 // Gives { owns(pathname), answer(incoming, outgoing) }.
-export function mailPage({ store, forms, mailbox = null, adminOf, now }) {
+export function mailPage({ store, forms, mailbox = null, ownServer = false, adminOf, now }) {
   return {
     owns: (pathname) => pathname === MAIL_PAGE_PATH,
 
@@ -31,7 +32,7 @@ export function mailPage({ store, forms, mailbox = null, adminOf, now }) {
         return answerJson(outgoing, 404, {});
       }
       if (!await asAdmin(incoming, outgoing, adminOf)) return undefined;
-      const shown = () => mailSettingsShown({ store, forms: forms(), mailbox });
+      const shown = () => mailSettingsShown({ store, forms: forms(), mailbox, ownServer });
       if (incoming.method === 'GET') return answerJson(outgoing, 200, shown());
       const given = await jsonOf(incoming, outgoing, SETTINGS_LIMIT);
       if (given === undefined) return undefined;

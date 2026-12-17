@@ -304,7 +304,7 @@ describe('new-site --release', () => {
   const { version } = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8'));
   const release = `v${version}`;
   const file = `kntnt-konzilo-${version}.tgz`;
-  const references = Object.fromEntries(['web', 'builder', 'service', 'typesense'].map((role, at) => [`konzilo-${role}`, `ghcr.io/konzilo/konzilo-${role}:${version}@sha256:${String(at + 1).repeat(64)}`]));
+  const references = Object.fromEntries(['web', 'builder', 'service', 'typesense', 'backup'].map((role, at) => [`konzilo-${role}`, `ghcr.io/konzilo/konzilo-${role}:${version}@sha256:${String(at + 1).repeat(64)}`]));
   let folder;
   let releases;
   let site;

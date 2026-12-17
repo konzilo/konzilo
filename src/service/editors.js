@@ -122,7 +122,8 @@ const PICTURE_HOLDS = 3600;
 // forms' submissions and how the site mails them, and `forms()`: the forms the site description in
 // use declares. `mailbox`: a local copy's mailbox, as local-mailbox.js gives it, which the forms'
 // mail and a personal share link go to until an Admin keeps settings of their own, or null.
-// `deliver(settings, mail)`: hands a mail to the adapter an Admin chose, as mail-delivery.js gives
+// `ownServer`: whether the site runs on a server of its own, as its origins tell (ADR 0002), where
+// the *Mail* page says that Forgejo's mail is set in the server's settings. `deliver(settings, mail)`: hands a mail to the adapter an Admin chose, as mail-delivery.js gives
 // it, which a personal share link is mailed by, or null where the service sends none. `locks`: how
 // the locks of the editor's forms wait, { waitAtMost }, the longest a tab's call for them is held
 // open until they change, and { alive }, as locks.js has it. `revisions`: how a form's revisions
@@ -146,7 +147,7 @@ const PICTURE_HOLDS = 3600;
 // revisions, a deleted entry's last revision and what a form opened before the code changed saves
 // to the shape of the code in use (ADR 0091), or null where the service runs none. `backup()`: how
 // the site's backup stands, as backup-shown.js's backupStateIn() reads it, or null (ADR 0099).
-export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), mailbox = null, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, steps = null, backup = () => null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
+export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), mailbox = null, ownServer = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, steps = null, backup = () => null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // When the service started, from which a data source that has never succeeded is counted stale.
   const started = now();
   const bringing = bringInTries();
@@ -244,7 +245,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // (ADR 0052).
   const adminPages = [
     usersPage({ forgejo, organisation, rolesToken, control: accounts, adminOf, learnPushes: () => history.learn(), mailbox, get, warn, ...accountsOptions }),
-    mailPage({ store, forms, mailbox, adminOf, now }),
+    mailPage({ store, forms, mailbox, ownServer, adminOf, now }),
     consentRecordsPage({ store, adminOf, warn, timeZone: () => site()?.timeZone ?? UTC }),
     notFoundPage({ notFound, adminOf, forgejo, repository, token, get, warn }),
     // Admins' and Editors', who may write, as the forms' submissions are.

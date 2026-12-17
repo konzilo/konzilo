@@ -45,6 +45,7 @@ import { arrangement } from '../src/arrangement.js';
 import { accountsControl } from '../src/accounts/control.js';
 import { buildControl } from '../src/build/record.js';
 import { SHARE_REQUESTS } from '../src/build/shares.js';
+import { isLocalCopy } from '../src/local-names.js';
 import { hostsNamed } from '../src/public-addresses.js';
 import { purgeControl } from '../src/purge/control.js';
 import { sourceTokenFile } from '../src/people.js';
@@ -236,6 +237,9 @@ function editors(store) {
     store,
     forms: () => described().forms,
     mailbox,
+    // A server of its own, told from a local copy by its origins alone (ADR 0002), whose *Mail* page
+    // says that Forgejo's mail is set in the server's settings.
+    ownServer: !isLocalCopy([process.env.KONZILO_SITE_ORIGIN, process.env.KONZILO_PREVIEW_ORIGIN]),
     deliver,
     isPost: (file) => file.endsWith('.md') && collections.includes(file.split('/')[0]),
     deletable: () => deletableIn(described()),
