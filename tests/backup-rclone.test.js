@@ -39,3 +39,13 @@ test('refuses a remote that wraps one of FTP without TLS, however deep', () => {
   assert.equal(refused('rclone:safe:site', { RCLONE_CONFIG_SAFE_TYPE: 'crypt', RCLONE_CONFIG_SAFE_REMOTE: 'files:backups', RCLONE_CONFIG_FILES_TYPE: 'ftp', RCLONE_CONFIG_FILES_TLS: 'true' }), null);
   assert.equal(refused('rclone:loop:site', { RCLONE_CONFIG_LOOP_TYPE: 'alias', RCLONE_CONFIG_LOOP_REMOTE: 'loop:x' }), null, 'a remote that leads to itself reaches nothing');
 });
+
+test('says what to give, by where the remote is made: its own setting by its name, or explicit_tls in the destination that makes it', () => {
+  assert.match(refused('rclone:files:site', { RCLONE_CONFIG_FILES_TYPE: 'ftp' }).says, /set RCLONE_CONFIG_FILES_EXPLICIT_TLS=true in the access file/);
+  const onTheFly = refused('rclone::ftp,host=ftp.example.org:site').says;
+  assert.match(onTheFly, /^the remote made in the destination, :ftp, is FTP without TLS/);
+  assert.match(onTheFly, /add ,explicit_tls to it there, such as rclone::ftp,host=ftp\.example\.org,explicit_tls:<path>, or set RCLONE_FTP_EXPLICIT_TLS=true in the access file/);
+  assert.doesNotMatch(onTheFly, /<REMOTE>/, 'no name of a remote that has none');
+  assert.match(refused('rclone:safe:site', { RCLONE_CONFIG_SAFE_TYPE: 'alias', RCLONE_CONFIG_SAFE_REMOTE: ':ftp,host=ftp.example.org:backups' }).says, /^the remote made in the access file, :ftp, is FTP without TLS[^]*add ,explicit_tls to it there/);
+  assert.match(refused('rclone:files,explicit_tls=false:site', { RCLONE_CONFIG_FILES_TYPE: 'ftp' }).says, /set explicit_tls to true where the destination turns it off, rclone:files,explicit_tls=true:<path>/);
+});

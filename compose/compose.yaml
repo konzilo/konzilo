@@ -11,10 +11,10 @@
 # the anchor's or its own. A ceiling is a share of the smallest server, two processors, since
 # Docker refuses to start a container given more than the machine has, and it reserves nothing.
 # What works in the background, `builder`, `preview`, `sources`, `purge`, `backup` and `collect`,
-# and on a server the data sources' proxy, weighs 128, and every other container Docker's default, 1024,
-# so that while the processors are busy each of the others, the web server, `visitors`, Forgejo,
-# which editors wait on, Typesense and `editors` among them, gets about eight times the time of
-# each of those.
+# and on a server the data sources' proxy, weighs 128, and every other container Docker's
+# default, 1024, so that while the processors are busy each of the others, the web server,
+# `visitors`, Forgejo, which editors wait on, Typesense and `editors` among them, gets about eight
+# times the time of each of those.
 
 name: ${KONZILO_SITE}
 
@@ -644,15 +644,15 @@ services:
   # seconds a consistent point of the site is taken, every save, by a file for each second in
   # `backup-control`, which the web server and `editors` read; lets the saves go; collects the
   # site's parts as an archive holds them (ADR 0006), its databases by SQLite's own means and each
-  # repository as its refs stood; and sends the whole archive,
-  # unlocked, to each destination, a restic repository encrypted by restic's own key, which the
-  # backup's key opens, so that a snapshot stores only what changed. It sends each purge made, as
-  # the purge's program hands it over in `purges-made`, to each destination's record of purges,
-  # which a restore makes again. It says how each destination stands in `backup-control`, which
-  # `editors` shows Admins, and at its start, in its log, warns where the site has none. It is in a
-  # network of its own with a way out, which nothing else reaches, and alone holds the backup's key
-  # and what reaches each destination. `konzilo export` collects its parts by the same way, in a
-  # container of `collect`'s, below.
+  # repository as its refs stood; and sends the whole archive, unlocked, to each destination, a
+  # restic repository encrypted by restic's own key, which the backup's key opens, so that a
+  # snapshot stores only what changed. It sends each purge made, as the purge's program hands it
+  # over in `purges-made`, to each destination's record of purges, which a restore makes again. It
+  # says how each destination stands in `backup-control`, which `editors` shows Admins, and at its
+  # start, in its log, warns where the site has none. It is in a network of its own with a way out,
+  # which nothing else reaches, and alone holds the backup's key and what reaches each
+  # destination. `konzilo export` collects its parts by the same way, in a container of
+  # `collect`'s, below.
   backup:
     <<: *hardened
     build: &backup-build
@@ -719,8 +719,8 @@ services:
       - ${KONZILO_SITE_DIR:-.}:/site:ro
 
   # The backup's program as `konzilo export` and `konzilo restore` run it where they need neither
-  # its secrets nor its way out (ADR 0099): to collect the site's parts, by `docker compose run
-  # --rm collect`, and to read and hand over again the purges not yet sent. It mounts what the
+  # its secrets nor its way out (ADR 0099), by `docker compose run --rm collect`: to collect the
+  # site's parts, `parts`, and to read the purges not yet sent, `unsent`. It mounts what the
   # backup mounts, alike, with no network and no secret, and runs only when asked.
   collect:
     <<: *hardened

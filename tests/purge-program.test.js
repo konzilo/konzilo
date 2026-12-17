@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 
-import { collectionMark } from '../src/backup/marks.js';
+import { collectionFor, collectionMark } from '../src/backup/marks.js';
 import { buildControl } from '../src/build/record.js';
 import { purgeControl } from '../src/purge/control.js';
 import { PurgeRefusal } from '../src/purge/histories.js';
@@ -73,6 +73,25 @@ describe('the purge\'s program', () => {
     control.askPurge({ id: 'p9', path: 'articles/aaaaaaaaaaaa.md' });
     await running(control, async () => ({}));
     assert.deepEqual(asked.at(-1), true);
+  });
+
+  test('notes when it was done, while it still holds the builds, so that a collection tells a release in use built before it', async () => {
+    const control = controlOf();
+    const seen = [];
+    const releaseBuilds = control.releaseBuilds;
+    control.releaseBuilds = () => {
+      seen.push(control.purgedAt());
+      releaseBuilds();
+    };
+    assert.equal(control.purgedAt(), null, 'none before a first');
+    control.askPurge({ id: 'p10', path: 'articles/aaaaaaaaaaaa.md' });
+    await running(control, async () => ({}));
+    assert.deepEqual(seen, ['2026-11-26T10:00:00.000Z']);
+    control.askPurge({ id: 'p11', path: 'articles/bbbbbbbbbbbb.md' });
+    await running(control, async () => {
+      throw new PurgeRefusal('changed');
+    });
+    assert.equal(control.purgedAt(), '2026-11-26T10:00:00.000Z', 'a purge not made notes nothing');
   });
 
   test('names the addresses the entry had once it is done, which the service takes out of its counts of addresses not found', async () => {
@@ -231,7 +250,7 @@ describe('the purge\'s program', () => {
 
   test('waits while a backup or an export collects the site, by the mark both hold the builds by, and purges once it lets them go', async () => {
     const control = controlOf();
-    const collecting = collectionMark('backup', Date.parse('2026-11-26T09:59:50Z'));
+    const collecting = collectionMark(collectionFor('backup'), Date.parse('2026-11-26T09:59:50Z'));
     control.holdBuilds(collecting);
     control.askPurge({ id: 'p20', path: 'articles/aaaaaaaaaaaa.md' });
     const seen = [];
@@ -252,11 +271,11 @@ describe('the purge\'s program', () => {
 
   test('takes over the mark of a collection that was stopped, and leaves a running one\'s as it starts', async () => {
     const control = controlOf();
-    const collecting = collectionMark('export', Date.parse('2026-11-26T09:59:50Z'));
+    const collecting = collectionMark(collectionFor('export'), Date.parse('2026-11-26T09:59:50Z'));
     control.holdBuilds(collecting);
     await running(control, async () => assert.fail('nothing asked'));
     assert.equal(control.buildsHeldBy(), collecting, 'a collection\'s mark stays as the program starts');
-    control.holdBuilds(collectionMark('export', Date.parse('2026-11-26T09:50:00Z')));
+    control.holdBuilds(collectionMark(collectionFor('export'), Date.parse('2026-11-26T09:50:00Z')));
     control.askPurge({ id: 'p21', path: 'articles/aaaaaaaaaaaa.md' });
     await running(control, async () => ({}));
     assert.deepEqual(control.purgeState(), { id: 'p21', state: 'done', at: '2026-11-26T10:00:00.000Z' });

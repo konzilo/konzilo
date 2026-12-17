@@ -98,11 +98,11 @@ import hosts_{$KONZILO_WEB_HTTPS:off}
 	}
 }
 
-# Whether the saves may go to Forgejo: 503 while the backup's hold of them is there for the second
-# it is, a file by the second's Unix time in the volume the backup shares with the web server, which
-# the backup writes a few seconds ahead, so that a hold whose holder is gone ends by itself within
-# seconds; and 200 otherwise, on the loopback alone, locally and on a server alike, for the web
-# server's own checks above (ADR 0099).
+# Whether the saves may go to Forgejo: 503 while the backup's hold of them is there for the present
+# second, a file named by that second's Unix time in the volume the backup shares with the web
+# server, which the backup writes a few seconds ahead, so that a hold whose holder is gone ends by
+# itself within seconds; and 200 otherwise, on the loopback alone, locally and on a server alike,
+# for the web server's own checks above (ADR 0099).
 http://127.0.0.1:2081 {
 	bind 127.0.0.1
 	@konzilo_saves_held file {

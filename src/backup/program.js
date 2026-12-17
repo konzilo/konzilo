@@ -14,6 +14,7 @@
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { momentOf } from '../format/moment.js';
 import { nextTime } from './levels.js';
 import { purgesFile, purgesRecord, recordWith } from './purges.js';
 import { REASON } from './reasons.js';
@@ -26,9 +27,6 @@ const NAP = 60_000;
 
 // The words of the warning a site with no destination gives at every start.
 export const NO_DESTINATION = 'warning: the site has no backup destination, so nothing of it is backed up: name one in KONZILO_BACKUP_1, as compose/README.md says under What a server sets';
-
-// A moment as the log says it, in UTC to the second.
-const shownAt = (at) => `${new Date(at).toISOString().slice(0, 19)}Z`;
 
 // A failure as the state says it, at `at`: { at, reason, message }.
 const failureAt = (at, error) => ({ at, reason: typeof error?.reason === 'string' ? error.reason : REASON.broke, message: String(error?.message ?? error) });
@@ -46,7 +44,8 @@ const lastHeard = ({ last, failing }) => Math.max(Date.parse(last?.at ?? '') || 
 // a file each. `writeState(state)`: says how each destination stands. `recall()`: the state last
 // written, by this program or another run of it, or null. `sweep()`: takes away what a collection
 // that was stopped left behind. `going()`: whether it goes on. `log(line)` and `warn(line)`: a
-// diagnostic, and a warning, which starts with `warning:`.
+// diagnostic, and a warning, which starts with `warning:`; what broke in the program's own code is
+// logged as an error, which starts with `error:`, its stack beside it.
 export function backupProgram({ destinations, refusals = [], timeZone, archive, resticFor, handedOver, writeState, recall = () => null, sweep = () => {}, now = () => new Date(), sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, log = console.error, warn = console.error }) {
   const standing = new Map(destinations.map((destination) => [destination.number, { next: nextTime(destination.level.times, now(), timeZone), last: null, failing: null }]));
   // Takes in what the state last written says of each destination, where it tells of a backup or
@@ -152,7 +151,7 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
         } catch (error) {
           one.failing = failureAt(at, error);
           warn(`warning: the backup to ${destination.setting}, ${destination.repository}, failed: ${error.message}`);
-          if (!(error instanceof ResticFailure)) warn(`warning: ${error.stack ?? ''}`);
+          if (!(error instanceof ResticFailure)) log(`error: ${error.stack ?? error}`);
         }
         one.next = nextTime(destination.level.times, now(), timeZone);
       }
@@ -176,9 +175,9 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
       for (const { setting, says } of refusals) warn(`warning: ${setting} is not accepted, so it backs nothing up: ${says}`);
       for (const destination of destinations) {
         const { next, failing } = standing.get(destination.number);
-        const nextShown = next ? shownAt(next) : 'no time';
+        const nextShown = next ? momentOf(next) : 'no time';
         log(`backs up to ${destination.setting}, ${destination.repository}, at the ${destination.levelName} level, next at ${nextShown}`);
-        if (failing) warn(`warning: the last backup to ${destination.setting}, ${destination.repository}, failed on ${shownAt(failing.at)}, and the next is at ${nextShown}: ${failing.message}`);
+        if (failing) warn(`warning: the last backup to ${destination.setting}, ${destination.repository}, failed at ${momentOf(failing.at)}, and the next is at ${nextShown}: ${failing.message}`);
       }
       told();
       while (going()) {

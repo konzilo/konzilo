@@ -79,7 +79,7 @@ export function dockerOf({ folder, env: given = process.env }) {
     return done.stdout.toString();
   };
   // The backup's program with `args` in a container of `service`'s own.
-  const backupProgram = (service, args) => spawn('docker', ['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args], { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const programIn = (service, args) => spawn('docker', ['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args], { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] });
   // The arguments of a throwaway container: removed when it ends, with no network, with each of
   // `volumes`, by its name in Docker, at its path.
   const throwaway = ({ image, volumes = {}, user, entrypoint, interactive = false, command }) => [
@@ -121,10 +121,10 @@ export function dockerOf({ folder, env: given = process.env }) {
     // process, its streams piped. Compose says nothing of its own, not even as it builds the image
     // first, which it would otherwise say on the standard output that carries what the program
     // writes.
-    collect: (args) => backupProgram('collect', args),
+    collect: (args) => programIn('collect', args),
     // Starts the backup's program with `args` in a container of the `backup` service's own, with its
     // secrets and its way out, to reach a destination, as collect() starts it.
-    backup: (args) => backupProgram('backup', args),
+    backup: (args) => programIn('backup', args),
     // Runs a service's command in a container of its own, which mounts what the service mounts and
     // `volumes`, `input` its standard input, and gives what it wrote.
     runService: (service, command, { input, volumes = [] } = {}) => must(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', ...volumes.flatMap((volume) => ['--volume', volume]), service, ...command], { input }),

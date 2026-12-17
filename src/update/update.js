@@ -114,9 +114,9 @@ export function backupTaken(done) {
     }
   }
   if (!Array.isArray(state?.destinations)) {
-    // The program's last diagnostic, each of its lines beginning with its name, a failure of its own
-    // an error, else Docker's last words, where the program did not run.
-    const said = done.error?.message ?? lines.findLast((line) => line.startsWith(BACKUP_SAYS))?.slice(BACKUP_SAYS.length) ?? lines.at(-1) ?? `it ended with ${done.status} and said nothing`;
+    // The program's error, a failure of its own, its stack after it, else its last diagnostic, each
+    // of its lines beginning with its name, else Docker's last words, where the program did not run.
+    const said = done.error?.message ?? (lines.find((line) => line.startsWith(`${BACKUP_SAYS}error: `)) ?? lines.findLast((line) => line.startsWith(BACKUP_SAYS)))?.slice(BACKUP_SAYS.length) ?? lines.at(-1) ?? `it ended with ${done.status} and said nothing`;
     throw new UpdateRefusal(`the backup could not be taken, so nothing is updated: ${said}`);
   }
   const took = state.destinations.filter(({ failing, last }) => !failing && last?.snapshot);
@@ -210,7 +210,7 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
     // has finished (restore-mark.js).
     restore: (backup, log) => (backup.file
       ? importSite({ folder, file: backup.file, replace: true, docker, log })
-      : markedRestore(folder, () => restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker, log }))),
+      : markedRestore(folder, (changing) => restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker, log, changing }))),
     // The mark of a restore on the server that has not finished, or null.
     restoreUnfinished: () => restoreUnfinished(folder),
     // Lets go of `backup` where the update kept it: an archive goes, and a snapshot stays at its
