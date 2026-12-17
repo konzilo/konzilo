@@ -172,7 +172,7 @@ function standIn(script = {}) {
     server: {
       server: script.server ?? true,
       owned: () => script.owned ?? true,
-      owner: () => 'konzilo',
+      owner: () => script.owner ?? { uid: 999, name: 'konzilo' },
       git: {
         changes: () => script.changes ?? [],
         fetch: () => step('fetch'),
@@ -234,6 +234,8 @@ test('changes nothing where the site is up to date, or where it may not update i
   for (const [script, words] of [
     [{ server: false }, /holds no server\.env/],
     [{ owned: false }, /^run it as the account that owns the site's folder, konzilo, such as: sudo -u konzilo -i sh -c 'cd site && konzilo update'$/],
+    // A uid with no name is sudo's own `#<uid>`, quoted so that no shell reads a comment.
+    [{ owned: false, owner: { uid: 999, name: null } }, /^run it as the account that owns the site's folder, the user 999, such as: sudo -u '#999' -i sh -c 'cd site && konzilo update'$/],
     [{ changes: [' M site-description.json'] }, /changes Git tracks and no commit holds, .*: site-description\.json/],
     [{ upstream: null }, /follows no branch/],
     [{ contains: false }, /which its repository's branch does not hold/],
@@ -351,7 +353,7 @@ test('archives a site with no backup destination into a folder only its owner re
     server.forget(backup);
     assert.equal(existsSync(backup.file), false);
     // The account that owns the site's folder, by its name.
-    assert.equal(server.owner(), userInfo().username);
+    assert.deepEqual(server.owner(), { uid: userInfo().uid, name: userInfo().username });
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
