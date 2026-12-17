@@ -162,6 +162,7 @@ const check = waitingCheck({
 const build = siteBuild({
   site,
   origin,
+  launched: launchedOf(process.env).KONZILO_LAUNCHED === '1',
   code,
   source,
   content,
