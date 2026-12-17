@@ -21,7 +21,7 @@ after(() => rmSync(folder, { recursive: true, force: true }));
 
 // A destination as restic would hold it, in memory: its snapshots, its record of purges, and what
 // it was asked.
-function standIn({ fails = null } = {}) {
+function standIn({ fails = null, sending = () => {} } = {}) {
   const held = { snapshots: [], purges: null, forgot: [], asked: [] };
   return {
     held,
@@ -30,8 +30,9 @@ function standIn({ fails = null } = {}) {
       if (fails) throw fails;
       return 'opened';
     },
-    async send(file) {
-      held.snapshots.push({ id: `s${held.snapshots.length + 1}`, time: new Date().toISOString(), file });
+    async send(file, { time }) {
+      sending();
+      held.snapshots.push({ id: `s${held.snapshots.length + 1}`, time: new Date(time).toISOString(), file });
       return { snapshot: held.snapshots.at(-1).id, added: 100 };
     },
     async forget(keep) {
@@ -56,7 +57,7 @@ function programOver(environment, { restic, archive, made = join(folder, `made-$
     destinations,
     refusals,
     timeZone: 'UTC',
-    archive: archive ?? (async () => ({ file: '/backup-work/acme.konzilo', done: async () => said.push('archive taken away') })),
+    archive: archive ?? (async () => ({ file: '/backup-work/acme.konzilo', at: new Date(clock.now), done: async () => said.push('archive taken away') })),
     resticFor: (destination) => restic[destination.number],
     made,
     writeState: (state) => states.push(state),
@@ -113,7 +114,7 @@ test('tries again in a few minutes a backup a purge held back, saying meanwhile 
       refused = false;
       throw new CollectRefusal('purge', 'the purge of a passage runs');
     }
-    return { file: '/backup-work/acme.konzilo', done: async () => {} };
+    return { file: '/backup-work/acme.konzilo', at: new Date(), done: async () => {} };
   };
   const { program, states } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic, archive, rounds: 12 });
   await program.run();
@@ -140,4 +141,21 @@ test('sends each purge made to every destination\'s record of purges, and takes 
   writeFileSync(join(none, 'p-1.json'), JSON.stringify(purge));
   await programOver({}, { restic: {}, made: none, rounds: 1 }).program.run();
   assert.equal(existsSync(join(none, 'p-1.json')), false, 'with no destination, nothing keeps it');
+});
+
+test('dates each destination\'s snapshot by when the parts were collected, so that a purge made before a later send stays in its record', async () => {
+  // The first send takes ten minutes, and a purge is made meanwhile, which the second destination's
+  // record holds by the time its own send ends.
+  let clock;
+  const purge = { id: 'p-9', at: '2026-12-17T03:04:00Z', done: '2026-12-17T03:05:00Z', by: { login: 'anna', name: 'Anna' }, request: { passage: 'Ebba Svensson' } };
+  const restic = {
+    1: standIn({ sending: () => (clock.now += 10 * 60_000) }),
+    2: standIn(),
+  };
+  restic[2].held.purges = JSON.stringify({ purges: [purge] });
+  const over = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic, rounds: 4 });
+  clock = over.clock;
+  await over.program.run();
+  assert.deepEqual(restic[2].held.snapshots.map(({ time }) => time), ['2026-12-17T03:00:00.000Z'], 'when the parts were collected, not when restic began');
+  assert.deepEqual(purgesRecord(restic[2].held.purges).purges.map(({ id }) => id), ['p-9'], 'the snapshot holds what the purge took');
 });

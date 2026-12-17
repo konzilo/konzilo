@@ -12,7 +12,7 @@
 
 import { spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { chmod, copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -73,7 +73,7 @@ export function plainFtp(repository, variables) {
 }
 
 // The reason restic's failure says, by its exit status and what it wrote.
-function failureOf(status, said) {
+function resticFailure(status, said) {
   const last = said.trim().split('\n').filter(Boolean).at(-1) ?? `restic ended with ${status}`;
   if (status === 12) return new ResticFailure('key', last);
   if (status === 10) return new ResticFailure('none', last);
@@ -106,12 +106,15 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
     RESTIC_REPOSITORY: repository,
     RESTIC_PASSWORD_FILE: key,
     RESTIC_CACHE_DIR: cache,
+    // The time zone restic reads a snapshot's `--time` in.
+    TZ: 'UTC',
     // rclone reads its remotes from the access file alone, never from a file of its own.
     RCLONE_CONFIG: '/dev/null',
     ...variables,
   };
   // Runs restic with `args`, its standard input from `input`, a stream, where given, and its
-  // standard output to `output`, a stream, where given; gives { status, out, said }.
+  // standard output to `output`, a stream, where given; gives { status, out, said, fed }, `fed` the
+  // error that cut its standard input off, or null.
   const options = repository.startsWith('sftp:') ? ['-o', `sftp.args=-F${sshConfigIn(home)}`] : [];
   const restic = (args, { input = null, output = null } = {}) => new Promise((resolve, reject) => {
     const child = spawn(command, [...options, ...args], { env: environment, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
@@ -120,12 +123,13 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
     child.stdout.on('data', (chunk) => (output ? output.write(chunk) : out.push(chunk)));
     child.stderr.on('data', (chunk) => said.push(chunk));
     child.on('error', reject);
-    if (input) pipeline(input, child.stdin).catch(() => {});
-    child.on('close', (status) => resolve({ status, out: Buffer.concat(out).toString('utf8'), said: Buffer.concat(said).toString('utf8') }));
+    const fed = input ? pipeline(input, child.stdin).then(() => null, (error) => error) : Promise.resolve(null);
+    child.on('close', async (status) => resolve({ status, out: Buffer.concat(out).toString('utf8'), said: Buffer.concat(said).toString('utf8'), fed: await fed }));
   });
   const must = async (args, options) => {
     const done = await restic(args, options);
-    if (done.status !== 0) throw failureOf(done.status, done.said);
+    if (done.status !== 0) throw resticFailure(done.status, done.said);
+    if (done.fed) throw new ResticFailure('cut', `what restic was handed was cut off: ${done.fed.message}`);
     return done.out;
   };
   // restic's JSON lines, the last of each kind it wrote.
@@ -136,15 +140,23 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
     async ready() {
       const done = await restic(['cat', 'config', '--quiet']);
       if (done.status === 0) return 'opened';
-      if (done.status !== 10) throw failureOf(done.status, done.said);
+      if (done.status !== 10) throw resticFailure(done.status, done.said);
       await must(['init', '--quiet']);
       return 'made';
     },
-    // Sends the archive in the file `file`, and gives { snapshot, added }, its snapshot's ID and how
-    // many bytes it added to the repository.
-    async send(file) {
-      const out = await must(['backup', '--json', '--quiet', '--tag', ARCHIVE_TAG, '--host', site, '--stdin', '--stdin-filename', name], { input: createReadStream(file) });
+    // Sends the archive in the file `file`, its snapshot taken at `time`, when its parts were
+    // collected, so that a purge is told from it by that moment (purges.js), and gives { snapshot,
+    // added }, its snapshot's ID and how many bytes it added to the repository. A snapshot of less
+    // than the whole archive, as a read cut off leaves it, is let go, and the send fails.
+    async send(file, { time }) {
+      const at = `${new Date(time).toISOString().slice(0, 19).replace('T', ' ')}`;
+      const out = await must(['backup', '--json', '--quiet', '--tag', ARCHIVE_TAG, '--host', site, '--time', at, '--stdin', '--stdin-filename', name], { input: createReadStream(file) });
       const summary = lines(out).findLast((line) => line.message_type === 'summary') ?? {};
+      const { size } = await stat(file);
+      if (summary.total_bytes_processed !== size) {
+        if (summary.snapshot_id) await must(['forget', '--quiet', '--prune', summary.snapshot_id]);
+        throw new ResticFailure('cut', `restic read ${summary.total_bytes_processed ?? 'none'} of the archive's ${size} bytes, so the snapshot it saved is let go`);
+      }
       return { snapshot: summary.snapshot_id ?? null, added: summary.data_added ?? null };
     },
     // Lets go of the snapshots the counts `keep` do not keep, and of their data.
@@ -158,14 +170,14 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
     dump: (id, output) => must(['dump', '--quiet', id, `/${name}`], { output }),
     // The text of the newest record of purges the repository holds, or null where it holds none.
     async purges() {
-      const held = JSON.parse(await must(['snapshots', '--json', '--tag', PURGES_TAG, '--latest', '1']) || '[]');
+      const held = JSON.parse(await must(['snapshots', '--json', '--tag', PURGES_TAG, '--host', site, '--latest', '1']) || '[]');
       if (held.length === 0) return null;
       return must(['dump', '--quiet', held.at(-1).id, `/${PURGES_FILE}`]);
     },
     // Writes the record of purges `text`, and lets go of every older one.
     async sendPurges(text) {
       await must(['backup', '--quiet', '--tag', PURGES_TAG, '--host', site, '--stdin', '--stdin-filename', PURGES_FILE], { input: Readable.from([text]) });
-      await must(['forget', '--quiet', '--tag', PURGES_TAG, '--keep-last', '1', '--prune']);
+      await must(['forget', '--quiet', '--tag', PURGES_TAG, '--host', site, '--keep-last', '1', '--prune']);
     },
   };
 }

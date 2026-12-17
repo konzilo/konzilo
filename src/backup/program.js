@@ -30,8 +30,9 @@ const failureOf = (error) => ({ reason: typeof error?.reason === 'string' ? erro
 
 // `destinations`: as destinations.js gives them, the ones it takes. `refusals`: what it refused
 // of the settings, { setting, says }. `timeZone`: the site's, which the levels' times are in.
-// `archive()`: collects the parts and writes the archive, giving { file, done() }, `done()` taking
-// it away; it throws a CollectRefusal where it is not made. `resticFor(destination)`: restic for a
+// `archive()`: collects the parts and writes the archive, giving { file, at, done() }, `at` when
+// its parts were collected, which dates each snapshot, and `done()` taking it away; it throws a
+// CollectRefusal where it is not made. `resticFor(destination)`: restic for a
 // destination, as restic.js gives it. `made`: the folder the purge's program hands each purge made
 // over in, a file each. `writeState(state)`: says how each destination stands. `sweep()`: takes
 // away what a collection that was stopped left behind. `going()`: whether it goes on.
@@ -118,7 +119,7 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
         try {
           const restic = resticFor(destination);
           await restic.ready();
-          const sent = await restic.send(made.file);
+          const sent = await restic.send(made.file, { time: made.at });
           await restic.forget(destination.level.keep);
           await prune(restic);
           held.last = { at, snapshot: sent.snapshot, added: sent.added };
