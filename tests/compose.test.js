@@ -34,7 +34,7 @@ const versions = read('versions.env');
 test('names the images it builds by the site, so that sites on one machine keep their own', () => {
   const built = [...compose.matchAll(/^\s+image: (konzilo-\S+)$/gm)].map(([, reference]) => reference);
   assert.ok(built.length > 0);
-  for (const reference of built) assert.match(reference, /^konzilo-(web|builder|typesense):\$\{KONZILO_SITE\}$/, reference);
+  for (const reference of built) assert.match(reference, /^konzilo-(web|builder|service|typesense):\$\{KONZILO_SITE\}$/, reference);
 });
 
 // A test's site removes its images by its name, since nothing else does: every one Compose
@@ -54,9 +54,10 @@ test('names every image by a digest from versions.env, and holds no version of i
   for (const [, key] of compose.matchAll(/\$\{([A-Z_]+_DIGEST|FORGEJO|CADDY|NODE_RELEASE|TYPESENSE|MAILPIT)\}/g)) {
     assert.match(versions, new RegExp(`^${key}=`, 'm'), key);
   }
-  for (const dockerfile of ['compose/web/Dockerfile', 'compose/builder/Dockerfile', 'compose/typesense/Dockerfile']) {
-    for (const [, from] of read(dockerfile).matchAll(/^FROM (\S+)/gm)) {
-      assert.match(from, /@sha256:\$\{[A-Z_]+_DIGEST\}$/, `${dockerfile}: ${from}`);
+  // Every stage from an image by its digest, but one from nothing, `scratch`, which is no image.
+  for (const dockerfile of ['compose/web/Dockerfile', 'compose/builder/Dockerfile', 'compose/service/Dockerfile', 'compose/typesense/Dockerfile']) {
+    for (const [, from] of read(dockerfile).matchAll(/^FROM (?:--platform=\S+ )?(\S+)/gm)) {
+      if (from !== 'scratch') assert.match(from, /@sha256:\$\{[A-Z_]+_DIGEST\}$/, `${dockerfile}: ${from}`);
     }
   }
 });

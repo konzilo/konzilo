@@ -206,6 +206,9 @@ services:
       args:
         NODE: ${NODE_RELEASE}
         NODE_DIGEST: ${NODE_DIGEST}
+        GIT_LFS: ${GIT_LFS}
+        GIT_LFS_AMD64_SHA256: ${GIT_LFS_AMD64_SHA256}
+        GIT_LFS_ARM64_SHA256: ${GIT_LFS_ARM64_SHA256}
     image: konzilo-builder:${KONZILO_SITE}
     depends_on:
       web: { condition: service_started }
@@ -343,8 +346,14 @@ services:
   # makes room for (ADR 0091).
   editors:
     <<: *hardened
-    build: *builder
-    image: konzilo-builder:${KONZILO_SITE}
+    # Node and the service's code alone, the image of the service's two roles (ADR 0005).
+    build: &service
+      context: ${KONZILO_CORE}
+      dockerfile: compose/service/Dockerfile
+      args:
+        NODE: ${NODE_RELEASE}
+        NODE_DIGEST: ${NODE_DIGEST}
+    image: konzilo-service:${KONZILO_SITE}
     init: true
     depends_on:
       seed: { condition: service_completed_successfully }
@@ -407,8 +416,8 @@ services:
   # read-only.
   visitors:
     <<: *hardened
-    build: *builder
-    image: konzilo-builder:${KONZILO_SITE}
+    build: *service
+    image: konzilo-service:${KONZILO_SITE}
     init: true
     networks: [visitors]
     restart: unless-stopped

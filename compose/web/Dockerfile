@@ -1,14 +1,18 @@
 # The web server: Caddy with no file capability, so that it runs with every
 # capability dropped (ADR 0005), and the editor's static files, with the notices of
 # what they hold beside them, `third-party-notices.txt`, which the build writes (ADR 0072).
-# It writes the log of addresses not found, which the service folds (ADR 0040).
+# It writes the log of addresses not found, which the service folds (ADR 0040). It takes the
+# distribution's newest packages, its security updates among them, and then apk goes, so that it
+# holds no package manager, and its record stays, so that the list of its contents names what is
+# in it. The shell and wget stay, which its health check needs. The editor's files are the same on
+# every platform, so they are built once, on the platform of the machine that builds.
 
 ARG NODE
 ARG NODE_DIGEST
 ARG CADDY
 ARG CADDY_DIGEST
 
-FROM node:${NODE}-bookworm-slim@sha256:${NODE_DIGEST} AS editor
+FROM --platform=${BUILDPLATFORM} node:${NODE}-bookworm-slim@sha256:${NODE_DIGEST} AS editor
 WORKDIR /core
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund --ignore-scripts
@@ -28,9 +32,16 @@ COPY src/sources/failures.js src/sources/
 RUN node scripts/build-editor.js /editor
 
 FROM caddy:${CADDY}-alpine@sha256:${CADDY_DIGEST}
-RUN setcap -r /usr/bin/caddy
-# The log of addresses not found, in a volume of its own, which takes its first owner from here.
-RUN mkdir -p /srv/not-found /srv/searches && chown 1000:1000 /srv/not-found /srv/searches
+# The day a release takes the distribution's updates, so that it takes them anew rather than from
+# what an earlier build left in Docker's cache; none for a build by Compose.
+ARG UPDATED
+# The logs of addresses not found and of searches, each in a volume of its own, which takes its
+# first owner from here.
+RUN set -eu; \
+	apk upgrade --no-cache -q; \
+	setcap -r /usr/bin/caddy; \
+	mkdir -p /srv/not-found /srv/searches && chown 1000:1000 /srv/not-found /srv/searches; \
+	apk del --no-cache -q apk-tools
 COPY compose/web/Caddyfile /etc/caddy/Caddyfile
 COPY --from=editor /editor /srv/admin
 USER 1000:1000
