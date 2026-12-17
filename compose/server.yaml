@@ -4,13 +4,15 @@
 # `COMPOSE_ENV_FILES=.env,server.env` in the environment Compose runs in has it, so that each of
 # its settings goes before the site's own. compose/README.md, What a server sets, lists them.
 #
-# It changes the names, the ports and the origins, and nothing of what each container may do: the
-# web server answers on the ports 80 and 443 on every address, each host by its name with a
-# certificate Caddy obtains by itself from the CA the settings name, and every program is given
-# its origins as https:// and those names. Forgejo's session and remember cookies are `__Host-`
-# and `Secure` (ADR 0004). The seed makes no person and no demo content, since its origins are no
-# local copy's, and the first Admin is invited by mail at the first start that finds none (ADR 0007).
-# Nothing of the server starts before its settings' checker has taken them.
+# It changes the names, the ports and the origins, and of what each container may do, only where a
+# data source reaches: the web server answers on the ports 80 and 443 on every address, each host by
+# its name with a certificate Caddy obtains by itself from the CA the settings name, and every
+# program is given its origins as https:// and those names. Forgejo's session and remember cookies
+# are `__Host-` and `Secure` (ADR 0004). The seed makes no person and no demo content, since its
+# origins are no local copy's, and the first Admin is invited by mail at the first start that finds
+# none (ADR 0007). The data sources' network has no way out of its own, and reaches the outside
+# through a proxy that lets public addresses through alone (ADR 0087). Nothing of the server starts
+# before its settings' checker has taken them.
 
 # What Forgejo is told on a server: its root address and the editor's, which it lets in across
 # origins, and its cookies by names a browser takes from this host alone, sent over HTTPS alone.
@@ -53,6 +55,7 @@ services:
       KONZILO_FIRST_ADMIN_NAME: ${KONZILO_FIRST_ADMIN_NAME:-}
       KONZILO_FIRST_ADMIN_EMAIL: ${KONZILO_FIRST_ADMIN_EMAIL:-}
       KONZILO_PORT_MAIL: ${KONZILO_PORT_MAIL:-}
+      KONZILO_SECRETS: ${KONZILO_SECRETS:-./local-secrets}
 
   forgejo-init:
     depends_on:
@@ -143,9 +146,15 @@ services:
     volumes:
       - *certificate-roots
 
+  # Its one way out is the data sources' proxy, by the variables Node, npm and the common tools read,
+  # which it installs the site's dependencies through and hands each run (ADR 0087).
   sources:
     depends_on:
       settings: { condition: service_completed_successfully }
+      sources-proxy: { condition: service_healthy }
+    environment:
+      HTTP_PROXY: http://sources-proxy:3128
+      HTTPS_PROXY: http://sources-proxy:3128
 
   # A purge pushes both repositories again, their LFS objects too, at the address an LFS answer names.
   purge:
@@ -161,3 +170,39 @@ services:
       KONZILO_FIRST_ADMIN_USERNAME: ${KONZILO_FIRST_ADMIN_USERNAME:-}
       KONZILO_FIRST_ADMIN_NAME: ${KONZILO_FIRST_ADMIN_NAME:-}
       KONZILO_FIRST_ADMIN_EMAIL: ${KONZILO_FIRST_ADMIN_EMAIL:-}
+
+  # The data sources' proxy (ADR 0087): the one way out of the data sources' network, which has none
+  # of its own, in a network of its own with a way out, which nothing else of the site's is on. It
+  # lets through what a run asks of a public address alone, by a tunnel asked for by CONNECT or a
+  # plain HTTP request passed on, every address a name or a redirect leads to checked, unless
+  # KONZILO_SOURCE_PRIVATE_HOSTS names the host, and says in its log each host it refuses. It holds
+  # no credential and mounts nothing.
+  sources-proxy:
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    image: konzilo-builder:${KONZILO_SITE}
+    init: true
+    depends_on:
+      settings: { condition: service_completed_successfully }
+    networks: [sources, sources-way-out]
+    restart: unless-stopped
+    stop_grace_period: 1s
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3128/health').then((a) => process.exit(a.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    command: ["node", "/konzilo/bin/konzilo-sources-proxy.js"]
+    environment:
+      KONZILO_SOURCE_PRIVATE_HOSTS: ${KONZILO_SOURCE_PRIVATE_HOSTS:-}
+
+networks:
+  # The data sources' own, with no way out on a server: what a run reaches outside, it reaches
+  # through the data sources' proxy alone, the one other container on it (ADR 0087).
+  sources:
+    internal: true
+  # The data sources' proxy's own, with a way out, which nothing else of the site's is on.
+  sources-way-out:
