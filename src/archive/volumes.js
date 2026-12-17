@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync 
 import { basename, join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 
-import { staleCollection } from '../backup/marks.js';
+import { HOLDER, holderOf } from '../backup/marks.js';
 import { buildControl } from '../build/record.js';
 import { purgeControl } from '../purge/control.js';
 
@@ -32,33 +32,36 @@ export function purgeStanding(folder) {
 }
 
 // Holds the builds back in the folder the builder shares, `/control`, and waits until none runs,
-// as a purge does: gives { wroteMark, building, purging }, whether it wrote the mark, which only
-// then is taken away again; whether a build still ran when it gave up waiting, its mark then taken
-// away; and whether a purge's mark holds them, which a collection leaves the purge's and waits for,
-// as a purge waits for a collection's (ADR 0099). The mark is taken at once where there is none,
-// so that of the two one alone holds them, and a collection's that was stopped is taken over.
-// `mark`: what the mark says, whose it is (src/backup/marks.js).
+// as a purge does: gives { wroteMark, building, purging, collecting }, whether it wrote the mark,
+// which only then is taken away again; whether a build still ran when it gave up waiting, its mark
+// then taken away; whether a purge's mark holds them, which a collection leaves the purge's and
+// waits for, as a purge waits for a collection's (ADR 0099); and whether another collection's that
+// runs holds them, which it leaves as it is. The mark is taken at once where there is none, so that
+// of the two one alone holds them, and a collection's that was stopped is taken over. `mark`: what
+// the mark says, whose it is (src/backup/marks.js).
 export async function holdBuilds(folder, { mark = '', every = 500, within = 15 * 60_000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), now = Date.now } = {}) {
   const control = buildControl(folder);
   let wroteMark = control.takeBuilds(mark);
-  if (!wroteMark) {
-    const held = control.buildsHeldBy();
-    const stale = held === null ? true : staleCollection(held, now());
-    if (stale === null) return { wroteMark: false, building: false, purging: true };
-    if (stale === true) {
+  while (!wroteMark) {
+    const holder = holderOf(control.buildsHeldBy(), now());
+    if (holder === HOLDER.purge) return { wroteMark: false, building: false, purging: true, collecting: false };
+    if (holder === HOLDER.collection) return { wroteMark: false, building: false, purging: false, collecting: true };
+    if (holder === HOLDER.left) {
       control.holdBuilds(mark);
       wroteMark = true;
+    } else {
+      wroteMark = control.takeBuilds(mark);
     }
   }
   const until = now() + within;
   while (control.isBuilding()) {
     if (now() > until) {
-      if (wroteMark) control.releaseBuilds();
-      return { wroteMark: false, building: true, purging: false };
+      control.releaseBuilds();
+      return { wroteMark: false, building: true, purging: false, collecting: false };
     }
     await sleep(every);
   }
-  return { wroteMark, building: false, purging: false };
+  return { wroteMark, building: false, purging: false, collecting: false };
 }
 
 // Copies the SQLite database in `from` into `to` through SQLite's backup API, page by page, while

@@ -29,7 +29,7 @@ fs.appendFileSync(path.join(${JSON.stringify(folder)}, 'calls.jsonl'), JSON.stri
 if (fs.readFileSync(process.env.RESTIC_PASSWORD_FILE, 'utf8').trim() !== 'the-backups-key') { process.stderr.write('Fatal: wrong password or no key found\\n'); process.exit(12); }
 if (repository.startsWith('sftp:nowhere')) { process.stderr.write('Fatal: unable to open repository: ssh: Could not resolve hostname nowhere\\n'); process.exit(1); }
 const made = fs.existsSync(path.join(repository, 'config'));
-const [command] = args.filter((one, at) => !one.startsWith('-') && args[at - 1] !== '-o');
+const [command] = args.filter((one, at) => !one.startsWith('-') && args[at - 1] !== '-o' && args[at - 1] !== '--retry-lock');
 if (command === 'cat') process.exit(made ? 0 : 10);
 if (command === 'init') { fs.mkdirSync(repository, { recursive: true }); fs.writeFileSync(path.join(repository, 'config'), ''); process.exit(0); }
 if (command === 'backup') {
@@ -50,7 +50,11 @@ if (command === 'backup') {
 }
 `);
 chmodSync(RESTIC, 0o755);
-const calls = () => readFileSync(join(folder, 'calls.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+// Each call, its arguments without the wait for another's lock on the repository, which every
+// call is given (below).
+const RETRY_LOCK = ['--retry-lock', '30m'];
+const asked = () => readFileSync(join(folder, 'calls.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+const calls = () => asked().map(({ args, ...call }) => ({ ...call, args: args.filter((one, at) => !(one === RETRY_LOCK[0] && args[at + 1] === RETRY_LOCK[1]) && !(one === RETRY_LOCK[1] && args[at - 1] === RETRY_LOCK[0])) }));
 const KEY = join(folder, 'key');
 writeFileSync(KEY, 'the-backups-key\n');
 
@@ -66,7 +70,7 @@ test('makes the repository at the first backup, hands it the archive by its stan
   const repository = join(folder, 'repository');
   const archive = join(folder, 'acme-20261217T030000Z.konzilo');
   writeFileSync(archive, 'the archive');
-  const restic = resticOf({ repository, key: KEY, variables: { AWS_ACCESS_KEY_ID: 'key-id' }, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
+  const restic = resticOf({ repository, key: KEY, variables: { AWS_ACCESS_KEY_ID: 'key-id', RCLONE_CONFIG: '/site/rclone.conf' }, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
   assert.equal(await restic.ready(), 'made');
   assert.equal(await restic.ready(), 'opened');
   assert.deepEqual(await restic.send(archive, { time: '2026-12-17T03:00:01.250Z' }), { snapshot: 'a1b2c3d4e5f6', added: 11 });
@@ -84,9 +88,15 @@ test('makes the repository at the first backup, hands it the archive by its stan
   const { environment } = made[0];
   assert.equal(environment.RESTIC_PASSWORD_FILE, KEY, 'the key by its file, never in the environment');
   assert.equal(environment.AWS_ACCESS_KEY_ID, 'key-id');
-  assert.equal(environment.RCLONE_CONFIG, '/dev/null');
+  assert.equal(environment.RCLONE_CONFIG, '/dev/null', 'whatever an access file says, no file of rclone\'s own');
   assert.equal(environment.KONZILO_BACKUP_1, undefined, 'nothing else of the backup\'s environment');
   assert.ok(!Object.keys(environment).some((name) => name.startsWith('KONZILO_')));
+});
+
+test('waits for another\'s lock on the repository, as the backup at its time and one asked for now may hold one at once', async () => {
+  const restic = resticOf({ repository: join(folder, 'locked'), key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
+  await restic.ready();
+  for (const { args } of asked().slice(-2)) assert.deepEqual(args.slice(0, 2), RETRY_LOCK, args.join(' '));
 });
 
 test('tells a wrong key from a destination that cannot be reached', async () => {

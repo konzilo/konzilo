@@ -153,6 +153,7 @@ test('reads the backup now took from the JSON on its standard output and its exi
   assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'konzilo-backup: backing up to KONZILO_BACKUP_1\nkonzilo-backup: error: EACCES: permission denied, open \'/backup-control/state.json.new\'\n' }), refusal('the backup could not be taken, so nothing is updated: error: EACCES: permission denied, open \'/backup-control/state.json.new\''));
   // Nothing is read but what the program says as its diagnostics, and Docker's own last words.
   assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'Error: a line of no one\'s\nkonzilo-backup: error: the disk is full\n' }), refusal('the backup could not be taken, so nothing is updated: error: the disk is full'));
+  assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'konzilo-backup: error: TypeError: keep is not iterable\nkonzilo-backup:     at backUp (file:///konzilo/src/backup/program.js:148:17)\n' }), refusal('the backup could not be taken, so nothing is updated: error: TypeError: keep is not iterable'), 'the error, not the last line of its stack');
   assert.throws(() => backupTaken({ status: 1, signal: null, stdout: '', stderr: 'konzilo-backup: warning: the backup could not be made, and is tried again in a few minutes: the disk is full\n' }), refusal('the backup could not be taken, so nothing is updated: warning: the backup could not be made, and is tried again in a few minutes: the disk is full'));
 });
 
@@ -423,22 +424,33 @@ test('starts and updates no site a restore on the server left unfinished, and sa
   assert.deepEqual(updating.steps, []);
 });
 
-test('marks a restore on a server beside the site\'s folder until it has finished, and leaves the mark where it failed', async () => {
+test('marks a restore on a server beside the site\'s folder from when it begins to change the project until it has finished, and leaves the mark where it failed after', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-restore-mark-'));
   try {
     const site = join(folder, 'site');
     mkdirSync(site);
     const mark = join(folder, 'restore-unfinished');
     assert.equal(restoreUnfinished(site), null);
-    assert.equal(await markedRestore(site, async () => {
-      assert.equal(restoreUnfinished(site), mark, 'marked while it runs');
+    assert.equal(await markedRestore(site, async (changing) => {
+      assert.equal(restoreUnfinished(site), null, 'not while it only reads');
+      changing();
+      assert.equal(restoreUnfinished(site), mark, 'marked once it changes the project');
       return 'restored';
     }), 'restored');
     assert.equal(existsSync(mark), false);
     await assert.rejects(markedRestore(site, async () => {
       throw new Error('restic failed (1): unable to open the repository');
     }), /unable to open the repository/);
+    assert.equal(restoreUnfinished(site), null, 'a restore that changed nothing leaves no mark');
+    await assert.rejects(markedRestore(site, async (changing) => {
+      changing();
+      throw new Error('Making Forgejo\'s data failed (1): no space left on device');
+    }), /no space left/);
     assert.equal(restoreUnfinished(site), mark);
+    await assert.rejects(markedRestore(site, async () => {
+      throw new Error('restic failed (1): unable to open the repository');
+    }), /unable to open the repository/);
+    assert.equal(restoreUnfinished(site), mark, 'nor takes away the mark one before it left');
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

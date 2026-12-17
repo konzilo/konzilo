@@ -26,24 +26,27 @@ const isTrue = (value) => value === true || /^(?:1|t|true)$/i.test(String(value 
 function remoteOf(spec) {
   const onTheFly = spec.startsWith(':');
   let at = onTheFly ? 1 : 0;
-  let head = '';
-  while (at < spec.length && spec[at] !== ',' && spec[at] !== ':') head += spec[(at += 1) - 1];
+  // The characters from `at` on that `goesOn` takes, read past.
+  const readWhile = (goesOn) => {
+    const from = at;
+    while (at < spec.length && goesOn(spec[at])) at += 1;
+    return spec.slice(from, at);
+  };
+  const head = readWhile((character) => character !== ',' && character !== ':');
   const options = new Map();
   while (spec[at] === ',') {
     at += 1;
-    let name = '';
-    while (at < spec.length && !',:='.includes(spec[at])) name += spec[(at += 1) - 1];
+    const name = readWhile((character) => !',:='.includes(character));
     let value = true;
     if (spec[at] === '=') {
       at += 1;
-      value = '';
       const quote = spec[at] === '"' || spec[at] === '\'' ? spec[at] : null;
       if (quote) {
         at += 1;
-        while (at < spec.length && spec[at] !== quote) value += spec[(at += 1) - 1];
+        value = readWhile((character) => character !== quote);
         at += 1;
       } else {
-        while (at < spec.length && spec[at] !== ',' && spec[at] !== ':') value += spec[(at += 1) - 1];
+        value = readWhile((character) => character !== ',' && character !== ':');
       }
     }
     if (name !== '') options.set(optionName(name), value);
@@ -68,11 +71,21 @@ function ftpIn(spec, variables, from, depth) {
   };
   if (type === 'ftp') {
     if (isTrue(setting('tls')?.value) || isTrue(setting('explicit_tls')?.value)) return null;
-    const named = remote.name === undefined ? `made in ${from === 'repository' ? 'the destination' : 'the access file'}, :ftp` : remote.name;
-    // The setting to change: where a named remote's TLS is not turned off in the spec itself, its
-    // access file, which makes it.
+    // Where the remote is made, or its TLS turned off: the setting to change, and what to give.
+    const where = from === 'repository' ? 'the destination' : 'the access file';
     const turnedOff = remote.options.has('tls') || remote.options.has('explicit_tls');
-    return { says: `the remote ${named} is FTP without TLS, which sends its user's password in the clear: set its explicit_tls or tls to true, such as RCLONE_CONFIG_<REMOTE>_EXPLICIT_TLS=true in the access file, or name another destination`, from: remote.name !== undefined && !turnedOff ? 'access' : from };
+    const prefix = from === 'repository' ? 'rclone:' : '';
+    let named = remote.name;
+    let give;
+    if (remote.name === undefined) {
+      named = `made in ${where}, :ftp,`;
+      give = `add ,explicit_tls to it there, such as ${prefix}:ftp,host=ftp.example.org,explicit_tls:<path>, or set RCLONE_FTP_EXPLICIT_TLS=true in the access file`;
+    } else if (turnedOff) {
+      give = `set explicit_tls to true where ${where} turns it off, ${prefix}${remote.name},explicit_tls=true:<path>`;
+    } else {
+      give = `set RCLONE_CONFIG_${variableName(remote.name)}_EXPLICIT_TLS=true in the access file`;
+    }
+    return { says: `the remote ${named} is FTP without TLS, which sends its user's password in the clear: ${give}, or name another destination`, from: remote.name !== undefined && !turnedOff ? 'access' : from };
   }
   if (WRAPS_ONE.has(type)) {
     const wrapped = setting('remote');

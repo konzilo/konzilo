@@ -195,6 +195,7 @@ describe('a backup taken from within the project, and a restore that makes every
       assert.ok(!volumes.some(({ source }) => /docker\.sock/.test(source ?? '')), name);
     }
     assert.equal(inBackup('ls', '/backup-control').trim(), 'state.json', 'no mark left behind');
+    assert.equal(inBackup('find', '/backup-work/runs', '-mindepth', '2').trim(), '', 'nor any part or archive in a run\'s own folder');
   }, { timeout: 600_000 });
 
   test('lets the saves go at once where the collection that holds them is stopped, and within seconds where it is killed', async () => {

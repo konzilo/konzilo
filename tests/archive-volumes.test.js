@@ -13,7 +13,7 @@ import { after, test } from 'node:test';
 
 import { buildControl } from '../src/build/record.js';
 import { purgeControl } from '../src/purge/control.js';
-import { collectionMark } from '../src/backup/marks.js';
+import { collectionFor, collectionMark } from '../src/backup/marks.js';
 import { copyServiceData, holdBuilds, purgeStanding, releaseInUse, useRelease } from '../src/archive/volumes.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-volumes-'));
@@ -51,7 +51,7 @@ test('holds the builds, waits for the one that runs, by a mark that says whose i
   const control = buildControl(shared);
   control.building(true);
   let waited = 0;
-  const mark = collectionMark('export', Date.parse('2026-12-08T09:00:00Z'));
+  const mark = collectionMark(collectionFor('export'), Date.parse('2026-12-08T09:00:00Z'));
   const { wroteMark } = await holdBuilds(shared, { mark, every: 1, sleep: async () => {
     waited += 1;
     if (waited === 3) control.building(false);
@@ -63,14 +63,20 @@ test('holds the builds, waits for the one that runs, by a mark that says whose i
   control.releaseBuilds();
 
   control.holdBuilds();
-  assert.deepEqual(await holdBuilds(shared, { mark }), { wroteMark: false, building: false, purging: true }, 'a purge\'s mark is the purge\'s, and the purge goes first');
+  assert.deepEqual(await holdBuilds(shared, { mark }), { wroteMark: false, building: false, purging: true, collecting: false }, 'a purge\'s mark is the purge\'s, and the purge goes first');
   assert.equal(control.buildsHeld(), true);
   assert.equal(control.buildsHeldBy(), '');
   control.releaseBuilds();
 
-  control.holdBuilds(collectionMark('backup', Date.parse('2026-12-08T08:00:00Z')));
-  assert.deepEqual(await holdBuilds(shared, { mark, now: () => Date.parse('2026-12-08T09:00:00Z') }), { wroteMark: true, building: false, purging: false }, 'a stopped collection\'s mark taken over');
+  control.holdBuilds(collectionMark(collectionFor('backup'), Date.parse('2026-12-08T08:00:00Z')));
+  assert.deepEqual(await holdBuilds(shared, { mark, now: () => Date.parse('2026-12-08T09:00:00Z') }), { wroteMark: true, building: false, purging: false, collecting: false }, 'a stopped collection\'s mark taken over');
   assert.equal(control.buildsHeldBy(), mark);
+  control.releaseBuilds();
+
+  const another = collectionMark(collectionFor('backup'), Date.parse('2026-12-08T08:59:55Z'));
+  control.holdBuilds(another);
+  assert.deepEqual(await holdBuilds(shared, { mark, now: () => Date.parse('2026-12-08T09:00:00Z') }), { wroteMark: false, building: false, purging: false, collecting: true }, 'another collection\'s that runs, which it never copies under');
+  assert.equal(control.buildsHeldBy(), another, 'and leaves as it was');
 });
 
 test('gives up on a build that runs too long, and takes its mark away', async () => {
@@ -80,7 +86,7 @@ test('gives up on a build that runs too long, and takes its mark away', async ()
   let clock = 0;
   assert.deepEqual(await holdBuilds(shared, { within: 10, sleep: async () => {
     clock += 6;
-  }, now: () => clock }), { wroteMark: false, building: true, purging: false });
+  }, now: () => clock }), { wroteMark: false, building: true, purging: false, collecting: false });
   assert.equal(control.buildsHeld(), false);
 });
 

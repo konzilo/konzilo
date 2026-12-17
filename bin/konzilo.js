@@ -27,8 +27,9 @@ import { firstPassword } from '../src/archive/first-password.js';
 import { importSite } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
 import { Refusal } from '../src/archive/refusal.js';
-import { restoreSaid, restoreSite, shownMoment, snapshotsOf } from '../src/archive/restore.js';
+import { restoreSaid, restoreSite, snapshotsOf } from '../src/archive/restore.js';
 import { CORE_VERSION } from '../src/archive/version.js';
+import { momentOf } from '../src/format/moment.js';
 import { markedRestore } from '../src/update/restore-mark.js';
 import { checkImages, serverOf, startSite, updateSite } from '../src/update/update.js';
 
@@ -76,9 +77,9 @@ try {
     if (request.list) {
       const { destination, snapshots } = await snapshotsOf({ folder, destination: request.destination });
       log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? ', oldest first, each by its ID and when it was taken' : ''}`);
-      for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${shownMoment(time)}\n`);
+      for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${momentOf(time)}\n`);
     } else {
-      const restore = () => restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log });
+      const restore = (changing) => restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing });
       const restored = await (onServer ? markedRestore(folder, restore) : restore());
       for (const line of restoreSaid(restored, request.destination)) log(line);
       process.stdout.write(`${restored.snapshot.id}\n`);

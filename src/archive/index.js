@@ -14,6 +14,7 @@ import { createReadStream } from 'node:fs';
 import { mkdir, open, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
+import { momentOf } from '../format/moment.js';
 import { checkedManifest, FORMAT, FORMAT_STEPS, formatOf, INSTRUCTION, MANIFEST, manifestFault, manifestFrom, pathFault } from './manifest.js';
 import { archiveBytes, lockedWriter } from './lock.js';
 import { ArchiveRefusal } from './refusal.js';
@@ -28,9 +29,6 @@ export const ARCHIVE_EXTENSION = '.konzilo';
 
 // The largest manifest a reading takes, far above one of a site's with every LFS object listed.
 const MANIFEST_LARGEST = 64 * 1024 * 1024;
-
-// The moment `made`, in UTC, to the second, as the manifest has it, `2026-12-08T09:38:05Z`.
-const momentOf = (made) => `${new Date(made).toISOString().slice(0, 19)}Z`;
 
 // The name of the file of the archive of `site` made at `made`: `acme-20261208T093805Z.konzilo`,
 // the moment in UTC in ISO 8601's basic form, which every file system takes.

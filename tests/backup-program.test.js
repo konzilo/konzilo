@@ -12,6 +12,7 @@ import { after, test } from 'node:test';
 
 import { CollectRefusal } from '../src/backup/collect.js';
 import { backupDestinations } from '../src/backup/destinations.js';
+import { diagnostic } from '../src/backup/diagnostics.js';
 import { backupProgram, NO_DESTINATION } from '../src/backup/program.js';
 import { purgesRecord } from '../src/backup/purges.js';
 import { ResticFailure } from '../src/backup/restic.js';
@@ -107,6 +108,24 @@ test('says a destination failed, by its reason, while the others are backed up',
   assert.ok(said.some((line) => /^warning: the backup to KONZILO_BACKUP_1, sftp:b@example\.org:\/a, failed: Fatal: wrong password/.test(line)));
 });
 
+test('calls what broke in its own code an error, its stack beside it, and what restic said a warning alone', async () => {
+  const broken = standIn();
+  broken.forget = async () => {
+    throw new TypeError('keep is not iterable');
+  };
+  const restic = { 1: broken, 2: standIn({ fails: new ResticFailure('unreachable', 'dial tcp: i/o timeout') }) };
+  const { program, said } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic, rounds: 4 });
+  await program.run();
+  assert.ok(said.some((line) => /^error: TypeError: keep is not iterable\n {4}at /.test(line)), said.join('\n'));
+  assert.ok(!said.some((line) => /^warning: TypeError/.test(line)));
+  assert.equal(said.filter((line) => /^error: /.test(line)).length, 1, 'restic\'s failure no error');
+});
+
+test('writes every line of a diagnostic after the program\'s name, as GNU writes one, a message of several lines too', () => {
+  assert.equal(diagnostic('warning: the backup to KONZILO_BACKUP_1 failed: Fatal: unable to open\nconfig file: no such file'), 'konzilo-backup: warning: the backup to KONZILO_BACKUP_1 failed: Fatal: unable to open\nkonzilo-backup: config file: no such file\n');
+  assert.equal(diagnostic('held'), 'konzilo-backup: held\n');
+});
+
 test('tries again in a few minutes a backup a purge held back, saying meanwhile that it failed', async () => {
   let refused = true;
   const restic = { 1: standIn() };
@@ -173,7 +192,7 @@ test('remembers a failed backup across a restart, warning at its start and telli
   const restic = { 1: standIn(), 2: standIn() };
   const { program, said, states } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic, rounds: 4, recall: () => remembered });
   await program.run();
-  assert.ok(said.includes('warning: the last backup to KONZILO_BACKUP_1, s3:s3.example.com/a, failed on 2026-12-16T03:00:04Z, and the next is at 2026-12-17T03:00:00Z: dial tcp: i/o timeout'), said.join('\n'));
+  assert.ok(said.includes('warning: the last backup to KONZILO_BACKUP_1, s3:s3.example.com/a, failed at 2026-12-16T03:00:04Z, and the next is at 2026-12-17T03:00:00Z: dial tcp: i/o timeout'), said.join('\n'));
   assert.ok(!said.some((line) => /KONZILO_BACKUP_2, s3:s3\.example\.com\/b, failed/.test(line)), 'a destination changed since is another');
   assert.deepEqual(states[0].destinations[0].failing, failing, 'told in the editor from the start');
   assert.deepEqual(states[0].destinations[0].last, remembered.destinations[0].last);

@@ -103,7 +103,8 @@ function destinationFault(setting, repository) {
 // unknown }, `variables` what its access file sets and `unknown` the names there neither restic nor
 // rclone reads, and each refusal { setting, says }, in the order of BACKUP_SETTINGS. A destination
 // refused is none. `readAccess(path)`: the text of an access file, by which a destination rclone
-// would reach by FTP without TLS is refused too, in whichever form it names it; where none is
+// would reach by FTP without TLS is refused too, in whichever form it names it, and one whose
+// access file points rclone at a file of its own settings, which no checker reads; where none is
 // given, no access file is read.
 export function backupDestinations(environment, { readAccess = null } = {}) {
   const refusals = [];
@@ -132,6 +133,10 @@ export function backupDestinations(environment, { readAccess = null } = {}) {
         read = access ? accessOf(readAccess(access)) : read;
       } catch (error) {
         refuse(`${setting}_ACCESS_FILE`, `the access file cannot be read: ${error.code === 'ENOENT' ? 'there is no such file' : error.message}`);
+        continue;
+      }
+      if (Object.hasOwn(read.variables, 'RCLONE_CONFIG')) {
+        refuse(`${setting}_ACCESS_FILE`, 'the access file sets RCLONE_CONFIG, which would have rclone read its remotes from a file of its own that nothing here checks: give the remote\'s settings in the access file itself, a line for each, RCLONE_CONFIG_<REMOTE>_<OPTION>, such as RCLONE_CONFIG_DRIVE_TYPE=drive');
         continue;
       }
       const ftp = plainFtp(repository, read.variables);
