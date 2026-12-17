@@ -354,12 +354,23 @@ SETTINGS
 
 # --- The server. ---
 
+# `owner`, user:group, by their numbers, as stat gives them, a user with no name among them.
+numbers() {
+	local user=${1%%:*} group=${1#*:}
+	[[ $user =~ ^[0-9]+$ ]] || user=$(id -u "$user")
+	[[ $group =~ ^[0-9]+$ ]] || group=$(getent group "$group" | cut -d: -f3)
+	printf '%s:%s\n' "$user" "$group"
+}
+
+# Whether `path` has `mode` and `owner`.
+holds() { [ "$(stat -c '%a %u:%g' "$1")" = "${2#0} $(numbers "$3")" ]; }
+
 # Writes standard input to `path`, with `mode` and `owner`, where it differs from what is there.
 write_file() {
 	local path=$1 mode=$2 owner=$3 new
 	new=$(mktemp)
 	cat >"$new"
-	if [ -f "$path" ] && cmp -s "$new" "$path" && [ "$(stat -c '%a %U:%G' "$path")" = "${mode#0} $owner" ]; then
+	if [ -f "$path" ] && cmp -s "$new" "$path" && holds "$path" "$mode" "$owner"; then
 		rm -f "$new"
 		return 1
 	fi
@@ -371,7 +382,7 @@ write_file() {
 # Makes `path`, a folder, with `mode` and `owner`, where it is not so.
 folder() {
 	local path=$1 mode=$2 owner=$3
-	if [ -d "$path" ] && [ "$(stat -c '%a %U:%G' "$path")" = "${mode#0} $owner" ]; then return 0; fi
+	if [ -d "$path" ] && holds "$path" "$mode" "$owner"; then return 0; fi
 	install -d -m "$mode" -o "${owner%%:*}" -g "${owner#*:}" "$path"
 	changed=1
 }
