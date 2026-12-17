@@ -247,6 +247,7 @@ A local copy runs with the defaults below, and a server sets each in its `server
 | `KONZILO_FIRST_ADMIN_USERNAME` | Empty | The username of a server's first Admin, whom a start that finds no Admin adds as the *Users* page adds a colleague, so that Forgejo mails them the link to choose a password ([ADR 0007](../docs/adr/0007-sign-in-through-the-customers-own-forgejo-with-two-factors-and-close-the-rest-at-the-proxy.md)); a server does not start without one the *Users* page would take |
 | `KONZILO_FIRST_ADMIN_NAME` | Empty | The first Admin's full name |
 | `KONZILO_FIRST_ADMIN_EMAIL` | Empty | The first Admin's e-mail address, where Forgejo mails the link |
+| `KONZILO_CONTAINER_UID` | `1000` | The user and group, on the server, that the user 1000 every container runs as is, which owns the volume kept in memory a data source's run is handed in through, `sources-control`: under user namespaces, as a server the line prepared runs them, the start of Docker's range in `/etc/subuid` and 1000, such as `101000`, which the line writes; elsewhere 1000 |
 
 ### The backup's settings
 

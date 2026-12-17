@@ -115,7 +115,7 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
       const done = spawnSync('docker', verifyArgs({ references, key, cosign: cosignImage(pins) }), { cwd: folder, encoding: 'utf8' });
       if (done.status !== 0) throw new UpdateRefusal(`the images' signatures do not check against the key ${key}, so nothing is started: ${(done.stderr || done.error?.message || '').trim().split('\n').at(-1)}`);
     },
-    up: () => docker.compose('up', '--wait', '--wait-timeout', String(WAIT), '--remove-orphans'),
+    up: () => docker.compose('up', '--wait', '--wait-timeout', String(WAIT), '--remove-orphans', '--quiet-pull'),
     pull: () => docker.compose('pull', '--quiet'),
     stop: () => docker.compose('stop'),
     failing: () => failingOf(docker),
@@ -176,7 +176,12 @@ export async function startSite(server, { log = () => {} } = {}) {
   log(`checking the signatures of the ${references.length} images of ${named(files)}`);
   server.verify(references);
   log('starting the site, which waits until every container is up');
-  server.up();
+  try {
+    server.up();
+  } catch (error) {
+    const failed = server.failing().map(({ said }) => said);
+    throw new UpdateRefusal(`the site did not start: ${(failed.length > 0 ? failed : [lastWords(error)]).join('; ')}`);
+  }
   return { release: releaseOf(files[0]) };
 }
 

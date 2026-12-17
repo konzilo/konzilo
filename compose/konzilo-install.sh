@@ -548,12 +548,14 @@ DAEMON
 	fi
 }
 
-# The user every container's user 1000 is on the server under user namespaces, by whom the secrets
-# are read.
+# The user, and group, every container's user 1000 is on the server under user namespaces, by whom
+# the secrets are read.
 containers_user() {
-	local start
+	local start group
 	start=$(awk -F: '$1 == "dockremap" { print $2; exit }' /etc/subuid)
+	group=$(awk -F: '$1 == "dockremap" { print $2; exit }' /etc/subgid)
 	[ -n "$start" ] || fail "no range of users for Docker's user namespaces in /etc/subuid"
+	[ "$start" = "$group" ] || fail "Docker's range of users in /etc/subuid, from $start, is not its range of groups in /etc/subgid, from $group"
 	printf '%s\n' $((start + 1000))
 }
 
@@ -686,10 +688,14 @@ KONZILO
 }
 
 # server.env, of the answers, readable by the account alone, since Compose reads it and no
-# container does; a second run leaves it as it is.
+# container does, with the server's user the containers' is under user namespaces; a second run
+# leaves it as it is.
 server_settings() {
 	if [ -f "$SETTINGS" ]; then return 0; fi
-	settings_text | write_file "$SETTINGS" 0600 "$OWNER:$OWNER" || true
+	{
+		settings_text
+		grep -q '^KONZILO_CONTAINER_UID=' <<<"$settings_given" || printf 'KONZILO_CONTAINER_UID=%s\n' "$(containers_user)"
+	} | write_file "$SETTINGS" 0600 "$OWNER:$OWNER" || true
 }
 
 # Writes standard input to the secret `name`, readable by the containers' user and the account that

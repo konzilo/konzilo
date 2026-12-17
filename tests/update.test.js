@@ -252,4 +252,6 @@ test('starts a site once its images\' signatures check, and refuses one that pin
   assert.deepEqual(await startSite(server), { release: '0.40.0' });
   assert.deepEqual(steps, ['verify', 'up']);
   await assert.rejects(startSite({ ...server, composeFiles: () => ['', ''] }), /pins no release of the core/);
+  const failing = standIn({ up: new Error('docker compose failed (1): dependency failed to start'), failing: [{ service: 'sources', said: 'sources is unhealthy: EACCES' }] });
+  await assert.rejects(startSite(failing.server), (error) => error instanceof UpdateRefusal && error.message === 'the site did not start: sources is unhealthy: EACCES');
 });
