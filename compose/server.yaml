@@ -116,8 +116,8 @@ services:
       KONZILO_PORT_MAIL: ${KONZILO_PORT_MAIL:-}
       KONZILO_SECRETS: ${KONZILO_SECRETS:-./local-secrets}
       # The backup's destinations, each with its level, and each file of secrets, where the
-      # settings name one, by where the checker finds it; the known hosts, which are none, by
-      # whether they are given (ADR 0099).
+      # settings name one, by where the checker finds it; the file of known hosts, which holds no
+      # secret, by whether it is given (ADR 0099).
       KONZILO_BACKUP_1: ${KONZILO_BACKUP_1:-}
       KONZILO_BACKUP_1_LEVEL: ${KONZILO_BACKUP_1_LEVEL:-basic}
       KONZILO_BACKUP_1_ACCESS_FILE: ${KONZILO_BACKUP_1_ACCESS_FILE:+/backup/1-access}

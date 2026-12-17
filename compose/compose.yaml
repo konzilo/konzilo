@@ -11,10 +11,10 @@
 # the anchor's or its own. A ceiling is a share of the smallest server, two processors, since
 # Docker refuses to start a container given more than the machine has, and it reserves nothing.
 # What works in the background, `builder`, `preview`, `sources`, `purge`, `backup` and `collect`,
-# and on a server the data sources' proxy, weighs 128, and every other container Docker's default, 1024,
-# so that while the processors are busy each of the others, the web server, `visitors`, Forgejo,
-# which editors wait on, Typesense and `editors` among them, gets about eight times the time of
-# each of those.
+# and on a server the data sources' proxy, weighs 128, and every other container Docker's
+# default, 1024, so that while the processors are busy each of the others, the web server,
+# `visitors`, Forgejo, which editors wait on, Typesense and `editors` among them, gets about eight
+# times the time of each of those.
 
 name: ${KONZILO_SITE}
 
@@ -644,15 +644,15 @@ services:
   # seconds a consistent point of the site is taken, every save, by a file for each second in
   # `backup-control`, which the web server and `editors` read; lets the saves go; collects the
   # site's parts as an archive holds them (ADR 0006), its databases by SQLite's own means and each
-  # repository as its refs stood; and sends the whole archive,
-  # unlocked, to each destination, a restic repository encrypted by restic's own key, which the
-  # backup's key opens, so that a snapshot stores only what changed. It sends each purge made, as
-  # the purge's program hands it over in `purges-made`, to each destination's record of purges,
-  # which a restore makes again. It says how each destination stands in `backup-control`, which
-  # `editors` shows Admins, and at its start, in its log, warns where the site has none. It is in a
-  # network of its own with a way out, which nothing else reaches, and alone holds the backup's key
-  # and what reaches each destination. `konzilo export` collects its parts by the same way, in a
-  # container of `collect`'s, below.
+  # repository as its refs stood; and sends the whole archive, unlocked, to each destination, a
+  # restic repository encrypted by restic's own key, which the backup's key opens, so that a
+  # snapshot stores only what changed. It sends each purge made, as the purge's program hands it
+  # over in `purges-made`, to each destination's record of purges, which a restore makes again. It
+  # says how each destination stands in `backup-control`, which `editors` shows Admins, and at its
+  # start, in its log, warns where the site has none. It is in a network of its own with a way out,
+  # which nothing else reaches, and alone holds the backup's key and what reaches each
+  # destination. `konzilo export` collects its parts by the same way, in a container of
+  # `collect`'s, below.
   backup:
     <<: *hardened
     build: &backup-build
@@ -705,7 +705,7 @@ services:
     # of a database in WAL mode marks its place there, so that the service's writes and its copy
     # see each other; the builds' mark, by which it holds them; its own marks and state; its work;
     # and the purges handed over, which it takes away once each destination has them.
-    volumes:
+    volumes: &backup-volumes
       - forgejo-data:/forgejo-data:ro
       - service-data:/service-data
       - state:/state:ro
@@ -735,17 +735,7 @@ services:
     command: ["node", "/konzilo/bin/konzilo-backup.js", "parts"]
     environment:
       KONZILO_SITE: ${KONZILO_SITE}
-    volumes:
-      - forgejo-data:/forgejo-data:ro
-      - service-data:/service-data
-      - state:/state:ro
-      - site-public:/public:ro
-      - build-control:/control
-      - purge-control:/purge-control:ro
-      - backup-control:/backup-control
-      - backup-work:/backup-work
-      - purges-made:/purges-made
-      - ${KONZILO_SITE_DIR:-.}:/site:ro
+    volumes: *backup-volumes
 
 # Files, since Compose can write no secret into a read-only container, and a secret
 # is never in the environment (ADR 0005). A local copy's passwords are known. Every person
