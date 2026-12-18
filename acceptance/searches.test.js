@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 
 import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { fileIn, makeSite } from './lib/site.js';
 
 const USER = 'sveltia-cms.user';
 const PAGE = '/_konzilo/searches-without-results';
@@ -50,7 +50,6 @@ describe('the log of searches without results', () => {
     return { status: answer.status, body: await answer.json() };
   };
   const countsOf = async () => Object.fromEntries((await listed(credentials.anna)).body.searches.map(({ words, count }) => [words, count]));
-  const fileIn = (service, path) => site.compose('exec', '-T', service, 'cat', path);
 
   const pageOf = async (engine, login) => {
     const session = await openEditor(engine, site);
@@ -110,19 +109,19 @@ describe('the log of searches without results', () => {
 
     // The log holds the time, the words and the language of the filter alone, and neither it nor
     // the counts anything of the visitor: no address, browser or referrer.
-    const log = fileIn('web', '/srv/searches/searches.log');
+    const log = fileIn(site, 'web', '/srv/searches/searches.log');
     const lines = log.split('\n').filter(Boolean).map((line) => JSON.parse(line));
     assert.ok(lines.length >= 8, log);
     for (const line of lines) assert.deepEqual(Object.keys(line).sort(), ['language', 'q', 'ts'], JSON.stringify(line));
     assert.deepEqual(lines.map(({ language }) => language).filter(Boolean), ['en_GB']);
     assert.ok(!lines.some(({ q }) => ['secondpagenowhere', '*', 'postednowhere', 'q'.repeat(401)].includes(q)), 'nor words over 400 characters as sent');
-    const counts = fileIn('editors', '/searches/counts.json');
+    const counts = fileIn(site, 'editors', '/searches/counts.json');
     for (const text of [log, counts]) {
       for (const secret of ['the-visitors-browser', 'referrer.example', '127.0.0.1', 'remote_ip', 'client_ip', 'postednowhere']) assert.ok(!text.includes(secret), secret);
     }
     assert.ok(!counts.includes('harbour'), 'words that find something are not counted');
     // Nor does the log of addresses not found hold a search.
-    assert.doesNotMatch(fileIn('web', '/srv/not-found/not-found.log'), /quetzalcoatl/i);
+    assert.doesNotMatch(fileIn(site, 'web', '/srv/not-found/not-found.log'), /quetzalcoatl/i);
   });
 
   test('is for Admins and Editors: a Reviewer, and anyone signed out, is told nothing', async () => {

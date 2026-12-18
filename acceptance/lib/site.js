@@ -20,6 +20,16 @@ export const freePort = () => new Promise((resolve, reject) => {
   probe.on('error', reject);
 });
 
+// The roles that run from the service's image, which holds Node and the service's code alone, and no
+// `cat` (ADR 0005).
+const SERVICE_IMAGE = new Set(['editors', 'visitors']);
+
+// The text of the file at `path` in the container of `service` of `site`, as `makeSite` gives it:
+// read by Node in a role of the service's image, by `cat` in any other.
+export const fileIn = (site, service, path) => (SERVICE_IMAGE.has(service)
+  ? site.compose('exec', '-T', service, 'node', '-e', 'process.stdout.write(require("node:fs").readFileSync(process.argv[1], "utf8"))', path)
+  : site.compose('exec', '-T', service, 'cat', path));
+
 // `name`: the site's, which names its Compose project and its images, one per site at once.
 // `people`: the site's people, as its `.env` lists them in `KONZILO_PEOPLE`, else the one Admin.
 // `localHost`: the local name the copy goes by, as its `.env` sets it in `KONZILO_LOCAL_HOST`,

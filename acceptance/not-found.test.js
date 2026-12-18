@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { fileIn, makeSite } from './lib/site.js';
 
 const USER = 'sveltia-cms.user';
 // What a visitor's browser sends that no file may hold.
@@ -56,7 +56,6 @@ describe('the log of addresses not found', () => {
     const answer = await get(`${site.origin.git}/api/v1/repos/${site.name}/source/commits?path=${encodeURIComponent(path)}&limit=1&stat=false&files=false&verification=false`, { headers: { authorization: `token ${token}` } });
     return answer.json();
   };
-  const fileIn = (service, path) => site.compose('exec', '-T', service, 'cat', path);
 
   const pageOf = async (engine, login) => {
     const session = await openEditor(engine, site);
@@ -106,11 +105,11 @@ describe('the log of addresses not found', () => {
 
     // The log holds the time and the path alone, and neither it nor the counts anything of the
     // visitor: no query, address, browser or referrer.
-    const lines = fileIn('web', '/srv/not-found/not-found.log').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+    const lines = fileIn(site, 'web', '/srv/not-found/not-found.log').split('\n').filter(Boolean).map((line) => JSON.parse(line));
     assert.ok(lines.length >= 5);
     for (const line of lines) assert.deepEqual(Object.keys(line).sort(), ['path', 'ts'], JSON.stringify(line));
-    const kept = fileIn('editors', '/not-found/counts.json');
-    for (const text of [fileIn('web', '/srv/not-found/not-found.log'), kept]) {
+    const kept = fileIn(site, 'editors', '/not-found/counts.json');
+    for (const text of [fileIn(site, 'web', '/srv/not-found/not-found.log'), kept]) {
       for (const secret of ['email', 'someone', 'the-visitors-browser', 'referrer.example', '127.0.0.1', 'remote_ip', 'client_ip', 'posted', '_konzilo']) assert.ok(!text.includes(secret), secret);
     }
     // And the web server writes nothing else of a visitor's anywhere.
@@ -190,7 +189,7 @@ describe('the log of addresses not found', () => {
         // A hidden address goes on being counted, off the page; and the page lists none of the three.
         assert.equal(await asked(hidden), 404);
         assert.equal((await listed('anna')).body.addresses.some(({ address }) => [moved, gone, hidden].includes(address)), false);
-        assert.equal(JSON.parse(fileIn('editors', '/not-found/counts.json')).addresses[hidden].count, 2);
+        assert.equal(JSON.parse(fileIn(site, 'editors', '/not-found/counts.json')).addresses[hidden].count, 2);
         assert.equal(await countOf(hidden), undefined);
       });
 
