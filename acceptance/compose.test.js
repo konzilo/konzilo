@@ -1567,9 +1567,10 @@ describe('a site in Compose', () => {
         token: (await toTheSite('GET', '/_konzilo/forms/note/token', { headers: fromThePage() })).status,
         listed: (await (await get(`${site.origin.admin}/_konzilo/submissions`, { headers: { authorization: `token ${token}` } })).json()).forms.map(({ name }) => name),
       });
-      // What the service says within a few seconds, as the file system tells the container.
+      // What the service says once the file system tells the container, which on macOS can take
+      // well over ten seconds while much is written elsewhere on the machine (ADR 0014).
       const becomes = async (wanted) => {
-        const deadline = Date.now() + 10_000;
+        const deadline = Date.now() + 60_000;
         for (let said = await now(); ; said = await now()) {
           if (JSON.stringify(said) === JSON.stringify(wanted) || Date.now() > deadline) return said;
           await wait(250);
