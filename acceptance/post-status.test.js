@@ -337,7 +337,9 @@ describe('how a post stands in its form, in Compose', () => {
         await question().getByRole('button', { name: 'Unpublish', exact: true }).click();
         await status().getByRole('alert').getByText('The post could not be unpublished just now. Nothing has been saved.').waitFor({ timeout: WITHIN });
         assert.equal(await unpublish().evaluate((one) => one === document.activeElement), true, 'the focus stands on the act refused');
-        await page.unroute(commits);
+        // Once the handlers still running have ended: one that ends after its route is removed may
+        // find its request handled already, and throw where nothing catches it.
+        await page.unrouteAll({ behavior: 'wait' });
         assert.equal((await lastCommit(pubPath)).sha, before.sha, 'nothing is saved');
 
         // On yes, with a change in the form that is not saved, the post is a draft, saved by the
@@ -362,7 +364,7 @@ describe('how a post stands in its form, in Compose', () => {
         assert.equal(await newVersion().getAttribute('aria-disabled'), 'true');
         goOn();
         await status().getByRole('radio', { name: 'Draft', exact: true }).waitFor({ timeout: 60_000 });
-        await page.unroute(commits);
+        await page.unrouteAll({ behavior: 'wait' });
         assert.equal(await status().getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
         await page.waitForFunction(() => document.activeElement?.closest('[data-key-path="group-status.status"]') && document.activeElement.getAttribute('aria-checked') === 'true', null, { timeout: WITHIN });
         await status().getByText('Unpublished. The post is now a draft.').waitFor();
