@@ -207,18 +207,18 @@ describe('the live preview', () => {
 
   describe('to someone without a session', () => {
     test('stands, and shows nothing but the way to sign in', async () => {
-      assert.equal((await fetch(`${site.origin.preview}/_konzilo/preview/health`)).status, 200);
-      const visit = await fetch(`${site.origin.preview}${ARTICLE}`, { redirect: 'manual', headers: { 'sec-fetch-dest': 'document', accept: 'text/html' } });
+      assert.equal((await fetchAgain(`${site.origin.preview}/_konzilo/preview/health`)).status, 200);
+      const visit = await fetchAgain(`${site.origin.preview}${ARTICLE}`, { redirect: 'manual', headers: { 'sec-fetch-dest': 'document', accept: 'text/html' } });
       assert.equal(visit.status, 303);
       const to = visit.headers.get('location');
       assert.ok(to.startsWith(`${site.origin.git}/login/oauth/authorize?`), to);
       assert.equal(visit.headers.get('x-robots-tag'), 'noindex, nofollow');
       // The proxy lets the way through, and Forgejo asks for a sign-in.
-      const forgejo = await fetch(to, { redirect: 'manual' });
+      const forgejo = await fetchAgain(to, { redirect: 'manual' });
       assert.ok([302, 303].includes(forgejo.status), String(forgejo.status));
       assert.match(forgejo.headers.get('location'), /\/user\/login/);
       for (const path of ['/', '/robots.txt', '/@fs/secret/read-token', '/site-description.json']) {
-        const answer = await fetch(`${site.origin.preview}${path}`);
+        const answer = await fetchAgain(`${site.origin.preview}${path}`);
         assert.equal(answer.status, 403, path);
         assert.equal(answer.headers.get('x-robots-tag'), 'noindex, nofollow');
         assert.match(answer.headers.get('cache-control'), /private/);
