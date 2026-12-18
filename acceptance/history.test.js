@@ -144,6 +144,11 @@ describe('a form\'s revisions', () => {
         const [newest, older] = await commitsOf(path);
 
         await openForm(anna.page, `articles/entries/${name}`);
+        // The form opens as the page loaded it, before the pushes. Sveltia looks for later saves as
+        // it opens, and takes the latest into the form only while nothing in the editor has been
+        // pressed: a press on History before then leaves the form as it was, under Sveltia's
+        // notice that the entry has been saved since.
+        await anna.page.waitForFunction((words) => [...document.querySelectorAll('input')].some((input) => input.value === words), `New title ${engine}`, { timeout: 15_000 });
         const panel = await historyOf(anna.page);
         const revisions = revisionsIn(panel);
         await anna.page.waitForFunction(() => document.querySelectorAll('.konzilo-history-list > li').length >= 3);
