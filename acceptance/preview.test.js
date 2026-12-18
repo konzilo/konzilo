@@ -757,7 +757,8 @@ describe('the live preview', () => {
       const link = frame.locator('main a[href^="/"], header a[href^="/"]').first();
       const to = await link.getAttribute('href');
       await link.click();
-      const note = paneOf(page).getByRole('status');
+      // The link's note alone: the pane's own, that it waits for the page, may stand beside it.
+      const note = paneOf(page).getByRole('status').filter({ hasText: 'this link goes to' });
       await note.waitFor({ timeout: ON_THE_PAGE });
       assert.match(await note.textContent(), new RegExp(`this link goes to ${to}`));
       assert.equal(await here(), before);
@@ -1001,7 +1002,7 @@ describe('the live preview', () => {
           const here = () => frameOf(page).locator('html').evaluate(() => location.pathname);
           const before = await here();
           await frameOf(page).locator('main a[href^="/"], header a[href^="/"]').first().click();
-          await paneOf(page).getByRole('status').waitFor({ timeout: ON_THE_PAGE });
+          await paneOf(page).getByRole('status').filter({ hasText: 'this link goes to' }).waitFor({ timeout: ON_THE_PAGE });
           assert.equal(await here(), before);
 
           // A click on the body's text frames that block in the field, and the focus stays in the

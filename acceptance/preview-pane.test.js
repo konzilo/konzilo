@@ -162,12 +162,14 @@ describe('the preview\'s pane, on a site in two languages', () => {
 
   describe('a page kept from leaving', () => {
     const shownPage = () => pane().frameLocator('iframe');
+    // The link's note alone: the pane's own, that it waits for the page, may stand beside it.
+    const linkNote = () => pane().getByRole('status').filter({ hasText: 'this link goes to' });
     const leave = async () => {
       await newEntry('pages');
       await page.getByRole('textbox', { name: 'Title' }).first().fill('En sida');
       await shownPage().getByRole('heading', { name: 'The page' }).waitFor();
       await shownPage().locator('#leave').click();
-      const note = pane().getByRole('status');
+      const note = linkNote();
       await note.waitFor();
       return note;
     };
@@ -186,7 +188,7 @@ describe('the preview\'s pane, on a site in two languages', () => {
       await shownPage().getByRole('heading', { name: 'The page' }).waitFor();
       const before = await box();
       await shownPage().locator('#leave').click();
-      const note = pane().getByRole('status');
+      const note = linkNote();
       await note.waitFor();
       assert.match(await note.textContent(), /On the public site, this link goes to \/x\/\./);
       assert.deepEqual(await box(), before);
