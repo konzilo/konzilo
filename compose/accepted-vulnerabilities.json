@@ -35,32 +35,38 @@
     "package": "busybox",
     "version": "1.37.0-r32",
     "vulnerabilities": [
+      "CVE-2026-124747",
       "CVE-2026-38753",
-      "CVE-2026-38754"
+      "CVE-2026-38754",
+      "CVE-2026-38755"
     ],
     "until": "2027-01-07",
-    "why": "Alpine 3.24 has published busybox 1.37.0-r34, with the fixes, for x86 alone; the image takes it on ARM as soon as Alpine publishes it there."
+    "why": "Alpine 3.24 has published busybox 1.37.0-r34 and 1.37.0-r35, with the fixes, for x86 alone; the image takes them on ARM as soon as Alpine publishes them there."
   },
   {
     "image": "konzilo-web",
     "package": "busybox-binsh",
     "version": "1.37.0-r32",
     "vulnerabilities": [
+      "CVE-2026-124747",
       "CVE-2026-38753",
-      "CVE-2026-38754"
+      "CVE-2026-38754",
+      "CVE-2026-38755"
     ],
     "until": "2027-01-07",
-    "why": "Alpine 3.24 has published busybox 1.37.0-r34, with the fixes, for x86 alone; the image takes it on ARM as soon as Alpine publishes it there."
+    "why": "Alpine 3.24 has published busybox 1.37.0-r34 and 1.37.0-r35, with the fixes, for x86 alone; the image takes them on ARM as soon as Alpine publishes them there."
   },
   {
     "image": "konzilo-web",
     "package": "ssl_client",
     "version": "1.37.0-r32",
     "vulnerabilities": [
+      "CVE-2026-124747",
       "CVE-2026-38753",
-      "CVE-2026-38754"
+      "CVE-2026-38754",
+      "CVE-2026-38755"
     ],
     "until": "2027-01-07",
-    "why": "Alpine 3.24 has published busybox 1.37.0-r34, with the fixes, for x86 alone; the image takes it on ARM as soon as Alpine publishes it there."
+    "why": "Alpine 3.24 has published busybox 1.37.0-r34 and 1.37.0-r35, with the fixes, for x86 alone; the image takes them on ARM as soon as Alpine publishes them there."
   }
 ]
