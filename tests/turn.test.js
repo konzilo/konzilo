@@ -265,7 +265,7 @@ test('a command run in the turn waits while another holds it, names that run, an
   const second = command(folder, [process.execPath, '-e', 'console.log("ran")']);
   await until('the second waits', () => second.out.stderr.includes('waiting'));
   assert.equal(second.out.stdout, '');
-  assert.match(second.out.stderr, new RegExp(`^turn: waiting: the turn on this machine is held by '${process.execPath} -e setTimeout\\(\\(\\) => \\{\\}, 1500\\)' in ${core.replace(/\/$/, '')}/? since \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d \\(process ${first.child.pid}\\)\\n`));
+  assert.match(second.out.stderr, new RegExp(`^turn: waiting: the turn on this machine is held by '${process.execPath} -e setTimeout\\(\\(\\) => \\{\\}, 1500\\)' in ${core.replace(/\/$/, '')} since \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d \\(process ${first.child.pid}\\)\\n`));
   assert.equal((await first.ended).code, 0);
   const { code, stdout } = await second.ended;
   assert.equal(code, 0);

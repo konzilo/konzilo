@@ -30,7 +30,8 @@ import { constants, homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
+// The clone this file is in, as a run names its worktree.
+const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 
 // The folder of the turn: the setting's, else one in the home folder, outside any clone.
 export const folderOf = (env = process.env) => env.KONZILO_TURN_FOLDER || join(homedir(), '.konzilo', 'turn');
@@ -283,7 +284,7 @@ const givenBackAtTheEnd = (turn) => {
 };
 
 // The command this process was started with, its paths within `worktree` as they are below it.
-const commandOf = (worktree) => ['node', ...process.argv.slice(1).map((part) => (part.startsWith(worktree) ? relative(worktree, part) : part))].join(' ');
+const commandOf = (worktree) => ['node', ...process.argv.slice(1).map((part) => (part.startsWith(`${worktree}/`) ? relative(worktree, part) : part))].join(' ');
 
 // Takes the machine's turn for this process, as `command` in `worktree`, the clone it runs from by
 // default, waiting while another run holds it: { release() }, which gives it back before the
