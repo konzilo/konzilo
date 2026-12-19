@@ -189,7 +189,7 @@ export function turnAt(folder, {
   const waitingLine = (runs, waited) => {
     const [holder] = runs;
     const since = holder.since ? `since ${shown(holder.since)}` : `about to take it, waiting since ${shown(holder.queued)}`;
-    const gone = holder.gone ? `, whose process ${holder.pid} is gone but ${holder.riding === 1 ? 'one process it started still runs' : `${holder.riding} processes it started still run`}` : '';
+    const gone = holder.gone ? `, which has ended, though ${holder.riding === 1 ? 'one process it started still runs' : `${holder.riding} processes it started still run`}` : '';
     const before = runs.length > 1 ? `; ${runs.length - 1 === 1 ? 'one more run waits' : `${runs.length - 1} more runs wait`} before this one` : '';
     const head = waited === null ? 'waiting: the turn on this machine is held by' : `still waiting after ${lasted(waited)}: the turn is held by`;
     return `${head} ${named(holder)} ${since} (process ${holder.pid}${gone})${before}`;
@@ -315,24 +315,24 @@ export async function takeTurn({ worktree = ROOT, command = commandOf(worktree),
 // itself, which ends as it will; a signal sent to this process alone is passed on to it.
 export async function runInTurn([program, ...args], { as = [program, ...args].join(' '), worktree = ROOT, env = process.env, ...options } = {}) {
   let child = null;
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    process.on(signal, () => {
-      if (!child) process.exit(128 + constants.signals[signal]);
-      else if (signal !== 'SIGINT') child.kill(signal);
-    });
-  }
+  const answers = ['SIGINT', 'SIGTERM', 'SIGHUP'].map((signal) => [signal, () => {
+    if (!child) process.exit(128 + constants.signals[signal]);
+    else if (signal !== 'SIGINT') child.kill(signal);
+  }]);
+  for (const [signal, answer] of answers) process.on(signal, answer);
   const turn = await takeTurn({ worktree, command: as, env, ...options });
+  const ended = (status) => {
+    turn.release();
+    for (const [signal, answer] of answers) process.removeListener(signal, answer);
+    return status;
+  };
   return new Promise((done) => {
     child = spawn(program, args, { stdio: 'inherit', env });
     child.on('error', (error) => {
       process.stderr.write(`turn: ${program}: ${error.message}\n`);
-      turn.release();
-      done(127);
+      done(ended(127));
     });
-    child.on('exit', (code, signal) => {
-      turn.release();
-      done(code ?? 128 + constants.signals[signal]);
-    });
+    child.on('exit', (code, signal) => done(ended(code ?? 128 + constants.signals[signal])));
   });
 }
 
@@ -341,7 +341,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (command[0] === '--') command.shift();
   if (command.length > 0) process.exit(await runInTurn(command));
   const { holder, waiting } = turnAt(folderOf()).state();
-  const line = (run) => `${named(run)}, process ${run.pid}${run.gone ? `, which is gone, with ${run.riding} it started still running` : ''}`;
+  const line = (run) => `${named(run)}, process ${run.pid}${run.gone ? `, which has ended, though ${run.riding === 1 ? 'one process it started still runs' : `${run.riding} processes it started still run`}` : ''}`;
   console.log(holder ? `held since ${shown(holder.since)} by ${line(holder)}` : 'free');
   for (const run of waiting) console.log(`waiting since ${shown(run.queued)}: ${line(run)}`);
 }

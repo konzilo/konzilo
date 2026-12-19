@@ -208,7 +208,7 @@ test('the turn stays held while a run riding on it still runs, though the holder
   const waiting = other.turn.take({ worktree: '/work/two', command: 'npm run acceptance' }).then(() => { taken = true; });
   await settle();
   assert.equal(taken, false);
-  assert.equal(other.said[0], `waiting: the turn on this machine is held by 'npm run gate' in /work/one since 2026-12-20 10:00:00 (process ${gate.pid}, whose process ${gate.pid} is gone but one process it started still runs)`);
+  assert.equal(other.said[0], `waiting: the turn on this machine is held by 'npm run gate' in /work/one since 2026-12-20 10:00:00 (process ${gate.pid}, which has ended, though one process it started still runs)`);
   suite.end();
   await waiting;
   assert.equal(other.said.at(-2), `released the turn held by 'npm run gate' in /work/one since 2026-12-20 10:00:00: its process ${gate.pid} is gone`);
