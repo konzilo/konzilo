@@ -13,9 +13,14 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { pins, signFiles, writeComposeAsset } from '../scripts/images.js';
+import { takeTurn } from '../scripts/turn.js';
 import { cosignImage } from '../src/core-signatures.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
+
+// The machine's one turn, before anything starts, where the run has none (scripts/turn.js).
+await takeTurn();
+
 const { version } = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8'));
 const release = `v${version}`;
 const references = Object.fromEntries(['web', 'builder', 'service', 'typesense', 'backup'].map((role, at) => [`konzilo-${role}`, `ghcr.io/konzilo/konzilo-${role}:${version}@sha256:${String(at + 1).repeat(64)}`]));

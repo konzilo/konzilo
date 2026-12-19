@@ -47,7 +47,7 @@
   "scripts": {
     "test": "node scripts/test.js",
     "gate": "node scripts/gate.js",
-    "acceptance": "node --test --test-concurrency=1 --test-timeout=1200000 acceptance/*.test.js",
+    "acceptance": "node scripts/acceptance.js",
     "server": "node --test --test-concurrency=1 --test-timeout=7200000 server/*.test.js"
   },
   "dependencies": {

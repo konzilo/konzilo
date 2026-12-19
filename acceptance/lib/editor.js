@@ -3,9 +3,20 @@
 
 import { chromium, firefox, webkit } from 'playwright-core';
 
+import { takeTurn } from '../../scripts/turn.js';
 import { isLocalName } from '../../src/local-names.js';
 
-export const ENGINES = { chromium, firefox, webkit };
+// Each engine as Playwright has it, but that a browser it launches waits for the machine's one
+// turn first, where the run has none (scripts/turn.js, ADR 0014).
+const inTurn = (engine) => new Proxy(engine, {
+  get(target, key) {
+    const value = Reflect.get(target, key);
+    if (key === 'launch') return async (...args) => { await takeTurn(); return value.apply(target, args); };
+    return typeof value === 'function' ? value.bind(target) : value;
+  },
+});
+
+export const ENGINES = { chromium: inTurn(chromium), firefox: inTurn(firefox), webkit: inTurn(webkit) };
 
 // `timeZone`: the browser's, by its IANA name, this machine's where none is given. `start`: the
 // address the page first goes to, the editor's own by default. `launch`: the browser of `engine`,

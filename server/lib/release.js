@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
 import { check, localRegistry, release as makeImages, STEPS } from '../../scripts/images.js';
+import { takeTurn } from '../../scripts/turn.js';
 
 // Whether this machine's tar is libarchive's, macOS's own, which writes a file's own metadata as
 // files of their own unless told not to.
@@ -49,6 +50,8 @@ function pack(core, version, into) {
 // scanned where it says so: { port, registry, releases, made, publicKey, remove() }, `releases` the
 // folder new-site fetches from, `made` each version's { tag, images }, `images` what images.json
 // records of each image, and `publicKey` the file of the key its signatures are checked against.
+// The images are built in the machine's one turn, which it gives back once they are made
+// (scripts/turn.js, ADR 0014), since the rest of the test runs on the servers it makes.
 export async function makeReleases({ core, name, versions, say = () => {} }) {
   const key = process.env.KONZILO_SIGNING_KEY;
   if (!key || !process.env.COSIGN_PASSWORD) throw new Error('KONZILO_SIGNING_KEY names the key the release\'s images are signed by, and COSIGN_PASSWORD holds its password');
@@ -60,6 +63,7 @@ export async function makeReleases({ core, name, versions, say = () => {} }) {
     for (const made of [`${name}-registry`, stageName]) spawnSync('docker', ['rm', '--force', '--volumes', made], { stdio: 'ignore' });
     rmSync(folder, { recursive: true, force: true });
   };
+  const turn = await takeTurn();
   try {
     const { port, registry, network } = await localRegistry(`${name}-registry`);
     const releases = join(folder, 'releases');
@@ -80,5 +84,7 @@ export async function makeReleases({ core, name, versions, say = () => {} }) {
   } catch (error) {
     remove();
     throw error;
+  } finally {
+    turn.release();
   }
 }
