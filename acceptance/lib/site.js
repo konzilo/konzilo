@@ -1,13 +1,17 @@
 // A site repository in Compose, as a developer makes it, on ports free just now and
 // under a project name of its own, so that several runs can go at once. It removes
-// only what it made, by name (ADR 0002).
+// only what it made, by name, and says what it could not (ADR 0002). Making one takes
+// the machine's one turn first, where the run has none (scripts/turn.js, ADR 0014).
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { removeByName } from '../../scripts/teardown.js';
+import { takeTurn } from '../../scripts/turn.js';
 
 const core = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -35,6 +39,7 @@ export const fileIn = (site, service, path) => (SERVICE_IMAGE.has(service)
 // `localHost`: the local name the copy goes by, as its `.env` sets it in `KONZILO_LOCAL_HOST`,
 // else none, and `localhost` (ADR 0002).
 export async function makeSite({ name = `accept-${process.pid}`, people, localHost } = {}) {
+  await takeTurn();
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-acceptance-')));
   execFileSync(join(core, 'bin/new-site'), [name], { cwd: folder, stdio: 'pipe' });
   const directory = join(folder, name);
@@ -50,6 +55,7 @@ export async function makeSite({ name = `accept-${process.pid}`, people, localHo
 // so that a second copy of one site runs beside the first. `images`: whether its removal takes
 // the site's images, which a second copy shares with the first.
 export async function siteIn({ folder, directory, name, project, localHost, images = true }) {
+  await takeTurn();
   const set = (setting, value) => appendFileSync(join(directory, '.env'), `${setting}=${value}\n`);
   const host = localHost ?? 'localhost';
   const ports = { site: await freePort(), admin: await freePort(), git: await freePort(), preview: await freePort(), mail: await freePort() };
@@ -105,11 +111,11 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
       env[`KONZILO_PORT_${which.toUpperCase()}`] = String(ports[which]);
       origin[which] = `http://${host}:${ports[which]}`;
     },
+    // What is left of the site, each as `<kind> <name>`, which it also says.
     remove() {
-      spawnSync('docker', ['compose', 'down', '--volumes', '--remove-orphans', '--timeout', '2'], { cwd: directory, env });
       // A site's images go by its name, and Docker's cache keeps what they are made of.
-      if (images) spawnSync('docker', ['image', 'rm', `konzilo-web:${name}`, `konzilo-builder:${name}`, `konzilo-service:${name}`, `konzilo-typesense:${name}`, `konzilo-backup:${name}`], { env });
-      rmSync(folder, { recursive: true, force: true });
+      const named = images ? [`konzilo-web:${name}`, `konzilo-builder:${name}`, `konzilo-service:${name}`, `konzilo-typesense:${name}`, `konzilo-backup:${name}`] : [];
+      return removeByName({ project: { name: project ?? name, directory, env }, images: named, folders: [folder] });
     },
   };
 }

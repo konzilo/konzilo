@@ -17,8 +17,13 @@ import { fileURLToPath } from 'node:url';
 
 import { brokenImageBudgets, imageReport, readBudgets } from '../scripts/budgets.js';
 import { imagesOf, localRegistry, pins, serviceImageOf } from '../scripts/images.js';
+import { takeTurn } from '../scripts/turn.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
+
+// The machine's one turn, before anything starts, where the run has none (scripts/turn.js).
+await takeTurn();
+
 const { images: budgets } = readBudgets();
 const TAG = `image-sizes-${process.pid}`;
 const pushed = [];

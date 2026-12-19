@@ -54,6 +54,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
 import { cosignImage, dockerHere, howItEnded, manifestOf, onLoopback, PLATFORMS, pinsFrom, toolRun, verifyFiles, verifyImages } from '../src/core-signatures.js';
+import { takeTurn } from './turn.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
@@ -598,6 +599,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const given = options(rest);
     if (step === 'release') {
       need(given, 'registry', 'version', 'out', 'key');
+      // The builds in the machine's one turn (scripts/turn.js, ADR 0014).
+      await takeTurn({ command: `node scripts/images.js release --version ${given.version}` });
       await release({ ...given, stageName });
       console.log(`images: ${resolve(given.out, `konzilo-compose-${given.version}.tgz`)}`);
     } else if (step === 'check') {

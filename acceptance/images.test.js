@@ -14,8 +14,13 @@ import { fileURLToPath } from 'node:url';
 
 import { serviceFiles } from '../compose/service/files.js';
 import { imagesOf, pins } from '../scripts/images.js';
+import { takeTurn } from '../scripts/turn.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
+
+// The machine's one turn, before anything starts, where the run has none (scripts/turn.js).
+await takeTurn();
+
 const TAG = `images-${process.pid}`;
 const images = imagesOf(readFileSync(`${core}compose/compose.yaml`, 'utf8'), pins());
 const named = (name) => `${name}:${TAG}`;
