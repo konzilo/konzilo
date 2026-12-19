@@ -114,7 +114,7 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     // What is left of the site, each as `<kind> <name>`, which it also says.
     remove() {
       // A site's images go by its name, and Docker's cache keeps what they are made of.
-      const named = images ? ['web', 'builder', 'service', 'typesense', 'backup'].map((role) => `konzilo-${role}:${name}`) : [];
+      const named = images ? [`konzilo-web:${name}`, `konzilo-builder:${name}`, `konzilo-service:${name}`, `konzilo-typesense:${name}`, `konzilo-backup:${name}`] : [];
       return removeByName({ project: { name: project ?? name, directory, env }, images: named, folders: [folder] });
     },
   };
