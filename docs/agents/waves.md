@@ -23,7 +23,7 @@ Build the specs in the order their blockers give, each as *One spec* says, then 
 
 ## The rules of a run
 
-- **Containers and browsers one at a time.** One subagent at a time runs an acceptance suite or the gate, since each starts a Compose project and browsers, and the orchestrator hands out that turn. An implementer whose ticket needs an acceptance suite runs it in its turn; the others run `npm test`.
+- **Containers and browsers one at a time.** A run that starts Compose, browsers or an image build of the core, such as the gate, an acceptance file or a release's images, takes the machine's one turn by itself before it starts any, and waits while another run holds it, saying which (ADR 0014). The orchestrator still hands out the gate and the acceptance files, so that no subagent waits long on another's: an implementer whose ticket needs acceptance files runs them in its turn, one at a time, by `npm run acceptance -- <file>…`; the others run `npm test`.
 - **Settle and record.** What a ticket leaves to settle is the agent's to choose: take the course the ticket or its ADR recommends, record it in the ADR's status as a technical choice Thomas may veto, and go on. A choice a reader meets follows the convention of its craft (`compass.md`, X18), and step 5 checks it.
 - **What only Thomas may do waits, and the rest goes on.** An action `autonomy.md` keeps for Thomas is left undone: its ticket stays open with a comment saying what it waits on, the tickets it blocks wait with it, and the run builds everything else, releases what is done, and says what waits in the status.
 - **Red twice is a bug.** A test that fails once runs again once; a second failure is fixed before anything merges.
