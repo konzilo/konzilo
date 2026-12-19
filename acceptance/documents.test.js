@@ -387,7 +387,9 @@ describe('a document', () => {
       servedAsDocument(response, 'quarterly-report.pdf', corrected);
       assert.equal(response.headers.get('Content-Security-Policy'), 'sandbox');
       assert.equal(response.headers.get('Cache-Control'), 'public, no-cache');
-      assert.equal(await status(), 'live');
+      // The build writes its record once the release it made is current, a moment after the
+      // document is served from it.
+      await until('the report live in the build\'s record', async () => (await status()) === 'live', 30_000);
     });
 
     test('refuses to delete an entry a published post names, naming the post, and deletes one only a draft names, its PDF with it', { timeout: 300_000 }, async () => {
