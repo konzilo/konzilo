@@ -21,7 +21,7 @@ Precedence over any conflicting skill, README, or other doc unless the user over
 
 - `docs/agents/status.md` — read first when starting or resuming work
 - `docs/agents/autonomy.md` — read when an action may cost money, reach outside this repository, commit, push or publish, or when asking Thomas anything
-- `docs/agents/waves.md` — read when building a spec's tickets, or a run of specs, through to `main`
+- `docs/agents/waves.md` — read when building a spec's tickets, or a run of specs, through to `main`, or when a gate fails
 - `docs/agents/packages.md` — read when asked to triage or build the next package, or a package by its number
 - `docs/agents/compass.md` — read when answering a triage question in Thomas's place
 - `docs/agents/proxy-triage.md` — read when Thomas asks to run the triage process ("kör trianguleringsprocessen"), or to triage a package by proxy
