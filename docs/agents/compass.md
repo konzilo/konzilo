@@ -97,6 +97,8 @@ The sources say little here, and the hosting layer is still open (N9). Settled, 
 
 **O4.** Fail safe and keep the site up: a failed build leaves the live release, its reason recorded, and a run that would take most of a site's posts or a dataset's rows off waits for a person's yes, because a fault upstream must not silently empty a site.
 
+**O5.** A site uses the server it runs on. A larger server, with more processors or memory, makes it faster with no new image, no change of code and no setting, and the core is made for the server in use, never held to the smallest, which only has to serve. A save should be public at once or within a few seconds, a minute being far too long, and a larger minimum server is acceptable where speed needs it, though work that must be done still takes its time, because a customer who finds a site slow should be helped by a larger server alone (Thomas, 2026-12-19).
+
 ## Across all
 
 **X1.** One mechanism for a class of needs, not a special case each: one reckoning of a moment for the build and the preview, a structured data type given to a post type rather than a new type per kind of thing, because special cases open a Pandora's box.
