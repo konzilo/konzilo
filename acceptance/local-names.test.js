@@ -87,7 +87,14 @@ const savePost = async (page, post, title, colour = null) => {
     await chooser.waitFor();
     await chooser.getByRole('button', { name: 'Upload a new image' }).click();
     const bytes = await sharp({ create: { width: 800, height: 600, channels: 3, background: colour } }).png().toBuffer();
-    await chooser.locator('input[type=file]').setInputFiles({ name: `${title}.png`, mimeType: 'image/png', buffer: bytes });
+    try {
+      await chooser.locator('input[type=file]').setInputFiles({ name: `${title}.png`, mimeType: 'image/png', buffer: bytes });
+    } catch (error) {
+      // Twice in a gate of 0.41.0, in WebKit and in Firefox, no upload form came of the click: say
+      // what the page held then, so that the next time names the cause.
+      const held = await page.evaluate(() => [...document.querySelectorAll('dialog')].map((one) => `${one.open ? 'open' : 'closed'} "${one.getAttribute('aria-label')}": ${[...(one.querySelector('.konzilo-dialog-body')?.children ?? [])].map((part) => part.className || part.tagName).join(', ')}`));
+      throw new Error(`no upload form after the click on Upload a new image; the page's dialogs: ${JSON.stringify(held)}`, { cause: error });
+    }
     await chooser.getByRole('textbox', { name: 'Alt text' }).fill(`An image for ${title}`);
     await chooser.getByRole('textbox', { name: 'Caption' }).fill(`The caption of ${title}`);
     await chooser.getByRole('button', { name: 'Upload and use' }).click();
