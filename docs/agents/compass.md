@@ -20,7 +20,7 @@ The ADRs are the record. A decision whose ADR status says Thomas settled it stan
 
 **G2.** Among answers that clear the bars, his criteria decide, in his order: low cost per customer, simple administration, easy moves between live and local, good performance in the editor and on the public site, because each cost and chore is multiplied by every customer.
 
-**G3.** The order: first complete sites built locally, in one language and then in several; then running them (the archive, a site on its own server, the acceptance suite); then data from outside; the hosting layer last. Defer what a complete local site does not need, because finishing beats widening.
+**G3.** The order: first complete sites built locally, in one language and then in several; then running them (the archive, a site on its own server, the acceptance suite); then data from outside; the hosting layer last. Defer what a complete local site does not need, because finishing beats widening. An optimisation, such as a save public within seconds, waits until everything that exists is finished (Thomas, 2026-12-19).
 
 **G4.** Build when a site asks, and build the first version narrow, for the case in hand. A want no site has yet is answered "not now", never "never", with the format left able to hold it, because a real case shapes a feature better than a guess. Narrow means few choices, never a special case: where the case in hand is one instance of a class Thomas has described, the first version is that class's mechanism, with the case as its first use (X1).
 
@@ -97,7 +97,7 @@ The sources say little here, and the hosting layer is still open (N9). Settled, 
 
 **O4.** Fail safe and keep the site up: a failed build leaves the live release, its reason recorded, and a run that would take most of a site's posts or a dataset's rows off waits for a person's yes, because a fault upstream must not silently empty a site.
 
-**O5.** A site uses the server it runs on. A larger server, with more processors or memory, makes it faster with no new image, no change of code and no setting, and the core is made for the server in use, never held to the smallest, which only has to serve. A save should be public at once or within a few seconds, a minute being far too long, and a larger minimum server is acceptable where speed needs it, though work that must be done still takes its time, because a customer who finds a site slow should be helped by a larger server alone (Thomas, 2026-12-19).
+**O5.** A site uses the server it runs on. A larger server, with more processors or memory, makes it faster with no new image, no change of code and no setting, and the core is made for the server in use, never held to the smallest, which only has to serve. Locally, on one's own computer, a site may take longer; the speed is asked of a live site. A save should be public at once or within a few seconds, a minute being far too long, and a larger minimum server is acceptable where speed needs it, though work that must be done still takes its time, because a customer who finds a site slow should be helped by a larger server alone (Thomas, 2026-12-19).
 
 ## Across all
 
