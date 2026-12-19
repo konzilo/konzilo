@@ -137,7 +137,7 @@ The sources say little here, and the hosting layer is still open (N9). Settled, 
 
 **X19.** No site runs on Konzilo in production; the demo is the only site, and it changes with the core. Nothing is built for what files already written meant: no second form kept for an old one, no migration, no warning for a shape that has left, and the demo is brought up to the new form in the same package, because carrying the old costs every site and helps none (Thomas, 2026-12-05). N3 still hands over a rule that changes what files mean; it is the old meaning that is not kept.
 
-**X20.** A gate does no work that proves nothing new: what has passed is not tested again while nothing it runs on has changed, and every other piece of work that proves nothing goes too, because a gate of 3½ hours is far too long and its time must come down (Thomas, 2026-12-19).
+**X20.** Test again only what a change can reach, and still find every fault. What has passed is not run again while nothing it runs on has changed; a change that nothing else depends on does not run everything; a release does not run again what its merge already ran; and every other piece of work that proves nothing goes too. Where a change's reach is not known, what it may reach is run, since a harmless-looking change can alter another part's result. Simplify as far as can be done without missing a fault, and not by zeal, because a gate of 3½ hours is far too long, yet what is delivered must work (Thomas, 2026-12-19). How the reach is found is the agent's (X13).
 
 ## When not to decide
 
