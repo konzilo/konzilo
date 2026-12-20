@@ -232,10 +232,11 @@ test("what the builder reads of the core only to hash it, naming the site's code
   assert.match(readFileSync(fileURLToPath(new URL('../bin/konzilo-builder.js', import.meta.url)), 'utf8'), /^function codeOf\(/m);
 });
 
-test('npm copying the core into a site, and the record of what a site was installed from, record nothing', () => {
+test('npm copying the core into a site, the record of what a site was installed from, and the links to the image\'s core, record nothing', () => {
   assert.equal(copying(['node', '/usr/lib/node_modules/npm/bin/npm-cli.js', 'install'], '/work/site', ['/clone']), true);
   assert.equal(copying(['node', '/usr/lib/node_modules/npm/bin/npm-cli.js', 'pack'], '/clone', ['/clone']), false);
   assert.equal(copying(['node', '/konzilo/compose/builder/installed-from.js', '.'], '/work/site', ['/konzilo']), true);
+  assert.equal(copying(['node', '/konzilo/compose/builder/image-packages.js', 'link', '.'], '/work/site', ['/konzilo']), true);
   assert.equal(copying(['node', '/konzilo/bin/konzilo-builder.js'], '/', ['/konzilo']), false);
 });
 

@@ -1,8 +1,9 @@
-# The builder: Node, Git, Git LFS and the core, for the seed, a site's build, the live preview,
-# the data sources, the purge, the accounts and the tools. It keeps npm, the one package manager
-# its role needs, which installs a site's dependencies (ADR 0005). It is built in stages, each of
-# which keeps what only builds it out of the image: Git LFS's, which holds Go, Git LFS's source and
-# its modules, and the dependencies', which holds npm's cache.
+# The builder: Node, Git, Git LFS, the core and Astro, for the seed, a site's build, the live
+# preview, the data sources, the purge, the accounts and the tools. A site's code takes the core and
+# Astro from here, and npm, the one package manager its role needs, installs only the site's own
+# packages (ADR 0005, ADR 0011). It is built in stages, each of which keeps what only builds it out
+# of the image: Git LFS's, which holds Go, Git LFS's source and its modules, and the dependencies',
+# which holds npm's cache and what only develops the core.
 
 ARG NODE
 ARG NODE_DIGEST
@@ -30,10 +31,18 @@ RUN set -eu; \
 	go build -trimpath -mod=readonly -ldflags='-s -w' -o /out/git-lfs github.com/git-lfs/git-lfs/v3; \
 	go clean -cache -modcache
 
+# The core's dependencies and Astro, which a site's code takes from the image (ADR 0011), each at
+# the version the lock gives: every package of the lock installed, then Astro made one of the
+# core's dependencies, which it is to a site, so that npm takes away what only develops the core
+# and leaves Astro with all it needs, needing nothing from the network for it.
 FROM node:${NODE}-bookworm-slim@sha256:${NODE_DIGEST} AS dependencies
 WORKDIR /konzilo
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --omit=peer --no-audit --no-fund
+RUN set -eu; \
+	npm ci --no-audit --no-fund --loglevel=error; \
+	node -e 'const fs = require("node:fs"); const manifest = JSON.parse(fs.readFileSync("package.json", "utf8")); manifest.dependencies.astro = manifest.devDependencies.astro; delete manifest.devDependencies; fs.writeFileSync("package.json", JSON.stringify(manifest));'; \
+	npm prune --omit=dev --offline --no-audit --no-fund --loglevel=error; \
+	find node_modules -mindepth 1 -maxdepth 1 -type d -empty -exec rmdir {} +
 
 FROM node:${NODE}-bookworm-slim@sha256:${NODE_DIGEST}
 COPY --from=git-lfs /out/git-lfs /usr/local/bin/git-lfs
@@ -64,6 +73,7 @@ COPY site-template/files site-template/files
 COPY compose/seed compose/seed
 COPY compose/builder/prepare-site.sh compose/builder/prepare-site.sh
 COPY compose/builder/installed-from.js compose/builder/installed-from.js
+COPY compose/builder/image-packages.js compose/builder/image-packages.js
 # A volume takes its first owner from the folder it is mounted on.
 RUN mkdir -p /state /work /public /admin-config /control /thumbnails /preview-secret /builder-secret /editors-secret /typesense-secret /search-route /service-data /not-found /not-found-log /searches /searches-log /purge-secret /purge-control /accounts-secret /accounts-control /sources-control /share-releases /secret && chown 1000:1000 /state /work /public /admin-config /control /thumbnails /preview-secret /builder-secret /editors-secret /typesense-secret /search-route /service-data /not-found /not-found-log /searches /searches-log /purge-secret /purge-control /accounts-secret /accounts-control /sources-control /share-releases /secret
 # Where `purge` hands the backup each purge made (ADR 0099).

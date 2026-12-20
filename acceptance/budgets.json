@@ -13,6 +13,7 @@
     "acceptance/compose.test.js": 2010,
     "acceptance/consent-objection.test.js": 40,
     "acceptance/copy-languages.test.js": 40,
+    "acceptance/core-from-image.test.js": 120,
     "acceptance/datasets-end-to-end.test.js": 620,
     "acceptance/datasets.test.js": 160,
     "acceptance/deleted.test.js": 170,

@@ -10,6 +10,8 @@
 4. **Astro's dev server alone.** `npm run dev`, which is `konzilo dev`, runs it in Konzilo's image at the site's port, `KONZILO_PORT_DEV`, and reloads the page on each save in the site's folder; `npm run build`, `konzilo build`, writes the static site into `dist/`.
 5. **Templates of its own.** `konzilo eject` writes the built-in templates into the site's folder, to change freely, by hand or with an agent, `npm run dev` showing each change: from then on the site runs on them, and no update changes them. What they import from the core, its components and helpers, stays in Konzilo's images and keeps taking Konzilo's fixes. Only the site template's files are written, Starting Material that the site may change, keep private or sell; nothing is copied from the core ([`SITE-EXCEPTION.md`](../SITE-EXCEPTION.md), 2.1).
 
+On a developer's computer, Konzilo's command, `konzilo`, comes by the computer's script, which checks Docker, Node, npm and Git, says how to install what is missing, and installs the command for you alone; the line that runs it is in the Compose guide at the release's tag ([`compose/`](../compose/README.md#konzilos-command-on-a-computer)).
+
 ```bash
 konzilo new-site demo && cd demo
 konzilo up             # the whole local copy, with Forgejo and the editor; says its addresses

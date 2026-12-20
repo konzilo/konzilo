@@ -273,6 +273,7 @@ describe('a release\'s steps', () => {
       tag: () => ran.push('tag'),
       compose: ({ out }) => ran.push('compose') && `${out}/konzilo-compose-1.2.3.tgz`,
       installLine: ({ out }) => ran.push('install line') && `${out}/konzilo-install.sh`,
+      computerScript: ({ out }) => ran.push('computer\'s script') && `${out}/konzilo-computer.sh`,
       signFiles: ({ files }) => ran.push(`sign ${files.map((file) => file.split('/').at(-1)).join(' and ')}`),
     };
     return { ran, steps };
@@ -283,10 +284,10 @@ describe('a release\'s steps', () => {
   });
   after(() => rmSync(out, { recursive: true, force: true }));
 
-  test('lists and scans in its own registry, then copies to the registry by digest, signs, tags, and signs its files, the install line among them', async () => {
+  test('lists and scans in its own registry, then copies to the registry by digest, signs, tags, and signs its files, the install line and the computer\'s script among them', async () => {
     const { ran, steps } = stepsOf(true);
     await release({ registry: 'ghcr.io/konzilo', version: '1.2.3', out, key: '/k/cosign.key', package: '/p/kntnt-konzilo-1.2.3.tgz', say: () => {} }, steps);
-    assert.deepEqual(ran, ['stage', 'build', 'list', 'scan', 'publish', 'sign', 'tag', 'compose', 'install line', 'sign konzilo-compose-1.2.3.tgz and konzilo-install.sh and kntnt-konzilo-1.2.3.tgz', 'stage gone']);
+    assert.deepEqual(ran, ['stage', 'build', 'list', 'scan', 'publish', 'sign', 'tag', 'compose', 'install line', 'computer\'s script', 'sign konzilo-compose-1.2.3.tgz and konzilo-install.sh and konzilo-computer.sh and kntnt-konzilo-1.2.3.tgz', 'stage gone']);
     assert.equal(JSON.parse(readFileSync(join(out, 'images.json'), 'utf8')).images['konzilo-web'].reference, `ghcr.io/konzilo/konzilo-web:1.2.3@${DIGEST('a')}`);
   });
 

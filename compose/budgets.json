@@ -4,7 +4,7 @@
     "platform": "linux/amd64",
     "megabytes": {
       "konzilo-web": 58,
-      "konzilo-builder": 163,
+      "konzilo-builder": 205,
       "konzilo-typesense": 414,
       "konzilo-service": 74,
       "konzilo-backup": 193,
