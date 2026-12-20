@@ -7,6 +7,8 @@ State at 2026-12-20. Overwrite when it changes; this is not a history. What was 
 - **Repository:** `konzilo/konzilo` (Thomas), public since 2026-11-12, under `AGPL-3.0-or-later` with `SITE-EXCEPTION.md`, the name under `TRADEMARKS.md`, the rights Kntnt Sweden AB's and others' work in only by `CONTRIBUTOR-AGREEMENT.md` (ADR 0057 to 0059, `CONTRIBUTING.md`).
 - **Released:** Konzilo 0.41.1, tagged `v0.41.1` on 004e1493 (2026-12-20), the core's five images in `ghcr.io/konzilo`, public, signed, listed and scanned; Konzilo Design 0.34.0; the demo's image 1.29.0, on Konzilo 0.41.0 and Konzilo Design 0.34.0. The demo, `konzilo/konzilo-demo`, is public.
 - **CI:** GitHub Actions is on since Konzilo 0.41.1, 2026-12-20, for GitHub's own actions alone, each pinned by its commit, with a token that can only read (Thomas, 2026-12-19, ADR 0010). The workflow `Linux` runs the gate's Linux part at every push to a branch; a merge to `main` rests on `npm run gate` and the workflow green on the same commit (`waves.md`, *A merge rests on two runs*).
+- **Spec #1** is closed, and each of its open steps is a package of its own. Of what it asks of the preview, a cap on how many run on a shared server, with a static build past it, and a stop at a deploy are not built, and are the hosting layer's, Package 05 (ADR 0032).
+- **Kept, never merged:** the branch `prototype-failing-components`, a prototype of a failing component shown where it stands.
 - **Checks:** `npm test`, the unit suite, takes about a minute with no container; a whole `npm run gate` about 2 h 35 min, the acceptance suite in Compose and three browser engines most of it; `waves.md` says what a gate runs and keeps.
 
 ## Running
@@ -23,7 +25,9 @@ Nothing is recorded as running. A run says here what it builds as it starts, and
 - **On others' releases:**
   - Playwright stays at 1.64.1 until a release past 1.65.1 whose Firefox no longer crashes on `getByRole` by name (microsoft/playwright#43967); its raise changes the paste test's policy check in `acceptance/field.test.js`, since the newer Chromium logs no refusal there.
   - Reported upstream by Thomas on 2026-11-25: Astro's dev server that restarts as it starts and then has no content layer, withastro/astro#18850, reproduced in `Kntnt/astro-restart-while-starting` and rated a minor bug by Astro's triage; and what the diagnosis of #54 measured of Node's exit deadlock, as a comment on nodejs/node#67596. Not reported, by his decision the same day: Sveltia's sign-in window, whose patch stays the core's (#95).
-- **Known and left, with no issue:** a document's file per language, which ADR 0081 places in package 13, a number the investigations, #386, hold now.
+- **Known and left, with no issue:**
+  - A document's file per language, which no package holds (ADR 0081).
+  - Google's Rich Results Test on a demo vacancy's markup, run by Thomas on 2026-12-10, found no critical issue, only the optional `baseSalary` and the publisher's `image`; neither is filed.
 
 ## Next
 
@@ -31,4 +35,4 @@ The open packages labelled `package`, in the order of their numbers, each triage
 
 - *Complete to run*, which makes Konzilo 1.0: 04B, #350, Konzilo whole in its images and the faults that need no new testing, `ready-for-agent`; 04C, #351, the acceptance suite complete, `ready-for-agent`, after 04B; 04D, #360, every site's components drawn by Konzilo in a design an Admin imports (ADR 0100), `ready-for-agent`, waiting on 04B and on konzilo/konzilo-design#82, its place after 04C Thomas's to change.
 - *Hosting at scale*: 05, #149, the hosting layer.
-- *The wish list*: 06, #227, other schema.org types; 07, #213, the demo in more languages; 08, #286, a refused block marked in the body field's own text, with #285; 09, #319, what a security scan of a site finds; 10, #348, a save public within seconds, with #347; 11, #352, where a site's own files live and extensions by others, with #353 and #354; 12, #366, a site's own video and audio files, with #365, after Konzilo 1.0; 13, #386, the investigations still open, with #327, last until Thomas places it.
+- *The wish list*: 06, #227, other schema.org types; 07, #213, the demo in more languages; 08, #286, a refused block marked in the body field's own text, with #285; 09, #319, what a security scan of a site finds; 10, #348, a save public within seconds, with #347; 11, #352, where a site's own files live and extensions by others, with #353 and #354, thoughts for later that nothing waits on, and which nothing built meanwhile may make hard (Thomas, 2026-12-20); 12, #366, a site's own video and audio files, with #365, after Konzilo 1.0; 13, #386, the investigations still open, with #327, last until Thomas places it.
