@@ -525,6 +525,23 @@ describe('who pushed a coming version', () => {
     assert.deepEqual(byAdmin.refusals, []);
   });
 
+  // ADR 0008: a push whose pusher Forgejo's feed has not named yet, which the builder waits for.
+  test('a coming version of a legal page whose pusher is not named yet waits, the page unchanged, and refuses nothing', () => {
+    const legal = { 'settings.json': { legalPages: { privacyPolicy: 'aaaaaaaaaaaa' } }, [POST]: post(), [VERSION]: version({ status: 'published' }) };
+    const [first, waiting, unnamed] = history(
+      [{ 'settings.json': legal['settings.json'], [POST]: post() }, '2026-11-03T12:00:00Z'],
+      [legal, '2026-11-04T12:00:00Z', { changes: { [VERSION]: { by: null, admin: false, unconfirmed: 'c2' } } }],
+      [legal, '2026-11-04T12:10:00Z', { changes: { [VERSION]: { by: null, admin: false } } }],
+    );
+    assert.equal(written(waiting)[FILE], written(first)[FILE]);
+    assert.deepEqual(waiting.refusals, []);
+    assert.deepEqual(waiting.unconfirmed, [{ file: VERSION, commit: 'c2', post: true }]);
+    assert.equal(stateOf(waiting, VERSION).state, 'unconfirmed');
+    assert.equal(stateOf(waiting, POST).state, 'live');
+    assert.deepEqual(unnamed.refusals.map(({ file, name }) => ({ file, name })), [{ file: VERSION, name: 'refusal.pusher-unconfirmed' }]);
+    assert.deepEqual(unnamed.unconfirmed, []);
+  });
+
   test('a post\'s own file an Editor saved stays accepted while an Admin\'s coming version of the legal page is the post', () => {
     const legal = { 'settings.json': { legalPages: { privacyPolicy: 'aaaaaaaaaaaa' } }, [POST]: post(), [VERSION]: version({ status: 'published' }) };
     const changes = { [POST]: { by: 'edith', admin: false }, [VERSION]: { by: 'ada', admin: true } };

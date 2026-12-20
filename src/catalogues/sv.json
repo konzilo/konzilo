@@ -2089,6 +2089,8 @@
   "refusal.admin-legal": "{by} är inte Admin, och bara en Admin får ändra ett inlägg som valts som juridisk sida, så besökare ser fortfarande sidan som den senast publicerades; be en Admin att spara det",
   "refusal.admin-legal-gone": "{by} är inte Admin, och bara en Admin får ta bort ett inlägg som valts som juridisk sida från webbplatsen, så besökare ser det fortfarande; be en Admin att återställa det, eller att välja en annan sida i inställningarna",
   "refusal.admin-legal-version": "{by} är inte Admin, och bara en Admin får spara en kommande version av ett inlägg som valts som juridisk sida, så sidan ligger kvar oförändrad; be en Admin att spara den",
+  "refusal.pusher-unconfirmed": "det gick inte att bekräfta att en Admin sparade den här ändringen, som bara en Admin får göra, så besökare får fortfarande den senaste versionen som en Admin lämnade; spara igen för att den ska gälla",
+  "refusal.pusher-unconfirmed-gone": "det gick inte att bekräfta att en Admin tog bort det här inlägget från webbplatsen, och bara en Admin får ta bort ett inlägg som valts som juridisk sida, så besökare ser det fortfarande; en Admin kan välja en annan sida i inställningarna, vilket tar bort det",
   "refusal.reviewer": "{by} är granskare, som läser webbplatsen och inte ändrar något i den, så inget av ändringen i {file} publiceras; be en redaktör eller en Admin att göra den",
   "refusal.feed-post": "inlägget är gjort från ett flöde, och bara flödet ändrar det; {by} ändrade dess källfil, så besökare ser fortfarande inlägget som flödet senast lämnade det",
   "refusal.feed-post-gone": "inlägget är gjort från ett flöde, och bara flödet tar bort det från webbplatsen; {by} raderade dess källfil, så besökare ser det fortfarande",
