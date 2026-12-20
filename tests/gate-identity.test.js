@@ -31,6 +31,22 @@ const repository = (files) => {
   return { folder, change(path, text) { writeFileSync(join(folder, path), text); commit(); } };
 };
 
+test('a change to the time budgets changes nothing a file runs on', () => {
+  const repo = repository({
+    'acceptance/a.test.js': 'export {};\n',
+    'acceptance/budgets.json': '{ "seconds": { "acceptance/a.test.js": 40 } }\n',
+    'src/index.js': 'export default 1;\n',
+  });
+  try {
+    const first = treeOf(repo.folder);
+    assert.deepEqual(first.files, ['acceptance/a.test.js']);
+    repo.change('acceptance/budgets.json', '{ "seconds": { "acceptance/a.test.js": 30 } }\n');
+    assert.deepEqual(treeOf(repo.folder), first);
+  } finally {
+    rmSync(repo.folder, { recursive: true, force: true });
+  }
+});
+
 test('a change to one acceptance file changes its own part alone, and a shared helper the shared part', () => {
   const repo = repository({
     'acceptance/a.test.js': "import { site } from './lib/site.js';\n",

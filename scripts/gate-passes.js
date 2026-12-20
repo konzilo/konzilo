@@ -12,6 +12,8 @@
 // runs at every gate until the red is explained and closed, and keeps no pass; and the red came
 // again, which holds every gate red until the red is explained and fixed.
 
+import { BUDGETS_FILE, FILE_PHASES, budgetFrom, budgetOf, isOver, timeOf } from './gate-budgets.js';
+
 // What a pass is kept on, each a part of what the gate reads of a file and of the machine, in the
 // order a summary names them. `own` is the file's; the rest are the gate's, the same for every file.
 export const PARTS = [
@@ -48,8 +50,8 @@ export const partsOf = (identity, own, file) => ({ ...identity, own: own?.[file]
 // The record's events folded into what they say, in the order they were written:
 //
 //   gates   each gate by its name: when, on which commit, in which mode, what it read and chose,
-//           its phases, each file's result and how long it took, and its outcome, null while it
-//           has none
+//           its phases, each file's result and how long it took, with the budget it was held to
+//           and each of its runs, and its outcome, null while it has none
 //   files   each file's pass that may be kept, { gate, at, commit, parts, ms }, or null; its red,
 //           { gate, at, commit, again, settled }, or null; and its last result
 //   looks   what was found of each red, by gate and file
@@ -78,12 +80,14 @@ export function historyOf(events) {
       one.outcome = event.outcome;
       one.ended = event.at;
     } else if (event.kind === 'file' && one) {
-      one.files[event.file] = { result: event.result, ms: event.ms ?? null, at: event.at, from: event.from ?? null, tests: event.tests ?? null };
+      // Each run of the file in the gate, a second run where its first took longer than its budget (ADR 0106).
+      const runs = [...(one.files[event.file]?.runs ?? []), ...(event.result === 'kept' ? [] : [{ result: event.result, ms: event.ms ?? null, second: Boolean(event.second) }])];
+      one.files[event.file] = { result: event.result, ms: event.ms ?? null, at: event.at, from: event.from ?? null, tests: event.tests ?? null, budget: event.budget, runs };
       const state = fileOf(event.file);
-      if (event.result !== 'kept') state.last = { gate: one.id, result: event.result, ms: event.ms ?? null, at: event.at };
+      if (event.result !== 'kept') state.last = { gate: one.id, result: event.result, ms: event.ms ?? null, at: event.at, over: isOver(event) };
       if (event.result === 'passed') {
-        // A file with an open red keeps no pass.
-        state.pass = state.red ? null : { gate: one.id, at: event.at, commit: one.commit, parts: partsOf(one.identity, one.own, event.file), ms: event.ms ?? null, tests: event.tests ?? null };
+        // A file with an open red keeps no pass, nor one whose run took longer than its budget.
+        state.pass = state.red || isOver(event) ? null : { gate: one.id, at: event.at, commit: one.commit, parts: partsOf(one.identity, one.own, event.file), ms: event.ms ?? null, tests: event.tests ?? null };
       } else if (event.result === 'red') {
         state.pass = null;
         if (state.red) state.red.again = true;
@@ -122,7 +126,7 @@ export function selectFiles({ files, history, current, mode = 'gate', line = nul
     if (whole) return { file, run: true, why: whole };
     if (state.red?.again) return { file, run: true, why: 'its red came again' };
     if (state.red) return { file, run: true, why: 'it has an open red' };
-    if (!state.pass) return { file, run: true, why: state.last ? `its last run was ${state.last.result}` : 'it has no pass' };
+    if (!state.pass) return { file, run: true, why: state.last?.over ? 'its last run was over its time budget' : state.last ? `its last run was ${state.last.result}` : 'it has no pass' };
     const { changed, unknown } = changesOf(state.pass.parts, partsOf(current.parts, current.own, file));
     if (changed.length > 0) return { file, run: true, why: `changed: ${changed.map((part) => named[part]).join(', ')}` };
     if (unknown.length > 0) return { file, run: true, why: `cannot tell: ${unknown.map((part) => named[part]).join(', ')}` };
@@ -152,10 +156,11 @@ export function lineOf(history, { onLine, contains }) {
 const SORTED = (list) => [...list].sort();
 
 // What the gate `id` of `history` came to, the gate's own events among it: { outcome, whole, ran,
-// kept, failed, lost, unrun, open, again, phases }. `interrupted` says that it was stopped. It is
-// incomplete where it was stopped, lost a file to the machine, or left a file unrun with no red
-// to stop it; red where a check failed, a file went red, or a red came again; else passed, and
-// passed with open reds where `open` names any.
+// kept, failed, lost, unrun, open, again, overBudget, overOnce, checksFailed }. `interrupted` says
+// that it was stopped. It is incomplete where it was stopped, lost a file to the machine, or left
+// a file unrun with no red to stop it; red where a check failed, a file went red, a red came
+// again, or a file was over its time budget in both its runs; else passed, and passed with open
+// reds where `open` names any.
 export function outcomeOf(history, id, { interrupted = false } = {}) {
   const one = history.gates.get(id);
   const list = one.selected ? one.selected.map(({ file }) => file) : Object.keys(one.own);
@@ -169,11 +174,15 @@ export function outcomeOf(history, id, { interrupted = false } = {}) {
   const again = list.filter((file) => history.files[file]?.red?.again);
   const open = list.filter((file) => history.files[file]?.red && !history.files[file].red.again);
   const checksFailed = one.phases.filter(({ ok }) => !ok).map(({ name }) => name);
+  // A file over its time budget in its run again fails the gate; over it once, it is reported.
+  const timed = (states) => list.filter((file) => states.includes(timeOf(one.files[file]).state));
+  const overBudget = timed(['over']);
+  const overOnce = timed(['over once', 'over, unconfirmed']);
   let outcome = 'passed';
   if (interrupted || lost.length > 0) outcome = 'incomplete';
-  else if (checksFailed.length > 0 || failed.length > 0 || again.length > 0) outcome = 'red';
+  else if (checksFailed.length > 0 || failed.length > 0 || again.length > 0 || overBudget.length > 0) outcome = 'red';
   else if (unrun.length > 0) outcome = 'incomplete';
-  return { outcome, whole: kept.length === 0, ran: SORTED(ran), kept: SORTED(kept), failed: SORTED(failed), lost: SORTED(lost), unrun: SORTED(unrun), open: SORTED(open), again: SORTED(again), checksFailed };
+  return { outcome, whole: kept.length === 0, ran: SORTED(ran), kept: SORTED(kept), failed: SORTED(failed), lost: SORTED(lost), unrun: SORTED(unrun), open: SORTED(open), again: SORTED(again), overBudget: SORTED(overBudget), overOnce: SORTED(overOnce), checksFailed };
 }
 
 // The rule's own ten runs in a row, alone, from a fresh clone.
@@ -300,16 +309,39 @@ const short = (commit) => (commit ?? '?').slice(0, 8);
 const when = (at) => (at ? `${at.slice(0, 10)} ${at.slice(11, 16)} UTC` : '?');
 const bare = (file) => file.replace(/^acceptance\//, '').replace(/\.test\.[cm]?js$/, '');
 const listed = (name, files, said = bare) => `  ${name} ${files.length}${files.length > 0 ? `: ${files.map(said).join(', ')}` : ''}`;
+const and = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+
+// A file's first run in a gate, its entry in the history, which a run again for its budget follows.
+const firstOf = (entry) => entry?.runs?.find((run) => !run.second) ?? (entry ? { result: entry.result, ms: entry.ms } : null);
+
+// What a file's runs in a gate say of its time against its budget (ADR 0106), as a summary says it.
+const budgetSaid = (entry) => {
+  const { state, budget, first, second } = timeOf(entry);
+  const again = entry?.runs?.find((run) => run.second);
+  if (state === 'within') return `, within its ${took(budget)}`;
+  if (state === 'over, unconfirmed') return `, over its ${took(budget)}, and not run once more`;
+  if (state === 'over once') return `, over its ${took(budget)}, and within it in ${took(second)} when run once more`;
+  if (state === 'over') return `, over its ${took(budget)}, and over it again in ${took(second)} when run once more: over its budget`;
+  if (state === 'unbudgeted') return `, with no time budget, for which the rule gives ${took(budgetFrom([first]) * 1000)} from this run`;
+  return again ? `, and ${again.result} in ${took(again.ms)} when run once more` : '';
+};
 
 // The summary of the gate `id` of `history`, as lines: its outcome, commit, what ran and what was
-// kept, and its time, `ms`, in all; each phase's time; each file as ran, with its time and the
-// time it took when it last ran before, or kept from a gate, with when; and the files executed,
-// kept, failed, open and unrun, each kind apart.
-export function summaryOf({ history, id, outcome, ms }) {
+// kept, and its time, `ms`, in all; each phase's time; each file as ran, with its time against its
+// budget and the times it took in the three gates before that ran it, or kept from a gate, with
+// when; a whole gate's time by these, against the target of two hours, and the budgets', of
+// `budgets` (scripts/gate-budgets.js); and the files executed, kept, failed, over their budget,
+// over it once, open and unrun, each kind apart.
+export function summaryOf({ history, id, outcome, ms, budgets = null }) {
   const one = history.gates.get(id);
   const gates = [...history.gates.values()];
   const earlier = gates.slice(0, gates.indexOf(one)).reverse();
-  const before = (file) => earlier.find((gate) => ['passed', 'red'].includes(gate.files[file]?.result))?.files[file].ms;
+  // A file's time in each gate before that ran it, the latest first.
+  const before = (file) => earlier.filter((gate) => ['passed', 'red'].includes(gate.files[file]?.result)).map((gate) => firstOf(gate.files[file]).ms);
+  const trend = (file) => {
+    const times = before(file).slice(0, 3).map(took);
+    return times.length === 0 ? '' : times.length === 1 ? ` (${times[0]} before)` : ` (${and(times)} in the ${times.length} gates before, the latest first)`;
+  };
   const list = one.selected ? one.selected.map(({ file }) => file) : Object.keys(one.own);
   const ran = `${outcome.ran.length} ${outcome.ran.length === 1 ? 'file' : 'files'} ran`;
   const counts = one.mode === 'short' ? ran : outcome.whole ? 'whole' : `${ran} and ${outcome.kept.length} kept`;
@@ -327,10 +359,11 @@ export function summaryOf({ history, id, outcome, ms }) {
     if (!result) continue;
     if (result.result === 'kept') {
       const from = result.from ?? history.files[file]?.pass;
-      lines.push(`  ${file}: kept from ${from?.gate ?? '?'} on ${short(from?.commit)}, ${when(from?.at)} (${took(from?.ms)} when it ran)`);
+      const budget = budgetOf(budgets, file);
+      lines.push(`  ${file}: kept from ${from?.gate ?? '?'} on ${short(from?.commit)}, ${when(from?.at)} (${took(from?.ms)} when it ran${budget === null ? '' : `, of its ${took(budget)}`})`);
     } else {
-      const previous = before(file);
-      lines.push(`  ${file}: ran, ${result.result} in ${took(result.ms)}${previous === undefined ? '' : ` (${took(previous)} before)`}`);
+      const first = firstOf(result);
+      lines.push(`  ${file}: ran, ${first.result} in ${took(first.ms)}${budgetSaid(result)}${trend(file)}`);
     }
   }
   // The tests of the files that ran, and of those kept, as they ran.
@@ -341,9 +374,24 @@ export function summaryOf({ history, id, outcome, ms }) {
   const ranTests = sum(outcome.ran, (file) => one.files[file]?.tests);
   const keptTests = sum(outcome.kept, (file) => one.files[file]?.from?.tests ?? history.files[file]?.pass?.tests);
   lines.push(`  tests: ${ranTests ? `${ranTests.passed} of ${ranTests.tests} passed in the files that ran` : 'not all counted in the files that ran'}${outcome.kept.length === 0 ? '' : keptTests ? `, and ${keptTests.passed} of ${keptTests.tests} in the files kept, when they ran` : ', and not all counted in the files kept'}`);
+  // A whole gate's time, nothing kept: this gate's phases but the files' own, and each file's first
+  // run, or a kept file's time when it ran; a kept pass gives no sample of its own.
+  const times = list.map((file) => {
+    const result = one.files[file];
+    if (result?.result === 'kept') return (result.from ?? history.files[file]?.pass)?.ms ?? null;
+    return ['passed', 'red'].includes(result?.result) ? firstOf(result).ms ?? null : null;
+  });
+  const phases = one.phases.filter(({ name }) => !FILE_PHASES.includes(name)).reduce((total, { ms: spent }) => total + (spent ?? 0), 0);
+  const allowed = list.map((file) => budgetOf(budgets, file));
+  const allowance = budgets && allowed.every((budget) => budget !== null) ? `; the files' budgets come to ${took(allowed.reduce((total, budget) => total + budget, 0))}` : '';
+  const unknown = times.filter((spent) => typeof spent !== 'number').length;
+  // A short check runs the files given, with none of the checks, and tells nothing of a whole gate.
+  if (one.mode !== 'short') lines.push(unknown > 0 ? `  a whole gate: not told, since ${unknown} of its files have no time in the record${allowance}` : `  a whole gate: about ${took(phases + times.reduce((total, spent) => total + spent, 0))} by this gate's phases and each file's time, a kept file's when it ran, against the target of two hours${allowance}`);
   lines.push(listed('executed', outcome.ran), listed('kept', outcome.kept), listed('failed', outcome.failed));
+  lines.push(listed('over budget', outcome.overBudget ?? []), listed('over once', outcome.overOnce ?? []));
   lines.push(listed('open', outcome.open, (file) => `${bare(file)}, red since ${history.files[file].red.gate}`));
   lines.push(listed('unrun', outcome.unrun));
+  if (outcome.overBudget?.length > 0) lines.push(`  over its budget in both runs: ${outcome.overBudget.map(bare).join(', ')}; such a file keeps no pass and runs again at the next gate, and is made faster, or its budget raised in ${BUDGETS_FILE} with the work that needs it`);
   if (outcome.again.length > 0) lines.push(`  the red came again: ${outcome.again.map(bare).join(', ')}; every gate stays red until it is explained and fixed, and closed in the record`);
   if (outcome.lost.length > 0) lines.push(`  lost to the machine or stopped: ${outcome.lost.map(bare).join(', ')}`);
   return lines;
