@@ -21,6 +21,10 @@ function pushOf({ content }) {
   return { after, before: before === null || NO_COMMIT.test(before) ? null : before };
 }
 
+// The commit a push in the feed brought its branch to, or null for an entry that is no push, or
+// one it cannot read.
+export const headOf = (event) => (event.op_type === PUSHED ? pushOf(event)?.after ?? null : null);
+
 // Adds what these events say to `commits`, oldest event first, so that whoever first brought a
 // commit is who pushed it, and pushing an Editor's commit again does not make it an Admin's.
 // `commitsOf(after, before)` lists the commits a push brought, and none it does not know.
