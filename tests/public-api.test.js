@@ -85,7 +85,7 @@ const SOURCES = [
   { heading: 'The components', what: 'component the core gives a template', names: () => readdirSync(join(core, 'src/astro')).filter((name) => name.endsWith('.astro')) },
   { heading: 'The package\'s commands', what: 'command of the package', names: () => Object.keys(pkg.bin) },
   { heading: 'The settings Compose reads', what: 'setting Compose reads from `.env` or `server.env`', names: composeSettings },
-  { heading: 'The `konzilo` command', what: '`konzilo` subcommand', names: () => subcommands().map((name) => `konzilo ${name}`) },
+  { heading: 'The konzilo command', what: '`konzilo` subcommand', names: () => subcommands().map((name) => `konzilo ${name}`) },
   { heading: 'The groups of collections', what: 'group of the editor\'s list of collections', names: () => [...COLLECTION_GROUPS] },
   { heading: 'Konzilo\'s own pages', what: 'page of the editor\'s own', names: () => PAGE_GROUPS.flatMap(({ members }) => members) },
 ];
@@ -138,7 +138,7 @@ test('reads the site description\'s keys as its checker takes them', () => {
 
 // Each subcommand's entry names every option its usage lines give, and none its help does not.
 test('names every option of each `konzilo` subcommand that its usage gives, and none that its help does not', () => {
-  const entries = new Map(rows(section('The `konzilo` command')).map(([first, second]) => [codeSpans(first)[0], codeSpans(second ?? '')]));
+  const entries = new Map(rows(section('The konzilo command')).map(([first, second]) => [codeSpans(first)[0], codeSpans(second ?? '')]));
   for (const name of subcommands()) {
     const text = help(name);
     const usage = [...new Set(usageLines(text).flatMap((line) => line.match(/--[a-z][a-z0-9-]*/g) ?? []))];

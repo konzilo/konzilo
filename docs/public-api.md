@@ -171,7 +171,7 @@ Each is `@kntnt/konzilo/astro/<name>`, with the props the comment at its top giv
 
 | Command | What it does | Detail |
 |---|---|---|
-| `konzilo` | Moves, restores, starts and updates a site, in its folder | [The `konzilo` command](#the-konzilo-command) |
+| `konzilo` | Moves, restores, starts and updates a site, in its folder | [The konzilo command](#the-konzilo-command) |
 | `konzilo-demo-content` | Copies the demo content into a site that has no content, before `npm run dev` and `npm run build` | [konzilo-demo-content.js](../bin/konzilo-demo-content.js), [A site's own demo content](../site-template/README.md#a-sites-own-demo-content) |
 | `konzilo-intake` | Writes the content folder from a checkout of the source, as the builder does | [konzilo-intake.js](../bin/konzilo-intake.js), [ADR 0027](adr/0027-let-the-intake-read-source-files-and-write-content-files-or-refusals.md) |
 | `konzilo-search` | Makes the site's search documents, and indexes them | [konzilo-search.js](../bin/konzilo-search.js), [ADR 0053](adr/0053-search-with-typesense-indexed-from-the-published-files.md) |
@@ -229,7 +229,7 @@ What a site's `.env` and a server's `server.env` set, which the core's Compose f
 
 Compose's own `COMPOSE_FILE`, which a server's `server.env` sets to name the server overlay after the site's `compose.yaml`, and `COMPOSE_ENV_FILES`, by which Compose reads `server.env` after `.env`, are relied on too ([A site on a server of its own](../compose/README.md#a-site-on-a-server-of-its-own)).
 
-### The `konzilo` command
+### The konzilo command
 
 What `konzilo` does in a site's folder, each subcommand with its options; `-h` or `--help` prints a usage, and `--version` the core's version. Its exit status is 0 where it did what was asked, 1 where it says in plain words why it will not, and 2 for a request it cannot take ([konzilo.js](../bin/konzilo.js)).
 
