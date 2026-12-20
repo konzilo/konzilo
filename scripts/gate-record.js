@@ -143,8 +143,9 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
     if (!file) fail('look <file> --cause <cause>');
     const cause = option('cause');
     if (!CAUSES.includes(cause)) fail(`--cause is one of ${CAUSES.join(', ')}`);
-    // The latest gate the file went red in, unless another is named.
-    const gate = option('gate') ?? gates.filter((one) => one.files[file]?.result === 'red').at(-1)?.id;
+    // The latest gate the file went red in, or the runs alone that opened its red, unless another is named.
+    const open = history.files[file]?.red;
+    const gate = option('gate') ?? (open?.repeat ? open.gate : gates.filter((one) => one.files[file]?.result === 'red').at(-1)?.id);
     if (!gate) fail(`${file} has no red in the record`);
     record.append({ kind: 'look', gate, file, cause, issue: option('issue'), note: option('note') });
     console.log(`gate-record: ${file}'s red in ${gate}: ${cause}${option('issue') ? `, ${option('issue')}` : ''}`);

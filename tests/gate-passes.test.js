@@ -156,6 +156,23 @@ test('a red that comes again holds every gate red until it is explained and fixe
   assert.equal(outcomeOf(fixed, 'g3').outcome, 'passed');
 });
 
+test('a red in the runs alone of a file with a kept pass ends the pass and opens a red, the runs its evidence', () => {
+  const runs = (reds) => ({ kind: 'repeat', at: '2026-12-02T00:00:00Z', file: B, commit: 'commit-g1', times: 10, passed: 10 - reds * 7, reds, clean: true, profile: 'ceilings', browsers: machine.browsers, report: '/home/a/.konzilo/gate-reports/20261202T000000Z-repeat-backup.test.js-4242' });
+  const events = [...gate('g1', { results: allPassed, outcome: 'passed' }), runs(1)];
+  const history = historyOf(events);
+  assert.equal(history.files[B].pass, null);
+  assert.deepEqual(history.files[B].red, { gate: '20261202T000000Z-repeat-backup.test.js-4242', at: '2026-12-02T00:00:00Z', commit: 'commit-g1', again: false, settled: false, repeat: true });
+  const selection = selectFiles({ files: FILES, history, current: { parts: machine, own }, line: 'passed' });
+  assert.deepEqual(run(selection), [B]);
+  assert.equal(selection[1].why, 'it has an open red');
+  assert.deepEqual(outcomeOf(historyOf([...events, ...gate('g2', { results: { [A]: 'kept', [B]: 'passed', [C]: 'kept' } })]), 'g2').open, [B]);
+  // Clean runs alone change nothing; a red of the file in a gate after them is its red come again.
+  assert.equal(historyOf([...gate('g1', { results: allPassed, outcome: 'passed' }), runs(0)]).files[B].pass.gate, 'g1');
+  const again = historyOf([...events, ...gate('g2', { results: { [A]: 'kept', [B]: 'red', [C]: 'kept' } })]);
+  assert.equal(again.files[B].red.again, true);
+  assert.equal(outcomeOf(again, 'g2').outcome, 'red');
+});
+
 test('a change to one test file, then reds in another, unchanged file: the gate after a red runs whole, and the red is a first', () => {
   // The first gate is red; the commit after it changes one test file alone; the gate on it runs
   // every file, as after any red gate, and an unchanged file goes red in it for the first time.

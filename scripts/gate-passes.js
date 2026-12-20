@@ -53,7 +53,8 @@ export const partsOf = (identity, own, file) => ({ ...identity, own: own?.[file]
 //           its phases, each file's result and how long it took, with the budget it was held to
 //           and each of its runs, and its outcome, null while it has none
 //   files   each file's pass that may be kept, { gate, at, commit, parts, ms }, or null; its red,
-//           { gate, at, commit, again, settled }, or null; and its last result
+//           { gate, at, commit, again, settled, repeat }, or null, `repeat` where runs alone opened
+//           it, `gate` then their report's name; and its last result
 //   looks   what was found of each red, by gate and file
 //   checks  the runs of the gate's checks alone, repeats the runs of a file alone, settlements
 export function historyOf(events) {
@@ -102,9 +103,14 @@ export function historyOf(events) {
     } else if (event.kind === 'checks') checks.push(event);
     else if (event.kind === 'repeat') {
       repeats.push(event);
-      // A red in the runs alone of a file with an open red is that red come again.
-      const state = files[event.file];
-      if (state?.red && event.reds > 0) state.red.again = true;
+      // A red in the runs alone ends the file's pass: with an open red, it is that red come again,
+      // and with none, it opens one, the runs its evidence, by the name of their report.
+      if (event.reds > 0) {
+        const state = fileOf(event.file);
+        state.pass = null;
+        if (state.red) state.red.again = true;
+        else state.red = { gate: event.report?.split('/').filter(Boolean).at(-1) ?? null, at: event.at, commit: event.commit ?? null, again: false, settled: false, repeat: true };
+      }
     } else if (event.kind === 'settled') {
       settlements.push(event);
       for (const file of event.files ?? []) if (files[file]?.red) files[file].red.settled = true;
