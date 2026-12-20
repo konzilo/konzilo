@@ -310,7 +310,8 @@ export function summaryOf({ history, id, outcome, ms }) {
   const earlier = gates.slice(0, gates.indexOf(one)).reverse();
   const before = (file) => earlier.find((gate) => ['passed', 'red'].includes(gate.files[file]?.result))?.files[file].ms;
   const list = one.selected ? one.selected.map(({ file }) => file) : Object.keys(one.own);
-  const counts = outcome.whole ? 'whole' : `${outcome.ran.length} ${outcome.ran.length === 1 ? 'file' : 'files'} ran and ${outcome.kept.length} kept`;
+  const ran = `${outcome.ran.length} ${outcome.ran.length === 1 ? 'file' : 'files'} ran`;
+  const counts = one.mode === 'short' ? ran : outcome.whole ? 'whole' : `${ran} and ${outcome.kept.length} kept`;
   const lines = [`gate: ${outcome.outcome} on ${short(one.commit)}, ${counts}, in ${took(ms)}`];
   if (one.phases.length > 0) lines.push(`  phases: ${one.phases.map(({ name, ms: spent, ok }) => `${name} ${took(spent)}${ok ? '' : ' (failed)'}`).join(', ')}`);
   if (one.selected === null && list.length === 0) {

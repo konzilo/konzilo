@@ -131,7 +131,10 @@ export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n
       }
     }
     if (resolved === null) say('gate: the versions a site resolves could not be read');
-    if (spawnSync('docker', ['compose', 'build', '--quiet'], { cwd: directory, stdio: ['ignore', 'ignore', 'inherit'], env }).status === 0) {
+    // What the build says goes to the gate's output only where it failed.
+    const build = spawnSync('docker', ['compose', 'build', '--quiet'], { cwd: directory, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
+    if (build.status !== 0) say(`gate: the probe site's images did not build:\n${(build.stderr ?? '').split('\n').slice(-20).join('\n')}`);
+    else {
       const digests = images.map((image) => read('docker', ['image', 'inspect', image, '--format', '{{json .RootFS.Layers}} {{json .Config}}']));
       built = digests.every(Boolean) ? hash(digests.map((digest, at) => `${ROLES[at]} ${digest}`)) : null;
     }
