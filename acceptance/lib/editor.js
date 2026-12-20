@@ -7,6 +7,7 @@ import { takeTurn } from '../../scripts/turn.js';
 import { isLocalName } from '../../src/local-names.js';
 import { browserNote } from './failure-report.js';
 import { noteBrowser } from './failure-watch.js';
+import { goingCalls, sendFromHere } from './going.js';
 import { BINDING, inEachFrame, lockAnswer, trailOf } from './trail.js';
 
 // Each engine as Playwright has it, but that a browser it launches waits for the machine's one
@@ -36,11 +37,13 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone, sta
   const seen = { outside: [], refused: [], errors: [], details: [], trail: trail.entries };
 
   // Nothing may leave this copy of the site: what is asked for outside its own hosts, a local
-  // copy's local names or a server's names, is noted and stopped, as a strict policy would.
+  // copy's local names or a server's names, is noted and stopped, as a strict policy would. What a
+  // page sends as it goes still goes, as a browser sends it (going.js).
   const own = new Set(Object.values(site.origin).map((origin) => new URL(origin).hostname));
+  const going = goingCalls(engine);
   await context.route('**/*', (route) => {
     const url = new URL(route.request().url());
-    if (isLocalName(url.hostname) || own.has(url.hostname) || !url.protocol.startsWith('http')) return route.continue();
+    if (isLocalName(url.hostname) || own.has(url.hostname) || !url.protocol.startsWith('http')) return going(route.request()) ? sendFromHere(route) : route.continue();
     seen.outside.push(url.href);
     return route.abort();
   });
@@ -126,11 +129,11 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone, sta
   watch(page);
   await page.goto(start);
 
-  // A browser closed at once leaves its tabs no moment to let their forms go, whose locks then
-  // stand for two minutes (ADR 0073), in the way of the next test that opens one: each tab with a
-  // form open goes back to the list first, as a person leaves it.
-  const close = browser.close.bind(browser);
-  browser.close = async (...args) => {
+  // A browser or a context closed at once leaves its tabs no moment to let their forms go, since
+  // Playwright closes them with no pagehide that sends anything, whose locks then stand for two
+  // minutes (ADR 0073), in the way of the next test that opens one: each tab with a form open goes
+  // back to the list first, as a person leaves it.
+  const letFormsGo = async () => {
     for (const one of context.pages()) {
       try {
         if (!/^#\/collections\/[^/]+\/entries\//.test(new URL(one.url()).hash)) continue;
@@ -143,7 +146,16 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone, sta
         // A tab that cannot be asked, or holds no lock, has none to let go.
       }
     }
-    return close(...args);
+  };
+  const closeBrowser = browser.close.bind(browser);
+  browser.close = async (...args) => {
+    await letFormsGo();
+    return closeBrowser(...args);
+  };
+  const closeContext = context.close.bind(context);
+  context.close = async (...args) => {
+    await letFormsGo();
+    return closeContext(...args);
   };
   return { browser, context, page, seen, watch };
 }

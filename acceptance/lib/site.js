@@ -22,17 +22,23 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { givenRun } from '../../scripts/gate-report.js';
+import { siteCompose } from '../../src/site-compose.js';
 import { removeByName } from '../../scripts/teardown.js';
 import { takeTurn } from '../../scripts/turn.js';
 import { candidateOf, takenFrom } from './candidate-images.js';
 import { freshCode, openEditor, seeded, signIn as signInThrough, throughForgejo, usedCode } from './editor.js';
 import { PROFILE, watchSite } from './failure-watch.js';
-import { withReach } from './reach.js';
+import { readReach, withReach } from './reach.js';
 import { BUILDER_FILES, PROFILES, profileNamed, profiling, stepsOfStart } from './start-steps.js';
+import { freePortNow, startOnFreePorts } from './taken-port.js';
 
 export { freshCode, openEditor, PROFILES, seeded, throughForgejo, usedCode };
 
 const core = fileURLToPath(new URL('../../', import.meta.url));
+// The checkout, which a site of the suite runs as the release in use, its images built from it.
+const CHECKOUT = core.replace(/\/$/, '');
+// The pins Compose reads beside a site's settings, as Konzilo's command names them (src/site-compose.js).
+const PINS = join(CHECKOUT, 'versions.env');
 
 // A port of the loopback that is free just now.
 export const freePort = () => new Promise((resolve, reject) => {
@@ -114,16 +120,41 @@ const readStart = (site) => {
   }
 };
 
+// Konzilo's own command of this checkout, `konzilo <args>`, run in `cwd` as Konzilo's command on a
+// developer's computer hands it on, with the checkout as the release in use (ADR 0011).
+const konzilo = (args, cwd) => {
+  const env = { ...process.env, KONZILO_CORE: CHECKOUT };
+  for (const name of ['KONZILO_SITE_DIR', 'KONZILO_RELEASE']) delete env[name];
+  return execFileSync(process.execPath, [join(core, 'bin/konzilo.js'), ...args], { cwd, env, stdio: 'pipe', encoding: 'utf8' });
+};
+
+// The folder of the site `name`, made by `konzilo new-site <name>` in `within`, as a developer
+// makes one. `templates`: `own`, the built-in templates written out as the site's own and
+// committed, as a developer does who changes them, which a test that changes the site's
+// templates, its site description or its code needs; or `built-in`, none of its own, as
+// `konzilo new-site` leaves it.
+export function newSiteIn(within, name, { templates = 'own' } = {}) {
+  if (!['own', 'built-in'].includes(templates)) throw new Error(`no templates ${JSON.stringify(templates)}: a site's are own or built-in`);
+  konzilo(['new-site', name], within);
+  const directory = join(within, name);
+  if (templates === 'own') {
+    konzilo(['eject'], directory);
+    execFileSync('git', ['add', '--all'], { cwd: directory, stdio: 'pipe' });
+    execFileSync('git', ['-c', 'user.name=Konzilo acceptance', '-c', 'user.email=acceptance@konzilo.invalid', 'commit', '--quiet', '--message', 'Write the built-in templates out as the site\'s own'], { cwd: directory, stdio: 'pipe' });
+  }
+  return directory;
+}
+
 // `name`: the site's, which names its Compose project and its images, one per site at once.
 // `people`: the site's people, as its `.env` lists them in `KONZILO_PEOPLE`, else the one Admin.
 // `localHost`: the local name the copy goes by, as its `.env` sets it in `KONZILO_LOCAL_HOST`,
 // else none, and `localhost` (ADR 0002). `profile`: the one it runs under, else its file's.
-export async function makeSite({ name = `accept-${process.pid}`, people, localHost, profile } = {}) {
+// `templates`: its templates, as newSiteIn() takes them.
+export async function makeSite({ name = `accept-${process.pid}`, people, localHost, profile, templates = 'own' } = {}) {
   await takeTurn();
   const from = Date.now();
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-acceptance-')));
-  execFileSync(join(core, 'bin/new-site'), [name], { cwd: folder, stdio: 'pipe' });
-  const directory = join(folder, name);
+  const directory = newSiteIn(folder, name, { templates });
   // A setting in the site's `.env`, as a developer writes one, which the next start takes.
   const set = (setting, value) => appendFileSync(join(directory, '.env'), `${setting}=${value}\n`);
   if (people) set('KONZILO_PEOPLE', people);
@@ -143,9 +174,15 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
   profileNamed(profile);
   const set = (setting, value) => appendFileSync(join(directory, '.env'), `${setting}=${value}\n`);
   const host = localHost ?? 'localhost';
-  const ports = { site: await freePort(), admin: await freePort(), git: await freePort(), preview: await freePort(), mail: await freePort() };
+  const ports = { site: await freePort(), admin: await freePort(), git: await freePort(), preview: await freePort(), mail: await freePort(), dev: await freePort() };
   const env = {
     ...process.env,
+    // As Konzilo's command names them for every Compose command of a site, whose folder holds no
+    // Compose file of Konzilo's (src/site-compose.js): the checkout, as the release in use, and the
+    // site's folder.
+    KONZILO_CORE: CHECKOUT,
+    KONZILO_SITE_DIR: directory,
+    KONZILO_PORT_DEV: String(ports.dev),
     KONZILO_PORT_SITE: String(ports.site),
     KONZILO_PORT_ADMIN: String(ports.admin),
     KONZILO_PORT_GIT: String(ports.git),
@@ -161,7 +198,22 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
   delete env.KONZILO_LOCAL_HOST;
   delete env.COMPOSE_PROJECT_NAME;
   delete env.COMPOSE_FILE;
+  delete env.COMPOSE_ENV_FILES;
   if (project) env.COMPOSE_PROJECT_NAME = project;
+  // The site's settings, `.env`, and `server.env` where it has one, else those a test names, and the
+  // pins after them, however a test sets them.
+  let envFiles;
+  Object.defineProperty(env, 'COMPOSE_ENV_FILES', {
+    enumerable: true,
+    configurable: true,
+    get: () => {
+      const given = envFiles ? envFiles.split(',').filter(Boolean) : ['.env', 'server.env'].filter((file) => existsSync(join(directory, file)));
+      return [...given.filter((file) => file !== PINS), PINS].join(',');
+    },
+    set: (value) => {
+      envFiles = value;
+    },
+  });
   // What the site's containers reach, where the gate records it (reach.js).
   withReach({ env, directory, folder });
 
@@ -181,7 +233,7 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
 
   const compose = (...args) => {
     profiled();
-    const run = spawnSync('docker', ['compose', ...args], { cwd: directory, env, encoding: 'utf8' });
+    const run = spawnSync('docker', siteCompose(directory, args), { cwd: directory, env, encoding: 'utf8' });
     if (run.status !== 0) throw new Error(`docker compose ${args.join(' ')}: ${run.status}\n${run.stdout}\n${run.stderr}`);
     return run.stdout;
   };
@@ -192,8 +244,16 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     git: `http://${host}:${ports.git}`,
     preview: `http://${host}:${ports.preview}`,
     mail: `http://${host}:${ports.mail}`,
+    dev: `http://${host}:${ports.dev}`,
   };
   const state = (file) => compose('run', '--rm', '--entrypoint', 'cat', 'code', `/state/${file}`).trim();
+  // Gives the host `which` the port `port`, which the next start takes, and gives the port.
+  const moveTo = (which, port) => {
+    ports[which] = port;
+    env[`KONZILO_PORT_${which.toUpperCase()}`] = String(port);
+    origin[which] = `http://${host}:${port}`;
+    return port;
+  };
 
   let starts = 0;
   const site = {
@@ -207,12 +267,22 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     built: false,
     compose,
     // Starts the site and waits for it: its images built first with `--build`, or at its first
-    // start where they are its own, and that first start timed step by step.
+    // start where they are its own, and that first start timed step by step. A start that finds a
+    // host's port taken meanwhile gives that host another and starts once more, saying so
+    // (taken-port.js).
     up: (...args) => {
       try {
         if (args.includes('--build') || (images && !site.built)) buildImages(site);
         const from = Date.now();
-        const said = compose('up', '--wait', '--wait-timeout', '600', ...args.filter((arg) => arg !== '--build'));
+        const said = startOnFreePorts({
+          start: () => compose('up', '--wait', '--wait-timeout', '600', ...args.filter((arg) => arg !== '--build')),
+          ports,
+          choose: (which) => moveTo(which, freePortNow()),
+          say: (words) => {
+            process.stderr.write(`${site.project}: ${words}\n`);
+            givenRun()?.mark({ mark: 'site', step: 'port taken', project: site.project, words });
+          },
+        });
         const to = Date.now();
         starts += 1;
         if (starts === 1) for (const one of readStart(site)) note(site, one);
@@ -230,14 +300,14 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     // Gives a host, `site`, `admin`, `git`, `preview` or `mail`, a port of its own, free just now, which
     // the next start takes, as a developer's copy does whose port was taken.
     async move(which) {
-      ports[which] = await freePort();
-      env[`KONZILO_PORT_${which.toUpperCase()}`] = String(ports[which]);
-      origin[which] = `http://${host}:${ports[which]}`;
+      moveTo(which, await freePort());
     },
     // What is left of the site, each as `<kind> <name>`, which it also says.
     remove() {
       // What a failure leaves of the site, before the site goes (failure-watch.js).
       watched.removing();
+      // What its containers keep of their records, before they go (reach.js).
+      readReach(env);
       // A site's images go by its name, and Docker's cache keeps what they are made of.
       const named = images ? [`konzilo-web:${name}`, `konzilo-builder:${name}`, `konzilo-service:${name}`, `konzilo-typesense:${name}`, `konzilo-backup:${name}`] : [];
       const left = timed(site, 'removal', () => removeByName({ project: { name: project ?? name, directory, env }, images: named, folders: [folder] }));

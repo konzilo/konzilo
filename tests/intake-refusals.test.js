@@ -378,6 +378,13 @@ const cases = {
     'settings.json': { ...settled, legalPages: { privacyPolicy: 'cccccccccccc' } },
     ...Object.fromEntries([pagePost('cccccccccccc', { slug: 'privacy' })]),
   }, { changes: { 'pages/cccccccccccc.md': { by: 'editor@example.com', admin: false } } }), { post: true }],
+  // A push no one is known to have made: Forgejo's feed never named it, or no longer waited for (ADR 0008).
+  'pusher-unconfirmed': [() => withFiles({ 'menus/main.json': { items: [] } }, { changes: { 'menus/main.json': { by: null, admin: false } } }), { file: 'menus/main.json' }],
+  'pusher-unconfirmed-gone': [() => {
+    const legal = { 'settings.json': { ...settled, legalPages: { privacyPolicy: 'cccccccccccc' } } };
+    const first = run({ ...legal, 'pages/cccccccccccc.md': sourcePost({ title: 'Privacy', slug: 'privacy', status: 'published' }, 'Text.') }, site);
+    return run(legal, site, { ledger: first.ledger, changes: { 'pages/cccccccccccc.md': { by: null, admin: false } } });
+  }, { post: true }],
   reviewer: [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article() }, { changes: { 'articles/aaaaaaaaaaaa.md': { by: 'reviewer@example.com', admin: false, reviewer: true } } }), { post: true }],
   'feed-post': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({ feed: { item: 'release-1', version: 'v' } }) }, { changes: { 'articles/aaaaaaaaaaaa.md': { by: 'editor@example.com', admin: false, reviewer: false, feedReader: false } } }), { post: true }],
   'feed-post-gone': [() => {

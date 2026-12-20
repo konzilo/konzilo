@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // The server test, `npm run server` (ADR 0014, ADR 0107): its two files, server/site.test.js and
 // then server/budgets.test.js, one after the other, each on fresh servers of its own, with the
-// releases of this checkout made once, on this machine, for both: the release before this one where
-// none is published, this one, the candidate, and the one after it that does not come up, each as
-// server/lib/release.js makes it, in the machine's one turn, which it gives back before any server
+// releases of this checkout made once, on this machine, for both: this one, the candidate, which
+// both install from, and the stand-ins after it the site test updates to, a patch, a newer major
+// and a release after that, which does not come up, each as server/lib/release.js makes it, in the machine's one turn, which it gives back before any server
 // is made. Each file refuses releases made of other files than the checkout holds
 // (server/lib/candidate.js). The releases go once both files are done, whatever happened.
 //
@@ -14,10 +14,11 @@
 // with the environment server/site.test.js says. The run's record is a report of its own, as the
 // gate's are (scripts/gate-report.js), named as the run starts: each step of each file's setup and
 // cleanup timed, the images' step by step, each measure of the budgets with what each container's
-// cgroup says of it, the certificates the sites obtained, what reached each file's site repository,
-// and what is left in the lab; and, at the end, a line for each, and what the run certifies, a
-// release only where it ran whole with the production CA and 1,000 articles, every test and every
-// sample, on a clean commit (docs/agents/release.md).
+// cgroup says of it, the certificates the sites obtained, what reached each file's server, and
+// what is left in the lab; and, at the end, a line for each, the certificates' saying, where the
+// run passed, whether they were what server/lib/certificates.js counts for it, and what the run
+// certifies, a release only where it ran whole with the production CA and 1,000 articles, every
+// test and every sample, on a clean commit (docs/agents/release.md).
 
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -27,7 +28,8 @@ import { run } from 'node:test';
 import { spec } from 'node:test/reporters';
 import { fileURLToPath } from 'node:url';
 
-import { handOver, inputOf, RELEASE_BEFORE, THIS, unlikeMade, VERSIONS } from '../server/lib/candidate.js';
+import { handOver, inputOf, THIS, unlikeMade, VERSIONS } from '../server/lib/candidate.js';
+import { certificatesOf, countedLine } from '../server/lib/certificates.js';
 import { labFrom, leftOf } from '../server/lib/lab.js';
 import { certificatesLine, summaryOf, timerOf, verdictOf } from '../server/lib/record.js';
 import { makeReleases } from '../server/lib/release.js';
@@ -84,8 +86,9 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 
 let summary = null;
 try {
-  const wanted = wantedReleases({ focus, versions: VERSIONS, releaseBefore: RELEASE_BEFORE });
-  say(`making ${wanted.length > 0 ? wanted.map(({ version, role, scan }) => `${version}, ${role === 'candidate' ? 'the candidate' : `the release ${role}`}${scan ? ', scanned' : ''}`).join('; ') : 'no release, the release before being published'}${focus ? '' : ', once for both files'}`);
+  const wanted = wantedReleases({ focus, versions: VERSIONS });
+  const AS = { candidate: 'the candidate', patch: 'the patch after it', major: 'the newer major', after: 'the release after, which does not come up' };
+  say(`making ${wanted.map(({ version, role, scan }) => `${version}, ${AS[role]}${scan ? ', scanned' : ''}`).join('; ')}${focus ? '' : ', once for both files'}`);
   releases = await makeReleases({ core, name, versions: wanted, say, timer });
   process.env.KONZILO_SERVER_RELEASES = handOver(releases, { folder: dirname(releases.releases), input });
   Object.assign(process.env, record.env);
@@ -117,11 +120,12 @@ const of = (kind) => marks.filter(({ mark }) => mark === kind);
 const lines = [];
 lines.push('setup and cleanup, step by step:', ...summaryOf(marks).map((line) => `  ${line}`));
 const certificates = of('certificates').flatMap(({ found }) => found);
-lines.push(`certificates: ${certificatesLine(certificates)}`);
+// Held to what is counted for the run where it passed (server/lib/certificates.js).
+lines.push(`certificates: ${certificatesLine(certificates)}${summary?.success ? `; ${countedLine(certificates, certificatesOf(focus))}` : ''}`);
 const candidate = releases?.made?.[THIS];
 if (candidate) lines.push(`the candidate, ${THIS}${candidate.scanned ? ', scanned' : ', not scanned'}: its package's SHA-256 ${candidate.package.sha256}, ${Object.keys(candidate.images).length} images by digest`);
 const unlike = releases ? unlikeMade({ made: releases.made }, of('reached')) : [];
-if (of('reached').length > 0) lines.push(unlike.length === 0 ? `each file's site repository holds what was made: ${[...new Set(of('reached').map(({ file }) => file))].join(' and ')}` : `not what was made: ${unlike.join('; ')}`);
+if (of('reached').length > 0) lines.push(unlike.length === 0 ? `each file's server took what was made: ${[...new Set(of('reached').map(({ file }) => file))].join(' and ')}` : `not what was made: ${unlike.join('; ')}`);
 let left = [];
 const labels = [...new Set(of('lab').map(({ label }) => label))];
 try {

@@ -3,9 +3,9 @@
 // leaves out and why, and the public sources it needs. Made from the manifest of the archive it
 // is in. Every address in its prose is a Markdown link.
 
+import { majorOf } from '../launcher/pick.js';
 import { LOCAL_NAMES } from '../local-names.js';
 
-const CORE_REPOSITORY = 'https://github.com/konzilo/konzilo.git';
 const CORE_PAGE = 'https://github.com/konzilo/konzilo';
 
 const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
@@ -92,10 +92,10 @@ export function instructionOf(manifest) {
     '',
     '## What it needs',
     '',
-    '- Git, Node.js 26 or later and Docker with Compose, on the machine that runs the site.',
-    `- Konzilo's public source, [konzilo/konzilo](${CORE_PAGE}), at the tag \`${tag}\` or a later one.`,
-    '- npm\'s public registry, [registry.npmjs.org](https://registry.npmjs.org/), from which the site\'s and Konzilo\'s packages install.',
-    `- Public container images: Node.js and Caddy from [Docker Hub](https://hub.docker.com/), Typesense from Docker Hub, and Forgejo ${forgejo} from [data.forgejo.org](https://data.forgejo.org/), each as Konzilo's \`versions.env\` pins it.`,
+    '- Git, Node.js 26 or later and Docker with Compose, on the machine that runs the site, and Konzilo\'s command, `konzilo`, which the script for a computer that each of Konzilo\'s releases carries installs, as Konzilo\'s `compose/README.md` says.',
+    `- Konzilo's public releases, [konzilo/konzilo](${CORE_PAGE}), of the major ${majorOf(core)}, at Konzilo ${core}, \`${tag}\`, or a later one: Konzilo's command takes the newest.`,
+    '- npm\'s public registry, [registry.npmjs.org](https://registry.npmjs.org/), from which Konzilo\'s packages and the site\'s own install.',
+    `- Public container images: Konzilo's own from GitHub's registry, \`ghcr.io/konzilo\`, and Forgejo ${forgejo} from [data.forgejo.org](https://data.forgejo.org/), each as the release names it by its digest. Konzilo's images build from its source at the tag too, from Node.js, Caddy and Typesense on [Docker Hub](https://hub.docker.com/).`,
     '',
     'Nothing else: no account, service or package that only Konzilo\'s makers have.',
     '',
@@ -110,22 +110,20 @@ export function instructionOf(manifest) {
     '',
     '## Run the site from it',
     '',
-    'Unpack the archive into a folder of its own, and clone the site repository and Konzilo beside it:',
+    'Unpack the archive into a folder of its own, and clone the site repository beside it:',
     '',
     '```bash',
     `mkdir ${site}-archive && tar -x -f ${site}.konzilo -C ${site}-archive`,
     `git clone ${site}-archive/site.bundle ${site}`,
-    `git clone --branch ${tag} ${CORE_REPOSITORY} konzilo`,
     `cd ${site}`,
     '```',
     '',
     'Then, in the site\'s folder:',
     '',
-    '1. Name the checkout of Konzilo in `.env`, as `KONZILO_CORE=<the absolute path of the folder konzilo>`, and in the two paths in `compose.yaml` that name it.',
-    '2. Set the site\'s settings in `.env`: its ports, `KONZILO_PORT_SITE`, `KONZILO_PORT_ADMIN`, `KONZILO_PORT_GIT` and `KONZILO_PORT_PREVIEW`, and, on a server, its hosts and mail, as Konzilo\'s `compose/README.md` says. This machine\'s settings win over whatever the site had: its hosts, ports, addresses and secrets.',
-    '3. Put the secrets in `local-secrets/`, or where `KONZILO_SECRETS` names: `instance-password`, the password of the instance\'s account, `konzilo`, on this machine.',
-    `4. Install the site, \`npm install\`, and import this archive into the site's Compose project: \`npx konzilo import <this archive>\`. It checks the whole archive before it changes anything, and refuses a project that already holds data unless given \`--replace\`.`,
-    '5. Start the site: `docker compose up --wait`. The first start builds the images, which takes some minutes.',
+    '1. Set the site\'s settings in `.env`: its ports, `KONZILO_PORT_SITE`, `KONZILO_PORT_ADMIN`, `KONZILO_PORT_GIT` and `KONZILO_PORT_PREVIEW`, and, on a server, its hosts and mail, as Konzilo\'s `compose/README.md` says. This machine\'s settings win over whatever the site had: its hosts, ports, addresses and secrets.',
+    '2. Put the secrets in `local-secrets/`, or where `KONZILO_SECRETS` names: `instance-password`, the password of the instance\'s account, `konzilo`, on this machine.',
+    `3. Import this archive into the site's Compose project: \`konzilo import <this archive>\`. Konzilo's command runs the newest release of the major the site's \`package.json\` names as \`engines.konzilo\`, ${majorOf(core)}, never one older than Konzilo ${core}, which made this archive. It checks the whole archive before it changes anything, and refuses a project that already holds data unless given \`--replace\`.`,
+    '4. Start the site: `konzilo up`. The first start fetches the images, which takes some minutes.',
     '',
     'The instance\'s account, `konzilo`, belongs to whoever runs this machine: the import gives it the password in `instance-password`. It is not Konzilo\'s makers\'. The site\'s own people keep their accounts and their roles, Admin, Editor or Reviewer.',
     '',

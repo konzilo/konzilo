@@ -11,7 +11,9 @@
 // A build first brings the source through every migration step of the site's code it has not been
 // brought through, as one save by the migrator (ADR 0091), and, once its release is current, brings
 // each coming version that went out into its post's own source file, as one save by the version
-// writer (ADR 0098).
+// writer (ADR 0098). Between builds it asks Forgejo's feed again about each push a change only an
+// Admin may make waits on, and builds once the feed names it, or once it has waited its time
+// (ADR 0008).
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -27,6 +29,7 @@ import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
 import { buildOnRequest } from '../src/build/requests.js';
 import { forgejoRoles } from '../src/build/roles.js';
+import { rolesFolderOf } from '../src/build/roles-folder.js';
 import { SHARE_REQUESTS, shareBuilds } from '../src/build/shares.js';
 import { searchDocumentsCommand, siteSearch } from '../src/build/search-index.js';
 import { contentSteps, forgejoStepSave, intakeCheck } from '../src/build/steps.js';
@@ -107,7 +110,7 @@ const purgeRecords = purgeRecordReader({ forgejo: FORGEJO, repository, token });
 const purges = purgeMarks({ reader: purgeRecords, file: join(work, 'purge-mark') });
 
 const code = codeOf('/site', `${SITE_FOLDER}/node_modules/@kntnt/konzilo`);
-const roles = forgejoRoles({ forgejo: FORGEJO, repository, token: secret('roles-token'), instance: INSTANCE_ACCOUNT, folder: join(work, 'roles'), carried: async () => (await purgeRecords.record()).pushes });
+const roles = forgejoRoles({ forgejo: FORGEJO, repository, token: secret('roles-token'), instance: INSTANCE_ACCOUNT, folder: rolesFolderOf(work), carried: async () => (await purgeRecords.record()).pushes, purgedAt: () => control.purgedAt() });
 const intake = intakeCommand({
   program: '/konzilo/bin/konzilo-intake.js',
   siteFolder: SITE_FOLDER,
@@ -215,6 +218,7 @@ await buildOnRequest({
   build,
   shares,
   check,
+  recheck: roles.recheck({ source, request: () => control.request() }),
   going: () => !stopping,
   built: () => {
     if (!first) return;

@@ -211,3 +211,26 @@ test('has each test worker the gate starts mark its file\'s start and end, and n
   const marks = readFileSync(join(run.path, 'marks.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
   assert.deepEqual(marks.map(({ mark, step, file, code }) => [mark, step, file, code]), [['file', 'start', 'acceptance/small.test.js', undefined], ['file', 'end', 'acceptance/small.test.js', 0]]);
 });
+
+test('has each test worker the gate starts mark every browser it launches, by its engine', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-mark-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const run = openRun({ label: 'gate', env: { KONZILO_GATE_REPORTS: folder } });
+  mkdirSync(join(folder, 'acceptance'));
+  // The core's own playwright-core, whose launch fails at once for a browser that is not there.
+  const playwright = new URL('../node_modules/playwright-core/index.mjs', import.meta.url).href;
+  writeFileSync(join(folder, 'acceptance/browsers.test.js'), [
+    "import { test } from 'node:test';",
+    `import { chromium, webkit } from ${JSON.stringify(playwright)};`,
+    "test('launches two engines', async () => {",
+    "  for (const engine of [webkit, chromium, webkit]) await engine.launch({ executablePath: '/nonexistent/browser' }).catch(() => {});",
+    '});',
+    '',
+  ].join('\n'));
+  const env = { ...process.env, ...run.env, NODE_OPTIONS: `--import=${new URL('../scripts/gate-mark.js', import.meta.url).href}` };
+  delete env.NODE_TEST_CONTEXT;
+  const ran = spawnSync(process.execPath, ['--test', 'acceptance/browsers.test.js'], { cwd: folder, env, encoding: 'utf8' });
+  assert.equal(ran.status, 0, ran.stderr);
+  const marks = readFileSync(join(run.path, 'marks.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(marks.filter(({ mark }) => mark === 'browser').map(({ file, engine }) => [file, engine]), [['acceptance/browsers.test.js', 'webkit'], ['acceptance/browsers.test.js', 'chromium'], ['acceptance/browsers.test.js', 'webkit']]);
+});

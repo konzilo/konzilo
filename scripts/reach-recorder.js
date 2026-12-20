@@ -134,8 +134,11 @@ export function spawnedLines({ program, args = [], cwd = process.cwd(), env = pr
 }
 
 // What a docker command starts that this cannot follow: a container started by itself, an image
-// built, or a site's containers started without the reach's own Compose file
-// (acceptance/lib/reach.js), whose Node then records nothing.
+// built, a site's containers started without the reach's own Compose file
+// (acceptance/lib/reach.js), whose Node then records nothing, or a site's volumes removed before the
+// harness has read what its containers keep there of their records, which says so by
+// KONZILO_REACH_READ: brought down with them, its containers removed with theirs, or a volume
+// removed by its name, as an import that keeps a volume does.
 const VALUED = new Set(['-f', '--file', '-p', '--project-name', '--profile', '--env-file', '--progress', '--project-directory', '--ansi', '--parallel', '--context', '-c', '--host', '-H', '--log-level', '-l', '--config']);
 export function dockerLines(args, env = process.env) {
   const words = [];
@@ -152,8 +155,16 @@ export function dockerLines(args, env = process.env) {
   if (['run', 'create', 'build', 'buildx'].includes(first) || (['container', 'image'].includes(first) && ['run', 'create', 'build'].includes(second))) {
     return [`u docker ${words.join(' ')}, whose Node records nothing`];
   }
-  if (first === 'compose' && ['up', 'run', 'create'].includes(second) && (files || !String(env?.COMPOSE_FILE ?? '').includes('konzilo-reach'))) {
+  const named = String(env?.COMPOSE_FILE ?? '').includes('konzilo-reach');
+  if (first === 'compose' && ['up', 'run', 'create'].includes(second) && (files || !named)) {
     return [`u docker compose ${second} without the reach's own Compose file, whose Node records nothing`];
+  }
+  if (named && !env?.KONZILO_REACH_READ) {
+    const volumes = args.some((arg) => ['-v', '--volumes', '--volumes=true'].includes(String(arg)));
+    if (first === 'compose' && ['down', 'rm'].includes(second) && volumes) {
+      return [`u docker compose ${second} --volumes before what the site's containers keep of their records was read`];
+    }
+    if (first === 'volume' && ['rm', 'remove'].includes(second)) return ["u docker volume rm before what the site's containers keep of their records was read"];
   }
   return [];
 }
@@ -172,11 +183,14 @@ const pathOf = (value) => {
 
 // npm installing a site's dependencies copies the core into it, where the copy records what reads
 // it; npm itself reads every file it copies, which no run depends on. So does the builder's record
-// of what a site's dependencies were installed from, which tells only whether they have changed.
+// of what a site's dependencies were installed from, which tells only whether they have changed,
+// and what links the image's core and Astro into a site's copy, which reads only the commands their
+// package.json names, as the lock holds them too.
+const PREPARING = new Set(['compose/builder/installed-from.js', 'compose/builder/image-packages.js']);
 export const copying = (argv, cwd, roots) => {
   const script = String(argv[1] ?? '');
   if (/(?:^|[/\\])(?:npm-cli|npx-cli)\.js$|[/\\]bin[/\\]np[mx]$/.test(script)) return !treePathOf(resolve(cwd), roots);
-  return treePathOf(resolve(script), roots) === 'compose/builder/installed-from.js';
+  return PREPARING.has(treePathOf(resolve(script), roots));
 };
 
 // A package.json or a lock read by a dependency's own code, such as a resolver, is read for what
@@ -203,10 +217,12 @@ function start(folder) {
     const first = seen.size === 0;
     seen.add(line);
     try {
+      // The folder is made by the gate, or the harness, before the run, and kept until its records
+      // are read; one in a container's own work folder, by the container's first record.
+      if (first) fs.mkdirSync(folder, { recursive: true });
       append(file, `${first ? `${header}\n` : ''}${line}\n`);
     } catch {
-      // A process that cannot write leaves its record short, which nothing tells: the folder is
-      // made by the gate, or the harness, before the run, and kept until its records are read.
+      // A process that cannot write leaves its record short, which nothing tells.
       writable = false;
     }
   };

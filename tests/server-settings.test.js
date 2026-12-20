@@ -143,6 +143,8 @@ test('refuses a server whose secrets, or Forgejo\'s SMTP password, lie within th
   assert.deepEqual(within(['KONZILO_FORGEJO_SMTP_PASSWORD_FILE']).map(({ setting }) => setting), ['KONZILO_FORGEJO_SMTP_PASSWORD_FILE']);
   assert.match(within(['KONZILO_FORGEJO_SMTP_PASSWORD_FILE'])[0].says, /lies within the site's folder/);
   assert.deepEqual(within(['KONZILO_SECRETS'], { KONZILO_SECRETS: './local-secrets' }).length, 1, 'one refusal of a setting');
+  // Compose's own default, where server.env names none: the site's local-secrets/, by its path.
+  assert.match(within(['KONZILO_SECRETS'], { KONZILO_SECRETS: '/srv/konzilo/site/local-secrets' })[0].says, /^the folder of the server's own secrets is not set, and the site repository's local-secrets\/ holds a local copy's known passwords: /);
   assert.deepEqual(within([]), []);
 });
 

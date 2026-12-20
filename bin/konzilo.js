@@ -4,8 +4,8 @@
 // import` makes the folder's project the site an archive holds, `konzilo restore` makes it the
 // site a backup holds, making again every purge made since (ADR 0099), `konzilo start` starts the
 // site once its images' signatures check, `konzilo update` takes a server's site to the commit its
-// repository has moved to, bringing the previous version back where the new one does not come up
-// (ADR 0013), and `konzilo first-password` gives a person a first password, after a scrubbed
+// repository has moved to and the newest release of the major its files name, bringing the
+// previous files and release back where the new ones do not come up (ADR 0013), and `konzilo first-password` gives a person a first password, after a scrubbed
 // import where no mail brings one. What it is asked is in src/archive/command.js, and what it does
 // in src/archive/export.js, src/archive/import.js and src/update/update.js. A passphrase is asked
 // for before anything else is done, so that no one waits on a long export to be asked.
@@ -18,6 +18,7 @@
 // standard error is a diagnostic as GNU writes one, its progress among them: the command's name,
 // then the message from a lowercase start, its sentences as they are, with no full stop at the end.
 
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -32,6 +33,8 @@ import { coreVersion } from '../src/archive/version.js';
 import { momentOf } from '../src/format/moment.js';
 import { markedRestore } from '../src/update/restore-mark.js';
 import { checkImages, serverOf, startSite, updateSite } from '../src/update/update.js';
+import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
+import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
 
 const log = (line) => process.stderr.write(`konzilo: ${line}\n`);
 const args = process.argv.slice(2);
@@ -39,8 +42,10 @@ const [command, ...rest] = args;
 const folder = process.cwd();
 
 const options = optionsOf(args);
+// The usage of `command`, a developer's among them, or of every command.
+const usage = (of) => (DEVELOPER_COMMANDS.includes(of) ? developerUsageOf(of) : usageOf(of) + (usageOf(of) === usageOf() ? `\n\n${developerUsageOf()}` : ''));
 if (options.includes('-h') || options.includes('--help')) {
-  process.stdout.write(`${usageOf(command)}\n`);
+  process.stdout.write(`${usage(command)}\n`);
   process.exit(0);
 }
 if (options.includes('--version')) {
@@ -48,11 +53,13 @@ if (options.includes('--version')) {
   process.exit(0);
 }
 if (command === undefined) {
-  process.stderr.write(`${usageOf()}\n`);
+  process.stderr.write(`${usage()}\n`);
   process.exit(2);
 }
 
 try {
+  // A command is taken by the table alone (src/konzilo-commands.js), so that none is taken unlisted.
+  if (!KONZILO_COMMANDS.includes(command)) throw new UsageError(command.startsWith('-') ? `unknown option '${command}'` : `unknown command '${command}'`);
   if (command === 'export') {
     const request = exportRequest(rest);
     const warning = lockWarning(request);
@@ -89,19 +96,30 @@ try {
     await startSite(serverOf({ folder, key }), { log });
     log('the site is started');
   } else if (command === 'update') {
-    const { key } = serverRequest(command, rest);
-    await updateSite(serverOf({ folder, key }), { log });
+    const { key, releaseOnly, major, repository } = serverRequest(command, rest);
+    await updateSite(serverOf({ folder, key }), { log, releaseOnly, major, repository });
   } else if (command === 'first-password') {
     const { name } = firstPasswordRequest(rest);
     const given = await firstPassword({ folder, name });
     log(`${given.login} signs in with this password once, then chooses their own and sets up a second factor:`);
     process.stdout.write(`${given.password}\n`);
+  } else if (DEVELOPER_COMMANDS.includes(command)) {
+    // A site's folder as Konzilo's command names it (src/launcher), else the working folder; the
+    // release in use as it names it, else this one's.
+    const gitConfig = (key) => {
+      try {
+        return execFileSync('git', ['config', key], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      } catch {
+        return '';
+      }
+    };
+    process.exitCode = await developerCommand(command, rest, { folder, site: process.env.KONZILO_SITE_DIR || folder, release: process.env.KONZILO_RELEASE || coreVersion(), env: process.env, log, say: (text) => process.stdout.write(text), gitConfig });
   } else {
-    throw new UsageError(command.startsWith('-') ? `unknown option '${command}'` : `unknown command '${command}'`);
+    throw new Error(`konzilo lists the command ${command}, and takes it nowhere`);
   }
 } catch (error) {
   if (error instanceof UsageError) {
-    const own = ['export', 'import', 'restore', 'start', 'update', 'first-password'].includes(command) ? ` ${command}` : '';
+    const own = KONZILO_COMMANDS.includes(command) ? ` ${command}` : '';
     process.stderr.write(`konzilo: ${error.message}\nTry 'konzilo${own} --help' for more information.\n`);
     process.exit(2);
   }

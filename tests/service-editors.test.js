@@ -110,6 +110,23 @@ describe('the service, for editors', () => {
     assert.deepEqual(others.refusals, [{ file: 'settings.json', reason: 'no' }]);
   }));
 
+  // ADR 0008: a change only an Admin may make that waits for Forgejo's feed to name who pushed it.
+  test('says which of the files that are no post are on their way while the feed has not named who pushed them', withService({}, async ({ origin, control }) => {
+    control.writeRecord({
+      source: 'c2',
+      reason: null,
+      at: '2026-11-04T10:00:00.000Z',
+      posts: { 'pages/aaaaaaaaaaaa.md': { id: 'aaaaaaaaaaaa', type: 'page', title: 'Privacy', state: 'unconfirmed', address: '/privacy/', shown: true, version: 'v1', warnings: [], refusals: [] } },
+      release: { held: {} },
+      refusals: [],
+      warnings: [],
+      unconfirmed: [{ file: 'settings.json', commit: 'c2' }, { file: 'pages/aaaaaaaaaaaa.md', commit: 'c2', post: true }],
+    });
+    const { others } = await (await fetch(`${origin}/_konzilo/status`, { headers: { authorization: 'token may-write' } })).json();
+    assert.deepEqual(others.unconfirmed, [{ file: 'settings.json' }]);
+    assert.deepEqual(others.refusals, []);
+  }));
+
   test('answers for nothing else', withService({}, async ({ origin }) => {
     assert.equal((await fetch(`${origin}/`)).status, 404);
     assert.equal((await fetch(`${origin}/_konzilo/other`)).status, 404);

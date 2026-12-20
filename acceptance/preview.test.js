@@ -3,13 +3,18 @@
 // its own once signed in there, the page itself in the pane, a draft on the page within seconds
 // of a pause, drawn again in place, in the pane and in the window of its own alike, a refusal
 // above the last good page, and none of what the public site offers the world (ADR 0032,
-// ADR 0067).
+// ADR 0067). A fresh start runs in Chromium alone: what each engine makes of the frame's load of
+// the page after its empty first document, the pane's words standing in every frame until then,
+// acceptance/preview-pane.test.js › *the pane, in ${engine}* › *says the preview is starting while
+// its first page waits for the dev server, …* proves in all three, and the words going once the
+// page says it is drawn, the same file's *its word that it waits* (ADR 0014).
 
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
+import { DRAWN_MESSAGE } from '../src/cms/preview/paths.js';
 import { idOf } from '../src/demo-source.js';
 import { sharp } from '../tests/lib/images.js';
 import { ENGINES, openNew } from './lib/editor.js';
@@ -525,7 +530,9 @@ describe('the live preview', () => {
         return false;
       }
     }));`).trim() === 'true';
-  for (const engine of Object.keys(ENGINES)) {
+  // Chromium alone: the frame's load after its empty first document, frame by frame, and the
+  // page's word that it is drawn are proved in each engine by preview-pane (ADR 0014).
+  for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
     describe(`a fresh start, in ${engine}`, () => {
       test('makes its first run as it starts, starts no dev server until a form is opened, then shows the page within a few seconds, saying that it waits until it is drawn', async () => {
         const session = await openEditor(engine, site);
@@ -549,8 +556,9 @@ describe('the live preview', () => {
           await openPost(page);
           // What the pane shows at each frame the browser draws: its words that it waits, the busy
           // indicator beside them, the region of the page marked busy, and whether the frame
-          // there has drawn its page, as its own load says.
-          await paneOf(page).locator('body').evaluate((body, words) => {
+          // there has drawn its page, as the page says once it is read and drawn, or, where it says
+          // nothing, its load; until the words have gone, and when, by the pane's clock.
+          await paneOf(page).locator('body').evaluate((body, [words, drawnKind]) => {
             const pane = body.ownerDocument;
             const view = pane.defaultView;
             const drawn = new WeakSet();
@@ -564,15 +572,21 @@ describe('the live preview', () => {
             };
             watch();
             new view.MutationObserver(watch).observe(pane, { childList: true, subtree: true });
+            view.addEventListener('message', ({ source, data }) => {
+              const frame = [...pane.querySelectorAll('iframe')].find((one) => one.contentWindow === source);
+              if (frame && data?.type === drawnKind) drawn.add(frame);
+            });
             view.konziloSamples = [];
+            view.konziloWordsGone = null;
             const sample = () => {
               const note = [...pane.querySelectorAll('[role="status"]')].find((one) => words.some((said) => one.textContent.includes(said)));
               const frame = pane.querySelector('iframe');
               view.konziloSamples.push({ note: Boolean(note), indicator: Boolean(note?.querySelector('[aria-hidden="true"]')), busy: pane.querySelector('[aria-busy="true"]') !== null, drawn: Boolean(frame && drawn.has(frame)) });
-              if (!frame || !drawn.has(frame)) view.requestAnimationFrame(sample);
+              if (!note && view.konziloSamples.some((one) => one.note)) view.konziloWordsGone ??= view.performance.timeOrigin + view.performance.now();
+              if (!frame || !drawn.has(frame) || note) view.requestAnimationFrame(sample);
             };
             sample();
-          }, WAITED);
+          }, [WAITED, DRAWN_MESSAGE]);
           await frameOf(page).getByRole('heading', { level: 1, name: POST }).waitFor({ timeout: ON_THE_PAGE });
           const shownAfter = (Date.now() - opened) / 1000;
           console.log(`# ${engine}: first run ${runs.at(-1)[1]} s at the start; the page shown ${shownAfter.toFixed(1)} s after the form was opened`);
@@ -582,6 +596,20 @@ describe('the live preview', () => {
           assert.deepEqual(samples.filter(({ note, drawn }) => !note && !drawn), [], 'nothing blank between the words and the page');
           assert.deepEqual(samples.filter(({ note, indicator, busy }) => note && (!indicator || !busy)), [], 'busy while the words stand');
           for (const said of WAITED) await paneOf(page).getByText(said).waitFor({ state: 'detached', timeout: ON_THE_PAGE });
+          // How long the words stood once the page could be used: from when the page was read to
+          // when they went, and from then to its load, which waits for its images too, each by
+          // its own clock; unless the page was drawn again meanwhile.
+          const wordsGone = await paneOf(page).locator('body').evaluate((body) => body.ownerDocument.defaultView.konziloWordsGone);
+          const timed = await frameOf(page).locator('html').evaluate(() => new Promise((resolve) => {
+            const times = () => {
+              const [at] = performance.getEntriesByType('navigation');
+              resolve({ began: performance.timeOrigin, read: performance.timeOrigin + at.domContentLoadedEventEnd, loaded: performance.timeOrigin + at.loadEventEnd });
+            };
+            if (document.readyState === 'complete') setTimeout(times);
+            else window.addEventListener('load', () => setTimeout(times), { once: true });
+          })).catch(() => null);
+          if (timed === null || wordsGone === null || timed.began > wordsGone) console.log(`# ${engine}: the first page was drawn again before it was timed`);
+          else console.log(`# ${engine}: the first page read ${Math.round(timed.read - timed.began)} ms after it was asked for, its load ${Math.round(timed.loaded - timed.read)} ms after that; the words that the pane waits went ${Math.round(wordsGone - timed.read)} ms after it was read`);
           // A later form shows its page within about a second.
           await page.goto(`${site.origin.admin}/#/collections/articles`);
           const later = Date.now();

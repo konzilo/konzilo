@@ -333,7 +333,6 @@ services:
       # Each open share link's build, which the role for editors serves (ADR 0032).
       - share-releases:/share-releases
       - ${KONZILO_SITE_DIR:-.}:/site:ro
-      - ${KONZILO_CORE}:${KONZILO_CORE}:ro
 
   # The service, in its role for editors (ADR 0044): Forgejo's webhook and the clock each ask
   # for a build, and the editor asks how publishing stands, and reads the forms' submissions from
@@ -492,7 +491,6 @@ services:
       - preview-work:/work
       - preview-secret:/secret:ro
       - ${KONZILO_SITE_DIR:-.}:/site:ro
-      - ${KONZILO_CORE}:${KONZILO_CORE}:ro
 
   # The data sources (ADR 0044): it runs the site's own modules that its description declares under
   # `sources`, one run at a time, as `editors` hands each in, in a folder only the two of them
@@ -528,6 +526,9 @@ services:
       - sources-work:/work
       - sources-control:/sources-control
       - ${KONZILO_SITE_DIR:-.}:/site:ro
+      # The core's files at their own path, from which a run of the core's acceptance suite loads
+      # what records the reach of the site's own modules (ADR 0103); a release's Compose file has
+      # no such mount.
       - ${KONZILO_CORE}:${KONZILO_CORE}:ro
 
   # The purge (ADR 0078): it sleeps until the service asks for an Admin's purge, in a folder only
@@ -623,6 +624,32 @@ services:
       KONZILO_ACCOUNT: ${KONZILO_ACCOUNT}
     volumes:
       - state:/state:ro
+
+  # A developer's `konzilo dev`, `konzilo build` and `konzilo run <script>` (ADR 0011), run only
+  # when asked, as `docker compose run --rm develop <command>`: the site's code in a copy of its own,
+  # content included, with the core and Astro from the image, and the site's folder mounted, for the
+  # copy to follow and for what a build or a script writes to be given back (bin/konzilo-develop.js).
+  # Astro's dev server's port is published on this machine alone. It is in a network of its own,
+  # with a way out, for the site's own packages, and nothing else of the site's on it.
+  develop:
+    <<: *hardened
+    build: *builder
+    image: konzilo-builder:${KONZILO_SITE}
+    profiles: [tools]
+    init: true
+    networks: [develop]
+    stop_grace_period: 2s
+    cpu_shares: 1024
+    mem_limit: 3g
+    entrypoint: ["node", "/konzilo/bin/konzilo-develop.js"]
+    ports:
+      - 127.0.0.1:${KONZILO_PORT_DEV:-4321}:${KONZILO_PORT_DEV:-4321}
+      - "[::1]:${KONZILO_PORT_DEV:-4321}:${KONZILO_PORT_DEV:-4321}"
+    environment:
+      KONZILO_PORT_DEV: ${KONZILO_PORT_DEV:-4321}
+    volumes:
+      - develop-work:/work
+      - ${KONZILO_SITE_DIR:-.}:/site
 
   # The backup (ADR 0099): it sleeps, and wakes at the times of each destination's level, which the
   # settings name, KONZILO_BACKUP_1 to KONZILO_BACKUP_3 (README.md, What a server sets), and backs
@@ -740,9 +767,9 @@ services:
 # account-password-<name> (README.md, What another arrangement sets).
 secrets:
   instance-password:
-    file: ${KONZILO_SECRETS:-./local-secrets}/instance-password
+    file: ${KONZILO_SECRETS:-${KONZILO_SITE_DIR}/local-secrets}/instance-password
   account-password:
-    file: ${KONZILO_SECRETS:-./local-secrets}/account-password
+    file: ${KONZILO_SECRETS:-${KONZILO_SITE_DIR}/local-secrets}/account-password
   # The password of the SMTP server Forgejo sends its mail through, which a local copy, sending its
   # mail to its mailbox, has empty.
   forgejo-smtp-password:
@@ -774,6 +801,8 @@ networks:
   sources:
   # The backup's own, with a way out and nothing else of the site's on it.
   backup:
+  # A developer's own commands', with a way out and nothing else of the site's on it.
+  develop:
 
 volumes:
   forgejo-data:
@@ -816,3 +845,5 @@ volumes:
   backup-control:
   backup-work:
   purges-made:
+  # A developer's copy of the site's code, kept between runs for what it installed.
+  develop-work:

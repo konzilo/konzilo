@@ -29,6 +29,7 @@ import { heldByOf } from './publishing-sets.js';
 import { groupBy, isLive, ofPost, stateOf } from './run.js';
 import { heldChange, heldReason, sourceHolding } from './source-accounts.js';
 import { publishedMoment, scheduleOf, shownTriggers } from './triggers.js';
+import { notAnAdmin } from './unconfirmed.js';
 import { fieldValued, say } from './words.js';
 
 const STATUSES = new Set(POST_STATUSES);
@@ -89,7 +90,7 @@ function ownStateOf(version, run) {
   // A legal page's coming version is an Admin's alone, as a change to the page is, whatever its status.
   const pushed = run.changes?.[version.path];
   if (run.chosen.legalPages.includes(post.id) && pushed?.admin === false) {
-    return refuse(run, version, { reason: say('refusal.admin-legal-version', { by: pushed.by ?? say('about.someone') }) });
+    return refuse(run, version, notAnAdmin(pushed, 'refusal.admin-legal-version'));
   }
   const { status = DRAFT } = version.fields;
   if (status === DRAFT || status === null) return undefined;

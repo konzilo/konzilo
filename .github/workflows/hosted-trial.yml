@@ -1,0 +1,87 @@
+# The hosted trial (ADR 0109): acceptance files of one commit on GitHub's standard runners, in at
+# most five groups of whole files, one site at a time on each runner, as the gate runs them on the
+# Mac, so that the time to a complete result can be measured against the gate's. No result of it
+# counts toward any gate: `node scripts/hosted.js check <run>` on the Mac holds each group's result
+# to the plan and to the run GitHub says it was, and writes its verdict outside the gate record.
+#
+# It runs only where asked: at a push to a branch whose name ends in `-trial-<word>`, every portable
+# file in the commit, or the pilot's one file where the word is `pilot`; and by hand, with the files
+# due named. It runs on the standard runners, which cost a public repository nothing, with no
+# secret, a token that can only read and is kept out of the checkout, and nothing that publishes.
+# What its commands write stays on the runner; only a sanitised summary reaches the log, and each
+# result, sanitised and bounded, is kept for three days.
+
+name: Hosted trial
+
+on:
+  push:
+    branches: ['**-trial-*']
+  workflow_dispatch:
+    inputs:
+      files:
+        description: The acceptance files due, space apart, as the gate on the Mac selects them; none for every portable file
+        required: false
+        default: ''
+      workers:
+        description: The most groups, from 1 to 5
+        required: false
+        default: '5'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosted-trial-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      count: ${{ steps.plan.outputs.count }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          SCOPE: ${{ endsWith(github.ref_name, '-trial-pilot') && 'pilot' || 'due' }}
+          FILES: ${{ inputs.files }}
+          WORKERS: ${{ inputs.workers || '5' }}
+        run: sh scripts/hosted-trial.sh plan
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hosted-plan-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hosted/plan.json
+          retention-days: 3
+          if-no-files-found: error
+
+  group:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    name: group ${{ matrix.group }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.deadline }}
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          PLAN: ${{ needs.plan.outputs.plan }}
+          GROUP: ${{ matrix.group }}
+        run: sh scripts/hosted-trial.sh group
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hosted-${{ matrix.group }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hosted/out/result.json
+          retention-days: 3
+          if-no-files-found: ignore

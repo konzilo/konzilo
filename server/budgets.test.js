@@ -1,6 +1,6 @@
 // The budgets of a site on a server of its own (ADR 0005): a site installed by the line that installs
-// a site, compose/konzilo-install.sh, from a release of this checkout the test makes, as
-// server/site.test.js installs one, on a throwaway server of the one type the budgets were set on,
+// a site, compose/konzilo-install.sh, with no repository, on the built-in templates, from a release
+// of this checkout the test makes, as server/site.test.js installs one, on a throwaway server of the one type the budgets were set on,
 // compose/budgets.json says which, with fresh names in a test zone; its source given the demo
 // content, as a local copy's seed gives it, and, where KONZILO_TEST_ARTICLES says so, as at a
 // release, 1,000 articles of the test's own beside it, each with a photograph of its own made by
@@ -35,7 +35,9 @@
 //                                                   certifies no release
 //
 // with the environment server/site.test.js says, KONZILO_TEST_CA=production among it at a release.
-// It times each step of its setup and cleanup into the run's record (server/lib/record.js).
+// It writes the content on this machine while its server is made, named and reached, and installs
+// the site once both are done, and times each step of its setup and cleanup into the run's record,
+// those that ran beside each other said so (server/lib/record.js).
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -44,22 +46,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { after, before, describe, test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { standInMail } from '../acceptance/lib/own-server.js';
 import { brokenBudget, budgetReport, readBudgets, serverBudgets } from '../scripts/budgets.js';
 import { givenRun } from '../scripts/gate-report.js';
-import { handedReleases, inputOf, reachedOf, RELEASE_BEFORE, THIS, VERSIONS } from './lib/candidate.js';
+import { releaseAddress } from '../tests/lib/launcher-releases.js';
+import { handedReleases, inputOf, THIS, VERSIONS } from './lib/candidate.js';
+import { siteNames } from './lib/certificates.js';
 import { budgetContent } from './lib/content.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
-import { compose, COMPOSE, install, PLACES, upload } from './lib/prepare.js';
+import { compose, COMPOSE, install, PLACES, reached, upload } from './lib/prepare.js';
 import { changeOf, heldBack, READ, readingsOf } from './lib/readings.js';
 import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/record.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
-import { asking, certificateAuthority, forgejoApi, removedOnce, until, wait } from './lib/run.js';
+import { asking, certificateAuthority, forgejoApi, removedOnce, together, until, wait } from './lib/run.js';
 import { focusFrom, outside, wantedReleases } from './lib/scenarios.js';
-import { siteRepository } from './lib/site-repository.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
@@ -130,7 +133,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
   let remote;
   let server;
   let releases;
-  let repository;
+  let address;
   let tunnelBack;
   let names;
   let token;
@@ -193,7 +196,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     try {
       await making?.remove();
     } finally {
-      repository?.remove();
+      await address?.close();
       releases?.remove();
     }
     rmSync(work, { recursive: true, force: true });
@@ -206,41 +209,38 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     making = makings(lab, { log: say });
     // The candidate, which the line installs the site from: the invocation's, made once for both
     // files, or, for this file run by itself, its own.
-    const versions = wantedReleases({ focus, versions: VERSIONS, releaseBefore: RELEASE_BEFORE, file: 'budgets' });
+    const versions = wantedReleases({ focus, versions: VERSIONS, file: 'budgets' });
     releases = process.env.KONZILO_SERVER_RELEASES
       ? handedReleases(process.env.KONZILO_SERVER_RELEASES, { wanted: versions, input: inputOf(core), publicKey: process.env.KONZILO_SIGNING_PUBLIC_KEY || join(core, 'compose/image-signing-key.pub') })
       : await setup('images', () => makeReleases({ core, name: `konzilo-server-test-${lab.label}`, versions, say }));
-    repository = await siteRepository({
-      core,
-      name: SITE,
-      releases: pathToFileURL(releases.releases).href,
-      tag: `v${THIS}`,
-      files: { 'server-test.yaml': ['services:', ...standInMail(), ''].join('\n') },
-      message: 'Add the server test\'s stand-in SMTP server',
-    });
-    run?.mark({ mark: 'reached', file: 'budgets', ...reachedOf(repository, THIS) });
-    say(`writing ${wanted.content} as source files`);
-    mkdirSync(join(work, 'content'));
-    ({ articles } = await setup('content', () => budgetContent({ site: repository.work, articles: wanted.articles, into: join(work, 'content') })));
-    [saved] = articles;
+    address = await releaseAddress({ folder: releases.releases, published: [`v${THIS}`] });
     const zone = `${lab.label}.${lab.names.zone}`;
-    names = { site: zone, www: `www.${zone}`, admin: `cms.${zone}`, git: `git.cms.${zone}`, preview: `preview.cms.${zone}` };
-
+    names = siteNames(zone);
     execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `${lab.label}-key`, '-f', join(work, 'key')]);
-    server = await setup('server', () => making.server(lab.label, readFileSync(join(work, 'key.pub'), 'utf8').trim(), { ipv6: false, type: wanted.type }));
-    assert.equal(server.type, wanted.type);
-    await setup('names', () => making.point(Object.values(names), server.ipv4));
-    remote = remoteServer({ address: server.ipv4, key: join(work, 'key'), knownHosts: join(work, 'known_hosts'), log });
-    await setup('server', () => remote.reachable());
-    await remote.run(`mkdir -p -m 0700 ${PLACES.test}`, { quiet: true });
-    if (ROOTS.length > 0) await remote.write(`${PLACES.test}/certificate-roots.pem`, TRUSTED.join('\n'));
-    else await remote.run(`cat ${PRODUCTION_ROOTS.join(' ')} > ${PLACES.test}/certificate-roots.pem`, { quiet: true });
-    tunnelBack = await remote.reverse({ [releases.port]: releases.port, [repository.port]: repository.port });
-    say('waiting for the zone\'s servers to answer with the names');
-    await setup('names', () => making.served());
-    say(`installing the site, which pins ${THIS}, by the line`);
+    mkdirSync(join(work, 'content'));
+
+    // The content written here while the server is made, named and reached, and the install once
+    // both are done, each step timed as it runs. The content is the built-in templates' demo
+    // content and site description, which the candidate carries as this checkout holds them.
+    say(`writing ${wanted.content} as source files, beside the server's making`);
+    [{ articles }] = await together(() => setup('content', () => budgetContent({ site: join(core, 'site-template/files'), articles: wanted.articles, into: join(work, 'content') })), async () => {
+      server = await setup('server', () => making.server(lab.label, readFileSync(join(work, 'key.pub'), 'utf8').trim(), { ipv6: false, type: wanted.type }));
+      assert.equal(server.type, wanted.type);
+      await setup('names', () => making.point(Object.values(names), server.ipv4));
+      remote = remoteServer({ address: server.ipv4, key: join(work, 'key'), knownHosts: join(work, 'known_hosts'), log });
+      await setup('server', () => remote.reachable());
+      await remote.run(`mkdir -p -m 0700 ${PLACES.test} && mkdir -p -m 0755 ${PLACES.shared}`, { quiet: true });
+      // The stand-in SMTP server, the server's own Compose file, which server.env names.
+      await remote.write(`${PLACES.shared}/server-test.yaml`, ['services:', ...standInMail(), ''].join('\n'));
+      if (ROOTS.length > 0) await remote.write(`${PLACES.test}/certificate-roots.pem`, TRUSTED.join('\n'));
+      else await remote.run(`cat ${PRODUCTION_ROOTS.join(' ')} > ${PLACES.test}/certificate-roots.pem`, { quiet: true });
+      tunnelBack = await remote.reverse({ [releases.port]: releases.port, [address.port]: address.port });
+      say('waiting for the zone\'s servers to answer with the names');
+      await setup('names', () => making.served());
+    });
+    [saved] = articles;
+    say(`installing the site, on the built-in templates of ${THIS}, by the line`);
     const installed = await setup('install', () => install(remote, core, [
-      '--repository', repository.address,
       '--public-host', names.site,
       '--admin-host', names.admin,
       '--certificate-email', `${lab.label}@${lab.names.zone}`,
@@ -253,9 +253,11 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       '--first-admin-name', ADMIN.name,
       '--first-admin-email', ADMIN.email,
       '--backup', 'none',
-      '--setting', 'COMPOSE_FILE=compose.yaml:vendor/konzilo/compose/server.yaml:server-test.yaml',
+      '--setting', `COMPOSE_FILE=${PLACES.shared}/server-test.yaml`,
+      '--setting', `KONZILO_RELEASE_ADDRESS=${address.address}`,
     ], { publicKey: PUBLIC_KEY }));
     assert.equal(installed.status, 0, installed.said);
+    run?.mark({ mark: 'reached', file: 'budgets', ...(await reached(remote, THIS)) });
     token = (await compose(remote, site, 'run --rm --no-deps --entrypoint cat code /state/instance-token', { quiet: true })).trim();
     say('waiting for the certificates');
     await setup('certificates', async () => {

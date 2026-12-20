@@ -3,12 +3,16 @@
 // in the site's build, as the site's user. The checks are one function with no input or
 // output of its own (src/intake/index.js); this is what reads and writes for it.
 //
-//   konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--granted <file>] [--now <moment>] [--share <path> | --foresee]
+//   konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> [--unconfirmed <file>] | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--granted <file>] [--now <moment>] [--share <path> | --foresee]
 //
 // --admins    a JSON list of the accounts that are Admins
 // --reviewers a JSON list of the accounts that are Reviewers, who change nothing
 // --pushers   a JSON object giving, by each commit, the account that pushed it, as the host
 //             recorded it, since what a commit says of its author anyone can write
+// --unconfirmed a JSON list of the commits whose pusher the host has not named yet, which the
+//             builder still waits for: a change only an Admin may make, last made by one of them,
+//             is held at the version last accepted, as a refusal holds it, and reported apart
+//             from the refusals, as `unconfirmed`, never let through (ADR 0008)
 // --no-roles  hold nothing to a role, as in a developer's own checkout: said out loud,
 //             so that a build that forgets the list stops rather than lets everyone through
 // --site      the site repository, whose site-description.json it reads; here by default
@@ -44,8 +48,9 @@
 // service an Admin declares may name; KONZILO_ORIGIN, where set, the site's own origin, whose
 // host no such service may name either.
 //
-// It prints what the build reports, as JSON: { refusals, warnings, posts, termPages, written,
-// removed, next, granted }, `granted` what of --granted this build removes, in its shape; with --foresee, { foreseen }, each waiting post's foreseen refusals by its
+// It prints what the build reports, as JSON: { refusals, warnings, unconfirmed, posts, termPages,
+// written, removed, next, granted }, `unconfirmed` each change still waited for, { file, commit },
+// with `post` for a post's, and `granted` what of --granted this build removes, in its shape; with --foresee, { foreseen }, each waiting post's foreseen refusals by its
 // source file (src/intake/foresee.js); when the guard stops it, { stopped, refusals, warnings, posts,
 // next }, `stopped` what would go and the deletion's code (src/intake/guard.js).
 // A refusal is data, and exits 0, with other posts published. It exits 3 when the guard
@@ -76,13 +81,13 @@ import { grantedOf, NOTHING_GRANTED } from '../src/granted.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
 const usage = () => {
-  console.error('usage: konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--granted <file>] [--now <moment>] [--share <path> | --foresee]');
+  console.error('usage: konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> [--unconfirmed <file>] | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--granted <file>] [--now <moment>] [--share <path> | --foresee]');
   process.exit(2);
 };
 
 let parsed;
 try {
-  parsed = parseArgs({ allowPositionals: true, options: { site: { type: 'string' }, content: { type: 'string' }, confirm: { type: 'string' }, granted: { type: 'string' }, now: { type: 'string' }, share: { type: 'string' }, foresee: { type: 'boolean' }, admins: { type: 'string' }, reviewers: { type: 'string' }, pushers: { type: 'string' }, 'no-roles': { type: 'boolean' } } });
+  parsed = parseArgs({ allowPositionals: true, options: { site: { type: 'string' }, content: { type: 'string' }, confirm: { type: 'string' }, granted: { type: 'string' }, now: { type: 'string' }, share: { type: 'string' }, foresee: { type: 'boolean' }, admins: { type: 'string' }, reviewers: { type: 'string' }, pushers: { type: 'string' }, unconfirmed: { type: 'string' }, 'no-roles': { type: 'boolean' } } });
 } catch {
   usage();
 }
@@ -91,6 +96,7 @@ if (!given || parsed.positionals.length > 1) usage();
 if (Boolean(parsed.values.admins) === Boolean(parsed.values['no-roles'])) usage();
 if (parsed.values.foresee && parsed.values.share !== undefined) usage();
 if (Boolean(parsed.values.admins) !== Boolean(parsed.values.pushers) || Boolean(parsed.values.admins) !== Boolean(parsed.values.reviewers)) usage();
+if (parsed.values.unconfirmed !== undefined && !parsed.values.pushers) usage();
 
 // What --granted names, as the guard takes it; a file that cannot be read, or holds no such yes, is
 // a wrong call, so that a yes of another shape never reaches the guard.
@@ -138,8 +144,9 @@ const content = resolve(parsed.values.content ?? process.env.KONZILO_CONTENT ?? 
 // gains nothing by it, and no message counts but one the version writer pushed. Such a file is as
 // the save wrote it while no migration step has saved it since, and then names the coming version's
 // file it was brought in from, `versionFile`, by which what the videos' services said of the coming
-// version is the post's (src/intake/videos.js).
-function lastChanges(admins, reviewers, pushers) {
+// version is the post's (src/intake/videos.js). A path whose last change is a commit of
+// `unconfirmed`, whose pusher the host has not named yet, names that commit, `unconfirmed`.
+function lastChanges(admins, reviewers, pushers, unconfirmed = new Set()) {
   const shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: checkout, encoding: 'utf8' }).trim();
   if (shallow !== 'false') throw new Error('a shallow clone cannot say who last changed a file; give the intake the whole history');
   const log = execFileSync('git', ['log', '--no-renames', '--format=%x00%H', '--name-only'], { cwd: checkout, encoding: 'utf8', maxBuffer: 1024 * 1024 * 256 });
@@ -150,9 +157,9 @@ function lastChanges(admins, reviewers, pushers) {
   const feedReaders = {};
   // The version writer's commit of each path it was the last to change.
   const brought = {};
-  const changeBy = (by) => {
+  const changeBy = (by, hash = null) => {
     const reviewer = by !== null && reviewers.includes(by);
-    return { by, admin: !reviewer && by !== null && admins.includes(by), reviewer, feedReader: by === FEED_READER };
+    return { by, admin: !reviewer && by !== null && admins.includes(by), reviewer, feedReader: by === FEED_READER, ...(by === null && unconfirmed.has(hash) ? { unconfirmed: hash } : {}) };
   };
   const migrators = { by: MIGRATOR, admin: true, reviewer: false, feedReader: false };
   for (const commit of log.split('\0').slice(1)) {
@@ -168,7 +175,7 @@ function lastChanges(admins, reviewers, pushers) {
         if (by === FEED_READER && !changes[path].feedReader && !Object.hasOwn(feedReaders, path)) feedReaders[path] = hash;
         continue;
       }
-      changes[path] = changeBy(by);
+      changes[path] = changeBy(by, hash);
       if (by === VERSION_WRITER) brought[path] = hash;
     }
   }
@@ -220,7 +227,7 @@ try {
   const images = await imagesFrom(namedOriginals(originals, files), masters, { atOnce: mastersAtOnce() });
   const ledgerFile = join(content, POST_IDS_FILE);
   const ledger = existsSync(ledgerFile) ? JSON.parse(readFileSync(ledgerFile, 'utf8')) : null;
-  const changes = parsed.values.admins ? lastChanges(readJson(parsed.values.admins), readJson(parsed.values.reviewers), readJson(parsed.values.pushers)) : {};
+  const changes = parsed.values.admins ? lastChanges(readJson(parsed.values.admins), readJson(parsed.values.reviewers), readJson(parsed.values.pushers), new Set(parsed.values.unconfirmed ? readJson(parsed.values.unconfirmed) : [])) : {};
   const adminHost = process.env.KONZILO_ADMIN_ORIGIN ? new URL(process.env.KONZILO_ADMIN_ORIGIN).hostname : null;
   // The host the site is built for, which serves its own pages and so no service's.
   const publicHosts = process.env.KONZILO_ORIGIN ? [new URL(process.env.KONZILO_ORIGIN).host] : [];
@@ -241,12 +248,12 @@ try {
 
   const guard = deletion(postFiles(content, site), result, { confirmed: parsed.values.confirm ?? null, datasets, declared: site.datasets, granted });
   if (guard.stop) {
-    console.log(JSON.stringify({ stopped: { reason: guard.reason, count: guard.count, total: guard.total, paths: guard.paths, datasets: guard.datasets, code: guard.code }, refusals: result.refusals, warnings: result.warnings, posts: result.posts, next: result.next }, null, 2));
+    console.log(JSON.stringify({ stopped: { reason: guard.reason, count: guard.count, total: guard.total, paths: guard.paths, datasets: guard.datasets, code: guard.code }, refusals: result.refusals, warnings: result.warnings, unconfirmed: result.unconfirmed, posts: result.posts, next: result.next }, null, 2));
     await exitOnceWritten(STOPPED_BY_GUARD);
   }
 
   const { written, removed } = writeContent(content, site, result);
-  console.log(JSON.stringify({ refusals: result.refusals, warnings: result.warnings, posts: result.posts, termPages: result.termPages, written, removed, next: result.next, granted: guard.granted }, null, 2));
+  console.log(JSON.stringify({ refusals: result.refusals, warnings: result.warnings, unconfirmed: result.unconfirmed, posts: result.posts, termPages: result.termPages, written, removed, next: result.next, granted: guard.granted }, null, 2));
 } catch (error) {
   console.error(`konzilo-intake: the check broke, and nothing was written: ${error.stack ?? error.message}`);
   await exitOnceWritten(1);

@@ -8,15 +8,22 @@
 // runs stop at the first red, which ends the file's pass and is the red come again where the file
 // has one open, or opens one, and the result goes to the gate record, which tells whether a red
 // gate is settled in part (scripts/gate-record.js). Fewer than ten runs are a short check, which
-// settles nothing.
+// settles nothing, and so are runs of the tests a name picks out of the file, such as one engine's
+// of a test run in each, which a red of the file ends all the same.
 //
-//   node scripts/repeat.js acceptance/<file>.test.js [--times <n>]   ten runs by default
+//   node scripts/repeat.js acceptance/<file>.test.js [--times <n>] [--test-name-pattern <pattern>] [--no-reach]
+//
+// ten runs by default, of every test of the file, or of those whose name the pattern matches, as
+// node --test matches it, each recording what it reaches into a folder thrown away, as a gate's
+// run records it; with --no-reach, none records it, to measure what recording costs a file's run
+// beside its runs with it, and such runs settle no red (ADR 0103).
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 import { runChild } from './gate-files.js';
 import { ACCEPTANCE_FILE, browsersOf, profileOf } from './gate-identity.js';
@@ -57,12 +64,19 @@ const projectsOf = (report, since) => {
   }
 };
 
+// The variables that have a run record what it reaches (scripts/gate-reach.js), which a run
+// without the record is given none of, whatever its caller had.
+const RECORD = ['KONZILO_REACH', 'KONZILO_REACH_ROOTS', 'KONZILO_REACH_CARRIED'];
+
 // Runs `file` of the repository at `root`, at its commit, `times` times in a row alone, each from a
-// fresh clone in `work`: { commit, runs: [{ ms, code, passed, left }], passed, reds, clean,
-// interrupted, profile, browsers }. `docker` runs Docker's command, `env` is given each run,
+// fresh clone in `work`: { commit, pattern, runs: [{ ms, code, passed, left }], passed, reds,
+// clean, interrupted, profile, browsers, reach }; only the tests whose name `pattern` matches,
+// where it is given. `docker` runs Docker's command, `env` is given each run,
 // `stopped()` says whether the runs were told to stop, `say` gets what is said, and `quiet` keeps
-// what the commands write.
-export async function repeatFile({ root, file, times = TIMES, work, env = process.env, docker = onThisMachine, stopped = () => false, running, say = (line) => console.log(line), quiet = false }) {
+// what the commands write. `reach`, true by default, has each run record what it reaches, as a
+// gate's run does; false runs it without the record, to measure what recording costs a run.
+export async function repeatFile({ root, file, times = TIMES, pattern = null, work, env: given = process.env, reach = true, docker = onThisMachine, stopped = () => false, running, say = (line) => console.log(line), quiet = false }) {
+  const env = reach ? given : Object.fromEntries(Object.entries(given).filter(([name]) => !RECORD.includes(name)));
   const stdio = quiet ? 'ignore' : 'inherit';
   const git = (args, cwd) => spawnSync('git', args, { cwd, encoding: 'utf8' });
   const commit = git(['rev-parse', 'HEAD'], root).stdout.trim();
@@ -75,13 +89,13 @@ export async function repeatFile({ root, file, times = TIMES, work, env = proces
   const base = cloneInto(join(work, 'base'));
   if (spawnSync('npm', ['ci', '--no-fund', '--no-audit', '--loglevel=error'], { cwd: base, stdio, env }).status !== 0) throw new Error('npm ci failed');
   if (existsSync(join(base, 'node_modules/playwright-core')) && spawnSync('npx', ['playwright-core', 'install', 'chromium', 'firefox', 'webkit'], { cwd: base, stdio, env }).status !== 0) throw new Error('the browsers did not install');
-  const result = { commit, runs: [], passed: 0, reds: 0, clean: true, interrupted: false, profile: profileOf(base), browsers: browsersOf(base) };
+  const result = { commit, pattern, runs: [], passed: 0, reds: 0, clean: true, interrupted: false, profile: profileOf(base), browsers: browsersOf(base), reach };
   for (let at = 1; at <= times; at += 1) {
     if (stopped()) {
       result.interrupted = true;
       break;
     }
-    say(`\n=== ${file}, run ${at} of ${times}, alone, from a fresh clone of ${commit.slice(0, 8)}\n`);
+    say(`\n=== ${file}${pattern === null ? '' : `, the tests named by ${pattern}`}, run ${at} of ${times}, alone, from a fresh clone of ${commit.slice(0, 8)}\n`);
     const clone = cloneInto(join(work, `run-${at}`));
     // The first clone's install, copied by the file system's own clone where it has one: macOS's
     // own cp, since a GNU cp first on the path has no -c.
@@ -94,11 +108,12 @@ export async function repeatFile({ root, file, times = TIMES, work, env = proces
     const before = dockerHolds(docker);
     // Each run records what it reaches, as a gate's run does, so that it runs under the harness the
     // gate's runs ran under, every container's Node loading the recorder; the record is thrown away.
+    // Without it, the run loads no recorder, here or in its sites' containers.
     const reached = join(work, `reach-${at}`);
-    const recording = existsSync(join(clone, 'scripts/reach-recorder.js')) ? reachEnv({ folder: reached, clone, env }) : {};
+    const recording = reach && existsSync(join(clone, 'scripts/reach-recorder.js')) ? reachEnv({ folder: reached, clone, env }) : {};
     if (recording.KONZILO_REACH) mkdirSync(reached, { recursive: true });
     const began = Date.now();
-    const { status, signal } = await runChild([process.execPath, 'scripts/acceptance.js', file], { cwd: clone, env: { ...env, ...recording, TMPDIR: temporary }, running, quiet });
+    const { status, signal } = await runChild([process.execPath, 'scripts/acceptance.js', ...(pattern === null ? [] : [`--test-name-pattern=${pattern}`]), file], { cwd: clone, env: { ...env, ...recording, TMPDIR: temporary }, running, quiet });
     rmSync(reached, { recursive: true, force: true });
     const ms = Date.now() - began;
     const interrupted = stopped() || signal !== null || [129, 130, 143].includes(status);
@@ -146,16 +161,24 @@ const here = fileURLToPath(import.meta.url);
 
 if (process.argv[1] && resolve(process.argv[1]) === here) {
   const root = fileURLToPath(new URL('../', import.meta.url));
-  const args = process.argv.slice(2);
-  const at = args.indexOf('--times');
-  const times = at === -1 ? TIMES : Number(args[at + 1]);
-  const file = args.filter((arg, index) => !arg.startsWith('--') && (at === -1 || index !== at + 1)).map((arg) => arg.replace(/^\.\//, ''))[0];
+  const usage = 'usage: node scripts/repeat.js acceptance/<file>.test.js [--times <n>] [--test-name-pattern <pattern>] [--no-reach]';
   const fail = (message) => {
     console.error(`repeat: ${message}`);
     process.exit(2);
   };
-  if (!file || !ACCEPTANCE_FILE.test(file) || !existsSync(join(root, file))) fail('usage: node scripts/repeat.js acceptance/<file>.test.js [--times <n>]');
-  if (!Number.isInteger(times) || times < 1) fail('--times is a whole number above nought');
+  let given;
+  try {
+    given = parseArgs({ options: { times: { type: 'string' }, 'test-name-pattern': { type: 'string' }, 'no-reach': { type: 'boolean' } }, allowPositionals: true });
+  } catch (error) {
+    fail(`${error.message}; ${usage}`);
+  }
+  const times = given.values.times === undefined ? TIMES : Number(given.values.times);
+  const pattern = given.values['test-name-pattern'] ?? null;
+  const reach = !given.values['no-reach'];
+  const file = given.positionals.map((arg) => arg.replace(/^\.\//, ''))[0];
+  if (!file || given.positionals.length > 1 || !ACCEPTANCE_FILE.test(file) || !existsSync(join(root, file))) fail(usage);
+  if (!Number.isInteger(times) || times < 1) fail(`--times is a whole number above nought; ${usage}`);
+  if (pattern === '') fail(`--test-name-pattern names the tests to run; ${usage}`);
   if (spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).stdout !== '') fail('commit first: the runs are of a commit, not a working tree');
 
   // A signal reaches the run, which ends as it will; Ctrl-C reaches it from the terminal by itself.
@@ -168,7 +191,7 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
       if (!child) process.exit(128 + constants.signals[signal]);
     });
   }
-  const turn = await takeTurn({ command: `${times} runs of ${file}, alone, each from a fresh clone`, worktree: root });
+  const turn = await takeTurn({ command: `${times} runs of ${file}${pattern === null ? '' : `, the tests named by ${pattern}`}, alone, each from a fresh clone${reach ? '' : ', without the reach recorded'}`, worktree: root });
   const work = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), 'konzilo-repeat-')));
   process.prependListener('exit', () => removeByName({ folders: [work] }));
   // The runs' own report, which their marks and failure reports go to (ADR 0101), named apart from
@@ -177,10 +200,12 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
   const marker = join(work, 'base/scripts/gate-mark.js');
   const env = { ...process.env, ...report.env, NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${new URL(`file://${marker}`).href}`].filter(Boolean).join(' ') };
   if (times < TIMES) console.log(`repeat: a short check, ${times} runs; the rule for a red gate settled in part asks ${TIMES} in a row, and this earns no gate's green`);
+  if (pattern !== null) console.log(`repeat: the tests named by ${pattern} alone, a short check; the rule for a red gate settled in part asks ${TIMES} runs of the whole file, and this settles nothing`);
+  if (!reach) console.log("repeat: without the reach recorded, a measure of what recording costs, whose runs settle no red, since the gate's runs record it");
   const began = Date.now();
   let result;
   try {
-    result = await repeatFile({ root, file, times, work, env, stopped: () => Boolean(stoppedBy), running: (one) => { child = one; } });
+    result = await repeatFile({ root, file, times, pattern, work, env, reach, stopped: () => Boolean(stoppedBy), running: (one) => { child = one; } });
   } catch (error) {
     fail(error.message);
   }
@@ -189,7 +214,7 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
   record.append({ kind: 'repeat', file, times, ...result, report: report.path });
   const ran = result.runs.length;
   const words = result.interrupted ? `stopped after ${ran} of ${times} runs` : result.reds > 0 ? `went red in run ${ran} of ${times}, after ${result.passed} in a row` : `passed ${result.passed} of ${times} runs in a row`;
-  console.log(`\nrepeat: ${file} ${words}, alone, each from a fresh clone of ${result.commit.slice(0, 8)}, under the profile ${result.profile ?? '?'}, ${result.clean ? 'leaving nothing behind' : 'leaving something behind'}, in ${took(Date.now() - began)}`);
+  console.log(`\nrepeat: ${file}${pattern === null ? '' : `, the tests named by ${pattern},`} ${words}, alone, each from a fresh clone of ${result.commit.slice(0, 8)}${result.reach ? '' : ', without the reach recorded'}, under the profile ${result.profile ?? '?'}, ${result.clean ? 'leaving nothing behind' : 'leaving something behind'}, in ${took(Date.now() - began)}`);
   console.log(`  each run: ${result.runs.map(({ ms, passed }) => `${took(ms)}${passed ? '' : ' (red)'}`).join(', ')}`);
   console.log(`  in the gate record, ${record.path}; its report, ${report.path}`);
   process.exit(stoppedBy ? 128 + constants.signals[stoppedBy] : result.passed === times && result.clean ? 0 : 1);

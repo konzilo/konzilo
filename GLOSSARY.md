@@ -32,11 +32,15 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Core**: The released whole of this repository: the Crepe field, the intake, the build, the Node service, the live preview, the Astro integration and the `konzilo` command, as images and one npm package, under one version number. _Avoid_: framework, platform.
 
+**Public API**: What a core release is numbered against by Semantic Versioning: what a site's own files and data rely on, and what editors and Admins use in the editor, as `docs/public-api.md` lists it, which a test holds to the code. What it does not list may change in any release. _Avoid_: interface, contract (the site design contract is a part of it).
+
 **Site**: One website built on Konzilo: its site repository, its source and content repositories and its public pages. _Avoid_: project, instance.
 
-**Site repository**: A thin repository that pins a core release and holds what is the site's own: its site description, templates, styles, components and tests, and any demo content of its own, never its content. _Avoid_: site template, theme.
+**Site repository**: A repository that holds what is the site's own and none of Konzilo: its `package.json`, which names the site's major as `engines.konzilo` and lists neither the core nor Astro, its `.env`, and, where it has templates of its own, its site description, templates, styles, components and tests, and any demo content of its own; never its content, and no `vendor/` or Compose file of Konzilo's. _Avoid_: site template, theme.
 
-**Site template**: The files `new-site` starts a site repository from. A change reaches only sites made after it.
+**Site template**: The files Konzilo starts a site from, `site-template/files/`: those `konzilo new-site` writes as the site's own, its `package.json`, `.env`, `.gitignore` and README, and the built-in templates. A change to the first reaches only sites made after it; one to the built-in templates reaches every site that runs them. _Avoid_: starter, theme.
+
+**Built-in templates**: The site template's Astro configuration, site description and `src/`, which a site whose folder holds no Astro configuration runs from the core release in use, with their content model, and which `konzilo eject` writes into the site's folder as the site's own, after which no update changes them. How they look is part of the public API. _Avoid_: default theme, starter templates, fallback.
 
 **Theme**: A site's look and feel as a whole: Konzilo's components and the site's templates with its design applied. Nothing one delivers, installs or imports. _Avoid_: design (for the whole), theme file.
 
@@ -209,6 +213,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 **Build request**: The flag that starts a site's build; requests written during a build give one more build. _Avoid_: trigger, queue.
 
 **Publish status**: What a post shows its editor: *being published*, *live*, with any warning, *failed*, with each refusal, or, for a scheduled post, *scheduled*, with each *foreseen refusal*, what the check after each build found would refuse it at its moment, or as the site stands now where nothing tells its moment; or *held back*, whatever its own status, for a member its publishing set holds back, naming the member that holds it and why. A coming version has one under its own path, a post's but never *live*, since one that has gone out is its post, and two of its own: that it *waits for its post*, while its post is not published, and that it *has no post*. _Avoid_: build status.
+
+**Unconfirmed change**: A change only an Admin may make, to the settings, a menu, the redirects, the services or a legal page, whose save Forgejo's feed has not yet named the pusher of: the site keeps the version last accepted while the rest of its build goes live, its publish status says that it is being published once Forgejo has confirmed that an Admin saved it, and the builder takes it live once the feed names an Admin, and refuses it where the feed names anyone else, or where ten minutes pass with no name (ADR 0008). _Avoid_: pending change, unverified change.
 
 **Build log**: The file where each build adds one line of JSON as it ends. _Avoid_: build history.
 
@@ -488,6 +494,10 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Peer address**: Where one of a site's programs reaches another, or Forgejo, Typesense or a local copy's mailbox, inside the site's network: an origin, such as `http://forgejo:3000` in Compose, or, for the mailbox, which takes mail by SMTP, a host and a port, such as `mailbox:1025`; never where a browser reaches a host. _Avoid_: internal URL, service name.
 
+**Fixed folder**: A folder the core's code names by its path, which no setting moves, such as `/control` or `/public`: one folder for every program that takes it, which another arrangement provides as Compose mounts it, writable to the programs that write it and read-only to those that only read it (`compose/README.md`, *The fixed folders*). _Avoid_: mount point, volume (Compose's own).
+
+**Fixed port**: A port one of the core's programs listens on, which no setting moves, beside the ports of the web server's hosts: an arrangement that runs several programs in one container, on one loopback, keeps each free for the program that listens on it (`compose/README.md`, *The fixed ports*). _Avoid_: internal port, default port.
+
 **Test zone**: The DNS zone, on a domain of its own, where agents create and remove throwaway test sites. _Avoid_: sandbox.
 
 **Own server**: A site that its owner runs on a server of their own, by Compose and the same files as a local copy, with a settings file of the server's own, `server.env`, beside the site repository's `.env` and outside Git. _Avoid_: self-hosting, production server.
@@ -496,7 +506,19 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **First Admin**: The person a server's settings name, whom the first start that finds no Admin invites by mail, as the *Users* page invites a colleague, so that nobody else can become a new server's Admin. _Avoid_: superuser, initial account, root user.
 
-**Install line**: The line that prepares a fresh Ubuntu server and installs a site on it, run as root, which each core release carries, signed, and whose SHA-256 the Compose guide at the release's tag gives, `konzilo-install.sh`: Docker with user namespaces, a firewall, the system's unattended updates, the account `konzilo` that owns the site, the site repository cloned, `server.env` written from its answers or its options, the secrets, and the first start. _Avoid_: installer, bootstrap script, setup script.
+**Install line**: The line that prepares a fresh Ubuntu server and installs a site on it, run as root, which each core release carries, signed, and whose SHA-256 the Compose guide at the release's tag gives, `konzilo-install.sh`: Docker with user namespaces, a firewall, the system's unattended updates, the account `konzilo` that owns the site, Konzilo's command, the site repository cloned or, where none is named, a site of the server's own made on the built-in templates, `server.env` written from its answers or its options, the release taken, the secrets, and the first start. _Avoid_: installer, bootstrap script, setup script.
+
+**Computer's script**: Konzilo's script for a developer's computer, `konzilo-computer.sh`, run as the person, never as root, on macOS or Linux, which each core release carries, signed, and whose SHA-256 the Compose guide at the release's tag gives: it checks Docker, running, with Compose v2, Node, npm and Git, says how to install what is missing and installs none of them, and installs the launcher for the person, without sudo, in a folder of theirs on their PATH. Unlike the install line, it prepares nothing of the machine. _Avoid_: installer, setup script, install line (the server's).
+
+**Launcher**: Konzilo's command, `konzilo`, one on a computer and on a server: in a site's folder it runs the newest core release of the site's major, taken from the release address into the release store, each file checked against its signature first, by that release's own command, and the release in use where the address does not answer; outside a site's folder, the newest release, or the newest of the major `konzilo new-site --major` asks for; on a server, the release the site runs, until `konzilo update` takes another. _Avoid_: wrapper, shim.
+
+**Major**: The core releases a site's files are made for, which its `package.json` names as `engines.konzilo`, as an extension names the VS Code it is made for: `"1"`, and below 1.0.0 the minor, `"0.43"`. The launcher and a server take every release of it, never a pre-release and never one older than the release in use. _Avoid_: series, channel, pin.
+
+**Release address**: Where the launcher, `konzilo update` and the update timer ask which core releases there are: a setting, `KONZILO_RELEASE_ADDRESS`, by default GitHub's list of Konzilo's releases, read with no token and no account, which a mirror may answer in the same form. Its releases are core releases of Konzilo, never a site's **Release**, its built pages. _Avoid_: update server, feed.
+
+**Release store**: The folder outside every site's folder where the launcher keeps the core releases it has taken, each checked against its signatures, with the release each site's folder runs and the one before it: `~/.local/share/konzilo` under the person's home on a computer, and under the account's on a server. Its releases are core releases of Konzilo, never a site's **Release**, its built pages. _Avoid_: cache, vendor.
+
+**Release in use**: Of a site's folder, as the launcher, the release store and `konzilo update` say it, the core release of Konzilo it runs, which the release store records for it with the one it ran before: the launcher never takes an older one for that folder, runs it where the release address does not answer, and on a server runs it alone until `konzilo update` takes another. Of a site, as an archive, a backup and a build say it, its **Release** that visitors get, the one its `current` link points to; each is said with what it is of, `Konzilo X.Y.Z` or the site's pages. _Avoid_: current version, active release.
 
 **Server test**: The test, `npm run server`, that makes a throwaway server and fresh names in the test zone, starts a site there as an own server is started, proves what no local copy can, holds it to its budgets, and removes the server and its names. _Avoid_: end-to-end test, smoke test, live test.
 
@@ -507,6 +529,10 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 **Budget**: A limit that a measure of the core's images or of a site on a server keeps within, and whose breach fails the run: each image's size, which the gate measures, and a site's start, idle memory, save to the public page and first byte of a page, which the server test measures on one server type, each set by measuring, held in `compose/budgets.json` and said in ADR 0005. _Avoid_: threshold, target, SLO.
 
 **Turn**: The one run at a time on a machine that may start Compose, a browser or an image build of the core, whichever clone or session it comes from: the gate, the acceptance suite or a file of it, a release's image builds and the server test's each take it first, wait while another run holds it, and give it back as they end, and a run one of them starts rides on its turn (ADR 0014). _Avoid_: slot, lock, mutex.
+
+**Progress log**: The file outside any clone that a job of an unattended run, an implementer's, a merger's or the orchestrator's, adds a line to at each step that matters, its moment and what, such as *red test written* or *holding the turn*, by which the watch tells a long job from a stalled one and the run's closing comment times its phases (`docs/agents/waves.md`, *Progress and silence*). _Avoid_: heartbeat (a gate report's), status file.
+
+**Lost observer**: What the watch, `scripts/watch.js`, calls an agent of a run that ended its turn before its report, or with a command of its own left in the background, so that nobody sees its job end: it is resumed by a message to it, or that command is stopped, and no second job is started (`docs/agents/waves.md`, *Progress and silence*). _Avoid_: dead agent, orphan.
 
 **Ceiling profile**: What a site of the acceptance suite runs under: `ceilings`, its own Compose files as the product ships them, or `free`, the same with the harness's own override after them, which lifts each container's ceiling on processors and nothing else, its memory and weight kept; a file says its own, and a test one for a site of its own (ADR 0104). The product names no ceiling on processors (ADR 0005), so the two run a site alike. _Avoid_: mode, unlimited, fast profile.
 
@@ -524,21 +550,23 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Short check**: A run of chosen acceptance files by an author at work, `npm run gate -- --short`, `npm run acceptance` outside the gate, or fewer than ten runs alone, which says so, earns no gate's green and keeps no pass (ADR 0102). _Avoid_: quick gate, partial gate, smoke test.
 
+**Hosted trial**: A run of a commit's acceptance files on GitHub's standard runners by the workflow `Hosted trial`, only where asked: a plan of at most five groups of whole files, each group on a runner of its own as the gate runs its files, and a check on the Mac that holds each group's result to the plan and to the run GitHub says it was; it counts toward no gate or merge (ADR 0109). _Avoid_: remote gate, CI acceptance, cloud run.
+
 **Browser trail**: What an editor's session in the acceptance suite keeps, in order, of what its browser met in every frame: where each went, the size of the viewport and of each frame, each view transition across documents, and each error, console error and promise rejection, sanitised, its last hundred entries; each error's note carries the part of it before (ADR 0101). _Avoid_: timeline, which is the site's moments.
 
 **Time budget**: The time an acceptance file's run in the gate keeps within, its whole seconds in `acceptance/budgets.json`, set from the file's slowest recorded run with room for what varies: a file without one stops the gate, and a file over it runs once more, alone, after the others, and fails the gate only over it again (ADR 0106). _Avoid_: timeout, test limit, quota.
 
 **Core image**: One of the container images a core release builds, one per role where the roles need different things: the web server's, the builder's, the service's, which `editors` and `visitors` run, Typesense's and the backup's; pushed to `ghcr.io/konzilo`, signed by the core's maintainers' key, listed and scanned, and named by its digest. Forgejo's and the mailbox's are their makers' images. _Avoid_: base image, container (the running one).
 
-**Release's Compose files**: The core's `compose.yaml` and server overlay as a core release carries them, `konzilo-compose-X.Y.Z.tgz` beside the package, each core image named by its digest, with the files of the core they name; a site that pins the release keeps them in `vendor/konzilo/`, so that it runs with no checkout of the core. _Avoid_: deploy files.
+**Release's Compose files**: The core's `compose.yaml` and server overlay as a core release carries them, `konzilo-compose-X.Y.Z.tgz` beside the package, each core image named by its digest, with the files of the core they name; the release store keeps them as the release's `core/`, and each Compose command on a site is run with them, so that a site runs with no checkout of the core and holds no Compose file. _Avoid_: deploy files.
 
 **Accepted vulnerability**: A known vulnerability rated critical or high, with a fix, that a core release's scan lets through because the fix waits on a program's makers, named with its image, package and version, why and the day after which it stops a release again, in `compose/accepted-vulnerabilities.json`. _Avoid_: ignored vulnerability, exception.
 
-**Pin**: A package a site repository holds at one exact version. _Avoid_: dependency.
+**Pin**: One exact version of what the core is built from or runs, such as Node's or Forgejo's, with its digest where it has one, held in the core's `versions.env` alone. A site holds no pin: it names its major. _Avoid_: dependency.
 
-**Update**: A change that raises one or more pins. On an own server, `konzilo update` takes it there once the site repository holds it, after a backup, and brings the version before back where the new one does not come up.
+**Update**: A site's move to a later core release of the major its files name. On a developer's computer the launcher takes the newest release at a command; on an own server `konzilo update` takes it, with the commit the site repository's branch has moved to where the site follows one, after a backup, and brings the files and the release before back together where the new ones do not come up. A newer major waits for the site's files to name it, as `engines.konzilo`, which its developer changes, or, for a site on the built-in templates with no repository, its owner by `konzilo update --major`; an older one is never taken. _Avoid_: upgrade, deploy.
 
-**Security fix**: An update that moves each pin to a later version with the same first two numbers, and changes nothing but pins. _Avoid_: hotfix.
+**Security fix**: A patch release that fixes a vulnerability, which reaches a site as every release of its major does. _Avoid_: hotfix.
 
 **Larger update**: An update that is no security fix; it waits for a person. _Avoid_: major update.
 

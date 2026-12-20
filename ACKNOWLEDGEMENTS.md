@@ -33,7 +33,7 @@ The core's images are built on those of Node.js, Caddy and Typesense, and on Deb
 
 ## What makes a release
 
-A release runs these as programs of their own, each from its maker's image, to sign the core's images, list what each holds and scan the lists, and the workflow that checks each push takes the commit by GitHub's own action. None is part of a site.
+A release runs these as programs of their own, each from its maker's image, to sign the core's images, list what each holds and scan the lists, and the workflows on GitHub take the commit, and keep a hosted trial's results, by GitHub's own actions. None is part of a site.
 
 | Program | What it does for a release | License |
 |---|---|---|
@@ -41,7 +41,8 @@ A release runs these as programs of their own, each from its maker's image, to s
 | [Syft](https://github.com/anchore/syft), by Anchore | Lists what each image holds | Apache-2.0 |
 | [Grype](https://github.com/anchore/grype), by Anchore | Scans each list for known vulnerabilities | Apache-2.0 |
 | [Distribution](https://distribution.github.io/distribution/)'s registry | Holds the images the server test releases, on the machine that runs it | Apache-2.0 |
-| [GitHub's checkout action](https://github.com/actions/checkout) (`actions/checkout`), by GitHub | Checks each pushed commit out for the workflow `Linux`, which runs the unit suite in Linux | MIT |
+| [GitHub's checkout action](https://github.com/actions/checkout) (`actions/checkout`), by GitHub | Checks each pushed commit out for the workflow `Linux`, which runs the unit suite in Linux, and for the workflow `Hosted trial` | MIT |
+| [GitHub's upload artifact action](https://github.com/actions/upload-artifact) (`actions/upload-artifact`), by GitHub | Keeps the plan of a run of the workflow `Hosted trial` and each group's result, sanitised, for a few days | MIT |
 
 ## Libraries the code uses directly
 

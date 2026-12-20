@@ -4,24 +4,28 @@
 // site's own files, those a test names itself included, whenever it names them.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
-import { namingReach, reachOverride } from '../acceptance/lib/reach.js';
+import { parse } from 'yaml';
+
+import { keptRecords, namingReach, reachOverride } from '../acceptance/lib/reach.js';
 import { FREE, profiling } from '../acceptance/lib/start-steps.js';
+import { historyOf, outcomeOf, selectFiles, summaryOf } from '../scripts/gate-passes.js';
+import { collectReach, reachFrom, reachStore, recordsIn } from '../scripts/gate-reach.js';
 
-test("the core's own services, and those that run its images, load the recorder, each writing in a folder of its own, and the sources' container is left as it is", () => {
+test("the core's own services, and those that run its images, load the recorder, each writing in a folder of its own", () => {
   const config = { services: {
     builder: { build: { context: '/clone' }, image: 'konzilo-builder:x', environment: { NODE_OPTIONS: '--max-old-space-size=512' } },
     forgejo: { image: 'forgejo' },
     editors: { build: { context: '/clone' }, image: 'konzilo-service:x' },
     preview: { build: { context: '/clone' }, image: 'konzilo-builder:x', volumes: [{ type: 'bind', source: '/clone', target: '/clone', read_only: true }] },
     settings: { image: 'konzilo-builder:x' },
-    sources: { build: { context: '/clone' }, image: 'konzilo-builder:x' },
   } };
-  const { services, untouched } = reachOverride(config, { root: '/clone', folder: '/records' });
+  const { services } = reachOverride(config, { root: '/clone', folder: '/records' });
   assert.deepEqual(Object.keys(services).sort(), ['builder', 'editors', 'preview', 'settings']);
   assert.equal(services.builder.environment.NODE_OPTIONS, '--max-old-space-size=512 --import=file:///konzilo-reach/reach-recorder.mjs');
   assert.equal(services.editors.environment.KONZILO_REACH_ROOTS, '/konzilo:/clone');
@@ -31,9 +35,181 @@ test("the core's own services, and those that run its images, load the recorder,
   // A service that holds the core at its own path loads the recorder from there.
   assert.equal(services.preview.environment.NODE_OPTIONS, '--import=file:///clone/scripts/reach-recorder.js');
   assert.deepEqual(services.preview.volumes, ['/records/preview:/konzilo-reach/out']);
-  // The container that runs a site's own modules, which a test holds to its mounts and to no way
-  // to the others, records nothing, and the run's reach says so.
-  assert.deepEqual(untouched, ['sources']);
+});
+
+// The data sources' container as Compose reads it from the site's files: a work folder and a
+// hand-in of its own, the site's folder, and the core at its own path, read-only.
+const SOURCES = {
+  build: { context: '/clone' },
+  image: 'konzilo-builder:x',
+  environment: { KONZILO_SOURCE_PRIVATE_HOSTS: '' },
+  volumes: [
+    { type: 'volume', source: 'sources-work', target: '/work' },
+    { type: 'volume', source: 'sources-control', target: '/sources-control' },
+    { type: 'bind', source: '/sites/x', target: '/site', read_only: true },
+    { type: 'bind', source: '/clone', target: '/clone', read_only: true },
+  ],
+};
+const sourcesSite = (sources = SOURCES) => ({ name: 'x', services: { sources }, volumes: { 'sources-work': { name: 'x_sources-work' }, 'sources-control': { name: 'x_sources-control' } } });
+
+test("the sources' container records in its own work folder, its mounts, network and user as the product makes them, and keeps its records there", () => {
+  const { services, kept, untouched } = reachOverride(sourcesSite(), { root: '/clone', folder: '/records' });
+  // Its environment alone: the recorder from the core it holds, and a folder in its own volume.
+  assert.deepEqual(services.sources, { environment: { NODE_OPTIONS: '--import=file:///clone/scripts/reach-recorder.js', KONZILO_REACH: '/work/konzilo-reach', KONZILO_REACH_ROOTS: '/konzilo:/clone' } });
+  assert.deepEqual(kept, [{ project: 'x', service: 'sources', folder: '/work/konzilo-reach', volume: 'x_sources-work' }]);
+  assert.deepEqual(untouched, []);
+});
+
+// The data sources' service as Compose reads it from the core's Compose file, for a site at
+// /sites/x of the core at /clone: its variables given, and its mounts in Compose's long form.
+const composedSources = () => {
+  const text = readFileSync(new URL('../compose/compose.yaml', import.meta.url), 'utf8').replaceAll('${KONZILO_CORE}', '/clone').replaceAll('${KONZILO_SITE_DIR:-.}', '/sites/x');
+  const { services, volumes } = parse(text, { merge: true });
+  const mounts = services.sources.volumes.map((mount) => {
+    const [source, target, mode] = mount.split(':');
+    return source.startsWith('/') ? { type: 'bind', source, target, read_only: mode === 'ro' } : { type: 'volume', source, target };
+  });
+  return { name: 'x', services: { sources: { ...services.sources, volumes: mounts } }, volumes: Object.fromEntries(Object.keys(volumes).map((key) => [key, { name: `x_${key}` }])) };
+};
+
+test("the core's Compose file gives the sources' container what its record needs: the core at its own path, and a work folder in a volume of its own", () => {
+  const { kept, untouched } = reachOverride(composedSources(), { root: '/clone', folder: '/records' });
+  assert.deepEqual(untouched, [], "sources no longer holds the core at its own path or its work volume: its reach needs the recorder from elsewhere, such as its image (ADR 0103), or every file that starts a site runs at every gate");
+  assert.deepEqual(kept, [{ project: 'x', service: 'sources', folder: '/work/konzilo-reach', volume: 'x_sources-work' }]);
+});
+
+test("a sources' container that holds neither the core at its own path nor a work folder of its own is left as it is, and the run's reach says so", () => {
+  for (const volumes of [SOURCES.volumes.slice(0, 3), SOURCES.volumes.slice(1)]) {
+    const { services, kept, untouched } = reachOverride(sourcesSite({ ...SOURCES, volumes }), { root: '/clone', folder: '/records' });
+    assert.equal(services.sources, undefined);
+    assert.deepEqual(kept, []);
+    assert.deepEqual(untouched, ['sources']);
+  }
+});
+
+// Docker as the harness asks it of the site in `directory`: the data sources' containers, by
+// `containers`, the volumes there are, by `volumes`, and what `docker cp` copies out of one, by
+// `records`, each a record's name and its text, or the error it gives. Each call is kept in `calls`.
+const dockerOf = ({ containers = ['c0ffee'], volumes = ['x_sources-work'], records = { 'c0ffee-7-a1.reach': '# ["node","/konzilo/bin/konzilo-sources.js"]\nf bin/konzilo-sources.js\nf src/sources/run.js\n' } } = {}) => {
+  const calls = [];
+  const docker = (args, options = {}) => {
+    calls.push({ args, cwd: options.cwd });
+    if (args[0] === 'compose' && args.includes('ps')) return { status: 0, stdout: containers.map((id) => `${id}\n`).join(''), stderr: '' };
+    if (args[0] === 'volume') return volumes.includes(args.at(-1)) ? { status: 0, stdout: '[]', stderr: '' } : { status: 1, stdout: '', stderr: `Error response from daemon: get ${args.at(-1)}: no such volume` };
+    if (args[0] === 'cp') {
+      if (typeof records === 'string') return { status: 1, stdout: '', stderr: records };
+      for (const [name, text] of Object.entries(records)) writeFileSync(join(args[2], name), text);
+      return { status: 0, stdout: '', stderr: '' };
+    }
+    return { status: 1, stdout: '', stderr: `unexpected: docker ${args.join(' ')}` };
+  };
+  return { docker, calls };
+};
+const SOURCES_KEPT = { project: 'x', service: 'sources', folder: '/work/konzilo-reach', volume: 'x_sources-work' };
+
+test("what the sources' container keeps is read out of it, running or stopped, into the run's folder, and the run's reach is incomplete until it is", () => {
+  const reach = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+  try {
+    // The test's own process, on this machine.
+    writeFileSync(join(reach, `${hostname()}-1-a.reach`), '# ["node","acceptance/sources.test.js"]\nf acceptance/sources.test.js\n');
+    const env = { PATH: '/bin' };
+    const { docker, calls } = dockerOf();
+    const kept = keptRecords({ reach, directory: '/sites/x', env, docker });
+    kept.keep([SOURCES_KEPT]);
+    assert.deepEqual(reachFrom(recordsIn(reach).lines).unmeasured, ["the records the container sources of x keeps were not read before the site went"]);
+    kept.read();
+    assert.deepEqual(calls.map(({ args }) => args.join(' ')), ['compose ps --all --quiet sources', `cp c0ffee:/work/konzilo-reach/. ${join(reach, 'sources')}`]);
+    assert.equal(calls[0].cwd, '/sites/x');
+    // The site's removal, which takes its volumes, may follow (scripts/reach-recorder.js).
+    assert.equal(env.KONZILO_REACH_READ, '1');
+    const records = recordsIn(reach);
+    assert.equal(records.containers, 1);
+    assert.deepEqual(reachFrom(records.lines, records), { files: ['acceptance/sources.test.js', 'bin/konzilo-sources.js', 'src/sources/run.js'], lists: [], trees: [], unmeasured: [] });
+  } finally {
+    rmSync(reach, { recursive: true, force: true });
+  }
+});
+
+test("what the sources' container keeps and cannot be read leaves the run's reach incomplete, saying why; one that never ran keeps nothing", () => {
+  const unmeasuredWith = (given) => {
+    const reach = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+    try {
+      const kept = keptRecords({ reach, directory: '/sites/x', env: {}, docker: dockerOf(given).docker });
+      kept.keep([SOURCES_KEPT]);
+      kept.read();
+      return reachFrom(recordsIn(reach).lines).unmeasured;
+    } finally {
+      rmSync(reach, { recursive: true, force: true });
+    }
+  };
+  assert.deepEqual(unmeasuredWith({ records: 'Error response from daemon: Could not find the file /work/konzilo-reach in container c0ffee' }), ['the records the container sources of x keeps could not be read: Error response from daemon: Could not find the file /work/konzilo-reach in container c0ffee']);
+  // Read once: a second removal, the site gone, takes nothing back.
+  const reach = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+  try {
+    const { docker, calls } = dockerOf({ records: 'Error response from daemon: No such container: c0ffee' });
+    const kept = keptRecords({ reach, directory: '/sites/x', env: {}, docker });
+    kept.keep([SOURCES_KEPT]);
+    kept.read();
+    kept.read();
+    assert.equal(calls.length, 2);
+    assert.equal(reachFrom(recordsIn(reach).lines).unmeasured.length, 1);
+  } finally {
+    rmSync(reach, { recursive: true, force: true });
+  }
+  assert.deepEqual(unmeasuredWith({ containers: [] }), ['the records the container sources of x keeps could not be read: its container is gone, and its volume x_sources-work is not']);
+  // No container made and no volume: the site never started it, and nothing ran there.
+  assert.deepEqual(unmeasuredWith({ containers: [], volumes: [] }), []);
+});
+
+// A file that starts a site, as a gate records its run: the test's own process on this machine,
+// the builder in its container, writing in a folder of the run's, and the data sources' container,
+// whose records are read out of it as the site goes.
+test("a file that starts a site keeps its pass across a change to a module none of its run reached, and runs at a change to one the sources' container loaded", () => {
+  const FILE = 'acceptance/live-link.test.js';
+  const clone = fileURLToPath(new URL('../', import.meta.url));
+  const work = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+  const folder = join(work, 'reach');
+  const store = reachStore(join(work, 'gate-reach'));
+  try {
+    mkdirSync(join(folder, 'builder'), { recursive: true });
+    writeFileSync(join(folder, `${hostname()}-1-a.reach`), `# ["node","${FILE}"]\nf ${FILE}\nf acceptance/lib/site.js\nx bin/konzilo.js\n`);
+    writeFileSync(join(folder, 'builder', 'b0b0-7-a.reach'), '# ["node","/konzilo/bin/konzilo-builder.js"]\nf bin/konzilo-builder.js\nf src/astro/tables.js\n');
+    const env = {};
+    const kept = keptRecords({ reach: folder, directory: '/sites/x', env, docker: dockerOf().docker });
+    kept.keep([SOURCES_KEPT]);
+    kept.read();
+    const { reach, unmeasured } = collectReach({ folder, clone, store });
+    assert.deepEqual(unmeasured, []);
+    assert.ok(reach, 'a complete reach');
+
+    const parts = { shared: 'tree-1', resolved: 'r', images: 'images-1', packages: 'p', node: 'n', docker: 'd', browsers: 'b', system: 's', profile: 'ceilings' };
+    const first = [
+      { kind: 'gate', gate: 'g1', at: '2026-12-20T08:00:00Z', commit: 'aaaaaaaa1111', mode: 'gate', identity: parts, own: { [FILE]: 'f-1' } },
+      { kind: 'file', gate: 'g1', at: '2026-12-20T08:02:00Z', file: FILE, result: 'passed', ms: 120_000, tests: { tests: 3, passed: 3, failed: 0, cancelled: 0, skipped: 0 }, reach, unmeasured, reachMs: 400 },
+      { kind: 'end', gate: 'g1', at: '2026-12-20T08:03:00Z', outcome: 'passed' },
+    ];
+    // A change to the product changes the tree and the images' digests, which the reach stands in for.
+    const current = { parts: { ...parts, shared: 'tree-2', images: 'images-2' }, own: { [FILE]: 'f-1' } };
+    const select = (path) => selectFiles({ files: [FILE], history: historyOf(first), current, line: 'passed', changes: { aaaaaaaa1111: [{ status: 'M', path, version: false }] }, reaches: { [reach]: store.load(reach) } });
+
+    const [ran] = select('src/sources/run.js');
+    assert.deepEqual([ran.run, ran.why], [true, 'reached: src/sources/run.js']);
+    const [keptPass] = select('src/datasets/table.js');
+    assert.deepEqual([keptPass.run, keptPass.why, keptPass.from.gate], [false, 'nothing it reached has changed', 'g1']);
+
+    // The gate that keeps it says so, as the gate writes its record from the selection.
+    const second = [
+      { kind: 'gate', gate: 'g2', at: '2026-12-20T09:00:00Z', commit: 'bbbbbbbb2222', mode: 'gate', identity: current.parts, own: current.own },
+      { kind: 'select', gate: 'g2', at: '2026-12-20T09:00:01Z', identity: current.parts, own: current.own, selected: [keptPass] },
+      { kind: 'file', gate: 'g2', at: '2026-12-20T09:00:02Z', file: FILE, result: 'kept', from: keptPass.from },
+      { kind: 'end', gate: 'g2', at: '2026-12-20T09:01:00Z', outcome: 'passed' },
+    ];
+    const history = historyOf([...first, ...second]);
+    const lines = summaryOf({ history, id: 'g2', outcome: outcomeOf(history, 'g2'), ms: 60_000 });
+    assert.ok(lines.some((line) => line.startsWith(`  ${FILE}: kept from g1`)), lines.join('\n'));
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });
 
 test("the site's COMPOSE_FILE names the reach's file last, after the site's own, an override written later, and files a test names", () => {

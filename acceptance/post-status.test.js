@@ -1,5 +1,5 @@
-// How a post stands in its form (ADR 0098), in a site in Compose, in each browser engine, as an
-// Editor: a draft's form has the three choices of status, and a published post's one line that
+// How a post stands in its form (ADR 0098), in a site in Compose, in Chromium, as an Editor: a
+// draft's form has the three choices of status, and a published post's one line that
 // says so, with *New coming version* and *Unpublish* under it, and the list of its coming versions;
 // a coming version begun from the post's form with unsaved changes holds them, is saved as a draft
 // at its first Save and leaves both the post's file and its public page as they were, while the
@@ -14,7 +14,10 @@
 // site at the next build, and its scheduled coming version waits for its post, which its list and
 // the *Publishing* page say; and a post that went out at its moment has the line, and a change to
 // it saves with no choice of status, as published; and a legal page's own form, which an Editor
-// may change, has the line and neither act for her.
+// may change, has the line and neither act for her. What each engine makes of *Unpublish* pressed
+// by Enter, the focus held on the act while it saves and then given to the three choices, and the
+// status message said once, acceptance/post-status-form.test.js › *Unpublish, pressed by Enter and
+// confirmed with a change not saved, …* proves in all three (ADR 0014).
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -34,7 +37,7 @@ const REFUSED = '::form{name="contact"}';
 const STOPPED = 'The page has 1 problem, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problem right, or choose ‘New coming version’ to put the work away as a coming version. What to change:';
 // Each engine's own posts, so that what one leaves behind is no other's: a published one, one
 // that went out at its moment, and a draft; and a scheduled coming version of the published one.
-const OF = Object.fromEntries(Object.keys(ENGINES).map((engine, index) => [engine, {
+const OF = Object.fromEntries(Object.keys(ENGINES).filter((name) => name === 'chromium').map((engine, index) => [engine, {
   pub: `a5020000000${index}`,
   out: `a5020000001${index}`,
   draft: `a5020000002${index}`,
@@ -142,7 +145,9 @@ describe('how a post stands in its form, in Compose', () => {
 
   after(() => site?.remove());
 
-  for (const engine of Object.keys(ENGINES)) {
+  // Chromium alone: its Unpublish by Enter, with its focus and its message, is proved in each
+  // engine by post-status-form (ADR 0014).
+  for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
     test(`a published post's form holds what is out, begins its coming versions, lists them and unpublishes the post, in ${engine}`, { timeout: 1_200_000 }, async () => {
       const { pub, out, draft, waiting, title, moment } = OF[engine];
       const pubPath = `articles/${pub}.md`;

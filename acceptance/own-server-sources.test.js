@@ -110,7 +110,7 @@ describe('a site\'s data sources on a server of its own, on this machine', () =>
       '',
     ].join('\n'));
     writeFileSync(join(site.directory, 'server.env'), `${Object.entries({
-      COMPOSE_FILE: `compose.yaml:${join(core, 'compose/server.yaml')}:server-sources.yaml`,
+      COMPOSE_FILE: `${join(core, 'compose/compose.yaml')}:${join(core, 'compose/server.yaml')}:server-sources.yaml`,
       COMPOSE_PROFILES: '',
       KONZILO_PORT_MAIL: '',
       KONZILO_SECRETS: secrets,

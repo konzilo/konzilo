@@ -130,7 +130,10 @@ test('says that the service\'s data holds the data sources, their settings, secr
 // default, so that a variable with a default no one is told of cannot slip in, the server
 // overlay's among them, which a server's settings are. One that only another arrangement sets is
 // in that table instead. An empty default is said in words, since a code span cannot be empty, and
-// a default within a default is written as a plain `${NAME}`.
+// a default within a default is written as a plain `${NAME}`. The table names too the settings of
+// `server.env` that Konzilo's command reads of it, which Compose has no default for, each by the
+// module that reads it.
+const COMMAND_READS = Object.freeze({ KONZILO_RELEASE_ADDRESS: 'src/launcher/main.js', COMPOSE_FILE: 'src/site-compose.js' });
 test('names every variable it or the server overlay has a default for in the guide, with that default', () => {
   const defaultsIn = (text) => Object.fromEntries([...text.matchAll(/\$\{([A-Z_]+):?-((?:[^${}]|\$\{[A-Z_]+(?::-)?\})*)\}/g)].map(([, name, value]) => [name, value === '' ? null : value.replaceAll(':-}', '}')]));
   const local = defaultsIn(compose);
@@ -140,7 +143,13 @@ test('names every variable it or the server overlay has a default for in the gui
   assert.ok(Object.hasOwn(defaults, 'KONZILO_FORGEJO_MAIL'));
   assert.ok(Object.hasOwn(defaults, 'KONZILO_PUBLIC_HOST'));
   const arranged = tableOf('What another arrangement sets');
-  assert.deepEqual(tableOf('What a server sets'), Object.fromEntries(Object.entries(defaults).filter(([name]) => !Object.hasOwn(arranged, name))));
+  const server = tableOf('What a server sets');
+  for (const [name, module] of Object.entries(COMMAND_READS)) {
+    assert.ok(!Object.hasOwn(defaults, name), `${name} has no default of Compose's`);
+    assert.ok(Object.hasOwn(server, name), `${name} in the guide`);
+    assert.match(read(module), new RegExp(`'server\\.env'\\)[^\\n]*\\.${name}\\b`), `${module} reads ${name} of server.env`);
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(server).filter(([name]) => !Object.hasOwn(COMMAND_READS, name))), Object.fromEntries(Object.entries(defaults).filter(([name]) => !Object.hasOwn(arranged, name))));
   for (const [name, value] of Object.entries(defaults)) if (Object.hasOwn(arranged, name)) assert.equal(arranged[name], value, name);
 });
 
@@ -354,12 +363,14 @@ test('names Forgejo and the live preview in the editor\'s policy as a policy can
 
 // On the loopback's two addresses, so that each host answers at http://[::1]:<port> as at
 // http://127.0.0.1:<port>, whichever local name the copy goes by, and on nothing beyond: the web
-// server's four hosts, and a local copy's mailbox's page.
-test('publishes ports on the web server and the local mailbox alone, and on this machine alone', () => {
+// server's four hosts, a local copy's mailbox's page, and a developer's dev server, at the same
+// port within as without, so that Astro says its address as the browser reaches it.
+test('publishes ports on the web server, the local mailbox and a developer\'s dev server alone, and on this machine alone', () => {
   const blocks = compose.split(/^ {2}(?=[a-z-]+:\n)/m);
   const withPorts = blocks.filter((block) => /^ {4}ports:/m.test(block));
-  assert.deepEqual(withPorts.map((block) => block.slice(0, block.indexOf(':'))).sort(), ['mailbox', 'web']);
+  assert.deepEqual(withPorts.map((block) => block.slice(0, block.indexOf(':'))).sort(), ['develop', 'mailbox', 'web']);
   assert.deepEqual(resolved(aSite).services.mailbox.ports, ['127.0.0.1:4405:8025', '[::1]:4405:8025']);
+  assert.deepEqual(resolved({ ...aSite, KONZILO_PORT_DEV: '4406' }).services.develop.ports, ['127.0.0.1:4406:4406', '[::1]:4406:4406']);
   for (const setting of [{}, { KONZILO_LOCAL_HOST: '[::1]' }, { KONZILO_LOCAL_HOST: 'acme.localhost' }]) {
     const { ports } = resolved({ ...aSite, ...setting }).services.web;
     const wanted = HOSTS.map((host) => PORTS[host]).flatMap((port) => [`127.0.0.1:${port}:${port}`, `[::1]:${port}:${port}`]);
@@ -1121,7 +1132,7 @@ test('copies into the web image every file of the core the editor\'s bundle impo
 test('runs nothing in the builder\'s image that imports a package the image does not install', () => {
   const installed = new Set(Object.keys(JSON.parse(read('package.json')).dependencies));
   const root = fileURLToPath(new URL('../', import.meta.url));
-  const programs = ['compose/seed/seed.js', 'bin/konzilo-builder.js', 'bin/konzilo-service.js', 'bin/konzilo-preview.js', 'bin/konzilo-sources.js', 'src/sources/child.js', 'bin/konzilo-sources-proxy.js', 'bin/konzilo-code.js', 'bin/konzilo-intake.js', 'bin/konzilo-cms.js'];
+  const programs = ['compose/seed/seed.js', 'bin/konzilo-builder.js', 'bin/konzilo-service.js', 'bin/konzilo-preview.js', 'bin/konzilo-sources.js', 'src/sources/child.js', 'bin/konzilo-sources-proxy.js', 'bin/konzilo-code.js', 'bin/konzilo-intake.js', 'bin/konzilo-cms.js', 'bin/konzilo-develop.js', 'bin/konzilo.js', 'bin/konzilo-demo-content.js'];
   const seen = new Set();
   const outside = [];
   const walk = (file) => {
