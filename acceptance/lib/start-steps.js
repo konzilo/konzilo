@@ -1,6 +1,7 @@
 // What a test's site is made under and how long each step of its start took (ADR 0104), as pure
 // functions of what Docker and the builder's files say, which acceptance/lib/site.js reads.
 
+import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // The profiles a site of the suite runs under: `ceilings`, the product's own Compose files as it
@@ -10,6 +11,10 @@ export const PROFILES = ['ceilings', 'free'];
 
 // The harness's own override for the profile `free`.
 export const FREE = fileURLToPath(new URL('./profile-free.yaml', import.meta.url));
+
+// The core's Compose file, which Konzilo's command runs a site on, since a site's folder holds no
+// Compose file of Konzilo's (src/site-compose.js).
+export const CORE_COMPOSE = fileURLToPath(new URL('../../compose/compose.yaml', import.meta.url));
 
 // `profile`, where it is one of PROFILES.
 export function profileNamed(profile) {
@@ -40,17 +45,19 @@ export function composeFileIn(texts) {
 // says is there. The one reading of them, which the profile and the reach's file (reach.js) share.
 const BASE = ['compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml'];
 const OVERRIDE = ['compose.override.yaml', 'compose.override.yml'];
-export const composeFilesFound = (exists) => [BASE.find(exists), OVERRIDE.find(exists)].filter(Boolean);
+// Where the folder holds no Compose file, as a site's never does, the core's, as Konzilo's command
+// gives it, with the site's override after it.
+export const composeFilesFound = (exists) => [BASE.find(exists) ?? CORE_COMPOSE, OVERRIDE.find(exists)].filter(Boolean);
 
 // The Compose files a site under `profile` runs, in its folder `directory`, as the shell's
-// `COMPOSE_FILE` names them: the files a test named there itself, `given`, else none, which
-// leaves Compose to the site's own and its env files', for `ceilings`; for `free`, those, else the
-// files its env files name, `named`, else those Compose finds in the folder, `found`, an override a
-// test writes among them, else the site's `compose.yaml`, with the override after them, once,
-// since the shell's go before the env files'.
+// `COMPOSE_FILE` names them: the files a test named there itself, `given`, else, for `ceilings`,
+// none where its env files name some, `named`, which leaves Compose to them, else the site's files
+// as Konzilo's command gives them, `found` (composeFilesFound()), an override a test writes among
+// them; for `free`, `given`, else `named`, else `found`, else the folder's `compose.yaml`, with the
+// override after them, once, since the shell's go before the env files'.
 export function composeFilesOf(profile, { directory, given, named, found = [] } = {}) {
-  if (profileNamed(profile) === 'ceilings') return given || null;
-  const own = found.length > 0 ? found.map((file) => `${directory}/${file}`).join(':') : `${directory}/compose.yaml`;
+  const own = found.length > 0 ? found.map((file) => (isAbsolute(file) ? file : `${directory}/${file}`)).join(':') : `${directory}/compose.yaml`;
+  if (profileNamed(profile) === 'ceilings') return given || (named || found.length === 0 ? null : own);
   const files = (given || named || own).split(':').filter(Boolean);
   return [...files.filter((file) => file !== FREE), FREE].join(':');
 }
@@ -73,7 +80,7 @@ export function profiling(env, { profile, directory, read, exists = () => false 
   let seen = kept ? env.COMPOSE_FILE : undefined;
   const again = () => {
     if (env.COMPOSE_FILE !== seen) given = env.COMPOSE_FILE;
-    const named = profile === 'free' ? composeFileIn(envFilesOf(env.COMPOSE_ENV_FILES).map((file) => read(file))) : null;
+    const named = composeFileIn(envFilesOf(env.COMPOSE_ENV_FILES).map((file) => read(file)));
     const ours = composeFilesOf(profile, { directory, given, named, found: composeFilesFound(exists) });
     if (ours) env.COMPOSE_FILE = ours;
     else delete env.COMPOSE_FILE;

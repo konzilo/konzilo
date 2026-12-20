@@ -58,7 +58,10 @@ describe('a site\'s Compose environment', () => {
   test('reads a server\'s settings after the site\'s, and keeps the env files the environment names, the pins last', () => {
     writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=www.example.com\n');
     try {
-      assert.equal(siteComposeEnvironment({ site, env: { KONZILO_CORE: core } }).COMPOSE_ENV_FILES, `.env,server.env,${join(core, 'versions.env')}`);
+      const env = siteComposeEnvironment({ site, env: { KONZILO_CORE: core } });
+      assert.equal(env.COMPOSE_ENV_FILES, `.env,server.env,${join(core, 'versions.env')}`);
+      // A site's folder with a server's settings is a server's, which runs the release's overlay.
+      assert.equal(env.COMPOSE_FILE, `${join(core, 'compose/compose.yaml')}:${join(core, 'compose/server.yaml')}`);
     } finally {
       rmSync(join(site, 'server.env'));
     }

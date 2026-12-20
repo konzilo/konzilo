@@ -3,8 +3,9 @@
 // names the release's Compose file, from the release in use, which Konzilo's command names in
 // KONZILO_CORE (src/launcher), else this checkout, for the core's own development; the site's
 // folder, KONZILO_SITE_DIR, which the release's file mounts and finds a local copy's secrets in;
-// and the settings Compose reads, the site's `.env`, a server's `server.env` after it, and then the
-// release's pins, `versions.env`, so that a pin is the release's whatever the site sets. The site's
+// and the settings Compose reads, the site's `.env`, a server's `server.env` after it, with the
+// release's server overlay, and then the release's pins, `versions.env`, so that a pin is the
+// release's whatever the site sets. The site's
 // own override, `compose.override.yaml`, goes after the release's file, as Compose takes one
 // beside its file by itself, and any file the environment names after that.
 
@@ -21,11 +22,13 @@ const OVERRIDES = ['compose.override.yaml', 'compose.override.yml'];
 // The release in use's files, by KONZILO_CORE in `env`, else this checkout.
 export const coreOf = (env = process.env) => env.KONZILO_CORE || HERE;
 
-// The Compose files of the site at `site` from the release at `core`: the release's, then the
-// site's own override, where `exists` finds one.
+// The Compose files of the site at `site` from the release at `core`: the release's, its server
+// overlay where the site's folder holds a server's settings, `server.env`, and then the site's own
+// override, where `exists` finds one.
 export function siteComposeFiles({ site, core, exists = existsSync }) {
   const override = OVERRIDES.find((name) => exists(join(site, name)));
-  return [join(core, 'compose/compose.yaml'), ...(override ? [join(site, override)] : [])];
+  const server = exists(join(site, 'server.env')) ? [join(core, 'compose/server.yaml')] : [];
+  return [join(core, 'compose/compose.yaml'), ...server, ...(override ? [join(site, override)] : [])];
 }
 
 // The environment `env` every Compose command of the site at `site` runs in, from its folder:
