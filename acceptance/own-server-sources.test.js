@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { siteCompose } from '../src/site-compose.js';
 import { handIn, serviceRuns, sourceProbe, standInMail, version } from './lib/own-server.js';
 import { freePort, makeSite } from './lib/site.js';
 
@@ -61,7 +62,7 @@ describe('a site\'s data sources on a server of its own, on this machine', () =>
   // reach but the processes' and the devices' own, and the dependencies' folders, which hold none.
   // grep says 2 where it met a file it may not read, as the module may not either.
   const holding = (secret) => {
-    const swept = spawnSync('docker', ['compose', 'exec', '-T', 'sources', 'grep', '-rlsF', '--exclude-dir=proc', '--exclude-dir=sys', '--exclude-dir=dev', '--exclude-dir=node_modules', '--exclude-dir=.git', '-f', '-', '/'], { cwd: site.directory, env: site.env, input: secret, encoding: 'utf8' });
+    const swept = spawnSync('docker', siteCompose(site.directory, ['exec', '-T', 'sources', 'grep', '-rlsF', '--exclude-dir=proc', '--exclude-dir=sys', '--exclude-dir=dev', '--exclude-dir=node_modules', '--exclude-dir=.git', '-f', '-', '/']), { cwd: site.directory, env: site.env, input: secret, encoding: 'utf8' });
     assert.ok([0, 1, 2].includes(swept.status), `${swept.status}: ${swept.stderr}`);
     return swept.stdout.trim().split('\n').filter(Boolean);
   };

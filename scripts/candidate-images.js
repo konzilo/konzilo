@@ -8,6 +8,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { buildsOf, CANDIDATE_IMAGES, ROLES } from '../acceptance/lib/candidate-images.js';
+import { siteCompose } from '../src/site-compose.js';
 
 const dockerRun = (args, { cwd, env } = {}) => {
   const run = spawnSync('docker', args, { cwd, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -23,7 +24,7 @@ export function candidateImages({ folder, docker = dockerRun, name = `candidate-
   let kept = [];
   return {
     keep({ directory, env }) {
-      const config = docker(['compose', 'config', '--format', 'json'], { cwd: directory, env });
+      const config = docker(siteCompose(directory, ['config', '--format', 'json']), { cwd: directory, env });
       const builds = config === null ? null : buildsOf(JSON.parse(config));
       if (builds === null) return false;
       const images = {};

@@ -21,6 +21,9 @@ export class NewSiteRefusal extends Refusal {}
 // A name that is a hostname label, since it becomes the site's folder and later its hostnames.
 export const SITE_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
+// Why `name` is no site's name, or null where it is one.
+export const nameRefused = (name) => (SITE_NAME.test(name) ? null : `the name must be lowercase letters, digits and inner hyphens, at most 63: ${name}`);
+
 // The six ports of a site's local copy, in a row from its name, so that two sites on one machine
 // seldom meet: the four hosts', the local mailbox's page and Astro's dev server's.
 export function portsOf(name) {
@@ -48,7 +51,8 @@ function ownFiles(from) {
 // the tokens it holds. Its one commit is by `author`, { name, email }. Refuses, making nothing,
 // where the folder is there, the major is another, or Git fails; a folder it did not finish goes.
 export function newSite({ name, within, release, major, author, from = BUILT_IN_TEMPLATES }) {
-  if (!SITE_NAME.test(name)) throw new NewSiteRefusal(`the name must be lowercase letters, digits and inner hyphens, at most 63: ${name}`);
+  const refused = nameRefused(name);
+  if (refused) throw new NewSiteRefusal(refused);
   const own = majorOf(release);
   if (major !== undefined && major !== own) throw new NewSiteRefusal(`the release in use is Konzilo ${release}, of the major ${own}, not ${major}: run konzilo new-site through Konzilo's command, which takes the newest release of the major given`);
   const folder = join(within, name);

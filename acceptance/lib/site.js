@@ -6,7 +6,8 @@
 //
 // A site runs under a profile: `ceilings`, the product's limits as it ships them, where neither its
 // file nor its test names another, or `free`, the same with each processor's ceiling lifted by the
-// harness's own override (acceptance/lib/profile-free.yaml). A file says its profile once, with
+// harness's own override (acceptance/lib/profile-free.yaml), which lifts none while the product
+// names none (ADR 0005), so that the two run a site alike. A file says its profile once, with
 // runUnder(); a test, for a site of its own, with makeSite()'s `profile`.
 //
 // Each step of a site's start is timed, and noted in the run's report where the run has one
@@ -16,7 +17,6 @@
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +30,7 @@ import { freshCode, openEditor, seeded, signIn as signInThrough, throughForgejo,
 import { PROFILE, watchSite } from './failure-watch.js';
 import { readReach, withReach } from './reach.js';
 import { BUILDER_FILES, PROFILES, profileNamed, profiling, stepsOfStart } from './start-steps.js';
-import { freePortNow, startOnFreePorts } from './taken-port.js';
+import { freePort, freePortNow, startOnFreePorts } from './taken-port.js';
 
 export { freshCode, openEditor, PROFILES, seeded, throughForgejo, usedCode };
 
@@ -40,14 +40,8 @@ const CHECKOUT = core.replace(/\/$/, '');
 // The pins Compose reads beside a site's settings, as Konzilo's command names them (src/site-compose.js).
 const PINS = join(CHECKOUT, 'versions.env');
 
-// A port of the loopback that is free just now.
-export const freePort = () => new Promise((resolve, reject) => {
-  const probe = createServer().listen(0, '127.0.0.1', () => {
-    const { port } = probe.address();
-    probe.close(() => resolve(port));
-  });
-  probe.on('error', reject);
-});
+// A port free just now on both loopbacks (taken-port.js).
+export { freePort };
 
 // The roles that run from the service's image, which holds Node and the service's code alone, and no
 // `cat` (ADR 0005).

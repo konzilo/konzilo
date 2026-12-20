@@ -21,15 +21,16 @@ export const PILOT = 'acceptance/deleted.test.js';
 // red on a runner, twice, where the Mac's engines pass it, or over its budget there twice.
 const MAC = 'the gate on the Mac';
 const CONSOLE = "WebKit on Linux logs a message for the viewport's interactive-widget key, which the editor sets, and the file counts what a page logs";
+const POLICY = 'on a runner its check that nothing was asked outside, refused or logged fails, in all three engines';
 export const LOCAL = {
   'acceptance/compose.test.js': { owner: MAC, why: CONSOLE },
   'acceptance/field-look.test.js': { owner: MAC, why: CONSOLE },
   'acceptance/local-names.test.js': { owner: MAC, why: CONSOLE },
   'acceptance/users.test.js': { owner: MAC, why: CONSOLE },
   'acceptance/structure-markdown.test.js': { owner: MAC, why: 'in WebKit on Linux a page of Sveltia reports something, where the file holds that it reports nothing' },
-  'acceptance/post-status-form.test.js': { owner: MAC, why: 'on a runner its check that nothing was asked outside, refused or logged fails, in all three engines' },
-  'acceptance/publishing-sets.test.js': { owner: MAC, why: 'on a runner its check that nothing was asked outside, refused or logged fails, in all three engines' },
-  'acceptance/triggers.test.js': { owner: MAC, why: 'on a runner its check that nothing was asked outside, refused or logged fails, in all three engines' },
+  'acceptance/post-status-form.test.js': { owner: MAC, why: POLICY },
+  'acceptance/publishing-sets.test.js': { owner: MAC, why: POLICY },
+  'acceptance/triggers.test.js': { owner: MAC, why: POLICY },
   'acceptance/form.test.js': { owner: MAC, why: "on a runner a scroll to a field under Search times out, and its check that nothing was asked outside, refused or logged fails" },
   'acceptance/reading-fields.test.js': { owner: MAC, why: "on a runner a form moves while a post's status is read, and its check that nothing was asked outside, refused or logged fails" },
   'acceptance/field.test.js': { owner: MAC, why: "in WebKit on Linux the body field's layout is not the one it holds: its line with the title, its place at the top, its blocks told to the preview" },
@@ -39,7 +40,7 @@ export const LOCAL = {
 };
 
 // The checks that no runner of the trial takes, each with its owner, which a merge and a release
-// rest on as before (ADR 0010).
+// rest on (ADR 0010).
 export const CHECKS = [
   { check: 'the unit suite on macOS, and each acceptance file the plan leaves on the Mac', owner: 'the gate on the Mac' },
   { check: 'npm ci, the audit, one copy of the Markdown reader and the unit suite in Linux on the pinned Node', owner: 'the workflow Linux' },

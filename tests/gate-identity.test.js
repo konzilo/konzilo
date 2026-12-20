@@ -4,13 +4,13 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { browsersOf, digestOf, profileOf, resolvedFrom, treeOf } from '../scripts/gate-identity.js';
+import { browsersOf, digestOf, probeOf, profileOf, resolvedFrom, treeOf } from '../scripts/gate-identity.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 
@@ -110,4 +110,33 @@ test("reads an image by its layers and configuration, not by the project Compose
   assert.equal(digestOf(image('one', undefined, { 'com.docker.compose.service': 'editors' })), digestOf(image('one', undefined, { 'com.docker.compose.service': 'visitors' })));
   assert.notEqual(digestOf(image('one')), digestOf(image('one', ['sha256:a', 'sha256:c'])));
   assert.notEqual(digestOf(image('one')), digestOf(image('one', undefined, { 'org.opencontainers.image.version': '2' })));
+});
+
+// The probe site's images are built as a site's start builds them (src/site-compose.js): from the
+// folder `konzilo new-site` made, with the site's own settings, which name its project and its
+// images, and so is what the gate keeps of them read. A stand-in for Docker keeps each call.
+test("builds the probe site's images with the settings of the site konzilo new-site made, and hands the same site to be kept", () => {
+  const calls = [];
+  const docker = (args, { cwd, env } = {}) => {
+    const settings = cwd && existsSync(join(cwd, '.env')) ? readFileSync(join(cwd, '.env'), 'utf8') : null;
+    calls.push({ args, cwd, env: env && { COMPOSE_FILE: env.COMPOSE_FILE, COMPOSE_ENV_FILES: env.COMPOSE_ENV_FILES, KONZILO_SITE_DIR: env.KONZILO_SITE_DIR }, settings });
+    if (args[0] === 'compose') return { status: 0, stdout: '', stderr: '' };
+    if (args[0] === 'image' && args[1] === 'inspect') return { status: 0, stdout: JSON.stringify({ RootFS: { Layers: [`sha256:${args[2]}`] }, Config: {} }), stderr: '' };
+    if (args[0] === 'create') return { status: 1, stdout: '', stderr: 'no such image' };
+    return { status: 0, stdout: '', stderr: '' };
+  };
+  let kept = null;
+  const probed = probeOf(core, { say: () => {}, keep: (given) => { kept = given; return true; }, docker });
+  const build = calls.find(({ args }) => args.includes('build'));
+  assert.ok(build, calls.map(({ args }) => args.join(' ')).join('\n'));
+  assert.deepEqual(build.args, ['compose', '--project-directory', build.cwd, 'build', '--quiet']);
+  assert.equal(build.env.KONZILO_SITE_DIR, build.cwd);
+  // The site's settings, which name its project and its images, then the release's pins.
+  assert.deepEqual(build.env.COMPOSE_ENV_FILES.split(','), ['.env', join(core, 'versions.env')]);
+  assert.match(build.settings, /^KONZILO_SITE=gate-probe-\d+$/m);
+  assert.equal(build.env.COMPOSE_FILE, join(core, 'compose/compose.yaml'));
+  assert.deepEqual(kept.directory, build.cwd);
+  assert.deepEqual({ COMPOSE_FILE: kept.env.COMPOSE_FILE, COMPOSE_ENV_FILES: kept.env.COMPOSE_ENV_FILES, KONZILO_SITE_DIR: kept.env.KONZILO_SITE_DIR }, build.env);
+  assert.notEqual(probed.images, null, 'the images read by their digests');
+  assert.equal(existsSync(build.cwd), false, 'and the probe site removed');
 });

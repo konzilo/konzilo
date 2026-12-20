@@ -234,3 +234,32 @@ test('has each test worker the gate starts mark every browser it launches, by it
   const marks = readFileSync(join(run.path, 'marks.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
   assert.deepEqual(marks.filter(({ mark }) => mark === 'browser').map(({ file, engine }) => [file, engine]), [['acceptance/browsers.test.js', 'webkit'], ['acceptance/browsers.test.js', 'chromium'], ['acceptance/browsers.test.js', 'webkit']]);
 });
+
+// Each file runs in the gate's clone, whose own playwright-core its tests import, apart from the
+// one beside the gate's marker: a copy of its own here, which answers as Playwright's does, by the
+// same object through `import` and `require`.
+test('marks the browsers a test file launches through the playwright-core it resolves itself, not the marker\'s', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-mark-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const run = openRun({ label: 'gate', env: { KONZILO_GATE_REPORTS: folder } });
+  const own = join(folder, 'clone/node_modules/playwright-core');
+  mkdirSync(own, { recursive: true });
+  writeFileSync(join(own, 'package.json'), JSON.stringify({ name: 'playwright-core', version: '1.0.0', exports: { '.': { import: './index.mjs', require: './index.js', default: './index.js' } } }));
+  writeFileSync(join(own, 'index.js'), "const engine = (name) => ({ name: () => name, launch: async () => ({ close: async () => {} }) });\nmodule.exports = { chromium: engine('chromium'), firefox: engine('firefox'), webkit: engine('webkit') };\n");
+  writeFileSync(join(own, 'index.mjs'), "import playwright from './index.js';\nexport const chromium = playwright.chromium;\nexport const firefox = playwright.firefox;\nexport const webkit = playwright.webkit;\nexport default playwright;\n");
+  mkdirSync(join(folder, 'clone/acceptance'));
+  writeFileSync(join(folder, 'clone/acceptance/own.test.js'), [
+    "import { test } from 'node:test';",
+    "import { firefox, webkit } from 'playwright-core';",
+    "test('launches two engines', async () => {",
+    '  for (const engine of [firefox, webkit]) await (await engine.launch()).close();',
+    '});',
+    '',
+  ].join('\n'));
+  const env = { ...process.env, ...run.env, NODE_OPTIONS: `--import=${new URL('../scripts/gate-mark.js', import.meta.url).href}` };
+  delete env.NODE_TEST_CONTEXT;
+  const ran = spawnSync(process.execPath, ['--test', 'acceptance/own.test.js'], { cwd: join(folder, 'clone'), env, encoding: 'utf8' });
+  assert.equal(ran.status, 0, ran.stderr + ran.stdout);
+  const marks = readFileSync(join(run.path, 'marks.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(marks.filter(({ mark }) => mark === 'browser').map(({ file, engine }) => [file, engine]), [['acceptance/own.test.js', 'firefox'], ['acceptance/own.test.js', 'webkit']]);
+});

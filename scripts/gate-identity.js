@@ -19,7 +19,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { release, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { siteComposeEnvironment } from '../src/site-compose.js';
+import { siteCompose, siteComposeEnvironment } from '../src/site-compose.js';
 import { BUDGETS_FILE } from './gate-budgets.js';
 import { removeByName } from './teardown.js';
 
@@ -29,6 +29,10 @@ const read = (command, args, options = {}) => {
   const run = spawnSync(command, args, { encoding: 'utf8', ...options });
   return run.status === 0 ? run.stdout.trim() : null;
 };
+
+// Docker's command `args`, in `cwd` with `env`: { status, stdout, stderr }, its output text unless
+// `encoding` is 'buffer'.
+const onThisMachine = (args, { cwd, env, encoding = 'utf8' } = {}) => spawnSync('docker', args, { cwd, env, encoding, maxBuffer: 256 * 1024 * 1024 });
 
 // An acceptance test file, which runs alone, in a process of its own.
 export const ACCEPTANCE_FILE = /^acceptance\/[^/]+\.test\.[cm]?js$/;
@@ -104,19 +108,20 @@ export function tarFiles(bytes) {
 // The distribution's packages each of `images` holds, by the record its package manager keeps, as
 // one value, or null where an image could not be read: what a build of an image from a cache that
 // lost its layers changes, apart from the tree's files in it, which the files' reach compares.
-export function packagesOf(images) {
+// `docker` runs Docker's command.
+export function packagesOf(images, { docker = onThisMachine } = {}) {
   const records = [];
   for (const [at, image] of images.entries()) {
     const name = `${image.replace(/[^a-z0-9]+/gi, '-')}-packages-${process.pid}-${at}`;
-    if (spawnSync('docker', ['create', '--name', name, image, '/nonexistent'], { stdio: 'ignore' }).status !== 0) return null;
+    if (docker(['create', '--name', name, image, '/nonexistent']).status !== 0) return null;
     try {
       for (const path of PACKAGE_RECORDS) {
-        const copied = spawnSync('docker', ['cp', `${name}:${path}`, '-'], { maxBuffer: 256 * 1024 * 1024 });
+        const copied = docker(['cp', `${name}:${path}`, '-'], { encoding: 'buffer' });
         if (copied.status !== 0) continue;
         for (const file of tarFiles(copied.stdout)) records.push(`${image.split(':')[0]} ${path} ${file.name} ${createHash('sha256').update(file.bytes).digest('hex')}`);
       }
     } finally {
-      removeByName({ containers: [name] });
+      removeByName({ containers: [name] }, { docker });
     }
   }
   return hash(records.sort());
@@ -169,20 +174,25 @@ export function digestOf(inspected) {
 
 // The versions a site's code runs on, by the core's lock in `clone`, and the images' digests and
 // packages, from a site `konzilo new-site` makes in `clone`: its five images built by Compose with
-// the clone's Compose file, as a site's start builds them (src/site-compose.js), read by their
-// layers and configuration, which a build from Docker's cache keeps, and by their packages, and
-// removed by name. { resolved, images, packages, ms }, each null where it could not be read.
-// `keep({ directory, env })`, where given, is handed the probe site once its images are read, so
-// that the run can keep them as its candidate's (scripts/candidate-images.js).
-export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n`), keep } = {}) {
+// the clone's Compose file and the site's own settings, as a site's start builds them, once the
+// site's folder holds them (src/site-compose.js), read by their layers and configuration, which a
+// build from Docker's cache keeps, and by their packages, and removed by name. { resolved, images,
+// packages, ms }, each null where it could not be read. `keep({ directory, env })`, where given, is
+// handed the probe site, its folder and the environment its Compose commands run in, once its
+// images are read, so that the run can keep them as its candidate's (scripts/candidate-images.js).
+// `docker` runs Docker's command.
+export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n`), keep, docker = onThisMachine } = {}) {
   const began = Date.now();
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-gate-probe-')));
   const name = `gate-probe-${process.pid}`;
   const directory = join(folder, name);
   const shell = { ...process.env, KONZILO_CORE: clone };
   for (const setting of ['KONZILO_PEOPLE', 'KONZILO_ACCOUNT', 'KONZILO_LOCAL_HOST', 'COMPOSE_PROJECT_NAME', 'COMPOSE_FILE', 'COMPOSE_ENV_FILES', 'KONZILO_SITE_DIR', 'KONZILO_RELEASE']) delete shell[setting];
-  const env = siteComposeEnvironment({ site: directory, env: shell });
   const images = ROLES.map((role) => `konzilo-${role}:${name}`);
+  const inspect = (image) => {
+    const run = docker(['image', 'inspect', image, '--format', '{{json .}}']);
+    return run.status === 0 ? run.stdout.trim() : null;
+  };
   let resolved = null;
   let built = null;
   let packages = null;
@@ -191,6 +201,8 @@ export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n
       say('gate: konzilo new-site failed, so what a site builds cannot be told');
       return { resolved: null, images: null, packages: null, ms: Date.now() - began };
     }
+    // The site's settings, which name its project and its images, are read once its folder holds them.
+    const env = siteComposeEnvironment({ site: directory, env: shell });
     try {
       resolved = resolvedFrom(JSON.parse(readFileSync(join(clone, 'package-lock.json'), 'utf8')));
     } catch {
@@ -198,22 +210,22 @@ export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n
     }
     if (resolved === null) say('gate: the versions a site\'s code runs on could not be read');
     // What the build says goes to the gate's output only where it failed.
-    const build = spawnSync('docker', ['compose', 'build', '--quiet'], { cwd: directory, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
-    if (build.status !== 0) say(`gate: the probe site's images did not build:\n${(build.stderr ?? '').split('\n').slice(-20).join('\n')}`);
+    const build = docker(siteCompose(directory, ['build', '--quiet']), { cwd: directory, env });
+    if (build.status !== 0) say(`gate: the probe site's images did not build:\n${String(build.stderr ?? '').split('\n').slice(-20).join('\n')}`);
     else {
       const digests = images.map((image) => {
-        const inspected = read('docker', ['image', 'inspect', image, '--format', '{{json .}}']);
+        const inspected = inspect(image);
         return inspected && digestOf(JSON.parse(inspected));
       });
       built = digests.every(Boolean) ? hash(digests.map((digest, at) => `${ROLES[at]} ${digest}`)) : null;
-      packages = packagesOf(images);
+      packages = packagesOf(images, { docker });
     }
     if (built === null) say("gate: the images' digests could not be read");
     else if (keep && !keep({ directory, env })) say('gate: the images could not be kept for the sites, so each site builds its own');
     if (packages === null) say("gate: the images' packages could not be read");
     return { resolved, images: built, packages, ms: Date.now() - began };
   } finally {
-    removeByName({ images: existsSync(directory) ? images : [], folders: [folder] });
+    removeByName({ images: existsSync(directory) ? images : [], folders: [folder] }, { docker });
   }
 }
 

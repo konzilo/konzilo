@@ -60,7 +60,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Contributor agreement**: `CONTRIBUTOR-AGREEMENT.md`, by which the author of work that goes into the core keeps its copyright and gives Kntnt Sweden AB a license to release it on any terms. _Avoid_: copyright assignment.
 
-**Site description**: The one file in a site repository, `site-description.json`, that declares the content model. _Avoid_: schema, config.
+**Site description**: The one file, `site-description.json`, that declares a site's content model: in its site repository where the site has templates of its own, else the built-in templates' from the release in use. _Avoid_: schema, config.
 
 **Content model**: A site's post types, taxonomies, fields, allowed elements, menus and settings.
 
@@ -214,7 +214,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Publish status**: What a post shows its editor: *being published*, *live*, with any warning, *failed*, with each refusal, or, for a scheduled post, *scheduled*, with each *foreseen refusal*, what the check after each build found would refuse it at its moment, or as the site stands now where nothing tells its moment; or *held back*, whatever its own status, for a member its publishing set holds back, naming the member that holds it and why. A coming version has one under its own path, a post's but never *live*, since one that has gone out is its post, and two of its own: that it *waits for its post*, while its post is not published, and that it *has no post*. _Avoid_: build status.
 
-**Unconfirmed change**: A change only an Admin may make, to the settings, a menu, the redirects, the services or a legal page, whose save Forgejo's feed has not yet named the pusher of: the site keeps the version last accepted while the rest of its build goes live, its publish status says that it is being published once Forgejo has confirmed that an Admin saved it, and the builder takes it live once the feed names an Admin, and refuses it where the feed names anyone else, or where ten minutes pass with no name (ADR 0008). _Avoid_: pending change, unverified change.
+**Unconfirmed change**: A change only an Admin may make, to the settings, a menu, the redirects, the services or a legal page, whose save Forgejo's feed has not yet named the pusher of: the site keeps the version last accepted while the rest of its build goes live, its publish status says that it goes live once Forgejo has confirmed that an Admin saved it, and the builder takes it live once the feed names an Admin, and refuses it where the feed names anyone else, or where ten minutes pass with no name (ADR 0008). _Avoid_: pending change, unverified change.
 
 **Build log**: The file where each build adds one line of JSON as it ends. _Avoid_: build history.
 
@@ -512,6 +512,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Launcher**: Konzilo's command, `konzilo`, one on a computer and on a server: in a site's folder it runs the newest core release of the site's major, taken from the release address into the release store, each file checked against its signature first, by that release's own command, and the release in use where the address does not answer; outside a site's folder, the newest release, or the newest of the major `konzilo new-site --major` asks for; on a server, the release the site runs, until `konzilo update` takes another. _Avoid_: wrapper, shim.
 
+**Developer's commands**: The commands of the launcher a developer runs on a site, in its folder, or for `konzilo new-site` where its folder goes: `new-site` and `eject`, which write its files; `up`, `down`, `code` and `compose`, which run Compose on its local copy; and `dev`, `build` and `run`, which run in Konzilo's image with the site's folder mounted. _Avoid_: dev tools, developer CLI.
+
 **Major**: The core releases a site's files are made for, which its `package.json` names as `engines.konzilo`, as an extension names the VS Code it is made for: `"1"`, and below 1.0.0 the minor, `"0.43"`. The launcher and a server take every release of it, never a pre-release and never one older than the release in use. _Avoid_: series, channel, pin.
 
 **Release address**: Where the launcher, `konzilo update` and the update timer ask which core releases there are: a setting, `KONZILO_RELEASE_ADDRESS`, by default GitHub's list of Konzilo's releases, read with no token and no account, which a mirror may answer in the same form. Its releases are core releases of Konzilo, never a site's **Release**, its built pages. _Avoid_: update server, feed.
@@ -567,7 +569,5 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 **Update**: A site's move to a later core release of the major its files name. On a developer's computer the launcher takes the newest release at a command; on an own server `konzilo update` takes it, with the commit the site repository's branch has moved to where the site follows one, after a backup, and brings the files and the release before back together where the new ones do not come up. A newer major waits for the site's files to name it, as `engines.konzilo`, which its developer changes, or, for a site on the built-in templates with no repository, its owner by `konzilo update --major`; an older one is never taken. _Avoid_: upgrade, deploy.
 
 **Security fix**: A patch release that fixes a vulnerability, which reaches a site as every release of its major does. _Avoid_: hotfix.
-
-**Larger update**: An update that is no security fix; it waits for a person. _Avoid_: major update.
 
 **Update timer**: The timer on a server, which the install line sets up, that asks the release address every five minutes for the newest core release of the major the site's files name, takes a patch at once and a minor in a night window, each through a trial build, never a new major, and mails the site's Admins what it did; its mode is *take*, *tell* or *off*. _Avoid_: update bot, auto-updater, cron job.

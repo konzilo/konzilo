@@ -163,6 +163,27 @@ describe('konzilo eject', () => {
       }
     }
   });
+
+  // A commit that fails, here by a hook of the site's repository, leaves the site as it was.
+  test('refuses on a server where Git cannot commit what it wrote, saying why, and leaves the site as it was', () => {
+    const repository = siteFolder();
+    const git = (...args) => spawnSync('git', ['-c', 'user.name=Site', '-c', 'user.email=site@example.com', ...args], { cwd: repository, encoding: 'utf8' });
+    try {
+      writeFileSync(join(repository, 'server.env'), 'KONZILO_PUBLIC_HOST=www.example.com\n');
+      writeFileSync(join(repository, '.gitignore'), '/server.env\n');
+      git('init', '--quiet', '--initial-branch=main');
+      git('add', '--all');
+      git('commit', '--quiet', '--message=Create the site');
+      writeFileSync(join(repository, '.git/hooks/pre-commit'), '#!/bin/sh\necho "the site\'s hook refuses" >&2\nexit 1\n', { mode: 0o755 });
+      const before = filesIn(repository).filter((file) => !file.startsWith('.git/'));
+      assert.throws(() => ejectTemplates(repository, { git: { name: 'Site', email: 'site@example.com' } }), { name: 'TemplatesRefusal', message: "Git could not commit the built-in templates in the site's repository, so eject wrote nothing: the site's hook refuses" });
+      assert.deepEqual(filesIn(repository).filter((file) => !file.startsWith('.git/')), before);
+      assert.equal(git('status', '--porcelain').stdout, '');
+      assert.deepEqual(git('log', '--format=%s').stdout.trim().split('\n'), ['Create the site']);
+    } finally {
+      rmSync(repository, { recursive: true, force: true });
+    }
+  });
 });
 
 // The proof that content keeps its standing: the intake, run on the built-in templates' demo

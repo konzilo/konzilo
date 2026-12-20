@@ -43,7 +43,8 @@ const dockerOf = ({ projects = [], containers = [], refuses = [] } = {}) => {
   const docker = (args, { cwd } = {}) => {
     asked.push(args);
     const line = args.join(' ');
-    if (line.startsWith('compose down --volumes --remove-orphans')) {
+    // As every Compose command of a site runs, from its folder (src/site-compose.js).
+    if (line.startsWith(`compose --project-directory ${cwd} down --volumes --remove-orphans`)) {
       const project = cwd.split('/').at(-1);
       for (const kind of ['containers', 'volumes', 'networks']) held[kind] = held[kind].filter((item) => item.project !== project || refuses.includes(item.name));
       return answer();

@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 // The profiles a site of the suite runs under: `ceilings`, the product's own Compose files as it
 // ships them, and `free`, the same with the harness's override after them, which lifts each
-// service's ceiling on processors and nothing else.
+// service's ceiling on processors and nothing else; the product names none (ADR 0005), so the two
+// run a site alike, and the override lifts any it names again.
 export const PROFILES = ['ceilings', 'free'];
 
 // The harness's own override for the profile `free`.

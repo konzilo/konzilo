@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { makeSite } from '../acceptance/lib/site.js';
+import { siteCompose } from '../src/site-compose.js';
 import { readHost, sampleOf } from './gate-host.js';
 import { startSampler } from './gate-sampler.js';
 
@@ -46,7 +47,7 @@ const leftOf = (name, folder) => ({
 // How long a watcher in `editors` takes to hear that the site description was replaced.
 const heard = (site) => new Promise((resolve) => {
   const watcher = "const fs = require('node:fs'); fs.watch('/site', (kind, name) => { if (name === 'site-description.json') { console.log('heard'); process.exit(0); } }); console.log('watching'); setTimeout(() => process.exit(1), 120000);";
-  const child = spawn('docker', ['compose', 'exec', '-T', 'editors', 'node', '-e', watcher], { cwd: site.directory, env: site.env });
+  const child = spawn('docker', siteCompose(site.directory, ['exec', '-T', 'editors', 'node', '-e', watcher]), { cwd: site.directory, env: site.env });
   let replaced = null;
   child.stdout.on('data', (chunk) => {
     const said = String(chunk);
