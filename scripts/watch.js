@@ -186,7 +186,8 @@ const holderOf = (run, gone) => ({ command: run.command, worktree: run.worktree,
 // Read only: a ticket whose process is gone is named so, and left for the turn to release.
 export function queueOf(entries, { alive, pid = null, worktree = null }) {
   const tickets = entries.filter(({ name }) => /^ticket-\d{9}-.+\.json$/.test(name)).sort((a, b) => (a.name < b.name ? -1 : 1));
-  const index = tickets.findIndex(({ record }) => (pid !== null ? record.pid === pid : record.worktree === worktree));
+  const bare = (path) => String(path ?? '').replace(/\/+$/, '');
+  const index = tickets.findIndex(({ record }) => (pid !== null ? record.pid === pid : bare(record.worktree) === bare(worktree)));
   if (index === -1) return null;
   if (tickets[index].record.since) return { place: 'holding', ahead: 0, holder: null };
   const ahead = tickets.slice(0, index);

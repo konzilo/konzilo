@@ -276,6 +276,7 @@ test('finds a run\'s place in the turn by its process or its worktree, with the 
     holder: { command: 'npm run acceptance -- acceptance/compose.test.js', worktree: '/work/350-358', since: at('12:06:13'), gone: true },
   });
   assert.deepEqual(queueOf(entries, { alive, worktree: '/work/350-358' }), { place: 'holding', ahead: 0, holder: null });
+  assert.equal(queueOf(entries, { alive, worktree: '/work/350-375/' }).place, 'waiting', 'a worktree named with its slash at the end, as the turn names it');
   assert.equal(queueOf(entries, { alive, pid: 999 }), null);
 });
 

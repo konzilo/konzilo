@@ -16,7 +16,7 @@ The ADRs are the record. A decision whose ADR status says Thomas settled it stan
 
 ## What Konzilo is for, and the order of things
 
-**G1.** Konzilo lets a customer's editors write in a plain form, see the whole page as visitors will get it while they type, and publish a static site from text files. Weigh every answer by that experience first, because it is what Konzilo offers.
+**G1.** Konzilo is a CMS for marketing sites with no shop, often a B2B company's, and no framework for web apps (Thomas, 2026-12-05). It lets a customer's editors write in a plain form, see the whole page as visitors will get it while they type, and publish a static site from text files. Weigh every answer by that experience first, because it is what Konzilo offers.
 
 **G2.** Among answers that clear the bars, his criteria decide, in his order: low cost per customer, simple administration, easy moves between live and local, good performance in the editor and on the public site, because each cost and chore is multiplied by every customer.
 

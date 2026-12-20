@@ -19,6 +19,16 @@ Every open issue of `konzilo/konzilo`, `konzilo/konzilo-design`, `konzilo/konzil
 - **The order between packages** is GitHub's own blockers on the package issues, where one must be built before another.
 - **List the packages** with `gh issue list --repo konzilo/konzilo --label package --state all`. A package's issues are listed with `gh api repos/konzilo/konzilo/issues/<number>/sub_issues`.
 
+## The groups
+
+The packages fall in groups, in this order (Thomas, 2026-12-05 and 2026-12-09), and `status.md` says which open package is in which:
+
+1. *Feature complete:* a Konzilo and a Konzilo Design to build complete marketing sites on locally, in one language or several, with data from outside and the schema.org types such a site needs.
+2. *Loose ends of local use:* what an Admin, an editor or a site's developer still meets on a local copy, placed before running a site.
+3. *Complete to run:* anyone can download Konzilo and run a site on a server of their own, which makes Konzilo 1.0 in that sense.
+4. *Hosting at scale:* Kntnt's many customers on a shared server.
+5. *The wish list:* what is not urgent.
+
 ## The next package
 
 - **To triage:** the open package issue labelled `needs-triage` with the lowest NN. Blockers do not stop triage.
@@ -63,7 +73,7 @@ Use the `mattpocock-skills:implement-spec` skill on the package issue. It is bui
     - an annotated tag;
     - a GitHub release with the same kinds of files as the last one (`gh release view --json assets`).
   - **Thomas's command to build a package is his asking** under those repositories' rules ("commit, push or publish only when Thomas asks"), for that package's issues, their commits, pushes and releases included (`autonomy.md`).
-- **Lockstep.** When a package has released the core or the design system, the demo takes the releases up and publishes its image, as its `docs/agents/releasing.md` says, so that the four repositories stay in step, each release built against the versions published before it.
+- **Lockstep.** When a package has released the core or the design system, the demo takes the releases up and publishes its image, as its `docs/agents/releasing.md` says, so that the four repositories stay in step, each release built against the versions published before it. The demo site, `konzilo/konzilo-demo`, is public.
   - **A core release that changes a file of `site-template/files/` that Konzilo Design's `wire/template.json` names** is followed by a design release that adds that file's new digest and the core's release to `releases`, removing none, proved by `test/wire.test.js` against the core's release, before the demo takes the releases up. Where the change is more than a comment or whitespace, that release also brings the file `wire` writes in its place up to what the template now holds.
 - **A sub-issue still `needs-info` or `ready-for-human`** is left open with a comment, and the rest is built. The package stays open until it is done.
 - **When everything is closed,** close the package issue with a comment naming the releases, and drop its number from its title. Then bring `docs/agents/status.md` up to what is so.

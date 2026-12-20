@@ -39,3 +39,7 @@
 - **Privacy signals as the only objection.** A site may count regardless of them, and a visitor who sends none has no way to object.
 - **Matomo's own opt-out, `optUserOut` or `forgetConsentGiven`.** Each writes a cookie of Matomo's own, on its own lifetime and domain, beside the consent's.
 - **Google Consent Mode v2, TCF and a scanner, for now.**
+
+## Not built yet
+
+- An endpoint that takes consent records from a site's pages that Konzilo does not build, which therefore send none.
