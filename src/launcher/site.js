@@ -10,7 +10,8 @@ import { dirname, join } from 'node:path';
 // What the launcher will not do, said in plain words; it exits 1.
 export class LauncherRefusal extends Error {}
 
-const MAJOR = /^(?:[1-9]\d*|0\.(?:0|[1-9]\d*))$/;
+// A major as a site's files name it.
+export const MAJOR = /^(?:[1-9]\d*|0\.(?:0|[1-9]\d*))$/;
 const HOW = 'engines.konzilo names the major of Konzilo a site is made for, such as "1", or below 1.0.0 the minor, such as "0.43"';
 
 // The `package.json` in `folder`: { file, manifest }, `manifest` null where there is none, and

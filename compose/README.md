@@ -145,7 +145,7 @@ The command, in a site's folder, the first folder from where it runs upward that
 - keeps the release each site's folder runs and the one before it, and removes older ones;
 - asks the address at most once every ten minutes, since GitHub answers one address signed out 60 times an hour; where the address does not answer, it runs the release in use, and says that the address did not answer.
 
-Outside a site's folder, it runs the newest release, as `konzilo new-site` needs. In a site's folder on a server, one that holds `server.env`, the same command runs the release the site runs, on Node from that release's image, asking the address only where the site runs none yet, so that only `konzilo update` takes another ([Updating a site on a server](#updating-a-site-on-a-server)).
+Outside a site's folder, it runs the newest release, as `konzilo new-site` needs, or for `konzilo new-site --major <major>` the newest of that major. In a site's folder on a server, one that holds `server.env`, the same command runs the release the site runs, on Node from that release's image, asking the address only where the site runs none yet, so that only `konzilo update` takes another ([Updating a site on a server](#updating-a-site-on-a-server)).
 
 Its settings are in its environment:
 

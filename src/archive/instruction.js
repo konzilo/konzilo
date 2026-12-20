@@ -3,7 +3,7 @@
 // leaves out and why, and the public sources it needs. Made from the manifest of the archive it
 // is in. Every address in its prose is a Markdown link.
 
-import { majorOf } from '../developer/major.js';
+import { majorOf } from '../launcher/pick.js';
 import { LOCAL_NAMES } from '../local-names.js';
 
 const CORE_PAGE = 'https://github.com/konzilo/konzilo';

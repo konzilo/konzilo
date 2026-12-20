@@ -9,7 +9,7 @@ import { UsageError } from '../archive/command.js';
 import { ejectTemplates } from '../built-in-templates.js';
 import { develop } from './develop.js';
 import { checkedSite, composeOn, up } from './local-copy.js';
-import { MAJOR } from './major.js';
+import { MAJOR } from '../launcher/site.js';
 import { newSite, SITE_NAME } from './new-site.js';
 
 // What each command is asked, and what it does, as its usage says.

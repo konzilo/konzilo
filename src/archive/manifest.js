@@ -23,7 +23,7 @@
 // Every format keeps `format`, `core`, `forgejo` and `parts` as format 1 has them, so that a reader
 // checks any archive it is given before it brings it forward.
 
-import { majorOf } from '../developer/major.js';
+import { majorOf } from '../launcher/pick.js';
 import { ArchiveRefusal } from './refusal.js';
 
 export const MANIFEST = 'konzilo-archive.json';

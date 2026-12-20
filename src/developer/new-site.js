@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 
 import { Refusal } from '../archive/refusal.js';
 import { BUILT_IN_TEMPLATES, SITE_OWN_FILES } from '../built-in-templates.js';
-import { majorOf } from './major.js';
+import { majorOf } from '../launcher/pick.js';
 
 // What `konzilo new-site` will not do, said in plain words.
 export class NewSiteRefusal extends Refusal {}
