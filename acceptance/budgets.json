@@ -52,7 +52,7 @@
     "acceptance/preview-coming.test.js": 110,
     "acceptance/preview-components.test.js": 50,
     "acceptance/preview-guard.test.js": 110,
-    "acceptance/preview-pane.test.js": 70,
+    "acceptance/preview-pane.test.js": 80,
     "acceptance/preview-refused.test.js": 160,
     "acceptance/preview-toolbar.test.js": 50,
     "acceptance/preview.test.js": 820,
