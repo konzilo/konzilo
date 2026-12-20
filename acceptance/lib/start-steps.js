@@ -17,14 +17,46 @@ export function profileNamed(profile) {
   return profile;
 }
 
-// The Compose files a site under `profile` runs, in its folder `directory`, as `COMPOSE_FILE` names
-// them: the files a test named itself, `given`, else none, which leaves Compose to the site's own,
-// for `ceilings`; for `free`, those, else the site's `compose.yaml`, with the override after them,
-// once.
-export function composeFilesOf(profile, { directory, given } = {}) {
+// The Compose files the env files a site's commands read name, `texts` in Compose's order, as
+// their last `COMPOSE_FILE` says, or null for none.
+export function composeFileIn(texts) {
+  let named = null;
+  for (const text of texts) {
+    for (const line of text.split('\n')) {
+      const found = /^\s*COMPOSE_FILE\s*=\s*(.*?)\s*$/.exec(line);
+      if (found) named = found[1].replace(/^(["'])(.*)\1$/, '$2');
+    }
+  }
+  return named || null;
+}
+
+// The Compose files a site under `profile` runs, in its folder `directory`, as the shell's
+// `COMPOSE_FILE` names them: the files a test named there itself, `given`, else none, which
+// leaves Compose to the site's own and its env files', for `ceilings`; for `free`, those, else the
+// files its env files name, `named`, else the site's `compose.yaml`, with the override after
+// them, once, since the shell's go before the env files'.
+export function composeFilesOf(profile, { directory, given, named } = {}) {
   if (profileNamed(profile) === 'ceilings') return given || null;
-  const files = (given || `${directory}/compose.yaml`).split(':').filter(Boolean);
+  const files = (given || named || `${directory}/compose.yaml`).split(':').filter(Boolean);
   return [...files.filter((file) => file !== FREE), FREE].join(':');
+}
+
+// Sets the Compose files of a site under `profile` in its environment, `env`, so that every
+// command given it runs them, and gives what sets them again before each of the site's own
+// commands: after the files a test names in the shell's `COMPOSE_FILE`, else those the env files
+// Compose reads name, `COMPOSE_ENV_FILES` or the site's `.env`, each read by `read(file)`.
+export function profiling(env, { profile, directory, read }) {
+  let given;
+  let ours = null;
+  const again = () => {
+    if (env.COMPOSE_FILE !== ours) given = env.COMPOSE_FILE;
+    const named = profile === 'free' ? composeFileIn((env.COMPOSE_ENV_FILES ? env.COMPOSE_ENV_FILES.split(',') : ['.env']).map((file) => read(file.trim()))) : null;
+    ours = composeFilesOf(profile, { directory, given, named });
+    if (ours) env.COMPOSE_FILE = ours;
+    else delete env.COMPOSE_FILE;
+  };
+  again();
+  return again;
 }
 
 const at = (moment) => {

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { composeFilesOf, FREE, PROFILES, profileNamed, stepsOfStart } from '../acceptance/lib/start-steps.js';
+import { composeFileIn, composeFilesOf, FREE, PROFILES, profileNamed, profiling, stepsOfStart } from '../acceptance/lib/start-steps.js';
 
 test('knows two profiles, and refuses any other, naming both', () => {
   assert.deepEqual(PROFILES, ['ceilings', 'free']);
@@ -22,6 +22,50 @@ test("runs the site's own Compose files under the ceilings, and the override aft
   assert.equal(composeFilesOf('free', { directory: '/sites/one', given: `/sites/one/compose.yaml:${FREE}` }), `/sites/one/compose.yaml:${FREE}`);
   assert.equal(composeFilesOf('free', { directory: '/sites/one', given: `${FREE}:compose.yaml` }), `compose.yaml:${FREE}`);
   assert.match(FREE, /\/acceptance\/lib\/profile-free\.yaml$/);
+});
+
+test("keeps, free of the ceilings, the Compose files a site's env files name, as a server's settings name its overlay", () => {
+  const server = `compose.yaml:/core/compose/server.yaml:own-server.yaml`;
+  // Compose takes the last of the env files to name them, and the shell's before any.
+  assert.equal(composeFileIn(['KONZILO_SITE=one\n', `# the server's\nCOMPOSE_FILE="${server}"\n`]), server);
+  assert.equal(composeFileIn(['COMPOSE_FILE=a.yaml\n', 'COMPOSE_FILE=b.yaml\n', 'KONZILO_PORT=1\n']), 'b.yaml');
+  assert.equal(composeFileIn(["COMPOSE_FILE='a.yaml:b.yaml' \n"]), 'a.yaml:b.yaml');
+  assert.equal(composeFileIn(['KONZILO_SITE=one\n', '']), null);
+  assert.equal(composeFilesOf('free', { directory: '/sites/one', named: server }), `${server}:${FREE}`);
+  assert.equal(composeFilesOf('free', { directory: '/sites/one', given: 'compose.yaml:compose.backup.yaml', named: server }), `compose.yaml:compose.backup.yaml:${FREE}`);
+  // Under the ceilings Compose reads them itself.
+  assert.equal(composeFilesOf('ceilings', { directory: '/sites/one', named: server }), null);
+});
+
+test("keeps a site's environment naming the profile's files before each command, after a test's own and its env files'", () => {
+  const server = 'compose.yaml:/core/compose/server.yaml:own-server.yaml';
+  const texts = { '.env': 'KONZILO_SITE=one\n', 'server.env': `COMPOSE_FILE=${server}\n` };
+  const read = (file) => texts[file] ?? '';
+  const env = { KONZILO_SITE: 'one' };
+  const again = profiling(env, { profile: 'free', directory: '/sites/one', read });
+  assert.equal(env.COMPOSE_FILE, `/sites/one/compose.yaml:${FREE}`);
+  // A server's settings, as an own server's test names them after the site is made.
+  env.COMPOSE_ENV_FILES = '.env,server.env';
+  again();
+  assert.equal(env.COMPOSE_FILE, `${server}:${FREE}`);
+  again();
+  assert.equal(env.COMPOSE_FILE, `${server}:${FREE}`);
+  // A test's own, in the shell's, go before the env files'.
+  env.COMPOSE_FILE = 'compose.yaml:compose.backup.yaml';
+  again();
+  assert.equal(env.COMPOSE_FILE, `compose.yaml:compose.backup.yaml:${FREE}`);
+  delete env.COMPOSE_FILE;
+  again();
+  assert.equal(env.COMPOSE_FILE, `${server}:${FREE}`);
+
+  const ceilings = {};
+  const once = profiling(ceilings, { profile: 'ceilings', directory: '/sites/one', read });
+  ceilings.COMPOSE_ENV_FILES = '.env,server.env';
+  once();
+  assert.equal('COMPOSE_FILE' in ceilings, false);
+  ceilings.COMPOSE_FILE = 'compose.yaml:compose.backup.yaml';
+  once();
+  assert.equal(ceilings.COMPOSE_FILE, 'compose.yaml:compose.backup.yaml');
 });
 
 const container = (service, { started, finished = '0001-01-01T00:00:00Z', exit = 0, running = false }) => ({

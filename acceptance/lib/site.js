@@ -18,7 +18,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { givenRun } from '../../scripts/gate-report.js';
@@ -26,7 +26,7 @@ import { removeByName } from '../../scripts/teardown.js';
 import { takeTurn } from '../../scripts/turn.js';
 import { freshCode, openEditor, seeded, signIn as signInThrough, throughForgejo, usedCode } from './editor.js';
 import { PROFILE, watchSite } from './failure-watch.js';
-import { BUILDER_FILES, composeFilesOf, PROFILES, profileNamed, stepsOfStart } from './start-steps.js';
+import { BUILDER_FILES, PROFILES, profileNamed, profiling, stepsOfStart } from './start-steps.js';
 
 export { freshCode, openEditor, PROFILES, seeded, throughForgejo, usedCode };
 
@@ -145,14 +145,23 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
   delete env.COMPOSE_PROJECT_NAME;
   delete env.COMPOSE_FILE;
   if (project) env.COMPOSE_PROJECT_NAME = project;
-  // The profile's Compose files, which every command given the site's environment runs.
-  const files = composeFilesOf(profile, { directory });
-  if (files) env.COMPOSE_FILE = files;
+
+  // The profile's Compose files, in the site's environment, set again before each of its commands.
+  const profiled = profiling(env, {
+    profile,
+    directory,
+    read: (file) => {
+      try {
+        return readFileSync(resolve(directory, file), 'utf8');
+      } catch {
+        return '';
+      }
+    },
+  });
 
   const compose = (...args) => {
-    // A test that names Compose files of its own keeps the profile's override after them.
-    const now = composeFilesOf(profile, { directory, given: env.COMPOSE_FILE });
-    const run = spawnSync('docker', ['compose', ...args], { cwd: directory, env: now ? { ...env, COMPOSE_FILE: now } : env, encoding: 'utf8' });
+    profiled();
+    const run = spawnSync('docker', ['compose', ...args], { cwd: directory, env, encoding: 'utf8' });
     if (run.status !== 0) throw new Error(`docker compose ${args.join(' ')}: ${run.status}\n${run.stdout}\n${run.stderr}`);
     return run.stdout;
   };
