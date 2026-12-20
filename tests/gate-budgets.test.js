@@ -130,7 +130,11 @@ test('a gate red on time alone is cleared by no green gate on its own commit, on
   const again = gate('g2', [[C, 'passed', 110, 120]], 'passed').map((event) => (event.kind === 'gate' ? { ...event, commit: 'commit-g1' } : event));
   assert.equal(outcomeOf(historyOf(red), 'g1').outcome, 'red');
   assert.equal(lineOf(historyOf([...red, ...again]), onLine('commit-g1')), 'red');
-  assert.equal(lineOf(historyOf([...red, ...gate('g3', [[C, 'passed', 110, 120]], 'passed')]), onLine('commit-g3')), 'passed');
+  // A later commit clears it only where the file was looked into as made faster or given more, in
+  // its test, or as the product's: a commit of prose alone, with no look, leaves the line red.
+  assert.equal(lineOf(historyOf([...red, ...gate('g3', [[C, 'passed', 110, 120]], 'passed')]), onLine('commit-g3')), 'red');
+  const looked = { kind: 'look', at: '2026-12-02T00:00:00Z', gate: 'g1', file: C, cause: 'test', note: 'its budget raised' };
+  assert.equal(lineOf(historyOf([...red, looked, ...gate('g3', [[C, 'passed', 110, 120]], 'passed')]), onLine('commit-g3')), 'passed');
 });
 
 test('a red, and a run of a record without budgets, is not judged by time', () => {
