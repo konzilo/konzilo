@@ -78,8 +78,8 @@ export function makeRelease({ folder, version, key, node = '26.15.0', change }) 
 // A release address on the loopback, listing the releases in `folder` that `published` names, by
 // their tags, as GitHub's list of a repository's releases answers, newest first, `perPage` a page
 // with a link to the next, and serving each release's files from `folder`. `prerelease` and `draft`
-// name tags GitHub would mark so. { address, asked, published, close() }, `asked` the paths asked
-// for, in order.
+// name tags GitHub would mark so. { address, port, asked, published, publish(tag), withdraw(tag),
+// close() }, `asked` the paths asked for, in order.
 export async function releaseAddress({ folder, published = [], prerelease = [], draft = [], perPage = 100 }) {
   const asked = [];
   const server = createServer((request, response) => {
@@ -108,11 +108,15 @@ export async function releaseAddress({ folder, published = [], prerelease = [], 
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   return {
     address: `http://127.0.0.1:${server.address().port}/releases`,
+    port: server.address().port,
     asked,
     get published() {
       return state.published;
     },
     publish: (tag) => state.published.push(tag),
+    withdraw: (tag) => {
+      state.published = state.published.filter((one) => one !== tag);
+    },
     close: () => new Promise((done) => {
       server.closeAllConnections();
       server.close(done);

@@ -6,8 +6,10 @@
 // tagged; and the release's Compose files, which name the images by their digests, the package,
 // the Compose files and the line that installs a site each signed by the same key; checked then as
 // the release checks them, signed out, against the public key; in a folder laid out as GitHub lays
-// out a release's files, which `new-site --release` fetches from. Versions built of the same files
-// so differ by their digests. The server reaches the registry through a tunnel, by the same address as this machine,
+// out a release's files, which the test's release address lists and a server's launcher fetches
+// from (tests/lib/launcher-releases.js). Versions built of the same files so differ by their
+// digests. The release after, which does not come up, has its `editors` broken in its Compose
+// files before they are signed, as BROKEN_EDITORS says. The server reaches the registry through a tunnel, by the same address as this machine,
 // 127.0.0.1 and the registry's port. The registries and the folder go at remove().
 //
 //   KONZILO_SIGNING_KEY          the file of the private key the release is signed by, cosign's,
@@ -55,13 +57,47 @@ export function pack(core, version, into) {
 
 // What a version's release is, as said in its progress: the candidate, scanned or not, or a
 // stand-in, never scanned.
-const AS = { before: 'the release before, a stand-in', candidate: 'the candidate', after: 'the release after, which does not come up' };
+const AS = { candidate: 'the candidate', patch: 'the patch after it, a stand-in', major: 'the newer major, a stand-in', after: 'the release after, which does not come up, a stand-in' };
+
+// What `editors` of the release after runs in place of the service: it moves the service's data
+// forward, as a new release's step would, and stops, as a release with a fault would, so that an
+// update to it is seen to bring the files and the release before it back, with the backup taken
+// before it, since the data had moved.
+export const BROKEN_EDITORS = "const { DatabaseSync } = require('node:sqlite'); new DatabaseSync('/service-data/service.sqlite').exec('PRAGMA user_version = 999'); console.error('a version that moved the service\\'s data forward, and does not start'); process.exit(1);";
+
+// The Compose file `text` with its `editors` running BROKEN_EDITORS, never restarted.
+export function breakEditors(text) {
+  const from = text.indexOf('\n  editors:\n');
+  const to = text.indexOf('\n  visitors:\n', from);
+  if (from < 0 || to < 0) throw new Error('the Compose file has no editors before visitors to break');
+  const block = text.slice(from, to)
+    .replace('restart: unless-stopped', 'restart: "no"')
+    .replace('command: ["node", "/konzilo/bin/konzilo-service.js", "editors"]', `command: ["node", "-e", ${JSON.stringify(BROKEN_EDITORS)}]`);
+  if (!/restart: "no"[\s\S]*command: \["node", "-e"/.test(block)) throw new Error('the Compose file\'s editors has no restart and command to break');
+  return `${text.slice(0, from)}${block}${text.slice(to)}`;
+}
+
+// Writes the Compose asset `asset`, a release's konzilo-compose-<version>.tgz, again with its
+// compose/compose.yaml as `change(text)` gives it, and every other file as it was, in its order.
+export function rewriteCompose(asset, change) {
+  const work = mkdtempSync(join(tmpdir(), 'konzilo-server-compose-'));
+  try {
+    const files = execFileSync('tar', ['-t', '-z', '-f', asset], { encoding: 'utf8' }).trim().split('\n');
+    execFileSync('tar', ['-x', '-z', '-f', asset, '-C', work]);
+    const file = join(work, 'compose/compose.yaml');
+    writeFileSync(file, change(readFileSync(file, 'utf8')));
+    execFileSync('tar', ['-c', '-z', '-f', asset, ...(BSD_TAR ? ['--no-mac-metadata', '--no-xattrs'] : []), '-C', work, ...files], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
 
 // Makes a release of this checkout `core` for each of `versions`, [{ version, role, scan }], in
 // that order, into one registry, its container named `name`, saying each step by `say`, a version
-// not scanned where it says so, which its progress says, and timing each step by `timer` where one
-// is given (server/lib/record.js): { port, registry, releases, made, publicKey, remove() },
-// `releases` the folder new-site fetches from, `made` each version's { tag, role, scanned, images,
+// not scanned where it says so, which its progress says, the release after broken as BROKEN_EDITORS
+// says, and timing each step by `timer` where one is given (server/lib/record.js): { port,
+// registry, releases, made, publicKey, remove() }, `releases` the folder of each release's files,
+// by its tag, which the test's release address serves, `made` each version's { tag, role, scanned, images,
 // package }, `images` what images.json records of each image, `package` its file and SHA-256, and
 // `publicKey` the file of the key its signatures are checked against. The images are built in the
 // machine's one turn, which it gives back once they are made (scripts/turn.js, ADR 0014), since the
@@ -91,7 +127,11 @@ export async function makeReleases({ core, name, versions, say = () => {}, timer
       const { pack: packed } = timed(version, { pack: () => pack(core, version, join(releases, tag)) });
       const file = packed();
       const out = join(folder, `images-${version}`);
-      const steps = timed(version, scan ? STEPS : { ...STEPS, scan: () => ({ passed: true, text: '' }) });
+      const steps = timed(version, {
+        ...STEPS,
+        ...(scan ? {} : { scan: () => ({ passed: true, text: '' }) }),
+        ...(role === 'after' ? { compose: (given) => { const asset = STEPS.compose(given); rewriteCompose(asset, breakEditors); return asset; } } : {}),
+      });
       const { images, files: [asset, line] } = await makeImages({ registry, version, out, key, package: file, network, stageName, say: tell }, steps);
       const compose = join(releases, tag, basename(asset));
       for (const suffix of ['', '.sigstore.json']) renameSync(`${asset}${suffix}`, `${compose}${suffix}`);
