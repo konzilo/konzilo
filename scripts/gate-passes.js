@@ -384,7 +384,8 @@ export function summaryOf({ history, id, outcome, ms, budgets = null }) {
   const allowed = list.map((file) => budgetOf(budgets, file));
   const allowance = budgets && allowed.every((budget) => budget !== null) ? `; the files' budgets come to ${took(allowed.reduce((total, budget) => total + budget, 0))}` : '';
   const unknown = times.filter((spent) => typeof spent !== 'number').length;
-  lines.push(unknown > 0 ? `  a whole gate: not told, since ${unknown} of its files have no time in the record${allowance}` : `  a whole gate: about ${took(phases + times.reduce((total, spent) => total + spent, 0))} by this gate's phases and each file's time, a kept file's when it ran, against the target of two hours${allowance}`);
+  // A short check runs the files given, with none of the checks, and tells nothing of a whole gate.
+  if (one.mode !== 'short') lines.push(unknown > 0 ? `  a whole gate: not told, since ${unknown} of its files have no time in the record${allowance}` : `  a whole gate: about ${took(phases + times.reduce((total, spent) => total + spent, 0))} by this gate's phases and each file's time, a kept file's when it ran, against the target of two hours${allowance}`);
   lines.push(listed('executed', outcome.ran), listed('kept', outcome.kept), listed('failed', outcome.failed));
   lines.push(listed('over budget', outcome.overBudget ?? []), listed('over once', outcome.overOnce ?? []));
   lines.push(listed('open', outcome.open, (file) => `${bare(file)}, red since ${history.files[file].red.gate}`));

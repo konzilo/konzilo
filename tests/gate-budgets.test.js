@@ -145,7 +145,7 @@ test("the summary gives each file's time against its budget, with its times befo
 test('a short check of a file with no budget says what the rule gives from its run, and one stopped before its run again says so', () => {
   clock = Date.parse('2026-12-20T08:00:00Z');
   const events = [
-    ...gate('s1', [[A, 'passed', 52, 300], [B, 'passed', 250, 240]]).map((event) => (event.file === A ? { ...event, budget: null } : event)),
+    ...gate('s1', [[A, 'passed', 52, 300], [B, 'passed', 250, 240]]).map((event) => (event.file === A ? { ...event, budget: null } : event.kind === 'gate' ? { ...event, mode: 'short' } : event)),
   ];
   const history = historyOf(events);
   const outcome = outcomeOf(history, 's1', { interrupted: true });
@@ -153,6 +153,8 @@ test('a short check of a file with no budget says what the rule gives from its r
   assert.ok(lines.includes(`  ${A}: ran, passed in 52 s, with no time budget, for which the rule gives 1 min 30 s from this run`), lines.join('\n'));
   assert.ok(lines.includes(`  ${B}: ran, passed in 4 min 10 s, over its 4 min, and not run once more`));
   assert.ok(lines.includes('  over once 1: backup'));
+  // A short check runs the files given, with none of the checks, which is no whole gate.
+  assert.ok(!lines.some((line) => line.startsWith('  a whole gate')));
 });
 
 test('each file event the gate records carries the budget its run was held to, and a run once more says so', () => {
