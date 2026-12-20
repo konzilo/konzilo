@@ -184,9 +184,11 @@ export function serverSettingsRefusals(environment, { within = [], readAccess = 
   }
   // The server's own secrets, outside the site repository, whose folder every program that reads
   // the site's folder reads, a data source's module among them, and whose `local-secrets/` holds a
-  // local copy's known passwords, which Compose takes where none is set (ADR 0087).
+  // local copy's known passwords, which Compose takes where none is set (ADR 0087), by the site's
+  // folder's path, which Konzilo's command names (ADR 0011).
   const secrets = text(environment.KONZILO_SECRETS);
-  const notSet = secrets === '' || secrets === './local-secrets' ? 'the folder of the server\'s own secrets is not set, and the site repository\'s local-secrets/ holds a local copy\'s known passwords' : null;
+  const local = secrets === '' || secrets === './local-secrets' || (secrets.endsWith('/local-secrets') && within.includes('KONZILO_SECRETS'));
+  const notSet = local ? 'the folder of the server\'s own secrets is not set, and the site repository\'s local-secrets/ holds a local copy\'s known passwords' : null;
   if (notSet || !secrets.startsWith('/') || within.includes('KONZILO_SECRETS')) {
     const wrong = notSet ?? (secrets.startsWith('/') ? 'the folder lies within the site\'s folder' : `${JSON.stringify(secrets)} is no absolute path`);
     refuse('KONZILO_SECRETS', `${wrong}: give the folder of the server's own secrets, outside the site repository, by its absolute path, such as /srv/konzilo/secrets, ${READ_THERE}`);

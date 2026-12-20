@@ -65,12 +65,13 @@ export function templateFiles(from = BUILT_IN_TEMPLATES) {
 const templateEntries = (from) => [...new Set(templateFiles(from).map((path) => path.split('/')[0]))];
 
 // Lays the built-in templates, from `from`, into `copy`, a program's copy of the site's code, where
-// it holds none of its own: what an earlier copy left of templates goes first, so that a file a
-// release no longer has, such as a page, is gone from the copy too. Done where the copy holds its
-// own. Gives whether it laid them.
-export function layBuiltInTemplates(copy, from = BUILT_IN_TEMPLATES) {
-  if (holdsOwnTemplates(copy)) return false;
-  for (const entry of templateEntries(from)) rmSync(join(copy, entry), { recursive: true, force: true });
+// the site's folder, `site`, holds none of its own: what an earlier copy left of templates goes
+// first, an Astro configuration by any name among it, so that a file a release no longer has, such
+// as a page, is gone from the copy too. Done where the site holds its own. Gives whether it laid
+// them.
+export function layBuiltInTemplates(copy, { site = copy, from = BUILT_IN_TEMPLATES } = {}) {
+  if (holdsOwnTemplates(site)) return false;
+  for (const entry of new Set([...templateEntries(from), ...CONFIG_FILES])) rmSync(join(copy, entry), { recursive: true, force: true });
   for (const file of templateFiles(from)) {
     mkdirSync(dirname(join(copy, file)), { recursive: true });
     copyFileSync(join(from, file), join(copy, file));
