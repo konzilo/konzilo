@@ -121,12 +121,12 @@ function bare(command, args) {
   if (rest.length > 0) throw new UsageError(`${command} takes no ${rest.length === 1 ? 'argument' : 'arguments'}, and was given ${rest.join(', ')}`);
 }
 
-// The person a site's first commit is by: Git's own author where the environment names one, else
-// whoever Git is set up for, else the command.
-function authorOf(env, gitConfig) {
+// The person a commit of the command `command` is by: Git's own author where the environment names
+// one, else whoever Git is set up for, else the command.
+function authorOf(command, env, gitConfig) {
   return {
-    name: env.GIT_AUTHOR_NAME || gitConfig('user.name') || 'konzilo new-site',
-    email: env.GIT_AUTHOR_EMAIL || gitConfig('user.email') || 'new-site@konzilo.invalid',
+    name: env.GIT_AUTHOR_NAME || gitConfig('user.name') || `konzilo ${command}`,
+    email: env.GIT_AUTHOR_EMAIL || gitConfig('user.email') || `${command}@konzilo.invalid`,
   };
 }
 
@@ -137,7 +137,7 @@ function authorOf(env, gitConfig) {
 export async function developerCommand(command, args, { folder, site = folder, release, env, log, say, gitConfig }) {
   if (command === 'new-site') {
     const { name, major } = newSiteRequest(args);
-    const made = newSite({ name, within: folder, release, major, author: authorOf(env, gitConfig) });
+    const made = newSite({ name, within: folder, release, major, author: authorOf(command, env, gitConfig) });
     log(`made the site ${name} in ${made.folder}, for Konzilo ${made.major}, on its built-in templates`);
     say([
       'Next:',
@@ -148,7 +148,7 @@ export async function developerCommand(command, args, { folder, site = folder, r
     ].join('\n'));
   } else if (command === 'eject') {
     bare(command, args);
-    const written = ejectTemplates(site, { git: env.GIT_AUTHOR_NAME ? authorOf(env, gitConfig) : undefined });
+    const written = ejectTemplates(checkedSite(site, command), { git: authorOf(command, env, gitConfig) });
     log(`wrote the built-in templates of Konzilo ${release} as the site's own, ${written.length} files: the site runs on them from now on`);
     say(`${written.join('\n')}\n`);
   } else if (command === 'up') {

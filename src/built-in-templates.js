@@ -85,21 +85,37 @@ const listed = (paths) => (paths.length === 1 ? paths[0] : `${paths.slice(0, -1)
 // Writes the built-in templates, from `from`, into the site's folder `folder` as the site's own, and
 // gives the paths written, in order. Refuses, writing nothing, where the folder holds templates of
 // its own, or holds a file it would write. On a server, where the folder holds `server.env`, it
-// commits them in the site's repository, by `git`'s { name, email } where given, else Git's own.
+// commits them in the site's repository, by `git`'s { name, email } where given, else Git's own,
+// and where Git cannot, takes back what it wrote and refuses, saying why.
 export function ejectTemplates(folder, { from = BUILT_IN_TEMPLATES, git } = {}) {
   const config = configIn(folder);
   if (config !== undefined) throw new TemplatesRefusal(`the site holds templates of its own already, by its ${config}: eject writes the built-in templates only into a site that runs them`);
   const files = templateFiles(from);
   const there = files.filter((file) => existsSync(join(folder, file)));
   if (there.length > 0) throw new TemplatesRefusal(`the site's folder holds ${listed(there)}, which eject would write over: move ${there.length === 1 ? 'it' : 'them'} away first`);
+  // The folders eject makes, which go again with what it wrote.
+  const made = [...new Set(files.flatMap((file) => file.split('/').slice(0, -1).map((_, at, parts) => parts.slice(0, at + 1).join('/'))))].filter((path) => !existsSync(join(folder, path)));
   for (const file of files) {
     mkdirSync(dirname(join(folder, file)), { recursive: true });
     copyFileSync(join(from, file), join(folder, file));
   }
   if (existsSync(join(folder, 'server.env'))) {
     const who = git ? ['-c', `user.name=${git.name}`, '-c', `user.email=${git.email}`] : [];
-    execFileSync('git', ['-C', folder, 'add', '--', ...files], { stdio: 'pipe' });
-    execFileSync('git', ['-C', folder, ...who, 'commit', '--quiet', '--message=Write the built-in templates out as the site\'s own', '--', ...files], { stdio: 'pipe' });
+    try {
+      execFileSync('git', ['-C', folder, 'add', '--', ...files], { stdio: 'pipe' });
+      execFileSync('git', ['-C', folder, ...who, 'commit', '--quiet', '--message=Write the built-in templates out as the site\'s own', '--', ...files], { stdio: 'pipe' });
+    } catch (error) {
+      try {
+        execFileSync('git', ['-C', folder, 'rm', '--cached', '--quiet', '--ignore-unmatch', '--', ...files], { stdio: 'pipe' });
+      } catch {
+        // Nothing was added.
+      }
+      for (const file of files) rmSync(join(folder, file), { force: true });
+      for (const path of made) rmSync(join(folder, path), { recursive: true, force: true });
+      if (error.code === 'ENOENT') throw new TemplatesRefusal('Git is needed to commit the built-in templates in the site\'s repository, and is not on the PATH, so eject wrote nothing');
+      if (error.stderr !== undefined) throw new TemplatesRefusal(`Git could not commit the built-in templates in the site's repository, so eject wrote nothing: ${String(error.stderr).trim()}`);
+      throw error;
+    }
   }
   return files;
 }
