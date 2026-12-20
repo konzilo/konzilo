@@ -850,6 +850,7 @@
   "publishing.title": "Titel",
   "publishing.status": "Status",
   "publishing.others": "Menyer och inställningar",
+  "publishing.otherBeing": "publiceras när Forgejo har bekräftat att en Admin sparade den; tills dess får besökare den senaste versionen som en Admin lämnade",
   "publishing.foreseen": "Schemalagda inlägg som kommer att avvisas",
   "publishing.live": "Publicerad på webbplatsen.",
   "publishing.liveWarned": "Publicerad på webbplatsen, men se över det här:",

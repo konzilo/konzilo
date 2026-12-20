@@ -850,6 +850,7 @@
   "publishing.title": "Title",
   "publishing.status": "Status",
   "publishing.others": "Menus and settings",
+  "publishing.otherBeing": "being published once Forgejo has confirmed that an Admin saved it; until then visitors get the last version an Admin left",
   "publishing.foreseen": "Scheduled posts that will be refused",
   "publishing.live": "Live on the site.",
   "publishing.liveWarned": "Live on the site, with something to look at:",
