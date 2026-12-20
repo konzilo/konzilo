@@ -491,10 +491,12 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
         await status().getByRole('radio', { name: 'Draft', exact: true }).waitFor();
         assert.equal(await status().getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
         await page.waitForFunction(() => document.activeElement?.closest('[data-key-path="group-status.status"]') && document.activeElement.getAttribute('aria-checked') === 'true');
-        await status().getByText('Unpublished. The post is now a draft.').waitFor();
-        const told = page.getByRole('status').filter({ hasText: 'Unpublished. The post is now a draft.' });
-        await told.waitFor();
-        assert.equal(await told.count(), 1, 'said once');
+        const words = 'Unpublished. The post is now a draft.';
+        await status().getByText(words).waitFor();
+        // Once the page's status message has said it, which it does a moment after the form shows
+        // it, nothing else says it.
+        await page.waitForFunction((said) => [...document.querySelectorAll('[role="status"]')].some((one) => one.textContent.includes(said) && !one.closest('[data-key-path="group-status.status"]')), words);
+        assert.equal(await page.getByRole('status').filter({ hasText: words }).count(), 1, 'said once');
         assert.equal(await status().getByRole('button').count(), 0, 'no act in a draft\'s form');
         assert.equal(await headline().inputValue(), `${title}, not saved`, 'the change not saved stays in the form');
         assert.deepEqual(written.map((file) => file.path), [path], 'one commit, of the post\'s file');
