@@ -498,7 +498,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **First Admin**: The person a server's settings name, whom the first start that finds no Admin invites by mail, as the *Users* page invites a colleague, so that nobody else can become a new server's Admin. _Avoid_: superuser, initial account, root user.
 
-**Install line**: The line that prepares a fresh Ubuntu server and installs a site on it, run as root, which each core release carries, signed, and whose SHA-256 the Compose guide at the release's tag gives, `konzilo-install.sh`: Docker with user namespaces, a firewall, the system's unattended updates, the account `konzilo` that owns the site, the site repository cloned, `server.env` written from its answers or its options, the secrets, and the first start. _Avoid_: installer, bootstrap script, setup script.
+**Install line**: The line that prepares a fresh Ubuntu server and installs a site on it, run as root, which each core release carries, signed, and whose SHA-256 the Compose guide at the release's tag gives, `konzilo-install.sh`: Docker with user namespaces, a firewall, the system's unattended updates, the account `konzilo` that owns the site, Konzilo's command, the site repository cloned or, where none is named, a site of the server's own made on the built-in templates, `server.env` written from its answers or its options, the release taken, the secrets, and the first start. _Avoid_: installer, bootstrap script, setup script.
 
 **Computer's script**: Konzilo's script for a developer's computer, `konzilo-computer.sh`, run as the person, never as root, on macOS or Linux, which each core release carries, signed, and whose SHA-256 the Compose guide at the release's tag gives: it checks Docker, running, with Compose v2, Node, npm and Git, says how to install what is missing and installs none of them, and installs the launcher for the person, without sudo, in a folder of theirs on their PATH. Unlike the install line, it prepares nothing of the machine. _Avoid_: installer, setup script, install line (the server's).
 
@@ -548,7 +548,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Pin**: A package a site repository holds at one exact version. _Avoid_: dependency.
 
-**Update**: A change that raises one or more pins. On an own server, `konzilo update` takes it there once the site repository holds it, after a backup, and brings the version before back where the new one does not come up.
+**Update**: A server's site taken to the newest release of the major its files name, and to the commit its repository's branch has moved to where it follows one, by `konzilo update` on the server, after a backup, bringing the files and the release before back together where the new ones do not come up. A newer major the files name is taken, an older one never. _Avoid_: upgrade, deploy.
 
 **Security fix**: An update that moves each pin to a later version with the same first two numbers, and changes nothing but pins. _Avoid_: hotfix.
 
