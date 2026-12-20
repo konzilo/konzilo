@@ -2,8 +2,9 @@
 // ADR 0112), holds an entry for every part of it that the code itself can list, and none for one
 // that is gone: each source below is read from the code, so that one added without an entry fails
 // here, naming it. An entry is a row of a table under the source's heading, and the names it
-// stands for are the code spans of its first cell. A part the code adds is listed by adding a
-// source here and a table under its heading there.
+// stands for are the code spans of its first cell, and every row of the document links its
+// detail. A part the code adds is listed by adding a source here and a table under its heading
+// there.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
