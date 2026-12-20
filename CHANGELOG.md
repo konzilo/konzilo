@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An Admin's change to the site's settings, a menu, the redirects, the services or a legal page is no longer refused as no Admin's where Forgejo names who pushed it late, as it does under load, and no longer has to be saved again. While Forgejo has not named who saved it, everything else in its build goes live at once, the change shows on the *Publishing* page as being published once Forgejo has confirmed that an Admin saved it, not within the minute a build takes, under *Menus and settings* for a file that is no post, and visitors keep the last version an Admin left; once Forgejo names an Admin, the builder takes it live by itself, and refuses it where they are no Admin. A save Forgejo has not named in ten minutes is refused, saying that it could not be confirmed that an Admin saved it, and that saving it again applies it (ADR 0008).
 - A save made while a build was reading who pushed what is no longer lost to the role check, which then refused an Admin's change to the settings as no Admin's however soon Forgejo named who saved it.
 
+### Security
+
+- Forgejo is 17.0.4, with its makers' fixes for five vulnerabilities in Forgejo itself, among them a way for a user who may create repositories to write files outside them and so run code on the server, a token with `write:user` that could add an SSH key to its user and so act as them in every repository and every call of the API, and a protected file of a branch changed under a quoted file name; and with `golang.org/x/net` 0.64.0, past two advisories rated high (CVE-2026-97044, CVE-2026-97047), and, in its image for x86, SQLite past one (CVE-2026-119586).
+- A local copy's mailbox, Mailpit, is v1.35.1, built with Go 1.27.5 and `golang.org/x/net` 0.65.0, past four advisories rated high (CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97050), with OpenSSL and busybox past seven more in its image (CVE-2026-84786, CVE-2026-107493, CVE-2026-107494, CVE-2026-121482, CVE-2026-124709, CVE-2026-38754, CVE-2026-140044), and with its makers' fix for one rated medium in Mailpit itself, a stylesheet it rewrites that could take all its memory (GHSA-9m8h-fcwh-x67p).
+
 ## [0.41.1] – 2026-12-20
 
 ### Fixed
