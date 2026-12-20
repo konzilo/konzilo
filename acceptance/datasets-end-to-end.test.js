@@ -13,10 +13,8 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { sourcePost } from '../tests/lib/intake.js';
-import { openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
-const USER = 'sveltia-cms.user';
 const ZONE = 'Europe/Stockholm';
 const RESULTS = 'datasets/results.csv';
 const POST = 'articles/a0a0a0a0a0a0.md';
@@ -91,10 +89,7 @@ describe('a dataset from an editor\'s rows to a chart\'s page', () => {
 
   // The Editor's *Datasets* page, opened at the dataset.
   const datasetsPage = async () => {
-    const session = await openEditor('chromium', site, { timeZone: ZONE });
-    await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, ebba]);
-    await session.page.reload();
-    await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+    const session = await sessionAs('chromium', site, 'ebba', { timeZone: ZONE });
     await session.page.evaluate(() => {
       window.location.hash = '#/pages/datasets';
     });
@@ -138,14 +133,7 @@ describe('a dataset from an editor\'s rows to a chart\'s page', () => {
     writeFileSync(configured, config.replace(directives, "directives: { form: './src/components/Form.astro', chart: './src/components/Chart.astro' }"));
     site.up('--build');
     token = site.state('instance-token');
-    const session = await openEditor('chromium', site);
-    try {
-      await signIn(session, site, seeded(site, 'ebba'));
-      await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-      ebba = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-    } finally {
-      await session.browser.close();
-    }
+    ebba = await keptSignIn(site, 'ebba');
   }, { timeout: 1_200_000 });
 
   after(() => site?.remove());

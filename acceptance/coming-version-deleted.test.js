@@ -17,10 +17,9 @@ import { randomBytes } from 'node:crypto';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
 import { clonedAnew } from './lib/cloned.js';
-import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { ENGINES } from './lib/editor.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
-const USER = 'sveltia-cms.user';
 const WITHIN = 60_000;
 // A build reads a save within the minute, and the version writer saves straight after it.
 const BUILT_WITHIN = 300_000;
@@ -110,11 +109,8 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
   const removed = async (path) => ({ operation: 'delete', path, sha: (await fileOf(path)).sha });
 
   const pageOf = async (engine, login) => {
-    const session = await openEditor(engine, site);
+    const session = await sessionAs(engine, site, login, { within: WITHIN });
     session.page.on('dialog', (dialog) => dialog.accept());
-    await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
-    await session.page.reload();
-    await session.page.getByText('Articles').first().waitFor({ timeout: WITHIN });
     return session;
   };
   const go = (page, hash) => page.evaluate((to) => {
@@ -184,16 +180,7 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
       }
     }
     assert.ok(template, 'the demo content holds a published article');
-    for (const login of ['anna', 'ebba']) {
-      const session = await openEditor('chromium', site);
-      try {
-        await signIn(session, site, seeded(site, login));
-        await session.page.getByText('Articles').first().waitFor({ timeout: WITHIN });
-        sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-      } finally {
-        await session.browser.close();
-      }
-    }
+    for (const login of ['anna', 'ebba']) sessions[login] = await keptSignIn(site, login, { within: WITHIN });
   }, { timeout: 1_200_000 });
 
   // For each engine: a post whose coming version goes out; a post with two coming versions, which

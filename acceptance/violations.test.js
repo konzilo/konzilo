@@ -14,10 +14,9 @@ import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import { after, before, describe, test } from 'node:test';
 
-import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { ENGINES } from './lib/editor.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
-const USER = 'sveltia-cms.user';
 const PAGE = '/pages/contact/';
 
 // What each engine's page loads that its policy blocks, an image from an origin of its own.
@@ -26,7 +25,6 @@ const blockedIn = (engine) => `https://${engine}.blocked.example`;
 describe('the policy\'s violations', () => {
   let site;
   let token;
-  const sessions = {};
 
   const get = async (url, init) => {
     try {
@@ -54,10 +52,7 @@ describe('the policy\'s violations', () => {
   };
 
   const pageOf = async (login) => {
-    const session = await openEditor('chromium', site);
-    await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
-    await session.page.reload();
-    await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+    const session = await sessionAs('chromium', site, login);
     await session.page.evaluate(() => {
       window.location.hash = '#/pages/violations';
     });
@@ -68,16 +63,7 @@ describe('the policy\'s violations', () => {
     site = await makeSite({ name: `accept-violations-${process.pid}`, people: 'anna:admin,ebba:editor' });
     site.up('--build');
     token = site.state('instance-token');
-    for (const login of ['anna', 'ebba']) {
-      const session = await openEditor('chromium', site);
-      try {
-        await signIn(session, site, seeded(site, login));
-        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-      } finally {
-        await session.browser.close();
-      }
-    }
+    for (const login of ['anna', 'ebba']) await keptSignIn(site, login);
   }, { timeout: 1_200_000 });
 
   after(() => site?.remove());

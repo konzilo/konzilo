@@ -14,9 +14,9 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { idOf } from '../src/demo-source.js';
-import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
+import { ENGINES } from './lib/editor.js';
 import { mailsTo } from './lib/mailbox.js';
-import { makeSite } from './lib/site.js';
+import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
 const ID = 'a5a4e000000a';
 const PATH = `articles/${ID}.md`;

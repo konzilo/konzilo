@@ -218,6 +218,10 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
 // The key under which Sveltia keeps who is signed in, in the editor's local storage.
 const USER = 'sveltia-cms.user';
 
+// The sign-in Sveltia keeps in `page`'s local storage, as a later session of the same person's
+// takes it, or null.
+export const signInOf = (page) => page.evaluate((key) => localStorage.getItem(key), USER);
+
 // Forgejo's sign-in from the editor in `session`, as a person goes through it, with both factors
 // (acceptance/lib/editor.js): the seeded account's, or `person`'s, { login, password, code() },
 // timed as a step of `site`.
@@ -229,15 +233,16 @@ export async function signIn(session, site, person = seeded(site)) {
 
 // `login`'s sign-in to the editor of `site`, one of the people the seed makes, as Sveltia keeps
 // it: made once, through Forgejo with both factors, in Chromium, and kept for every later session
-// of theirs, as a tab opened later finds it.
-export async function keptSignIn(site, login) {
+// of theirs, as a tab opened later finds it. `within`: how long the editor may take to show its
+// collections once signed in.
+export async function keptSignIn(site, login, { within = 60_000 } = {}) {
   site.signIns ??= new Map();
   if (!site.signIns.has(login)) {
     const session = await openEditor('chromium', site);
     try {
       await signIn(session, site, seeded(site, login));
-      await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-      site.signIns.set(login, await session.page.evaluate((key) => localStorage.getItem(key), USER));
+      await session.page.getByText('Articles').first().waitFor({ timeout: within });
+      site.signIns.set(login, await signInOf(session.page));
     } finally {
       await session.browser.close();
     }
@@ -245,14 +250,20 @@ export async function keptSignIn(site, login) {
   return site.signIns.get(login);
 }
 
-// A session of the editor of `site` in `engine`, signed in as `login` by their kept sign-in, as a
-// tab opened later finds it: the editor loaded again with it, its collections shown. `options`:
-// openEditor()'s.
-export async function sessionAs(engine, site, login, options) {
-  const user = await keptSignIn(site, login);
+// The editor of `site` in `page`, signed in as `login` by their kept sign-in, as a tab opened
+// later finds it: loaded again with it, its collections shown within `within`.
+export async function restoreSignIn(page, site, login, { within = 60_000 } = {}) {
+  const user = await keptSignIn(site, login, { within });
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [USER, user]);
+  await page.reload();
+  await page.getByText('Articles').first().waitFor({ timeout: within });
+}
+
+// A session of the editor of `site` in `engine`, signed in as `login` by their kept sign-in, as
+// restoreSignIn() leaves it. `options`: openEditor()'s, and `within`.
+export async function sessionAs(engine, site, login, { within, ...options } = {}) {
+  await keptSignIn(site, login, { within });
   const session = await openEditor(engine, site, options);
-  await session.page.evaluate(([key, value]) => localStorage.setItem(key, value), [USER, user]);
-  await session.page.reload();
-  await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+  await restoreSignIn(session.page, site, login, { within });
   return session;
 }

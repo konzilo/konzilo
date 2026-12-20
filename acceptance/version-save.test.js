@@ -14,15 +14,13 @@ import { randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
 import { idOf } from '../src/demo-source.js';
-import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { ENGINES } from './lib/editor.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
-const USER = 'sveltia-cms.user';
 
 describe('a coming version that has gone out', () => {
   let site;
   let token;
-  let stored;
   let articles;
 
   const get = async (url, init) => {
@@ -114,14 +112,7 @@ describe('a coming version that has gone out', () => {
       if (name.endsWith('.md') && /^status: "?published"?$/m.test((await fileOf(path)).text)) articles.push(name.replace(/\.md$/, ''));
     }
     assert.ok(articles.length >= 5, `the demo content holds ${articles.length} published articles`);
-    const session = await openEditor('chromium', site);
-    try {
-      await signIn(session, site, seeded(site, 'anna'));
-      await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-      stored = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-    } finally {
-      await session.browser.close();
-    }
+    await keptSignIn(site, 'anna');
   }, { timeout: 1_200_000 });
 
   after(() => site?.remove());
@@ -227,12 +218,9 @@ describe('a coming version that has gone out', () => {
       const id = () => articles[2 + Object.keys(ENGINES).indexOf(engine)];
 
       before(async () => {
-        anna = await openEditor(engine, site);
+        anna = await sessionAs(engine, site, 'anna');
         // A page left with changes unsaved asks first, and the suite leaves it.
         anna.page.on('dialog', (dialog) => dialog.accept());
-        await anna.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, stored]);
-        await anna.page.reload();
-        await anna.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
       }, { timeout: 300_000 });
 
       after(async () => {

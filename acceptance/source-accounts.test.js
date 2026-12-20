@@ -12,10 +12,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
-const USER = 'sveltia-cms.user';
 const ACCOUNT = 'source-exchange';
 const PATH = 'reports/f00d5ce00001.md';
 const ID = 'f00d5ce00001';
@@ -73,10 +71,7 @@ describe('a data source\'s machine account', () => {
     window.location.hash = to;
   }, hash);
   const pageOf = async (login) => {
-    const session = await openEditor('chromium', site);
-    await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
-    await session.page.reload();
-    await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+    const session = await sessionAs('chromium', site, login);
     return session;
   };
   // What only the seed reads, the volume of the service for editors.
@@ -99,14 +94,7 @@ describe('a data source\'s machine account', () => {
     site.up('--build');
     token = site.state('instance-token');
     for (const login of ['anna', 'ebba']) {
-      const session = await openEditor('chromium', site);
-      try {
-        await signIn(session, site, seeded(site, login));
-        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-      } finally {
-        await session.browser.close();
-      }
+      sessions[login] = await keptSignIn(site, login);
     }
     anna = await pageOf('anna');
     ebba = await pageOf('ebba');

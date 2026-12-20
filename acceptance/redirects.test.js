@@ -10,10 +10,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 
-import { openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
-const USER = 'sveltia-cms.user';
 
 describe('the Redirects page', () => {
   let site;
@@ -49,10 +47,7 @@ describe('the Redirects page', () => {
   };
 
   const pageOf = async (login) => {
-    const session = await openEditor('chromium', site);
-    await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
-    await session.page.reload();
-    await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+    const session = await sessionAs('chromium', site, login);
     await session.page.evaluate(() => {
       window.location.hash = '#/pages/redirects';
     });
@@ -64,15 +59,8 @@ describe('the Redirects page', () => {
     site.up('--build');
     token = site.state('instance-token');
     for (const login of ['anna', 'ebba']) {
-      const session = await openEditor('chromium', site);
-      try {
-        await signIn(session, site, seeded(site, login));
-        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-        credentials[login] = `token ${JSON.parse(sessions[login]).token}`;
-      } finally {
-        await session.browser.close();
-      }
+      sessions[login] = await keptSignIn(site, login);
+      credentials[login] = `token ${JSON.parse(sessions[login]).token}`;
     }
   }, { timeout: 1_200_000 });
 

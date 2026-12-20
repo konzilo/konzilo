@@ -31,8 +31,8 @@ import { after, before, describe, test } from 'node:test';
 
 import sharp from 'sharp';
 
-import { openEditor, openNew, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { openNew } from './lib/editor.js';
+import { makeSite, openEditor, signIn } from './lib/site.js';
 import { restoreDeleted } from '../src/cms/deleted/restore.js';
 import { pdfOf } from '../tests/lib/pdf.js';
 import { MOST_DOCUMENT_BYTES } from '../src/format/documents.js';

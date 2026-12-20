@@ -9,12 +9,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 
-import { DRAWN, ENGINES, iconOf, openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { DRAWN, ENGINES, iconOf } from './lib/editor.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 import { sharp } from '../tests/lib/images.js';
 import { pdfOf } from '../tests/lib/pdf.js';
 
-const USER = 'sveltia-cms.user';
 const IMAGE = 'image-library/d1a000000001.json';
 const PDF_ENTRY = 'document-library/d0c000000001.json';
 const PNG_ENTRY = 'document-library/d0c000000002.json';
@@ -22,7 +21,6 @@ const PNG_ENTRY = 'document-library/d0c000000002.json';
 describe('a library entry\'s file, downloaded from its form', () => {
   let site;
   let token;
-  const sessions = {};
   const originals = {};
 
   const get = async (url, init) => {
@@ -58,16 +56,7 @@ describe('a library entry\'s file, downloaded from its form', () => {
       body: JSON.stringify({ message: 'Add an image and two documents', files: files.map(([path, contents]) => ({ operation: 'create', path, content: Buffer.from(contents).toString('base64') })) }),
     });
     assert.ok(saved.ok, `the save: ${saved.status} ${await saved.text()}`);
-    for (const login of ['anna', 'ebba']) {
-      const session = await openEditor('chromium', site);
-      try {
-        await signIn(session, site, seeded(site, login));
-        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-      } finally {
-        await session.browser.close();
-      }
-    }
+    for (const login of ['anna', 'ebba']) await keptSignIn(site, login);
   }, { timeout: 1_200_000 });
 
   after(() => site?.remove());
@@ -95,10 +84,7 @@ describe('a library entry\'s file, downloaded from its form', () => {
         };
 
         before(async () => {
-          session = await openEditor(engine, site);
-          await page().evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
-          await page().reload();
-          await page().getByText('Articles').first().waitFor({ timeout: 60_000 });
+          session = await sessionAs(engine, site, login);
           // The reload stops what the first load was still reading, which Firefox and WebKit report;
           // what counts is what the downloads bring.
           session.seen.errors.length = 0;

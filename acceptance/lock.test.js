@@ -11,15 +11,13 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
-import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { ENGINES } from './lib/editor.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
-const USER = 'sveltia-cms.user';
 
 describe('a form locked to the tab that has it open', () => {
   let site;
   let token;
-  const sessions = {};
   let articles;
 
   const get = async (url, init) => {
@@ -62,12 +60,9 @@ describe('a form locked to the tab that has it open', () => {
   // A page signed in as one of the two, in an engine, by what that person's sign-in left in the
   // browser, as a tab opened later finds it.
   const pageOf = async (engine, login) => {
-    const session = await openEditor(engine, site);
+    const session = await sessionAs(engine, site, login);
     // A page left with changes unsaved asks first, and the suite leaves it.
     session.page.on('dialog', (dialog) => dialog.accept());
-    await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
-    await session.page.reload();
-    await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
     return session;
   };
   // The editor at an address of its own, as a link within it leads there, without loading the page.
@@ -98,16 +93,7 @@ describe('a form locked to the tab that has it open', () => {
     token = site.state('instance-token');
     articles = (await api(`${repository()}/contents/articles`)).filter(({ name }) => name.endsWith('.md')).map(({ name }) => name.replace(/\.md$/, ''));
     // Each person signs in once, as they would, and every other tab of theirs finds the sign-in.
-    for (const login of ['anna', 'ebba']) {
-      const session = await openEditor('chromium', site);
-      try {
-        await signIn(session, site, seeded(site, login));
-        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-      } finally {
-        await session.browser.close();
-      }
-    }
+    for (const login of ['anna', 'ebba']) await keptSignIn(site, login);
   }, { timeout: 1_200_000 });
 
   after(() => site?.remove());

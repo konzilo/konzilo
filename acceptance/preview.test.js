@@ -12,10 +12,10 @@ import { after, before, describe, test } from 'node:test';
 
 import { idOf } from '../src/demo-source.js';
 import { sharp } from '../tests/lib/images.js';
-import { ENGINES, freshCode, openEditor, openNew, seeded, signIn, throughForgejo } from './lib/editor.js';
+import { ENGINES, openNew } from './lib/editor.js';
 import { framesWhile, isBlank } from './lib/frames.js';
 import { readOfPage, showing } from './lib/pane-page.js';
-import { makeSite } from './lib/site.js';
+import { freshCode, makeSite, openEditor, seeded, signIn, throughForgejo } from './lib/site.js';
 
 const POST = 'Northern islands and the meadow';
 const ON_THE_PAGE = 30_000;

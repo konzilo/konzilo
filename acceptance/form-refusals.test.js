@@ -13,8 +13,8 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { DRAFT_PATH } from '../src/cms/preview/paths.js';
-import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { ENGINES, openNew } from './lib/editor.js';
+import { makeSite, openEditor, signIn } from './lib/site.js';
 
 const WITHIN = 30_000;
 // How long the live preview's first page is waited for: its dev server starts when the first

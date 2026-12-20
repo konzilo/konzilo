@@ -15,10 +15,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 
-import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
-import { fileIn, makeSite } from './lib/site.js';
+import { ENGINES } from './lib/editor.js';
+import { fileIn, keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
-const USER = 'sveltia-cms.user';
 const PAGE = '/_konzilo/searches-without-results';
 // What a visitor's browser sends that no file may hold.
 const VISITOR = { 'User-Agent': 'the-visitors-browser/1.0', Referer: 'https://referrer.example/page' };
@@ -52,10 +51,7 @@ describe('the log of searches without results', () => {
   const countsOf = async () => Object.fromEntries((await listed(credentials.anna)).body.searches.map(({ words, count }) => [words, count]));
 
   const pageOf = async (engine, login) => {
-    const session = await openEditor(engine, site);
-    await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
-    await session.page.reload();
-    await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+    const session = await sessionAs(engine, site, login);
     await session.page.evaluate(() => {
       window.location.hash = '#/pages/searches-without-results';
     });
@@ -66,15 +62,8 @@ describe('the log of searches without results', () => {
     site = await makeSite({ name: `accept-searches-${process.pid}`, people: 'anna:admin,ebba:editor,rut:reviewer' });
     site.up('--build');
     for (const login of ['anna', 'ebba']) {
-      const session = await openEditor('chromium', site);
-      try {
-        await signIn(session, site, seeded(site, login));
-        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-        credentials[login] = `token ${JSON.parse(sessions[login]).token}`;
-      } finally {
-        await session.browser.close();
-      }
+      sessions[login] = await keptSignIn(site, login);
+      credentials[login] = `token ${JSON.parse(sessions[login]).token}`;
     }
     // The Reviewer's own token, which Sveltia never holds, as it signs a Reviewer out, and which the
     // web server refuses to make, so made by Forgejo's own command.

@@ -15,8 +15,8 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
-import { ENGINES, openEditor, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { ENGINES } from './lib/editor.js';
+import { makeSite, openEditor, signIn } from './lib/site.js';
 
 // A share's build is a whole build of the site, which takes a while on a busy machine.
 const BUILT_WITHIN = 300_000;

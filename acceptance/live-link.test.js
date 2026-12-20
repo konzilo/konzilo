@@ -9,8 +9,8 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { idOf } from '../src/demo-source.js';
-import { DRAWN, iconOf, openEditor, openNew, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { DRAWN, iconOf, openNew } from './lib/editor.js';
+import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
 const ARTICLE = '/golden-harbours-and-the-harbour/';
 const ARTICLE_TITLE = 'Golden harbours and the harbour';

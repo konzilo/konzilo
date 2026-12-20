@@ -17,9 +17,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
+import { ENGINES, openNew } from './lib/editor.js';
 import { askedOfPage, readOfPage, showing } from './lib/pane-page.js';
-import { makeSite } from './lib/site.js';
+import { makeSite, openEditor, signIn } from './lib/site.js';
 
 const ON_THE_PAGE = 60_000;
 const RED = 'rgb(197, 48, 48)';

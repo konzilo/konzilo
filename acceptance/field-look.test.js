@@ -8,8 +8,8 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
-import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { ENGINES, openNew } from './lib/editor.js';
+import { makeSite, openEditor, signIn } from './lib/site.js';
 
 const ARTICLE = '/every-element/';
 const ARTICLE_TITLE = 'Every element of body text';
