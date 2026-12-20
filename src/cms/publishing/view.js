@@ -125,7 +125,9 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
       if (!saved?.moment) return [h('span', { key: 'dash', 'aria-hidden': true }, '—'), h('span', { key: 'words', style: UNSEEN }, say('publishing.savedUnknown'))];
       return saved.account ? say('publishing.savedBy', { moment: momentShown(saved.moment), account: saved.account.name }) : momentShown(saved.moment);
     };
-    const others = [...status.others.refusals, ...status.others.warnings];
+    // A file whose change waits for Forgejo to name who saved it is on its way, which comes first
+    // (ADR 0008); then what was refused of the rest, and warned of.
+    const others = [...(status.others.unconfirmed ?? []).map(({ file }) => ({ file, name: 'publishing.otherBeing', values: {} })), ...status.others.refusals, ...status.others.warnings];
     // Each incoming feed that could not be read, until a read succeeds, and each post made from one
     // that the build refused as the feed reader wrote it, by its item (ADR 0079).
     const failing = status.feeds ?? [];

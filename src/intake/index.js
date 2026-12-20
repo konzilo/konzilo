@@ -38,6 +38,7 @@ import { readSource, sha256 } from './source.js';
 import { heldChange, heldReason, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, withSourceAccounts } from './source-accounts.js';
 import { nameIn, readTerms, termFiles, termSourceIn } from './terms.js';
 import { facesOf, reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
+import { notAnAdmin, unconfirmedApart } from './unconfirmed.js';
 import { fieldValued, named, say } from './words.js';
 
 // A post's own statuses, of which it is a draft where it names none of them.
@@ -144,7 +145,7 @@ export function intake(options) {
     }
     const unpublished = [...run.counted].filter((key) => (run.refused.has(key) || run.posts.get(key)?.heldBack) && !excluded.has(key));
     const holding = refusedInSets(run).filter((key) => !refusedBefore.has(key));
-    if (unpublished.length === 0 && holding.length === 0) return assemble(run, datasets);
+    if (unpublished.length === 0 && holding.length === 0) return unconfirmedApart(assemble(run, datasets));
     for (const key of unpublished) excluded.add(key);
     for (const key of holding) refusedBefore.set(key, run.refused.get(key));
   }
@@ -243,15 +244,16 @@ const heldChangeAt = (run, path) => heldChange(run.changes?.[path]);
 // takes: the posts and settings that show it are refused, naming it.
 const heldOriginals = (images, changes) => (path) => (heldChange(changes?.[path]) ? { reason: heldReason(changes[path], path) } : images(path));
 
-// Why a Reviewer's or a non-Admin's change to one of an Admin's files is refused, or null. A file
-// back at what was last accepted is no change, whoever touched it last.
+// Why a Reviewer's or a non-Admin's change to one of an Admin's files is refused, as a refusal's
+// details, or null. A file back at what was last accepted is no change, whoever touched it last.
+// One whose pusher the feed has not named yet waits (unconfirmed.js).
 function adminProblem(run, path) {
   const change = run.changes?.[path];
   const held = heldChangeAt(run, path);
   if (!change || (change.admin !== false && !held)) return null;
   if (run.source.hashes.get(path) === run.ledger.files[path]) return null;
-  if (held) return heldReason(held, path);
-  return say('refusal.admin-file', { by: change.by ?? say('about.someone'), file: path });
+  if (held) return { reason: heldReason(held, path) };
+  return notAnAdmin(change, 'refusal.admin-file', { values: { file: path } });
 }
 
 function readAdminFiles(run) {
@@ -259,10 +261,10 @@ function readAdminFiles(run) {
   run.gated = new Map();
   const paths = new Set([...source.hashes.keys(), ...Object.keys(run.changes ?? {}).filter(PROTECTED)]);
   for (const path of paths) {
-    const reason = adminProblem(run, path);
-    if (reason) {
-      run.gated.set(path, reason);
-      run.refusals.push(named({ file: path, reason }));
+    const problem = adminProblem(run, path);
+    if (problem) {
+      run.gated.set(path, problem.reason);
+      run.refusals.push(named({ file: path, ...problem }));
     }
   }
   run.settingsSource = source.settings?.value ?? {};
@@ -409,7 +411,7 @@ function ownStateOf(post, run) {
   if (taking) {
     post.on = true;
     post.notFound = run.chosen.notFound === post.id;
-    refuse(run, post, { reason: say(post.gone ? 'refusal.admin-legal-gone' : 'refusal.admin-legal', { by: taking.by ?? say('about.someone') }) });
+    refuse(run, post, post.gone ? notAnAdmin(taking, 'refusal.admin-legal-gone', { unnamed: 'refusal.pusher-unconfirmed-gone' }) : notAnAdmin(taking, 'refusal.admin-legal'));
     return;
   }
   // The post a share link shows is shown as a draft is, whatever its own status says.
@@ -478,7 +480,7 @@ function goesOn(post, run) {
   }
   post.notFound = run.chosen.notFound === post.id;
   const change = legalChangedBy(post, run);
-  if (change) refuse(run, post, { reason: say('refusal.admin-legal', { by: change.by ?? say('about.someone') }) });
+  if (change) refuse(run, post, notAnAdmin(change, 'refusal.admin-legal'));
 }
 
 // The scheduled posts whose triggers have come to hold go out, dated by the moment they did, and

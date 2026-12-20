@@ -27,7 +27,7 @@ import { takeTurn } from '../../scripts/turn.js';
 import { candidateOf, takenFrom } from './candidate-images.js';
 import { freshCode, openEditor, seeded, signIn as signInThrough, throughForgejo, usedCode } from './editor.js';
 import { PROFILE, watchSite } from './failure-watch.js';
-import { withReach } from './reach.js';
+import { readReach, withReach } from './reach.js';
 import { BUILDER_FILES, PROFILES, profileNamed, profiling, stepsOfStart } from './start-steps.js';
 import { freePortNow, startOnFreePorts } from './taken-port.js';
 
@@ -254,6 +254,8 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     remove() {
       // What a failure leaves of the site, before the site goes (failure-watch.js).
       watched.removing();
+      // What its containers keep of their records, before they go (reach.js).
+      readReach(env);
       // A site's images go by its name, and Docker's cache keeps what they are made of.
       const named = images ? [`konzilo-web:${name}`, `konzilo-builder:${name}`, `konzilo-service:${name}`, `konzilo-typesense:${name}`, `konzilo-backup:${name}`] : [];
       const left = timed(site, 'removal', () => removeByName({ project: { name: project ?? name, directory, env }, images: named, folders: [folder] }));

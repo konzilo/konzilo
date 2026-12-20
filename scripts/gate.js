@@ -47,6 +47,7 @@ import { BUDGETS_FILE, OVERRUNS, overrunsOf, readBudgets, unbudgeted, withBudget
 import { runChild, runFiles } from './gate-files.js';
 import { dockerOf, identityOf, treeOf } from './gate-identity.js';
 import { linuxSaid, optionsOf } from './gate-options.js';
+import { driftOf, linesOf as machineLines, readMachine, readinessOf, toolchainOf } from './machine-check.js';
 import { lineOf, outcomeOf, selectFiles, summaryOf, took } from './gate-passes.js';
 import { collectReach, reachEnv, reachInputs, reachStore, storePath } from './gate-reach.js';
 import { lineIn, readOnly, recordAt, recordPath } from './gate-record.js';
@@ -99,6 +100,13 @@ if (read('git', ['status', '--porcelain'], root).stdout !== '') stop('commit fir
 if (!await run('docker', ['info', '--format', 'Docker {{.ServerVersion}}'], root)) stop('Docker is not running');
 // The machine's one turn (scripts/turn.js), taken before anything starts and given back as the gate ends.
 await takeTurn({ command: ['npm run gate', ...given].join(' '), worktree: root });
+// The machine, ready for the gate once it holds the turn, and its toolchain, read again as the gate
+// ends, which says what changed meanwhile (scripts/machine-check.js).
+const purpose = short ? 'acceptance' : 'gate';
+const machine = await readMachine({ purpose });
+const readiness = readinessOf(machine.facts, { purpose });
+console.log(machineLines(readiness, purpose).join('\n'));
+if (!readiness.ready) stop(`the machine is not ready: ${readiness.stops.map(({ what, found }) => `${what}, ${found}`).join('; ')}`);
 
 const full = read('git', ['rev-parse', 'HEAD'], root).stdout.trim();
 const commit = read('git', ['rev-parse', '--short', 'HEAD'], root).stdout.trim();
@@ -140,11 +148,14 @@ const phase = async (name, work) => {
 // The gate's end: its outcome in the record and its report, its summary, and its status.
 const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
   const ms = Date.now() - began;
+  const drift = driftOf(machine.toolchain, toolchainOf());
+  const changed = drift.map(({ part, from, to, means }) => `  the machine changed during the gate: ${part} from ${from} to ${to}; ${means}`);
   if (mode === 'checks') {
     const passed = !interrupted && failed === null;
     record.append({ kind: 'checks', commit: full, passed, linux, node: process.version, docker: dockerOf(), phases });
     console.log(`\ngate --checks: ${interrupted ? 'stopped' : passed ? 'passed' : `red: ${failed}`} on ${commit}, in ${took(ms)}; the checks alone, which earn no gate's green${passed ? `; ${linuxSaid(linux, commit)}` : ''}`);
     console.log(`  phases: ${phases.map(({ name, ms: spent, ok }) => `${name} ${took(spent)}${ok ? '' : ' (failed)'}`).join(', ')}`);
+    for (const line of changed) console.log(line);
     sampler.end(interrupted ? 'incomplete' : passed ? 'passed' : 'failed');
     process.exit(interrupted ? 128 + constants.signals[stoppedBy] : passed ? 0 : 1);
   }
@@ -160,7 +171,8 @@ const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
   if (mode === 'short') lines[0] = lines[0].replace(/^gate:/, "gate --short: a short check, which earns no gate's green and keeps no pass,");
   console.log(`\n${lines.join('\n')}`);
   if (failed) console.log(`  stopped at: ${failed}`);
-  sampler.run.write('results.json', { gate, commit: full, mode, outcome, phases, record: record.path });
+  for (const line of changed) console.log(line);
+  sampler.run.write('results.json', { gate, commit: full, mode, outcome, phases, record: record.path, drift });
   sampler.end(outcome.outcome === 'passed' ? 'passed' : outcome.outcome === 'incomplete' ? 'incomplete' : 'failed');
   // A gate that passed leaves its line red where a red gate before it is neither fixed and gated
   // nor settled: a red that passes once again is no red explained (waves.md, A red gate).

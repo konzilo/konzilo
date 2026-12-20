@@ -306,16 +306,17 @@ export function settlementOf({ history, gate: id, commit, changedSince, contains
 
   // 4. The checks on this machine, and in Linux where the gate ran them (ADR 0010), beside the
   // workflow green that every merge needs, and ten clean runs in a row alone of each red file from
-  // a fresh clone, in the profile and browsers it went red in, on the commit that merges: of the
-  // whole file, not of the tests a name picks out of it.
+  // a fresh clone, in the profile and browsers it went red in, with the reach recorded as the gate
+  // records it, on the commit that merges: of the whole file, not of the tests a name picks out of
+  // it.
   const gates = [...history.gates.values()];
   const checked = history.checks.some((one) => one.commit === commit && one.passed) || gates.some((one) => one.commit === commit && ['install', 'mac'].every((name) => one.phases.some((phase) => phase.name === name && phase.ok)) && !one.phases.some((phase) => phase.name === 'linux' && !phase.ok));
   const runs = open.map((file) => {
     const done = history.repeats.filter((one) => one.file === file && one.commit === commit);
-    const good = done.find((one) => !one.pattern && one.times >= TIMES && one.passed === one.times && one.reds === 0 && one.clean && one.profile === later.identity.profile && one.browsers === later.identity.browsers);
+    const good = done.find((one) => !one.pattern && one.times >= TIMES && one.passed === one.times && one.reds === 0 && one.clean && one.reach !== false && one.profile === later.identity.profile && one.browsers === later.identity.browsers);
     if (good) return { file, ok: true, says: `${file}: ${good.passed} of ${good.times} alone, clean` };
     const last = done.at(-1);
-    return { file, ok: false, says: `${file}: ${last ? `${last.passed} of ${last.times} passed${last.pattern ? `, of the tests named by ${last.pattern} alone` : ''}${last.clean ? '' : ', leaving something behind'}${last.profile !== later.identity.profile || last.browsers !== later.identity.browsers ? ', in another profile or other browsers than its red' : ''}` : 'not run alone'} on ${commit}, where ${TIMES} in a row, clean, are asked` };
+    return { file, ok: false, says: `${file}: ${last ? `${last.passed} of ${last.times} passed${last.pattern ? `, of the tests named by ${last.pattern} alone` : ''}${last.clean ? '' : ', leaving something behind'}${last.reach === false ? ', without the reach recorded' : ''}${last.profile !== later.identity.profile || last.browsers !== later.identity.browsers ? ', in another profile or other browsers than its red' : ''}` : 'not run alone'} on ${commit}, where ${TIMES} in a row, clean, are asked` };
   });
   // Whether the Linux part ran here, in a run of the checks on that commit, or is the workflow's.
   const inLinux = [...history.checks.filter((one) => one.commit === commit && one.passed), ...gates.filter((one) => one.commit === commit)].some((one) => one.phases?.some((phase) => phase.name === 'linux' && phase.ok));

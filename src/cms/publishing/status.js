@@ -49,8 +49,9 @@ export const inPane = (files, locale) => {
   return language === null ? files : files.filter((one) => languageOf(one) === language);
 };
 
-// Whether something is on its way in what the service answered of how publishing stands.
-const onItsWay = (status) => Boolean(status?.posts) && everyFile(status).some(({ status: one }) => one === 'being-published');
+// Whether something is on its way in what the service answered of how publishing stands, a file
+// that waits for Forgejo to name who saved it among it (ADR 0008).
+const onItsWay = (status) => Boolean(status?.posts) && (everyFile(status).some(({ status: one }) => one === 'being-published') || (status.others?.unconfirmed?.length ?? 0) > 0);
 
 // Keeps `changed` told of how publishing stands, for as long as it is not closed. A page in a tab
 // nobody looks at asks nothing, and catches up when it is looked at again. `busy(answer)`: whether

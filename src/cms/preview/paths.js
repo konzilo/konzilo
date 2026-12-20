@@ -53,6 +53,10 @@ export const MARKED_MESSAGE = 'konzilo-preview-marked';
 // frame holds an empty document of the editor's own origin, and again once it has marked its
 // refused blocks, for the pane to tell it which block is selected.
 export const READY_MESSAGE = 'konzilo-preview-ready';
+// What a page in the pane says once it is read and first drawn, and so answers to a click,
+// whatever it still loads, such as a slow image: the pane's word that it waits for the page then
+// goes (preview-drawn.js).
+export const DRAWN_MESSAGE = 'konzilo-preview-drawn';
 // What an address names the moment of the site's timeline it is shown at by, null being now: the
 // pane's frame's, at the moment the post being edited goes out, and a tab's opened at it.
 export const MOMENT_PARAMETER = 'konzilo-moment';
