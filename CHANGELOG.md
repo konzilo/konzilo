@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- A site uses the server it runs on: no container is held to a ceiling on the processor any more, so that a larger server makes a site's first build, a save's way to the public page and a start faster, with the same images and no setting changed. On Hetzner, with 1,000 articles, a server with four processors and 16 GB made the first build in 5.1 minutes, a save public in 39 s and a start in 21 s, where one with two processors and 8 GB took 12.2 minutes, 85 s and 29 s. While the processors are busy, the web server, the forms' service, Forgejo, the search and the editor each still get about eight times the time of a build, and every container keeps its limits on memory and processes. A build makes as many images' masters at once as the builder has processors, as its memory holds them, and on a server of three processors or more draws its pages in as many workers as it has processors but one; the live preview makes its masters the same way. A site whose Astro configuration sets `experimental.parallelPrerender` itself keeps its own.
+
 ## [0.41.1] – 2026-12-20
 
 ### Fixed
