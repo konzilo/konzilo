@@ -18,6 +18,9 @@ const FRAMES = [SQUARE, SHARING];
 const near = (one, other) => Math.abs(one - other) < 0.02;
 
 for (const [name, engine] of Object.entries(ENGINES)) {
+  // Chromium alone where a test proves what the field makes of a value, not the browser (ADR 0014).
+  const inChromium = name === 'chromium' ? test : () => {};
+
   describe(`an image's focal point, in ${name}`, () => {
     let site;
     let page;
@@ -154,7 +157,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
 
       // A term's image in another language than the main one follows the main language's, its
       // alt text that language's own; one written for another picture does not describe the new.
-      test('is followed from the main language\'s image in another language\'s field, whose alt text is emptied when the image is another', async () => {
+      inChromium('is followed from the main language\'s image in another language\'s field, whose alt text is emptied when the image is another', async () => {
         const words = 'The image is the same in every language, chosen in English (UK).';
         await imageField('openChosen', { value: { ...ENTRY, alt: 'Hamnen' }, entries: [ENTRY], frames: FRAMES });
         await imageField('follow', { value: { ...ENTRY, focalPoint: { x: 0.6, y: 0.4 } }, words });

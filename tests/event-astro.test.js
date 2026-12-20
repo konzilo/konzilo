@@ -71,5 +71,6 @@ describe('the event fixture, built in Los Angeles', () => {
     const shown = (path) => /<time class="starts" datetime="([^"]+)">([^<]+)<\/time>/.exec(built.html(path)).slice(1);
     assert.deepEqual(shown('events/lanterns'), ['2027-02-05T17:30:00.000Z', '5 February 2027 at 18:30']);
     assert.deepEqual(shown('events/webinar'), ['2027-06-10T11:00:00.000Z', '10 June 2027 at 13:00']);
+    assert.deepEqual(shown('events/open-house'), ['2027-03-01T08:00:00.000Z', '1 March 2027 at 09:00']);
   });
 });

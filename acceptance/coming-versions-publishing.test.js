@@ -3,7 +3,7 @@
 // service answers each one's status under its own path, apart from the posts', a draft's, a
 // scheduled one's with what would refuse it, a held-back and a failed one's, and one that waits
 // for its post; it answers a post's coming versions in the order of their moments, drafts last,
-// each with who saved it last; and in each browser engine the *Publishing* page has no part of
+// each with who saved it last; and in Chromium the *Publishing* page has no part of
 // coming versions while the site has none, then lists them in a part of their own after the posts,
 // each by its post's title, the scheduled one with its foreseen refusal and the failed one among
 // the posts too, and the link chooser of a body finds the post and no coming version of it.
@@ -193,7 +193,8 @@ describe('the coming versions\' publish status, and their part of the Publishing
       assert.deepEqual(await asked(`/_konzilo/coming-versions?collection=articles&post=${post.id}`), { versions: [] });
     });
 
-    for (const engine of Object.keys(ENGINES)) {
+    // Chromium alone: the Publishing page shows what the service answers (ADR 0014).
+    for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
       test(`the Publishing page has no part of coming versions, in ${engine}`, async () => {
         const session = await onPublishing(engine);
         try {
@@ -262,7 +263,8 @@ describe('the coming versions\' publish status, and their part of the Publishing
       assert.ok(Date.parse(versions[0].languages[0].saved.moment) > Date.now() - 3_600_000, 'saved within the hour');
     });
 
-    for (const engine of Object.keys(ENGINES)) {
+    // Chromium alone: the Publishing page and the link chooser list what is there (ADR 0014).
+    for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
       test(`the Publishing page lists them in a part of their own after the posts, each by its post's title, with a foreseen refusal and the last save, and a failed one among the posts too, in ${engine}`, async () => {
         const session = await onPublishing(engine);
         try {

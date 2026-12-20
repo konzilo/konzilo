@@ -5,7 +5,7 @@
 // the build of that save writes the same content file and makes no release; a legal page's coming
 // version an Admin saved is brought into the page's file, and the page stays published, where an
 // Editor's is refused and nothing is saved; a coming version whose post was deleted is removed;
-// and, in each browser engine, a form of the post that was open meanwhile is refused at Save as
+// and, in Chromium, a form of the post that was open meanwhile is refused at Save as
 // older than the latest save, in words that say a coming version went out. What is asked of
 // Forgejo is asked with the instance's credential, in a person's name where the person matters.
 
@@ -220,7 +220,8 @@ describe('a coming version that has gone out', () => {
     assert.equal((await buildOf(saved.id)).outcome, 'live');
   }, { timeout: 900_000 });
 
-  for (const engine of Object.keys(ENGINES)) {
+  // Chromium alone: the refusal at Save is the server's verdict on a newer push (ADR 0014).
+  for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
     describe(engine, () => {
       let anna;
       // Each engine its own article, so that what one leaves behind is no other's.

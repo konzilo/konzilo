@@ -5,7 +5,8 @@
 // where the browser's zone is not the site's; a window wholly passed and a cycle stopped at Save, in
 // words of the catalogues; each trigger ticked on the Publishing page where it has happened; and a
 // waiting post that will be refused at its moment listed there, with its moment and each refusal
-// (ADR 0031). On the site in two languages the suites share, in Chromium alone, as the save in two
+// (ADR 0031), the Publishing page in Chromium alone, since it shows what the service answers. On
+// the site in two languages the suites share, in Chromium alone, as the save in two
 // languages is proved (ADR 0042): each translation's status, date and triggers its own, the check at
 // Save reading the posts of each language by itself, and each language's form ticking its own
 // translation's triggers.
@@ -29,6 +30,8 @@ const SCHEDULED_AHEAD = text('en', 'parts.scheduledAhead');
 
 for (const [engineName, engine] of Object.entries(ENGINES)) {
   describe(`a scheduled post's triggers in Sveltia, in ${engineName}`, () => {
+    // Chromium alone where a test proves what a page makes of the service's answer (ADR 0014).
+    const inChromium = engineName === 'chromium' ? test : () => {};
     let site;
     let page;
     let seen;
@@ -200,7 +203,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await page.context().unroute('**/_konzilo/status');
     });
 
-    test('shows each trigger of a waiting post on the Publishing page, in its rows, ticked where it has happened', async () => {
+    inChromium('shows each trigger of a waiting post on the Publishing page, in its rows, ticked where it has happened', async () => {
       const answer = {
         posts: [{
           file: 'articles/cccccccccccc.md', version: 'v1', status: 'scheduled', at: null, stillShown: false, id: 'cccccccccccc', type: 'article', title: 'Waits for the launch', terms: [],
@@ -226,7 +229,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await page.context().unroute('**/_konzilo/status');
     });
 
-    test('lists on the Publishing page a waiting post that will be refused at its moment, with each refusal', async () => {
+    inChromium('lists on the Publishing page a waiting post that will be refused at its moment, with each refusal', async () => {
       const at = '2999-01-01T09:00:00Z';
       const answer = {
         posts: [{

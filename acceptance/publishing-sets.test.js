@@ -5,7 +5,8 @@
 // in for that file, and where that file cannot be saved, given back to the form for Save to try once
 // more; Save is stopped where a post picked has gone out meanwhile, and a post that has
 // gone out is offered nothing; the choice to publish a post's translations together shows on a site
-// in several languages alone; and the Publishing page names what holds a held-back member.
+// in several languages alone; and the Publishing page names what holds a held-back member, in
+// Chromium alone, since it shows what the service answers.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -58,6 +59,8 @@ function setsForgejo(page) {
 
 for (const [engineName, engine] of Object.entries(ENGINES)) {
   describe(`a post's publishing set in Sveltia, in ${engineName}`, () => {
+    // Chromium alone where a test proves what a page makes of the service's answer (ADR 0014).
+    const inChromium = engineName === 'chromium' ? test : () => {};
     let site;
     let page;
     let seen;
@@ -197,7 +200,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.equal(await field().getByRole('combobox').count(), 0);
     });
 
-    test('names on the Publishing page the member that holds a held-back post, and why', async () => {
+    inChromium('names on the Publishing page the member that holds a held-back post, and why', async () => {
       posts = [{ file: 'articles/pressrelease.md', version: 'v1', status: 'held-back', at: null, stillShown: false, id: 'pressrelease', type: 'article', title: 'The press release', heldBy: { file: 'articles/reportreport.md', id: 'reportreport', type: 'article', title: 'The report', why: 'draft', at: null } }];
       await page.goto(`${new URL(page.url()).origin}/#/collections/articles`);
       await page.getByRole('radio', { name: 'Publishing' }).click();

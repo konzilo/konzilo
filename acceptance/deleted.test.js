@@ -1,11 +1,13 @@
-// The *Deleted* page (ADR 0077), in a site in Compose, in each browser engine, with two people
+// The *Deleted* page (ADR 0077), in a site in Compose, in Chromium, with two people
 // signed in, an Admin and an Editor: a post the Editor deletes in the editor is listed with its
 // name, its type, its moment and the account that pushed the deletion, newest first and by type,
 // and to the Admin with the way to purge it (ADR 0078); it opens read-only at its last revision,
 // with its earlier revisions to read and compare by the keyboard; and *Restore* saves it again as
 // a draft under its own ID and opens its form, whose History holds its revisions from before the
-// deletion, the deletion among them. That the page's list is the service's, which answers no one
-// signed out, is held in one engine.
+// deletion, the deletion among them. The page's list is the service's, which answers no one
+// signed out, and so is a restore, seen through a browser, so Chromium alone runs them (ADR 0014):
+// a button pressed by Enter and a heading given the focus are proved in each engine in
+// purge-passage.test.js, and a comparison by the keyboard in history.test.js.
 
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
@@ -102,7 +104,8 @@ describe('the Deleted page', () => {
 
   after(() => site?.remove());
 
-  for (const engine of Object.keys(ENGINES)) {
+  // Chromium alone: the Deleted page and its restore are the service's, seen through a browser (ADR 0014).
+  for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
     describe(engine, () => {
       let anna;
       let ebba;

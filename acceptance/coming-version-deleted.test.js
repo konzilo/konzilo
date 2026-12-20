@@ -1,5 +1,5 @@
 // Coming versions on the *Deleted* page and in a post's History (ADR 0098, ADR 0077, ADR 0074,
-// ADR 0078), in a site in Compose, in each browser engine, with an Admin and an Editor signed in.
+// ADR 0078), in a site in Compose, with an Admin and an Editor signed in.
 // A coming version the Editor deletes in its form is listed, named by its post's title as a
 // coming version, and restored as a draft that names its post; one whose post is not published
 // then says that it waits for its post, on the *Publishing* page and in its post's form, where a
@@ -8,9 +8,11 @@
 // deleted too, and each is restored by itself, staying where its post is still gone: a person who
 // leaves its form then lands in the list of the type's posts. The post's History shows a
 // coming version's going out as one revision, with the Editor who saved the version, not the
-// machine account that made the save, and compares it with the revision before it. In one engine
+// machine account that made the save, and compares it with the revision before it. And
 // an Admin purges a deleted coming version, and neither repository, cloned anew, holds anything
-// of it.
+// of it. Chromium alone runs it, since each page shows what the service answers (ADR 0014); a
+// deletion in a form, and where a person lands who leaves one, are proved in each engine in
+// post-status-form.test.js.
 
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -235,7 +237,8 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
 
   after(() => site?.remove());
 
-  for (const engine of Object.keys(ENGINES)) {
+  // Chromium alone: the Deleted page, a restore and a History are the service's (ADR 0014).
+  for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
     describe(engine, () => {
       let anna;
       let ebba;

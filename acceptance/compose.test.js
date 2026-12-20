@@ -431,6 +431,8 @@ describe('a site in Compose', () => {
 
   for (const engine of Object.keys(ENGINES)) {
     describe(engine, () => {
+      // Chromium alone where a test proves the service, seen through a browser (ADR 0014).
+      const inChromium = engine === 'chromium' ? test : () => {};
       let session;
 
       // From the public site's admin path, which leads to the editor (ADR 0093).
@@ -665,7 +667,7 @@ describe('a site in Compose', () => {
         assert.match(shown, figure);
       });
 
-      test('uploads a new image, which joins the library, becomes the choice, and is published', async () => {
+      inChromium('uploads a new image, which joins the library, becomes the choice, and is published', async () => {
         const { page } = session;
         const title = `A title saved in ${engine}`;
         const bytes = await sharp({ create: { width: 1400, height: 900, channels: 3, background: ENGINE_COLOURS[engine] } }).png().toBuffer();
@@ -741,7 +743,7 @@ describe('a site in Compose', () => {
         assert.match(shown, new RegExp(`<figure class="konzilo-gallery">.*alt="${second.alt}".*alt="${first.alt}".*<figcaption>A gallery in ${engine}</figcaption>`, 's'));
       });
 
-      test('embeds an address from `/embed`, and a visitor is asked for consent', async () => {
+      inChromium('embeds an address from `/embed`, and a visitor is asked for consent', async () => {
         const { page } = session;
         const title = `A title saved in ${engine}`;
         const video = 'https://www.youtube.com/watch?v=Kz3pQ8vXw1A';
@@ -825,7 +827,7 @@ describe('a site in Compose', () => {
         await large.waitFor({ state: 'hidden' });
       });
 
-      test('chooses authors by name, adds a new one without leaving the form, puts them in order by dragging, and publishes them in that order', async () => {
+      inChromium('chooses authors by name, adds a new one without leaving the form, puts them in order by dragging, and publishes them in that order', async () => {
         const { page } = session;
         const title = `A title saved in ${engine}`;
         const newName = `Author from ${engine}`;

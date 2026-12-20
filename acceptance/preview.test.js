@@ -505,25 +505,6 @@ describe('the live preview', () => {
     });
   });
 
-  // A Reviewer signs in to a tab of its own in every engine, and finds the demo content's draft.
-  for (const engine of Object.keys(ENGINES).filter((name) => name !== 'chromium')) {
-    describe(`to a Reviewer, in ${engine}`, () => {
-      test('signs in through Forgejo and sees the demo content\'s draft, which the public site does not show', async () => {
-        const browser = await ENGINES[engine].launch();
-        try {
-          const page = await (await browser.newContext({ locale: 'en-GB' })).newPage();
-          await page.goto(`${site.origin.preview}${DEMO_DRAFT}`);
-          assert.ok(page.url().startsWith(`${site.origin.git}/user/login`), page.url());
-          await throughForgejo(page, site, page.waitForURL((url) => url.origin === site.origin.preview, { timeout: 120_000 }), seeded(site, 'rut'));
-          assert.equal(page.url(), `${site.origin.preview}${DEMO_DRAFT}`);
-          await seesTheDemoDraft(page);
-        } finally {
-          await browser.close();
-        }
-      });
-    });
-  }
-
   // A fresh start of the preview, whose dev server the tests before have started: the service makes
   // its first run over the site as it starts, and its dev server waits for someone to look, so that
   // a form opened once that run is done shows its page within a few seconds. The pane says that it
