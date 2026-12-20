@@ -37,9 +37,12 @@ let fields = [];
 // `settings` is how an upload is converted, as the site's settings would say. `held` keeps the
 // list from answering until `letTheListGo()`, as Forgejo answers a moment after the chooser opens.
 const PICTURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEBgIApD5fRAAAAABJRU5ErkJggg==';
-// A picture three wide to two high, 300 × 200, for an image whose address says `wide`.
+// A picture three wide to two high, 300 × 200, for an image whose address says `wide`. One whose
+// address says `held` is at /held/<its file's name> on the page's own origin, which no file of the
+// page answers, so that a test serves it, and holds it back, by a route of its own, as a picture
+// comes a moment after the dialog that shows it opens.
 const WIDE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#468"/></svg>')}`;
-const pictureOf = async (address) => (address.includes('no-picture') ? null : address.includes('wide') ? WIDE : PICTURE);
+const pictureOf = async (address) => (address.includes('no-picture') ? null : address.includes('held') ? `/held/${address.split('/').at(-1)}` : address.includes('wide') ? WIDE : PICTURE);
 const libraryWith = ({ entries = [], throwing = {}, settings = { longestSide: 3840, quality: 90 }, held = false }) => {
   const added = [];
   const addedBytes = [];

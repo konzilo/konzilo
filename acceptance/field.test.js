@@ -4854,6 +4854,43 @@ describe('the image chooser, as the library\'s entries come in', () => {
   }
 });
 
+// The image's dialog shows its picture with the focal point on it, which may come a moment after
+// the dialog opens, while an editor presses one of its buttons.
+describe('the image\'s dialog, as its picture comes in', () => {
+  const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="427"><rect width="640" height="427" fill="#468"/></svg>';
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`keeps Done where it stands, so that a press begun before the picture comes answers, in ${name}`, async () => {
+      const site = await openFieldPage({ engine });
+      try {
+        const { page, seen } = await site.newPage();
+        let letThePictureGo;
+        const held = new Promise((resolve) => { letThePictureGo = resolve; });
+        await page.route('**/held/*', async (route) => {
+          await held;
+          await route.fulfill({ contentType: 'image/svg+xml', body: PICTURE });
+        });
+        const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
+        await call('open', '![A red barn](/media/held-barn.webp)', { library: { entries: [] } });
+        await page.locator('.konzilo-image-picture[data-state="shown"]').waitFor();
+        await page.getByRole('button', { name: 'Edit the image' }).click();
+        const editing = page.getByRole('dialog', { name: 'Edit the image' });
+        const box = await editing.getByRole('button', { name: 'Done' }).boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        letThePictureGo();
+        await page.waitForFunction(() => document.querySelector('dialog[open] .konzilo-focal-picture img')?.naturalWidth > 0);
+        await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
+        await page.mouse.up();
+        await editing.waitFor({ state: 'detached', timeout: 5000 });
+        assert.equal(await call('value'), '![A red barn](/media/held-barn.webp)');
+        assert.deepEqual(seen.errors, []);
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
 // A form is placed through a dialog of the field's own, and each engine has its own idea of a
 // `<select>` and of the focus a dialog gives back.
 describe('a form from the block menu', () => {
