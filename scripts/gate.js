@@ -31,7 +31,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { runChild, runFiles } from './gate-files.js';
-import { dockerOf, identityOf } from './gate-identity.js';
+import { dockerOf, identityOf, treeOf } from './gate-identity.js';
 import { lineOf, outcomeOf, selectFiles, summaryOf, took } from './gate-passes.js';
 import { lineIn, readOnly, recordAt, recordPath } from './gate-record.js';
 import { startSampler } from './gate-sampler.js';
@@ -158,6 +158,11 @@ const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
     sampler.end(interrupted ? 'incomplete' : passed ? 'passed' : 'failed');
     process.exit(interrupted ? 128 + constants.signals[stoppedBy] : passed ? 0 : 1);
   }
+  // A gate that ended before its acceptance files names them all, unrun.
+  if (!record.history().gates.get(gate)?.selected && first) {
+    const tree = treeOf(first);
+    if (tree) record.append({ kind: 'select', gate, identity: {}, own: tree.own, selected: (short ?? tree.files).map((file) => ({ file, run: true, why: 'the gate ended before it' })) });
+  }
   const history = record.history();
   const outcome = outcomeOf(history, gate, { interrupted });
   record.append({ kind: 'end', gate, outcome: outcome.outcome, ms });
@@ -166,15 +171,12 @@ const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
   console.log(`\n${lines.join('\n')}`);
   if (failed) console.log(`  stopped at: ${failed}`);
   sampler.run.write('results.json', { gate, commit: full, mode, outcome, phases, record: record.path });
-  if (mode === 'short') {
-    sampler.end(outcome.outcome === 'passed' ? 'passed' : outcome.outcome === 'incomplete' ? 'incomplete' : 'failed');
-    process.exit(stoppedBy ? 128 + constants.signals[stoppedBy] : outcome.outcome === 'passed' ? 0 : 1);
-  }
   sampler.end(outcome.outcome === 'passed' ? 'passed' : outcome.outcome === 'incomplete' ? 'incomplete' : 'failed');
-  if (outcome.outcome === 'passed') console.log(`\ngate passed: ${commit}, on this machine, in Linux, and in Compose with three browser engines${outcome.whole ? '' : `, ${outcome.kept.length} of its files' passes kept`}`);
+  if (outcome.outcome === 'passed' && mode !== 'short') console.log(`\ngate passed: ${commit}, on this machine, in Linux, and in Compose with three browser engines${outcome.whole ? '' : `, ${outcome.kept.length} of its files' passes kept`}`);
   process.exit(stoppedBy ? 128 + constants.signals[stoppedBy] : outcome.outcome === 'passed' ? 0 : 1);
 };
 let identity = null;
+let first = null;
 finish = () => end({ interrupted: true });
 
 const clone = async (name) => {
@@ -190,7 +192,6 @@ const clone = async (name) => {
 };
 
 console.log(`\n=== ${commit} on this machine, Node ${process.version}${mode === 'gate' ? '' : `, ${mode}`}\n`);
-let first = null;
 let second = null;
 const steps = [
   ['clone', async () => {

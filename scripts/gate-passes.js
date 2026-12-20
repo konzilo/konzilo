@@ -316,14 +316,15 @@ export function summaryOf({ history, id, outcome, ms }) {
   // Each phase's time, beside its time in the gate before that ran it.
   const phaseBefore = (name) => earlier.flatMap((gate) => gate.phases.filter((phase) => phase.name === name))[0]?.ms;
   if (one.phases.length > 0) lines.push(`  phases: ${one.phases.map(({ name, ms: spent, ok }) => `${name} ${took(spent)}${ok ? '' : ' (failed)'}${phaseBefore(name) === undefined ? '' : ` (${took(phaseBefore(name))} before)`}`).join(', ')}`);
-  if (one.selected === null && list.length === 0) {
-    lines.push('  no acceptance file ran: the gate ended before them');
+  if (outcome.ran.length === 0 && outcome.kept.length === 0 && outcome.lost.length === 0) {
+    lines.push(`  no acceptance file ran: the gate ended before ${list.length === 0 ? 'them' : `its ${list.length}`}`);
     return lines;
   }
   for (const file of [...list].sort()) {
     const result = one.files[file];
-    if (!result) lines.push(`  ${file}: unrun`);
-    else if (result.result === 'kept') {
+    // A file unrun is in the list of those below.
+    if (!result) continue;
+    if (result.result === 'kept') {
       const from = result.from ?? history.files[file]?.pass;
       lines.push(`  ${file}: kept from ${from?.gate ?? '?'} on ${short(from?.commit)}, ${when(from?.at)} (${took(from?.ms)} when it ran)`);
     } else {

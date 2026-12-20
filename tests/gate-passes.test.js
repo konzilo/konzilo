@@ -283,3 +283,17 @@ test('the summary names each file as ran or kept from its gate, and lists the fi
   assert.ok(lines.includes('  open 1: compose, red since 20261220T080000Z-gate-1'));
   assert.ok(lines.includes('  unrun 0'));
 });
+
+test('a gate that ended before its acceptance files is incomplete, or red where a check failed, and says so in one line', () => {
+  const stopped = historyOf([
+    { kind: 'gate', at: '2026-12-01T00:00:00Z', gate: 'g1', commit: 'c1', mode: 'gate' },
+    { kind: 'phase', at: '2026-12-01T00:01:00Z', gate: 'g1', name: 'clone', ms: 2000, ok: true },
+    { kind: 'select', at: '2026-12-01T00:01:00Z', gate: 'g1', identity: {}, own: { [A]: 'a', [B]: 'b' }, selected: [A, B].map((file) => ({ file, run: true, why: 'the gate ended before it' })) },
+  ]);
+  const outcome = outcomeOf(stopped, 'g1', { interrupted: true });
+  assert.equal(outcome.outcome, 'incomplete');
+  assert.deepEqual(outcome.unrun, [A, B]);
+  assert.deepEqual(summaryOf({ history: stopped, id: 'g1', outcome, ms: 61000 }).slice(1), ['  phases: clone 2 s', '  no acceptance file ran: the gate ended before its 2']);
+  const red = historyOf([{ kind: 'gate', at: '2026-12-01T00:00:00Z', gate: 'g1', commit: 'c1', mode: 'gate' }, { kind: 'phase', at: '2026-12-01T00:01:00Z', gate: 'g1', name: 'mac', ms: 9000, ok: false }]);
+  assert.equal(outcomeOf(red, 'g1').outcome, 'red');
+});
