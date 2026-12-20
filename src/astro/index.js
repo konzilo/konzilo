@@ -92,7 +92,7 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { INSERT_PATH, PLACE_MESSAGE, READY_MESSAGE, SHOW_MESSAGE, STOPPED_MESSAGE } from '../cms/preview/paths.js';
+import { DRAWN_MESSAGE, INSERT_PATH, PLACE_MESSAGE, READY_MESSAGE, SHOW_MESSAGE, STOPPED_MESSAGE } from '../cms/preview/paths.js';
 import { addressTemplate, searchPages } from '../format/addresses.js';
 import { declaredProblem, readPostList } from '../format/post-list.js';
 import { british } from '../refusals.js';
@@ -110,6 +110,7 @@ import { imageContexts, versionsInBody } from './image-versions.js';
 import { lightboxClient } from './lightbox.js';
 import { resolvedColors, tokensOf } from './theme-tokens.js';
 import { blockMarks } from './block-marks.js';
+import { previewDrawn } from './preview-drawn.js';
 import { previewGuard } from './preview-guard.js';
 import { previewLink } from './preview-link.js';
 import { previewRedraw } from './preview-redraw.js';
@@ -629,6 +630,10 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
 
         // A page in the live preview's pane stays there, whatever it tries.
         if (isLivePreview()) injectScript('head-inline', `(${previewGuard})(${JSON.stringify(STOPPED_MESSAGE)});\n(${previewLink})(${JSON.stringify(PLACE_MESSAGE)}, ${JSON.stringify(SHOW_MESSAGE)}, ${JSON.stringify(READY_MESSAGE)});`);
+
+        // A page in the live preview's pane says once it is drawn and answers to a click, whatever it
+        // still loads, which the pane waits for.
+        if (isLivePreview()) injectScript('head-inline', `(${previewDrawn})(${JSON.stringify(DRAWN_MESSAGE)});`);
 
         // Every page loads the body styles.
         if (bodyStylesheets !== null) injectScript('page-ssr', pageImports(bodyStylesheets));

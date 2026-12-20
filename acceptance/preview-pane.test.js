@@ -7,17 +7,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { after, before, beforeEach, describe, test } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { previewDrawn } from '../src/astro/preview-drawn.js';
+import { previewGuard } from '../src/astro/preview-guard.js';
 import { previewLink } from '../src/astro/preview-link.js';
 import { cmsConfig } from '../src/cms/config.js';
-import { PLACE_MESSAGE, READY_MESSAGE, SHOW_MESSAGE } from '../src/cms/preview/paths.js';
+import { DRAWN_MESSAGE, PLACE_MESSAGE, READY_MESSAGE, SHOW_MESSAGE, STOPPED_MESSAGE } from '../src/cms/preview/paths.js';
 import { siteDescription } from '../src/site-description.js';
 import { declared as twoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES, openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
-import { drawn } from './lib/waits.js';
+import { drawn, until } from './lib/waits.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const PREVIEW = 'http://localhost:3';
@@ -485,6 +487,8 @@ for (const [name, engine] of Object.entries(ENGINES)) {
     // Whether the session says the dev server is starting, and what a draft's answer waits for.
     let starting;
     let drafted;
+    // What a test holds back, by its path, until it lets it arrive (heldBack(), below).
+    const held = new Map();
 
     before(async () => {
       const declared = JSON.parse(readFileSync(join(core, 'site-template/files/site-description.json'), 'utf8'));
@@ -504,6 +508,13 @@ for (const [name, engine] of Object.entries(ENGINES)) {
           return route.fulfill({ status: 200, headers, json: answer });
         }
         if (asked.url().includes('/where?')) return route.fulfill({ status: 200, headers, json: { status: 200, redirect: null, loop: false } });
+        const one = held.get(new URL(asked.url()).pathname);
+        if (one) {
+          one.asked = true;
+          await one.arrived;
+          // A frame taken away meanwhile no longer waits for it.
+          return route.fulfill({ status: 200, contentType: one.type, body: one.body, headers: { 'content-security-policy': `frame-ancestors ${origin}` } }).catch(() => {});
+        }
         // The page, once the test lets it arrive, as a dev server's page arrives after a while.
         await arrived;
         return route.fulfill({ status: 200, contentType: 'text/html', body: BLOCKS, headers: { 'content-security-policy': `frame-ancestors ${origin}` } });
@@ -604,6 +615,170 @@ for (const [name, engine] of Object.entries(ENGINES)) {
         await view(/beside/).click();
         if (!popup.isClosed()) await popup.waitForEvent('close');
       }
+    });
+
+    // The pane's word that it waits for its first page, beside its busy indicator, goes once the
+    // page asked for is read and drawn, and so answers to a click, whatever it still loads, such as
+    // a slow image; never for an empty frame, for a page asked for before it, or for another form's
+    // page (ADR 0032).
+    describe('its word that it waits', () => {
+      const WAITED = ['Opening the preview', 'The preview is starting'];
+      // Far longer than reading and drawing a page takes.
+      const HELD_FOR = 5000;
+      // A page as the dev server draws it for the pane, with the scripts the live preview writes
+      // into its head (src/astro/index.js) and a link, and `rest` after them.
+      const pageOf = (heading, rest = '') => '<!doctype html><html lang="sv"><head><meta charset="utf-8"><script>'
+        + `(${previewGuard})(${JSON.stringify(STOPPED_MESSAGE)});\n`
+        + `(${previewLink})(${JSON.stringify(PLACE_MESSAGE)}, ${JSON.stringify(SHOW_MESSAGE)}, ${JSON.stringify(READY_MESSAGE)});\n`
+        + `(${previewDrawn})(${JSON.stringify(DRAWN_MESSAGE)});`
+        + `</script></head><body><h1>${heading}</h1><p data-konzilo-block="0">Read on <a href="/elsewhere/">elsewhere</a>.</p>${rest}</body></html>`;
+      // `path` held back by the service until what this gives is called.
+      const heldBack = (path, body, type = 'text/html') => {
+        let arrive;
+        const arrived = new Promise((resolve) => {
+          arrive = resolve;
+        });
+        held.set(path, { body, type, arrived, arrive, asked: false });
+        return arrive;
+      };
+      const asked = (path) => until(`${path} asked for`, () => held.get(path).asked);
+      // A new form of `collection`, opened anew where one stands open at its address already, as
+      // after a test before.
+      const openAnew = async (collection) => {
+        const left = await page.evaluate((list) => {
+          const fields = document.querySelectorAll('section.field');
+          if (fields.length === 0 || window.location.hash === list) return false;
+          for (const field of fields) field.dataset.left = '';
+          window.location.hash = list;
+          return true;
+        }, '#/collections/articles');
+        if (left) await page.locator('section.field[data-left]').first().waitFor({ state: 'detached' });
+        await openNew(page, collection);
+      };
+      const pane = () => page.frameLocator('iframe.preview');
+      const waiting = () => pane().getByRole('status').filter({ hasText: new RegExp(WAITED.join('|')) });
+      const busy = () => pane().locator('[aria-busy="true"]').count();
+      // A page that would take the word away does so within a few of its frames once it is let
+      // go, and nothing tells of a word that does not go: half a second is well past it.
+      const settled = () => page.waitForTimeout(500);
+      let errors;
+
+      beforeEach(() => {
+        errors = seen.errors.length;
+      });
+
+      afterEach(() => {
+        for (const one of held.values()) one.arrive();
+        held.clear();
+      });
+
+      test('goes once the page is drawn and answers to a click, while an image on it is still loading', async () => {
+        starting = true;
+        answer = { address: '/a-slow-page/', refusals: [] };
+        const image = heldBack('/a-slow-image.png', Buffer.from(PNG, 'base64'), 'image/png');
+        const shown = heldBack('/a-slow-page/', pageOf('A slow page', '<img src="/a-slow-image.png" width="240" height="160" alt="A lamp">'));
+        arrive();
+        await openAnew('articles');
+        const word = waiting();
+        await word.waitFor();
+        // When the word goes, by the pane's clock.
+        await pane().locator('body').evaluate((body, words) => {
+          const view = body.ownerDocument.defaultView;
+          const stands = () => [...view.document.querySelectorAll('[role="status"]')].some((note) => words.some((said) => note.textContent.includes(said)));
+          view.konziloWordGone = null;
+          new view.MutationObserver(() => {
+            if (view.konziloWordGone === null && !stands()) view.konziloWordGone = view.performance.timeOrigin + view.performance.now();
+          }).observe(view.document, { childList: true, subtree: true, characterData: true });
+        }, WAITED);
+        // An empty frame, its page not answered yet, takes nothing away.
+        await asked('/a-slow-page/');
+        await settled();
+        assert.equal(await word.count(), 1, 'the word stands while the frame is empty');
+        assert.equal(await busy(), 1, 'the page\'s region busy');
+
+        shown();
+        const framed = pane().frameLocator('iframe');
+        await framed.getByRole('heading', { name: 'A slow page' }).waitFor();
+        await asked('/a-slow-image.png');
+        const gone = await word.waitFor({ state: 'detached', timeout: HELD_FOR }).then(() => true, () => false);
+        image();
+        await word.waitFor({ state: 'detached' });
+        // When the page was read and when it had loaded, by its own clock.
+        const [read, loaded] = await framed.locator('html').evaluate(() => new Promise((resolve) => {
+          const times = () => {
+            const [at] = performance.getEntriesByType('navigation');
+            resolve([performance.timeOrigin + at.domContentLoadedEventEnd, performance.timeOrigin + at.loadEventEnd]);
+          };
+          if (document.readyState === 'complete') setTimeout(times);
+          else window.addEventListener('load', () => setTimeout(times), { once: true });
+        }));
+        const wordGone = await pane().locator('body').evaluate((body) => body.ownerDocument.defaultView.konziloWordGone);
+        console.log(`# ${name}: the word that the pane waits went ${Math.round(wordGone - read)} ms after its page was read, ${gone ? 'its image still held back' : `${Math.round(wordGone - loaded)} ms after the page's load, once its image came after ${HELD_FOR} ms`}`);
+        assert.ok(gone, 'the word went while the image was still loading');
+        assert.equal(await busy(), 0, 'the page\'s region no longer busy');
+
+        // The page answers to a click: a link on it is kept from leaving, and the pane says where it
+        // goes, alone, with the focus left in the preview.
+        await framed.getByRole('link', { name: 'elsewhere' }).click();
+        await pane().getByRole('status').filter({ hasText: 'this link goes to /elsewhere/' }).waitFor();
+        assert.equal(await word.count(), 0);
+        assert.equal(await page.evaluate(() => document.activeElement?.matches('iframe.preview') ?? false), true, 'the focus stays in the preview');
+        assert.deepEqual(seen.errors.slice(errors), []);
+      });
+
+      test('stands while the page asked for is not there, whatever a page asked for before it does', async () => {
+        answer = { address: '/an-old-page/', refusals: [] };
+        const script = heldBack('/an-old-script.js', 'void 0;', 'text/javascript');
+        const old = heldBack('/an-old-page/', pageOf('The old page', '<script src="/an-old-script.js"></script><p>The rest of the old page</p>'));
+        const next = heldBack('/a-new-page/', pageOf('The new page'));
+        arrive();
+        await openAnew('articles');
+        const word = waiting();
+        await word.waitFor();
+        // The old page arrives, and is read as far as a script of its own, which is held back.
+        old();
+        await asked('/an-old-script.js');
+        // The draft's address changes meanwhile, and the new page is asked for and held back.
+        answer = { address: '/a-new-page/', refusals: [] };
+        await page.getByRole('textbox', { name: 'Working name' }).first().fill('A new address');
+        await asked('/a-new-page/');
+        // The old page, let go, is read to its end and drawn, and loads, where it is still there.
+        script();
+        await settled();
+        assert.equal(await word.count(), 1, 'the word stands while the new page is not there');
+        assert.equal(await busy(), 1, 'the page\'s region busy');
+
+        next();
+        await pane().frameLocator('iframe').getByRole('heading', { name: 'The new page' }).waitFor();
+        await word.waitFor({ state: 'detached' });
+        assert.equal(await busy(), 0, 'the page\'s region no longer busy');
+        assert.deepEqual(seen.errors.slice(errors), []);
+      });
+
+      test('stands in a form opened after another while its own page is not there, whatever the other\'s page does', async () => {
+        answer = { address: '/the-first-form/', refusals: [] };
+        const first = heldBack('/the-first-form/', pageOf('The first form\'s page'));
+        const second = heldBack('/the-second-form/', pageOf('The second form\'s page'));
+        arrive();
+        await openAnew('articles');
+        await waiting().waitFor();
+        await asked('/the-first-form/');
+        answer = { address: '/the-second-form/', refusals: [] };
+        await openNew(page, 'pages');
+        await asked('/the-second-form/');
+        const word = waiting();
+        await word.waitFor();
+        // The first form's page arrives now, and is read and drawn, wherever anything still holds it.
+        first();
+        await settled();
+        assert.equal(await word.count(), 1, 'the word stands while the second form\'s page is not there');
+        assert.equal(await busy(), 1, 'the page\'s region busy');
+
+        second();
+        await pane().frameLocator('iframe').getByRole('heading', { name: 'The second form\'s page' }).waitFor();
+        await word.waitFor({ state: 'detached' });
+        assert.deepEqual(seen.errors.slice(errors), []);
+      });
     });
   });
 }
