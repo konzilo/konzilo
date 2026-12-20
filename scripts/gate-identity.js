@@ -3,7 +3,7 @@
 // value, or null where it cannot be read, which runs the file.
 //
 //   own       each acceptance file's text, with the acceptance files it imports
-//   shared    the rest of the tree, every other acceptance file apart
+//   shared    the rest of the tree, every other acceptance file and the files' time budgets apart
 //   resolved  the versions a site's install resolves now, by npm in a site new-site makes
 //   images    the digests of the five images a site builds, by their layers and configuration
 //   node, docker, browsers, system, profile
@@ -17,6 +17,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { release, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { BUDGETS_FILE } from './gate-budgets.js';
 import { removeByName } from './teardown.js';
 
 const hash = (lines) => createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16);
@@ -40,7 +41,8 @@ export function treeOf(clone) {
   for (const line of listing.split('\n').filter(Boolean)) {
     const path = line.slice(line.indexOf('\t') + 1);
     if (ACCEPTANCE_FILE.test(path)) blobs.set(path, line.split(/\s+/)[2]);
-    else rest.push(line);
+    // A file's time budget is what the gate holds its run to, and nothing the run reads (ADR 0106).
+    else if (path !== BUDGETS_FILE) rest.push(line);
   }
   // What a file imports of the other acceptance files, which then is no other independent file.
   const imports = (file) => {

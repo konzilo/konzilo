@@ -2,7 +2,7 @@
 // Compose: an Admin makes an open link in a coming version's form, whose field says what such a
 // link shows, and the *Share links* page names it as a coming version of its post; the service
 // refuses a link for the published post itself, whose form says that it is shared by its address.
-// A browser with no session, in Chromium, Firefox and WebKit, follows the link and reads the coming
+// A browser with no session, in Chromium, follows the link and reads the coming
 // version at its post's address, with the document the version alone names, which no public
 // address answers, while the public page shows the post as it is published. A save of the coming
 // version is shown at the link after the next build. A link of another coming version ends when
@@ -152,7 +152,8 @@ describe('a share link of a coming version', () => {
     assert.match(await named.getAttribute('href'), new RegExp(`#/collections/reports-coming/entries/${VERSION_ID}$`), 'leading to the coming version\'s own form');
   }, { timeout: 300_000 });
 
-  for (const engine of Object.keys(ENGINES)) {
+  // Chromium alone: the link shows the service's build; share.test.js proves its cookie (ADR 0014).
+  for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
     test(`a browser with no session reads the coming version at its post's address, with the document it alone names, while the public page shows the post as published, in ${engine}`, async () => {
       assert.ok(link, 'a link was made');
       const browser = await ENGINES[engine].launch();
@@ -187,7 +188,7 @@ describe('a share link of a coming version', () => {
     }, { timeout: BUILT_WITHIN + 60_000 });
   }
 
-  test('a save of the coming version is shown at the link after the next build, in every engine', async () => {
+  test('a save of the coming version is shown at the link after the next build', async () => {
     assert.ok(strangers.size > 0, 'a browser followed the link');
     await save(VERSION, coming('draft', REVISED_WORDS));
     for (const [engine, { page }] of strangers) {
@@ -246,7 +247,7 @@ describe('a share link of a coming version', () => {
     assert.deepEqual(await again.json(), { postUnpublished: true });
   }, { timeout: 480_000 });
 
-  test('once the coming version has gone out, the link answers that what was shared is published, with the post\'s address, before and after its file is brought into the post\'s, in every engine', async () => {
+  test('once the coming version has gone out, the link answers that what was shared is published, with the post\'s address, before and after its file is brought into the post\'s', async () => {
     assert.ok(strangers.size > 0, 'a browser followed the link');
     await save(VERSION, coming('published', REVISED_WORDS));
     await until('the coming version on the public site', async () => (await onTheSite(ADDRESS)).text.includes(REVISED_WORDS));

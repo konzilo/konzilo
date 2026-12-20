@@ -4415,6 +4415,8 @@ describe('the structure field\'s form, in every engine', () => {
 
   for (const [name, engine] of Object.entries(ENGINES)) {
     describe(`in ${name}`, () => {
+      // Chromium alone where a test proves the field's markup, not the browser (ADR 0014).
+      const inChromium = name === 'chromium' ? test : () => {};
       let site;
       let page;
       let seen;
@@ -4606,7 +4608,7 @@ describe('the structure field\'s form, in every engine', () => {
         assert.equal(await describedBy(inner), null);
       });
 
-      test('gives each box of refusals and each mark an id of its own in a document that holds two structure fields', async () => {
+      inChromium('gives each box of refusals and each mark an id of its own in a document that holds two structure fields', async () => {
         await open(':::section{tone="odd"}\n\nA paragraph\n\n:::', { checked: true, beside: true });
         const fields = page.locator('.konzilo-tree');
         assert.equal(await fields.count(), 2);
@@ -4812,6 +4814,38 @@ describe('an image in a gallery', () => {
         await editing.getByRole('button', { name: 'Cancel' }).click();
         await editing.waitFor({ state: 'detached' });
         await drawn(page);
+        assert.deepEqual(seen.errors, []);
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
+// The chooser opens before the library has answered, and its entries come in a moment later,
+// which may be while an editor presses one of its buttons: a press is the pointer's down and
+// up, and the browser clicks only what both were on.
+describe('the image chooser, as the library\'s entries come in', () => {
+  const LIBRARY = { entries: [{ src: '/media/lantern.webp', alt: 'A lantern at dusk', caption: 'The quay' }, { src: '/media/barn.webp', alt: 'A red barn', caption: '' }], held: true };
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`keeps Upload a new image where it stands, so that a press begun before they come opens the upload form, in ${name}`, async () => {
+      const site = await openFieldPage({ engine });
+      try {
+        const { page, seen } = await site.newPage();
+        const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
+        await call('open', '', { library: LIBRARY });
+        await call('focusEnd');
+        await page.keyboard.type('/image', { delay: KEY_DELAY });
+        await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Image' }).waitFor();
+        await page.keyboard.press('Enter');
+        const chooser = page.getByRole('dialog', { name: 'Choose an image' });
+        const box = await chooser.getByRole('button', { name: 'Upload a new image' }).boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await call('letTheListGo');
+        await chooser.getByRole('button', { name: 'A lantern at dusk' }).waitFor();
+        await page.mouse.up();
+        await chooser.locator('input[type=file]').waitFor();
         assert.deepEqual(seen.errors, []);
       } finally {
         await site.close();

@@ -15,13 +15,21 @@
 //   node scripts/gate-record.js settle [--gate <gate>] [--commit <commit>]
 //                                                                 whether a red gate is settled in part
 //                                                                 on a commit, by waves.md's rule
+//   node scripts/gate-record.js budgets [--lower] [--since <gate>]
+//                                                                 each acceptance file's time budget
+//                                                                 beside its passed runs, and the budget
+//                                                                 the rule gives from them; with
+//                                                                 --lower, each budget lowered to that,
+//                                                                 and one added where a file has none
+//                                                                 (ADR 0106)
 
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { BUDGETS_FILE, lowered, orphaned, proposalsOf, readBudgets, unbudgeted } from './gate-budgets.js';
 import { CAUSES, historyOf, lineOf, outcomeOf, settlementOf, took } from './gate-passes.js';
 
 export const recordPath = (env = process.env) => env.KONZILO_GATE_RECORD || join(homedir(), '.konzilo', 'gate-record.jsonl');
@@ -174,5 +182,36 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
     }
     console.log(`- git diff --stat ${later.commit.slice(0, 8)} ${commit.slice(0, 8)}:${stat ? `\n${stat.split('\n').map((line) => `    ${line}`).join('\n')}` : ' nothing'}`);
     console.log(`- ${result.conditions[3].says}`);
-  } else fail(`no command ${command}: look, close or settle`);
+  } else if (command === 'budgets') {
+    // The working tree's files and budgets, so that a new file's budget is told before it is committed.
+    const root = fileURLToPath(new URL('../', import.meta.url));
+    const since = option('since');
+    if (rest.includes('--since') && !since) fail('budgets [--lower] [--since <gate>]');
+    if (since && !history.gates.has(since)) fail(`no gate ${since} in the record`);
+    const files = readdirSync(join(root, 'acceptance')).filter((name) => /\.test\.[cm]?js$/.test(name)).map((name) => `acceptance/${name}`).sort();
+    const budgets = readBudgets(root);
+    const proposals = proposalsOf({ files, budgets, history, since });
+    console.log(`${BUDGETS_FILE}${budgets ? `, set on ${budgets.setOn ?? '?'}` : ', which cannot be read'}, beside the passed runs in ${record.path}${since ? ` from ${since} on` : ''}:`);
+    for (const { file, budget, times, proposed } of proposals) {
+      const runs = times.length === 0 ? 'no passed run in the record' : `${times.length} passed ${times.length === 1 ? 'run' : 'runs'}, the latest ${took(times[0])}, the slowest ${took(Math.max(...times))}, for which the rule gives ${took(proposed * 1000)}`;
+      console.log(`  ${file}: ${budget === null ? 'no budget' : took(budget * 1000)}; ${runs}`);
+    }
+    const gone = orphaned(files, budgets);
+    for (const file of gone) console.log(`  ${file}: a budget for a file that is gone`);
+    console.log(`the budgets come to ${took(proposals.reduce((sum, { budget }) => sum + (budget ?? 0), 0) * 1000)}, against a whole gate's target of two hours, its phases and files together`);
+    if (rest.includes('--lower')) {
+      const next = lowered(budgets ?? { seconds: {} }, proposals, new Date().toISOString().slice(0, 10));
+      if (next === budgets || (budgets === null && Object.keys(next.seconds).length === 0)) console.log('gate-record: no budget lowered or added');
+      else {
+        writeFileSync(join(root, BUDGETS_FILE), `${JSON.stringify(next, null, 2)}\n`);
+        for (const [file, seconds] of Object.entries(next.seconds)) {
+          const before = budgets?.seconds?.[file];
+          if (before !== seconds) console.log(`gate-record: ${file}'s budget ${before === undefined ? 'set at' : `lowered from ${took(before * 1000)} to`} ${took(seconds * 1000)}`);
+        }
+      }
+    }
+    const missing = unbudgeted(files, budgets);
+    if (missing.length > 0) console.log(`gate-record: no budget for ${missing.join(', ')}, which the gate refuses`);
+    if (missing.length > 0 || gone.length > 0) process.exit(1);
+  } else fail(`no command ${command}: look, close, settle or budgets`);
 }

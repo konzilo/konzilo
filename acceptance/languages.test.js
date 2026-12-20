@@ -11,7 +11,7 @@
 // absent. A field of the site's own is written per language or held the same in each: the site is
 // given some on its report and its article, and one held the same in each is written in the English
 // pane, read-only in the Swedish, and saved into both files. A term's description and its image's
-// alt text are each language's own, read on the author's pages in each engine, and its image is
+// alt text are each language's own, read on the author's pages, and its image is
 // chosen in the English pane, its alt text written in each. The publisher's place, register and
 // supervisory authority are written in each language on the settings page, one given once read as
 // each language's and saved so, and each language's footer shows its own, and its country, chosen
@@ -180,9 +180,10 @@ describe('a site in two languages, in Compose', () => {
 
   // A term's description and its image's alt text are each language's own (ADR 0042): the author's
   // page in each language shows its biography there, and shares its portrait with its alt text
-  // there, read in each engine as a visitor reads it; the category's Swedish page, whose term has
+  // there, read as a visitor reads it; the category's Swedish page, whose term has
   // a description in English alone, shows none.
-  for (const [engine, browserType] of Object.entries(ENGINES)) {
+  // Chromium alone: a visitor's page as the build made it is the server's (ADR 0014).
+  for (const [engine, browserType] of Object.entries(ENGINES).filter(([name]) => name === 'chromium')) {
     test(`shows each language's biography and portrait's alt text on the author's page there, in ${engine}`, async () => {
       const browser = await browserType.launch();
       try {
@@ -203,7 +204,7 @@ describe('a site in two languages, in Compose', () => {
   }
 
   // A form's texts are each language's (ADR 0045, ADR 0066): the contact form on the page in each
-  // language is drawn in that language, sent in each engine with JavaScript, and in one without, a
+  // language is drawn in that language, sent with JavaScript, and the Swedish without too, a
   // choice from that language's options, and kept in the words the visitor read, beside the
   // language; the Submissions page's CSV has a column for each field, headed by the main
   // language's label, and each submission's language after its form.
@@ -251,7 +252,8 @@ describe('a site in two languages, in Compose', () => {
       }
     };
 
-    for (const engine of Object.keys(ENGINES)) {
+    // Chromium alone: compose.test.js sends a visitor's form in every engine (ADR 0014).
+    for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
       test(`is drawn and sent in each language in ${engine}`, async () => {
         for (const locale of ['en_GB', 'sv_SE']) await sendIn(engine, locale);
         if (engine === 'chromium') await sendIn(engine, 'sv_SE', { javaScript: false });

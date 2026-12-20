@@ -10,7 +10,9 @@
 // of the structure field, and above one of the body field the note says what to change; a
 // field's refusal still leaves the last good page, with the note above it; a tab of the live
 // preview marks the blocks too; and the build of the same source refuses the post and publishes
-// nothing of it. The components, their check and their look are this test's own.
+// nothing of it. The components, their check and their look are this test's own. The marks as
+// each engine draws them, through a redraw, in the body field and at a click, are tried in each
+// engine; what the service answers, in Chromium alone (ADR 0014).
 
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -112,6 +114,8 @@ describe('a refused block in the live preview', () => {
 
   for (const engine of Object.keys(ENGINES)) {
     describe(`in ${engine}`, () => {
+      // Chromium alone where a test proves the service, seen through a browser (ADR 0014).
+      const inChromium = engine === 'chromium' ? test : () => {};
       let session;
       let page;
       const title = `A canvas in ${engine}`;
@@ -215,7 +219,7 @@ describe('a refused block in the live preview', () => {
 
       // A draft that changes only within a marked block changes nothing the page shows, so the
       // page is not drawn again, and its marks are the answer's all the same.
-      test('brings the marks up to each answer where nothing else on the page changes: a second refusal in a marked component, one put right, the mark gone with the last, and come again', async () => {
+      inChromium('brings the marks up to each answer where nothing else on the page changes: a second refusal in a marked component, one put right, the mark gone with the last, and come again', async () => {
         const both = (label) => [mark('0', label, true), mark('2', '1 problem', false)];
         await stays();
         await change(FIRST_REFUSED, FIRST_REFUSED_TWICE);
@@ -303,13 +307,13 @@ describe('a refused block in the live preview', () => {
         await marked(frameOf(page), [mark('0', '1 problem', true), mark('2', '1 problem', false)]);
       }, { timeout: 300_000 });
 
-      test('a card refused within a refused section gives one mark, on the section, counting both', async () => {
+      inChromium('a card refused within a refused section gives one mark, on the section, counting both', async () => {
         await change(FIRST_REFUSED, FIRST_NESTED);
         await marked(frameOf(page), [mark('0', '2 problems', true), mark('2', '1 problem', false)]);
         assert.equal(await paneOf(page).getByRole('alert').count(), 0);
       }, { timeout: 300_000 });
 
-      test('a draft with a field\'s refusal too shows the note above the last good page', async () => {
+      inChromium('a draft with a field\'s refusal too shows the note above the last good page', async () => {
         const field = page.getByRole('textbox', { name: 'Title', exact: true });
         await field.fill('');
         const note = paneOf(page).getByRole('alert');
@@ -323,7 +327,7 @@ describe('a refused block in the live preview', () => {
         await marked(frameOf(page), [mark('0', '2 problems', true), mark('2', '1 problem', false)]);
       }, { timeout: 300_000 });
 
-      test('a tab of the live preview marks the blocks too, and leads nowhere from them', async () => {
+      inChromium('a tab of the live preview marks the blocks too, and leads nowhere from them', async () => {
         const address = new URL(await paneOf(page).locator('iframe').getAttribute('src')).pathname;
         const tab = await session.context.newPage();
         try {

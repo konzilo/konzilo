@@ -1,5 +1,5 @@
-// A coming version's form (ADR 0098), in a site made from the site template in Compose, in each
-// browser engine, as an Editor meets it: no collection of coming versions in the editor's
+// A coming version's form (ADR 0098), in a site made from the site template in Compose, in
+// Chromium, as an Editor meets it: no collection of coming versions in the editor's
 // navigation, its menu to create or its search; the form opened at its address, which says which
 // post it is a coming version of; a draft saved with a problem on its page, and opened again with
 // what was saved; *Published* stopped while the page has the problem, in the words of ADR 0097;
@@ -33,7 +33,7 @@ const REFUSED = ['Before.', ':::nosuch', 'Text.', ':::'].join('\n\n');
 const STOPPED = text('en', 'body.problemsStoppedOne', { draft: 'Draft' });
 // Each engine's own coming versions, so that what one leaves behind is no other's: the one its
 // form opens, and another of the same post, scheduled for a moment of its own.
-const OF = Object.fromEntries(Object.keys(ENGINES).map((engine, index) => [engine, {
+const OF = Object.fromEntries(Object.keys(ENGINES).filter((name) => name === 'chromium').map((engine, index) => [engine, {
   version: `c0111119000${index}`,
   other: `c0111119999${index}`,
   otherTitle: `The other one, in ${engine}`,
@@ -159,7 +159,8 @@ describe('a coming version\'s form, in Compose', () => {
 
   after(() => site?.remove());
 
-  for (const engine of Object.keys(ENGINES)) {
+  // Chromium alone: its save, moment and stops are proved in each engine elsewhere (ADR 0014).
+  for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
     test(`opens at its address, saves and is stopped as its status asks, and writes its date and its moment apart, in ${engine}`, { timeout: 600_000 }, async () => {
       const { version, other, otherTitle, shown, own, ownMoment } = OF[engine];
       const path = `articles-coming/${version}.md`;

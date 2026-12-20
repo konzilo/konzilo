@@ -71,6 +71,20 @@ const drawnPage = async (outgoing, time) => {
   outgoing.end(`<main>${'Words on a page drawn again. '.repeat(200)}</main></body></html>`);
 };
 
+// A page whose copies after the first are not drawn until their stylesheet comes, which the test
+// may hold back, as a page of a slow dev server waits for its styles: time for the frame to change
+// size between the page that goes and the page that comes. It says whether a transition came, and
+// whether it still fades two frames on, which one skipped no longer does.
+const heldPage = (time) => `<!doctype html><html><head><script>(${previewGuard})(${JSON.stringify(STOPPED_MESSAGE)});\n(${previewRedraw})();
+addEventListener('pagereveal', (event) => {
+  window.came = Boolean(event.viewTransition);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    window.fading = document.documentElement.getAnimations({ subtree: true }).some(({ effect }) => effect?.pseudoElement?.startsWith('::view-transition'));
+  }));
+});</script>${time > 1 ? '<link rel="stylesheet" href="/held.css">' : ''}<title>Held</title>
+<style>body { margin: 0; font: 20px/1.5 sans-serif; } main { height: 3000px; background: linear-gradient(#246, #642); color: #fff; }</style>
+</head><body><h1>Held ${time}</h1><a id="link" href="/other/">Another page</a><main>${'Words on a page drawn again. '.repeat(200)}</main></body></html>`;
+
 describe('a page in the preview\'s pane', () => {
   let gate;
   let site;
@@ -81,6 +95,10 @@ describe('a page in the preview\'s pane', () => {
   let adminOrigin;
   let asked;
   let moved;
+  // The held page's stylesheet: who waits to hear it asked for, and what it waits for, each time
+  // it is asked for, as a browser may ask twice.
+  let sheetAsked = () => {};
+  let sheetGoes = Promise.resolve();
 
   before(async () => {
     forgejo = createServer((_incoming, outgoing) => {
@@ -95,13 +113,24 @@ describe('a page in the preview\'s pane', () => {
         return outgoing.end();
       }
       if (pathname === '/drawn/') return drawnPage(outgoing, asked.filter((one) => one === pathname).length);
+      if (pathname === '/held/') {
+        outgoing.writeHead(200, { 'Content-Type': 'text/html' });
+        return outgoing.end(heldPage(asked.filter((one) => one === pathname).length));
+      }
+      if (pathname === '/held.css') {
+        sheetAsked();
+        return sheetGoes.then(() => {
+          outgoing.writeHead(200, { 'Content-Type': 'text/css' });
+          outgoing.end('h1 { color: #933; }');
+        });
+      }
       outgoing.writeHead(200, { 'Content-Type': 'text/html' });
       const shown = { '/work/': ['This page'], '/refreshing/': ['A page that refreshes', '<meta http-equiv="refresh" content="1;url=/other/">'] }[pathname] ?? ['Another page'];
       return outgoing.end(pageWith(...shown));
     });
     admin = createServer((_incoming, outgoing) => {
       outgoing.writeHead(200, { 'Content-Type': 'text/html' });
-      outgoing.end(`<!doctype html><iframe id="frame" sandbox="${SANDBOX}" style="display: block; border: 0; width: 800px; height: 600px; background: #fff"></iframe><script>
+      outgoing.end(`<!doctype html><iframe id="frame" sandbox="${SANDBOX}" style="display: block; border: 0; width: 800px; height: 600px; background: #fff"></iframe><input id="field" aria-label="A field of the form"><script>
         window.told = [];
         addEventListener('message', ({ data, source }) => {
           if (source === document.getElementById('frame').contentWindow && data.type === ${JSON.stringify(STOPPED_MESSAGE)}) told.push({ to: data.to, how: data.how });
@@ -136,10 +165,13 @@ describe('a page in the preview\'s pane', () => {
     describe(`in ${engine}`, () => {
       let browser;
       let page;
+      // What a page in the frame, or the editor around it, left unhandled.
+      const errors = [];
 
       before(async () => {
         browser = await ENGINES[engine].launch();
         page = await (await browser.newContext({ viewport: { width: 1000, height: 800 } })).newPage();
+        page.on('pageerror', (error) => errors.push(error.message));
       });
       after(() => browser?.close());
 
@@ -366,6 +398,49 @@ describe('a page in the preview\'s pane', () => {
         const blank = frames.filter(isBlank);
         if (transitions) assert.deepEqual(blank, []);
         else assert.deepEqual(blank.filter(({ brightness }) => brightness < 250), []);
+      });
+
+      // The pane's notes above the frame come and go with the answers, and a person may change the
+      // window's size, while a page is being drawn again: a transition then skipped only leaves
+      // the fade out.
+      test('is drawn again where its frame changes size before the new page is drawn, with no error, at the scroll it had, answering, and the form keeps the keyboard', async () => {
+        await open('/held/');
+        await inFrame(() => window.scrollTo(0, 600));
+        // Drawn again once first, as the pane draws its page again at every change: WebKit made no
+        // transition for the first page drawn again in a browser just started.
+        sheetGoes = Promise.resolve();
+        await inFrame(() => location.reload());
+        await frame().locator('h1', { hasText: 'Held 2' }).waitFor();
+        await settled();
+        await page.locator('#field').fill('Words being typed');
+        const heard = new Promise((resolve) => {
+          sheetAsked = resolve;
+        });
+        let letGo;
+        sheetGoes = new Promise((resolve) => {
+          letGo = resolve;
+        });
+        const from = errors.length;
+        try {
+          await inFrame(() => location.reload());
+          await heard;
+          await page.evaluate(() => {
+            document.getElementById('frame').style.height = '640px';
+          });
+        } finally {
+          letGo();
+        }
+        await frame().locator('h1', { hasText: 'Held 3' }).waitFor();
+        await settled();
+        assert.deepEqual(errors.slice(from), [], 'nothing left unhandled');
+        const { came, fading } = await inFrame(() => ({ came: window.came ?? false, fading: window.fading ?? false }));
+        if (await inFrame(() => 'CSSViewTransitionRule' in window)) assert.deepEqual({ came, fading }, { came: true, fading: false }, 'a transition came, and was skipped');
+        assert.equal(await inFrame(() => window.scrollY), 600);
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'field', 'the form\'s field keeps the keyboard');
+        await page.keyboard.type(' and more');
+        assert.equal(await page.locator('#field').inputValue(), 'Words being typed and more');
+        await frame().locator('#link').click();
+        assert.deepEqual(await toldBy(1), [{ how: 'link', to: `${preview}/other/` }], 'the page answers a click');
       });
 
       test('stays when a reload would redirect, and follows nothing', async () => {

@@ -1,6 +1,7 @@
 // The authors field in a real browser, alone on a page with no Sveltia and no Compose, in each
 // engine, since a drag is each browser's own doing: suggestions as a name is typed, chips in the
-// order given, dragged or moved by key, removed one by one, and a new author added in a dialog.
+// order given, dragged or moved by key, removed one by one, and a new author added in a dialog;
+// what it says when the authors cannot be read is tried in Chromium alone.
 // Compose has it in Sveltia, against Forgejo, with the order saved.
 
 import assert from 'node:assert/strict';
@@ -18,6 +19,9 @@ const AUTHORS = [
 
 for (const [name, engine] of Object.entries(ENGINES)) {
   describe(`the authors field in ${name}`, () => {
+    // Chromium alone where a test proves what the field makes of an answer, not the browser (ADR 0014).
+    const inChromium = name === 'chromium' ? test : () => {};
+
     let site;
     let page;
     let seen;
@@ -172,7 +176,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
       await page.keyboard.press('Escape');
     });
 
-    test('says when the authors cannot be read, and keeps the chosen ones', async () => {
+    inChromium('says when the authors cannot be read, and keeps the chosen ones', async () => {
       await call('open', ['ines-holm', 'gone'], { authors: AUTHORS, throwing: { list: true } });
       await page.getByText('The authors could not be read just now.', { exact: false }).waitFor();
       assert.deepEqual(await chips(), ['ines-holm', 'gone']);

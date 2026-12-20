@@ -259,6 +259,15 @@ test('a red gate stays red without the checks and ten clean runs alone on the co
   assert.deepEqual(unmet(settle(settling({ repeat: null }))), [4]);
 });
 
+test('the checks on the commit that merges are those on this machine, with the Linux part where the gate ran it', () => {
+  // A gate on the commit that merges, whose phases ran as `phases`, each a name and whether it passed.
+  const ran = (phases) => [{ kind: 'gate', gate: 'm', at: '2026-12-10T01:30:00Z', commit: 'c-m', mode: 'gate', identity: machine, own }, ...phases.map(([name, ok]) => ({ kind: 'phase', gate: 'm', at: '2026-12-10T01:31:00Z', name, ms: 1000, ok }))];
+  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', true]]) }))), []);
+  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', true], ['linux', true]]) }))), []);
+  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', true], ['linux', false]]) }))), [4]);
+  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', false]]) }))), [4]);
+});
+
 test('an unexplained red is settled in part only once it is filed open', () => {
   assert.deepEqual(unmet(settle(settling({ look: { cause: 'unexplained', issue: null } }))), [5]);
   assert.deepEqual(unmet(settle(settling({ look: { cause: 'test', issue: null } }))), []);

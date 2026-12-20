@@ -6,8 +6,9 @@
 // through its steps, takes it from every old revision. Afterwards neither repository, cloned anew
 // from Forgejo, holds it in any file or message, Forgejo answers for none of the commits that went,
 // no answer of the service holds it, and the post's History shows the same revisions, moments and
-// accounts as before. An Editor has no way in. In the other engines, the page and the purge's
-// first steps by the keyboard.
+// accounts as before. An Editor has no way in. All this in Chromium, as the service's (ADR 0014);
+// in the other engines, the page and the purge's first steps by the keyboard, in the dialog
+// purge.test.js purges by, in Chromium alone.
 
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -169,6 +170,8 @@ describe('an Admin\'s purge of a passage', () => {
 
   for (const engine of Object.keys(ENGINES)) {
     describe(engine, () => {
+      // Chromium alone where a test proves the service, seen through a browser (ADR 0014).
+      const inChromium = engine === 'chromium' ? test : () => {};
       let anna;
       let ebba;
 
@@ -182,7 +185,7 @@ describe('an Admin\'s purge of a passage', () => {
         await ebba?.browser.close();
       });
 
-      test('an Editor has no way in', async () => {
+      inChromium('an Editor has no way in', async () => {
         await go(ebba.page, '#/pages/purge-passage');
         await ebba.page.getByText('Only an Admin may find a passage in every old revision and purge it.').waitFor({ timeout: 60_000 });
         assert.equal(await ebba.page.getByRole('searchbox', { name: 'Passage' }).count(), 0);

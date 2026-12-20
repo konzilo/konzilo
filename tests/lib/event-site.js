@@ -5,8 +5,8 @@
 // one event in a hall, one online, one at an office, and one whose chosen office the intake left
 // out. Its event page shows the event's start by longMoment(), in the site's zone.
 //
-// The graph's built test (tests/event-astro.test.js) and the browser engines' (acceptance/
-// event.test.js) build it, each in a folder of its own, by buildEventSite().
+// The graph's built test (tests/event-astro.test.js) builds it in a folder of its own, by
+// buildEventSite(); the browser engines' (acceptance/event.test.js) take its form alone.
 
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

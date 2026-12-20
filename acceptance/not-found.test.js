@@ -2,10 +2,10 @@
 // Admin and an Editor: real Caddy writes a line for each 404 the public host answers a GET or a
 // HEAD, with the time and the path without its query alone, and the service folds the lines into
 // its counts; a POST, a path over 300 characters and one below /_konzilo/ are not counted, and
-// nothing of the visitor is in any file. On the *Addresses not found* page, in each browser engine,
-// an Admin redirects one address, answers 410 at another and hides a third, each of which leaves
-// the page at once, and the next build serves the two rules. An Editor, and anyone signed out, is
-// told nothing.
+// nothing of the visitor is in any file. On the *Addresses not found* page, in Chromium, since a
+// log is the service's, seen through a browser (ADR 0014), an Admin redirects one address, answers
+// 410 at another and hides a third, each of which leaves the page at once, and the next build
+// serves the two rules. An Editor, and anyone signed out, is told nothing.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -132,7 +132,8 @@ describe('the log of addresses not found', () => {
     }
   });
 
-  for (const engine of Object.keys(ENGINES)) {
+  // Chromium alone: the log, its page and the rules the next build serves are the service's (ADR 0014).
+  for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
     describe(engine, () => {
       let anna;
       const moved = `/${engine}-moved/`;

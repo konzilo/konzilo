@@ -2,60 +2,24 @@
 // Sveltia, on the test repository, names its fields and options in the developer's words alone,
 // with no schema.org word, refuses a save without the start search engines require, names the
 // browser's zone under each moment, and writes the event's start and end in UTC with its place,
-// its online address and its status by its option's value; and its built pages, served as they
-// are built, show each event's start by longMoment() in the site's zone whatever zone the visitor
-// is in, and hold its Event, in a hall, online and at an office.
+// its online address and its status by its option's value. Its built pages, which hold no script
+// of their own and so read the same in any browser and any zone, are tests/event-astro.test.js's.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { extname, join, normalize } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { cmsConfig } from '../src/cms/config.js';
 import { frontMatterOf } from '../src/cms/groups/source.js';
 import { siteDescription } from '../src/site-description.js';
-import { buildEventSite, eventSite } from '../tests/lib/event-site.js';
+import { eventSite } from '../tests/lib/event-site.js';
 import { ENGINES, openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
 import { saveSeen } from './lib/saved.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const SCHEMA_WORDS = /schema\.org|EventScheduled|EventCancelled|EventMovedOnline|EventPostponed|EventRescheduled|InStock|SoldOut|VirtualLocation|startDate|eventStatus/;
-
-// The fixture's built pages, served from its `dist` on a port of their own.
-async function serveBuilt(dist) {
-  const types = { '.html': 'text/html; charset=utf-8', '.xml': 'application/xml', '.txt': 'text/plain' };
-  const server = createServer((request, response) => {
-    const asked = normalize(decodeURIComponent(new URL(request.url, 'http://x').pathname));
-    const path = join(dist, asked.endsWith('/') ? `${asked}index.html` : asked);
-    try {
-      const body = readFileSync(path);
-      response.writeHead(200, { 'Content-Type': types[extname(path)] ?? 'application/octet-stream' }).end(body);
-    } catch {
-      response.writeHead(404).end();
-    }
-  });
-  await new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  return { origin: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((resolve) => server.close(resolve)) };
-}
-
-let built;
-let served;
-
-before(async () => {
-  built = buildEventSite();
-  assert.equal(built.result.status, 0, built.result.stderr + built.result.stdout);
-  served = await serveBuilt(built.dist);
-}, { timeout: 600_000 });
-
-after(async () => {
-  await served?.close();
-  built?.remove();
-});
 
 for (const [engineName, engine] of Object.entries(ENGINES)) {
   describe(`the event fixture's form in Sveltia, in ${engineName}`, () => {
@@ -159,50 +123,6 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
     test('has asked nothing outside, and broken no policy', () => {
       assert.deepEqual(seen.outside, []);
       assert.deepEqual(seen.refused, []);
-    });
-  });
-
-  describe(`the event fixture's pages, in ${engineName}`, () => {
-    let browser;
-    let page;
-
-    before(async () => {
-      browser = await engine.launch();
-      // A visitor far from the site's zone, which the page's times do not follow.
-      const context = await browser.newContext({ locale: 'en-US', timezoneId: 'America/Los_Angeles' });
-      page = await context.newPage();
-    }, { timeout: 120_000 });
-
-    after(() => browser?.close());
-
-    const graphOf = async () => JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())['@graph'];
-    const eventIn = (graph) => graph.find((one) => one['@type'] === 'Event');
-
-    test('an event in a hall shows its start in the site\'s zone and holds its Event at a Place, offline', async () => {
-      await page.goto(`${served.origin}/events/lanterns/`);
-      assert.equal(await page.locator('time.starts').textContent(), '5 February 2027 at 18:30');
-      assert.equal(await page.locator('time.starts').getAttribute('datetime'), '2027-02-05T17:30:00.000Z');
-      const event = eventIn(await graphOf());
-      assert.equal(event.startDate, '2027-02-05T17:30:00Z');
-      assert.equal(event.endDate, '2027-02-05T21:00:00Z');
-      assert.equal(event.location['@type'], 'Place');
-      assert.equal(event.eventAttendanceMode, 'https://schema.org/OfflineEventAttendanceMode');
-    });
-
-    test('an event online shows its start in summer time and holds a VirtualLocation, online', async () => {
-      await page.goto(`${served.origin}/events/webinar/`);
-      assert.equal(await page.locator('time.starts').textContent(), '10 June 2027 at 13:00');
-      const event = eventIn(await graphOf());
-      assert.deepEqual(event.location, { '@type': 'VirtualLocation', url: 'https://stream.example.com/tides' });
-      assert.equal(event.eventAttendanceMode, 'https://schema.org/OnlineEventAttendanceMode');
-    });
-
-    test('an event at an office holds the office as a Place with its name and address, and the office\'s own node', async () => {
-      await page.goto(`${served.origin}/events/open-house/`);
-      assert.equal(await page.locator('time.starts').textContent(), '1 March 2027 at 09:00');
-      const graph = await graphOf();
-      const office = graph.find((one) => one['@type'] === 'LocalBusiness');
-      assert.deepEqual(eventIn(graph).location, { '@type': 'Place', name: office.name, address: office.address });
     });
   });
 }
