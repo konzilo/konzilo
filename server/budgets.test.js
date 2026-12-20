@@ -50,6 +50,7 @@ import { standInMail } from '../acceptance/lib/own-server.js';
 import { brokenBudget, budgetReport, readBudgets, serverBudgets } from '../scripts/budgets.js';
 import { givenRun } from '../scripts/gate-report.js';
 import { handedReleases, inputOf, reachedOf, RELEASE_BEFORE, THIS, VERSIONS } from './lib/candidate.js';
+import { siteNames } from './lib/certificates.js';
 import { budgetContent } from './lib/content.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
 import { compose, COMPOSE, install, PLACES, upload } from './lib/prepare.js';
@@ -224,7 +225,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     ({ articles } = await setup('content', () => budgetContent({ site: repository.work, articles: wanted.articles, into: join(work, 'content') })));
     [saved] = articles;
     const zone = `${lab.label}.${lab.names.zone}`;
-    names = { site: zone, www: `www.${zone}`, admin: `cms.${zone}`, git: `git.cms.${zone}`, preview: `preview.cms.${zone}` };
+    names = siteNames(zone);
 
     execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `${lab.label}-key`, '-f', join(work, 'key')]);
     server = await setup('server', () => making.server(lab.label, readFileSync(join(work, 'key.pub'), 'utf8').trim(), { ipv6: false, type: wanted.type }));
