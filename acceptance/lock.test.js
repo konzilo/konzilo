@@ -2,11 +2,11 @@
 // in a site in Compose, with two people signed in at once, an Admin and an Editor. In each browser
 // engine, as what the browser itself does: the refusal of a save from a form older than a push,
 // naming the account that pushed it, whose reload keeps the changes as a draft backup in the
-// browser and shows them read-only; and, in Chromium and Firefox, a lock that ends at once as a form
-// showing such a backup is left or closed, by a call that outlives the page, which WebKit has not
-// yet passed. What else ADR 0073 asks is the service's and Forgejo's, seen through a browser, and
-// is held in Chromium alone (ADR 0014): the question where
-// another tab holds a form, the takeover and the notice of it, the form taken back, the mark in
+// browser and shows them read-only; and a lock that ends at once as a form showing such a backup is
+// left or closed, by a call that outlives the page, skipped in WebKit while konzilo/konzilo#364
+// finds why a lock there outlives its tab. What else ADR 0073 asks is the service's and Forgejo's,
+// seen through a browser, and is held in Chromium alone (ADR 0014): the question where another tab
+// holds a form, the takeover and the notice of it, the form taken back, the mark in
 // the list, two saves of two entries at one moment, which both go through, the Editor's own other
 // tab, a lock that ends as its form is left, a form read-only until the service answers for its
 // lock, an Admin's form an Editor opens, a deletion from the list of an entry another tab holds,
@@ -120,8 +120,8 @@ describe('a form locked to the tab that has it open', () => {
     describe(engine, () => {
       // Chromium alone where a test proves the service, seen through a browser (ADR 0014).
       const inChromium = engine === 'chromium' ? test : () => {};
-      // Not yet in WebKit, where a lock outlived its tab's close and why is still open (ADR 0014).
-      const notInWebKit = engine === 'webkit' ? () => {} : test;
+      // Skipped in WebKit, and counted so, where a lock outlived its tab's close (konzilo/konzilo#364).
+      const notInWebKit = engine === 'webkit' ? (name, fn) => test(name, { skip: 'konzilo/konzilo#364' }, fn) : test;
       let anna;
       let ebba;
       // Each engine its own articles, so that what one leaves behind is no other's.
