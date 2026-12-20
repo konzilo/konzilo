@@ -5,26 +5,62 @@
 // machine's Node and its file system's handling of case can differ from a server's;
 // and in a real Compose project, with real browsers.
 //
-//   gate          check the current commit; the working tree must be clean
-//   gate --here   run the checks where it stands, which is what a CI job would call
+//   gate            check the current commit; the working tree must be clean
+//   gate --whole    the same, keeping no pass
+//   gate --release  a release's gate, which runs whole, as a gate does on a commit whose
+//                   message begins `Release X.Y.Z`
+//   gate --checks   the checks alone, on this machine and in Linux, with no acceptance file,
+//                   which earns no gate's green: what the rule for a red gate settled in part
+//                   asks of the commit that merges
+//   gate --short acceptance/<file>.test.js…
+//                   an author's short check: the files given, from a fresh clone, as the gate
+//                   runs them, with no checks, which earns no gate's green, keeps no pass and
+//                   writes nothing to the gate record
+//   gate --here     run the checks where it stands, which is what a CI job would call
 //
-// Docker is required: a gate that skipped a step when a tool was missing would
+// Each acceptance file runs alone, timed by the gate, and keeps its pass from an earlier gate
+// while nothing it runs on has changed, which the gate record tells (scripts/gate-passes.js,
+// scripts/gate-record.js, ADR 0102). Each phase is timed too, and the summary names each file as
+// ran or kept. Docker is required: a gate that skipped a step when a tool was missing would
 // report a pass it never earned.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { constants, tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { runChild, runFiles } from './gate-files.js';
+import { dockerOf, identityOf, treeOf } from './gate-identity.js';
+import { lineOf, outcomeOf, selectFiles, summaryOf, took } from './gate-passes.js';
+import { lineIn, readOnly, recordAt, recordPath } from './gate-record.js';
 import { startSampler } from './gate-sampler.js';
 import { removeByName } from './teardown.js';
 import { takeTurn } from './turn.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
-const run = (command, args, cwd, env) => {
-  const { status } = spawnSync(command, args, { cwd, stdio: 'inherit', ...(env ? { env: { ...process.env, ...env } } : {}) });
+// A signal to the gate reaches the command it runs, which ends as it will; Ctrl-C reaches it from
+// the terminal by itself. The gate then marks itself incomplete and ends.
+let child = null;
+let stoppedBy = null;
+let finish = null;
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    stoppedBy ??= signal;
+    if (child && signal !== 'SIGINT') child.kill(signal);
+    else if (!child) {
+      if (finish) finish();
+      process.exit(128 + constants.signals[signal]);
+    }
+  });
+}
+const running = (one) => {
+  child = one;
+};
+
+const run = async (command, args, cwd, env) => {
+  const { status } = await runChild([command, ...args], { cwd, env: { ...process.env, ...env }, running });
   return status === 0;
 };
 
@@ -51,64 +87,178 @@ const oneReader = (cwd) => {
   return versions.size === 1;
 };
 
-const here = (cwd) => {
-  if (!run('npm', ['ci', '--no-fund'], cwd)) stop('npm ci failed');
-  if (!run('npm', ['audit', '--audit-level=high'], cwd)) stop('a known vulnerability');
-  if (!oneReader(cwd)) stop('more than one copy of the Markdown reader');
-  if (!run('npm', ['test'], cwd)) stop('the tests failed');
+const install = async (cwd) => (await run('npm', ['ci', '--no-fund'], cwd)) || 'npm ci failed';
+const checks = async (cwd) => {
+  if (!await run('npm', ['audit', '--audit-level=high'], cwd)) return 'a known vulnerability';
+  if (!oneReader(cwd)) return 'more than one copy of the Markdown reader';
+  return (await run('npm', ['test'], cwd)) || 'the tests failed';
 };
 
 if (process.argv[2] === '--here') {
-  here(process.cwd());
+  for (const step of [install, checks]) {
+    const done = await step(process.cwd());
+    if (done !== true) stop(done);
+  }
   process.exit(0);
 }
 
-if (read('git', ['status', '--porcelain'], root).stdout !== '') stop('commit first: the gate checks commits, not a working tree');
-if (!run('docker', ['info', '--format', 'Docker {{.ServerVersion}}'], root)) stop('Docker is not running');
-// The machine's one turn (scripts/turn.js), taken before anything starts and given back as the gate ends.
-await takeTurn({ command: ['npm run gate', ...process.argv.slice(2)].join(' '), worktree: root });
+const given = process.argv.slice(2);
+const short = given.includes('--short') ? given.filter((arg) => !arg.startsWith('--')).map((arg) => arg.replace(/^\.\//, '')) : null;
+const unknown = given.filter((option) => !['--whole', '--release', '--checks', '--short'].includes(option) && !short?.includes(option.replace(/^\.\//, '')));
+if (unknown.length > 0) stop(`no option ${unknown.join(', ')}: --whole, --release, --checks, --short or --here`);
+if (short && short.length === 0) stop('--short names the acceptance files it runs');
 
+if (read('git', ['status', '--porcelain'], root).stdout !== '') stop('commit first: the gate checks commits, not a working tree');
+if (!await run('docker', ['info', '--format', 'Docker {{.ServerVersion}}'], root)) stop('Docker is not running');
+// The machine's one turn (scripts/turn.js), taken before anything starts and given back as the gate ends.
+await takeTurn({ command: ['npm run gate', ...given].join(' '), worktree: root });
+
+const full = read('git', ['rev-parse', 'HEAD'], root).stdout.trim();
 const commit = read('git', ['rev-parse', '--short', 'HEAD'], root).stdout.trim();
+// A release's commit keeps no pass, until the gate can tell what its changes reach.
+const release = given.includes('--release') || /^Release \d+\.\d+\.\d+/.test(read('git', ['log', '-1', '--format=%s'], root).stdout);
+const mode = short ? 'short' : given.includes('--checks') ? 'checks' : release ? 'release' : given.includes('--whole') ? 'whole' : 'gate';
 // The machine before the gate's first clone, and samples of it until its end, in its report (ADR 0101).
-const sampler = startSampler({ commit });
+const sampler = startSampler({ commit, label: mode === 'short' ? 'short-check' : 'gate' });
 const node = read('sh', [join(root, 'scripts/versions'), 'NODE_RELEASE'], root).stdout.trim();
 const folder = mkdtempSync(join(realpathSync(tmpdir()), 'konzilo-gate-'));
 const container = `konzilo-gate-${process.pid}`;
 // The gate's clones and its container in Linux, removed by name as it ends, before the turn is given back.
 process.prependListener('exit', () => removeByName({ containers: [container], folders: [folder] }));
 
-const clone = (name) => {
+// The gate record, which the next gate reads (ADR 0102): the gate goes by its report's name.
+const record = mode === 'short' ? readOnly(recordAt(recordPath())) : recordAt(recordPath());
+const gate = basename(sampler.run.path);
+const began = Date.now();
+if (mode !== 'checks') record.append({ kind: 'gate', gate, commit: full, mode });
+const phases = [];
+// Runs the phase `name` by `work`, which gives true or why it failed; timed by the gate, marked in
+// its report, and added to the record.
+const phase = async (name, work) => {
+  sampler.phase(name);
+  const start = Date.now();
+  const done = await work();
+  // A signal that came while the phase's work held the gate is answered here.
+  await new Promise((go) => setImmediate(go));
+  const ok = done === true && !stoppedBy;
+  const ms = Date.now() - start;
+  phases.push({ name, ms, ok });
+  if (!stoppedBy && mode !== 'checks') record.append({ kind: 'phase', gate, name, ms, ok });
+  return done;
+};
+
+// The gate's end: its outcome in the record and its report, its summary, and its status.
+const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
+  const ms = Date.now() - began;
+  if (mode === 'checks') {
+    const passed = !interrupted && failed === null;
+    record.append({ kind: 'checks', commit: full, passed, node: process.version, docker: dockerOf(), phases });
+    console.log(`\ngate --checks: ${interrupted ? 'stopped' : passed ? 'passed' : `red: ${failed}`} on ${commit}, in ${took(ms)}; the checks alone, which earn no gate's green`);
+    console.log(`  phases: ${phases.map(({ name, ms: spent, ok }) => `${name} ${took(spent)}${ok ? '' : ' (failed)'}`).join(', ')}`);
+    sampler.end(interrupted ? 'incomplete' : passed ? 'passed' : 'failed');
+    process.exit(interrupted ? 128 + constants.signals[stoppedBy] : passed ? 0 : 1);
+  }
+  // A gate that ended before its acceptance files names them all, unrun.
+  if (!record.history().gates.get(gate)?.selected && first) {
+    const tree = treeOf(first);
+    if (tree) record.append({ kind: 'select', gate, identity: {}, own: tree.own, selected: (short ?? tree.files).map((file) => ({ file, run: true, why: 'the gate ended before it' })) });
+  }
+  const history = record.history();
+  const outcome = outcomeOf(history, gate, { interrupted });
+  record.append({ kind: 'end', gate, outcome: outcome.outcome, ms });
+  const lines = summaryOf({ history, id: gate, outcome, ms });
+  if (mode === 'short') lines[0] = lines[0].replace(/^gate:/, "gate --short: a short check, which earns no gate's green and keeps no pass,");
+  console.log(`\n${lines.join('\n')}`);
+  if (failed) console.log(`  stopped at: ${failed}`);
+  sampler.run.write('results.json', { gate, commit: full, mode, outcome, phases, record: record.path });
+  sampler.end(outcome.outcome === 'passed' ? 'passed' : outcome.outcome === 'incomplete' ? 'incomplete' : 'failed');
+  if (outcome.outcome === 'passed' && mode !== 'short') console.log(`\ngate passed: ${commit}, on this machine, in Linux, and in Compose with three browser engines${outcome.whole ? '' : `, ${outcome.kept.length} of its files' passes kept`}`);
+  process.exit(stoppedBy ? 128 + constants.signals[stoppedBy] : outcome.outcome === 'passed' ? 0 : 1);
+};
+let identity = null;
+let first = null;
+finish = () => end({ interrupted: true });
+
+const clone = async (name) => {
   const target = join(folder, name);
-  if (!run('git', ['clone', '--quiet', '--no-local', root, target], root)) stop('the clone failed');
+  if (!await run('git', ['clone', '--quiet', '--no-local', root, target], root)) return null;
+  // The gate checks the commit it named, in each clone.
+  const cloned = read('git', ['rev-parse', 'HEAD'], target).stdout.trim();
+  if (cloned !== full) {
+    console.error(`gate: the clone ${name} is at ${cloned.slice(0, 8)}, not ${commit}`);
+    return null;
+  }
   return target;
 };
 
-console.log(`\n=== ${commit} on this machine, Node ${process.version}\n`);
-sampler.phase('clone');
-const first = clone('here');
-sampler.phase('mac');
-here(first);
-
-console.log(`\n=== ${commit} in Linux, Node ${node}\n`);
-const inside = [
-  'set -e',
-  // What a CI runner has and the slim image lacks: git; curl, which new-site fetches a release's
-  // package with; and ssh-keygen, which the install line makes and reads SSH keys with.
-  'apt-get update -qq && apt-get install -qq --no-install-recommends git ca-certificates curl openssh-client >/dev/null',
-  'cp -a /source /home/node/konzilo && chown -R node:node /home/node/konzilo',
-  // A CI runner is no root either, and a test of a refusal on permissions would pass as root.
-  'su node -s /bin/sh -c "cd /home/node/konzilo && node scripts/gate.js --here"',
-].join('\n');
-sampler.phase('linux');
-const linux = run('docker', ['run', '--rm', '--name', container, '--volume', `${clone('linux')}:/source:ro`, `node:${node}-bookworm-slim`, 'sh', '-c', inside], root);
-if (!linux) stop('the checks failed in Linux');
+console.log(`\n=== ${commit} on this machine, Node ${process.version}${mode === 'gate' ? '' : `, ${mode}`}\n`);
+let second = null;
+const steps = [
+  ['clone', async () => {
+    first = await clone('here');
+    second = mode === 'short' ? first : first && await clone('linux');
+    return Boolean(first && second) || 'the clone failed';
+  }],
+  ['install', () => install(first)],
+  // A short check runs none of the checks.
+  ...(mode === 'short' ? [] : [['mac', () => checks(first)]]),
+  ...(mode === 'short' ? [] : [['linux', async () => {
+    console.log(`\n=== ${commit} in Linux, Node ${node}\n`);
+    const inside = [
+      'set -e',
+      // What a CI runner has and the slim image lacks: git; curl, which new-site fetches a release's
+      // package with; and ssh-keygen, which the install line makes and reads SSH keys with.
+      'apt-get update -qq && apt-get install -qq --no-install-recommends git ca-certificates curl openssh-client >/dev/null',
+      'cp -a /source /home/node/konzilo && chown -R node:node /home/node/konzilo',
+      // A CI runner is no root either, and a test of a refusal on permissions would pass as root.
+      'su node -s /bin/sh -c "cd /home/node/konzilo && node scripts/gate.js --here"',
+    ].join('\n');
+    return (await run('docker', ['run', '--rm', '--name', container, '--volume', `${second}:/source:ro`, `node:${node}-bookworm-slim`, 'sh', '-c', inside], root)) || 'the checks failed in Linux';
+  }]]),
+];
+for (const [name, work] of steps) {
+  const done = await phase(name, work);
+  if (stoppedBy) end();
+  if (done !== true) end({ failed: done });
+}
+if (mode === 'checks') end();
 
 // Compose and real browsers, which only this machine can run: a container here has no
 // Docker of its own.
 console.log(`\n=== ${commit} in Compose and three browser engines\n`);
-sampler.phase('browsers');
-if (!run('npx', ['playwright-core', 'install', 'chromium', 'firefox', 'webkit'], first)) stop('the browsers did not install');
-sampler.phase('acceptance');
-if (!run('npm', ['run', 'acceptance'], first, sampler.env)) stop('the acceptance suite failed');
+for (const [name, work] of [
+  ['browsers', async () => (await run('npx', ['playwright-core', 'install', 'chromium', 'firefox', 'webkit'], first)) || 'the browsers did not install'],
+  // What each file runs on, and so which passes the gate keeps.
+  ['reading', () => {
+    identity = identityOf(first);
+    return identity.files.length > 0 || 'the acceptance files could not be listed';
+  }],
+]) {
+  const done = await phase(name, work);
+  if (stoppedBy) end();
+  if (done !== true) end({ failed: done });
+}
+const history = record.history();
+const line = lineOf(history, lineIn(root, full));
+const chosen = selectFiles({ files: identity.files, history, current: { parts: identity.parts, own: identity.own }, mode: mode === 'short' ? 'gate' : mode, line });
+// A short check runs the files given, and says what a gate now would run.
+let selection = chosen;
+if (mode === 'short') {
+  const missing = short.filter((file) => !identity.files.includes(file));
+  if (missing.length > 0) stop(`no acceptance file ${missing.join(', ')} in ${commit}`);
+  console.log(`gate --short: a gate now would run ${chosen.filter(({ run: runs }) => runs).length} of ${chosen.length} acceptance files`);
+  selection = short.map((file) => ({ file, run: true, why: 'given to the short check' }));
+}
+record.append({ kind: 'select', gate, identity: identity.parts, own: identity.own, selected: selection });
+for (const { file, from } of selection.filter(({ run: runs }) => !runs)) record.append({ kind: 'file', gate, file, result: 'kept', from });
+const toRun = selection.filter(({ run: runs }) => runs);
+console.log(`gate: runs ${toRun.length} of ${selection.length} acceptance files${toRun.length < selection.length ? ` and keeps ${selection.length - toRun.length} passes` : ''}`);
+for (const { file, run: runs, why, from } of selection) console.log(`  ${file}: ${runs ? `runs, ${why}` : `kept from ${from.gate}`}`);
 
-console.log(`\ngate passed: ${commit}, on this machine, in Linux, and in Compose with three browser engines`);
+// Each file that is to run, alone and timed; a red or a file lost to the machine is the file's,
+// in the record, and the phase itself has run.
+await phase('acceptance', async () => {
+  await runFiles({ selection, clone: first, env: { ...process.env, ...sampler.env }, record, gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running });
+  return true;
+});
+end();

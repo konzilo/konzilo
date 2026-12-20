@@ -48,6 +48,7 @@
     "test": "node scripts/test.js",
     "gate": "node scripts/gate.js",
     "acceptance": "node scripts/acceptance.js",
+    "repeat": "node scripts/repeat.js",
     "server": "node --test --test-concurrency=1 --test-timeout=7200000 server/*.test.js"
   },
   "dependencies": {
