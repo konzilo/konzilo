@@ -172,7 +172,12 @@ function start(folder) {
 
   // Whether the core's own code, and not a dependency's, made the call that reads a manifest.
   const byCore = () => {
-    for (const frame of new Error().stack.split('\n').slice(1)) {
+    // Enough frames to pass this file's own, whatever a library has set.
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = 30;
+    const stack = new Error().stack ?? '';
+    Error.stackTraceLimit = limit;
+    for (const frame of stack.split('\n').slice(1)) {
       const match = /((?:file:\/\/)?\/[^():]+):\d+:\d+\)?$/.exec(frame.trim());
       if (!match) continue;
       const path = match[1].startsWith('file://') ? fileURLToPath(match[1]) : match[1];
