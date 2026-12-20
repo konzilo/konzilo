@@ -3,7 +3,11 @@
 // its own once signed in there, the page itself in the pane, a draft on the page within seconds
 // of a pause, drawn again in place, in the pane and in the window of its own alike, a refusal
 // above the last good page, and none of what the public site offers the world (ADR 0032,
-// ADR 0067).
+// ADR 0067). A fresh start runs in Chromium alone: what each engine makes of the frame's load of
+// the page after its empty first document, the pane's words standing in every frame until then,
+// acceptance/preview-pane.test.js › *the pane, in ${engine}* › *says the preview is starting while
+// its first page waits for the dev server, …* proves in all three, and the words going once the
+// page says it is drawn, the same file's *its word that it waits* (ADR 0014).
 
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -526,7 +530,9 @@ describe('the live preview', () => {
         return false;
       }
     }));`).trim() === 'true';
-  for (const engine of Object.keys(ENGINES)) {
+  // Chromium alone: the frame's load after its empty first document, frame by frame, and the
+  // page's word that it is drawn are proved in each engine by preview-pane (ADR 0014).
+  for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
     describe(`a fresh start, in ${engine}`, () => {
       test('makes its first run as it starts, starts no dev server until a form is opened, then shows the page within a few seconds, saying that it waits until it is drawn', async () => {
         const session = await openEditor(engine, site);
