@@ -1116,7 +1116,7 @@ test('copies into the web image every file of the core the editor\'s bundle impo
 test('runs nothing in the builder\'s image that imports a package the image does not install', () => {
   const installed = new Set(Object.keys(JSON.parse(read('package.json')).dependencies));
   const root = fileURLToPath(new URL('../', import.meta.url));
-  const programs = ['compose/seed/seed.js', 'bin/konzilo-builder.js', 'bin/konzilo-service.js', 'bin/konzilo-preview.js', 'bin/konzilo-sources.js', 'src/sources/child.js', 'bin/konzilo-sources-proxy.js', 'bin/konzilo-code.js', 'bin/konzilo-intake.js', 'bin/konzilo-cms.js', 'bin/konzilo-develop.js'];
+  const programs = ['compose/seed/seed.js', 'bin/konzilo-builder.js', 'bin/konzilo-service.js', 'bin/konzilo-preview.js', 'bin/konzilo-sources.js', 'src/sources/child.js', 'bin/konzilo-sources-proxy.js', 'bin/konzilo-code.js', 'bin/konzilo-intake.js', 'bin/konzilo-cms.js', 'bin/konzilo-develop.js', 'bin/konzilo.js', 'bin/konzilo-demo-content.js'];
   const seen = new Set();
   const outside = [];
   const walk = (file) => {
