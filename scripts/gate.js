@@ -12,12 +12,14 @@
 // report a pass it never earned.
 
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { startSampler } from './gate-sampler.js';
+import { removeByName } from './teardown.js';
+import { takeTurn } from './turn.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -63,14 +65,17 @@ if (process.argv[2] === '--here') {
 
 if (read('git', ['status', '--porcelain'], root).stdout !== '') stop('commit first: the gate checks commits, not a working tree');
 if (!run('docker', ['info', '--format', 'Docker {{.ServerVersion}}'], root)) stop('Docker is not running');
+// The machine's one turn (scripts/turn.js), taken before anything starts and given back as the gate ends.
+await takeTurn({ command: ['npm run gate', ...process.argv.slice(2)].join(' '), worktree: root });
 
 const commit = read('git', ['rev-parse', '--short', 'HEAD'], root).stdout.trim();
 // The machine before the gate's first clone, and samples of it until its end, in its report (ADR 0101).
 const sampler = startSampler({ commit });
 const node = read('sh', [join(root, 'scripts/versions'), 'NODE_RELEASE'], root).stdout.trim();
 const folder = mkdtempSync(join(realpathSync(tmpdir()), 'konzilo-gate-'));
-const clean = () => rmSync(folder, { recursive: true, force: true });
-process.on('exit', clean);
+const container = `konzilo-gate-${process.pid}`;
+// The gate's clones and its container in Linux, removed by name as it ends, before the turn is given back.
+process.prependListener('exit', () => removeByName({ containers: [container], folders: [folder] }));
 
 const clone = (name) => {
   const target = join(folder, name);
@@ -95,7 +100,6 @@ const inside = [
   'su node -s /bin/sh -c "cd /home/node/konzilo && node scripts/gate.js --here"',
 ].join('\n');
 sampler.phase('linux');
-const container = `konzilo-gate-${process.pid}`;
 const linux = run('docker', ['run', '--rm', '--name', container, '--volume', `${clone('linux')}:/source:ro`, `node:${node}-bookworm-slim`, 'sh', '-c', inside], root);
 if (!linux) stop('the checks failed in Linux');
 

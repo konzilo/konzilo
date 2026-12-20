@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 import { buildEditor } from '../../scripts/build-editor.js';
+import { takeTurn } from '../../scripts/turn.js';
 import { policySource } from '../../src/local-names.js';
 
 const core = fileURLToPath(new URL('../../', import.meta.url));
@@ -56,11 +57,13 @@ async function serve(folder, configs, forgejo) {
   return server;
 }
 
-// A browser on a built page. `config` makes it the editor itself, with that configuration,
+// A browser on a built page, in the machine's one turn, where the run has none (scripts/turn.js,
+// ADR 0014). `config` makes it the editor itself, with that configuration,
 // and `configs` with those, by file, as config.json and config.<language>.json. `forgejo` is the
 // origin of a stand-in for Forgejo, where a suite has one: the policy names it, and what is asked
 // of it stays within this copy of the site.
 export async function openFieldPage({ locale = 'en-GB', engine = chromium, config, configs = config ? { 'config.json': config } : null, forgejo = 'http://localhost:1' } = {}) {
+  await takeTurn();
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-field-page-')));
   await buildEditor(folder, configs ? {} : { input: pageFile });
   const server = await serve(folder, configs, forgejo);

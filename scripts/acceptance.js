@@ -1,0 +1,15 @@
+#!/usr/bin/env node
+// The acceptance suite, or the files of it given, one file at a time, each in a process of its
+// own, in the machine's one turn (scripts/turn.js, ADR 0014), which it takes before any file
+// starts, or rides on where the run that started it holds it, as the gate does.
+//
+//   npm run acceptance                                   every file
+//   npm run acceptance -- acceptance/<file>.test.js…    the files given
+
+import { runInTurn } from './turn.js';
+
+const given = process.argv.slice(2);
+const files = given.length > 0 ? given : ['acceptance/*.test.js'];
+process.exit(await runInTurn([process.execPath, '--test', '--test-concurrency=1', '--test-timeout=1200000', ...files], {
+  as: ['npm run acceptance', ...(given.length > 0 ? ['--', ...given] : [])].join(' '),
+}));

@@ -104,8 +104,9 @@ const listen = () => {
   listening = true;
   for (const signal of Object.keys(SIGNALS)) process.on(signal, stopped);
   // A process that ends with a site still standing, by a failure no hook caught, removes it, with
-  // a report where it ends with a failure.
-  process.on('exit', (code) => {
+  // a report where it ends with a failure, before the machine's turn is given back at its exit
+  // (scripts/turn.js).
+  process.prependListener('exit', (code) => {
     if (live.size > 0) removeAll(code !== 0 || process.exitCode ? 'exit' : null);
   });
 };

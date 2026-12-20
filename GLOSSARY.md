@@ -492,6 +492,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Budget**: A limit that a measure of the core's images or of a site on a server keeps within, and whose breach fails the run: each image's size, which the gate measures, and a site's start, idle memory, save to the public page and first byte of a page, which the server test measures on one server type, each set by measuring, held in `compose/budgets.json` and said in ADR 0005. _Avoid_: threshold, target, SLO.
 
+**Turn**: The one run at a time on a machine that may start Compose, a browser or an image build of the core, whichever clone or session it comes from: the gate, the acceptance suite or a file of it, a release's image builds and the server test's each take it first, wait while another run holds it, and give it back as they end, and a run one of them starts rides on its turn (ADR 0014). _Avoid_: slot, lock, mutex.
+
 **Gate report**: The folder a run of the gate, or of acceptance files run on their own, leaves outside any clone, in `~/.konzilo/gate-reports/` unless `KONZILO_GATE_REPORTS` names another: the machine's baseline and samples, the run's phases and files, a heartbeat, a summary and its failure reports, at most 5 MB a run, the last 30 runs kept (ADR 0101). _Avoid_: log, artefacts, diagnostics.
 
 **Failure report**: What a failed test, a failed start or a stopped run leaves of the site it ran on, taken before the site is removed, in the gate report: each container's state, exit, restarts, health and the tail of its log, Docker's events, what the browsers met, the machine's memory and a verdict, *test failed*, *infrastructure lost*, *start failed* or *interrupted*, with no secret in it (ADR 0101). _Avoid_: dump, trace, crash report.

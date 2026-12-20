@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { takeTurn } from '../scripts/turn.js';
 import { prefersMarkdown } from '../src/astro/markdown-alternates.js';
 import { releases } from '../src/build/release.js';
 import { markdownMarks, releaseDocuments, webRules } from '../src/build/web-server.js';
@@ -22,6 +23,10 @@ import { headersFile } from '../src/astro/security-headers.js';
 import { DOCUMENT_HEADERS, documentTypeHeaders } from '../src/format/documents.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
+
+// The machine's one turn, before anything starts, where the run has none (scripts/turn.js).
+await takeTurn();
+
 const pinned = (key) => execFileSync('sh', [join(core, 'scripts/versions'), key], { encoding: 'utf8' }).trim();
 const IMAGE = `caddy:${pinned('CADDY')}-alpine@sha256:${pinned('CADDY_DIGEST')}`;
 const ORIGIN = 'https://www.example.com';
