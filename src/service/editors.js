@@ -871,7 +871,10 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
         const backupStands = backupShown(backup());
         const told = backupStands !== null && (backupStands.none || backupStands.failing.length > 0 || backupStands.refused.length > 0);
         const backedUp = told && await adminLately(incoming.headers.authorization) === true ? backupStands : null;
-        return answerJson(outgoing, 200, { posts, coming: listed, wentOut: coming.out(standing), others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [] }, feeds: failing, sources: failingSources, steps: [...stepFailures.values()], backup: backedUp, reason: record?.reason ?? null, at: record?.at ?? null });
+        // `others.unconfirmed`: each file but a post's whose change waits for Forgejo's feed to name
+        // who pushed it, which is on its way, an Admin's alone to make (ADR 0008).
+        const unconfirmed = (record?.unconfirmed ?? []).filter(({ post }) => !post).map(({ file }) => ({ file }));
+        return answerJson(outgoing, 200, { posts, coming: listed, wentOut: coming.out(standing), others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [], unconfirmed }, feeds: failing, sources: failingSources, steps: [...stepFailures.values()], backup: backedUp, reason: record?.reason ?? null, at: record?.at ?? null });
       }
       if (pathname === '/_konzilo/thumbnail') return answerPicture(incoming, outgoing, searchParams.get('of'));
       if (pathname === SUBMISSIONS || pathname.startsWith(`${SUBMISSIONS}/`)) return answerSubmissions(incoming, outgoing, pathname.slice(SUBMISSIONS.length), searchParams);

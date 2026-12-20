@@ -24,6 +24,8 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { previewDrawn } from '../src/astro/preview-drawn.js';
+import { DRAWN_MESSAGE } from '../src/cms/preview/paths.js';
 import { astroEnvironment, nodeSync, watchingConfig } from './lib/astro.js';
 import { paragraphs, post, term, writeContent } from './lib/content.js';
 import { drawing, plainImage, sharp, shortHash } from './lib/images.js';
@@ -811,6 +813,14 @@ describe('the live preview\'s page of an insert', () => {
     const body = main(html);
     assert.match(body, /<p data-konzilo-block="0">Read <a href="\/pages\/about\/">about us<\/a>\.<\/p>/);
     assert.match(body, /<li data-konzilo-block="1\.0">Lanterns<\/li>\s*<li data-konzilo-block="1\.1">Harbours<\/li>/);
+  });
+
+  // Its page, as every page of the live preview, tells the pane once it is drawn and answers to a
+  // click, whatever it still loads (ADR 0032).
+  test('tells the pane once it is drawn', async () => {
+    const answer = await fetch(`${origin}/_konzilo/preview/insert/callouts/join-us/`);
+    const head = (await answer.text()).split('</head>')[0];
+    assert.ok(head.includes(`(${previewDrawn})(${JSON.stringify(DRAWN_MESSAGE)});`), 'the page\'s word that it is drawn, in its head');
   });
 
   test('has no page for a post of a type with an address, nor for an insert that is not there', async () => {

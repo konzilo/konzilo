@@ -189,6 +189,7 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
   const attempt = async ({ confirmed, retried }) => {
     const previous = control.record();
     const started = now();
+    let pushes = [];
     const stoppedBy = (error, finishing) => {
       if (!retried) return error;
       warn(`A command of the build took too long again, so the build failed: ${error.message}`);
@@ -198,7 +199,11 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
     // `read`, the version of each file it read itself, which its reason fails (status.js). A post
     // that still waits, at the same version and for the same moment, keeps the refusals the last
     // check of the waiting posts foresaw for it, whatever the build's outcome, until the next check
-    // replaces or clears them (waiting.js).
+    // replaces or clears them (waiting.js). `unconfirmed`: each change only an Admin may make that
+    // waits for the feed to name who pushed it, { file, commit }, with `post` for a post's, which
+    // is on its way and neither live nor failed; and `pushes`: of the pushes the build read, when
+    // the builder first read each and when the feed was found to name it, or that it has not
+    // (roles.js), for the gate's reports to read (ADR 0008).
     const finish = ({ source: read = previous?.source ?? null, reason = null, stopped = null, report = null, versions = {}, release = previous?.release ?? null, unindexed = false }) => {
       const posts = report ? stillForeseen(postsFrom(report, versions), previous?.posts ?? {}) : previous?.posts ?? {};
       const refusals = report?.refusals ?? previous?.refusals ?? [];
@@ -217,6 +222,8 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
         termOldAddresses: reason === null && report ? termOldFrom(report) : previous?.termOldAddresses ?? {},
         refusals: refusals.filter(({ post }) => !post),
         warnings: (report?.warnings ?? previous?.warnings ?? []).filter(({ post }) => !post),
+        unconfirmed: report ? report.unconfirmed ?? [] : previous?.unconfirmed ?? [],
+        ...(pushes.length > 0 ? { pushes } : {}),
       };
       control.writeRecord(record);
       control.log({
@@ -226,6 +233,8 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
         failures: [...(reason ? [reason] : []), ...refusals],
         ...(unindexed ? { unindexed: true } : {}),
         ...(retried ? { retried: retried.message } : {}),
+        ...(record.unconfirmed.length > 0 ? { unconfirmed: record.unconfirmed.map(({ file }) => file) } : {}),
+        ...(pushes.length > 0 ? { pushes } : {}),
       });
       return record;
     };
@@ -295,8 +304,15 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
       const awaited = await source.commitsOf(head, previous?.source ?? null);
       await content.prepare();
       held = await roles.read({ source, awaited });
+      pushes = held.pushes ?? [];
       const ran = await intake(source.folder, held, confirmed(), { granted: mergedGranted(grants) });
       report = ran.report;
+      // The builder waits on no more pushes than a change only an Admin may make waits on.
+      if (report) {
+        const waits = new Set((report.unconfirmed ?? []).map(({ commit }) => commit));
+        roles.waitOn?.([...waits]);
+        pushes = pushes.map(({ waiting, ...push }) => (waiting && waits.has(push.commit) ? { ...push, waiting } : push));
+      }
       if (ran.status === STOPPED_BY_GUARD) {
         // The record keeps how many rows of each dataset would go, not which, since a dataset may
         // hold many; the intake's report names them.
@@ -385,9 +401,9 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
 // `signal` aborts is stopped at once, and the function rejects with the signal's reason.
 export function intakeCommand({ program, siteFolder, contentFolder, environment, limit }) {
   const command = commandWithin(limit);
-  return async (checkout, { admins, reviewers, pushers }, confirmed, { content = contentFolder, share = null, foresee = null, signal = null, granted = null } = {}) => {
+  return async (checkout, { admins, reviewers, pushers, unconfirmed = null }, confirmed, { content = contentFolder, share = null, foresee = null, signal = null, granted = null } = {}) => {
     const given = grantsAny(granted) ? grantedFile(granted) : null;
-    const args = [program, checkout, '--admins', admins, '--reviewers', reviewers, '--pushers', pushers, '--site', siteFolder, '--content', content, ...(confirmed ? ['--confirm', confirmed] : []), ...(given ? ['--granted', given.file] : []), ...(share ? ['--share', share] : []), ...(foresee ? ['--now', foresee, '--foresee'] : [])];
+    const args = [program, checkout, '--admins', admins, '--reviewers', reviewers, '--pushers', pushers, ...(unconfirmed ? ['--unconfirmed', unconfirmed] : []), '--site', siteFolder, '--content', content, ...(confirmed ? ['--confirm', confirmed] : []), ...(given ? ['--granted', given.file] : []), ...(share ? ['--share', share] : []), ...(foresee ? ['--now', foresee, '--foresee'] : [])];
     try {
       const { stdout } = await command(process.execPath, args, { env: environment, signal });
       return { status: 0, report: JSON.parse(stdout) };

@@ -326,6 +326,14 @@ describe('watching', () => {
     watch.close();
   });
 
+  test('asks often while a file waits for Forgejo to name who saved it (ADR 0008)', async () => {
+    const time = clock();
+    const watch = watchStatus({ read: async () => ({ posts: [{ status: 'live' }], others: { refusals: [], warnings: [], unconfirmed: [{ file: 'settings.json' }] } }), changed: () => {}, wait: time.wait, stopWaiting: time.stopWaiting, hidden: () => false, soon: 1, later: 2 });
+    await settled();
+    assert.deepEqual(time.waited(), [1]);
+    watch.close();
+  });
+
   test('asks nothing while the page is hidden', async () => {
     const time = clock();
     let reads = 0;

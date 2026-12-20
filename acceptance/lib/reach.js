@@ -3,12 +3,14 @@
 // image the core builds, and every service that runs one of those images, loads the recorder
 // first, read-only, and writes in a folder of its own, by a Compose file of the harness's own in the
 // site's folder, which COMPOSE_FILE names after the site's own files, whichever the site has as each
-// command runs, made again whenever those change. The container that runs a site's own modules is
-// left as the product makes it, and the run's reach says it is incomplete. Where the run records
-// nothing, a site is as it was.
+// command runs, made again whenever those change. The container that runs a site's own modules
+// keeps its mounts, its network and its user as the product makes them: it loads the recorder from
+// the core it holds, writes in its own work folder, and its records are read out of it before the
+// site goes, the run's reach incomplete until they are. Where the run records nothing, a site is as
+// it was.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,27 +21,48 @@ const core = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, ''
 const RECORDER = '/konzilo-reach/reach-recorder.mjs';
 const OUT = '/konzilo-reach/out';
 
-// The services left as the product makes them: `sources` runs a site's own modules, and a test
-// holds its container to its mounts and to no way to the site's other containers, which a folder
-// of the harness's would change.
-const UNTOUCHED = new Set(['sources']);
+// The services that keep their records in their own container, each by the folder of a volume of
+// its own it writes in: `sources` runs a site's own modules, and a test holds its container to its
+// mounts and to no way to the site's other containers, which a folder of the harness's would
+// change. Its work folder's volume keeps them across a restart, a new container and `down`, as
+// its temporary space would not, until the harness reads them out before the site goes.
+const KEPT = { sources: '/work' };
+const KEPT_FOLDER = 'konzilo-reach';
 
 // The Compose file that has each service of `config`, as `docker compose config` gives it, whose
 // image the core at `root` builds, or that runs such an image, record its reach in a folder of its
-// own in `folder`: { services, untouched }, `untouched` those of them left as they are.
+// own in `folder`, or, for one that keeps its records, in its own container: { services, kept,
+// untouched }, `kept` those that keep them, each { project, service, folder, volume }, the folder in
+// the container and the volume it lies in, and `untouched` those left as they are.
 export function reachOverride(config, { root = core, folder }) {
   const all = Object.entries(config?.services ?? {});
   const images = new Set(all.filter(([, service]) => service.build?.context === root && service.image).map(([, service]) => service.image));
   const services = {};
+  const kept = [];
   const untouched = [];
   for (const [name, service] of all) {
     if (service.build?.context !== root && !images.has(service.image)) continue;
-    if (UNTOUCHED.has(name)) {
-      untouched.push(name);
-      continue;
-    }
     // A service that holds the core at its own path loads the recorder from there.
     const holds = (service.volumes ?? []).some((one) => one?.type === 'bind' && one.source === root && one.target === root);
+    if (name in KEPT) {
+      // Its environment alone, the recorder from the core it holds, its records in its own volume;
+      // left as it is where it holds no core or no such volume.
+      const work = (service.volumes ?? []).find((one) => one?.type === 'volume' && one.target === KEPT[name]);
+      if (!holds || !work) {
+        untouched.push(name);
+        continue;
+      }
+      const inside = join(KEPT[name], KEPT_FOLDER);
+      services[name] = {
+        environment: {
+          NODE_OPTIONS: [service.environment?.NODE_OPTIONS, `--import=file://${join(root, 'scripts/reach-recorder.js')}`].filter(Boolean).join(' '),
+          KONZILO_REACH: inside,
+          KONZILO_REACH_ROOTS: `/konzilo:${root}`,
+        },
+      };
+      kept.push({ project: config.name, service: name, folder: inside, volume: config.volumes?.[work.source]?.name ?? work.source });
+      continue;
+    }
     services[name] = {
       environment: {
         NODE_OPTIONS: [service.environment?.NODE_OPTIONS, `--import=file://${holds ? join(root, 'scripts/reach-recorder.js') : RECORDER}`].filter(Boolean).join(' '),
@@ -49,7 +72,7 @@ export function reachOverride(config, { root = core, folder }) {
       volumes: [...(holds ? [] : [`${join(root, 'scripts/reach-recorder.js')}:${RECORDER}:ro`]), `${join(folder, name)}:${OUT}`],
     };
   }
-  return { services, untouched: untouched.sort() };
+  return { services, kept, untouched: untouched.sort() };
 }
 
 // The COMPOSE_FILE the env files `names` give, COMPOSE_ENV_FILES's list, else the folder's `.env`,
@@ -98,15 +121,82 @@ export function namingReach(env, { directory, file, made = () => {} }) {
 // incomplete.
 const incomplete = (reach, why) => writeFileSync(join(reach, `${hostname()}-harness-${process.pid}-${process.hrtime.bigint().toString(36)}.reach`), `# ["acceptance/lib/reach.js"]\nu ${why}\n`);
 
+const onThisMachine = (args, { cwd, env } = {}) => spawnSync('docker', args, { cwd, env, encoding: 'utf8' });
+
+// The last line of what a command said, or its status.
+const saidBy = (run) => String(run.stderr || run.stdout || '').trim().split('\n').at(-1) || `status ${run.status}`;
+
+// The records the containers of the site in `directory`, whose Compose commands run in `env`, keep
+// in themselves, read into the run's folder `reach` before the site goes: `keep(kept)` is told
+// which, as reachOverride() gives them, and has the run's reach say, for each, that its records
+// were not read; `read()` reads each out of its service's container, running or stopped, by
+// `docker cp`, into the service's folder, as the records of a container that writes in the run's
+// folder lie, and takes that line back, or says why they could not be read, once, as the removal
+// that follows leaves nothing to read. A service with no container and no volume ran nothing, and
+// keeps nothing. Once read, `env` says so to the recorder
+// (KONZILO_REACH_READ), which otherwise has a removal of the site's volumes leave the reach
+// incomplete. `docker` runs Docker's command.
+export function keptRecords({ reach, directory, env, docker = onThisMachine }) {
+  const kept = new Map();
+  let read = false;
+  const markOf = ({ project, service }) => join(reach, `${hostname()}-harness-${process.pid}-kept-${project}-${service}.reach`);
+  const says = (one, why) => writeFileSync(markOf(one), `# ["acceptance/lib/reach.js"]\nu ${why}\n`);
+  const unread = (one) => `the records the container ${one.service} of ${one.project} keeps`;
+  return {
+    keep(given) {
+      if (read) return;
+      for (const one of given) {
+        kept.set(`${one.project}\n${one.service}`, one);
+        says(one, `${unread(one)} were not read before the site went`);
+      }
+    },
+    read() {
+      if (read) return;
+      read = true;
+      env.KONZILO_REACH_READ = '1';
+      for (const one of kept.values()) {
+        const failed = (why) => says(one, `${unread(one)} could not be read: ${why}`);
+        const listed = docker(['compose', 'ps', '--all', '--quiet', one.service], { cwd: directory, env });
+        if (listed.status !== 0) {
+          failed(saidBy(listed));
+          continue;
+        }
+        const [container] = listed.stdout.split('\n').filter(Boolean);
+        if (!container) {
+          if (docker(['volume', 'inspect', one.volume]).status === 0) failed(`its container is gone, and its volume ${one.volume} is not`);
+          else rmSync(markOf(one), { force: true });
+          continue;
+        }
+        const into = join(reach, one.service);
+        mkdirSync(into, { recursive: true });
+        const copied = docker(['cp', `${container}:${one.folder}/.`, into]);
+        if (copied.status === 0) rmSync(markOf(one), { force: true });
+        else failed(saidBy(copied));
+      }
+    },
+  };
+}
+
+// What the containers of each site keep of their records, by the site's environment.
+const keptBy = new WeakMap();
+
+// Reads what the containers of the site whose Compose commands run in `env` keep of their records
+// into the run's folder, as its removal begins (keptRecords()); nothing where the run records
+// nothing.
+export const readReach = (env) => keptBy.get(env)?.read();
+
 // Has `env`, the environment every Compose command of the site in `directory` runs in, name the
 // reach's own Compose file, written in `folder`, the site's, made from the site's services as
 // Compose reads them, and made again when the files it reads them from change, as an overlay a
-// test names later adds services. Gives `env`.
+// test names later adds services; and has what a container keeps of its records read by
+// readReach(env). Gives `env`.
 export function withReach({ env, directory, folder }) {
   const reach = process.env.KONZILO_REACH;
   if (!reach) return env;
   const file = join(folder, 'konzilo-reach.json');
   mkdirSync(reach, { recursive: true });
+  const kept = keptRecords({ reach, directory, env });
+  keptBy.set(env, kept);
   let from = null;
   const make = (files, current) => {
     const key = `${files.join(':')}\n${current.COMPOSE_ENV_FILES ?? ''}`;
@@ -124,9 +214,11 @@ export function withReach({ env, directory, folder }) {
       incomplete(reach, `the services of ${directory} could not be read: ${String(config.stderr).trim().split('\n').at(-1)}`);
       return;
     }
-    const { services, untouched } = reachOverride(JSON.parse(config.stdout), { folder: reach });
-    for (const name of Object.keys(services)) mkdirSync(join(reach, name), { recursive: true });
+    const { services, kept: inside, untouched } = reachOverride(JSON.parse(config.stdout), { folder: reach });
+    const keeping = new Set(inside.map(({ service }) => service));
+    for (const name of Object.keys(services)) if (!keeping.has(name)) mkdirSync(join(reach, name), { recursive: true });
     writeFileSync(file, JSON.stringify({ services }));
+    kept.keep(inside);
     for (const name of untouched) incomplete(reach, `the container ${name} runs the core as the product makes it, with no record`);
   };
   namingReach(env, { directory, file, made: make });
