@@ -2,9 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), judged against [its public API](docs/public-api.md).
 
 ## [Unreleased]
+
+### Added
+
+- What a release of Konzilo is numbered against, its public API, is listed in one document, each part with where its detail is: what a site's own files and data rely on, what a site's own code adds to the core, what editors and Admins use in the editor, and the built-in templates' content model and look, with how a release is numbered by Semantic Versioning (`docs/public-api.md`).
 
 ## [0.41.1] – 2026-12-20
 

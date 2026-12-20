@@ -38,6 +38,10 @@ import { isSiteFile, siteJson } from './site-repository.js';
 // Where a site keeps its description, relative to the site repository's root.
 export const SITE_DESCRIPTION_FILE = 'site-description.json';
 
+// The keys a site description takes at its top, each part of Konzilo's public API
+// (docs/public-api.md), which a test holds to this list.
+export const SITE_DESCRIPTION_KEYS = Object.freeze(['language', 'languages', 'interfaceLanguage', 'timeZone', 'adminPath', 'images', 'types', 'taxonomies', 'presentations', 'menus', 'settings', 'consent', 'security', 'forms', 'datasets', 'sources', 'search', 'components', 'componentsFrom', 'componentLabels', 'componentChecks']);
+
 // The reserved paths: everything below this prefix, on the site's own host
 // and its pre-launch address, belongs to the site's services, its public
 // endpoint and its search. No type's address and no page
@@ -454,7 +458,7 @@ function description(declared, groups, fromSite, problems) {
     problems.push('the site description must be a JSON object');
     return null;
   }
-  onlyKeys(declared, ['language', 'languages', 'interfaceLanguage', 'timeZone', 'adminPath', 'images', 'types', 'taxonomies', 'presentations', 'menus', 'settings', 'consent', 'security', 'forms', 'datasets', 'sources', 'search', 'components', 'componentsFrom', 'componentLabels', 'componentChecks'], '', problems);
+  onlyKeys(declared, SITE_DESCRIPTION_KEYS, '', problems);
   const { components, componentsFrom } = componentsOf(declared, fromSite, problems);
   const known = components === null ? null : withComponents(rules, components);
   const componentChecks = componentChecksOf(declared.componentChecks, components, problems);
