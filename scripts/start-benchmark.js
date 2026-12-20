@@ -160,7 +160,8 @@ try {
 // Each step's median under each profile: its time, and the processor time all the site's
 // containers took in it and were held back for, in seconds.
 const names = [...new Set(rows.flatMap(({ steps }) => steps.map(({ step }) => step)))];
-const total = (step, field) => Object.values(step.services ?? {}).reduce((sum, one) => (one[field] === null || sum === null ? null : sum + one[field]), 0);
+// A step with no reading before it or after it, such as those before the reader starts, has none.
+const total = (step, field) => (step.readings?.before == null || step.readings?.after == null ? null : Object.values(step.services ?? {}).reduce((sum, one) => (one[field] === null || sum === null ? null : sum + one[field]), 0));
 console.log(`\n${['step', ...profiles.flatMap((profile) => [`${profile} s`, 'processor s', 'held back s'])].join('\t')}`);
 for (const step of names) {
   const cells = profiles.flatMap((profile) => {
