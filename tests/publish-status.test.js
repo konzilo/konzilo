@@ -432,6 +432,11 @@ describe('who pushed what', () => {
         assert.deepEqual(JSON.parse(readFileSync(files.pushers, 'utf8')), { c1: 'konzilo', c2: 'anna' });
         assert.deepEqual(files.pushes, [{ commit: 'c2', seen: at(0), named: at(40_000), late: true }]);
         assert.equal(recheck().due(), false);
+        // A read for another purpose, as a migration step's check, leaves the build its times,
+        // until the build says what still waits.
+        assert.deepEqual((await roles.read({ source, awaited: [] })).pushes, files.pushes);
+        roles.waitOn([]);
+        assert.deepEqual((await roles.read({ source, awaited: [] })).pushes, []);
       });
 
       test('resumes the push it waits for across a restart', async () => {

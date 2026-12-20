@@ -126,29 +126,33 @@ export function forgejoRoles({ forgejo, repository, token, instance, folder, sle
       }
       writeFileSync(files.pushers, JSON.stringify(pushers));
 
-      // A save a purge rewrote is the record of purges' to name, and the feed never names it.
+      // A save a purge rewrote is the record of purges' to name, and the feed never names it. A push
+      // named or over stays among those waited for until the build that read it says what still
+      // waits (waitOn()), so that a read for another purpose, as a migration step's check, leaves
+      // that build its times.
       const at = now();
-      const still = {};
+      const kept = {};
       const pushes = [];
       for (const commit of asked.filter((one) => !Object.hasOwn(purged, one))) {
         const was = waiting[commit];
         const seen = was?.seen ?? started;
         const late = was ? { late: true } : {};
-        if (Object.hasOwn(held.commits, commit)) pushes.push({ commit, seen, named: was?.named ?? found[commit], ...late });
-        else if (at - Date.parse(seen) >= UNCONFIRMED_FOR) pushes.push({ commit, seen, named: null, over: true });
-        else {
-          still[commit] = { seen };
-          pushes.push({ commit, seen, named: null, waiting: true });
-        }
+        let push;
+        if (Object.hasOwn(held.commits, commit)) push = { commit, seen, named: was?.named ?? found[commit], ...late };
+        else if (at - Date.parse(seen) >= UNCONFIRMED_FOR) push = { commit, seen, named: null, over: true };
+        else push = { commit, seen, named: null, waiting: true };
+        pushes.push(push);
+        if (was || push.waiting) kept[commit] = { seen, ...(push.named ? { named: push.named } : {}), ...(push.over ? { over: true } : {}) };
       }
-      keep(waitingFile, still);
-      writeFileSync(files.unconfirmed, JSON.stringify(Object.keys(still)));
+      keep(waitingFile, kept);
+      writeFileSync(files.unconfirmed, JSON.stringify(pushes.filter(({ waiting: open }) => open).map(({ commit }) => commit)));
       return { ...files, pushes: pushes.slice(0, PUSHES_NAMED) };
     },
 
     // Waits on no more of the pushes than `commits`, those a change only an Admin may make waits
     // on, as the intake said of the build's read, so that a push no such change waits on, as one
-    // a newer save of the same file has superseded, asks for no build once it is named.
+    // a newer save of the same file has superseded, asks for no build once it is named; and lets
+    // go of those named or over, which that build has read.
     waitOn(commits) {
       const kept = new Set(commits);
       keep(waitingFile, Object.fromEntries(Object.entries(readJson(waitingFile, {})).filter(([commit]) => kept.has(commit))));

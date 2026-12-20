@@ -1,12 +1,13 @@
 // What a failure report keeps of a site's containers (acceptance/lib/failure-report.js): chosen
 // fields of `docker inspect`, never its configuration, a verdict that tells a test that failed
 // from a site whose containers were lost, a start that failed and a run that was stopped, and
-// which containers ended by themselves, whose log up to that end it keeps.
+// which containers ended by themselves, whose log up to that end it keeps; and, for a red that waits
+// on a push, when the builder read each push and when Forgejo's feed named it, or that it did not.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { browserNote, endsOf, servicesOf, verdictOf } from '../acceptance/lib/failure-report.js';
+import { browserNote, endsOf, pushesOf, servicesOf, verdictOf } from '../acceptance/lib/failure-report.js';
 
 const PLANTED = 'Planted-Env-Secret-4c3b2a';
 
@@ -149,4 +150,24 @@ test('names each container that ended by itself, at its last end, with its exit 
     { service: 'accounts', container: 'accept-1-accounts-1', at: '2026-12-20T09:00:05.000Z', exitCode: 1, oomKilled: false, until: null },
   ]);
   assert.deepEqual(endsOf(containers, []), []);
+});
+
+// ADR 0008: the builder's log names, of each build, the pushes it read, and its folder those it
+// still waits for the feed to name.
+test('keeps, of each build in the log\'s tail that read a push, when it read it and when the feed named it, or that it did not, and the pushes still waited for', () => {
+  const log = [
+    JSON.stringify({ at: '2026-12-20T12:00:16.000Z', site: 'a-site', outcome: 'live', failures: [], unconfirmed: ['settings.json'], pushes: [{ commit: 'c2', seen: '2026-12-20T12:00:00.000Z', named: null, waiting: true }] }),
+    JSON.stringify({ at: '2026-12-20T12:00:30.000Z', site: 'a-site', outcome: 'live', failures: [] }),
+    'not a line of the log',
+    JSON.stringify({ at: '2026-12-20T12:00:42.000Z', site: 'a-site', outcome: 'live', failures: [], pushes: [{ commit: 'c2', seen: '2026-12-20T12:00:00.000Z', named: '2026-12-20T12:00:40.000Z', late: true }] }),
+  ].join('\n');
+  const waiting = JSON.stringify({ c3: { seen: '2026-12-20T12:01:00.000Z' } });
+  assert.deepEqual(pushesOf(log, waiting), {
+    builds: [
+      { at: '2026-12-20T12:00:16.000Z', outcome: 'live', unconfirmed: ['settings.json'], pushes: [{ commit: 'c2', seen: '2026-12-20T12:00:00.000Z', named: null, waiting: true }] },
+      { at: '2026-12-20T12:00:42.000Z', outcome: 'live', pushes: [{ commit: 'c2', seen: '2026-12-20T12:00:00.000Z', named: '2026-12-20T12:00:40.000Z', late: true }] },
+    ],
+    waiting: [{ commit: 'c3', seen: '2026-12-20T12:01:00.000Z' }],
+  });
+  assert.deepEqual(pushesOf('', null), { builds: [], waiting: [] }, 'a builder that waits for none');
 });
