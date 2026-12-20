@@ -560,29 +560,39 @@ for (const [name, engine] of Object.entries(ENGINES)) {
       assert.equal(await pane.locator('[aria-busy="true"]').count(), 1, 'the page\'s region busy');
       // What the pane shows at each frame it draws: its words that it waits, the busy indicator
       // beside them, the region of the page marked busy, whether it holds a frame, and whether that
-      // frame has loaded the page, of the preview's origin, which the editor cannot look into.
+      // frame has loaded the page in place of its empty first document. That document, of the
+      // editor's own origin, tells: it has no window once it is replaced. The page, of the
+      // preview's origin, is never looked into, which WebKit would say in the console; and nothing
+      // is looked at once the page has loaded, so that no later test meets it.
       await pane.locator('body').evaluate((body, words) => {
         const shown = body.ownerDocument;
         const view = shown.defaultView;
         const pages = new WeakSet();
-        const watched = new WeakSet();
+        const firsts = new WeakMap();
+        const done = new view.AbortController();
         const watch = () => {
           for (const frame of shown.querySelectorAll('iframe')) {
-            if (watched.has(frame)) continue;
-            watched.add(frame);
+            if (firsts.has(frame)) continue;
+            firsts.set(frame, frame.contentDocument);
             frame.addEventListener('load', () => {
-              if (frame.contentDocument === null) pages.add(frame);
-            });
+              if (firsts.get(frame)?.defaultView === null) pages.add(frame);
+            }, { signal: done.signal });
           }
         };
         watch();
-        new view.MutationObserver(watch).observe(shown, { childList: true, subtree: true });
+        const added = new view.MutationObserver(watch);
+        added.observe(shown, { childList: true, subtree: true });
         view.konziloSamples = [];
         const sample = () => {
           const note = [...shown.querySelectorAll('[role="status"]')].find((one) => words.some((said) => one.textContent.includes(said)));
           const frame = shown.querySelector('iframe');
           view.konziloSamples.push({ note: Boolean(note), indicator: Boolean(note?.querySelector('[aria-hidden="true"]')), busy: shown.querySelector('[aria-busy="true"]') !== null, frame: Boolean(frame), loaded: Boolean(frame && pages.has(frame)) });
-          if (!frame || !pages.has(frame)) view.requestAnimationFrame(sample);
+          if (!frame || !pages.has(frame)) {
+            view.requestAnimationFrame(sample);
+          } else {
+            added.disconnect();
+            done.abort();
+          }
         };
         sample();
       }, ['Opening the preview', 'The preview is starting']);
