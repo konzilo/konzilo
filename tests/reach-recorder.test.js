@@ -141,6 +141,70 @@ test('a child Node records itself, given its record where its environment was ma
   }
 });
 
+test('a child started with an environment of its own sees that environment alone, and records itself; its grandchild too', () => {
+  const root = tree({
+    'package.json': JSON.stringify({ type: 'module' }),
+    'src/main.js': [
+      "import { spawnSync } from 'node:child_process';",
+      "const said = spawnSync(process.execPath, [new URL('./child.js', import.meta.url).pathname], { env: { PATH: process.env.PATH, ONLY: 'this' }, encoding: 'utf8' });",
+      'process.stdout.write(said.stdout);',
+    ].join('\n'),
+    'src/child.js': [
+      "import { spawnSync } from 'node:child_process';",
+      "import './c.js';",
+      "const grandchild = spawnSync(process.execPath, [new URL('./grandchild.js', import.meta.url).pathname], { encoding: 'utf8' }).stdout;",
+      'process.stdout.write(JSON.stringify({ child: Object.keys(process.env).filter((name) => name !== \'__CF_USER_TEXT_ENCODING\').sort(), options: process.env.NODE_OPTIONS ?? null, grandchild: JSON.parse(grandchild) }));',
+    ].join('\n'),
+    // macOS gives a process started with no word on it its own text encoding, which is not the record's.
+    'src/grandchild.js': "import './g.js';\nprocess.stdout.write(JSON.stringify(Object.keys(process.env).filter((name) => name !== '__CF_USER_TEXT_ENCODING').sort()));\n",
+    'src/c.js': '',
+    'src/g.js': '',
+  });
+  try {
+    const folder = join(root, '..', `${root.split('/').at(-1)}-records`);
+    mkdirSync(folder, { recursive: true });
+    const env = { ...process.env, KONZILO_REACH: folder, KONZILO_REACH_ROOTS: root, NODE_OPTIONS: `--import=${pathToFileURL(recorder).href}` };
+    const seen = JSON.parse(execFileSync(process.execPath, ['src/main.js'], { cwd: root, env, encoding: 'utf8' }));
+    assert.deepEqual(seen.child, ['ONLY', 'PATH']);
+    assert.equal(seen.options, null);
+    // What the child starts with no environment of its own has the child's.
+    assert.deepEqual(seen.grandchild, ['ONLY', 'PATH']);
+    const all = readdirSync(folder).flatMap((name) => readFileSync(join(folder, name), 'utf8').split('\n'));
+    rmSync(folder, { recursive: true, force: true });
+    assert.ok(all.includes('f src/c.js') && all.includes('f src/g.js'), all.join('\n'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a child under Node's permission model is not given the record, which it may not load, and its script and what it may read are recorded for it", () => {
+  const root = tree({
+    'package.json': JSON.stringify({ type: 'module' }),
+    'src/main.js': [
+      "import { spawnSync } from 'node:child_process';",
+      "const child = new URL('./child.js', import.meta.url).pathname;",
+      "const data = new URL('./data/', import.meta.url).pathname;",
+      "const said = spawnSync(process.execPath, ['--permission', `--allow-fs-read=${child}`, `--allow-fs-read=${data}`, child], { env: { PATH: process.env.PATH }, encoding: 'utf8' });",
+      "process.stdout.write(JSON.stringify({ status: said.status, out: said.stdout, err: said.stderr }));",
+    ].join('\n'),
+    'src/child.js': "process.stdout.write('answered');\n",
+    'src/data/a.json': '{}',
+  });
+  try {
+    const folder = join(root, '..', `${root.split('/').at(-1)}-records`);
+    mkdirSync(folder, { recursive: true });
+    const env = { ...process.env, KONZILO_REACH: folder, KONZILO_REACH_ROOTS: root, NODE_OPTIONS: `--import=${pathToFileURL(recorder).href}` };
+    const said = JSON.parse(execFileSync(process.execPath, ['src/main.js'], { cwd: root, env, encoding: 'utf8' }));
+    assert.deepEqual([said.status, said.out], [0, 'answered'], said.err);
+    const all = readdirSync(folder).flatMap((name) => readFileSync(join(folder, name), 'utf8').split('\n'));
+    rmSync(folder, { recursive: true, force: true });
+    assert.ok(all.includes('f src/child.js') && all.includes('t src/data'), all.join('\n'));
+    assert.ok(!all.some((line) => line.startsWith('u ')), all.join('\n'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("what the builder reads of the core only to hash it, naming the site's code as it stands, is not recorded", () => {
   const root = tree({
     'package.json': JSON.stringify({ type: 'module', version: '1.0.0' }),

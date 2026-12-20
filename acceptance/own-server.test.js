@@ -241,6 +241,7 @@ describe('a site on a server of its own, on this machine', () => {
   test('gives a person a first password by `konzilo first-password`, run in the site\'s folder as it is', async () => {
     const environment = { ...site.env };
     delete environment.COMPOSE_ENV_FILES;
+    delete environment.COMPOSE_FILE;
     const given = spawnSync(process.execPath, [join(core, 'bin/konzilo.js'), 'first-password', admin.login], { cwd: site.directory, env: environment, encoding: 'utf8' });
     assert.equal(given.status, 0, given.stderr);
     const password = given.stdout.trim();

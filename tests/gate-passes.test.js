@@ -142,6 +142,12 @@ test('a red not fixed is cleared by no later green gate, only by its settlement 
   // Settled, the line is clear, and its latest green word is the green gate after it.
   assert.equal(lineOf(historyOf([...red, ...look('unexplained'), ...later, { kind: 'settled', at: '2026-12-03T00:00:00Z', gate: 'g1', commit: 'c3', files: [A] }]), upTo('c3')), 'passed');
   assert.equal(lineOf(historyOf([...red, ...look('unexplained'), { kind: 'settled', at: '2026-12-03T00:00:00Z', gate: 'g1', commit: 'c2', files: [A] }]), upTo('c2')), 'settled');
+  // A gate red in the Linux part is cleared by no green gate that did not run it, on its commit or
+  // a later one.
+  const linux = [...gate('g1', { commit: 'c2', results: allPassed, outcome: 'red', phases: false }), ...['clone', 'install', 'mac'].map((name) => ({ kind: 'phase', gate: 'g1', at: '2026-12-01T00:00:00Z', name, ms: 1000, ok: true })), { kind: 'phase', gate: 'g1', at: '2026-12-01T00:01:00Z', name: 'linux', ms: 1000, ok: false }];
+  const without = (commit) => [...gate('g2', { commit, results: allPassed, outcome: 'passed', phases: false }), ...['clone', 'install', 'mac'].map((name) => ({ kind: 'phase', gate: 'g2', at: '2026-12-02T00:00:00Z', name, ms: 1000, ok: true }))];
+  assert.equal(lineOf(historyOf([...linux, ...without('c2')]), upTo('c2')), 'red');
+  assert.equal(lineOf(historyOf([...linux, ...without('c3')]), upTo('c3')), 'red');
   // A gate red for a check alone is cleared by a green gate on any commit that holds it.
   const check = [...gate('g1', { commit: 'c2', results: allPassed, outcome: 'red' }), { kind: 'phase', gate: 'g1', at: '2026-12-01T00:00:00Z', name: 'mac', ms: 1000, ok: false }];
   assert.equal(lineOf(historyOf([...check, ...again]), upTo('c2')), 'passed');
@@ -412,7 +418,7 @@ test('a file with no recorded reach runs on any change beside the acceptance fil
   const selection = select(changed('src/archive/version.js'), { reach: { [A]: 'r-a', [B]: 'r-b', [C]: null } });
   assert.deepEqual(run(selection), [A, C]);
   assert.equal(selection[2].why, "changed: the tree beside the acceptance files, the images' digests, and its reach was not recorded");
-  // Its pass is still kept across a change to other acceptance files alone, as before the reach.
+  // Its pass is kept across a change to other acceptance files alone, as a pass with no reach is.
   assert.deepEqual(run(select([], { reach: { [A]: 'r-a', [B]: 'r-b', [C]: null }, parts: machine })), []);
   const untold = selectFiles({ files: FILES, history: historyOf(gate('g1', { results: allPassed, outcome: 'passed', reach: measured })), current: { parts: product, own }, line: 'passed', changes: { 'commit-g1': null }, reaches: REACHES });
   assert.deepEqual(run(untold), FILES);

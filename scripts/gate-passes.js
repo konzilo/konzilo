@@ -78,7 +78,7 @@ export function historyOf(events) {
   const fileOf = (file) => (files[file] ??= { pass: null, red: null, last: null });
   for (const event of events) {
     if (event.kind === 'gate') {
-      gates.set(event.gate, { id: event.gate, at: event.at, commit: event.commit, mode: event.mode ?? 'gate', identity: event.identity ?? {}, own: event.own ?? {}, selected: event.selected ?? null, phases: [], files: {}, outcome: null, ended: null });
+      gates.set(event.gate, { id: event.gate, at: event.at, commit: event.commit, mode: event.mode ?? 'gate', linux: event.linux ?? null, identity: event.identity ?? {}, own: event.own ?? {}, selected: event.selected ?? null, phases: [], files: {}, outcome: null, ended: null });
       continue;
     }
     const one = gates.get(event.gate);
@@ -173,18 +173,21 @@ export function selectFiles({ files, history, current, mode = 'gate', line = nul
 const FIXED = new Set(['test', 'product']);
 
 // Whether `later`, a green gate after the red gate `one`, clears it, by `contains(earlier, later)`:
-// a gate red for a check alone, on any commit that holds its commit; else one on a later commit
-// that holds it, and so the fix, where each of its red files was found in its test or the product,
-// and each file over its time budget in both runs was made faster or given more (ADR 0106). A red
-// not looked into, found in the machine or unexplained is cleared only by its gate's settlement,
-// after its ten runs alone: passing once again says nothing of a red that comes and goes, nor of
-// two overruns in a row.
+// it ran each check that failed in `one` and passed it, on a commit that holds `one`'s; and where
+// `one` has red files, or files over their time budget in both runs, it is on a later commit, which
+// holds the fix, and each of them was looked into as its test's, a budget raised or a test made
+// faster among it, or the product's (ADR 0106). A red not looked into, found in the machine or
+// unexplained is cleared only by its gate's settlement, after its ten runs alone: passing once
+// again says nothing of a red that comes and goes, nor of two overruns in a row.
 function clears(history, one, later, contains) {
   if (!contains(one.commit, later.commit)) return false;
+  const failedChecks = one.phases.filter(({ ok }) => !ok).map(({ name }) => name);
+  if (!failedChecks.every((name) => later.phases.some((phase) => phase.name === name && phase.ok))) return false;
   const { failed: reds, overBudget } = outcomeOf(history, one.id);
-  if (reds.length === 0 && overBudget.length === 0) return true;
+  const files = [...new Set([...reds, ...overBudget])];
+  if (files.length === 0) return true;
   const looks = history.looks[one.id] ?? {};
-  return later.commit !== one.commit && reds.every((file) => FIXED.has(looks[file]?.cause));
+  return later.commit !== one.commit && files.every((file) => FIXED.has(looks[file]?.cause));
 }
 
 // Whether a pass may be kept on this line of commits, by the gates on it that ran to their end:

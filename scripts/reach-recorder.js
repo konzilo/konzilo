@@ -60,6 +60,38 @@ export function treePathOf(path, roots) {
 export const rootsOf = (text = '') => text.split(':').filter((one) => isAbsolute(one)).map((one) => resolve(one));
 
 const NODE_PROGRAMS = new Set(['node', 'nodejs', 'npm', 'npx']);
+const isNode = (program) => NODE_PROGRAMS.has(basename(String(program ?? ''))) || program === process.execPath;
+
+// The mark of a process the record was carried into, which takes the record's variables out of its
+// environment again.
+const CARRIED = 'KONZILO_REACH_CARRIED';
+
+// NODE_OPTIONS without the record's own import.
+export const withoutRecorder = (options = '') => String(options ?? '').split(/\s+/).filter((word) => word && !/^--import=\S*reach-recorder/.test(word)).join(' ');
+
+// Node's permission model, which lets a process read only what `--allow-fs-read` names.
+const PERMISSION = /^--(?:experimental-)?permission$/;
+
+// What a Node started under the permission model reaches of the tree, by `roots`: its script, as a
+// file, and each path it may read, a folder throughout. It may load nothing else.
+export function permittedLines({ args = [], cwd = process.cwd() }, roots) {
+  const lines = [];
+  const at = (value) => treePathOf(resolve(cwd, value), roots);
+  let script = null;
+  for (const [index, arg] of args.entries()) {
+    const read = /^--allow-fs-read=(.+)$/.exec(arg)?.[1];
+    if (read) {
+      for (const path of read.split(',')) {
+        const tree = at(path.replace(/\*$/, ''));
+        if (tree) lines.push(`${path.endsWith('/') || path.endsWith('*') ? 't' : 'f'} ${tree.replace(/\/$/, '')}`);
+      }
+    } else if (!arg.startsWith('-') && !/^--/.test(args[index - 1] ?? '') ) {
+      script ??= arg;
+    }
+  }
+  if (script && at(script)) lines.push(`f ${at(script)}`);
+  return [...new Set(lines)];
+}
 const SHELLS = new Set(['sh', 'bash', 'dash', 'zsh']);
 const SCRIPT = /\.[cm]?js$/;
 const oneLine = (text) => text.replace(/\s+/g, ' ').slice(0, 200);
@@ -173,12 +205,29 @@ function start(folder) {
     try {
       append(file, `${first ? `${header}\n` : ''}${line}\n`);
     } catch {
-      // A process that cannot write leaves its record short, and the gate finds it so.
+      // A process that cannot write leaves its record short, which nothing tells: the folder is
+      // made by the gate, or the harness, before the run, and kept until its records are read.
       writable = false;
     }
   };
   if (copying(process.argv, process.cwd(), roots)) return;
   const here = fileURLToPath(import.meta.url);
+
+  // The record's own variables. A process the record was carried into, its parent having given it
+  // an environment of its own, takes them out of its environment, so that its code sees the
+  // environment its parent gave it, and carries them into each child itself.
+  const own = {
+    KONZILO_REACH: process.env.KONZILO_REACH,
+    KONZILO_REACH_ROOTS: process.env.KONZILO_REACH_ROOTS ?? '',
+    [CARRIED]: '1',
+  };
+  const token = `--import=${import.meta.url}`;
+  if (process.env[CARRIED]) {
+    for (const name of Object.keys(own)) delete process.env[name];
+    const left = withoutRecorder(process.env.NODE_OPTIONS);
+    if (left) process.env.NODE_OPTIONS = left;
+    else delete process.env.NODE_OPTIONS;
+  }
   const fingerprint = process.argv[1] ? FINGERPRINTS[treePathOf(resolve(process.argv[1]), roots)] : undefined;
 
   // The frames of the call being recorded, enough to pass this file's own and a walk's, whatever a
@@ -267,25 +316,34 @@ function start(folder) {
   wrap(fs.promises, 'glob', 't', globbed);
 
   // The programs the process starts. One started with an environment made without the record,
-  // as a builder starts its steps with only what each needs, is given the record's three
-  // variables, so that what it starts records itself as well.
-  const own = {
-    NODE_OPTIONS: `--import=${import.meta.url}`,
-    KONZILO_REACH: process.env.KONZILO_REACH,
-    KONZILO_REACH_ROOTS: process.env.KONZILO_REACH_ROOTS ?? '',
-  };
+  // as a builder starts its steps with only what each needs, is given the record's variables,
+  // marked as carried, so that it takes them out again and what it starts records itself as well;
+  // so is one started where this process's own were taken out. One under Node's permission model
+  // is given none: it may load only what it is allowed to read, and its script and those are
+  // recorded for it here.
   const carried = (env) => {
-    if (!env || typeof env !== 'object') return env;
-    const options = String(env.NODE_OPTIONS ?? '');
-    if (options.includes('reach-recorder') && env.KONZILO_REACH) return env;
-    return { ...env, ...own, NODE_OPTIONS: options.includes('reach-recorder') ? options : `${options} ${own.NODE_OPTIONS}`.trim() };
+    const given = String(env.NODE_OPTIONS ?? '');
+    if (given.includes('reach-recorder') && env.KONZILO_REACH) return env;
+    return { ...env, ...own, NODE_OPTIONS: `${withoutRecorder(given)} ${token}`.trim() };
   };
-  // The arguments of a call with its options' environment carried, where it has one of its own.
-  const carry = (args, at) => {
+  const bare = (env) => {
+    const left = { ...env };
+    for (const name of Object.keys(own)) delete left[name];
+    const options = withoutRecorder(left.NODE_OPTIONS);
+    if (options) left.NODE_OPTIONS = options;
+    else delete left.NODE_OPTIONS;
+    return left;
+  };
+  // The arguments of a call with its options' environment carried, or bared for a child under the
+  // permission model, its options put in where it gave none.
+  const carry = (args, at, permitted) => {
     const options = args[at];
-    if (!options || typeof options !== 'object' || Array.isArray(options) || !options.env) return args;
+    const given = options && typeof options === 'object' && !Array.isArray(options) ? options : null;
+    const env = (permitted ? bare : carried)(given?.env ?? process.env);
+    if (given?.env === env || (!given && env === process.env)) return args;
     const copy = [...args];
-    copy[at] = { ...options, env: carried(options.env) };
+    if (given) copy[at] = { ...given, env };
+    else copy.splice(at, options === undefined ? 1 : 0, { env });
     return copy;
   };
   const optionsAt = { file: (args) => (Array.isArray(args[1]) ? 2 : 1), line: () => 1, fork: (args) => (Array.isArray(args[1]) ? 2 : 1) };
@@ -309,8 +367,11 @@ function start(folder) {
     const wrapped = function starting(...given) {
       let args = given;
       try {
-        args = carry(given, optionsAt[shape](given));
-        for (const line of spawnedLines(shapes[shape](args), roots)) write(line);
+        const shaped = shapes[shape](given);
+        const permitted = shape !== 'line' && isNode(shaped.program) && shaped.args.some((arg) => PERMISSION.test(arg));
+        args = carry(given, optionsAt[shape](given), permitted);
+        if (permitted) for (const line of permittedLines(shaped, roots)) write(line);
+        else for (const line of spawnedLines(shapes[shape](args), roots)) write(line);
       } catch {
         // As above.
       }

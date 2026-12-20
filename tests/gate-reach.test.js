@@ -136,7 +136,8 @@ test('a reach is kept by its hash beside the gate record, and a run whose record
     const run = join(folder, 'run');
     mkdirSync(run);
     writeFileSync(join(run, `${hostname()}-1-a.reach`), '# ["node"]\nf src/a.js\nb\n');
-    writeFileSync(join(run, 'c0ffee000001-7-b.reach'), '# ["node"]\nf src/service/x.js\n');
+    mkdirSync(join(run, 'editors'));
+    writeFileSync(join(run, 'editors', 'c0ffee000001-7-b.reach'), '# ["node"]\nf src/service/x.js\n');
     const clone = join(folder, 'clone');
     mkdirSync(join(clone, 'compose/web'), { recursive: true });
     writeFileSync(join(clone, 'compose/web/Dockerfile'), 'FROM node AS editor\nCOPY src/cms src/cms\n');
