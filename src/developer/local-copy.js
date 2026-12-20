@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 
 import { Refusal } from '../archive/refusal.js';
-import { siteCompose, siteComposeEnvironment } from '../site-compose.js';
+import { pinsOf, siteCompose, siteComposeEnvironment } from '../site-compose.js';
 import { packagesRefusal } from '../site-packages.js';
 
 // What a site's local copy will not do, said in plain words.
@@ -30,7 +30,7 @@ export function checkedSite(site, command) {
 // before an earlier one, but the release's pins, and the shell going before them all.
 export function settingsOf(site, env) {
   const settings = {};
-  for (const file of env.COMPOSE_ENV_FILES.split(',').slice(0, -1)) {
+  for (const file of env.COMPOSE_ENV_FILES.split(',').filter((one) => one !== pinsOf(env))) {
     const path = file.startsWith('/') ? file : join(site, file);
     if (existsSync(path)) Object.assign(settings, parseEnv(readFileSync(path, 'utf8')));
   }

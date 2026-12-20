@@ -10,7 +10,7 @@ import { ejectTemplates } from '../built-in-templates.js';
 import { develop } from './develop.js';
 import { checkedSite, composeOn, up } from './local-copy.js';
 import { MAJOR } from '../launcher/site.js';
-import { newSite, SITE_NAME } from './new-site.js';
+import { nameRefused, newSite } from './new-site.js';
 
 // What each command is asked, and what it does, as its usage says.
 const USAGES = {
@@ -25,8 +25,9 @@ const USAGES = {
     lines: ['konzilo eject'],
     text: `eject    writes the built-in templates' files into the site's folder as the site's own, which it
          runs on from then on and no update changes: its Astro configuration, its site description
-         and src/. It refuses where the site has templates of its own, or a file it would write.
-         On a server it commits them in the site's repository.`,
+         and src/. It refuses outside a site's folder, where the site has templates of its own, or
+         where it holds a file it would write. On a server it commits them in the site's
+         repository, and where Git cannot, takes back what it wrote.`,
   },
   up: {
     lines: ['konzilo up [<option of docker compose up>...]'],
@@ -109,7 +110,8 @@ function split(args, valued = {}) {
 export function newSiteRequest(args) {
   const { given, rest } = split(args, { '--major': 'a major, such as 1, or below 1.0.0 such as 0.43' });
   if (rest.length !== 1) throw new UsageError(rest.length === 0 ? 'new-site takes the name of the site to make' : `new-site takes one name, and was given ${rest.join(', ')}`);
-  if (!SITE_NAME.test(rest[0])) throw new UsageError(`the name must be lowercase letters, digits and inner hyphens, at most 63: ${rest[0]}`);
+  const refused = nameRefused(rest[0]);
+  if (refused) throw new UsageError(refused);
   const major = given.get('--major');
   if (major !== undefined && !MAJOR.test(major)) throw new UsageError(`a major is a number, such as 1, or below 1.0.0 the minor too, such as 0.43: ${major}`);
   return { name: rest[0], major };
@@ -139,13 +141,14 @@ export async function developerCommand(command, args, { folder, site = folder, r
     const { name, major } = newSiteRequest(args);
     const made = newSite({ name, within: folder, release, major, author: authorOf(command, env, gitConfig) });
     log(`made the site ${name} in ${made.folder}, for Konzilo ${made.major}, on its built-in templates`);
-    say([
-      'Next:',
-      `  cd ${name} && konzilo up    the whole local copy, with Forgejo and the editor, at http://localhost:${made.ports.SITE}`,
-      '  npm run dev                  Astro\'s dev server alone, reloading as the site\'s files change',
-      '  konzilo eject                the built-in templates written out as the site\'s own, to change freely',
-      '',
-    ].join('\n'));
+    // Each command, then what it does, the words in one column whatever the name's length.
+    const next = [
+      [`cd ${name} && konzilo up`, `the whole local copy, with Forgejo and the editor, at http://localhost:${made.ports.SITE}`],
+      ['npm run dev', 'Astro\'s dev server alone, reloading as the site\'s files change'],
+      ['konzilo eject', 'the built-in templates written out as the site\'s own, to change freely'],
+    ];
+    const width = Math.max(...next.map(([line]) => line.length));
+    say(['Next:', ...next.map(([line, what]) => `  ${line.padEnd(width)}    ${what}`), ''].join('\n'));
   } else if (command === 'eject') {
     bare(command, args);
     const written = ejectTemplates(checkedSite(site, command), { git: authorOf(command, env, gitConfig) });

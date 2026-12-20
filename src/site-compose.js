@@ -24,6 +24,9 @@ const OVERRIDES = ['compose.override.yaml', 'compose.override.yml'];
 // The release in use's files, by KONZILO_CORE in `env`, else this checkout.
 export const coreOf = (env = process.env) => env.KONZILO_CORE || HERE;
 
+// The release's pins, which Compose reads after a site's own settings.
+export const pinsOf = (env = process.env) => join(coreOf(env), 'versions.env');
+
 // The server's own Compose files, which the server.env in `site` names as COMPOSE_FILE, by `read`,
 // each from the site's folder where it is not absolute; none where it cannot be read, since Compose
 // says why where it reads the file.
@@ -62,7 +65,7 @@ export function siteComposeEnvironment({ site, env = process.env, exists = exist
   const core = coreOf(env);
   const own = siteComposeFiles({ site, core, exists, ...(read ? { read } : {}) });
   const named = (env.COMPOSE_FILE ?? '').split(':').filter((file) => file !== '' && !own.includes(file));
-  const pins = join(core, 'versions.env');
+  const pins = pinsOf(env);
   const settings = env.COMPOSE_ENV_FILES ? env.COMPOSE_ENV_FILES.split(',').filter(Boolean) : ['.env', 'server.env'].filter((file) => exists(join(site, file)));
   return {
     ...env,
