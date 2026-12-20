@@ -111,8 +111,11 @@ const titlesOf = (titles) => {
 // names from its configuration, `components` the site's own, and `bodyStyles` the site's body
 // styles, { stylesheet, bodyClass }, each as the configuration gives them.
 // `lists` is what a post list may name, as the configuration gives it, and `terms` the terms of
-// each taxonomy's folder, each { id, name }, which `termsHeld` may change while the field is open.
+// each taxonomy's folder, each { id, name }, which `termsHeld` may change while the field is open,
+// and which `holdTheTerms()` keeps from answering until `letTheTermsGo()`, as the source answers a
+// moment after a post list's dialog opens.
 let termsHeld = {};
+let termsWait = null;
 const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FORM_LABELS, editable = EDITABLE, countsWithoutStorage = true, answering = false, library = null, smallestWidth = null, language = 'en', frames = [], lists = null, terms = null, components = {}, titles = null, editing = null, bodyStyles = null } = {}) => {
   useInterfaceLanguage(language);
   useComponents(components);
@@ -127,7 +130,10 @@ const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FO
   };
   const held = library && libraryWith(library);
   termsHeld = terms ?? {};
-  const termsOf = terms ? async (folder) => termsHeld[folder] ?? [] : null;
+  const termsOf = terms ? async (folder) => {
+    if (termsWait) await termsWait.held;
+    return termsHeld[folder] ?? [];
+  } : null;
   const site = { forms, formLabels, editable, countsWithoutStorage, lists, terms: termsOf, titles: titlesOf(titles), links: LINKS, language: editing };
   const field = mountBodyField(host, { value, changed, elements, site, adminHost: null, library: held, smallestWidth, frames });
   return { field, changes, host, answers, library: held };
@@ -345,6 +351,15 @@ globalThis.fieldPage = {
   },
   setTerms(terms) {
     termsHeld = terms;
+  },
+  holdTheTerms() {
+    let letGo;
+    const held = new Promise((resolve) => { letGo = resolve; });
+    termsWait = { held, letGo };
+  },
+  letTheTermsGo() {
+    termsWait?.letGo();
+    termsWait = null;
   },
   // The block at the top level by its index chosen whole, as a click on its handle chooses it.
   chooseBlock(index) {

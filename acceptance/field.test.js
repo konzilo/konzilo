@@ -4891,6 +4891,38 @@ describe('the image\'s dialog, as its picture comes in', () => {
   }
 });
 
+// A post list's dialog reads its taxonomies' terms afresh as it opens, and they come a moment
+// after, while an editor presses one of its buttons; a term the list names that is no longer there
+// is said above its conditions.
+describe('a post list\'s dialog, as the terms come in', () => {
+  const GONE = '::post-list{type="article" include="category:n1ews,g0ne topics:a1so" presentation="list"}';
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`keeps Add a condition where it stands, so that a press begun before they come adds one, in ${name}`, async () => {
+      const site = await openFieldPage({ engine });
+      try {
+        const { page, seen } = await site.newPage();
+        const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
+        await call('open', `One\n\n${GONE}`, { lists: LISTS, terms: TERMS });
+        await page.locator('.konzilo-post-list-warnings li').first().waitFor();
+        await call('holdTheTerms');
+        await page.locator('.konzilo-post-list-sentence').click();
+        const editing = page.getByRole('dialog', { name: 'Edit the post list' });
+        const box = await editing.getByRole('button', { name: 'Add a condition' }).boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await call('letTheTermsGo');
+        await page.evaluate(() => new Promise((resolve) => { setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(resolve)), 0); }));
+        await page.mouse.up();
+        await editing.locator('.konzilo-post-list-condition').waitFor({ timeout: 5000 });
+        assert.match(await editing.locator('.konzilo-post-list-gone').textContent(), /no longer there \(g0ne\).*no longer there \(a1so\)/s);
+        assert.deepEqual(seen.errors, []);
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
 // A form is placed through a dialog of the field's own, and each engine has its own idea of a
 // `<select>` and of the focus a dialog gives back.
 describe('a form from the block menu', () => {
