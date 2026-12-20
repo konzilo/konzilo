@@ -1,0 +1,95 @@
+// The hosted trial's plan (ADR 0109), with no reading of its own: of the acceptance files of one
+// commit, which the gate's selection keeps, which stay on the Mac, each with its owner, and the
+// rest, the portable work still due, split into groups of whole files for GitHub's standard
+// runners, one group a runner, its files one after another as the gate runs them.
+
+import { createHash } from 'node:crypto';
+
+import { budgetOf } from './gate-budgets.js';
+
+// At most five runners at once, the bound the trial is held to.
+export const WORKERS = 5;
+// The setup each runner repeats before its first file: its tools, the browsers and the images,
+// which a group's work must at least match to be worth a runner of its own.
+export const SETUP = 6 * 60_000;
+
+// The checks that no runner of the trial takes, each with its owner, which a merge and a release
+// rest on as before (ADR 0010).
+export const CHECKS = [
+  { check: 'the unit suite on macOS, and each acceptance file the plan leaves on the Mac', owner: 'the gate on the Mac' },
+  { check: 'npm ci, the audit, one copy of the Markdown reader and the unit suite in Linux on the pinned Node', owner: 'the workflow Linux' },
+  { check: "the server test: a release installed, served over HTTPS, updated, rolled back and restored, and a site's budgets on a server", owner: 'the release, on a throwaway server of the lab' },
+];
+
+// How many groups `due` files of `weights` make: none for none, else as many as their work holds
+// setups, at least one, and at most `workers` and the files.
+export function countOf(due, weights, { workers = WORKERS, setup = SETUP } = {}) {
+  if (due.length === 0) return 0;
+  const work = due.reduce((sum, file) => sum + weights[file].ms, 0);
+  return Math.max(1, Math.min(workers, due.length, Math.floor(work / setup)));
+}
+
+// What each file due weighs, in milliseconds: its measured time, else its time budget, which is
+// half as much again as its slowest run and more, else, for a file new to both, the heaviest
+// weight of the others, so that a file nothing has timed is never taken for a light one.
+export function weightsOf(files, { budgets, times = {} }) {
+  const weights = {};
+  for (const file of files) {
+    if (typeof times[file] === 'number') weights[file] = { ms: times[file], from: 'measured' };
+    else if (budgetOf(budgets, file) !== null) weights[file] = { ms: budgetOf(budgets, file), from: 'budget' };
+  }
+  const heaviest = Math.max(0, ...Object.values(weights).map(({ ms }) => ms));
+  for (const file of files) weights[file] ??= { ms: heaviest, from: 'new' };
+  return weights;
+}
+
+// `files` in `count` groups, the heaviest first into the lightest group, the first such group
+// where two weigh the same, each file whole, so that one runner runs it alone as the gate does.
+export function groupsOf(files, weights, count) {
+  const groups = Array.from({ length: count }, (_, at) => ({ group: `g${at + 1}`, files: [], ms: 0 }));
+  const order = [...files].sort((one, other) => weights[other].ms - weights[one].ms || (one < other ? -1 : 1));
+  for (const file of order) {
+    const lightest = groups.reduce((best, group) => (group.ms < best.ms ? group : best));
+    lightest.files.push(file);
+    lightest.ms += weights[file].ms;
+  }
+  return groups;
+}
+
+const listed = (files) => files.join(', ');
+
+// `value` as JSON, each object's keys in order, so that one plan gives one text.
+const canonical = (value) => JSON.stringify(value, (key, held) => (held && typeof held === 'object' && !Array.isArray(held) ? Object.fromEntries(Object.entries(held).sort(([one], [other]) => (one < other ? -1 : 1))) : held));
+
+// The hash a plan goes by: of all it holds but its hash.
+export const hashOf = (plan) => {
+  const { hash, ...rest } = plan;
+  return createHash('sha256').update(canonical(rest)).digest('hex');
+};
+
+// The plan of `commit`'s acceptance files `files`, the required set: `selection` the gate's, as
+// selectFiles() gives it, whose kept passes stand and whose files to run are due, or null, where
+// every file is due; `local` each file that stays on the Mac, { owner, why }; `budgets` the gate's
+// time budgets; `times` each file's measured time; `workers` the most runners; `setup` what each
+// repeats; `inputs` what the files run on that the commit fixes, which a group's result must
+// match. Gives { commit, inputs, required, kept, local, checks, groups, weights, why, due, workers, says,
+// hash }: the groups, the local files and the kept passes are the required set, each file once.
+export function planOf({ commit, files, selection = null, local = {}, budgets, times = {}, workers = WORKERS, setup = SETUP, inputs = {} }) {
+  const required = [...files].sort();
+  const known = new Set(required);
+  const strangers = [...new Set([...(selection ?? []).map(({ file }) => file), ...Object.keys(local)])].filter((file) => !known.has(file)).sort();
+  if (strangers.length > 0) throw new Error(`not among the acceptance files: ${listed(strangers)}`);
+  const chosen = new Map((selection ?? required.map((file) => ({ file, run: true, why: 'no selection: every file runs' }))).map((one) => [one.file, one]));
+  const left = required.filter((file) => !chosen.has(file));
+  if (left.length > 0) throw new Error(`the selection leaves out ${listed(left)}`);
+  const kept = required.filter((file) => !chosen.get(file).run).map((file) => ({ file, from: chosen.get(file).from }));
+  const toRun = required.filter((file) => chosen.get(file).run);
+  const stays = toRun.filter((file) => local[file]).map((file) => ({ file, owner: local[file].owner, why: local[file].why }));
+  const due = toRun.filter((file) => !local[file]);
+  const weights = weightsOf(due, { budgets, times });
+  const groups = groupsOf(due, weights, countOf(due, weights, { workers, setup }));
+  const why = Object.fromEntries(due.map((file) => [file, chosen.get(file).why]));
+  const says = due.length === 0 ? 'no acceptance file is due, so no group runs' : `${due.length} files due in ${groups.length} groups`;
+  const plan = { commit, inputs, required, kept, local: stays, checks: CHECKS, groups, weights, why, due: due.length, workers, says };
+  return { ...plan, hash: hashOf(plan) };
+}
