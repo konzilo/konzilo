@@ -35,7 +35,9 @@
 //                                                   certifies no release
 //
 // with the environment server/site.test.js says, KONZILO_TEST_CA=production among it at a release.
-// It times each step of its setup and cleanup into the run's record (server/lib/record.js).
+// It writes the content on this machine while its server is made, named and reached, and installs
+// the site once both are done, and times each step of its setup and cleanup into the run's record,
+// those that ran beside each other said so (server/lib/record.js).
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -58,7 +60,7 @@ import { changeOf, heldBack, READ, readingsOf } from './lib/readings.js';
 import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/record.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
-import { asking, certificateAuthority, forgejoApi, removedOnce, until, wait } from './lib/run.js';
+import { asking, certificateAuthority, forgejoApi, removedOnce, together, until, wait } from './lib/run.js';
 import { focusFrom, outside, wantedReleases } from './lib/scenarios.js';
 import { siteRepository } from './lib/site-repository.js';
 
@@ -220,25 +222,28 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       message: 'Add the server test\'s stand-in SMTP server',
     });
     run?.mark({ mark: 'reached', file: 'budgets', ...reachedOf(repository, THIS) });
-    say(`writing ${wanted.content} as source files`);
-    mkdirSync(join(work, 'content'));
-    ({ articles } = await setup('content', () => budgetContent({ site: repository.work, articles: wanted.articles, into: join(work, 'content') })));
-    [saved] = articles;
     const zone = `${lab.label}.${lab.names.zone}`;
     names = siteNames(zone);
-
     execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `${lab.label}-key`, '-f', join(work, 'key')]);
-    server = await setup('server', () => making.server(lab.label, readFileSync(join(work, 'key.pub'), 'utf8').trim(), { ipv6: false, type: wanted.type }));
-    assert.equal(server.type, wanted.type);
-    await setup('names', () => making.point(Object.values(names), server.ipv4));
-    remote = remoteServer({ address: server.ipv4, key: join(work, 'key'), knownHosts: join(work, 'known_hosts'), log });
-    await setup('server', () => remote.reachable());
-    await remote.run(`mkdir -p -m 0700 ${PLACES.test}`, { quiet: true });
-    if (ROOTS.length > 0) await remote.write(`${PLACES.test}/certificate-roots.pem`, TRUSTED.join('\n'));
-    else await remote.run(`cat ${PRODUCTION_ROOTS.join(' ')} > ${PLACES.test}/certificate-roots.pem`, { quiet: true });
-    tunnelBack = await remote.reverse({ [releases.port]: releases.port, [repository.port]: repository.port });
-    say('waiting for the zone\'s servers to answer with the names');
-    await setup('names', () => making.served());
+    mkdirSync(join(work, 'content'));
+
+    // The content written here while the server is made, named and reached, and the install once
+    // both are done, each step timed as it runs.
+    say(`writing ${wanted.content} as source files, beside the server's making`);
+    [{ articles }] = await together(() => setup('content', () => budgetContent({ site: repository.work, articles: wanted.articles, into: join(work, 'content') })), async () => {
+      server = await setup('server', () => making.server(lab.label, readFileSync(join(work, 'key.pub'), 'utf8').trim(), { ipv6: false, type: wanted.type }));
+      assert.equal(server.type, wanted.type);
+      await setup('names', () => making.point(Object.values(names), server.ipv4));
+      remote = remoteServer({ address: server.ipv4, key: join(work, 'key'), knownHosts: join(work, 'known_hosts'), log });
+      await setup('server', () => remote.reachable());
+      await remote.run(`mkdir -p -m 0700 ${PLACES.test}`, { quiet: true });
+      if (ROOTS.length > 0) await remote.write(`${PLACES.test}/certificate-roots.pem`, TRUSTED.join('\n'));
+      else await remote.run(`cat ${PRODUCTION_ROOTS.join(' ')} > ${PLACES.test}/certificate-roots.pem`, { quiet: true });
+      tunnelBack = await remote.reverse({ [releases.port]: releases.port, [repository.port]: repository.port });
+      say('waiting for the zone\'s servers to answer with the names');
+      await setup('names', () => making.served());
+    });
+    [saved] = articles;
     say(`installing the site, which pins ${THIS}, by the line`);
     const installed = await setup('install', () => install(remote, core, [
       '--repository', repository.address,
