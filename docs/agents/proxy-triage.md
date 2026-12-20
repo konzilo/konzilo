@@ -14,7 +14,7 @@ Rounds repeat within a run until no fork is left to put (at most five).
 
 ## Running it
 
-1. **The packages:** those Thomas has put in scope, in their order, each one still `needs-triage`: #135 (print), #138 (developer tools), #139 (the design tool), #137 (the demo). Another package only when Thomas names it.
+1. **The packages:** those Thomas names, in their order, each one still `needs-triage`.
 2. **For each in turn,** start `Workflow({ name: "proxy-triage", args: { package: <number>, date: "<today, YYYY-MM-DD>" } })`. A session that began before the workflow file existed, or last changed, does not know it by name (or runs its old copy), and passes `scriptPath: ".claude/workflows/proxy-triage.js"` (as an absolute path) instead.
 3. **When a run returns,** start the next package's run at once. Do not stop, do not ask Thomas anything, and do not wait for him between packages.
    - **Recorded:** the run returns `recorded`.
@@ -57,7 +57,7 @@ As `packages.md` says, with these additions:
   - "Settled for Thomas on <date> by his stand-in, from `docs/agents/compass.md`; he may veto each:" for the stand-in's;
   - "Left to the agent, each a choice Thomas may veto:" for the rest.
 - **A decision that changes an ADR or the glossary** is committed on `main` and pushed, pulling first. It touches docs only, since a builder may be at work.
-- **The rest:** each issue gets its brief, label, split, tickets and blockers. An issue the package needs in Konzilo Design, the demo or the hosting layer is filed there, as a sub-issue of the package (`autonomy.md`). The package gets its comment and `ready-for-agent`.
+- **The rest:** each issue gets its brief, label, split, tickets and blockers, a blocker only for a real prerequisite and a brief that names its own proofs, as `packages.md`, *Triaging a package*, says. An issue the package needs in Konzilo Design, the demo or the hosting layer is filed there, as a sub-issue of the package (`autonomy.md`). The package gets its comment and `ready-for-agent`.
 - **Clean up:** the drafts file and the state file are deleted.
 
 ## What a run costs

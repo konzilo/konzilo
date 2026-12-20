@@ -1,8 +1,9 @@
 // Whether the machine is ready for expensive work (scripts/machine-check.js): Node of the pin's
 // major, read through scripts/versions, and whether an unattended updater may replace it; Docker
 // answering; free disk; memory pressure; the network names the work needs; and what changed of
-// the toolchain while a run went on. It reads the machine and changes nothing: a stop names the
-// next action, and never restarts, cleans or reconfigures anything by itself.
+// the toolchain while a run went on. It reads the machine and changes nothing: it stops a run only
+// where a verdict could not hold, reports the machine's resources as the gate's report does, and
+// never restarts, cleans or reconfigures anything by itself.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -64,16 +65,20 @@ test('warns of a Node an unattended updater may replace during the run, and of a
   assert.match(two.warnings[0].found, /v26\.14\.0.*v26\.15\.1/);
 });
 
-test('stops below 10 GiB of free disk and warns below 30, in the home folder or the temporary one', () => {
-  assert.deepEqual(whats(readinessOf(facts({ disk: { homeFreeBytes: 9 * GiB, temporaryFreeBytes: 400 * GiB } }), { purpose: 'gate' }).stops), ['disk']);
+test('warns of free disk below 30 GiB, in the home folder or the temporary one, more strongly below 10, and stops no run for it', () => {
+  const low = readinessOf(facts({ disk: { homeFreeBytes: 9 * GiB, temporaryFreeBytes: 400 * GiB } }), { purpose: 'gate' });
+  assert.equal(low.ready, true);
+  assert.deepEqual(whats(low.warnings), ['disk']);
+  assert.match(low.warnings[0].next, /will likely fail in the machine/);
   assert.deepEqual(whats(readinessOf(facts({ disk: { homeFreeBytes: 400 * GiB, temporaryFreeBytes: 20 * GiB } }), { purpose: 'gate' }).warnings), ['disk']);
   assert.deepEqual(whats(readinessOf(facts({ disk: { homeFreeBytes: null, temporaryFreeBytes: null } }), { purpose: 'gate' }).warnings), ['disk']);
 });
 
-test('stops at critical memory pressure, warns at a warning or a swap nearly full, and asks for no restart', () => {
+test('warns of memory pressure, critical or at a warning, and of a swap nearly full, stops no run for it and asks for no restart', () => {
   const critical = readinessOf(facts({ memory: { pressure: 'critical', swapUsedMiB: 0, swapTotalMiB: 0 } }), { purpose: 'gate' });
-  assert.deepEqual(whats(critical.stops), ['memory']);
-  assert.match(critical.stops[0].next, /starts, restarts and cleans nothing/);
+  assert.equal(critical.ready, true);
+  assert.deepEqual(whats(critical.warnings), ['memory']);
+  assert.match(critical.warnings[0].next, /starts, restarts and cleans nothing/);
   assert.deepEqual(whats(readinessOf(facts({ memory: { pressure: 'warning', swapUsedMiB: 0, swapTotalMiB: 0 } }), { purpose: 'gate' }).warnings), ['memory']);
   assert.deepEqual(whats(readinessOf(facts({ memory: { pressure: 'normal', swapUsedMiB: 7000, swapTotalMiB: 8192 } }), { purpose: 'gate' }).warnings), ['memory']);
 });

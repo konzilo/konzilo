@@ -8,9 +8,11 @@
 // run, with a Node of the pin installed apart from any updater where a version manager has one;
 // Docker, answering, and the size of its machine; the free disk in the home folder and the
 // temporary one; the memory pressure and the swap; and whether the network names the work needs
-// resolve. It stops a run only where its verdict could not hold, and warns where it may; a stop
-// names the next action, and the check starts, restarts and cleans nothing and changes no setting
-// of the machine by itself.
+// resolve. It stops a run only where its verdict could not hold, a Node of another major, no
+// Docker, a release's or a server test's names unresolved, and warns of the rest: of the
+// machine's resources, disk and memory, it reports, as the gate's report does, and sets no hard
+// limit (ADR 0101). Each finding names the next action, and the check starts, restarts and cleans
+// nothing and changes no setting of the machine by itself.
 //
 //   node scripts/machine-check.js [gate|acceptance|release|server]
 //
@@ -26,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { swapOf } from './gate-host.js';
 
 const GiB = 1024 ** 3;
-const STOP_BELOW = 10 * GiB;
+const LOW = 10 * GiB;
 const WARN_BELOW = 30 * GiB;
 const SMALLEST = { processors: 4, memoryBytes: 6 * GiB };
 
@@ -102,14 +104,14 @@ export function readinessOf(facts, { purpose = 'gate' } = {}) {
   // Disk: the home folder's and the temporary one's.
   const free = [['the home folder', disk?.homeFreeBytes], ['the temporary folder', disk?.temporaryFreeBytes]];
   const unread = free.filter(([, bytes]) => bytes === null || bytes === undefined);
-  const low = free.filter(([, bytes]) => Number.isFinite(bytes) && bytes < STOP_BELOW);
-  const short = free.filter(([, bytes]) => Number.isFinite(bytes) && bytes >= STOP_BELOW && bytes < WARN_BELOW);
-  if (low.length > 0) stops.push({ what: 'disk', found: low.map(([where, bytes]) => `${gib(bytes)} free in ${where}`).join(', '), next: `free disk by hand, at least ${gib(STOP_BELOW)}, removing only what is your own, by name; ${BY_HAND}` });
+  const low = free.filter(([, bytes]) => Number.isFinite(bytes) && bytes < LOW);
+  const short = free.filter(([, bytes]) => Number.isFinite(bytes) && bytes >= LOW && bytes < WARN_BELOW);
+  if (low.length > 0) warnings.push({ what: 'disk', found: low.map(([where, bytes]) => `${gib(bytes)} free in ${where}`).join(', '), next: `a whole gate will likely fail in the machine below ${gib(LOW)}: free disk by hand before it, removing only what is your own, by name; ${BY_HAND}` });
   else if (short.length > 0) warnings.push({ what: 'disk', found: short.map(([where, bytes]) => `${gib(bytes)} free in ${where}`).join(', '), next: `a whole gate wants more than ${gib(WARN_BELOW)}; free disk by hand where a person may` });
   else if (unread.length > 0) warnings.push({ what: 'disk', found: `no free space read for ${unread.map(([where]) => where).join(' or ')}`, next: 'look at the free disk by hand before a long run' });
 
   // Memory: the system's pressure and the swap.
-  if (memory?.pressure === 'critical') stops.push({ what: 'memory', found: 'memory pressure critical', next: `wait until it falls, or close what weighs on it by hand; ${BY_HAND}` });
+  if (memory?.pressure === 'critical') warnings.push({ what: 'memory', found: 'memory pressure critical', next: `a run under it will likely fail in the machine: wait until it falls, or close what weighs on it by hand; ${BY_HAND}` });
   else if (memory?.pressure === 'warning') warnings.push({ what: 'memory', found: 'memory pressure at a warning', next: 'a run under pressure may fail in the machine: close what weighs on it by hand where a person may' });
   else if (memory?.swapTotalMiB > 0 && memory.swapUsedMiB / memory.swapTotalMiB >= 0.75) warnings.push({ what: 'memory', found: `swap ${Math.round(memory.swapUsedMiB)} of ${Math.round(memory.swapTotalMiB)} MiB used`, next: 'a machine long up with its swap nearly full slows containers and file events: restarting it is a person\'s choice, before a long run' });
 
