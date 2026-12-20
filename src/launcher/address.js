@@ -76,7 +76,9 @@ export async function listedReleases({ address, store, maxAge = 0, fetch: get = 
   for (let pages = 0; page && pages < PAGES; pages += 1) {
     let answer;
     try {
-      answer = await get(page, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'konzilo' }, signal: AbortSignal.timeout(WAIT) });
+      // Plain JSON, which GitHub answers in its own form, and a mirror as it is: GitHub's own media
+      // type, application/vnd.github+json, has been answered 500 without a compressed answer asked.
+      answer = await get(page, { headers: { accept: 'application/json', 'user-agent': 'konzilo' }, signal: AbortSignal.timeout(WAIT) });
     } catch (error) {
       throw new AddressSilence(address, error.cause?.code ?? error.cause?.message ?? error.message);
     }
