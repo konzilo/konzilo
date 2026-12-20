@@ -37,10 +37,10 @@ test("the editor's sources are what the web image's Dockerfile copies into the s
 });
 
 test("a run's records give its reach: what it loaded, read, listed and started, and the editor where it drove a browser", () => {
-  const reach = reachFrom(['f src/a.js', 'f src/a.js', 'd site-template/demo-content/posts', 't src/archive', 'x bin/new-site', 'x bin/konzilo.js', 'x compose/builder/prepare-site.sh', 'b'], { editor: ['src/cms', 'scripts/build-editor.js'], containers: 3 });
-  assert.deepEqual(reach.files, ['bin/konzilo.js', 'bin/new-site', 'compose/builder/prepare-site.sh', 'compose/image-signing-key.pub', 'scripts/versions', 'src/a.js', 'src/core-signatures.js', 'versions.env']);
+  const reach = reachFrom(['f src/a.js', 'f src/a.js', 'd site-template/demo-content/posts', 't src/archive', 'x scripts/versions', 'x bin/konzilo.js', 'x compose/builder/prepare-site.sh', 'b'], { editor: ['src/cms', 'scripts/build-editor.js'], containers: 3 });
+  assert.deepEqual(reach.files, ['bin/konzilo.js', 'compose/builder/prepare-site.sh', 'scripts/versions', 'src/a.js', 'versions.env']);
   assert.deepEqual(reach.lists, ['site-template/demo-content/posts']);
-  assert.deepEqual(reach.trees, ['scripts/build-editor.js', 'site-template/files', 'src/archive', 'src/cms']);
+  assert.deepEqual(reach.trees, ['scripts/build-editor.js', 'src/archive', 'src/cms']);
   assert.deepEqual(reach.unmeasured, []);
   // A browser with no site in containers loads no editor the web server serves.
   assert.deepEqual(reachFrom(['b'], { editor: ['src/cms'], containers: 0 }).trees, []);
