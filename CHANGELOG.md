@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A press on *Upload a new image* in the image chooser is no longer lost where the library's entries came in while the button was held down. The chooser stands in the middle of the page and grew as they came in, which moved the button up from under the pointer, so that the press was let go on the list, and nothing came of it. The chooser now keeps one size whatever it shows, 720 pixels high, room for its upload form with a picture chosen, or the window's height less 64 pixels where that is less, so that what it holds stays where it stood as the entries come in and as it turns to the upload form, *Add images* at its foot for a gallery too. Thomas may veto: the chooser's one size (ADR 0055).
+
 ## [0.41.0] – 2026-12-18
 
 ### Added
