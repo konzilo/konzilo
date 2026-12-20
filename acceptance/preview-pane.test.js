@@ -642,6 +642,19 @@ for (const [name, engine] of Object.entries(ENGINES)) {
         return arrive;
       };
       const asked = (path) => until(`${path} asked for`, () => held.get(path).asked);
+      // A new form of `collection`, opened anew where one stands open at its address already, as
+      // after a test before.
+      const openAnew = async (collection) => {
+        const left = await page.evaluate((list) => {
+          const fields = document.querySelectorAll('section.field');
+          if (fields.length === 0 || window.location.hash === list) return false;
+          for (const field of fields) field.dataset.left = '';
+          window.location.hash = list;
+          return true;
+        }, '#/collections/articles');
+        if (left) await page.locator('section.field[data-left]').first().waitFor({ state: 'detached' });
+        await openNew(page, collection);
+      };
       const pane = () => page.frameLocator('iframe.preview');
       const waiting = () => pane().getByRole('status').filter({ hasText: new RegExp(WAITED.join('|')) });
       const busy = () => pane().locator('[aria-busy="true"]').count();
@@ -665,7 +678,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
         const image = heldBack('/a-slow-image.png', Buffer.from(PNG, 'base64'), 'image/png');
         const shown = heldBack('/a-slow-page/', pageOf('A slow page', '<img src="/a-slow-image.png" width="240" height="160" alt="A lamp">'));
         arrive();
-        await openNew(page, 'articles');
+        await openAnew('articles');
         const word = waiting();
         await word.waitFor();
         // When the word goes, by the pane's clock.
@@ -719,7 +732,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
         const old = heldBack('/an-old-page/', pageOf('The old page', '<script src="/an-old-script.js"></script><p>The rest of the old page</p>'));
         const next = heldBack('/a-new-page/', pageOf('The new page'));
         arrive();
-        await openNew(page, 'articles');
+        await openAnew('articles');
         const word = waiting();
         await word.waitFor();
         // The old page arrives, and is read as far as a script of its own, which is held back.
@@ -747,7 +760,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
         const first = heldBack('/the-first-form/', pageOf('The first form\'s page'));
         const second = heldBack('/the-second-form/', pageOf('The second form\'s page'));
         arrive();
-        await openNew(page, 'articles');
+        await openAnew('articles');
         await waiting().waitFor();
         await asked('/the-first-form/');
         answer = { address: '/the-second-form/', refusals: [] };
