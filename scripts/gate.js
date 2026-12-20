@@ -119,7 +119,7 @@ const commit = read('git', ['rev-parse', '--short', 'HEAD'], root).stdout.trim()
 const release = given.includes('--release') || /^Release \d+\.\d+\.\d+/.test(read('git', ['log', '-1', '--format=%s'], root).stdout);
 const mode = short ? 'short' : given.includes('--checks') ? 'checks' : release ? 'release' : given.includes('--whole') ? 'whole' : 'gate';
 // The machine before the gate's first clone, and samples of it until its end, in its report (ADR 0101).
-const sampler = startSampler({ commit });
+const sampler = startSampler({ commit, label: mode === 'short' ? 'short-check' : 'gate' });
 const node = read('sh', [join(root, 'scripts/versions'), 'NODE_RELEASE'], root).stdout.trim();
 const folder = mkdtempSync(join(realpathSync(tmpdir()), 'konzilo-gate-'));
 const container = `konzilo-gate-${process.pid}`;
