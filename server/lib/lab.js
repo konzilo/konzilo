@@ -64,6 +64,15 @@ async function roomIn(lab, { every = 30_000, within = 3_600_000, log = () => {} 
   }
 }
 
+// What is left of the run of `lab`'s label where the lab keeps servers and names: each server with
+// the lab's labels named by the label or by a name that starts with it and a hyphen, and each record
+// at or below the label, where the adapter that sets them lists them; none where nothing is.
+export async function leftOf(lab) {
+  const servers = (await lab.servers.list(lab.labels)).filter(({ name }) => name === lab.label || name.startsWith(`${lab.label}-`));
+  const records = lab.names.below ? await lab.names.below(lab.label) : [];
+  return [...servers.map(({ name }) => `the server ${name}`), ...records.map(({ name, type }) => `the record ${name} ${type}`)];
+}
+
 // What a run makes in `lab`, remembered as it is made, and removed by remove() whatever happened:
 // { server(name, publicKey), point(names, address), repoint(names, address), served(), remove() }.
 // A making the provider refuses for want of room is asked again every `every` ms.
