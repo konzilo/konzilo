@@ -490,6 +490,10 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Server test**: The test, `npm run server`, that makes a throwaway server and fresh names in the test zone, starts a site there as an own server is started, proves what no local copy can, holds it to its budgets, and removes the server and its names. _Avoid_: end-to-end test, smoke test, live test.
 
+**Candidate**: The release of the checkout that the server test makes once an invocation, as a release makes it, and both its files prove, its package as `npm pack` made it, which a release publishes once the server test certifies it (ADR 0107). _Avoid_: build, artefact, release candidate (for a version's `-rc` stand-ins).
+
+**Focused check**: A run of one scenario of the server test, `npm run server -- --focus <scenario>`, on fresh servers, with the setup it needs and nothing after it, which says so and certifies no release (ADR 0107). _Avoid_: quick server test, partial run, smoke test.
+
 **Budget**: A limit that a measure of the core's images or of a site on a server keeps within, and whose breach fails the run: each image's size, which the gate measures, and a site's start, idle memory, save to the public page and first byte of a page, which the server test measures on one server type, each set by measuring, held in `compose/budgets.json` and said in ADR 0005. _Avoid_: threshold, target, SLO.
 
 **Turn**: The one run at a time on a machine that may start Compose, a browser or an image build of the core, whichever clone or session it comes from: the gate, the acceptance suite or a file of it, a release's image builds and the server test's each take it first, wait while another run holds it, and give it back as they end, and a run one of them starts rides on its turn (ADR 0014). _Avoid_: slot, lock, mutex.
@@ -500,9 +504,11 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Gate record**: The record a machine keeps of its gates, outside any clone, in `~/.konzilo/gate-record.jsonl` unless `KONZILO_GATE_RECORD` names another: what each gate read, ran, kept and found, file by file, with each phase's and file's time, what was found of each red, and each file's runs alone, which the next gate reads to tell which passes it may keep (ADR 0102). _Avoid_: cache, history, database.
 
-**Kept pass**: An acceptance file's pass from an earlier gate that a gate keeps in place of running the file, while nothing it runs on has changed: its own text, the rest of the tree, the versions a site resolves, the images' digests, Node, Docker, the browsers, the system and the profile, with no limit of time (ADR 0102). _Avoid_: cached result, skipped test, reused run.
+**Kept pass**: An acceptance file's pass from an earlier gate that a gate keeps in place of running the file, while nothing it runs on has changed: its own text, its reach, or the rest of the tree where its reach was not recorded, the versions a site resolves, the images' packages, and their digests where its reach was not recorded, Node, Docker, the browsers, the system and the profile, with no limit of time (ADR 0102). _Avoid_: cached result, skipped test, reused run.
 
 **Open red**: An acceptance file's red that the gate record holds until whoever looked into it closes it, with why: its file runs at every gate and keeps no pass, and a second red of it while open is its red come again, which holds every gate red until it is explained, fixed and closed (ADR 0102). _Avoid_: flake, known failure, quarantine.
+
+**Reach**: What an acceptance file's run reached of the core's tree, measured as it ran by every Node of the run, on this machine and in its sites' containers: each module loaded, file read, opened, looked at or looked for, folder listed, and program started, with the editor's sources where its browser met a site; kept beside the gate record, and compared at the next gate with what changed since the file passed, so that only the files a change reaches run again (ADR 0103). _Avoid_: coverage, dependencies, impact.
 
 **Short check**: A run of chosen acceptance files by an author at work, `npm run gate -- --short`, `npm run acceptance` outside the gate, or fewer than ten runs alone, which says so, earns no gate's green and keeps no pass (ADR 0102). _Avoid_: quick gate, partial gate, smoke test.
 

@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { budgetFrom, lowered, orphaned, overrunsOf, proposalsOf, readBudgets, unbudgeted, withBudgets } from '../scripts/gate-budgets.js';
-import { historyOf, outcomeOf, selectFiles, summaryOf } from '../scripts/gate-passes.js';
+import { historyOf, lineOf, outcomeOf, selectFiles, summaryOf } from '../scripts/gate-passes.js';
 
 const A = 'acceptance/archive.test.js';
 const B = 'acceptance/backup.test.js';
@@ -19,7 +19,7 @@ const C = 'acceptance/compose.test.js';
 const D = 'acceptance/documents.test.js';
 
 // What every file runs on, the same in each gate here.
-const machine = { shared: 't', resolved: 'r', images: 'i', node: 'v26', docker: '29', browsers: 'b', system: 's', profile: 'ceilings' };
+const machine = { shared: 't', resolved: 'r', images: 'i', packages: 'p', node: 'v26', docker: '29', browsers: 'b', system: 's', profile: 'ceilings' };
 const own = { [A]: 'a', [B]: 'b', [C]: 'c', [D]: 'd' };
 
 // The events of the gate `id`: each run of `runs` a file's [file, result, seconds, budget in
@@ -103,6 +103,36 @@ test('a pass is kept only from a run within its budget, so that a file over it r
   assert.deepEqual(selection.filter(({ run }) => run).map(({ file, why }) => [file, why]), [[C, 'its last run was over its time budget'], [D, 'its last run was over its time budget']]);
 });
 
+test("a pass kept from a file's run once more holds that run's reach, and reading both runs' records counts", () => {
+  // A's first run reached r-1 over its budget, its run once more r-2 within it; C's both over.
+  const withReach = (events, reaches) => events.map((event) => (event.kind === 'file' ? { ...event, ...reaches.shift() } : event));
+  const history = historyOf([
+    ...withReach(gate('g1', [[A, 'passed', 130, 120], [C, 'passed', 135, 120]]), [{ reach: 'r-1', reachMs: 400 }, { reach: 'r-3', reachMs: 300 }]),
+    ...withReach(gate('g1', [[A, 'passed', 110, 120, true], [C, 'passed', 125, 120, true]], 'red').slice(2), [{ reach: 'r-2', reachMs: 500 }, { reach: 'r-4', reachMs: 200 }]),
+  ]);
+  assert.equal(history.files[A].pass.reach, 'r-2');
+  assert.equal(history.gates.get('g1').files[A].reachMs, 900);
+  assert.equal(history.files[C].pass, null);
+  // A run once more that could not be followed leaves the pass with no reach, kept as one without.
+  const unfollowed = historyOf([
+    ...withReach(gate('g2', [[A, 'passed', 130, 120]]), [{ reach: 'r-1', reachMs: 400 }]),
+    ...withReach(gate('g2', [[A, 'passed', 110, 120, true]], 'passed').slice(2), [{ reach: null, unmeasured: ['docker run, whose Node records nothing'], reachMs: 100 }]),
+  ]);
+  assert.equal(unfollowed.files[A].pass.reach, null);
+});
+
+test('a gate red on time alone is cleared by no green gate on its own commit, only by one on a later commit that holds it', () => {
+  // g1 on commit-g1 is red for C over its budget twice; the change that made C faster, or gave it
+  // more, is a later commit.
+  const contains = (earlier, later) => earlier === later || (earlier === 'commit-g1' && later === 'commit-g3');
+  const onLine = (head) => ({ onLine: (commit) => contains(commit, head), contains });
+  const red = [...gate('g1', [[A, 'passed', 100, 120], [C, 'passed', 135, 120]]), ...gate('g1', [[C, 'passed', 125, 120, true]], 'red').slice(2)];
+  const again = gate('g2', [[C, 'passed', 110, 120]], 'passed').map((event) => (event.kind === 'gate' ? { ...event, commit: 'commit-g1' } : event));
+  assert.equal(outcomeOf(historyOf(red), 'g1').outcome, 'red');
+  assert.equal(lineOf(historyOf([...red, ...again]), onLine('commit-g1')), 'red');
+  assert.equal(lineOf(historyOf([...red, ...gate('g3', [[C, 'passed', 110, 120]], 'passed')]), onLine('commit-g3')), 'passed');
+});
+
 test('a red, and a run of a record without budgets, is not judged by time', () => {
   const red = historyOf([...gate('g1', [[A, 'red', 300, 120]]), ...gate('g1', [], 'red').slice(2)]);
   assert.deepEqual(overrunsOf(red, 'g1'), []);
@@ -131,9 +161,9 @@ test("the summary gives each file's time against its budget, with its times befo
   const budgets = { setOn: '2026-12-20', seconds: { [A]: 300, [B]: 240, [C]: 240, [D]: 120 } };
   const lines = summaryOf({ history, id: 'g3', outcome, ms: 2_270_000, budgets });
   assert.equal(lines[0], 'gate: red on commit-g, 3 files ran and 1 kept, in 37 min 50 s');
-  assert.ok(lines.includes(`  ${A}: ran, passed in 2 min 10 s, within its 5 min (1 min 40 s and 1 min 50 s in the 2 gates before, the latest first)`), lines.join('\n'));
-  assert.ok(lines.includes(`  ${B}: ran, passed in 4 min 10 s, over its 4 min, and within it in 3 min 50 s when run once more (3 min 20 s before)`));
-  assert.ok(lines.includes(`  ${C}: ran, passed in 5 min, over its 4 min, and over it again in 4 min 50 s when run once more: over its budget`));
+  assert.ok(lines.includes(`  ${A}: ran, passed in 2 min 10 s, within its 5 min (1 min 40 s and 1 min 50 s in the 2 gates before, the latest first); it has no pass`), lines.join('\n'));
+  assert.ok(lines.includes(`  ${B}: ran, passed in 4 min 10 s, over its 4 min, and within it in 3 min 50 s when run once more (3 min 20 s before); it has no pass`));
+  assert.ok(lines.includes(`  ${C}: ran, passed in 5 min, over its 4 min, and over it again in 4 min 50 s when run once more: over its budget; it has no pass`));
   assert.ok(lines.includes(`  ${D}: kept from g1 on commit-g, 2026-12-20 08:06 UTC (1 min when it ran, of its 2 min)`));
   // The phases but the acceptance files' own, 760 s, and each file's first run or kept time, 740 s.
   assert.ok(lines.includes("  a whole gate: about 25 min by this gate's phases and each file's time, a kept file's when it ran, against the target of two hours; the files' budgets come to 15 min"));
@@ -150,8 +180,8 @@ test('a short check of a file with no budget says what the rule gives from its r
   const history = historyOf(events);
   const outcome = outcomeOf(history, 's1', { interrupted: true });
   const lines = summaryOf({ history, id: 's1', outcome, ms: 400_000, budgets: { seconds: { [B]: 240 } } });
-  assert.ok(lines.includes(`  ${A}: ran, passed in 52 s, with no time budget, for which the rule gives 1 min 30 s from this run`), lines.join('\n'));
-  assert.ok(lines.includes(`  ${B}: ran, passed in 4 min 10 s, over its 4 min, and not run once more`));
+  assert.ok(lines.includes(`  ${A}: ran, passed in 52 s, with no time budget, for which the rule gives 1 min 30 s from this run; it has no pass`), lines.join('\n'));
+  assert.ok(lines.includes(`  ${B}: ran, passed in 4 min 10 s, over its 4 min, and not run once more; it has no pass`));
   assert.ok(lines.includes('  over once 1: backup'));
   // A short check runs the files given, with none of the checks, which is no whole gate.
   assert.ok(!lines.some((line) => line.startsWith('  a whole gate')));

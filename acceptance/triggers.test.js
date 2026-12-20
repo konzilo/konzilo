@@ -23,6 +23,8 @@ import { siteDescription } from '../src/site-description.js';
 import { twoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES, openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
+import { routed } from './lib/routes.js';
+import { saveSeen } from './lib/saved.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 // The refusal at Save of a moment alone that has passed.
@@ -47,6 +49,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
         }, path.split('/'));
       } catch (error) {
         if (tries <= 1) throw error;
+        // A moment for Sveltia to finish the file before it is read again.
         await page.waitForTimeout(300);
         return fileAt(path, tries - 1);
       }
@@ -130,7 +133,8 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await press(second.getByRole('group', { name: 'Conditions, row 2' }), 'Remove the condition');
       assert.equal(await second.getByRole('group', { name: 'Conditions, row 2' }).count(), 0);
 
-      // A post published before the save does not count, so the trigger counts from the save.
+      // A post published before the save does not count, so the trigger counts from the save. Its
+      // moment is in whole seconds, so a second goes by first, and the save's is not the last change's.
       await page.waitForTimeout(1100);
       const pressed = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
       const held = await saved();
@@ -196,11 +200,11 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
         reason: null,
         at: '2026-11-25T12:00:00Z',
       };
-      await page.context().route('**/_konzilo/status', (route) => route.fulfill({ json: answer }));
+      const answering = await routed(page.context(), '**/_konzilo/status', (route) => route.fulfill({ json: answer }));
       // The service asks Forgejo who is asking, so the page sends what Sveltia signed in with.
       await page.evaluate(() => localStorage.setItem('sveltia-cms.user', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.user') ?? '{}'), token: 'a-token' })));
       await refusedWith('This post waits for ‘The programme’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.');
-      await page.context().unroute('**/_konzilo/status');
+      await answering.off();
     });
 
     inChromium('shows each trigger of a waiting post on the Publishing page, in its rows, ticked where it has happened', async () => {
@@ -216,7 +220,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
         reason: null,
         at: '2026-11-25T12:00:00Z',
       };
-      await page.context().route('**/_konzilo/status', (route) => route.fulfill({ json: answer }));
+      const answering = await routed(page.context(), '**/_konzilo/status', (route) => route.fulfill({ json: answer }));
       await page.evaluate(() => localStorage.setItem('sveltia-cms.user', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.user') ?? '{}'), token: 'a-token' })));
       await page.goto(`${new URL(page.url()).origin}/#/collections/articles`);
       await page.getByRole('radio', { name: 'Publishing' }).click();
@@ -226,7 +230,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.equal(rows.length, 2);
       assert.match(rows[0], /^✓Has happened: on 1 November 2026/);
       assert.match(rows[1], /^and ○Has not happened yet: once a post is published that is of the type article, and has ‘launch’ in its title or ○Has not happened yet: on 1 January 2999/);
-      await page.context().unroute('**/_konzilo/status');
+      await answering.off();
     });
 
     inChromium('lists on the Publishing page a waiting post that will be refused at its moment, with each refusal', async () => {
@@ -240,7 +244,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
         reason: null,
         at: '2026-11-25T12:00:00Z',
       };
-      await page.context().route('**/_konzilo/status', (route) => route.fulfill({ json: answer }));
+      const answering = await routed(page.context(), '**/_konzilo/status', (route) => route.fulfill({ json: answer }));
       await page.evaluate(() => localStorage.setItem('sveltia-cms.user', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.user') ?? '{}'), token: 'a-token' })));
       await page.goto(`${new URL(page.url()).origin}/#/collections/articles`);
       await page.getByRole('radio', { name: 'Publishing' }).click();
@@ -251,7 +255,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.match(said, /Scheduled: goes live .*2999.*\. It will be refused on .*2999.*:/);
       assert.match(said, /the address \/the-harbour-opens\/ belongs to ‘Another post’; change this post’s slug or parent/);
       await page.getByRole('row', { name: /The harbour opens/ }).getByText(/It will be refused on/).waitFor();
-      await page.context().unroute('**/_konzilo/status');
+      await answering.off();
     });
 
     test('has asked nothing outside, and broken no policy', () => {
@@ -330,8 +334,7 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
     const set = (locale) => pane(locale).locator('section.field[data-key-path="group-set"]');
     await set('en_GB').getByRole('checkbox', { name: 'Publish the translations together' }).uncheck();
     assert.equal(await set('sv_SE').getByRole('checkbox').count(), 0, 'read-only in the other language');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await page.getByText('Entry saved.').first().waitFor();
+    await saveSeen(page);
     const id = await idShown();
     const english = frontMatterOf(await fileAt(`articles/en-GB/${id}.md`));
     const swedish = frontMatterOf(await fileAt(`articles/sv-SE/${id}.md`));
@@ -347,7 +350,7 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
     // As the last build read them: an English programme that waits for an English opening night, and
     // a Swedish one that waits for a Swedish premiere.
     const waiting = (file, title, words) => ({ file, version: 'v1', status: 'scheduled', at: null, stillShown: false, id: file.split('/').at(-1).slice(0, -3), type: 'article', title, terms: [], triggers: [[{ published: [[{ words }]], since: '2026-11-20T00:00:00Z', happened: false }]] });
-    await page.context().route('**/_konzilo/status', (route) => route.fulfill({ json: answer([
+    const answering = await routed(page.context(), '**/_konzilo/status', (route) => route.fulfill({ json: answer([
       waiting('articles/en-GB/bbbbbbbbbbbb.md', 'The programme', 'opening'),
       waiting('articles/sv-SE/bbbbbbbbbbbb.md', 'Programmet', 'premiären'),
     ]) }));
@@ -357,8 +360,7 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
       // The Swedish waits for the English programme, which waits for the English opening night: no
       // cycle, since each counts posts in its own language.
       await waitsFor('sv_SE', 'programme');
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await page.getByText('Entry saved.').first().waitFor();
+      await saveSeen(page);
       // The English waits for the English programme: a cycle in English, named by its language.
       await page.getByText('Entry saved.').first().waitFor({ state: 'detached' });
       await waitsFor('en_GB', 'programme');
@@ -374,7 +376,7 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
       await dialog.getByText('Swedish (Sweden): This post waits for ‘Programmet’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.').waitFor();
       await dialog.getByRole('button', { name: 'OK' }).click();
     } finally {
-      await page.context().unroute('**/_konzilo/status');
+      await answering.off();
     }
   });
 
@@ -384,12 +386,11 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
       file: `reports/${tag}/${id}.md`, version: 'v1', status: 'scheduled', at: null, stillShown: false, id, type: 'report', title, terms: [],
       triggers: [[{ published: [[{ type: 'article', label: 'Article' }]], since: '2026-11-20T00:00:00Z', happened }]],
     });
-    await page.context().route('**/_konzilo/status', (route) => route.fulfill({ json: answer(id ? [scheduled('en-GB', 'The lamp count', true), scheduled('sv-SE', 'Lykträkningen', false)] : []) }));
+    const answering = await routed(page.context(), '**/_konzilo/status', (route) => route.fulfill({ json: answer(id ? [scheduled('en-GB', 'The lamp count', true), scheduled('sv-SE', 'Lykträkningen', false)] : []) }));
     await signedIn();
     try {
       await opened('reports', { en_GB: 'The lamp count', sv_SE: 'Lykträkningen' });
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await page.getByText('Entry saved.').first().waitFor();
+      await saveSeen(page);
       id = await idShown();
       const ticks = (locale) => pane(locale).locator('[data-triggers] [data-happened]');
       await ticks('en_GB').first().waitFor({ timeout: 30_000 });
@@ -398,12 +399,12 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
       assert.deepEqual(await ticks('sv_SE').evaluateAll((all) => all.map((one) => one.dataset.happened)), ['false']);
       assert.equal(await pane('en_GB').getByText(/^Swedish \(Sweden\): /).count(), 0, 'and nothing of the other language');
     } finally {
-      await page.context().unroute('**/_konzilo/status');
+      await answering.off();
     }
   });
 
   test('checks each language\'s moment at Save where the status of the others cannot be read', async () => {
-    await page.context().route('**/_konzilo/status', (route) => route.fulfill({ status: 503, body: '' }));
+    const answering = await routed(page.context(), '**/_konzilo/status', (route) => route.fulfill({ status: 503, body: '' }));
     await signedIn();
     try {
       await opened('articles', { en_GB: 'The interval', sv_SE: 'Pausen' });
@@ -416,7 +417,7 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
       await dialog.getByText(`Swedish (Sweden): ${SCHEDULED_AHEAD}`).waitFor();
       await dialog.getByRole('button', { name: 'OK' }).click();
     } finally {
-      await page.context().unroute('**/_konzilo/status');
+      await answering.off();
     }
   });
 

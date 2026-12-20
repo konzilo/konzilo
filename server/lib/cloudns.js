@@ -1,7 +1,7 @@
 // ClouDNS's adapter for setting DNS records (server/lib/lab.js): its API, as a sub-user whom
 // CLOUDNS_SUB_AUTH_USER names, with CLOUDNS_AUTH_PASSWORD, or one whom CLOUDNS_SUB_AUTH_ID names,
-// in the zone KONZILO_TEST_ZONE names. It sets a record by its name and removes it by its ID, and
-// tells when every one of the zone's servers answers with what was set.
+// in the zone KONZILO_TEST_ZONE names. It sets a record by its name and removes it by its ID, lists
+// those below a label, and tells when every one of the zone's servers answers with what was set.
 
 const API = 'https://api.cloudns.net';
 
@@ -39,6 +39,12 @@ export function cloudnsNames(environment, { get = fetch } = {}) {
       } catch (error) {
         if (!/not found|invalid record/i.test(error.message)) throw error;
       }
+    },
+    // The records at the label `label` below the zone and below it, each { id, name, type }.
+    async below(label) {
+      const listed = await call('dns/records.json', {});
+      return Object.values(listed ?? {}).filter(({ host }) => host === label || host.endsWith(`.${label}`))
+        .map(({ id, host, type }) => ({ id: String(id), name: `${host}.${zone}`, type }));
     },
     // Whether every one of the zone's servers answers with the zone as it now is.
     async served() {

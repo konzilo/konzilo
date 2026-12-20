@@ -89,6 +89,7 @@ describe('a site in Compose', () => {
       const text = Buffer.from(content, 'base64').toString();
       if (holds(text)) return text;
       if (Date.now() > deadline) return text;
+      // The next look at the file, until it holds what is looked for or the time is up.
       await page.waitForTimeout(500);
     }
   };
@@ -141,6 +142,8 @@ describe('a site in Compose', () => {
     await page.mouse.move(box.x + box.width / 2, Math.min(Math.max(box.y + 5, 10), page.viewportSize().height - 10));
     for (let tries = 0; await field.count() === 0 && tries < 40; tries += 1) {
       await page.mouse.wheel(0, 600);
+      // Sveltia adds the fields near the view a moment after the wheel turns; the loop looks for
+      // the field after each turn.
       await page.waitForTimeout(250);
     }
     await field.scrollIntoViewIfNeeded();
@@ -150,16 +153,25 @@ describe('a site in Compose', () => {
     const editor = page.locator('.konzilo-body-visual .ProseMirror');
     await editor.waitFor({ timeout: 30_000 });
     await editor.locator('> p').last().click();
-    // A paragraph runs over several lines, where End goes to the end of one.
-    await editor.locator('> p').last().evaluate((paragraph) => {
+    // A paragraph runs over several lines, where End goes to the end of one. The editor takes a
+    // selection the page sets once the browser tells of it by selectionchange, which the editor
+    // heard first; Enter before that would split the block it held.
+    const atTheEnd = await editor.locator('> p').last().evaluate((paragraph) => new Promise((told) => {
+      document.addEventListener('selectionchange', () => setTimeout(() => {
+        const { focusNode, focusOffset, isCollapsed } = document.getSelection();
+        const after = document.createRange();
+        after.setStart(focusNode, focusOffset);
+        after.setEnd(paragraph, paragraph.childNodes.length);
+        told(isCollapsed && paragraph.contains(focusNode) && after.toString() === '');
+      }), { once: true });
       const range = document.createRange();
       range.selectNodeContents(paragraph);
       range.collapse(false);
       const selection = document.getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-    });
-    await page.waitForTimeout(100);
+    }));
+    assert.ok(atTheEnd, 'the editor holds the selection at the end of the last paragraph');
     await page.keyboard.press('Enter');
     await page.keyboard.type(`/${row}`, { delay: 30 });
     // The menu narrows a moment after the keys, and Enter takes the row it marks.
@@ -170,6 +182,19 @@ describe('a site in Compose', () => {
     return chooser;
   };
   const shows = (element) => element.evaluate((image) => image.complete && image.naturalWidth > 0);
+  // Selects the first `length` characters of the text that begins the body's paragraph `paragraph`,
+  // none for a caret at its start, and settles with the text selected once the editor has taken
+  // the selection, as it does when the browser tells of it by selectionchange: a key pressed before
+  // that would act on the selection the editor held.
+  const selectStart = (paragraph, length = 0) => paragraph.evaluate((element, size) => new Promise((told) => {
+    document.addEventListener('selectionchange', () => setTimeout(() => told(document.getSelection().toString())), { once: true });
+    const range = document.createRange();
+    range.setStart(element.firstChild, 0);
+    range.setEnd(element.firstChild, size);
+    const selection = document.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }), length);
 
   // The instance's credential, acting as this account does, which is as Forgejo sees a save.
   const asAccount = async (method, path, body, login, { expect = [200, 201, 204] } = {}) => {
@@ -488,6 +513,7 @@ describe('a site in Compose', () => {
         let saved = null;
         while (saved === null && Date.now() < deadline) {
           saved = await fileNamed('articles', title);
+          // The next look at the repository, until the title is there or the time is up.
           if (saved === null) await page.waitForTimeout(500);
         }
         assert.ok(saved, 'the title reached the repository');
@@ -524,7 +550,9 @@ describe('a site in Compose', () => {
         await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
         await editor.click();
         await page.getByRole('textbox', { name: 'Working name' }).click();
-        await page.waitForTimeout(300);
+        // The body writes what it changed as it loses the focus, and Save shows it in the frames
+        // drawn after.
+        await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
         assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true, 'nothing to save');
       });
 
@@ -535,17 +563,7 @@ describe('a site in Compose', () => {
         await editor.locator('p').first().click();
         await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
         await page.keyboard.type(`${word} `, { delay: 30 });
-        await page.waitForTimeout(100);
-        await editor.locator('p').first().evaluate((paragraph, text) => {
-          const node = paragraph.firstChild;
-          const range = document.createRange();
-          range.setStart(node, 0);
-          range.setEnd(node, text.length);
-          const selection = document.getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-        }, word);
-        await page.waitForTimeout(100);
+        assert.equal(await selectStart(editor.locator('p').first(), word.length), word);
         await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+b`);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
 
@@ -572,16 +590,9 @@ describe('a site in Compose', () => {
         // what is typed before it would take.
         const paragraph = editor.locator('> p').nth(1);
         await paragraph.click();
-        await paragraph.evaluate((element) => {
-          const range = document.createRange();
-          range.setStart(element.firstChild, 0);
-          const selection = document.getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-        });
-        await page.waitForTimeout(100);
+        await selectStart(paragraph);
         await page.keyboard.type(`${word} `, { delay: 30 });
-        await page.waitForTimeout(100);
+        // The toolbar's Link is there once the editor has taken the selection over the word.
         const newLink = async () => {
           await paragraph.evaluate((element, text) => {
             const node = element.firstChild;
@@ -608,6 +619,8 @@ describe('a site in Compose', () => {
         assert.equal(await editing.isVisible(), true, 'the tooltip stays');
         await address.press('Escape');
         await editing.waitFor({ state: 'hidden' });
+        // An Escape that reached Sveltia's form would take it back to the list a moment after the
+        // key, and nothing on the page tells that it will not.
         await page.waitForTimeout(300);
         assert.equal(await page.evaluate(() => window.location.hash), entryAt, 'still in the entry');
         assert.equal(await editor.isVisible(), true);
@@ -1153,6 +1166,7 @@ describe('a site in Compose', () => {
         let saved = null;
         while (saved === null && Date.now() < deadline) {
           saved = await fileNamed('articles', 'A new post');
+          // The next look at the repository, until the post is there or the time is up.
           if (saved === null) await page.waitForTimeout(500);
         }
         assert.ok(saved, 'the post reached the repository');
@@ -1230,6 +1244,8 @@ describe('a site in Compose', () => {
         await page.locator('[name="email"]').fill('ada@example.com');
         await page.locator('[name="message"]').fill(words);
         await page.locator('[name="privacy"]').check();
+        // The service holds a message sent within three seconds of its form's token as spam, as
+        // no person sends one sooner, and gives the token's time in whole seconds.
         if (javaScript) await page.waitForTimeout(3500);
         await page.getByRole('button', { name: 'Send' }).click();
         if (!javaScript) await page.waitForURL(`**${CONTACT}${OUTCOME}`);
@@ -2389,7 +2405,9 @@ describe('a site with demo content of its own, in Compose', () => {
 // repository, each member's form names the other under *Published with*, the *Publishing* page
 // shows them waiting as one set, and both go out in one build at the report's moment. The images
 // are built first, so that the moments, a few minutes after the demo content is written, lie after
-// the first build.
+// the first build. Both moments are whole minutes from one base, two minutes apart, so that a look
+// at the site and the content repository lies strictly between them, after the clock has looked at
+// the earlier one and a build it asked for then would have ended.
 describe('a site whose demo content holds a publishing set, in Compose', () => {
   let site;
   let token;
@@ -2404,14 +2422,20 @@ describe('a site whose demo content holds a publishing set, in Compose', () => {
   const text = async (repository, path) => Buffer.from((await api(`/repos/${site.name}/${repository}/contents/${path}`)).content, 'base64').toString();
   const posts = async () => (await (await fetch(`${site.origin.admin}/_konzilo/status`, { headers: { authorization: `token ${token}` } })).json()).posts;
   const wait = (ms) => new Promise((go) => setTimeout(go, ms));
-  const at = (minutes) => new Date(Math.ceil((Date.now() + minutes * 60_000) / 60_000) * 60_000).toISOString().replace('.000', '');
+  const moment = (at) => new Date(at).toISOString().replace('.000', '');
+  // The look between the moments: 20 seconds before the later one, which leaves a build the clock
+  // asked for at the earlier one, at the start of its minute, 100 seconds to end.
+  const lookAt = () => new Date(moments.later).getTime() - 20_000;
 
   before(async () => {
     site = await makeSite({ name: `accept-set-${process.pid}` });
     site.compose('build');
     const folder = join(site.directory, 'demo-content');
     await writeOwnDemoContent(folder);
-    moments = { earlier: at(3), later: at(4) };
+    // At least two minutes ahead, which a start, its first build and the look in the editor take
+    // about a minute of.
+    const base = Math.ceil((Date.now() + 2 * 60_000) / 60_000) * 60_000;
+    moments = { earlier: moment(base), later: moment(base + 2 * 60_000) };
     writeDemoSet(folder, moments);
     site.up();
     token = site.state('instance-token');
@@ -2419,7 +2443,7 @@ describe('a site whose demo content holds a publishing set, in Compose', () => {
       const held = await text('source', place);
       for (const [name, { title }] of Object.entries(DEMO_SET)) if (held.includes(`title: "${title}"`)) ids[name] = /([0-9a-f]{12})\.md$/.exec(place)[1];
     }
-    assert.ok(Date.now() < new Date(moments.later).getTime() - 60_000, `the start took until ${new Date().toISOString()}, too close to the set's moment, ${moments.later}`);
+    assert.ok(Date.now() < lookAt() - 60_000, `the start took until ${new Date().toISOString()}, too close to the look between the set's moments, ${moments.earlier} and ${moments.later}`);
   }, { timeout: 900_000 });
 
   after(() => site?.remove());
@@ -2476,10 +2500,18 @@ describe('a site whose demo content holds a publishing set, in Compose', () => {
 
   test('goes out in one build at the moment the later member is due, the earlier one held until then', async () => {
     const address = ({ slug }) => `${site.origin.site}/${slug}/`;
-    // A minute after the earlier moment, which the clock looks at each minute, the release still waits.
-    await wait(Math.max(0, new Date(moments.earlier).getTime() + 70_000 - Date.now()));
-    if (Date.now() < new Date(moments.later).getTime()) assert.equal((await fetch(address(DEMO_SET.release))).status, 404, 'held until the report is due');
-    const deadline = new Date(moments.later).getTime() + 150_000;
+    const later = new Date(moments.later).getTime();
+    const inContent = async ({ slug }) => (await fetch(`${site.origin.git}/api/v1/repos/${site.name}/content/contents/articles/${slug}.md`, { headers: { authorization: `token ${token}` } })).status;
+    // Between the moments, neither has gone out: the release waits for the report, and the report
+    // for its own moment. A look that cannot come between them fails, since it would prove nothing.
+    assert.ok(Date.now() < lookAt(), `the look between the set's moments, at ${new Date(lookAt()).toISOString()}, was missed`);
+    await wait(lookAt() - Date.now());
+    for (const one of Object.values(DEMO_SET)) {
+      assert.equal((await fetch(address(one))).status, 404, `${one.title} is not on the site before the report is due`);
+      assert.equal(await inContent(one), 404, `${one.title} is not in the content repository before the report is due`);
+    }
+    assert.ok(Date.now() < later, `the look between the set's moments ended at ${new Date().toISOString()}, after the later one`);
+    const deadline = later + 150_000;
     let out = false;
     while (!out && Date.now() < deadline) {
       out = (await Promise.all(Object.values(DEMO_SET).map(async (one) => (await fetch(address(one))).status === 200))).every(Boolean);
@@ -2488,8 +2520,11 @@ describe('a site whose demo content holds a publishing set, in Compose', () => {
     assert.ok(out, 'both are on the site');
     for (const one of Object.values(DEMO_SET)) assert.match(await (await fetch(address(one))).text(), new RegExp(one.words));
     // One build is one commit of the content repository, which brought both.
-    const first = async (slug) => (await api(`/repos/${site.name}/content/commits?path=articles/${slug}.md&limit=50`)).at(-1).sha;
-    assert.equal(await first(DEMO_SET.release.slug), await first(DEMO_SET.report.slug));
+    const first = async (slug) => (await api(`/repos/${site.name}/content/commits?path=articles/${slug}.md&limit=50`)).at(-1);
+    const [release, report] = [await first(DEMO_SET.release.slug), await first(DEMO_SET.report.slug)];
+    assert.equal(release.sha, report.sha);
+    // Made by a build at the later moment or after, by the site's own clock, as the scheduler's is.
+    assert.ok(new Date(release.commit.committer.date).getTime() >= later, `the commit that brought both was made at ${release.commit.committer.date}, before ${moments.later}`);
     for (const one of Object.values(DEMO_SET)) assert.match(await text('content', `articles/${one.slug}.md`), new RegExp(`^date: ${moments.later}$`, 'm'));
   }, { timeout: 900_000 });
 });

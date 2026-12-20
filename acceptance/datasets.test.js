@@ -269,10 +269,11 @@ describe('the Datasets page', () => {
     try {
       await signIn(session, site, seeded(site, 'rut'));
       await session.page.getByText(/This account reads the site’s live preview only, and can save nothing here/).waitFor({ timeout: 60_000 });
-      await session.page.evaluate(() => {
-        window.location.hash = '#/pages/datasets';
-      });
-      await session.page.waitForTimeout(2000);
+      // The address of the page, once the editor has heard of it and drawn what it shows there.
+      await session.page.evaluate((to) => new Promise((shown) => {
+        window.addEventListener('hashchange', () => requestAnimationFrame(() => requestAnimationFrame(shown)), { once: true });
+        window.location.hash = to;
+      }), '#/pages/datasets');
       assert.equal(await session.page.locator('.konzilo-datasets').count(), 0);
       const held = await session.page.evaluate((key) => {
         try {

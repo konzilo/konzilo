@@ -69,6 +69,8 @@ describe('the form in Sveltia', () => {
     assert.equal(await box.inputValue(), 'Ines');
     await page.keyboard.press('Escape');
     assert.equal(await box.inputValue(), '');
+    // Sveltia's leaving at an Escape goes by its own router, which tells nothing of an Escape it
+    // lets be; a leave would be seen well within this.
     await page.waitForTimeout(300);
     assert.match(await page.evaluate(() => window.location.hash), /\/new$/, 'still in the entry');
   });
@@ -553,7 +555,7 @@ describe('the interface language in Sveltia', () => {
     await page.mouse.move(box.x + box.width / 2, Math.min(Math.max(box.y + 5, 10), page.viewportSize().height - 10));
     for (let tries = 0; await halfLife.count() === 0 && tries < 40; tries += 1) {
       await page.mouse.wheel(0, 600);
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(250); // for Sveltia to draw the fields that came near
     }
     await halfLife.scrollIntoViewIfNeeded();
     await halfLife.getByText('Halveringstid i dagar', { exact: true }).waitFor();
@@ -1239,7 +1241,7 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
           while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
           (scroller ?? document.scrollingElement).scrollBy(0, 400);
         });
-        await page.waitForTimeout(150);
+        await page.waitForTimeout(150); // for Sveltia to draw the fields that came near
       }
       await field(keyPath).scrollIntoViewIfNeeded();
       return field(keyPath);
@@ -1391,7 +1393,7 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       await page.mouse.move(box.x + box.width / 2, 600);
       for (let tries = 0; await field(keyPath).count() === 0 && tries < 40; tries += 1) {
         await page.mouse.wheel(0, 400);
-        await page.waitForTimeout(150);
+        await page.waitForTimeout(150); // for Sveltia to draw the fields that came near
       }
       await field(keyPath).scrollIntoViewIfNeeded();
       return field(keyPath);

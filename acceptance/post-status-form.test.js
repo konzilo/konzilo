@@ -30,6 +30,7 @@ import { siteDescription } from '../src/site-description.js';
 import { twoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES, openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
+import { saveSeen } from './lib/saved.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 // A stand-in for Forgejo, on a port every engine asks.
@@ -703,8 +704,7 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       assert.deepEqual(held, { locales: { 'en-GB': true, 'sv-SE': true }, titles: { 'en-GB': 'The offer, rewritten', 'sv-SE': 'Erbjudandet' }, of: { 'en-GB': ID, 'sv-SE': ID } });
       assert.deepEqual([await name('en-GB').inputValue(), await name('sv-SE').inputValue()], ['The offer, rewritten', 'Erbjudandet']);
       for (const locale of ['en-GB', 'sv-SE']) assert.equal(await status(locale).getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true, locale);
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await page.getByText('Entry saved.').first().waitFor();
+      await saveSeen(page);
       const id = /\/entries\/([^/?#]+)/.exec(await page.evaluate(() => window.location.hash))[1];
       const english = frontMatterOf(await fileAt(`articles-coming/en-GB/${id}.md`));
       const swedish = frontMatterOf(await fileAt(`articles-coming/sv-SE/${id}.md`));

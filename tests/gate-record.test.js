@@ -59,7 +59,7 @@ test('records what was found of a red, closes it, and says why a red gate is not
 
     const settle = cli('settle');
     assert.equal(settle.status, 1);
-    assert.match(settle.stdout, /1\. NOT met: /);
+    assert.match(settle.stdout, /4\. NOT met: the checks on this machine have not passed/);
     assert.match(settle.stdout, /the gate stays red/);
 
     assert.equal(cli('close', 'acceptance/a.test.js').status, 2);

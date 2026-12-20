@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+// The server test, `npm run server` (ADR 0014, ADR 0107): its two files, server/site.test.js and
+// then server/budgets.test.js, one after the other, each on fresh servers of its own, with the
+// releases of this checkout made once, on this machine, for both: the release before this one where
+// none is published, this one, the candidate, and the one after it that does not come up, each as
+// server/lib/release.js makes it, in the machine's one turn, which it gives back before any server
+// is made. Each file refuses releases made of other files than the checkout holds
+// (server/lib/candidate.js). The releases go once both files are done, whatever happened.
+//
+//   npm run server                              every scenario of both files, as a release runs it
+//   npm run server -- --focus <scenario>        a focused check, which certifies no release
+//                                               (server/lib/scenarios.js)
+//
+// with the environment server/site.test.js says. The run's record is a report of its own, as the
+// gate's are (scripts/gate-report.js), named as the run starts: each step of each file's setup and
+// cleanup timed, the images' step by step, each measure of the budgets with what each container's
+// cgroup says of it, the certificates the sites obtained, what reached each file's site repository,
+// and what is left in the lab; and, at the end, a line for each, and what the run certifies, a
+// release only where it ran whole with the production CA and 1,000 articles, every test and every
+// sample, on a clean commit (docs/agents/release.md).
+
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { constants } from 'node:os';
+import { dirname, join } from 'node:path';
+import { run } from 'node:test';
+import { spec } from 'node:test/reporters';
+import { fileURLToPath } from 'node:url';
+
+import { handOver, inputOf, RELEASE_BEFORE, THIS, unlikeMade, VERSIONS } from '../server/lib/candidate.js';
+import { labFrom, leftOf } from '../server/lib/lab.js';
+import { certificatesLine, summaryOf, timerOf, verdictOf } from '../server/lib/record.js';
+import { makeReleases } from '../server/lib/release.js';
+import { focusFrom, SCENARIOS, wantedReleases } from '../server/lib/scenarios.js';
+import { openRun } from './gate-report.js';
+
+const core = fileURLToPath(new URL('../', import.meta.url));
+
+const given = process.argv.slice(2);
+if (!(given.length === 0 || (given.length === 2 && given[0] === '--focus'))) {
+  console.error(`usage: npm run server [-- --focus <scenario>], a scenario one of ${Object.keys(SCENARIOS).join(', ')}`);
+  process.exit(2);
+}
+process.env.KONZILO_SERVER_FOCUS = given[1] ?? '';
+let focus;
+try {
+  focus = focusFrom(process.env);
+} catch (error) {
+  console.error(`server test: ${error.message}`);
+  process.exit(2);
+}
+
+const production = process.env.KONZILO_TEST_CA === 'production';
+const articles = Number(process.env.KONZILO_TEST_ARTICLES || 0);
+const input = inputOf(core);
+const record = openRun({ label: 'server-test', facts: { commit: input.commit, clean: input.clean, focus, ca: production ? 'production' : 'staging', articles } });
+const say = (line) => {
+  if (process.env.KONZILO_TEST_LOG) appendFileSync(process.env.KONZILO_TEST_LOG, `\n# ${new Date().toISOString()} ${line}\n`);
+  console.log(`server test: ${line}`);
+};
+say(`${focus ? `a focused check of ${focus}, which certifies no release` : 'every scenario of both files'}; its record is in ${record.path}`);
+
+const timer = timerOf({ file: 'images', run: record });
+let releases = null;
+const name = `konzilo-server-test-${process.pid}`;
+// A signal stops the files, each of which removes what it made as it stops, and the releases go
+// once they have. Before the files, it ends the invocation, the releases' registries going by
+// their names; a place in the queue for the turn, or the turn, goes at the exit
+// (scripts/turn.js), which leaves this answer alone as long as it is there.
+const stop = new AbortController();
+let begun = false;
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    if (begun) {
+      say(`${signal}: stopping the files, each of which removes what it made first`);
+      stop.abort();
+      return;
+    }
+    say(`${signal}: stopped before the files`);
+    for (const made of [`${name}-registry`, `${name}-stage`]) spawnSync('docker', ['rm', '--force', '--volumes', made], { stdio: 'ignore' });
+    process.exit(128 + constants.signals[signal]);
+  });
+}
+
+let summary = null;
+try {
+  const wanted = wantedReleases({ focus, versions: VERSIONS, releaseBefore: RELEASE_BEFORE });
+  say(`making ${wanted.length > 0 ? wanted.map(({ version, role, scan }) => `${version}, ${role === 'candidate' ? 'the candidate' : `the release ${role}`}${scan ? ', scanned' : ''}`).join('; ') : 'no release, the release before being published'}${focus ? '' : ', once for both files'}`);
+  releases = await makeReleases({ core, name, versions: wanted, say, timer });
+  process.env.KONZILO_SERVER_RELEASES = handOver(releases, { folder: dirname(releases.releases), input });
+  Object.assign(process.env, record.env);
+
+  const files = (focus ? SCENARIOS[focus].files : ['site', 'budgets']).map((file) => join(core, 'server', `${file}.test.js`));
+  begun = true;
+  const stream = run({ files, concurrency: 1, timeout: 7_200_000, signal: stop.signal });
+  stream.on('test:summary', (data) => {
+    if (!data.file) summary = data;
+  });
+  stream.compose(new spec()).pipe(process.stdout);
+  await new Promise((done) => stream.once('end', done));
+} catch (error) {
+  say(`stopped before the files: ${error.message}`);
+} finally {
+  await timer.time('cleanup', 'removal', () => releases?.remove()).catch((error) => say(`the releases could not all be removed: ${error.message}`));
+}
+
+// What the run's record says, once both files are done.
+const marked = (() => {
+  try {
+    return readFileSync(join(record.path, 'marks.jsonl'), 'utf8');
+  } catch {
+    return '';
+  }
+})();
+const marks = marked.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
+const of = (kind) => marks.filter(({ mark }) => mark === kind);
+const lines = [];
+lines.push('setup and cleanup, step by step:', ...summaryOf(marks).map((line) => `  ${line}`));
+const certificates = of('certificates').flatMap(({ found }) => found);
+lines.push(`certificates: ${certificatesLine(certificates)}`);
+const candidate = releases?.made?.[THIS];
+if (candidate) lines.push(`the candidate, ${THIS}${candidate.scanned ? ', scanned' : ', not scanned'}: its package's SHA-256 ${candidate.package.sha256}, ${Object.keys(candidate.images).length} images by digest`);
+const unlike = releases ? unlikeMade({ made: releases.made }, of('reached')) : [];
+if (of('reached').length > 0) lines.push(unlike.length === 0 ? `each file's site repository holds what was made: ${[...new Set(of('reached').map(({ file }) => file))].join(' and ')}` : `not what was made: ${unlike.join('; ')}`);
+let left = [];
+const labels = [...new Set(of('lab').map(({ label }) => label))];
+try {
+  const lab = labFrom(process.env);
+  for (const label of labels) left.push(...await leftOf({ ...lab, label }));
+  lines.push(left.length === 0 ? `nothing left in the lab of ${labels.join(' and ') || 'no label'}` : `left in the lab, to remove by hand: ${left.join(', ')}`);
+} catch (error) {
+  left = [`what is left could not be asked: ${error.message}`];
+  lines.push(left[0]);
+}
+const measures = of('measure').filter(({ samples, wanted }) => samples === wanted).length;
+const passed = Boolean(summary?.success) && unlike.length === 0 && left.length === 0;
+const verdict = verdictOf({ focus, production, articles, clean: input.clean, version: THIS, commit: input.commit?.slice(0, 12), passed, skipped: summary?.counts?.skipped ?? 0, measures });
+lines.push(`${summary ? `${summary.counts.passed} passed, ${summary.counts.failed + summary.counts.cancelled} failed, ${summary.counts.skipped} skipped` : 'no test ran'}: ${verdict.text}`);
+record.write('server.json', { focus, verdict, counts: summary?.counts ?? null, steps: summaryOf(marks), certificates, candidate: candidate ? { version: THIS, scanned: candidate.scanned, package: candidate.package.sha256, images: Object.values(candidate.images).map(({ reference }) => reference) } : null, unlike, left });
+record.write('run.json', { ...record.read('run.json'), ended: new Date().toISOString(), outcome: passed ? 'passed' : 'red', certifies: verdict.certifies });
+for (const line of lines) say(line);
+process.exit(passed ? 0 : 1);

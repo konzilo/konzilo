@@ -17,6 +17,7 @@ import { siteDescription } from '../src/site-description.js';
 import { declared as twoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES, openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
+import { drawn } from './lib/waits.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const PREVIEW = 'http://localhost:3';
@@ -58,7 +59,7 @@ describe('the preview\'s pane, on a site in two languages', () => {
     for (let waited = 0; waited < 10_000; waited += 100) {
       const found = drafts.findLast(check);
       if (found) return found;
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(100); // and the drafts sent meanwhile looked through again
     }
     throw new Error(`no such draft among ${JSON.stringify(drafts.map(({ path, fields }) => ({ path, title: fields.title })))}`);
   };
@@ -215,10 +216,13 @@ describe('the preview\'s pane, on a site in two languages', () => {
       await newEntry('pages');
       await page.getByRole('textbox', { name: 'Title' }).first().fill('En sida');
       await shownPage().getByRole('heading', { name: 'The page' }).waitFor();
-      await pane().locator('html').evaluate((element, target) => {
-        element.ownerDocument.defaultView.postMessage({ type: 'konzilo-preview-stopped', to: `${target}/forged/`, how: 'link' }, '*');
-      }, PREVIEW);
-      await page.waitForTimeout(300);
+      // Heard by the pane's own listener before one added after it, and drawn, were it taken, in the
+      // frames after.
+      await pane().locator('html').evaluate((element, target) => new Promise((heard) => {
+        const view = element.ownerDocument.defaultView;
+        view.addEventListener('message', () => view.requestAnimationFrame(() => view.requestAnimationFrame(heard)), { once: true });
+        view.postMessage({ type: 'konzilo-preview-stopped', to: `${target}/forged/`, how: 'link' }, '*');
+      }), PREVIEW);
       assert.equal(await pane().getByText('forged').count(), 0);
     });
   });
@@ -275,7 +279,9 @@ describe('the preview\'s pane, on a site in two languages', () => {
       assert.equal(await previewHasFocus(), true, 'the focus stays in the preview');
       assert.deepEqual(await cursor(), before, 'the cursor has not moved');
       await page.keyboard.type('§ ', { delay: 30 });
-      await page.waitForTimeout(200);
+      // A key is given to the page by the time it is typed, and what the field would make of it is
+      // drawn in the frames after.
+      await drawn(page);
       assert.equal(await field.locator('.ProseMirror').textContent(), text, 'a key goes nowhere into the text');
     });
 
@@ -297,7 +303,9 @@ describe('the preview\'s pane, on a site in two languages', () => {
         assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('.ProseMirror'))), false, 'and the field does not take it');
         assert.deepEqual(await cursor(), before, 'the cursor has not moved');
         await popup.keyboard.type('§ ', { delay: 30 });
-        await page.waitForTimeout(200);
+        // A key is given to the window by the time it is typed, and what the field would make of
+        // it is drawn in the frames after.
+        await drawn(page);
         assert.equal(await field.locator('.ProseMirror').textContent(), text, 'a key goes nowhere into the text');
       } finally {
         await page.getByRole('button', { name: 'Show Editor Options' }).click();
@@ -324,16 +332,20 @@ describe('the preview\'s pane, on a site in two languages', () => {
       assert.equal(await selected().getAttribute('data-kind'), 'item');
       assert.equal(await selected().locator('.konzilo-tree-text').first().textContent(), 'Två');
       assert.equal(await tree.locator('li[data-kind="list"]').getAttribute('data-open'), 'true', 'with the list it stands in open');
-      await page.waitForTimeout(300);
+      // A field that took the focus would take it as its row opens, in the frames that draw it.
+      await drawn(page);
       assert.equal(await previewHasFocus(), true, 'the focus stays in the preview');
 
       await shownPage().getByText('Andra stycket').click();
       await selected().locator('.konzilo-tree-body .ProseMirror').waitFor();
       assert.equal(await selected().locator('.konzilo-tree-text').first().textContent(), 'Andra stycket');
-      await page.waitForTimeout(300);
+      // As its row's own field opens, in the frames that draw it.
+      await drawn(page);
       assert.equal(await previewHasFocus(), true, 'the focus stays in the preview, with the paragraph\'s own field open');
       await page.keyboard.type('§ ', { delay: 30 });
-      await page.waitForTimeout(200);
+      // A key is given to the page by the time it is typed, and what the field would make of it is
+      // drawn in the frames after.
+      await drawn(page);
       assert.equal(await selected().locator('.konzilo-tree-body .ProseMirror').textContent(), 'Andra stycket', 'a key goes nowhere into the text');
     });
 
@@ -556,6 +568,9 @@ for (const [name, engine] of Object.entries(ENGINES)) {
       const errors = seen.errors.length;
       await host.locator('iframe').waitFor({ state: 'attached' });
       await field.locator('.ProseMirror p', { hasText: 'Andra stycket' }).click();
+      // A message the click had sent to a frame the page has not reached would be refused in a
+      // console, this page's or that of the window it was meant for, which Playwright is told of
+      // a moment later by the browser, and nothing says when: half a second is well past it.
       await page.waitForTimeout(500);
       assert.deepEqual(seen.errors.slice(errors), [], 'nothing asked of a frame the page has not reached');
 

@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { removeByName } from '../../scripts/teardown.js';
 import { takeTurn } from '../../scripts/turn.js';
 import { watchSite } from './failure-watch.js';
+import { withReach } from './reach.js';
 
 const core = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -77,6 +78,8 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
   delete env.KONZILO_LOCAL_HOST;
   delete env.COMPOSE_PROJECT_NAME;
   if (project) env.COMPOSE_PROJECT_NAME = project;
+  // What the site's containers reach, where the gate records it (reach.js).
+  withReach({ env, directory, folder });
 
   const compose = (...args) => {
     const run = spawnSync('docker', ['compose', ...args], { cwd: directory, env, encoding: 'utf8' });
