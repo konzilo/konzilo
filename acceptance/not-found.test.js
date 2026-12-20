@@ -11,7 +11,10 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { ENGINES } from './lib/editor.js';
-import { fileIn, keptSignIn, makeSite, sessionAs } from './lib/site.js';
+import { fileIn, keptSignIn, makeSite, runUnder, sessionAs } from './lib/site.js';
+
+// Free of the product's ceilings, which are not what this file proves (ADR 0014).
+runUnder('free');
 
 // What a visitor's browser sends that no file may hold.
 const VISITOR = { 'User-Agent': 'the-visitors-browser/1.0', Referer: 'https://referrer.example/page' };

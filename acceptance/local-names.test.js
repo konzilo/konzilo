@@ -12,7 +12,10 @@ import { after, before, describe, test } from 'node:test';
 
 import { sharp } from '../tests/lib/images.js';
 import { ENGINES, reported } from './lib/editor.js';
-import { makeSite, openEditor, signIn } from './lib/site.js';
+import { makeSite, openEditor, runUnder, signIn } from './lib/site.js';
+
+// Free of the product's ceilings, which are not what this file proves (ADR 0014).
+runUnder('free');
 
 // Each engine edits a post of its own, with an image of its own.
 const POST_OF = { chromium: 'Patient rivers and the meadow', firefox: 'Golden harbours and the harbour', webkit: 'Hidden meadows and the bridge' };

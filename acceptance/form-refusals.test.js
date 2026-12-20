@@ -14,7 +14,10 @@ import { after, before, describe, test } from 'node:test';
 
 import { DRAFT_PATH } from '../src/cms/preview/paths.js';
 import { ENGINES, openNew } from './lib/editor.js';
-import { makeSite, openEditor, signIn } from './lib/site.js';
+import { makeSite, openEditor, runUnder, signIn } from './lib/site.js';
+
+// Free of the product's ceilings, which are not what this file proves (ADR 0014).
+runUnder('free');
 
 const WITHIN = 30_000;
 // How long the live preview's first page is waited for: its dev server starts when the first

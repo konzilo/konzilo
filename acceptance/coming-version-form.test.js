@@ -23,7 +23,10 @@ import { twoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
 import { saveSeen } from './lib/saved.js';
-import { keptSignIn, makeSite, openEditor, restoreSignIn } from './lib/site.js';
+import { keptSignIn, makeSite, openEditor, restoreSignIn, runUnder } from './lib/site.js';
+
+// Free of the product's ceilings, which are not what this file proves (ADR 0014).
+runUnder('free');
 
 const WITHIN = 30_000;
 // What the site says of a directive it does not have, which the editor's own check finds.

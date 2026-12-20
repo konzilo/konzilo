@@ -2319,7 +2319,8 @@ describe('a site with demo content of its own, in Compose', () => {
   const text = async (path) => Buffer.from((await api(`${repository()}/contents/${path}`)).content, 'base64').toString();
 
   before(async () => {
-    site = await makeSite({ name: `accept-own-${process.pid}` });
+    // Free of the ceilings: it proves the seed and the first build of content of its own (ADR 0014).
+    site = await makeSite({ name: `accept-own-${process.pid}`, profile: 'free' });
     pdfs = await writeOwnDemoContent(join(site.directory, 'demo-content'), { documents: true });
     site.up('--build');
     token = site.state('instance-token');

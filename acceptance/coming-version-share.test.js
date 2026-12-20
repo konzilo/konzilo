@@ -16,7 +16,10 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { ENGINES } from './lib/editor.js';
-import { makeSite, openEditor, signIn } from './lib/site.js';
+import { makeSite, openEditor, runUnder, signIn } from './lib/site.js';
+
+// Free of the product's ceilings, which are not what this file proves (ADR 0014).
+runUnder('free');
 
 // A share's build is a whole build of the site, which takes a while on a busy machine.
 const BUILT_WITHIN = 300_000;

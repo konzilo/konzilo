@@ -10,9 +10,12 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 
 import { DRAWN, ENGINES, iconOf } from './lib/editor.js';
-import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
+import { keptSignIn, makeSite, runUnder, sessionAs } from './lib/site.js';
 import { sharp } from '../tests/lib/images.js';
 import { pdfOf } from '../tests/lib/pdf.js';
+
+// Free of the product's ceilings, which are not what this file proves (ADR 0014).
+runUnder('free');
 
 const IMAGE = 'image-library/d1a000000001.json';
 const PDF_ENTRY = 'document-library/d0c000000001.json';

@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
+import { keptSignIn, makeSite, runUnder, sessionAs } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const version = (key) => execFileSync(join(core, 'scripts/versions'), [key], { encoding: 'utf8' }).trim();
@@ -62,6 +62,9 @@ export async function read({ settings, fetch }) {
 // A page of the site's own that shows the dataset's rows and when the source last succeeded.
 const PRICES_PAGE = `---
 import { dataset, lastSuccess } from '@kntnt/konzilo/astro';
+
+// Free of the product's ceilings, which are not what this file proves (ADR 0014).
+runUnder('free');
 const prices = await dataset('share-price', Astro.url);
 const at = lastSuccess('distributor');
 ---
