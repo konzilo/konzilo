@@ -13,6 +13,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -37,8 +38,8 @@ export const PROGRAMS = {
   'scripts/versions': { trees: [], files: ['versions.env'] },
 };
 
-// The sources of the editor's bundle, which the web server serves and every browser of a run
-// loads: what the web image's Dockerfile copies into its stage `editor`, which builds it, but the
+// The sources of the editor's bundle, which a site's web server serves to the browsers of a run:
+// what the web image's Dockerfile copies into its stage `editor`, which builds it, but the
 // manifests its dependencies are installed by.
 export function editorSources(dockerfile) {
   const sources = [];
@@ -58,10 +59,10 @@ const sorted = (set) => [...set].sort();
 
 // The reach a run's records give, from their lines: { files, lists, trees, unmeasured }, each a
 // sorted list of paths of the tree, `unmeasured` what the records could not follow, which leaves
-// the run with no reach. `editor` is the editor's sources, which a run that drove a browser
-// reaches; `isScript` whether a path of the tree is a Node script; `processes` how many processes
-// wrote a record, of which a run that made no record at all has none to show.
-export function reachFrom(lines, { editor = [], processes = 1 } = {}) {
+// the run with no reach. `editor` is the editor's sources, which a run that drove a browser and
+// started a site in containers reaches, the site's web server serving its bundle; `processes` how
+// many processes wrote a record, and `containers` how many of them ran in a site's containers.
+export function reachFrom(lines, { editor = [], processes = 1, containers = 0 } = {}) {
   const files = new Set();
   const lists = new Set();
   const trees = new Set();
@@ -74,7 +75,7 @@ export function reachFrom(lines, { editor = [], processes = 1 } = {}) {
     else if (kind === 'd') lists.add(path);
     else if (kind === 't') trees.add(path);
     else if (kind === 'u') left.add(path);
-    else if (kind === 'b') for (const source of editor) trees.add(source);
+    else if (kind === 'b' && containers > 0) for (const source of editor) trees.add(source);
     else if (kind === 'x') {
       files.add(path);
       const program = PROGRAMS[path];
@@ -125,13 +126,14 @@ export const reachEnv = ({ folder, clone, env = process.env }) => ({
   NODE_OPTIONS: [env.NODE_OPTIONS, `--import=${pathToFileURL(join(clone, 'scripts/reach-recorder.js')).href}`].filter(Boolean).join(' '),
 });
 
-// The lines of every record a run wrote in `folder`, and how many processes wrote one.
+// The lines of every record a run wrote in `folder`, how many processes wrote one, and how many of
+// them ran elsewhere than this machine, in a site's containers, each its own host.
 export function recordsIn(folder) {
   let names = [];
   try {
     names = readdirSync(folder).filter((name) => name.endsWith('.reach'));
   } catch {
-    return { lines: [], processes: 0 };
+    return { lines: [], processes: 0, containers: 0 };
   }
   const lines = [];
   for (const name of names) {
@@ -141,7 +143,7 @@ export function recordsIn(folder) {
       lines.push(`u a record of the run could not be read: ${name}`);
     }
   }
-  return { lines, processes: names.length };
+  return { lines, processes: names.length, containers: names.filter((name) => !name.startsWith(`${hostname()}-`)).length };
 }
 
 // The reaches kept beside the gate record, each by the hash of what it holds, so that the record
@@ -174,14 +176,14 @@ export const storePath = (recordFile) => join(dirname(recordFile), 'gate-reach')
 // records could not follow the run.
 export function collectReach({ folder, clone, store }) {
   const began = Date.now();
-  const { lines, processes } = recordsIn(folder);
+  const { lines, processes, containers } = recordsIn(folder);
   let dockerfile = '';
   try {
     dockerfile = readFileSync(join(clone, 'compose/web/Dockerfile'), 'utf8');
   } catch {
     lines.push("u the web image's Dockerfile, which names the editor's sources, could not be read");
   }
-  const reach = reachFrom(lines, { editor: editorSources(dockerfile), processes });
+  const reach = reachFrom(lines, { editor: editorSources(dockerfile), processes, containers });
   rmSync(folder, { recursive: true, force: true });
   const hash = reach.unmeasured.length === 0 ? store.save(reach) : null;
   return { reach: hash, unmeasured: reach.unmeasured.slice(0, 5), ms: Date.now() - began };

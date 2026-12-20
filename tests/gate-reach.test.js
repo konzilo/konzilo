@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -37,11 +37,13 @@ test("the editor's sources are what the web image's Dockerfile copies into the s
 });
 
 test("a run's records give its reach: what it loaded, read, listed and started, and the editor where it drove a browser", () => {
-  const reach = reachFrom(['f src/a.js', 'f src/a.js', 'd site-template/demo-content/posts', 't src/archive', 'x bin/new-site', 'x bin/konzilo.js', 'x compose/builder/prepare-site.sh', 'b'], { editor: ['src/cms', 'scripts/build-editor.js'] });
+  const reach = reachFrom(['f src/a.js', 'f src/a.js', 'd site-template/demo-content/posts', 't src/archive', 'x bin/new-site', 'x bin/konzilo.js', 'x compose/builder/prepare-site.sh', 'b'], { editor: ['src/cms', 'scripts/build-editor.js'], containers: 3 });
   assert.deepEqual(reach.files, ['bin/konzilo.js', 'bin/new-site', 'compose/builder/prepare-site.sh', 'compose/image-signing-key.pub', 'scripts/versions', 'src/a.js', 'src/core-signatures.js', 'versions.env']);
   assert.deepEqual(reach.lists, ['site-template/demo-content/posts']);
   assert.deepEqual(reach.trees, ['scripts/build-editor.js', 'site-template/files', 'src/archive', 'src/cms']);
   assert.deepEqual(reach.unmeasured, []);
+  // A browser with no site in containers loads no editor the web server serves.
+  assert.deepEqual(reachFrom(['b'], { editor: ['src/cms'], containers: 0 }).trees, []);
 });
 
 test('a run that started what its records cannot follow, or wrote no record, has no reach', () => {
@@ -133,15 +135,15 @@ test('a reach is kept by its hash beside the gate record, and a run whose record
     // A run's records, one a process, read into its reach and kept.
     const run = join(folder, 'run');
     mkdirSync(run);
-    writeFileSync(join(run, 'host-1-a.reach'), '# ["node"]\nf src/a.js\nb\n');
-    writeFileSync(join(run, 'container-7-b.reach'), '# ["node"]\nf src/service/x.js\n');
+    writeFileSync(join(run, `${hostname()}-1-a.reach`), '# ["node"]\nf src/a.js\nb\n');
+    writeFileSync(join(run, 'c0ffee000001-7-b.reach'), '# ["node"]\nf src/service/x.js\n');
     const clone = join(folder, 'clone');
     mkdirSync(join(clone, 'compose/web'), { recursive: true });
     writeFileSync(join(clone, 'compose/web/Dockerfile'), 'FROM node AS editor\nCOPY src/cms src/cms\n');
     const collected = collectReach({ folder: run, clone, store });
     assert.deepEqual(store.load(collected.reach), { files: ['src/a.js', 'src/service/x.js'], lists: [], trees: ['src/cms'] });
     assert.deepEqual(collected.unmeasured, []);
-    assert.throws(() => readFileSync(join(run, 'host-1-a.reach')));
+    assert.throws(() => readFileSync(join(run, `${hostname()}-1-a.reach`)));
 
     // One that cannot be followed is kept as no reach, and says why.
     mkdirSync(run);
