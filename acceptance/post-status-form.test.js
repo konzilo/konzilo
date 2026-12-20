@@ -10,7 +10,11 @@
 // form lands in its post's form; a coming version's own form begins another from itself; a draft
 // backup left from beginning a coming version of another post is let go, and one of the same post
 // offered over the filled form; *Unpublish* asks first, with the safe answer where the focus
-// starts, and saves nothing unless it is confirmed; a post made from a feed has the line and no
+// starts, and saves nothing unless it is confirmed; pressed by Enter and confirmed with a change
+// not saved, it holds both acts while it saves, the focus staying on the one pressed, then gives
+// the focus to the three choices, says so once in a status message and keeps the change in the
+// form, which acceptance/post-status.test.js leaves to this file in each engine but Chromium; a
+// post made from a feed has the line and no
 // act; a post that went out at its moment has the line, and its next save writes the status
 // published; and a Save stopped by a problem of a published post names *New coming version*, by
 // which the work is put away as a draft; and on a site in two languages each translation has its
@@ -48,8 +52,10 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
     let page;
     let seen;
     // What the stand-ins answer: the posts' publish status, each post's coming versions by the
-    // post's ID, the forms a feed made, and what was asked of Forgejo to change.
-    const service = { posts: [], versions: {}, fromFeed: new Set(), commits: [] };
+    // post's ID, the forms a feed made, and what was asked of Forgejo to change; the files the
+    // stand-in for Forgejo holds, by path, which it answers a read of, and what answers a commit
+    // where a test takes it.
+    const service = { posts: [], versions: {}, fromFeed: new Set(), commits: [], files: {}, committing: null };
 
     const fieldAt = (path) => page.locator(`section.field[data-key-path="${path}"], section.field [data-key-path="${path}"]`);
     const status = () => fieldAt('group-status.status');
@@ -135,9 +141,15 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
         const form = decodeURIComponent(new URL(route.request().url()).pathname.slice('/_konzilo/locks/'.length));
         return service.fromFeed.has(form) ? route.fulfill({ status: 403, json: { fromFeed: true } }) : route.fulfill({ json: { since: '2026-12-01T12:00:00Z' } });
       });
-      // A source that holds no file but the editor's own, and takes note of what would change it.
+      // A source that holds no file but the editor's own and those a test gives it, and takes note
+      // of what would change it.
+      const CONTENTS = '/api/v1/repos/a/b/contents';
       await context.route(`${FORGEJO}/api/v1/**`, (route) => {
+        const { pathname } = new URL(route.request().url());
         if (route.request().method() !== 'GET') service.commits.push(route.request().url());
+        const held = pathname.startsWith(`${CONTENTS}/`) ? service.files[decodeURIComponent(pathname.slice(CONTENTS.length + 1))] : undefined;
+        if (route.request().method() === 'GET' && held !== undefined) return route.fulfill({ json: { content: Buffer.from(held).toString('base64'), sha: 'the-version-read' } });
+        if (route.request().method() === 'POST' && pathname === CONTENTS && service.committing) return service.committing(route);
         return route.fulfill({ json: [] });
       });
       await page.getByRole('button', { name: 'Work with Test Repository' }).click();
@@ -434,6 +446,64 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await page.keyboard.press('Escape');
       await question().waitFor({ state: 'detached' });
       assert.deepEqual(service.commits, []);
+    });
+
+    // What each engine does with the focus of an act it holds and then takes away, and with the
+    // words a region of the page says, which the post's form in Compose leans on
+    // (acceptance/post-status.test.js).
+    test('Unpublish, pressed by Enter and confirmed with a change not saved, holds both acts while it saves, the focus staying on the one pressed, then gives the focus to the three choices, says so once, and keeps the change in the form', async () => {
+      const title = 'The leaflet';
+      const id = await published(title);
+      const path = `articles/${id}.md`;
+      // The post's file as the stand-in for Forgejo holds it, which the unpublishing reads.
+      service.files[path] = `---\ntitle: ${title}\nheadline: ${title}\nstatus: published\n---\nText.\n`;
+      await unpublish().and(page.locator(':enabled')).waitFor();
+      await headline().fill(`${title}, not saved`);
+      // Each commit as it is asked, which is answered once the test lets it go on. Sveltia's test
+      // repository looks for no commit of Forgejo's, so the stand-in then gives the entry Sveltia
+      // holds the status the commit wrote, as Sveltia's look for changes reads a commit into it in
+      // a site.
+      const written = [];
+      let goOn;
+      const held = new Promise((go) => {
+        goOn = go;
+      });
+      service.committing = async (route) => {
+        const { files } = JSON.parse(route.request().postData());
+        written.push(...files.map((file) => ({ path: file.path, text: Buffer.from(file.content, 'base64').toString() })));
+        await held;
+        await page.evaluate(({ slug, standing }) => {
+          const entry = globalThis.konziloSveltia.entries().find((one) => one.slug === slug);
+          const kept = entry.locales._default;
+          entry.locales._default = { ...kept, content: { ...kept.content, 'group-status.status': standing } };
+        }, { slug: id, standing: frontMatterOf(written.at(-1).text).status });
+        return route.fulfill({ status: 201, json: {} });
+      };
+      try {
+        // Pressed by the keyboard, which leaves the focus on the act: a click does not in Safari.
+        await unpublish().focus();
+        await page.keyboard.press('Enter');
+        await question().getByText(/ The changes in this form that are not saved stay in the form, unsaved\.$/).waitFor();
+        await question().getByRole('button', { name: 'Unpublish', exact: true }).click();
+        await page.waitForFunction(() => document.activeElement?.dataset.act === 'unpublish' && document.activeElement.getAttribute('aria-disabled') === 'true');
+        assert.equal(await newVersion().getAttribute('aria-disabled'), 'true', 'both acts are held');
+        goOn();
+        await status().getByRole('radio', { name: 'Draft', exact: true }).waitFor();
+        assert.equal(await status().getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
+        await page.waitForFunction(() => document.activeElement?.closest('[data-key-path="group-status.status"]') && document.activeElement.getAttribute('aria-checked') === 'true');
+        await status().getByText('Unpublished. The post is now a draft.').waitFor();
+        const told = page.getByRole('status').filter({ hasText: 'Unpublished. The post is now a draft.' });
+        await told.waitFor();
+        assert.equal(await told.count(), 1, 'said once');
+        assert.equal(await status().getByRole('button').count(), 0, 'no act in a draft\'s form');
+        assert.equal(await headline().inputValue(), `${title}, not saved`, 'the change not saved stays in the form');
+        assert.deepEqual(written.map((file) => file.path), [path], 'one commit, of the post\'s file');
+        assert.deepEqual([frontMatterOf(written[0].text).status, frontMatterOf(written[0].text).headline], ['draft', title], 'nothing of what the form holds unsaved is saved');
+      } finally {
+        service.committing = null;
+        goOn();
+        await toList();
+      }
     });
 
     inChromium('a post made from a feed has the line and no act', async () => {
