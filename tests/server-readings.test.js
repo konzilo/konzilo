@@ -106,6 +106,14 @@ test('tells a container made again, one made during the measure, one stopped and
   assert.deepEqual(containers['site-code-1'].cpu, { usage_usec: 0, nr_periods: 0, nr_throttled: 0, throttled_usec: 0 }, 'a container that took nothing is read as nothing');
 });
 
+test('says a container that ran neither before nor after the measure, such as one that ran once at the start, ran not at all, and leaves it out of the line', () => {
+  const seed = { name: 'site-seed-1', id: 'c'.repeat(64), started: 's', running: false };
+  const before = readingsOf(printed({ containers: [{ ...builder, cpu: {}, peak: MiB, current: MiB }, seed] }));
+  const change = changeOf(before, before);
+  assert.deepEqual(change.containers['site-seed-1'], { since: 'not running', cpu: null, memory: null, oom: null, oomKills: null, oomKilled: false });
+  assert.equal(heldBack(change), 'held back: none; no memory killed; no swap');
+});
+
 test('takes a counter that fell, with the container the same, for one begun again, and gives no figure for it', () => {
   const before = readingsOf(printed({ containers: [{ ...builder, cpu: { usage_usec: 9_000, nr_periods: 9 }, peak: MiB, current: MiB }] }));
   const after = readingsOf(printed({ containers: [{ ...builder, cpu: { usage_usec: 5_000, nr_periods: 12 }, peak: MiB, current: MiB }] }));

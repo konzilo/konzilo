@@ -294,7 +294,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
         // Each certificate the web server obtained, from the server's journal, which keeps a
         // container's log across its making again.
         await cleanup('certificates counted', async () => {
-          const found = certificatesIn(await remote.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-web-1`, { quiet: true }).catch(() => ''));
+          const found = certificatesIn(await remote.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-web-1 | grep -F 'certificate obtained successfully' || true`, { quiet: true }).catch(() => ''));
           run?.mark({ mark: 'certificates', file: 'budgets', server: lab.label, found });
           say(`certificates: ${certificatesLine(found)}`);
         });

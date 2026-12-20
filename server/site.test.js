@@ -321,7 +321,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
       await cleanup('certificates counted', async () => {
         for (const [server, on] of [[lab?.label, remote], [`${lab?.label}-b`, second?.ready ? second.remote : null]]) {
           if (!on) continue;
-          const found = certificatesIn(await on.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-web-1`, { quiet: true }).catch(() => ''));
+          const found = certificatesIn(await on.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-web-1 | grep -F 'certificate obtained successfully' || true`, { quiet: true }).catch(() => ''));
           run?.mark({ mark: 'certificates', file: 'site', server, found });
           say(`certificates on ${server}: ${certificatesLine(found)}`);
         }

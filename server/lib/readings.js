@@ -69,8 +69,9 @@ const counters = (cpu, from = null) => Object.fromEntries(COUNTERS.map((key) => 
 // What a measure took of each container and of the server, from the reading `before` it to the one
 // `after`: each container's { since, cpu, memory, oom, oomKills, oomKilled }, `since` saying what its
 // counters run from: `before`, the reading before the measure; `started again`, `made again` or
-// `made`, a new cgroup's, from nothing; or no figure, where it `stopped`, is `gone`, or its
-// `counters begun again` with no other sign; and the server's swap.
+// `made`, a new cgroup's, from nothing; or no figure, where it `stopped`, is `gone`, ran `not
+// running` before or after, as one that runs once at a start, or its `counters begun again` with
+// no other sign; and the server's swap.
 export function changeOf(before, after) {
   const containers = {};
   for (const name of [...new Set([...Object.keys(before.containers), ...Object.keys(after.containers)])].sort()) {
@@ -81,7 +82,7 @@ export function changeOf(before, after) {
       continue;
     }
     if (!now.running) {
-      containers[name] = { since: 'stopped', cpu: null, memory: null, oom: null, oomKills: null, oomKilled: now.oomKilled };
+      containers[name] = { since: was?.running ? 'stopped' : 'not running', cpu: null, memory: null, oom: null, oomKills: null, oomKilled: now.oomKilled };
       continue;
     }
     const since = !was ? 'made' : was.id !== now.id ? 'made again' : (was.started !== now.started || !was.running) ? 'started again' : 'before';
