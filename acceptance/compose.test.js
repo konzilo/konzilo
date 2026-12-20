@@ -89,6 +89,7 @@ describe('a site in Compose', () => {
       const text = Buffer.from(content, 'base64').toString();
       if (holds(text)) return text;
       if (Date.now() > deadline) return text;
+      // The next look at the file, until it holds what is looked for or the time is up.
       await page.waitForTimeout(500);
     }
   };
@@ -141,6 +142,8 @@ describe('a site in Compose', () => {
     await page.mouse.move(box.x + box.width / 2, Math.min(Math.max(box.y + 5, 10), page.viewportSize().height - 10));
     for (let tries = 0; await field.count() === 0 && tries < 40; tries += 1) {
       await page.mouse.wheel(0, 600);
+      // Sveltia adds the fields near the view a moment after the wheel turns; the loop looks for
+      // the field after each turn.
       await page.waitForTimeout(250);
     }
     await field.scrollIntoViewIfNeeded();
@@ -150,16 +153,25 @@ describe('a site in Compose', () => {
     const editor = page.locator('.konzilo-body-visual .ProseMirror');
     await editor.waitFor({ timeout: 30_000 });
     await editor.locator('> p').last().click();
-    // A paragraph runs over several lines, where End goes to the end of one.
-    await editor.locator('> p').last().evaluate((paragraph) => {
+    // A paragraph runs over several lines, where End goes to the end of one. The editor takes a
+    // selection the page sets once the browser tells of it by selectionchange, which the editor
+    // heard first; Enter before that would split the block it held.
+    const atTheEnd = await editor.locator('> p').last().evaluate((paragraph) => new Promise((told) => {
+      document.addEventListener('selectionchange', () => setTimeout(() => {
+        const { focusNode, focusOffset, isCollapsed } = document.getSelection();
+        const after = document.createRange();
+        after.setStart(focusNode, focusOffset);
+        after.setEnd(paragraph, paragraph.childNodes.length);
+        told(isCollapsed && paragraph.contains(focusNode) && after.toString() === '');
+      }), { once: true });
       const range = document.createRange();
       range.selectNodeContents(paragraph);
       range.collapse(false);
       const selection = document.getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-    });
-    await page.waitForTimeout(100);
+    }));
+    assert.ok(atTheEnd, 'the editor holds the selection at the end of the last paragraph');
     await page.keyboard.press('Enter');
     await page.keyboard.type(`/${row}`, { delay: 30 });
     // The menu narrows a moment after the keys, and Enter takes the row it marks.
@@ -170,6 +182,19 @@ describe('a site in Compose', () => {
     return chooser;
   };
   const shows = (element) => element.evaluate((image) => image.complete && image.naturalWidth > 0);
+  // Selects the first `length` characters of the text that begins the body's paragraph `paragraph`,
+  // none for a caret at its start, and settles with the text selected once the editor has taken
+  // the selection, as it does when the browser tells of it by selectionchange: a key pressed before
+  // that would act on the selection the editor held.
+  const selectStart = (paragraph, length = 0) => paragraph.evaluate((element, size) => new Promise((told) => {
+    document.addEventListener('selectionchange', () => setTimeout(() => told(document.getSelection().toString())), { once: true });
+    const range = document.createRange();
+    range.setStart(element.firstChild, 0);
+    range.setEnd(element.firstChild, size);
+    const selection = document.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }), length);
 
   // The instance's credential, acting as this account does, which is as Forgejo sees a save.
   const asAccount = async (method, path, body, login, { expect = [200, 201, 204] } = {}) => {
@@ -486,6 +511,7 @@ describe('a site in Compose', () => {
         let saved = null;
         while (saved === null && Date.now() < deadline) {
           saved = await fileNamed('articles', title);
+          // The next look at the repository, until the title is there or the time is up.
           if (saved === null) await page.waitForTimeout(500);
         }
         assert.ok(saved, 'the title reached the repository');
@@ -522,7 +548,9 @@ describe('a site in Compose', () => {
         await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
         await editor.click();
         await page.getByRole('textbox', { name: 'Working name' }).click();
-        await page.waitForTimeout(300);
+        // The body writes what it changed as it loses the focus, and Save shows it in the frames
+        // drawn after.
+        await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
         assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true, 'nothing to save');
       });
 
@@ -533,17 +561,7 @@ describe('a site in Compose', () => {
         await editor.locator('p').first().click();
         await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
         await page.keyboard.type(`${word} `, { delay: 30 });
-        await page.waitForTimeout(100);
-        await editor.locator('p').first().evaluate((paragraph, text) => {
-          const node = paragraph.firstChild;
-          const range = document.createRange();
-          range.setStart(node, 0);
-          range.setEnd(node, text.length);
-          const selection = document.getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-        }, word);
-        await page.waitForTimeout(100);
+        assert.equal(await selectStart(editor.locator('p').first(), word.length), word);
         await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+b`);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
 
@@ -570,16 +588,9 @@ describe('a site in Compose', () => {
         // what is typed before it would take.
         const paragraph = editor.locator('> p').nth(1);
         await paragraph.click();
-        await paragraph.evaluate((element) => {
-          const range = document.createRange();
-          range.setStart(element.firstChild, 0);
-          const selection = document.getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-        });
-        await page.waitForTimeout(100);
+        await selectStart(paragraph);
         await page.keyboard.type(`${word} `, { delay: 30 });
-        await page.waitForTimeout(100);
+        // The toolbar's Link is there once the editor has taken the selection over the word.
         const newLink = async () => {
           await paragraph.evaluate((element, text) => {
             const node = element.firstChild;
@@ -606,6 +617,8 @@ describe('a site in Compose', () => {
         assert.equal(await editing.isVisible(), true, 'the tooltip stays');
         await address.press('Escape');
         await editing.waitFor({ state: 'hidden' });
+        // An Escape that reached Sveltia's form would take it back to the list a moment after the
+        // key, and nothing on the page tells that it will not.
         await page.waitForTimeout(300);
         assert.equal(await page.evaluate(() => window.location.hash), entryAt, 'still in the entry');
         assert.equal(await editor.isVisible(), true);
@@ -1151,6 +1164,7 @@ describe('a site in Compose', () => {
         let saved = null;
         while (saved === null && Date.now() < deadline) {
           saved = await fileNamed('articles', 'A new post');
+          // The next look at the repository, until the post is there or the time is up.
           if (saved === null) await page.waitForTimeout(500);
         }
         assert.ok(saved, 'the post reached the repository');
@@ -1228,6 +1242,8 @@ describe('a site in Compose', () => {
         await page.locator('[name="email"]').fill('ada@example.com');
         await page.locator('[name="message"]').fill(words);
         await page.locator('[name="privacy"]').check();
+        // The service holds a message sent within three seconds of its form's token as spam, as
+        // no person sends one sooner, and gives the token's time in whole seconds.
         if (javaScript) await page.waitForTimeout(3500);
         await page.getByRole('button', { name: 'Send' }).click();
         if (!javaScript) await page.waitForURL(`**${CONTACT}${OUTCOME}`);

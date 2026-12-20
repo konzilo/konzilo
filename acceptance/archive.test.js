@@ -900,6 +900,7 @@ describe('the archive', () => {
     try {
       const button = session.page.getByRole('button', { name: /Forgejo/ });
       await button.waitFor();
+      // Safari opened no popup for a click right after a load (ADR 0007).
       await session.page.waitForTimeout(1000);
       const [popup] = await Promise.all([session.context.waitForEvent('page'), button.click()]);
       await popup.locator('#user_name').waitFor();

@@ -237,6 +237,8 @@ describe('a site in two languages, in Compose', () => {
         await form.getByRole('textbox', { name: expected.fields[3] }).fill(words);
         await form.getByRole('checkbox', { name: expected.fields[4] }).check();
         assert.equal(await form.getByRole('link').getAttribute('href'), expected.link, `${engine}: ${locale}`);
+        // The service holds a message sent within three seconds of its form's token as spam, as
+        // no person sends one sooner, and gives the token's time in whole seconds.
         if (javaScript) await page.waitForTimeout(3500);
         await form.locator('button[type="submit"]').click();
         const outcome = page.locator('#konzilo-form-contact-sent');
@@ -440,6 +442,7 @@ describe('a site in two languages, in Compose', () => {
     const reach = async (locale, name) => {
       for (let tries = 0; tries < 40 && await section(locale, name).count() === 0; tries += 1) {
         await paneOf(page, locale).locator('section.field').last().scrollIntoViewIfNeeded();
+        // Sveltia adds the fields near the view a moment after it moves; the loop looks again.
         await page.waitForTimeout(250);
       }
       await section(locale, name).scrollIntoViewIfNeeded();
@@ -588,6 +591,7 @@ describe('a site in two languages, in Compose', () => {
       const group = bar(page, 'Start page');
       for (let tries = 0; tries < 50 && await group.count() === 0; tries += 1) {
         await page.locator('section.field').last().scrollIntoViewIfNeeded();
+        // Sveltia adds the fields near the view a moment after it moves; the loop looks again.
         await page.waitForTimeout(200);
       }
       await group.scrollIntoViewIfNeeded();
@@ -704,6 +708,7 @@ describe('a site in two languages, in Compose', () => {
       const open = async (name) => {
         for (let tries = 0; tries < 50 && await bar(name).count() === 0; tries += 1) {
           await page.locator('section.field').last().scrollIntoViewIfNeeded();
+          // Sveltia adds the fields near the view a moment after it moves; the loop looks again.
           await page.waitForTimeout(200);
         }
         await bar(name).scrollIntoViewIfNeeded();
@@ -717,6 +722,7 @@ describe('a site in two languages, in Compose', () => {
       await page.mouse.move(top.x + top.width / 2, Math.min(Math.max(top.y + 5, 10), page.viewportSize().height - 10));
       for (let tries = 0; tries < 40 && (await at('country').count()) === 0; tries += 1) {
         await page.mouse.wheel(0, 400);
+        // Sveltia adds the fields near the view a moment after it moves; the loop looks again.
         await page.waitForTimeout(250);
       }
       await at('country').waitFor();
@@ -821,6 +827,7 @@ describe('a site in two languages, in Compose', () => {
     await page.mouse.move(top.x + top.width / 2, Math.min(Math.max(top.y + 5, 10), page.viewportSize().height - 10));
     for (let tries = 0; tries < 40 && (await others.count()) === 0; tries += 1) {
       await page.mouse.wheel(0, 600);
+      // Sveltia adds the fields near the view a moment after it moves; the loop looks again.
       await page.waitForTimeout(250);
     }
     await others.scrollIntoViewIfNeeded();
