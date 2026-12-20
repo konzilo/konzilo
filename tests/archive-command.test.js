@@ -352,7 +352,7 @@ test('the instruction says what the service\'s data holds, true of each kind of 
 });
 
 test('a new site keeps an archive written in its folder out of its repository', () => {
-  const ignored = readFileSync(new URL('../site-template/files/.gitignore', import.meta.url), 'utf8').split('\n');
+  const ignored = readFileSync(new URL('../site-template/files/gitignore', import.meta.url), 'utf8').split('\n');
   assert.ok(ignored.includes('*.konzilo'));
   assert.ok(ignored.includes('*.konzilo.age'));
 });
@@ -360,7 +360,7 @@ test('a new site keeps an archive written in its folder out of its repository', 
 // A server's settings name its hosts, its mail server and its first Admin, and are kept beside the
 // site repository's `.env` on the server alone (ADR 0002).
 test('a new site keeps a server\'s settings file out of its repository', () => {
-  const ignored = readFileSync(new URL('../site-template/files/.gitignore', import.meta.url), 'utf8').split('\n');
+  const ignored = readFileSync(new URL('../site-template/files/gitignore', import.meta.url), 'utf8').split('\n');
   assert.ok(ignored.includes('/server.env'));
 });
 
