@@ -4,7 +4,7 @@
 // its acceptance runner are stand-ins.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -63,6 +63,42 @@ test('loses the rest to the machine where Docker no longer answers after a red',
     const done = await runFiles({ selection, clone, env: process.env, record, gate: 'g1', report: clone, answers: () => false, say: () => {}, to: { write() {} } });
     assert.deepEqual(done, { interrupted: false, lost: true });
     assert.deepEqual(record.events.map(({ result }) => result), ['lost']);
+  } finally {
+    rmSync(clone, { recursive: true, force: true });
+  }
+});
+
+test("records the engines each file's run launched its browsers in, each once, from the run's marks", async () => {
+  const clone = stand();
+  const record = memory();
+  try {
+    // A runner that marks its file's start and each browser it launches, as scripts/gate-mark.js does.
+    writeFileSync(join(clone, 'scripts/acceptance.js'), [
+      "import { appendFileSync } from 'node:fs';",
+      'const file = process.argv[2];',
+      "const mark = (one) => appendFileSync('marks.jsonl', `${JSON.stringify(one)}\\n`);",
+      "mark({ mark: 'file', step: 'start', file });",
+      "for (const engine of file.includes('three') ? ['webkit', 'chromium', 'firefox', 'chromium'] : []) mark({ mark: 'browser', file, engine });",
+      "process.stdout.write('ℹ tests 1\\nℹ suites 1\\nℹ pass 1\\nℹ fail 0\\nℹ cancelled 0\\nℹ skipped 0\\nℹ todo 0\\n');",
+      '',
+    ].join('\n'));
+    const selection = [{ file: 'acceptance/three.test.js', run: true, why: '' }, { file: 'acceptance/none.test.js', run: true, why: '' }];
+    await runFiles({ selection, clone, env: process.env, record, gate: 'g1', report: clone, answers: () => true, say: () => {}, to: { write() {} } });
+    assert.deepEqual(record.events.map(({ file, engines }) => [file, engines]), [['acceptance/three.test.js', ['chromium', 'firefox', 'webkit']], ['acceptance/none.test.js', []]]);
+  } finally {
+    rmSync(clone, { recursive: true, force: true });
+  }
+});
+
+test("keeps the gate's own options for each file's Node beside those its reach adds", async () => {
+  const clone = stand();
+  const record = memory();
+  try {
+    writeFileSync(join(clone, 'scripts/acceptance.js'), "import { writeFileSync } from 'node:fs';\nwriteFileSync('options', process.env.NODE_OPTIONS ?? '');\n");
+    const reach = { env: () => ({ NODE_OPTIONS: '--no-warnings --no-deprecation' }), collect: () => ({ reach: null, unmeasured: [], ms: 0 }) };
+    await runFiles({ selection: [{ file: 'acceptance/a.test.js', run: true, why: '' }], clone, env: { ...process.env, NODE_OPTIONS: '--no-warnings --trace-uncaught' }, record, gate: 'g1', report: clone, answers: () => true, say: () => {}, to: { write() {} }, reach });
+    // The reach's first, so that its recorder sees what the gate's own load.
+    assert.deepEqual(readFileSync(join(clone, 'options'), 'utf8').split(' '), ['--no-warnings', '--no-deprecation', '--trace-uncaught']);
   } finally {
     rmSync(clone, { recursive: true, force: true });
   }

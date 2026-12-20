@@ -48,13 +48,13 @@ export function countsOf(tail) {
 const dockerAnswers = () => spawnSync('docker', ['info', '--format', '{{.ServerVersion}}'], { stdio: 'ignore', timeout: 30_000 }).status === 0;
 
 // What the run's marks say of `file`'s last run: the sites it made, the profiles they ran under,
-// and its failure reports.
+// the engines it launched its browsers in, and its failure reports.
 const marksOf = (report, file) => {
   let lines = [];
   try {
     lines = readFileSync(join(report, 'marks.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
   } catch {
-    return { sites: 0, profiles: [], reports: [] };
+    return { sites: 0, profiles: [], engines: [], reports: [] };
   }
   const start = lines.findLastIndex((mark) => mark.mark === 'file' && mark.step === 'start' && mark.file === file);
   const since = start === -1 ? [] : lines.slice(start);
@@ -62,8 +62,17 @@ const marksOf = (report, file) => {
   return {
     sites: made.length,
     profiles: [...new Set(made.map((mark) => mark.profile).filter(Boolean))],
+    engines: [...new Set(since.filter((mark) => mark.mark === 'browser' && mark.file === file).map((mark) => mark.engine))].sort(),
     reports: since.filter((mark) => mark.mark === 'failure' && mark.file === file && mark.report).map((mark) => mark.report),
   };
+};
+
+// `env` with what `added` sets, Node's options of both kept, each once: those that record the
+// file's reach first, so that the recorder sees what the rest loads, then the gate's, which mark
+// each file's run in its report.
+const withOptions = (env, added = {}) => {
+  const options = [...new Set([added?.NODE_OPTIONS, env.NODE_OPTIONS].filter(Boolean).join(' ').split(/\s+/).filter(Boolean))].join(' ');
+  return { ...env, ...added, ...(options ? { NODE_OPTIONS: options } : {}) };
 };
 
 // Runs each file of `selection` that is to run, in `clone`, one after another, with `env`, the
@@ -79,7 +88,7 @@ export async function runFiles({ selection, clone, env, record, gate, report, st
     if (stopped()) return { interrupted: true, lost: false };
     say(`\n=== ${file}, ${at + 1} of ${toRun.length}: ${why}\n`);
     const began = Date.now();
-    const { status, signal, tail } = await runChild([process.execPath, 'scripts/acceptance.js', file], { cwd: clone, env: { ...env, ...reach?.env(file) }, running, tee: true, to });
+    const { status, signal, tail } = await runChild([process.execPath, 'scripts/acceptance.js', file], { cwd: clone, env: withOptions(env, reach?.env(file)), running, tee: true, to });
     const ms = Date.now() - began;
     // An end by a signal, or by the status a signal gives, is a stop, not a red.
     const interrupted = stopped() || signal !== null || [129, 130, 143].includes(status);
