@@ -539,7 +539,11 @@ for (const [name, engine] of Object.entries(ENGINES)) {
 
     // A form opened while the dev server starts, and then touched by nothing: the pane says what it
     // is doing for as long as that takes, beside a busy indicator, and shows the page by itself as
-    // soon as it is there.
+    // soon as it is there. The frame holds its empty first document, of the editor's own origin,
+    // until the page comes, and what each engine says of it, its load among it, is its own: so
+    // each frame the pane draws is looked at until the frame's load of the page, and in none is it
+    // blank, which acceptance/preview.test.js's fresh start leaves to this test in each engine but
+    // Chromium (ADR 0014).
     test('says the preview is starting while its first page waits for the dev server, and shows the page with nothing done', async () => {
       starting = true;
       let started;
@@ -547,7 +551,6 @@ for (const [name, engine] of Object.entries(ENGINES)) {
         started = resolve;
       });
       answer = { address: '/blocks/', refusals: [] };
-      arrive();
       await openNew(page, 'articles');
       const pane = page.frameLocator('iframe.preview');
       const told = pane.getByRole('status').filter({ hasText: 'The preview is starting' });
@@ -555,8 +558,56 @@ for (const [name, engine] of Object.entries(ENGINES)) {
       assert.match(await told.textContent(), /shows here by itself/);
       assert.equal(await told.locator('[aria-hidden="true"]').count(), 1, 'a busy indicator beside the words');
       assert.equal(await pane.locator('[aria-busy="true"]').count(), 1, 'the page\'s region busy');
+      // What the pane shows at each frame it draws: its words that it waits, the busy indicator
+      // beside them, the region of the page marked busy, whether it holds a frame, and whether that
+      // frame has loaded the page in place of its empty first document. That document, of the
+      // editor's own origin, tells in Chromium and WebKit: it has no window once it is replaced.
+      // Firefox keeps its window, and there the frame no longer gives the editor its document,
+      // which Firefox says nothing of, where WebKit says it in the console. Nothing is looked at
+      // once the page has loaded, so that no later test meets it.
+      await pane.locator('body').evaluate((body, words) => {
+        const shown = body.ownerDocument;
+        const view = shown.defaultView;
+        const pages = new WeakSet();
+        const firsts = new WeakMap();
+        const done = new view.AbortController();
+        const watch = () => {
+          for (const frame of shown.querySelectorAll('iframe')) {
+            if (firsts.has(frame)) continue;
+            firsts.set(frame, frame.contentDocument);
+            frame.addEventListener('load', () => {
+              if (firsts.get(frame)?.defaultView === null || frame.contentDocument === null) pages.add(frame);
+            }, { signal: done.signal });
+          }
+        };
+        watch();
+        const added = new view.MutationObserver(watch);
+        added.observe(shown, { childList: true, subtree: true });
+        view.konziloSamples = [];
+        const sample = () => {
+          const note = [...shown.querySelectorAll('[role="status"]')].find((one) => words.some((said) => one.textContent.includes(said)));
+          const frame = shown.querySelector('iframe');
+          view.konziloSamples.push({ note: Boolean(note), indicator: Boolean(note?.querySelector('[aria-hidden="true"]')), busy: shown.querySelector('[aria-busy="true"]') !== null, frame: Boolean(frame), loaded: Boolean(frame && pages.has(frame)) });
+          if (!frame || !pages.has(frame)) {
+            view.requestAnimationFrame(sample);
+          } else {
+            added.disconnect();
+            done.abort();
+          }
+        };
+        sample();
+      }, ['Opening the preview', 'The preview is starting']);
+      const samples = () => pane.locator('body').evaluate((body) => body.ownerDocument.defaultView.konziloSamples);
       started();
+      // The page comes once the frame has held its empty first document for some frames, as it
+      // does while a dev server's first page is on its way.
+      await until('frames drawn with the frame holding its empty first document', async () => (await samples()).filter(({ frame, loaded }) => frame && !loaded).length >= 3);
+      arrive();
       await pane.frameLocator('iframe').getByText('Första stycket').waitFor({ timeout: 10_000 });
+      await until('frames looked at until the frame has loaded the page', async () => (await samples()).at(-1).loaded);
+      const seenFrames = await samples();
+      assert.deepEqual(seenFrames.filter(({ note, loaded }) => !note && !loaded), [], 'nothing blank between the words and the page');
+      assert.deepEqual(seenFrames.filter(({ note, indicator, busy }) => note && (!indicator || !busy)), [], 'busy while the words stand');
       // Once the frame has drawn the page, which its load says.
       await told.waitFor({ state: 'detached', timeout: 10_000 });
       await pane.locator('[aria-busy="true"]').waitFor({ state: 'detached', timeout: 10_000 });

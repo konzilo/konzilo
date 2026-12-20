@@ -4,7 +4,9 @@
 // shows its default; `within` is the type of the post the list sits in, which a list ordered as
 // related checks, or null where it is not known. Terms are chosen by name, from `terms(taxonomy)`, which gives a taxonomy's
 // terms, each { id, name }, or null where the source cannot be read, and kept by ID; a term no
-// longer there is left out, with a warning. At Done the list goes through its own check, the one
+// longer there is left out, with a warning. The dialog opens with the terms the field has read,
+// `names`, each taxonomy's by its name, and reads them afresh, so that it opens as it will stand
+// once they come and moves nothing from under a press as they do. At Done the list goes through its own check, the one
 // the intake and the build run, and a refusal is shown in the interface language. It gives
 // { settings }, { remove: true }, or null when it was left, with nothing changed.
 
@@ -35,15 +37,17 @@ const numberRow = (parent, words, { min, max } = {}) => {
 // field of the type `post` chooses the post it names by search, as the field does, or this post, the
 // one the list sits in, where the field chooses among its type; `language`: the tag of the language
 // being edited, or null.
-export function editPostList({ settings: given = null, lists, within = null, terms = () => Promise.resolve(null), posts = null, language = null, root = document.body }) {
+export function editPostList({ settings: given = null, lists, within = null, terms = () => Promise.resolve(null), names = {}, posts = null, language = null, root = document.body }) {
   return new Promise((resolve) => {
     const adding = given === null;
     const dialog = answeringDialog(say(adding ? 'body.listAdd' : 'body.listEdit'), resolve, 'konzilo-post-list-editing');
 
     // What the dialog holds, changed in place as the editor sets it.
     const held = structuredClone(given ?? newList());
-    // Each taxonomy's terms as read, by its name, or null where they could not be read.
-    const known = {};
+    // Each taxonomy's terms as read, by its name, or null where they could not be read: the
+    // field's at first, then those read afresh, each taxonomy once while the dialog is open.
+    const known = { ...names };
+    const fresh = new Set();
     const typeOf = () => lists.types?.[held.type] ?? null;
     const presentationOf = () => lists.presentations?.[held.presentation] ?? null;
 
@@ -207,23 +211,28 @@ export function editPostList({ settings: given = null, lists, within = null, ter
       }
     };
 
-    // The terms of the type's taxonomies, read as the dialog opens and as the type changes, with
-    // a term no longer there left out.
-    const readTerms = async () => {
-      const wanted = typeOf()?.taxonomies ?? [];
-      await Promise.all(wanted.filter(({ name }) => !Object.hasOwn(known, name)).map(async (taxonomy) => {
-        known[taxonomy.name] = await Promise.resolve(terms(taxonomy)).catch((error) => {
-          console.warn(`The terms of ${taxonomy.name} could not be read: ${error.message}`);
-          return null;
-        });
-      }));
-      if (dialog.closed()) return;
+    // The terms as known, with a term no longer there left out, and said.
+    const showKnown = () => {
       const read = Object.fromEntries(Object.entries(known).filter(([, list]) => list !== null));
       const { settings: kept, gone } = withoutGone(held, lists, read);
       held.include = kept.include;
       held.exclude = kept.exclude;
       showGone(gone);
       showTerms();
+    };
+
+    // The terms of the type's taxonomies, read as the dialog opens and as the type changes.
+    const readTerms = async () => {
+      const wanted = (typeOf()?.taxonomies ?? []).filter(({ name }) => !fresh.has(name));
+      for (const { name } of wanted) fresh.add(name);
+      await Promise.all(wanted.map(async (taxonomy) => {
+        known[taxonomy.name] = await Promise.resolve(terms(taxonomy)).catch((error) => {
+          console.warn(`The terms of ${taxonomy.name} could not be read: ${error.message}`);
+          return null;
+        });
+      }));
+      if (dialog.closed()) return;
+      showKnown();
     };
 
     // How each condition's row reads its value, the value control's own, or its post's.
@@ -423,7 +432,7 @@ export function editPostList({ settings: given = null, lists, within = null, ter
       dialog.finish({ settings });
     });
 
-    showTerms();
+    showKnown();
     showConditions();
     showOrder();
     showOptions();
