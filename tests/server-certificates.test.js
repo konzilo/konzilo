@@ -1,13 +1,13 @@
 // The certificates a run of the server test obtains (server/lib/certificates.js), counted from its
-// sites' hosts and the scenarios that make a web server's data anew, as a whole run's record shows
-// them host by host, and the count docs/agents/release.md and the site test's header give, held to
-// it.
+// sites' hosts and the scenarios marked as making a web server's data anew (server/lib/scenarios.js),
+// as a whole run's record shows them host by host, and the count docs/agents/release.md and the
+// site test's header give, held to it.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { certificatesOf, countedLine, HOSTS, OBTAINED, siteNames } from '../server/lib/certificates.js';
+import { certificatesOf, countedLine, HOSTS, OBTAINED, obtainedBy, siteNames } from '../server/lib/certificates.js';
 import { SCENARIOS } from '../server/lib/scenarios.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -44,12 +44,18 @@ test('counts what each focused check obtains, the stages up to its own, or the b
   assert.deepEqual(of('budgets'), { obtained: 5, names: 5, mostOfOne: 1 });
 });
 
-test('places each making of a web server\'s data at a stage a scenario has, or in the budgets\' file', () => {
-  const stages = Object.values(SCENARIOS).map(({ through }) => through).filter(Boolean);
-  for (const { file, stage } of OBTAINED) {
-    if (file === 'site') assert.ok(stages.includes(stage), `${stage} is a stage of the site test`);
-    else assert.deepEqual([file, stage], ['budgets', null]);
-  }
+test('derives each making of a web server\'s data from the scenarios, each marking the web servers its own stage starts with no data of Caddy\'s', () => {
+  assert.deepEqual(OBTAINED.map(({ file, stage, site, server }) => [file, stage, site, server]), [
+    ['site', 'install', 'site', 'first'],
+    ['site', 'rollback', 'site', 'first'],
+    ['site', 'rest', 'site', 'second'],
+    ['budgets', null, 'budgets', 'budgets'],
+  ]);
+  for (const [name, { freshWebServers }] of Object.entries(SCENARIOS)) assert.ok(Array.isArray(freshWebServers), `${name} says which web servers it starts with no data of Caddy's`);
+  // A new scenario that starts one counts, and the counts above and release.md's follow it.
+  const more = obtainedBy({ ...SCENARIOS, again: { files: ['site'], through: 'rest', freshWebServers: [{ site: 'site', server: 'third', what: 'a restore onto a third server' }] } });
+  assert.equal(more.length, OBTAINED.length + 1);
+  assert.throws(() => obtainedBy({ ...SCENARIOS, unmarked: { files: ['site'], through: 'rest' } }), /the scenario unmarked says not which web servers/);
 });
 
 // The certificates a run's record found, each of `names` `times` times.

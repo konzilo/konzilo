@@ -7,8 +7,9 @@
 // (letsencrypt.org/docs/rate-limits); each run's names are fresh, so each counts once against the
 // zone's limit, and every time against its own.
 //
-// A scenario that makes a web server's data anew, or a site with names of its own, is a line of
-// OBTAINED, and release.md's count and the site test's header follow it (tests/server-certificates.test.js).
+// A scenario that makes a web server's data anew, or a site with names of its own, says so by its
+// mark in server/lib/scenarios.js, from which OBTAINED is made, and release.md's count and the site
+// test's header follow it (tests/server-certificates.test.js).
 
 import { outside, SCENARIOS } from './scenarios.js';
 
@@ -20,21 +21,19 @@ export function siteNames(zone) {
 
 export const HOSTS = Object.freeze(Object.keys(siteNames('zone')));
 
-// Each time a run's web server obtains a certificate for every name of a site: the file, the stage
-// of its scenario (server/lib/scenarios.js), none in the budgets' file, which has one, the site
-// whose names it obtains them for, the server, and what makes its data anew. An update keeps the
-// web server's data, and so does a start of the whole project again.
-export const OBTAINED = Object.freeze([
-  { file: 'site', stage: 'install', site: 'site', server: 'first', what: 'the install of the site, by the line' },
-  { file: 'site', stage: 'rollback', site: 'site', server: 'first', what: 'the rollback from the version that does not come up, whose backup, taken in again, removes the site\'s data, Caddy\'s with it' },
-  { file: 'site', stage: 'rest', site: 'site', server: 'second', what: 'the restore onto the second server, which takes the site\'s names' },
-  { file: 'budgets', stage: null, site: 'budgets', server: 'budgets', what: 'the install of the budgets\' site, by the line' },
-]);
-
-const stages = new Set(Object.values(SCENARIOS).map(({ through }) => through).filter(Boolean));
-for (const { file, stage } of OBTAINED) {
-  if (file === 'site' ? !stages.has(stage) : stage !== null) throw new Error(`no stage ${stage} of the ${file} file, where its web server obtains certificates`);
+// Each time a run of `scenarios` has a web server obtain a certificate for every name of a site:
+// the file, the stage of its scenario, none in the budgets' file, which has one, the site whose
+// names it obtains them for, the server, and what makes its data anew, as each scenario marks the
+// web servers its own stage starts with no data of Caddy's. A scenario with no such mark is refused,
+// so that none is left out of the count.
+export function obtainedBy(scenarios) {
+  return Object.entries(scenarios).flatMap(([name, { files, through, freshWebServers }]) => {
+    if (!Array.isArray(freshWebServers)) throw new Error(`the scenario ${name} says not which web servers its stage starts with no data of Caddy's, freshWebServers, so the certificates it obtains cannot be counted`);
+    return freshWebServers.map(({ site, server, what }) => ({ file: files[0], stage: through, site, server, what }));
+  });
 }
+
+export const OBTAINED = Object.freeze(obtainedBy(SCENARIOS));
 
 // The certificates a run with the focus `focus`, or none, null, obtains: { obtained, names,
 // mostOfOne, byServer, takings }, how many in all, for how many names, which the zone's weekly
