@@ -35,4 +35,8 @@
 
 ## What practice has shown
 
-- On the core as built for this decision, the services each site starts load most of the product at start, and the backup's reads the core's version, so a change to the product, or a release's version, still runs most of the files that start a site in Compose; what it keeps are the files that start none, and those whose runs did not reach what changed.
+- Three files recorded on one commit: the Deleted page's run reached 479 files of the tree, from 34 processes, 33 of them in its site's containers; the log of addresses not found, 452 from 33; the tables' run, which builds the site template on this machine and starts no site, 223 from 3. None was incomplete. The services each site starts load most of the product as they start, so a change to the product still runs most of the files that start a site; what it keeps are the files that start none, and those whose runs did not reach what changed.
+- Three faults, each seeded on a branch of its own and never merged, each run by the selection's choice alone:
+  - in the editor's Deleted page, `src/cms/deleted/view.js`: the two files that start a site and drive a browser ran, and the tables' pass was kept; the Deleted page went red in all three engines;
+  - in the table cells' alignment, `src/astro/tables.js`, which every build loads: all three ran, and the tables went red in all three engines;
+  - in what the not-found log counts, `src/not-found-counts.js`, which the services and the site's build load: all three ran, and none went red, a fault the suite does not catch.
