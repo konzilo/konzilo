@@ -97,7 +97,8 @@ export function systemOf() {
   return version && build ? `macOS ${version} (${build}) ${process.arch}` : null;
 }
 
-// The profile the clone's harness makes its sites in (acceptance/lib/failure-watch.js).
+// The profile the clone's harness makes a site in where neither its file nor its test names one
+// (acceptance/lib/failure-watch.js); a file's own is in its own text (acceptance/lib/site.js).
 export function profileOf(clone) {
   return read(process.execPath, ['--input-type=module', '-e', `const { PROFILE } = await import(${JSON.stringify(join(clone, 'acceptance/lib/failure-watch.js'))}); process.stdout.write(String(PROFILE ?? ''))`]) || null;
 }
