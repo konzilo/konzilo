@@ -15,9 +15,10 @@
 // gate's are (scripts/gate-report.js), named as the run starts: each step of each file's setup and
 // cleanup timed, the images' step by step, each measure of the budgets with what each container's
 // cgroup says of it, the certificates the sites obtained, what reached each file's site repository,
-// and what is left in the lab; and, at the end, a line for each, and what the run certifies, a
-// release only where it ran whole with the production CA and 1,000 articles, every test and every
-// sample, on a clean commit (docs/agents/release.md).
+// and what is left in the lab; and, at the end, a line for each, the certificates' saying, where
+// the run passed, whether they were what server/lib/certificates.js counts for it, and what the
+// run certifies, a release only where it ran whole with the production CA and 1,000 articles,
+// every test and every sample, on a clean commit (docs/agents/release.md).
 
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -28,6 +29,7 @@ import { spec } from 'node:test/reporters';
 import { fileURLToPath } from 'node:url';
 
 import { handOver, inputOf, RELEASE_BEFORE, THIS, unlikeMade, VERSIONS } from '../server/lib/candidate.js';
+import { certificatesOf, countedLine } from '../server/lib/certificates.js';
 import { labFrom, leftOf } from '../server/lib/lab.js';
 import { certificatesLine, summaryOf, timerOf, verdictOf } from '../server/lib/record.js';
 import { makeReleases } from '../server/lib/release.js';
@@ -117,7 +119,8 @@ const of = (kind) => marks.filter(({ mark }) => mark === kind);
 const lines = [];
 lines.push('setup and cleanup, step by step:', ...summaryOf(marks).map((line) => `  ${line}`));
 const certificates = of('certificates').flatMap(({ found }) => found);
-lines.push(`certificates: ${certificatesLine(certificates)}`);
+// Held to what is counted for the run where it passed (server/lib/certificates.js).
+lines.push(`certificates: ${certificatesLine(certificates)}${summary?.success ? `; ${countedLine(certificates, certificatesOf(focus))}` : ''}`);
 const candidate = releases?.made?.[THIS];
 if (candidate) lines.push(`the candidate, ${THIS}${candidate.scanned ? ', scanned' : ', not scanned'}: its package's SHA-256 ${candidate.package.sha256}, ${Object.keys(candidate.images).length} images by digest`);
 const unlike = releases ? unlikeMade({ made: releases.made }, of('reached')) : [];
