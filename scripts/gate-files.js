@@ -9,13 +9,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // Runs `command` in `cwd` with `env`: { status, signal, tail }, the command's own end and, where
-// `tee`, the end of what it wrote, which goes on to the gate's own output as it comes. `running`
-// is told of the child, so that a signal to the gate reaches it; `quiet` keeps all it writes.
-export const runChild = ([program, ...args], { cwd, env, running = () => {}, tee = false, quiet = false }) => new Promise((done) => {
+// `tee`, the end of what it wrote, which goes on to `to`, the gate's own output, as it comes.
+// `running` is told of the child, so that a signal to the gate reaches it; `quiet` keeps all it
+// writes.
+export const runChild = ([program, ...args], { cwd, env, running = () => {}, tee = false, to = process.stdout, quiet = false }) => new Promise((done) => {
   const child = spawn(program, args, { cwd, env, stdio: quiet ? 'ignore' : ['inherit', tee ? 'pipe' : 'inherit', 'inherit'] });
   let tail = '';
   child.stdout?.on('data', (chunk) => {
-    process.stdout.write(chunk);
+    to.write(chunk);
     tail = (tail + chunk).slice(-8192);
   });
   running(child);
@@ -68,18 +69,19 @@ const marksOf = (report, file) => {
 // Runs each file of `selection` that is to run, in `clone`, one after another, with `env`, the
 // gate's report given by it, and adds each result to `record` under the gate `gate`: 'passed',
 // 'red', 'lost' where Docker no longer answers after it, or 'interrupted'. `stopped()` says whether
-// the gate was told to stop. Gives { interrupted, lost }.
-export async function runFiles({ selection, clone, env, record, gate, report, stopped, running, say = (line) => console.log(line) }) {
+// the gate was told to stop, `answers()` whether Docker answers, and `to` takes what each file
+// writes. Gives { interrupted, lost }.
+export async function runFiles({ selection, clone, env, record, gate, report, stopped = () => false, running, answers = dockerAnswers, say = (line) => console.log(line), to = process.stdout }) {
   const toRun = selection.filter(({ run }) => run);
   for (const [at, { file, why }] of toRun.entries()) {
     if (stopped()) return { interrupted: true, lost: false };
     say(`\n=== ${file}, ${at + 1} of ${toRun.length}: ${why}\n`);
     const began = Date.now();
-    const { status, signal, tail } = await runChild([process.execPath, 'scripts/acceptance.js', file], { cwd: clone, env, running, tee: true });
+    const { status, signal, tail } = await runChild([process.execPath, 'scripts/acceptance.js', file], { cwd: clone, env, running, tee: true, to });
     const ms = Date.now() - began;
     // An end by a signal, or by the status a signal gives, is a stop, not a red.
     const interrupted = stopped() || signal !== null || [129, 130, 143].includes(status);
-    const result = status === 0 && !interrupted ? 'passed' : interrupted ? 'interrupted' : dockerAnswers() ? 'red' : 'lost';
+    const result = status === 0 && !interrupted ? 'passed' : interrupted ? 'interrupted' : answers() ? 'red' : 'lost';
     record.append({ kind: 'file', gate, file, result, ms, code: status, tests: countsOf(tail), ...marksOf(report, file) });
     if (result === 'interrupted') return { interrupted: true, lost: false };
     if (result === 'lost') {
