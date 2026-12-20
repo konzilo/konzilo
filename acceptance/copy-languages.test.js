@@ -13,6 +13,7 @@ import { cmsConfig } from '../src/cms/config.js';
 import { frontMatterOf } from '../src/cms/groups/source.js';
 import { twoLanguages } from '../tests/lib/two-languages.js';
 import { openFieldPage } from './lib/field-page.js';
+import { saveSeen } from './lib/saved.js';
 
 const where = { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' };
 const ID = 'c0ffee123456';
@@ -180,8 +181,7 @@ describe('copying from the other pane\'s language, in chromium', () => {
       await group.getByRole('textbox', { name: 'Headline', exact: true }).fill(headline);
       await group.getByRole('textbox', { name: 'Text', exact: true }).fill(words);
     }
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await page.getByText('Entry saved.').first().waitFor();
+    await saveSeen(page);
     const saved = await page.evaluate(async (id) => {
       const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('sveltia-cms-test');
       const articles = await root.getDirectoryHandle('articles');

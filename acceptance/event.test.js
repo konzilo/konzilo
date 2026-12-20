@@ -19,6 +19,7 @@ import { siteDescription } from '../src/site-description.js';
 import { buildEventSite, eventSite } from '../tests/lib/event-site.js';
 import { ENGINES, openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
+import { saveSeen } from './lib/saved.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const SCHEMA_WORDS = /schema\.org|EventScheduled|EventCancelled|EventMovedOnline|EventPostponed|EventRescheduled|InStock|SoldOut|VirtualLocation|startDate|eventStatus/;
@@ -143,9 +144,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       for (const name of ['starts', 'ends']) {
         await page.locator(`[data-key-path="${name}"]`).getByText('In your browser’s time zone, Europe/Stockholm.', { exact: true }).first().waitFor();
       }
-      const notice = page.getByText('Entry saved.');
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await notice.first().waitFor();
+      await saveSeen(page);
       const id = /\/entries\/([^/?#]+)/.exec(await page.evaluate(() => window.location.hash))[1];
       if (!readable) return;
       const held = frontMatterOf(await fileAt(`events/${id}.md`));

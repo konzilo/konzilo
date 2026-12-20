@@ -22,6 +22,7 @@ import { frontMatterOf } from '../src/cms/groups/source.js';
 import { twoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
+import { saveSeen } from './lib/saved.js';
 import { makeSite } from './lib/site.js';
 
 const USER = 'sveltia-cms.user';
@@ -434,8 +435,7 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       assert.equal(await dateOf('sv-SE').inputValue(), '');
       assert.equal(await dateOf('en-GB').inputValue(), '2026-10-01T08:00');
       assert.equal(await status('en-GB').getByRole('checkbox', { name: 'Date the post by the moment this version goes out' }).isChecked(), false);
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await page.getByText('Entry saved.').first().waitFor();
+      await saveSeen(page);
       const english = frontMatterOf(await fileAt(`articles-coming/en-GB/${ID}.md`));
       const swedish = frontMatterOf(await fileAt(`articles-coming/sv-SE/${ID}.md`));
       assert.deepEqual([english.versionOf, swedish.versionOf], ['aaaaaaaaaaaa', 'aaaaaaaaaaaa']);
