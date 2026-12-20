@@ -34,7 +34,7 @@ import { readArchive } from './index.js';
 import { ownFolder } from './own-folder.js';
 import { Refusal } from './refusal.js';
 import { bundleHead, holdsCommit } from './site-repository.js';
-import { CORE_VERSION } from './version.js';
+import { coreVersion } from './version.js';
 
 // What an import will not do, said in plain words.
 export class ImportRefusal extends Refusal {}
@@ -138,7 +138,7 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
   try {
     const unpacked = join(work, 'archive');
     log(`reading ${file}`);
-    const manifest = await readArchive(resolve(file), { into: unpacked, core: CORE_VERSION, forgejo: project.forgejo, unlock });
+    const manifest = await readArchive(resolve(file), { into: unpacked, core: coreVersion(), forgejo: project.forgejo, unlock });
     const bundled = manifest.holds.includes('site') && await holdsCommit(folder, await bundleHead(join(unpacked, 'site.bundle'), work));
     const refusal = refusalOf(manifest, project, { bundled });
     if (refusal) throw new ImportRefusal(refusal);

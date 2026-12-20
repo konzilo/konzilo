@@ -33,7 +33,7 @@ import { ownFolder } from './own-folder.js';
 import { Refusal } from './refusal.js';
 import { leaveVisitorsOut, scrubForgejoDatabase, scrubServiceData } from './scrub.js';
 import { trackedChanges } from './site-repository.js';
-import { CORE_VERSION } from './version.js';
+import { coreVersion } from './version.js';
 
 // What an export will not do, said in plain words.
 export class ExportRefusal extends Refusal {}
@@ -171,7 +171,7 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
       ...(site ? { visitorsLeftOnServer } : {}),
       site: project.site,
       made,
-      core: CORE_VERSION,
+      core: coreVersion(),
       forgejo: project.forgejo,
       hosts: project.hosts,
       instruction: instructionOf,

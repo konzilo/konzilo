@@ -18,6 +18,8 @@ const repository = (notes) => {
   const files = {
     'package.json': '{ "name": "stand-in", "version": "1.0.0", "private": true, "type": "module", "dependencies": { "helper": "file:helper" } }\n',
     'helper/package.json': '{ "name": "helper", "version": "1.0.0" }\n',
+    // The recorder, as a stand-in that records nothing, which the runs load as a gate's runs do.
+    'scripts/reach-recorder.js': '',
     'scripts/acceptance.js': "import { spawnSync } from 'node:child_process';\nconst { NODE_TEST_CONTEXT, ...env } = process.env;\nprocess.exit(spawnSync(process.execPath, ['--test', ...process.argv.slice(2)], { stdio: 'inherit', env }).status ?? 1);\n",
     'acceptance/one.test.js': [
       "import { existsSync, readdirSync, writeFileSync } from 'node:fs';",
@@ -26,7 +28,7 @@ const repository = (notes) => {
       'test("runs from a fresh clone", () => {',
       '  const notes = process.env.REPEAT_NOTES;',
       '  const run = readdirSync(notes).length + 1;',
-      "  writeFileSync(join(notes, String(run)), JSON.stringify({ cwd: process.cwd(), tmp: process.env.TMPDIR, seen: existsSync('left-by-a-run'), installed: existsSync('node_modules/helper/package.json') }));",
+      "  writeFileSync(join(notes, String(run)), JSON.stringify({ cwd: process.cwd(), tmp: process.env.TMPDIR, seen: existsSync('left-by-a-run'), installed: existsSync('node_modules/helper/package.json'), reach: process.env.KONZILO_REACH ?? null, recorder: (process.env.NODE_OPTIONS ?? '').includes('reach-recorder') }));",
       "  writeFileSync('left-by-a-run', '');",
       "  if (String(run) === process.env.REPEAT_FAIL_AT) throw new Error('red');",
       '});',
@@ -79,6 +81,10 @@ test('runs the file the times asked, each from a fresh clone of the commit with 
     assert.deepEqual(runs.map(({ seen }) => seen), [false, false, false]);
     // Each run has the first clone's install, copied.
     assert.deepEqual(runs.map(({ installed }) => installed), [true, true, true]);
+    // Each records what it reaches, as a gate's run does, in a folder of its own that goes with it.
+    assert.deepEqual(runs.map(({ recorder }) => recorder), [true, true, true]);
+    assert.equal(new Set(runs.map(({ reach }) => reach)).size, 3);
+    assert.ok(runs.every(({ reach }) => reach?.startsWith(work) && !existsSync(reach)));
     assert.deepEqual(readdirSync(work).sort(), ['base']);
     assert.ok(!existsSync(join(root, 'left-by-a-run')));
   } finally {
