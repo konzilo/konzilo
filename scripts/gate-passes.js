@@ -313,7 +313,9 @@ export function summaryOf({ history, id, outcome, ms }) {
   const ran = `${outcome.ran.length} ${outcome.ran.length === 1 ? 'file' : 'files'} ran`;
   const counts = one.mode === 'short' ? ran : outcome.whole ? 'whole' : `${ran} and ${outcome.kept.length} kept`;
   const lines = [`gate: ${outcome.outcome} on ${short(one.commit)}, ${counts}, in ${took(ms)}`];
-  if (one.phases.length > 0) lines.push(`  phases: ${one.phases.map(({ name, ms: spent, ok }) => `${name} ${took(spent)}${ok ? '' : ' (failed)'}`).join(', ')}`);
+  // Each phase's time, beside its time in the gate before that ran it.
+  const phaseBefore = (name) => earlier.flatMap((gate) => gate.phases.filter((phase) => phase.name === name))[0]?.ms;
+  if (one.phases.length > 0) lines.push(`  phases: ${one.phases.map(({ name, ms: spent, ok }) => `${name} ${took(spent)}${ok ? '' : ' (failed)'}${phaseBefore(name) === undefined ? '' : ` (${took(phaseBefore(name))} before)`}`).join(', ')}`);
   if (one.selected === null && list.length === 0) {
     lines.push('  no acceptance file ran: the gate ended before them');
     return lines;

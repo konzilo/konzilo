@@ -273,7 +273,7 @@ test('the summary names each file as ran or kept from its gate, and lists the fi
   const history = historyOf(events);
   const lines = summaryOf({ history, id: '20261220T120000Z-gate-2', outcome: outcomeOf(history, '20261220T120000Z-gate-2'), ms: 2_520_000 });
   assert.equal(lines[0], 'gate: passed on bbbbbbbb, 2 files ran and 1 kept, in 42 min');
-  assert.equal(lines[1], '  phases: clone 1 s, install 1 s, mac 1 s, linux 1 s');
+  assert.equal(lines[1], '  phases: clone 1 s (1 s before), install 1 s (1 s before), mac 1 s (1 s before), linux 1 s (1 s before)');
   assert.ok(lines.includes(`  ${A}: ran, passed in 2 min (2 min before)`));
   assert.ok(lines.includes(`  ${B}: kept from 20261220T080000Z-gate-1 on aaaaaaaa, 2026-12-20 08:07 UTC (2 min when it ran)`));
   assert.ok(lines.includes('  tests: 20 of 20 passed in the files that ran, and 10 of 10 in the files kept, when they ran'));
