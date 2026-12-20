@@ -5,6 +5,8 @@ import { chromium, firefox, webkit } from 'playwright-core';
 
 import { takeTurn } from '../../scripts/turn.js';
 import { isLocalName } from '../../src/local-names.js';
+import { browserNote } from './failure-report.js';
+import { noteBrowser } from './failure-watch.js';
 
 // Each engine as Playwright has it, but that a browser it launches waits for the machine's one
 // turn first, where the run has none (scripts/turn.js, ADR 0014).
@@ -24,7 +26,9 @@ export const ENGINES = { chromium: inTurn(chromium), firefox: inTurn(firefox), w
 export async function openEditor(engine, site, { locale = 'en-GB', timeZone, start = `${site.origin.admin}/`, launch = (name) => ENGINES[name].launch() } = {}) {
   const browser = await launch(engine);
   const context = await browser.newContext({ locale, viewport: { width: 1400, height: 900 }, ...(timeZone ? { timezoneId: timeZone } : {}) });
-  const seen = { outside: [], refused: [], errors: [] };
+  // `details`: each of `errors` as a failure report keeps it, with its time, its stack and the
+  // frame it came from, which a test that clears `errors` leaves.
+  const seen = { outside: [], refused: [], errors: [], details: [] };
 
   // Nothing may leave this copy of the site: what is asked for outside its own hosts, a local
   // copy's local names or a server's names, is noted and stopped, as a strict policy would.
@@ -36,6 +40,13 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone, sta
     return route.abort();
   });
 
+  // What the page reports, kept for a failure report (failure-watch.js) and in `seen.details`.
+  const detail = (what) => {
+    const note = browserNote({ engine, origins: site.origin, ...what });
+    seen.details.push(note);
+    noteBrowser(note);
+  };
+
   // `closing`: a page that closes itself, the sign-in's popup, which loads the editor as
   // Forgejo sends it back and closes at once; Firefox then reports each font the editor was still
   // loading there as stopped (NS_BINDING_ABORTED), which is the page going, not a fault. `into`:
@@ -46,15 +57,29 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone, sta
       const text = message.text();
       if (closing && /downloadable font: download failed .*status=2152398850 /.test(text)) return;
       if (/content.security.policy|refused to/i.test(text)) into.refused.push(text);
-      else if (!/^Failed to load resource/.test(text)) into.errors.push(text);
+      else if (!/^Failed to load resource/.test(text)) {
+        into.errors.push(text);
+        const { url, lineNumber, columnNumber } = message.location() ?? {};
+        detail({ kind: 'console', text, error: url ? { message: text, stack: `${text}\n    at ${url}:${lineNumber}:${columnNumber}` } : null, frame: page.url() });
+      }
     });
-    page.on('pageerror', (error) => into.errors.push(error.message));
+    page.on('pageerror', (error) => {
+      into.errors.push(error.message);
+      detail({ kind: 'pageerror', error, frame: page.url() });
+    });
     // WebKit reports a refused address only as a line with no address, so note it here.
     // Forgejo's pages link a web app manifest, which WebKit alone asks for, and which
     // the proxy rightly leaves closed.
     page.on('response', (response) => {
       if (response.status() >= 400 && new URL(response.url()).pathname !== '/manifest.json') {
         into.errors.push(`${response.status()} ${response.url()}`);
+        let frame = page.url();
+        try {
+          frame = response.frame().url();
+        } catch {
+          // A service worker's request has no frame: the page's.
+        }
+        detail({ kind: 'response', method: response.request().method(), url: response.url(), status: response.status(), frame });
       }
     });
   };

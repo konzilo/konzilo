@@ -1,0 +1,100 @@
+// What a failure report keeps of a site's containers (acceptance/lib/failure-report.js): chosen
+// fields of `docker inspect`, never its configuration, and a verdict that tells a test that failed
+// from a site whose containers were lost, a start that failed and a run that was stopped.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { browserNote, servicesOf, verdictOf } from '../acceptance/lib/failure-report.js';
+
+const PLANTED = 'Planted-Env-Secret-4c3b2a';
+
+// A container as `docker inspect` gives it, with what it says beside: `service`, its state, its
+// restart policy and whether it has a health check.
+const inspected = ({ service, status = 'running', exitCode = 0, oom = false, restarts = 0, health = 'healthy', policy = 'unless-stopped', check = true }) => ({
+  Id: `${service}0123456789abcdef`,
+  Name: `/accept-1-${service}-1`,
+  RestartCount: restarts,
+  State: {
+    Status: status,
+    ExitCode: exitCode,
+    OOMKilled: oom,
+    Error: '',
+    StartedAt: '2026-12-20T09:00:00.000000000Z',
+    FinishedAt: status === 'running' ? '0001-01-01T00:00:00Z' : '2026-12-20T09:01:00.000000000Z',
+    ...(check ? { Health: { Status: health, FailingStreak: health === 'unhealthy' ? 3 : 0, Log: [{ Start: '2026-12-20T09:00:58Z', End: '2026-12-20T09:00:59Z', ExitCode: health === 'unhealthy' ? 1 : 0, Output: `asked /health?token=${PLANTED}` }] } } : {}),
+  },
+  Config: { Image: `konzilo-${service}:accept-1`, Env: [`KONZILO_SECRET=${PLANTED}`], Labels: { 'com.docker.compose.service': service }, ...(check ? { Healthcheck: { Test: ['CMD', 'true'] } } : {}) },
+  HostConfig: { Memory: 512 * 1048576, NanoCpus: 1e9, CpuShares: 128, PidsLimit: 256, RestartPolicy: { Name: policy } },
+  Mounts: [{ Source: `/secret/${PLANTED}` }],
+});
+
+test('keeps of each container its state, exit, memory kill, restarts, health and limits, and none of its configuration', () => {
+  const [one] = servicesOf([inspected({ service: 'typesense', status: 'exited', exitCode: 137, oom: true, restarts: 2, health: 'unhealthy' })], { secrets: [PLANTED] });
+  assert.deepEqual(one, {
+    service: 'typesense',
+    container: 'accept-1-typesense-1',
+    image: 'konzilo-typesense:accept-1',
+    state: 'exited',
+    exitCode: 137,
+    oomKilled: true,
+    restarts: 2,
+    error: null,
+    startedAt: '2026-12-20T09:00:00.000000000Z',
+    finishedAt: '2026-12-20T09:01:00.000000000Z',
+    health: { status: 'unhealthy', failingStreak: 3, log: [{ start: '2026-12-20T09:00:58Z', end: '2026-12-20T09:00:59Z', exitCode: 1, output: 'asked /health?token=…' }] },
+    limits: { memoryMiB: 512, cpus: 1, cpuShares: 128, pids: 256, restart: 'unless-stopped' },
+    oneShot: false,
+  });
+  assert.doesNotMatch(JSON.stringify(one), new RegExp(PLANTED));
+});
+
+test('says the test failed where every container stood as it should, a one-shot that ended well among them', () => {
+  const services = servicesOf([inspected({ service: 'web' }), inspected({ service: 'seed', status: 'exited', policy: 'no', check: false })]);
+  assert.deepEqual(verdictOf({ step: 'test', services, answered: true }), { verdict: 'test failed', reasons: [] });
+});
+
+test('says the infrastructure was lost where a container ended, was killed for memory, started again or fell ill, or Docker did not answer', () => {
+  const lost = (container) => verdictOf({ step: 'test', services: servicesOf([inspected({ service: 'web' }), container]), answered: true });
+  assert.deepEqual(lost(inspected({ service: 'typesense', status: 'exited', exitCode: 137, oom: true })), { verdict: 'infrastructure lost', reasons: ['typesense exited with 137', 'typesense was killed for memory'] });
+  assert.deepEqual(lost(inspected({ service: 'typesense', status: 'restarting', restarts: 1 })), { verdict: 'infrastructure lost', reasons: ['typesense is restarting', 'typesense started again 1 time'] });
+  assert.deepEqual(lost(inspected({ service: 'editors', health: 'unhealthy' })), { verdict: 'infrastructure lost', reasons: ['editors is unhealthy'] });
+  assert.deepEqual(lost(inspected({ service: 'seed', status: 'exited', exitCode: 1, policy: 'no', check: false })), { verdict: 'infrastructure lost', reasons: ['seed exited with 1'] });
+  assert.deepEqual(verdictOf({ step: 'test', services: [], answered: true }), { verdict: 'infrastructure lost', reasons: ['no container of the project is left'] });
+  assert.deepEqual(verdictOf({ step: 'test', services: [], answered: false }), { verdict: 'infrastructure lost', reasons: ['Docker did not answer'] });
+});
+
+test('says a suite\'s setup failed where no test ran on a site that stood as it should', () => {
+  assert.deepEqual(verdictOf({ step: 'setup', services: servicesOf([inspected({ service: 'web' })]), answered: true }), { verdict: 'setup failed', reasons: [] });
+  assert.deepEqual(verdictOf({ step: 'setup', services: servicesOf([inspected({ service: 'web', health: 'unhealthy' })]), answered: true }), { verdict: 'infrastructure lost', reasons: ['web is unhealthy'] });
+});
+
+test('says a start failed, or the run was stopped, whatever the containers', () => {
+  const services = servicesOf([inspected({ service: 'typesense', health: 'unhealthy' })]);
+  assert.deepEqual(verdictOf({ step: 'start', services, answered: true }), { verdict: 'start failed', reasons: ['typesense is unhealthy'] });
+  assert.deepEqual(verdictOf({ step: 'interrupted', services: servicesOf([inspected({ service: 'web' })]), answered: true }), { verdict: 'interrupted', reasons: [] });
+});
+
+test('notes a browser\'s error with its stack and the frame it came from, and an answer\'s method, path and status, sanitised', () => {
+  const origins = { admin: 'http://localhost:51234' };
+  const error = new Error(`Transition was aborted at http://localhost:51234/x?tab=${PLANTED}`);
+  error.stack = `Error: Transition was aborted\n    at go (http://localhost:51234/assets/app.js?v=${PLANTED}:1:200)`;
+  const at = new Date('2026-12-20T09:00:00Z');
+  assert.deepEqual(browserNote({ kind: 'pageerror', engine: 'chromium', error, frame: 'http://localhost:51234/#/collections/articles', origins, at }), {
+    at: '2026-12-20T09:00:00.000Z',
+    engine: 'chromium',
+    kind: 'pageerror',
+    message: 'Transition was aborted at http://localhost:51234/x?tab=…',
+    stack: ['Error: Transition was aborted', '    at go (http://localhost:51234/assets/app.js?v=…:1:200)'],
+    frame: 'admin /#/collections/articles',
+  });
+  assert.deepEqual(browserNote({ kind: 'response', engine: 'webkit', method: 'PUT', url: `http://localhost:51234/_konzilo/locks/articles%2Fone.md?tab=${PLANTED}`, status: 502, frame: 'http://localhost:51234/', origins, at }), {
+    at: '2026-12-20T09:00:00.000Z',
+    engine: 'webkit',
+    kind: 'response',
+    method: 'PUT',
+    path: 'admin /_konzilo/locks/articles%2Fone.md?tab=…',
+    status: 502,
+    frame: 'admin /',
+  });
+});

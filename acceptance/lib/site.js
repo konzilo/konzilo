@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 import { removeByName } from '../../scripts/teardown.js';
 import { takeTurn } from '../../scripts/turn.js';
+import { watchSite } from './failure-watch.js';
 
 const core = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -92,14 +93,21 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
   };
   const state = (file) => compose('run', '--rm', '--entrypoint', 'cat', 'code', `/state/${file}`).trim();
 
-  return {
+  const site = {
     name,
     project: project ?? name,
     directory,
     env,
     origin,
     compose,
-    up: (...args) => compose('up', '--wait', '--wait-timeout', '600', ...args),
+    up: (...args) => {
+      try {
+        return compose('up', '--wait', '--wait-timeout', '600', ...args);
+      } catch (error) {
+        watched.failed(error);
+        throw error;
+      }
+    },
     // A person's current code, by `konzilo-code <login>`, or the account's without a login.
     code: (login) => compose('run', '--rm', 'code', ...(login ? [login] : [])).trim().split('\n').at(-1),
     state,
@@ -113,9 +121,13 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     },
     // What is left of the site, each as `<kind> <name>`, which it also says.
     remove() {
+      // What a failure leaves of the site, before the site goes (failure-watch.js).
+      watched.removing();
       // A site's images go by its name, and Docker's cache keeps what they are made of.
       const named = images ? [`konzilo-web:${name}`, `konzilo-builder:${name}`, `konzilo-service:${name}`, `konzilo-typesense:${name}`, `konzilo-backup:${name}`] : [];
       return removeByName({ project: { name: project ?? name, directory, env }, images: named, folders: [folder] });
     },
   };
+  const watched = watchSite(site);
+  return site;
 }

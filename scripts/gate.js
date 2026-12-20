@@ -17,13 +17,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { startSampler } from './gate-sampler.js';
 import { removeByName } from './teardown.js';
 import { takeTurn } from './turn.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
-const run = (command, args, cwd) => {
-  const { status } = spawnSync(command, args, { cwd, stdio: 'inherit' });
+const run = (command, args, cwd, env) => {
+  const { status } = spawnSync(command, args, { cwd, stdio: 'inherit', ...(env ? { env: { ...process.env, ...env } } : {}) });
   return status === 0;
 };
 
@@ -68,6 +69,8 @@ if (!run('docker', ['info', '--format', 'Docker {{.ServerVersion}}'], root)) sto
 await takeTurn({ command: ['npm run gate', ...process.argv.slice(2)].join(' '), worktree: root });
 
 const commit = read('git', ['rev-parse', '--short', 'HEAD'], root).stdout.trim();
+// The machine before the gate's first clone, and samples of it until its end, in its report (ADR 0101).
+const sampler = startSampler({ commit });
 const node = read('sh', [join(root, 'scripts/versions'), 'NODE_RELEASE'], root).stdout.trim();
 const folder = mkdtempSync(join(realpathSync(tmpdir()), 'konzilo-gate-'));
 const container = `konzilo-gate-${process.pid}`;
@@ -81,7 +84,9 @@ const clone = (name) => {
 };
 
 console.log(`\n=== ${commit} on this machine, Node ${process.version}\n`);
+sampler.phase('clone');
 const first = clone('here');
+sampler.phase('mac');
 here(first);
 
 console.log(`\n=== ${commit} in Linux, Node ${node}\n`);
@@ -94,13 +99,16 @@ const inside = [
   // A CI runner is no root either, and a test of a refusal on permissions would pass as root.
   'su node -s /bin/sh -c "cd /home/node/konzilo && node scripts/gate.js --here"',
 ].join('\n');
+sampler.phase('linux');
 const linux = run('docker', ['run', '--rm', '--name', container, '--volume', `${clone('linux')}:/source:ro`, `node:${node}-bookworm-slim`, 'sh', '-c', inside], root);
 if (!linux) stop('the checks failed in Linux');
 
 // Compose and real browsers, which only this machine can run: a container here has no
 // Docker of its own.
 console.log(`\n=== ${commit} in Compose and three browser engines\n`);
+sampler.phase('browsers');
 if (!run('npx', ['playwright-core', 'install', 'chromium', 'firefox', 'webkit'], first)) stop('the browsers did not install');
-if (!run('npm', ['run', 'acceptance'], first)) stop('the acceptance suite failed');
+sampler.phase('acceptance');
+if (!run('npm', ['run', 'acceptance'], first, sampler.env)) stop('the acceptance suite failed');
 
 console.log(`\ngate passed: ${commit}, on this machine, in Linux, and in Compose with three browser engines`);
