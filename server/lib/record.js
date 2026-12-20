@@ -9,7 +9,8 @@ import { performance } from 'node:perf_hooks';
 
 // Times steps of `file`'s setup and cleanup: { time(part, step, work, { of }), marks }, `part`
 // `setup` or `cleanup`, `of` what a step is of, such as the version whose image it builds. Each
-// gives what `work` gave, or throws what it threw, its time marked either way.
+// gives what `work` gave, or throws what it threw, its time marked either way, with when it began
+// on the timer's clock, so that steps run beside each other are seen to be.
 export function timerOf({ file, run = null, now = () => performance.now() }) {
   const marks = [];
   const note = (mark) => {
@@ -17,7 +18,8 @@ export function timerOf({ file, run = null, now = () => performance.now() }) {
     run?.mark(mark);
   };
   // Marks the step begun at `begun`, now ended, `ok` or not.
-  const ended = (part, step, of, begun, ok) => note({ mark: 'step', file, part, step, ...(of ? { of } : {}), ms: Math.round(now() - begun), ok });
+  // Both ends rounded, so that a step that follows another never seems to begin before it ended.
+  const ended = (part, step, of, begun, ok) => note({ mark: 'step', file, part, step, ...(of ? { of } : {}), begun: Math.round(begun), ms: Math.round(now()) - Math.round(begun), ok });
   return {
     marks,
     note,
@@ -65,6 +67,21 @@ export function timedEach(steps, timer, { part, of }) {
 
 const duration = (ms) => (ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${(ms / 60_000).toFixed(1)} min`);
 const sum = (marks) => marks.reduce((total, { ms }) => total + ms, 0);
+// The time `marks` took together: where each says when it began, the time any of them ran, steps
+// run beside each other counted once; else their sum.
+const span = (marks) => {
+  if (!marks.every(({ begun }) => typeof begun === 'number')) return sum(marks);
+  let total = 0;
+  let reached = -Infinity;
+  for (const { begun, ms } of [...marks].sort((a, b) => a.begun - b.begun)) {
+    total += Math.max(0, begun + ms - Math.max(begun, reached));
+    reached = Math.max(reached, begun + ms);
+  }
+  return total;
+};
+// Whether two marks ran beside each other for a while.
+const overlap = (a, b) => typeof a.begun === 'number' && typeof b.begun === 'number' && a.begun < b.begun + b.ms && b.begun < a.begun + a.ms;
+const listed = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 // Groups `marks` by `key`, each group in the order its first came.
 const grouped = (marks, key) => {
@@ -77,21 +94,27 @@ const grouped = (marks, key) => {
   return [...groups];
 };
 
-const steps = (marks) => grouped(marks, ({ step }) => step).map(([step, each]) => `${step} ${duration(sum(each))}`).join(', ');
+// Each step of `marks` with its time, in the order it came, and the steps before it that it ran
+// beside.
+const steps = (marks) => grouped(marks, ({ step }) => step).map(([step, each], at, all) => {
+  const beside = all.slice(0, at).filter(([, before]) => each.some((one) => before.some((other) => overlap(one, other)))).map(([name]) => name);
+  return `${step} ${duration(sum(each))}${beside.length > 0 ? ` beside ${listed(beside)}` : ''}`;
+}).join(', ');
 
 // A line for each file's setup and each its cleanup, in the order they came, with each step's
-// time, the steps of what a step is of, such as a version's images, together; and a line of both
-// in all. No line where nothing was timed.
+// time, the steps of what a step is of, such as a version's images, together, and the time they
+// took, steps run beside each other counted once; and a line of both in all. No line where nothing
+// was timed.
 export function summaryOf(marks) {
   const timed = marks.filter(({ mark }) => mark === 'step');
   if (timed.length === 0) return [];
   const lines = grouped(timed, ({ file, part }) => `${file}, ${part}`).map(([name, each]) => {
     const parts = each.some(({ of }) => of)
-      ? grouped(each, ({ of }) => of ?? '').map(([of, under]) => (of ? `${of} ${duration(sum(under))} (${steps(under)})` : steps(under))).join(', ')
+      ? grouped(each, ({ of }) => of ?? '').map(([of, under]) => (of ? `${of} ${duration(span(under))} (${steps(under)})` : steps(under))).join(', ')
       : steps(each);
-    return `${name} ${duration(sum(each))}: ${parts}`;
+    return `${name} ${duration(span(each))}: ${parts}`;
   });
-  const total = (part) => duration(sum(timed.filter((mark) => mark.part === part)));
+  const total = (part) => duration(grouped(timed.filter((mark) => mark.part === part), ({ file }) => file).reduce((all, [, each]) => all + span(each), 0));
   return [...lines, `setup ${total('setup')} and cleanup ${total('cleanup')} in all`];
 }
 

@@ -49,7 +49,9 @@ export function focalPointPicker(parent, { address = null, focalPoint = null, fr
   pickers += 1;
 
   const root = made('div', 'konzilo-focal', parent);
-  const picture = made('div', 'konzilo-focal-picture', root);
+  // The room the picture takes, which a dialog keeps at the most it can take (field.css).
+  const stage = made('div', 'konzilo-focal-stage', root);
+  const picture = made('div', 'konzilo-focal-picture', stage);
   const image = made('img', '', picture);
   image.alt = '';
   image.draggable = false;
@@ -100,6 +102,7 @@ export function focalPointPicker(parent, { address = null, focalPoint = null, fr
 
   const show = (given) => {
     natural = null;
+    stage.hidden = given === null;
     picture.hidden = given === null;
     empty.hidden = given !== null;
     clear.hidden = given === null;

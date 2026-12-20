@@ -585,7 +585,7 @@ describe('konzilo-intake', () => {
 
     put(site.checkout, { [page]: post('privacy', {}, 'Nobody\'s.') });
     commit('version-writer', { message: said(wentOut(page, null)) });
-    assert.deepEqual(refusals(), [[page, 'this person is no Admin'], [other, 'reviewer is a Reviewer']]);
+    assert.deepEqual(refusals(), [[page, 'it could not be confirmed that an Admin saved this change'], [other, 'reviewer is a Reviewer']]);
 
     put(site.checkout, { [page]: post('privacy', {}, 'Said of another file.') });
     commit('version-writer', { message: said(wentOut('articles/dddddddddddd.md', 'admin')) });
@@ -614,7 +614,50 @@ describe('konzilo-intake', () => {
     unseen();
     const { report } = intake(site, '--admins', admins);
     assert.equal(report.refusals[0].file, 'menus/main.json');
-    assert.match(report.refusals[0].reason, /^this person is no Admin/);
+    assert.match(report.refusals[0].reason, /^it could not be confirmed that an Admin saved this change/);
+  });
+
+  // A push Forgejo's feed has not named yet, which the builder still waits for (ADR 0008).
+  test('holds a change only an Admin may make, whose pusher the host has not named yet, at its last accepted version, and refuses nothing for it', () => {
+    const settings = '{"title":"First","legalPages":{"privacyPolicy":"aaaaaaaaaaaa"}}\n';
+    const site = newSite({ 'settings.json': settings, 'menus/main.json': '{"items":[]}', 'articles/aaaaaaaaaaaa.md': post('privacy'), 'articles/bbbbbbbbbbbb.md': post('other') });
+    const { admins, commit, unseen } = inGit(site);
+    commit('admin');
+    assert.deepEqual(intake(site, '--admins', admins).report.refusals, []);
+    put(site.checkout, { 'settings.json': '{"title":"Second","legalPages":{"privacyPolicy":"aaaaaaaaaaaa"}}\n', 'menus/main.json': '{"items":[{"title":"Mine","url":"/"}]}', 'articles/aaaaaaaaaaaa.md': post('privacy', {}, 'Changed.'), 'articles/bbbbbbbbbbbb.md': post('other', {}, 'Changed too.') });
+    const waited = unseen();
+    const unconfirmed = join(site.root, 'unconfirmed.json');
+    writeFileSync(unconfirmed, JSON.stringify([waited]));
+
+    const { status, report } = intake(site, '--admins', admins, '--unconfirmed', unconfirmed);
+    assert.equal(status, 0);
+    assert.deepEqual(report.refusals, []);
+    assert.deepEqual(report.unconfirmed, [
+      { file: 'menus/main.json', commit: waited },
+      { file: 'settings.json', commit: waited },
+      { file: 'articles/aaaaaaaaaaaa.md', commit: waited, post: true },
+    ]);
+    const states = Object.fromEntries(report.posts.map(({ file, state }) => [file, state]));
+    assert.deepEqual(states, { 'articles/aaaaaaaaaaaa.md': 'unconfirmed', 'articles/bbbbbbbbbbbb.md': 'live' }, 'a post anyone may change goes live at once');
+    assert.match(readFileSync(join(site.content, 'settings.json'), 'utf8'), /"First"/);
+    assert.equal(readFileSync(join(site.content, 'menus/main.json'), 'utf8'), '{\n  "items": []\n}\n');
+    assert.doesNotMatch(readFileSync(join(site.content, 'articles/privacy.md'), 'utf8'), /Changed\./);
+    assert.match(readFileSync(join(site.content, 'articles/other.md'), 'utf8'), /Changed too\./);
+
+    // The same push, no longer waited for, is refused in words of its own.
+    const later = intake(site, '--admins', admins).report;
+    assert.deepEqual(later.unconfirmed, []);
+    assert.deepEqual(later.refusals.map(({ file, name }) => [file, name]), [
+      ['menus/main.json', 'refusal.pusher-unconfirmed'],
+      ['settings.json', 'refusal.pusher-unconfirmed'],
+      ['articles/aaaaaaaaaaaa.md', 'refusal.pusher-unconfirmed'],
+    ]);
+  });
+
+  test('takes --unconfirmed only beside who pushed what', () => {
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
+    writeFileSync(join(site.root, 'unconfirmed.json'), '[]');
+    assert.equal(intake(site, '--unconfirmed', join(site.root, 'unconfirmed.json')).status, 2);
   });
 
   test('says what became of each post', () => {

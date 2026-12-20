@@ -1,7 +1,7 @@
 // What each file of the server test does alike (server/site.test.js, server/budgets.test.js): the
 // CA a run takes its certificates from, and the roots they are checked against; asking a host over
-// HTTPS; Forgejo's API; waiting until something is so; and removing what a run made, once, at its
-// end or on a signal.
+// HTTPS; Forgejo's API; waiting until something is so; works run beside each other; and removing
+// what a run made, once, at its end or on a signal.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -64,6 +64,16 @@ export async function until(what, look, within = 120_000, every = 2000) {
     if (Date.now() > deadline) assert.fail(`no ${what} within ${within / 1000} s`);
     await wait(every);
   }
+}
+
+// What each of `works` gave, begun at once and given once all have ended; or, where any failed,
+// the first one's failure, thrown once every other has ended too, so that none goes on beside the
+// cleanup that follows.
+export async function together(...works) {
+  const ended = await Promise.allSettled(works.map(async (work) => work()));
+  const failed = ended.find(({ status }) => status === 'rejected');
+  if (failed) throw failed.reason;
+  return ended.map(({ value }) => value);
 }
 
 // `remove`, which removes what a run made, run once however often it is asked for, at the run's end

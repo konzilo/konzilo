@@ -326,7 +326,17 @@ test('a red gate stays red without the checks and ten clean runs alone on the co
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 3, passed: 3, reds: 0, clean: true } }))), [4]);
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: false } }))), [4]);
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, profile: 'free' } }))), [4]);
+  // Ten runs of the tests a name picks out are not ten runs of the file.
+  assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, pattern: 'in chromium$' } }))), [4]);
   assert.deepEqual(unmet(settle(settling({ repeat: null }))), [4]);
+});
+
+test('ten runs alone without the reach recorded settle no red, since the gate ran it under the recorder', () => {
+  const without = settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, reach: false } }));
+  assert.deepEqual(unmet(without), [4]);
+  assert.match(without.conditions.find(({ rule }) => rule === 4).says, /without the reach recorded/);
+  // With it, said or not, they settle it: runs alone record the reach unless told not to.
+  assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, reach: true } }))), []);
 });
 
 test('a settled red stays open: no later green gate or clean runs alone close it, and its file runs at every gate until it is closed', () => {

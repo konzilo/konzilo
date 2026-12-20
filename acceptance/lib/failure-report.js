@@ -4,8 +4,9 @@
 // `docker inspect`, its state, exit, memory kill, restarts, health history and limits, and never
 // its configuration, which holds the site's secrets; the tail of each one's log, and of each that
 // ended by itself what it wrote before it ended, up to its next start; Docker's events for the
-// project; the web server's lines about what it passed on; the builds' log; what the browsers
-// met; the machine's memory; what the kernel of Docker's machine said of memory kills and
+// project; the web server's lines about what it passed on; the builds' log; for a red that waits
+// on a push, when the builder read each push and when Forgejo's feed named it, or that it did not,
+// and the pushes it still waits for (ADR 0008); what the browsers met; the machine's memory; what the kernel of Docker's machine said of memory kills and
 // crashes meanwhile; and a verdict that tells a test that failed from a site whose containers
 // were lost. Every text goes through scripts/sanitise.js, the site's own secrets first.
 //
@@ -14,11 +15,13 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 
 import { readHost, readKernel, sampleOf } from '../../scripts/gate-host.js';
 import { givenRun, openRun } from '../../scripts/gate-report.js';
 import { sanitise, sanitisedUrl, sanitisedValue } from '../../scripts/sanitise.js';
+import { ARRANGEMENT } from '../../src/arrangement.js';
+import { PUSHES_WAITING, rolesFolderOf } from '../../src/build/roles-folder.js';
 
 const MiB = 1024 * 1024;
 // A tail of each container's log, as long as fits a report of half a megabyte.
@@ -136,6 +139,30 @@ export function browserNote({ kind, engine, error, text, method, url, status, fr
   return note;
 }
 
+// The pushes the builder read, as its log's tail, `log`, and the pushes it still waits for, `waiting`,
+// as its folder holds them, say: of each build that read any, when it ended, its outcome, the files
+// that waited for the feed and each push, `seen` when the builder first read it and `named` when it
+// found the feed to name who pushed it, or null where it had not (src/build/roles.js); and each
+// push still waited for. Lines it cannot read it passes by, and every text goes through
+// scripts/sanitise.js, the site's own `secrets` first, which keeps a commit's first characters.
+export function pushesOf(log = '', waiting = null, { secrets = [] } = {}) {
+  const builds = String(log ?? '').split('\n').flatMap((line) => {
+    try {
+      const { at, outcome, unconfirmed, pushes } = JSON.parse(line);
+      return Array.isArray(pushes) ? [{ at, outcome, ...(unconfirmed ? { unconfirmed } : {}), pushes }] : [];
+    } catch {
+      return [];
+    }
+  });
+  let held = {};
+  try {
+    held = waiting ? JSON.parse(waiting) : {};
+  } catch {
+    held = {};
+  }
+  return sanitisedValue({ builds: builds.slice(-10), waiting: Object.entries(held ?? {}).map(([commit, push]) => ({ commit, ...push })) }, { secrets });
+}
+
 const docker = (args, options = {}) => spawnSync('docker', args, { encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * MiB, ...options });
 
 // The secrets a site was given, by their values: those of its `.env` and of its local secrets.
@@ -203,9 +230,14 @@ function collect(site, since) {
     const lines = read.status === 0 ? [...read.stdout.split('\n'), ...read.stderr.split('\n')].filter(Boolean).sort().slice(-ENDED_TAIL) : [`no log: ${cut(read.stderr ?? '', 200)}`];
     return { ...end, log: linesOf(lines.join('\n'), secrets) };
   });
+  // The builder keeps its log in the folder it shares with the service, and the pushes it waits for
+  // in its own work folder, as Compose leaves it where the arrangement puts it (src/build/record.js,
+  // src/build/roles-folder.js).
   const builder = services.find(({ service, state }) => service === 'builder' && state === 'running');
-  const builds = builder ? docker(['exec', builder.container, 'tail', '-n', '30', '/state/build-log.jsonl'], { timeout: 20_000 }) : null;
-  return { secrets, answered, services, logs, ended, events: happened.slice(-200), builds: builds?.status === 0 ? linesOf(builds.stdout, secrets, 1000) : null };
+  const builds = builder ? docker(['exec', builder.container, 'tail', '-n', '30', '/control/build-log.jsonl'], { timeout: 20_000 }) : null;
+  const waiting = builder ? docker(['exec', builder.container, 'cat', posix.join(rolesFolderOf(ARRANGEMENT.KONZILO_FOLDER_WORK), PUSHES_WAITING)], { timeout: 20_000 }) : null;
+  const pushes = builder ? pushesOf(builds?.status === 0 ? builds.stdout : '', waiting?.status === 0 ? waiting.stdout : null, { secrets }) : null;
+  return { secrets, answered, services, logs, ended, events: happened.slice(-200), builds: builds?.status === 0 ? linesOf(builds.stdout, secrets, 1000) : null, pushes };
 }
 
 // The machine's memory now, as a sample has it.
@@ -250,7 +282,7 @@ export function takeReport(site, { step, test = null, error = null, since = Date
   const began = Date.now();
   const file = fileOf();
   try {
-    const seen = site ? collect(site, since) : { secrets: [], answered: true, services: [], logs: {}, ended: [], events: [], builds: null };
+    const seen = site ? collect(site, since) : { secrets: [], answered: true, services: [], logs: {}, ended: [], events: [], builds: null, pushes: null };
     const { secrets } = seen;
     const { verdict, reasons } = site ? verdictOf({ step, services: seen.services, answered: seen.answered }) : { verdict: step === 'interrupted' ? 'interrupted' : 'test failed', reasons: [] };
     const web = Object.entries(seen.logs).find(([service]) => service === 'web')?.[1] ?? [];
@@ -273,6 +305,7 @@ export function takeReport(site, { step, test = null, error = null, since = Date
       // The web server's lines about what it passed on, and failed to.
       proxy: web.filter((line) => /upstream|dial tcp|EOF|connection reset|broken pipe|reverse_proxy|\b50[234]\b/i.test(line)).map((line) => cut(sanitise(line, { secrets }), 1000)).slice(-50),
       builds: seen.builds,
+      pushes: seen.pushes,
       browser: browser.map((note) => sanitisedValue(note, { secrets })).slice(-50),
       host: hostNow(),
       kernel: kernelSince(since, secrets),

@@ -173,6 +173,21 @@ describe('what a status says', () => {
       useInterfaceLanguage('en');
     }
   });
+
+  // ADR 0008: a change only an Admin may make waits up to ten minutes for Forgejo's feed to name
+  // who pushed it, so it is told apart from a build's minute.
+  test('being published once Forgejo has confirmed that an Admin saved it, with no promise of a minute, in each language', () => {
+    assert.deepEqual(statusWords({ status: 'being-published', waitsForFeed: true, stillShown: true }), { tone: 'busy', words: 'Being published once Forgejo has confirmed that an Admin saved it. Until then visitors see the last version.', details: [] });
+    assert.equal(statusWords({ status: 'being-published', waitsForFeed: true, stillShown: false }).words, 'Being published once Forgejo has confirmed that an Admin saved it.');
+    assert.equal(statusWords({ status: 'being-published', stillShown: true }).words, 'Being published, which takes at most about a minute. Until then visitors see the last version.');
+    try {
+      useInterfaceLanguage('sv');
+      assert.equal(statusWords({ status: 'being-published', waitsForFeed: true, stillShown: true }).words, 'Publiceras när Forgejo har bekräftat att en Admin sparade ändringen. Tills dess ser besökare den förra versionen.');
+      assert.equal(statusWords({ status: 'being-published', waitsForFeed: true, stillShown: false }).words, 'Publiceras när Forgejo har bekräftat att en Admin sparade ändringen.');
+    } finally {
+      useInterfaceLanguage('en');
+    }
+  });
 });
 
 // ADR 0098: a coming version's status is a post's, in a post's words, but for what is its own.
@@ -321,6 +336,14 @@ describe('watching', () => {
   test('asks often while a coming version is on its way too', async () => {
     const time = clock();
     const watch = watchStatus({ read: async () => ({ posts: [{ status: 'live' }], coming: [{ status: 'being-published' }] }), changed: () => {}, wait: time.wait, stopWaiting: time.stopWaiting, hidden: () => false, soon: 1, later: 2 });
+    await settled();
+    assert.deepEqual(time.waited(), [1]);
+    watch.close();
+  });
+
+  test('asks often while a file waits for Forgejo to name who saved it (ADR 0008)', async () => {
+    const time = clock();
+    const watch = watchStatus({ read: async () => ({ posts: [{ status: 'live' }], others: { refusals: [], warnings: [], unconfirmed: [{ file: 'settings.json' }] } }), changed: () => {}, wait: time.wait, stopWaiting: time.stopWaiting, hidden: () => false, soon: 1, later: 2 });
     await settled();
     assert.deepEqual(time.waited(), [1]);
     watch.close();

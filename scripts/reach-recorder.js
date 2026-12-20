@@ -134,8 +134,11 @@ export function spawnedLines({ program, args = [], cwd = process.cwd(), env = pr
 }
 
 // What a docker command starts that this cannot follow: a container started by itself, an image
-// built, or a site's containers started without the reach's own Compose file
-// (acceptance/lib/reach.js), whose Node then records nothing.
+// built, a site's containers started without the reach's own Compose file
+// (acceptance/lib/reach.js), whose Node then records nothing, or a site's volumes removed before the
+// harness has read what its containers keep there of their records, which says so by
+// KONZILO_REACH_READ: brought down with them, its containers removed with theirs, or a volume
+// removed by its name, as an import that keeps a volume does.
 const VALUED = new Set(['-f', '--file', '-p', '--project-name', '--profile', '--env-file', '--progress', '--project-directory', '--ansi', '--parallel', '--context', '-c', '--host', '-H', '--log-level', '-l', '--config']);
 export function dockerLines(args, env = process.env) {
   const words = [];
@@ -152,8 +155,16 @@ export function dockerLines(args, env = process.env) {
   if (['run', 'create', 'build', 'buildx'].includes(first) || (['container', 'image'].includes(first) && ['run', 'create', 'build'].includes(second))) {
     return [`u docker ${words.join(' ')}, whose Node records nothing`];
   }
-  if (first === 'compose' && ['up', 'run', 'create'].includes(second) && (files || !String(env?.COMPOSE_FILE ?? '').includes('konzilo-reach'))) {
+  const named = String(env?.COMPOSE_FILE ?? '').includes('konzilo-reach');
+  if (first === 'compose' && ['up', 'run', 'create'].includes(second) && (files || !named)) {
     return [`u docker compose ${second} without the reach's own Compose file, whose Node records nothing`];
+  }
+  if (named && !env?.KONZILO_REACH_READ) {
+    const volumes = args.some((arg) => ['-v', '--volumes', '--volumes=true'].includes(String(arg)));
+    if (first === 'compose' && ['down', 'rm'].includes(second) && volumes) {
+      return [`u docker compose ${second} --volumes before what the site's containers keep of their records was read`];
+    }
+    if (first === 'volume' && ['rm', 'remove'].includes(second)) return ["u docker volume rm before what the site's containers keep of their records was read"];
   }
   return [];
 }
@@ -203,10 +214,12 @@ function start(folder) {
     const first = seen.size === 0;
     seen.add(line);
     try {
+      // The folder is made by the gate, or the harness, before the run, and kept until its records
+      // are read; one in a container's own work folder, by the container's first record.
+      if (first) fs.mkdirSync(folder, { recursive: true });
       append(file, `${first ? `${header}\n` : ''}${line}\n`);
     } catch {
-      // A process that cannot write leaves its record short, which nothing tells: the folder is
-      // made by the gate, or the harness, before the run, and kept until its records are read.
+      // A process that cannot write leaves its record short, which nothing tells.
       writable = false;
     }
   };

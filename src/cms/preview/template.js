@@ -19,7 +19,7 @@ import { refusalShown } from '../refusals.js';
 import { atMoment, previewClient } from './client.js';
 import { draftOf } from './draft.js';
 import { marksOnPage } from './marked-blocks.js';
-import { MARKED_MESSAGE, PLACE_EVENT, PLACE_MESSAGE, READY_MESSAGE, SELECTED_EVENT, SELECTED_MESSAGE, SHOW_EVENT, SHOW_MESSAGE, STOPPED_MESSAGE } from './paths.js';
+import { DRAWN_MESSAGE, MARKED_MESSAGE, PLACE_EVENT, PLACE_MESSAGE, READY_MESSAGE, SELECTED_EVENT, SELECTED_MESSAGE, SHOW_EVENT, SHOW_MESSAGE, STOPPED_MESSAGE } from './paths.js';
 import { previewWindow } from '../preview-window/window.js';
 import { formOf } from '../lock/keeper.js';
 import { interfaceLanguage } from '../interface-language.js';
@@ -96,6 +96,8 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
     const [size, setSize] = React.useState({ width: WIDTH, height: 800 });
     const holder = React.useRef(null);
     const shown = React.useRef(null);
+    // The page the frame was made for, as the frame is made anew for each until one is drawn.
+    const frameMadeFor = React.useRef(null);
     const client = React.useRef(null);
     const unsavedId = React.useRef(null);
     // A window of its own, when the editor's menu says so and the window is open: the page is
@@ -148,6 +150,8 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
           tellMarked(client.current.marksForPage());
         }
         if (data?.type === STOPPED_MESSAGE) client.current.stopped(data);
+        // The page in the pane's own frame is drawn and answers to a click, whatever it still loads.
+        if (data?.type === DRAWN_MESSAGE && source === shown.current?.contentWindow) client.current.drawn();
         // A click on a block of the body, for the field that holds it to frame it: `block`, its
         // place among the body's blocks, `path`, its place within them, and `locale`, the language
         // of the field it is for.
@@ -214,8 +218,9 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
     const refused = state.refusals.length > 0 ? refusedWords(state, structured.has(collection), isComingFolder(collection)) : null;
     if (refused !== null) notes.push({ key: 'refused', role: 'alert', look: NOTE, text: say(refused), items: state.refusals.map((refusal, at) => ({ key: `${at}:${refusal.field?.name ?? refusal.field}:${refusal.name ?? refusal.reason}`, text: refusalShown(refusal) })) });
     if (state.leads !== null) notes.push({ key: 'leads', role: 'status', look: QUIET, text: state.leads.loop ? say('preview.leadsRound', state.leads) : say('preview.leads', state.leads) });
-    // Waiting for the first page, until the frame has drawn it, so that nothing blank stands
-    // between those words and the page, in longer words where the wait is a long one.
+    // Waiting for the first page, until the frame has drawn it and it answers to a click, so that
+    // nothing blank stands between those words and the page, in longer words where the wait is a
+    // long one.
     const waiting = state.phase === 'opening' || (state.phase === 'shown' && state.address !== null && !state.drawn && !away);
     if (waiting) notes.push({ key: 'waiting', role: 'status', look: QUIET, busy: true, text: say(state.longWait ? 'preview.starting' : 'preview.opening') });
     if (state.phase === 'shown' && state.address === null && state.refusals.length === 0 && state.leads === null) notes.push({ key: 'none', role: 'status', look: QUIET, text: say('preview.noPage') });
@@ -236,11 +241,19 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
       previewWindow.idle();
     }, []);
 
+    // Until its first page is drawn, the frame is made anew for each page it is sent to, so that
+    // nothing of a page asked for before, its word or its load, is taken for the page asked for
+    // now; from then on, it goes from page to page in place, with no empty frame between.
+    const src = state.address === null ? null : `${origin}${atMoment(state.address, state.moment)}`;
+    if (!state.drawn) frameMadeFor.current = src;
     // White behind the page, so that a page being drawn again never shows the editor's colours.
-    const frame = away || state.address === null ? null : h('iframe', {
+    // A page drawn says so (preview-drawn.js), and one that says nothing, as an error's, has drawn
+    // once it has loaded.
+    const frame = away || src === null ? null : h('iframe', {
+      key: frameMadeFor.current,
       ref: shown,
       title: say('preview.title'),
-      src: `${origin}${atMoment(state.address, state.moment)}`,
+      src,
       sandbox: SANDBOX,
       style: { display: 'block', border: 0, width: Math.max(WIDTH, size.width), height: size.height / scale, transform: `scale(${scale})`, transformOrigin: '0 0', background: '#fff' },
       onLoad: () => client.current.drawn(),

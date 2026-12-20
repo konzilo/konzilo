@@ -9,7 +9,7 @@ import { after, before, describe, test } from 'node:test';
 import { addPushers, eventsAfter } from '../src/build/pushers.js';
 import { buildOnRequest } from '../src/build/requests.js';
 import { buildControl } from '../src/build/record.js';
-import { forgejoRoles } from '../src/build/roles.js';
+import { forgejoRoles, UNCONFIRMED_FOR } from '../src/build/roles.js';
 import { comingVersionStatus, publishStatus, wentOutAs } from '../src/build/status.js';
 
 const FILE = 'articles/aaaaaaaaaaaa.md';
@@ -120,6 +120,18 @@ describe('a post\'s publish status', () => {
     const held = publishStatus(record({ posts: { [FILE]: post({ state: 'off', version: 'v2' }) }, reason: REASON }), FILE, 'v2');
     assert.equal(held.status, 'failed');
     assert.equal(held.stillShown, true);
+  });
+
+  // ADR 0008: a change only an Admin may make, to a legal page, whose pusher the feed has not
+  // named yet, which the site waits on with the version last accepted on it.
+  test('is being published while a change only an Admin may make waits for the feed to name who pushed it, the last version still shown', () => {
+    // The release holds only the posts that went live in it.
+    const status = publishStatus(record({ posts: { [FILE]: post({ state: 'unconfirmed', version: 'v2' }) }, held: {} }), FILE, 'v2');
+    assert.equal(status.status, 'being-published');
+    assert.equal(status.waitsForFeed, true, 'told apart from a build\'s minute');
+    assert.equal(status.stillShown, true);
+    assert.equal(status.refusals, undefined);
+    assert.equal(publishStatus(record({ posts: { [FILE]: post({ state: 'live', version: 'v1' }) } }), FILE, 'v2').waitsForFeed, undefined, 'a version no build has read yet waits for no feed');
   });
 });
 
@@ -346,6 +358,174 @@ describe('who pushed what', () => {
       assert.equal(slept, 2);
       assert.deepEqual(JSON.parse(readFileSync(files.pushers, 'utf8')), {});
     });
+
+    // A push the feed names late (ADR 0008): past the build's own wait of 15 seconds the builder
+    // still waits for it, asking the feed again about every 15 seconds between builds, and asks
+    // for one build once the feed names it, or once it has waited ten minutes.
+    describe('a push the feed names late', () => {
+      const START = Date.parse('2026-12-20T12:00:00Z');
+      const at = (ms) => new Date(START + ms).toISOString();
+      // A feed that names what `named` holds, and a clock that moves as the builder sleeps.
+      const lab = (name) => {
+        const where = join(folder, name);
+        const clock = { now: START };
+        const named = [feedEntry(1, 'konzilo', 'c1')];
+        const requests = [];
+        const make = () => forgejoRoles({
+          forgejo: 'http://forgejo',
+          repository: 'org/source',
+          token: 'a-token',
+          instance: 'konzilo',
+          folder: where,
+          get: standIn(() => [...named].reverse()).get,
+          now: () => new Date(clock.now),
+          sleep: async (ms) => {
+            clock.now += ms;
+          },
+        });
+        const roles = make();
+        return {
+          clock,
+          named,
+          requests,
+          roles,
+          make,
+          recheck: (given = roles) => given.recheck({ source, request: () => requests.push(at(clock.now - START)), warn: () => {} }),
+          listed: (files) => JSON.parse(readFileSync(files.unconfirmed, 'utf8')),
+        };
+      };
+
+      test('waits for it past the build\'s 15 seconds, and names it for the intake as unconfirmed', async () => {
+        const { roles, clock, listed } = lab('late-unnamed');
+        const files = await roles.read({ source, awaited: ['c2'] });
+        assert.equal(clock.now - START, 15_000, 'the build waits its 15 seconds, and no longer');
+        assert.deepEqual(listed(files), ['c2']);
+        assert.deepEqual(JSON.parse(readFileSync(files.pushers, 'utf8')), { c1: 'konzilo' });
+        assert.deepEqual(files.pushes, [{ commit: 'c2', seen: at(0), named: null, waiting: true }]);
+      });
+
+      test('asks the feed again about every 15 seconds, asks for one build once it names the push, 40 seconds on, and none for the same push named twice', async () => {
+        const { roles, clock, named, requests, recheck, listed } = lab('late-named');
+        await roles.read({ source, awaited: ['c2'] });
+        const again = recheck();
+        assert.equal(again.due(), true, 'it asks at once after the build');
+        await again.run();
+        assert.equal(again.due(), false);
+        clock.now += 14_000;
+        assert.equal(again.due(), false);
+        clock.now += 1_000;
+        assert.equal(again.due(), true);
+        await again.run();
+        assert.deepEqual(requests, [], 'nothing to build while the feed has not named it');
+        clock.now = START + 40_000;
+        named.push(feedEntry(2, 'anna', 'c2', 'c1'));
+        await again.run();
+        assert.deepEqual(requests, [at(40_000)]);
+        named.push(feedEntry(3, 'anna', 'c2', 'c1'));
+        clock.now += 15_000;
+        assert.equal(again.due(), false, 'nothing more waits');
+        await again.run();
+        assert.deepEqual(requests, [at(40_000)], 'the push named again asks for no build');
+
+        // The build it asked for records the time from the push to its pusher named, and waits on
+        // nothing more.
+        const files = await roles.read({ source, awaited: [] });
+        assert.deepEqual(listed(files), []);
+        assert.deepEqual(JSON.parse(readFileSync(files.pushers, 'utf8')), { c1: 'konzilo', c2: 'anna' });
+        assert.deepEqual(files.pushes, [{ commit: 'c2', seen: at(0), named: at(40_000), late: true }]);
+        assert.equal(recheck().due(), false);
+        // A read for another purpose, as a migration step's check, leaves the build its times,
+        // until the build says what still waits.
+        assert.deepEqual((await roles.read({ source, awaited: [] })).pushes, files.pushes);
+        roles.waitOn([]);
+        assert.deepEqual((await roles.read({ source, awaited: [] })).pushes, []);
+      });
+
+      test('resumes the push it waits for across a restart', async () => {
+        const { roles, clock, named, requests, recheck, make } = lab('late-restart');
+        await roles.read({ source, awaited: ['c2'] });
+        clock.now = START + 60_000;
+        named.push(feedEntry(2, 'anna', 'c2', 'c1'));
+        const restarted = make();
+        const again = recheck(restarted);
+        assert.equal(again.due(), true);
+        await again.run();
+        assert.deepEqual(requests, [at(60_000)]);
+        const files = await restarted.read({ source, awaited: [] });
+        assert.deepEqual(files.pushes, [{ commit: 'c2', seen: at(0), named: at(60_000), late: true }]);
+      });
+
+      test('asks for one build once a push has waited ten minutes unnamed, which is then waited for no more', async () => {
+        const { roles, clock, requests, recheck, listed } = lab('late-never');
+        await roles.read({ source, awaited: ['c2'] });
+        const again = recheck();
+        for (clock.now = START + 15_000; clock.now < START + UNCONFIRMED_FOR; clock.now += 15_000) await again.run();
+        assert.deepEqual(requests, []);
+        clock.now = START + UNCONFIRMED_FOR;
+        await again.run();
+        assert.deepEqual(requests, [at(UNCONFIRMED_FOR)]);
+        assert.equal(again.due(), false);
+        const files = await roles.read({ source, awaited: [] });
+        assert.deepEqual(listed(files), [], 'the intake then refuses it');
+        assert.deepEqual(files.pushes, [{ commit: 'c2', seen: at(0), named: null, over: true }]);
+        await again.run();
+        assert.deepEqual(requests, [at(UNCONFIRMED_FOR)], 'and nothing asks again');
+      });
+
+      test('waits only on the pushes a change waits on, so that a newer push supersedes an older one', async () => {
+        const { roles, clock, named, requests, recheck, listed } = lab('late-newer');
+        await roles.read({ source, awaited: ['c2'] });
+        clock.now += 20_000;
+        const files = await roles.read({ source, awaited: ['c3'] });
+        assert.deepEqual(listed(files), ['c2', 'c3']);
+        roles.waitOn(['c3']);
+        named.push(feedEntry(2, 'anna', 'c2', 'c1'));
+        const again = recheck();
+        await again.run();
+        assert.deepEqual(requests, [], 'the older push named asks for no build');
+        named.push(feedEntry(3, 'anna', 'c3', 'c2'));
+        clock.now += 15_000;
+        await again.run();
+        assert.equal(requests.length, 1);
+      });
+
+      test('keeps a push the feed names before the checkout holds its commit, and learns it once it does', async () => {
+        const { clock, named } = lab('late-unfetched');
+        const where = join(folder, 'late-unfetched');
+        let held = ['c1', 'c2'];
+        // A checkout lists no commit of a push it has not fetched.
+        const fetched = { commitsOf: async (after, before) => (held.includes(after) ? commitsOf(after, before) : []), holds: async (commit) => held.includes(commit) };
+        const roles = forgejoRoles({ forgejo: 'http://forgejo', repository: 'org/source', token: 'a-token', instance: 'konzilo', folder: where, get: standIn(() => [...named].reverse()).get, now: () => new Date(clock.now), sleep: async (ms) => { clock.now += ms; } });
+        // The push of c3 comes while a build reads c2, which its checkout holds, and c3 not yet.
+        named.push({ ...feedEntry(2, 'anna', 'c2', 'c1'), created: at(0) }, { ...feedEntry(3, 'anna', 'c3', 'c2'), created: at(0) });
+        const first = await roles.read({ source: fetched, awaited: ['c2'] });
+        assert.deepEqual(JSON.parse(readFileSync(first.pushers, 'utf8')), { c1: 'konzilo', c2: 'anna' });
+        held = ['c1', 'c2', 'c3'];
+        const second = await roles.read({ source: fetched, awaited: ['c3'] });
+        assert.deepEqual(JSON.parse(readFileSync(second.pushers, 'utf8')), { c1: 'konzilo', c2: 'anna', c3: 'anna' });
+        assert.equal(clock.now - START, 0, 'and waits for nothing');
+      });
+
+      test('takes a push a purge has since rewritten away as read, so that it holds no later push unnamed (ADR 0078)', async () => {
+        const { clock, named } = lab('late-purged');
+        const where = join(folder, 'late-purged');
+        // The purge rewrote c2 as p2, 30 seconds on, and the checkout holds the history it left.
+        const history = ['c1', 'p2', 'c3'];
+        const rewritten = {
+          commitsOf: async (after, before) => (history.includes(after) ? history.slice(before ? history.indexOf(before) + 1 : 0, history.indexOf(after) + 1).reverse() : []),
+          holds: async (commit) => history.includes(commit),
+        };
+        const roles = (purgedAt) => forgejoRoles({ forgejo: 'http://forgejo', repository: 'org/source', token: 'a-token', instance: 'konzilo', folder: join(where, String(purgedAt !== undefined)), get: standIn(() => [...named].reverse()).get, now: () => new Date(clock.now), sleep: async (ms) => { clock.now += ms; }, ...(purgedAt ? { purgedAt } : {}) });
+        named.push({ ...feedEntry(2, 'anna', 'c2', 'c1'), created: at(0) }, { ...feedEntry(3, 'konzilo', 'p2', 'c1'), created: at(30_000) }, { ...feedEntry(4, 'anna', 'c3', 'p2'), created: at(60_000) });
+        clock.now = START + 70_000;
+        const files = await roles(() => at(30_000)).read({ source: rewritten, awaited: ['c3'] });
+        assert.equal(JSON.parse(readFileSync(files.pushers, 'utf8')).c3, 'anna');
+        assert.equal(clock.now - START, 70_000, 'and waits for nothing');
+        // Where no purge was done since, a push the checkout does not hold is read again later.
+        const unpurged = await roles(undefined).read({ source: rewritten, awaited: ['c3'] });
+        assert.equal(JSON.parse(readFileSync(unpurged.pushers, 'utf8')).c3, undefined);
+      });
+    });
   });
 });
 
@@ -486,6 +666,41 @@ describe('the build request', () => {
     going = true;
     checks = 1;
     await buildOnRequest({ control, build: async () => {}, check: { due: () => checks > 0, run: async () => made.push('held') }, sleep: async () => { going = false; }, going: () => going });
+    assert.equal(made.includes('held'), false, 'nothing while a purge holds the builds back');
+  });
+
+  // Asking the feed again about a push waited for (ADR 0008): between builds, after everything else
+  // that is due, and a build it asks for comes next.
+  test('asks the feed again about a push waited for once nothing else is due, and builds what that asks for', async () => {
+    const control = buildControl(join(folder, 'recheck'));
+    const made = [];
+    let rechecks = 2;
+    let going = true;
+    control.request();
+    await buildOnRequest({
+      control,
+      build: async () => made.push('public'),
+      check: { due: () => made.length === 1, run: async () => made.push('check') },
+      recheck: {
+        due: () => rechecks > 0,
+        run: async () => {
+          assert.equal(control.isBuilding(), true);
+          made.push('recheck');
+          rechecks -= 1;
+          if (rechecks === 0) control.request();
+        },
+      },
+      sleep: async () => {
+        if (rechecks === 0 && !control.requested()) going = false;
+      },
+      going: () => going,
+    });
+    assert.deepEqual(made, ['public', 'check', 'recheck', 'recheck', 'public']);
+
+    control.holdBuilds();
+    going = true;
+    rechecks = 1;
+    await buildOnRequest({ control, build: async () => {}, recheck: { due: () => rechecks > 0, run: async () => made.push('held') }, sleep: async () => { going = false; }, going: () => going });
     assert.equal(made.includes('held'), false, 'nothing while a purge holds the builds back');
   });
 

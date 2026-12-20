@@ -1,7 +1,7 @@
 // Incoming feeds (ADR 0079), in a site in Compose, with an Admin and an Editor signed in, in
 // Chromium, against a stand-in for another site's feeds in a container of the project's own, so
-// that nothing reaches an outside address: a site with no feeds reads none; an Admin adds an RSS
-// and an Atom feed on the *Feeds* page, which an Editor cannot; their items then make no posts,
+// that nothing reaches an outside address: a site with no feeds reads none; an Admin adds feeds in
+// RSS and in Atom on the *Feeds* page, which an Editor cannot; their items then make no posts,
 // and each later item a published post, saved by the feed reader, whom the History names, and
 // published by the build, a post waiting for an article going out with it; read again, it makes
 // no second post; corrected, its post follows at the same address; it opens read-only to the
@@ -9,7 +9,11 @@
 // build; withdrawn while older items remain, its post goes, and the *Deleted* page offers no
 // *Restore*, while one that fell out of a feed of its latest three stays; a read that fails, and a
 // feed of no items, delete nothing, and a failure shows on the *Publishing* page until a read
-// succeeds; and a feed removed leaves its posts published, as posts an Editor may change.
+// succeeds; and a feed removed leaves its posts published, as posts an Editor may change. The
+// stories that depend on no other each read a feed of their own, an item withdrawn and a read that
+// fails, and run beside the others, so that their reads at the feed reader's interval fall in the
+// same minutes; each still waits for its reads on the wall clock, and counts an absence only once
+// the read that would have made it has run (ADR 0105).
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -23,6 +27,9 @@ import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 const core = fileURLToPath(new URL('../', import.meta.url));
 const RSS = 'http://feed-stand-in:8080/news.rss';
 const ATOM = 'http://feed-stand-in:8080/news.atom';
+// The feeds of the stories that depend on no other: an item withdrawn, and a read that fails.
+const WITHDRAWALS = 'http://feed-stand-in:8080/withdrawals.rss';
+const FAILURES = 'http://feed-stand-in:8080/failures.rss';
 const version = (key) => execFileSync(join(core, 'scripts/versions'), [key], { encoding: 'utf8' }).trim();
 
 const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000);
@@ -36,14 +43,22 @@ const rssItem = ({ id, title, date }) => `<item><title>${title}</title><guid isP
 const rss = (...items) => `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>News</title><link>https://news.example.com/</link>${items.map(dated).map(rssItem).join('')}</channel></rss>\n`;
 const atom = (...entries) => `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"><title>Notices</title><id>urn:notices</id><updated>${new Date().toISOString()}</updated>${entries.map(dated).map(({ id, title, date }) => `<entry><title>${title}</title><id>urn:notice:${id}</id><link href="https://notices.example.com/${id}"/><published>${date.toISOString()}</published><content type="html">&lt;p&gt;The notice ${title}.&lt;/p&gt;</content></entry>`).join('')}</feed>\n`;
 
-// The items, oldest first: two the feed holds as it is added, and the rest as they come.
+// The items of each feed, oldest first, each feed's IDs beginning alike: two the feed holds as it
+// is added, and the rest as they come.
 const A = { id: 'release-a', title: 'Release A', date: new Date('2026-11-01T08:00:00Z') };
 const B = { id: 'release-b', title: 'Release B', date: new Date('2026-11-02T08:00:00Z') };
 const C = { id: 'release-c', title: 'Harbour opens' };
-const D = { id: 'release-d', title: 'Quay closes' };
-const E = { id: 'release-e', title: 'Lanterns lit' };
-const F = { id: 'release-f', title: 'Ferry returns' };
-const G = { id: 'release-g', title: 'Market day' };
+// The withdrawals feed's, three of which come at once.
+const QA = { id: 'quay-a', title: 'Quay works begin', date: new Date('2026-11-01T08:00:00Z') };
+const QB = { id: 'quay-b', title: 'Quay works go on', date: new Date('2026-11-02T08:00:00Z') };
+const QC = { id: 'quay-c', title: 'Lighthouse lit', date: hoursAgo(3) };
+const QD = { id: 'quay-d', title: 'Quay closes', date: hoursAgo(2) };
+const QE = { id: 'quay-e', title: 'Lanterns lit', date: hoursAgo(1) };
+const QF = { id: 'quay-f', title: 'Ferry returns' };
+const QG = { id: 'quay-g', title: 'Market day' };
+// The failures feed's.
+const FA = { id: 'ferry-a', title: 'Ferry timetable', date: new Date('2026-11-01T08:00:00Z') };
+const FB = { id: 'ferry-b', title: 'Ferry delayed' };
 
 describe('incoming feeds', () => {
   let site;
@@ -52,6 +67,9 @@ describe('incoming feeds', () => {
   const sessions = {};
   let anna;
   let ebba;
+  // Anna's and Ebba's second browsers, for the stories that run beside those the first two are in.
+  let annaToo;
+  let ebbaToo;
 
   const get = async (url, init) => {
     try {
@@ -94,6 +112,14 @@ describe('incoming feeds', () => {
       if ((await fileOf(path)).text.includes(`"item":"${item}"`)) return path;
     }
     return null;
+  };
+  // The source files of the posts made from a feed's items, whose IDs begin with `prefix`, in order.
+  const postsOf = async (prefix, folder = 'articles') => {
+    const found = [];
+    for (const path of await filesIn(folder)) {
+      if ((await fileOf(path)).text.includes(`"item":"${prefix}`)) found.push(path);
+    }
+    return found.sort();
   };
   // A push from outside Sveltia, as `login`, of a file made or changed.
   const pushAs = async (login, path, change) => {
@@ -168,6 +194,8 @@ describe('incoming feeds', () => {
     ].join('\n'));
     serve('news.rss', rss(B, A));
     serve('news.atom', atom(A));
+    serve('withdrawals.rss', rss(QB, QA));
+    serve('failures.rss', rss(FA));
     site.up('--build');
     token = site.state('instance-token');
     for (const login of ['anna', 'ebba']) {
@@ -175,11 +203,12 @@ describe('incoming feeds', () => {
     }
     anna = await pageOf('anna');
     ebba = await pageOf('ebba');
+    annaToo = await pageOf('anna');
+    ebbaToo = await pageOf('ebba');
   }, { timeout: 1_200_000 });
 
   after(async () => {
-    await anna?.browser.close();
-    await ebba?.browser.close();
+    for (const session of [anna, ebba, annaToo, ebbaToo]) await session?.browser.close();
     site?.remove();
   });
 
@@ -193,147 +222,159 @@ describe('incoming feeds', () => {
     assert.deepEqual((await service('/_konzilo/status')).feeds, []);
   }, { timeout: 120_000 });
 
-  test('an Admin adds an RSS and an Atom feed, which an Editor cannot, and their items make no posts', async () => {
+  test('an Admin adds feeds in RSS and in Atom, which an Editor cannot, and their items make no posts', async () => {
     await go(ebba.page, '#/pages/feeds');
     await ebba.page.getByText('Only an Admin may see and change the feeds the site reads.').waitFor({ timeout: 30_000 });
 
     const before = { articles: await filesIn('articles'), pages: await filesIn('pages') };
     await go(anna.page, '#/pages/feeds');
     const adding = anna.page.getByRole('group', { name: 'Add a feed' });
-    for (const [address, type] of [[RSS, 'Article'], [ATOM, 'Page']]) {
+    // The feeds of the stories beside the RSS feed's make pages, so that no article of theirs is the
+    // one the post waiting for an article goes out with.
+    const added = [[RSS, 'Article'], [ATOM, 'Page'], [WITHDRAWALS, 'Page'], [FAILURES, 'Page']];
+    for (const [address, type] of added) {
       await adding.getByLabel('Address').fill(address);
       await adding.getByLabel('Type of post').selectOption({ label: type });
       await adding.getByLabel('Minutes between reads').fill('1');
       await adding.getByRole('button', { name: 'Add the feed' }).click();
       await anna.page.getByRole('group', { name: address }).waitFor({ timeout: 30_000 });
     }
-    await until('the first reads', () => reads() >= 2);
-    await until('both feeds read', async () => (await service('/_konzilo/feeds')).feeds.every(({ readAt }) => readAt !== null));
+    await until('the first reads', () => reads() >= added.length);
+    await until('every feed read', async () => (await service('/_konzilo/feeds')).feeds.every(({ readAt }) => readAt !== null));
     assert.deepEqual({ articles: await filesIn('articles'), pages: await filesIn('pages') }, before, 'no post of what the feeds held');
   }, { timeout: 300_000 });
 
-  test('a new item in each becomes a published post, saved by the feed reader, and a post waiting for an article goes out with it', async () => {
-    const waiting = 'pages/aaaa0000feed.md';
-    await pushAs('ebba', waiting, () => `---\ntitle: "After the release"\nslug: "after-the-release"\nstatus: scheduled\ntriggers: [[{"published":[[{"type":"article"}]],"since":"${new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')}"}]]\n---\n\nIt waits for an article.\n`);
-    await until('the post that waits', async () => (await service('/_konzilo/status')).posts.find(({ file }) => file === waiting)?.status === 'scheduled');
+  // The stories below run together, each on feeds no other story reads, so that their reads come in
+  // the same minutes; those of one feed wait for each other, in turn.
+  describe('on feeds of their own, read in the same minutes', { concurrency: true }, () => {
+    describe('an RSS feed of articles and an Atom feed of pages', { concurrency: 1 }, () => {
+      test('a new item in each becomes a published post, saved by the feed reader, and a post waiting for an article goes out with it', async () => {
+        const waiting = 'pages/aaaa0000feed.md';
+        await pushAs('ebba', waiting, () => `---\ntitle: "After the release"\nslug: "after-the-release"\nstatus: scheduled\ntriggers: [[{"published":[[{"type":"article"}]],"since":"${new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')}"}]]\n---\n\nIt waits for an article.\n`);
+        await until('the post that waits', async () => (await service('/_konzilo/status')).posts.find(({ file }) => file === waiting)?.status === 'scheduled');
 
-    serve('news.rss', rss(C, B, A));
-    serve('news.atom', atom({ id: 'n1', title: 'Notice one', date: hoursAgo(1) }, A));
-    const path = await until('the post of the new item', () => postOf(C.id));
-    const { text } = await fileOf(path);
-    assert.match(text, /^title: "Harbour opens"$/m);
-    assert.match(text, /^status: published$/m);
-    assert.match(text, /^originalAddress: "https:\/\/news\.example\.com\/release-c"$/m);
-    assert.ok(await until('the post of the new entry', () => postOf('urn:notice:n1', 'pages')));
+        serve('news.rss', rss(C, B, A));
+        serve('news.atom', atom({ id: 'n1', title: 'Notice one', date: hoursAgo(1) }, A));
+        const path = await until('the post of the new item', () => postOf(C.id));
+        const { text } = await fileOf(path);
+        assert.match(text, /^title: "Harbour opens"$/m);
+        assert.match(text, /^status: published$/m);
+        assert.match(text, /^originalAddress: "https:\/\/news\.example\.com\/release-c"$/m);
+        assert.ok(await until('the post of the new entry', () => postOf('urn:notice:n1', 'pages')));
 
-    const { revisions } = await service(`/_konzilo/revisions?path=${encodeURIComponent(path)}`);
-    assert.equal(revisions[0].account?.login, 'feed-reader', 'the History names the feed reader');
+        const { revisions } = await service(`/_konzilo/revisions?path=${encodeURIComponent(path)}`);
+        assert.equal(revisions[0].account?.login, 'feed-reader', 'the History names the feed reader');
 
-    const shown = await until('the post on the site', () => pageText('/harbour-opens/'));
-    assert.match(shown, /The text of Harbour opens\./);
-    assert.ok(await pageText('/pages/after-the-release/'), 'the post that waited went out with it');
-    assert.ok(await pageText('/pages/notice-one/'));
-  }, { timeout: 600_000 });
+        const shown = await until('the post on the site', () => pageText('/harbour-opens/'));
+        assert.match(shown, /The text of Harbour opens\./);
+        assert.ok(await pageText('/pages/after-the-release/'), 'the post that waited went out with it');
+        assert.ok(await pageText('/pages/notice-one/'));
+      }, { timeout: 600_000 });
 
-  test('read again, a feed makes no second post, and a corrected item corrects its post at its address', async () => {
-    const posts = await filesIn('articles');
-    await nextRead();
-    assert.deepEqual(await filesIn('articles'), posts);
+      test('read again, a feed makes no second post, and a corrected item corrects its post at its address', async () => {
+        const posts = await postsOf('release-');
+        await nextRead();
+        assert.deepEqual(await postsOf('release-'), posts);
 
-    // The item stays corrected in every later read.
-    C.title = 'Harbour opens at dawn';
-    serve('news.rss', rss(C, B, A));
-    await until('the corrected post on the site', async () => /Harbour opens at dawn/.test(await pageText('/harbour-opens/') ?? ''));
-    assert.deepEqual(await filesIn('articles'), posts, 'the same post');
-  }, { timeout: 600_000 });
+        // The item stays corrected in every later read.
+        C.title = 'Harbour opens at dawn';
+        serve('news.rss', rss(C, B, A));
+        await until('the corrected post on the site', async () => /Harbour opens at dawn/.test(await pageText('/harbour-opens/') ?? ''));
+        assert.deepEqual(await postsOf('release-'), posts, 'the same post');
+      }, { timeout: 600_000 });
 
-  test('a feed\'s post opens read-only to an Admin and an Editor, and the build refuses an Editor\'s change pushed outside the editor', async () => {
-    const path = await postOf(C.id);
-    const id = path.split('/').at(-1).replace('.md', '');
-    for (const { page } of [anna, ebba]) {
-      await go(page, `#/collections/articles/entries/${id}`);
-      await page.getByText('This post is made from a feed, and only the feed changes it.').first().waitFor({ timeout: 30_000 });
-      assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).count(), 0, 'no Save');
-      await go(page, '#/collections/articles');
-    }
+      test('a feed\'s post opens read-only to an Admin and an Editor, and the build refuses an Editor\'s change pushed outside the editor', async () => {
+        const path = await postOf(C.id);
+        const id = path.split('/').at(-1).replace('.md', '');
+        for (const { page } of [anna, ebba]) {
+          await go(page, `#/collections/articles/entries/${id}`);
+          await page.getByText('This post is made from a feed, and only the feed changes it.').first().waitFor({ timeout: 30_000 });
+          assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).count(), 0, 'no Save');
+          await go(page, '#/collections/articles');
+        }
 
-    await pushAs('ebba', path, (text) => text.replace(/^title: .*$/m, 'title: "Changed by an Editor"'));
-    const refused = await until('the refusal', async () => (await service('/_konzilo/status')).posts.find(({ file }) => file === path)?.refusals?.find(({ name }) => name === 'refusal.feed-post'));
-    assert.equal(refused.values.by, 'ebba');
-    assert.match(await pageText('/harbour-opens/'), /Harbour opens at dawn/, 'visitors still see the feed\'s version');
-  }, { timeout: 300_000 });
+        await pushAs('ebba', path, (text) => text.replace(/^title: .*$/m, 'title: "Changed by an Editor"'));
+        const refused = await until('the refusal', async () => (await service('/_konzilo/status')).posts.find(({ file }) => file === path)?.refusals?.find(({ name }) => name === 'refusal.feed-post'));
+        assert.equal(refused.values.by, 'ebba');
+        assert.match(await pageText('/harbour-opens/'), /Harbour opens at dawn/, 'visitors still see the feed\'s version');
+      }, { timeout: 300_000 });
 
-  test('an item withdrawn while older ones remain deletes its post, which the Deleted page offers no Restore of, and one that fell out of a feed of its latest three stays', async () => {
-    serve('news.rss', rss(E, D, C, B, A));
-    const withdrawn = await until('the post of a later item', () => postOf(D.id));
-    await until('it on the site', () => pageText('/quay-closes/'));
+      test('removing a feed asks first, and leaves its posts published, as posts an Editor may change', async () => {
+        const path = await postOf(C.id);
+        const id = path.split('/').at(-1).replace('.md', '');
+        await go(anna.page, '#/pages/feeds');
+        const group = anna.page.getByRole('group', { name: RSS });
+        await group.waitFor({ timeout: 30_000 });
+        await group.getByRole('button', { name: 'Remove' }).click();
+        await anna.page.getByText('Removed. Its posts are posts like any other now.').waitFor({ timeout: 60_000 });
+        assert.match(anna.dialogs.at(-1), /Its posts stay published, and become posts like any other/);
+        const { text } = await fileOf(path);
+        assert.doesNotMatch(text, /^feed: /m);
+        assert.match(text, /^originalAddress: /m);
 
-    // The feed now keeps its latest three: D is gone while C, older, remains.
-    serve('news.rss', rss(F, E, C));
-    await until('the withdrawn post gone from the source', async () => !(await filesIn('articles')).includes(withdrawn));
-    await until('the withdrawn post gone from the site', async () => (await pageText('/quay-closes/')) === null);
+        await ebba.page.goto(`${site.origin.admin}/#/collections/articles`);
+        await ebba.page.reload();
+        await ebba.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+        await go(ebba.page, `#/collections/articles/entries/${id}`);
+        const box = ebba.page.getByRole('textbox', { name: 'Working name' });
+        await box.waitFor({ timeout: 30_000 });
+        // Read-only only while the service is asked for the form's lock, which it now gives.
+        await until('the form to edit', () => box.isEditable(), 30_000);
+        assert.equal(await ebba.page.getByText('This post is made from a feed').count(), 0);
+        assert.ok(await pageText('/harbour-opens/'), 'still published');
+      }, { timeout: 300_000 });
+    });
 
-    await go(anna.page, '#/pages/deleted');
-    const row = anna.page.locator(`tr[data-path="${withdrawn}"]`);
-    await row.waitFor({ timeout: 60_000 });
-    assert.equal(await row.getByRole('cell').nth(2).textContent(), 'feed-reader');
-    // The row's name opens the entry; an Admin's row also offers to purge it (ADR 0078).
-    await row.getByRole('button', { name: D.title, exact: true }).click();
-    const entry = anna.page.getByRole('article');
-    await entry.getByText('only the feed brings it back').waitFor({ timeout: 30_000 });
-    assert.equal(await entry.getByRole('button', { name: 'Restore', exact: true }).count(), 0);
-    await go(anna.page, '#/collections/articles');
+    test('an item withdrawn while older ones remain deletes its post, which the Deleted page offers no Restore of, and one that fell out of a feed of its latest three stays', async () => {
+      serve('withdrawals.rss', rss(QE, QD, QC, QB, QA));
+      const withdrawn = await until('the post of a later item', () => postOf(QD.id, 'pages'));
+      await until('it on the site', () => pageText('/pages/quay-closes/'));
 
-    // A fourth arrives, and C, older than every item the feed holds, falls out.
-    serve('news.rss', rss(G, F, E));
-    await until('the post of the fourth', () => postOf(G.id));
-    await nextRead();
-    assert.ok(await postOf(C.id), 'the post of the item that fell out stays');
-    assert.match(await pageText('/harbour-opens/'), /Harbour opens at dawn/);
-  }, { timeout: 900_000 });
+      // The feed now keeps its latest three: QD is gone while QC, older, remains.
+      serve('withdrawals.rss', rss(QF, QE, QC));
+      await until('the withdrawn post gone from the source', async () => !(await filesIn('pages')).includes(withdrawn));
+      await until('the withdrawn post gone from the site', async () => (await pageText('/pages/quay-closes/')) === null);
 
-  test('a read that fails, and a feed of no items, delete nothing, and a failure shows on the Publishing page until a read succeeds', async () => {
-    const posts = await filesIn('articles');
-    serve('news.rss', 'STATUS 500\n');
-    await go(ebba.page, '#/pages/publishing');
-    // The page asks how publishing stands again by itself, every 15 seconds.
-    const failure = ebba.page.getByText(`The feed ${RSS} could not be read on`);
-    await failure.waitFor({ timeout: 240_000 });
-    assert.match(await failure.textContent(), /it answered with the status 500/);
+      await go(annaToo.page, '#/pages/deleted');
+      const row = annaToo.page.locator(`tr[data-path="${withdrawn}"]`);
+      await row.waitFor({ timeout: 60_000 });
+      assert.equal(await row.getByRole('cell').nth(2).textContent(), 'feed-reader');
+      // The row's name opens the entry; an Admin's row also offers to purge it (ADR 0078).
+      await row.getByRole('button', { name: QD.title, exact: true }).click();
+      const entry = annaToo.page.getByRole('article');
+      await entry.getByText('only the feed brings it back').waitFor({ timeout: 30_000 });
+      assert.equal(await entry.getByRole('button', { name: 'Restore', exact: true }).count(), 0);
+      await go(annaToo.page, '#/collections/articles');
 
-    serve('news.rss', rss());
-    await until('the failure cleared', async () => (await service('/_konzilo/status')).feeds.length === 0);
-    await nextRead();
-    assert.deepEqual(await filesIn('articles'), posts);
-  }, { timeout: 600_000 });
+      // A fourth arrives, and QC, older than every item the feed holds, falls out. The read that
+      // makes the fourth's post is the one that would delete QC's, in the same commit.
+      serve('withdrawals.rss', rss(QG, QF, QE));
+      await until('the post of the fourth', () => postOf(QG.id, 'pages'));
+      assert.ok(await postOf(QC.id, 'pages'), 'the post of the item that fell out stays');
+      assert.match(await pageText('/pages/lighthouse-lit/'), /Lighthouse lit/);
+    }, { timeout: 900_000 });
 
-  test('removing a feed asks first, and leaves its posts published, as posts an Editor may change', async () => {
-    const path = await postOf(G.id);
-    const id = path.split('/').at(-1).replace('.md', '');
-    await go(anna.page, '#/pages/feeds');
-    const group = anna.page.getByRole('group', { name: RSS });
-    await group.waitFor({ timeout: 30_000 });
-    await group.getByRole('button', { name: 'Remove' }).click();
-    await anna.page.getByText('Removed. Its posts are posts like any other now.').waitFor({ timeout: 60_000 });
-    assert.match(anna.dialogs.at(-1), /Its posts stay published, and become posts like any other/);
-    const { text } = await fileOf(path);
-    assert.doesNotMatch(text, /^feed: /m);
-    assert.match(text, /^originalAddress: /m);
+    test('a read that fails, and a feed of no items, delete nothing, and a failure shows on the Publishing page until a read succeeds', async () => {
+      serve('failures.rss', rss(FB, FA));
+      await until('the post of a later item', () => postOf(FB.id, 'pages'));
+      const posts = await postsOf('ferry-', 'pages');
+      serve('failures.rss', 'STATUS 500\n');
+      await go(ebbaToo.page, '#/pages/publishing');
+      // The page asks how publishing stands again by itself, every 15 seconds.
+      const failure = ebbaToo.page.getByText(`The feed ${FAILURES} could not be read on`);
+      await failure.waitFor({ timeout: 240_000 });
+      assert.match(await failure.textContent(), /it answered with the status 500/);
+      assert.deepEqual(await postsOf('ferry-', 'pages'), posts, 'the read that failed deletes nothing');
 
-    await ebba.page.goto(`${site.origin.admin}/#/collections/articles`);
-    await ebba.page.reload();
-    await ebba.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-    await go(ebba.page, `#/collections/articles/entries/${id}`);
-    const box = ebba.page.getByRole('textbox', { name: 'Working name' });
-    await box.waitFor({ timeout: 30_000 });
-    // Read-only only while the service is asked for the form's lock, which it now gives.
-    await until('the form to edit', () => box.isEditable(), 30_000);
-    assert.equal(await ebba.page.getByText('This post is made from a feed').count(), 0);
-    assert.ok(await pageText('/market-day/'), 'still published');
-  }, { timeout: 300_000 });
+      // The read that clears the failure is the one that would delete the posts, before it is kept.
+      serve('failures.rss', rss());
+      await until('the failure cleared', async () => !(await service('/_konzilo/status')).feeds.some(({ address }) => address === FAILURES));
+      assert.deepEqual(await postsOf('ferry-', 'pages'), posts, 'the read of no items deletes nothing');
+    }, { timeout: 600_000 });
+  });
 
   test('asks nothing outside this copy of the site, and breaks no policy', () => {
-    for (const session of [anna, ebba]) {
+    for (const session of [anna, ebba, annaToo, ebbaToo]) {
       assert.deepEqual(session.seen.outside, []);
       assert.deepEqual(session.seen.refused, []);
     }
