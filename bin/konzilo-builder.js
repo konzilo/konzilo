@@ -11,7 +11,9 @@
 // A build first brings the source through every migration step of the site's code it has not been
 // brought through, as one save by the migrator (ADR 0091), and, once its release is current, brings
 // each coming version that went out into its post's own source file, as one save by the version
-// writer (ADR 0098).
+// writer (ADR 0098). Between builds it asks Forgejo's feed again about each push a change only an
+// Admin may make waits on, and builds once the feed names it, or once it has waited its time
+// (ADR 0008).
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -209,6 +211,7 @@ await buildOnRequest({
   build,
   shares,
   check,
+  recheck: roles.recheck({ source, request: () => control.request() }),
   going: () => !stopping,
   built: () => {
     if (!first) return;

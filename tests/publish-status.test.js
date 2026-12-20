@@ -121,6 +121,16 @@ describe('a post\'s publish status', () => {
     assert.equal(held.status, 'failed');
     assert.equal(held.stillShown, true);
   });
+
+  // ADR 0008: a change only an Admin may make, to a legal page, whose pusher the feed has not
+  // named yet, which the site waits on with the version last accepted on it.
+  test('is being published while a change only an Admin may make waits for the feed to name who pushed it, the last version still shown', () => {
+    // The release holds only the posts that went live in it.
+    const status = publishStatus(record({ posts: { [FILE]: post({ state: 'unconfirmed', version: 'v2' }) }, held: {} }), FILE, 'v2');
+    assert.equal(status.status, 'being-published');
+    assert.equal(status.stillShown, true);
+    assert.equal(status.refusals, undefined);
+  });
 });
 
 // ADR 0098: a coming version's file has a publish status under its own path, as a post's has.
@@ -629,6 +639,41 @@ describe('the build request', () => {
     going = true;
     checks = 1;
     await buildOnRequest({ control, build: async () => {}, check: { due: () => checks > 0, run: async () => made.push('held') }, sleep: async () => { going = false; }, going: () => going });
+    assert.equal(made.includes('held'), false, 'nothing while a purge holds the builds back');
+  });
+
+  // Asking the feed again about a push waited for (ADR 0008): between builds, after everything else
+  // that is due, and a build it asks for comes next.
+  test('asks the feed again about a push waited for once nothing else is due, and builds what that asks for', async () => {
+    const control = buildControl(join(folder, 'recheck'));
+    const made = [];
+    let rechecks = 2;
+    let going = true;
+    control.request();
+    await buildOnRequest({
+      control,
+      build: async () => made.push('public'),
+      check: { due: () => made.length === 1, run: async () => made.push('check') },
+      recheck: {
+        due: () => rechecks > 0,
+        run: async () => {
+          assert.equal(control.isBuilding(), true);
+          made.push('recheck');
+          rechecks -= 1;
+          if (rechecks === 0) control.request();
+        },
+      },
+      sleep: async () => {
+        if (rechecks === 0 && !control.requested()) going = false;
+      },
+      going: () => going,
+    });
+    assert.deepEqual(made, ['public', 'check', 'recheck', 'recheck', 'public']);
+
+    control.holdBuilds();
+    going = true;
+    rechecks = 1;
+    await buildOnRequest({ control, build: async () => {}, recheck: { due: () => rechecks > 0, run: async () => made.push('held') }, sleep: async () => { going = false; }, going: () => going });
     assert.equal(made.includes('held'), false, 'nothing while a purge holds the builds back');
   });
 
