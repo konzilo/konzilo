@@ -12,13 +12,28 @@ import { test } from 'node:test';
 import { namingReach, reachOverride } from '../acceptance/lib/reach.js';
 import { FREE, profiling } from '../acceptance/lib/start-steps.js';
 
-test("the core's own services load the recorder, read-only, beside the folder they write in, and no other service is touched", () => {
-  const config = { services: { builder: { build: { context: '/clone' }, environment: { NODE_OPTIONS: '--max-old-space-size=512' } }, forgejo: { image: 'forgejo' }, editors: { build: { context: '/clone' } } } };
-  const { services } = reachOverride(config, { root: '/clone', folder: '/records' });
-  assert.deepEqual(Object.keys(services).sort(), ['builder', 'editors']);
+test("the core's own services, and those that run its images, load the recorder, each writing in a folder of its own, and the sources' container is left as it is", () => {
+  const config = { services: {
+    builder: { build: { context: '/clone' }, image: 'konzilo-builder:x', environment: { NODE_OPTIONS: '--max-old-space-size=512' } },
+    forgejo: { image: 'forgejo' },
+    editors: { build: { context: '/clone' }, image: 'konzilo-service:x' },
+    preview: { build: { context: '/clone' }, image: 'konzilo-builder:x', volumes: [{ type: 'bind', source: '/clone', target: '/clone', read_only: true }] },
+    settings: { image: 'konzilo-builder:x' },
+    sources: { build: { context: '/clone' }, image: 'konzilo-builder:x' },
+  } };
+  const { services, untouched } = reachOverride(config, { root: '/clone', folder: '/records' });
+  assert.deepEqual(Object.keys(services).sort(), ['builder', 'editors', 'preview', 'settings']);
   assert.equal(services.builder.environment.NODE_OPTIONS, '--max-old-space-size=512 --import=file:///konzilo-reach/reach-recorder.mjs');
   assert.equal(services.editors.environment.KONZILO_REACH_ROOTS, '/konzilo:/clone');
-  assert.deepEqual(services.editors.volumes, ['/clone/scripts/reach-recorder.js:/konzilo-reach/reach-recorder.mjs:ro', '/records:/konzilo-reach/out']);
+  // No two containers share a folder to write in.
+  assert.deepEqual(services.editors.volumes, ['/clone/scripts/reach-recorder.js:/konzilo-reach/reach-recorder.mjs:ro', '/records/editors:/konzilo-reach/out']);
+  assert.deepEqual(services.settings.volumes, ['/clone/scripts/reach-recorder.js:/konzilo-reach/reach-recorder.mjs:ro', '/records/settings:/konzilo-reach/out']);
+  // A service that holds the core at its own path loads the recorder from there.
+  assert.equal(services.preview.environment.NODE_OPTIONS, '--import=file:///clone/scripts/reach-recorder.js');
+  assert.deepEqual(services.preview.volumes, ['/records/preview:/konzilo-reach/out']);
+  // The container that runs a site's own modules, which a test holds to its mounts and to no way
+  // to the others, records nothing, and the run's reach says so.
+  assert.deepEqual(untouched, ['sources']);
 });
 
 test("the site's COMPOSE_FILE names the reach's file last, after the site's own, an override written later, and files a test names", () => {
@@ -113,6 +128,22 @@ test("a site's profile and the reach's file keep each other's Compose files, and
     assert.equal(free.COMPOSE_FILE, `compose.yaml:compose.backup.yaml:${FREE}:${file}`, "a test's own");
     freed();
     assert.equal(free.COMPOSE_FILE, `compose.yaml:compose.backup.yaml:${FREE}:${file}`);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("the reach's file is told the site's files each time they are read, so that it follows an overlay named later", () => {
+  const directory = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+  try {
+    writeFileSync(join(directory, 'compose.yaml'), 'services: {}\n');
+    writeFileSync(join(directory, 'server.env'), 'COMPOSE_FILE=compose.yaml:/core/compose/server.yaml\n');
+    const told = [];
+    const env = namingReach({ PATH: '/bin' }, { directory, file: '/x/konzilo-reach.json', made: (files) => told.push(files.join(':')) });
+    void env.COMPOSE_FILE;
+    env.COMPOSE_ENV_FILES = '.env,server.env';
+    void env.COMPOSE_FILE;
+    assert.deepEqual(told, ['compose.yaml', 'compose.yaml:/core/compose/server.yaml']);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

@@ -14,7 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { dirname, join, posix } from 'node:path';
+import { basename, dirname, join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 
@@ -160,7 +160,10 @@ export const reachEnv = ({ folder, clone, env = process.env }) => ({
 export function recordsIn(folder) {
   let names = [];
   try {
-    names = readdirSync(folder).filter((name) => name.endsWith('.reach'));
+    // The records of this machine's processes, and those of each container, in its service's folder.
+    const entries = readdirSync(folder, { withFileTypes: true });
+    names = entries.filter((one) => one.isFile() && one.name.endsWith('.reach')).map(({ name }) => name);
+    for (const one of entries.filter((entry) => entry.isDirectory())) names.push(...readdirSync(join(folder, one.name)).filter((name) => name.endsWith('.reach')).map((name) => join(one.name, name)));
   } catch {
     return { lines: [], processes: 0, containers: 0 };
   }
@@ -172,7 +175,7 @@ export function recordsIn(folder) {
       lines.push(`u a record of the run could not be read: ${name}`);
     }
   }
-  return { lines, processes: names.length, containers: names.filter((name) => !name.startsWith(`${hostname()}-`)).length };
+  return { lines, processes: names.length, containers: names.filter((name) => !basename(name).startsWith(`${hostname()}-`)).length };
 }
 
 // The reaches kept beside the gate record, each by the hash of what it holds, so that the record
