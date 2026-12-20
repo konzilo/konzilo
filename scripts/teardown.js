@@ -7,17 +7,19 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
 
+import { siteCompose } from '../src/site-compose.js';
+
 const onThisMachine = (args, { cwd, env } = {}) => spawnSync('docker', args, { cwd, env, encoding: 'utf8' });
 
 const words = (text) => text.split('\n').filter(Boolean).map((line) => line.split(' '));
 
 // Removes what a run made: `project`, its Compose project, { name, directory, env }, brought down
-// in its folder with its environment, its containers, volumes and networks with it; `containers`
-// and `images`, by their names; and `folders`. `docker` runs Docker's command, and `say` gets the
-// lines that name what is left. What is left, each as `<kind> <name>`, or as `unchecked: <command>
-// failed: <why>` where Docker could not be asked.
+// in its folder with its environment, as each Compose command of a site runs, its containers,
+// volumes and networks with it; `containers` and `images`, by their names; and `folders`. `docker`
+// runs Docker's command, and `say` gets the lines that name what is left. What is left, each as
+// `<kind> <name>`, or as `unchecked: <command> failed: <why>` where Docker could not be asked.
 export function removeByName({ project, containers = [], images = [], folders = [] }, { docker = onThisMachine, say = (line) => process.stderr.write(`teardown: ${line}\n`) } = {}) {
-  if (project) docker(['compose', 'down', '--volumes', '--remove-orphans', '--timeout', '2'], { cwd: project.directory, env: project.env });
+  if (project) docker(siteCompose(project.directory, ['down', '--volumes', '--remove-orphans', '--timeout', '2']), { cwd: project.directory, env: project.env });
   if (containers.length > 0) docker(['rm', '--force', '--volumes', ...containers]);
   if (images.length > 0) docker(['image', 'rm', ...images]);
   for (const folder of folders) rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
