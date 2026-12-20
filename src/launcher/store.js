@@ -1,0 +1,239 @@
+// The release store (ADR 0011): where the launcher keeps the core releases it has taken, outside
+// every site's folder, under the person's home on a computer and the account's on a server, so that
+// a site's own files hold none of Konzilo. `konzilo update` on a server takes its releases into the
+// same store, by the same functions.
+//
+//   <store>/releases/X.Y.Z/          one release, whole once `ready` is there
+//     kntnt-konzilo-X.Y.Z.tgz        its package, and konzilo-compose-X.Y.Z.tgz, its Compose files,
+//                                    each as fetched, beside the bundle of its signature, checked
+//     core/                          the Compose files unpacked, which KONZILO_CORE names
+//     cli/node_modules/@kntnt/konzilo/   the package, its dependencies beside it by the release's lock
+//   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before }; the id
+//                                    the first 16 hex of its path's SHA-256, `outside` outside one
+//   <store>/listed.json              the release address's last answer (address.js)
+//   <store>/node/<NODE_RELEASE>-<digest>/node   on a server, Node from the release's image
+//   <store>/command/                 the launcher, as the computer's script installs it
+//
+// A release is fetched into releases/.new-*, and renamed into place once whole, so that a release
+// that stopped half way is never taken for one.
+
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, userInfo } from 'node:os';
+import { join } from 'node:path';
+
+import { releaseFiles } from './address.js';
+import { compareVersions, versionOf } from './pick.js';
+import { LauncherRefusal } from './site.js';
+import { checkFile } from './signatures.js';
+
+// Where the store is for the environment `env`: KONZILO_STORE where it names one, else konzilo in
+// the person's data folder, `${XDG_DATA_HOME:-$HOME/.local/share}`.
+export function storeOf(env = process.env) {
+  if (env.KONZILO_STORE) return env.KONZILO_STORE;
+  return join(env.XDG_DATA_HOME || join(env.HOME || homedir(), '.local', 'share'), 'konzilo');
+}
+
+export const releaseFolder = (store, version) => join(store, 'releases', version);
+
+// The folder of the release's Compose files, which KONZILO_CORE names, and its command.
+export const coreOf = (store, version) => join(releaseFolder(store, version), 'core');
+export const commandOf = (store, version) => join(releaseFolder(store, version), 'cli', 'node_modules', '@kntnt', 'konzilo', 'bin', 'konzilo.js');
+
+// Whether the store holds the release `version` whole.
+export const stored = (store, version) => existsSync(join(releaseFolder(store, version), 'ready'));
+
+// The releases the store holds whole, by their versions.
+export function storedReleases(store) {
+  const folder = join(store, 'releases');
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder).filter((name) => versionOf(name) && stored(store, name));
+}
+
+// The file of what the site's folder `folder` runs, or of what runs outside a site's folder, null.
+const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 'outside' : createHash('sha256').update(folder).digest('hex').slice(0, 16)}.json`);
+
+// `text` written to `file` whole or not at all.
+function writeWhole(file, text) {
+  writeFileSync(`${file}.new-${process.pid}`, text);
+  renameSync(`${file}.new-${process.pid}`, file);
+}
+
+// What the site's folder `folder` runs, null outside one: { folder, release, before }, `release` the
+// release in use and `before` the one it ran before, or null where it has run none.
+export function siteRecord(store, folder) {
+  try {
+    return JSON.parse(readFileSync(recordFile(store, folder), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+// Records that the site's folder `folder`, null outside one, runs the release `version`, the one in
+// use before it becoming the one before.
+export function recordUse(store, folder, version) {
+  const record = siteRecord(store, folder);
+  if (record?.release === version) return;
+  mkdirSync(join(store, 'sites'), { recursive: true });
+  writeWhole(recordFile(store, folder), `${JSON.stringify({ folder, release: version, before: record?.release ?? null })}\n`);
+}
+
+// The pin `name` of the release's Compose files in `core`, by their own scripts/versions.
+export function pinOf(core, name) {
+  const read = spawnSync('sh', [join(core, 'scripts', 'versions'), name], { encoding: 'utf8' });
+  if (read.status !== 0) throw new LauncherRefusal(`the release's Compose files in ${core} pin no ${name}: ${read.stderr.trim()}`);
+  return read.stdout.trim();
+}
+
+// Node's image the release's Compose files in `core` pin, by its digest, and the folder below the
+// store's node/ its Node is kept in.
+function nodeImage(core) {
+  const release = pinOf(core, 'NODE_RELEASE');
+  const digest = pinOf(core, 'NODE_DIGEST');
+  return { image: `node:${release}-bookworm-slim@sha256:${digest}`, kept: `${release}-${digest.slice(0, 12)}` };
+}
+
+// Removes each release no site's folder runs or ran before, that is older than the newest release
+// one runs; a record of a site's folder that is gone; and on a server, Node of a release removed.
+export function removeUnused(store) {
+  const sites = join(store, 'sites');
+  const named = new Set();
+  let newest = null;
+  for (const name of existsSync(sites) ? readdirSync(sites).filter((one) => one.endsWith('.json')) : []) {
+    let record;
+    try {
+      record = JSON.parse(readFileSync(join(sites, name), 'utf8'));
+    } catch {
+      continue;
+    }
+    if (typeof record?.folder === 'string' && !existsSync(record.folder)) {
+      rmSync(join(sites, name), { force: true });
+      continue;
+    }
+    for (const version of [record.release, record.before]) if (version) named.add(version);
+    if (record.release && (newest === null || compareVersions(record.release, newest) > 0)) newest = record.release;
+  }
+  const folder = join(store, 'releases');
+  for (const name of existsSync(folder) ? readdirSync(folder) : []) {
+    const at = join(folder, name);
+    if (name.startsWith('.new-')) {
+      // One left half way by a run that stopped, a day ago or more.
+      if (Date.now() - statSync(at).mtimeMs > 86_400_000) rmSync(at, { recursive: true, force: true });
+    } else if (versionOf(name) && !named.has(name) && newest !== null && compareVersions(name, newest) < 0) {
+      rmSync(at, { recursive: true, force: true });
+    }
+  }
+  const nodes = join(store, 'node');
+  if (!existsSync(nodes)) return;
+  const kept = new Set(storedReleases(store).map((version) => nodeImage(coreOf(store, version)).kept));
+  for (const name of readdirSync(nodes)) if (!kept.has(name) && !name.startsWith('.new-')) rmSync(join(nodes, name), { recursive: true, force: true });
+}
+
+// A file of a release that could not be fetched.
+export class FetchFailure extends Error {}
+
+// Runs `program` with `args`, what it says kept: its standard output, or a refusal that says `what`
+// it did and what it said.
+function ran(program, args, what, options = {}) {
+  const done = spawnSync(program, args, { encoding: 'utf8', ...options });
+  if (done.error || done.status !== 0) throw new LauncherRefusal(`${what}: ${(done.stderr || done.stdout || done.error?.message || '').trim() || `exit status ${done.status}`}`);
+  return done.stdout;
+}
+
+// Node from the image the release's Compose files in `core` pin, kept in the store: its path. Docker
+// gives it, as a server has no Node of its own (compose/konzilo-install.sh).
+export function nodeFromImage(store, core) {
+  const { image, kept } = nodeImage(core);
+  const folder = join(store, 'node', kept);
+  const node = join(folder, 'node');
+  if (existsSync(node)) return node;
+  mkdirSync(join(store, 'node'), { recursive: true });
+  const work = mkdtempSync(join(store, 'node', '.new-'));
+  const name = `konzilo-node-${process.pid}`;
+  try {
+    ran('docker', ['create', '--quiet', '--name', name, image], `cannot take Node from ${image}`);
+    try {
+      ran('docker', ['cp', `${name}:/usr/local/bin/node`, join(work, 'node')], `cannot take Node from ${image}`);
+    } finally {
+      spawnSync('docker', ['rm', name], { stdio: 'ignore' });
+    }
+    rmSync(folder, { recursive: true, force: true });
+    renameSync(work, folder);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  return node;
+}
+
+const NPM_CI = ['ci', '--omit=dev', '--omit=peer', '--ignore-scripts', '--no-audit', '--no-fund', '--no-progress', '--loglevel=error'];
+
+// Installs the dependencies the lock in `cli` names, each checked against the integrity it gives and
+// none of their install scripts run: on a computer by its own npm, and on a server by npm in Node's
+// image the release's Compose files in `core` pin, as the person who runs it.
+function installDependencies({ cli, core, server }) {
+  const what = `cannot install the release's dependencies by its lock, ${join(core, 'package-lock.json')}`;
+  if (!server) {
+    ran('npm', NPM_CI, what, { cwd: cli, env: { ...process.env, npm_config_update_notifier: 'false' } });
+    return;
+  }
+  const { uid, gid } = userInfo();
+  ran('docker', ['run', '--rm', '--userns', 'host', '--user', `${uid}:${gid}`, '--env', 'HOME=/tmp', '--env', 'npm_config_cache=/tmp/npm', '--env', 'npm_config_update_notifier=false',
+    '--volume', `${cli}:/cli`, '--workdir', '/cli', nodeImage(core).image, 'npm', ...NPM_CI], what);
+}
+
+// Fetches the release `release`, { version, files }, as the address lists it, into the store by
+// `fetch`, checks each file against the bundle of its signature and the public key `key`, in PEM,
+// before it reads it, and makes it whole there: its Compose files unpacked, and its package with its
+// dependencies, installed for a server where `server` is set. A FetchFailure where a file cannot be
+// fetched; a SignatureRefusal, naming the file, where one does not check; and nothing of it kept.
+export async function fetchRelease({ store, release: { version, files }, key, server = false, fetch: get = globalThis.fetch }) {
+  if (stored(store, version)) return releaseFolder(store, version);
+  mkdirSync(join(store, 'releases'), { recursive: true });
+  const work = mkdtempSync(join(store, 'releases', '.new-'));
+  try {
+    for (const [name, url] of Object.entries(files)) {
+      let answer;
+      try {
+        answer = await get(url, { headers: { 'user-agent': 'konzilo' }, signal: AbortSignal.timeout(300_000) });
+      } catch (error) {
+        throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: ${error.cause?.code ?? error.cause?.message ?? error.message}`);
+      }
+      if (!answer.ok) throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: it answered ${answer.status}`);
+      writeFileSync(join(work, name), Buffer.from(await answer.arrayBuffer()));
+    }
+    const [pack, compose] = releaseFiles(version).map((name) => join(work, name));
+    for (const file of [pack, compose]) checkFile({ file, key });
+    const core = join(work, 'core');
+    mkdirSync(core);
+    ran('tar', ['-x', '-z', '-f', compose, '-C', core], `cannot unpack ${compose}`);
+    const header = existsSync(join(core, 'compose', 'compose.yaml')) ? readFileSync(join(core, 'compose', 'compose.yaml'), 'utf8').split('\n', 1)[0] : '';
+    if (!header.includes(`of Konzilo ${version}'s release`) || !['versions.env', 'scripts/versions', 'package-lock.json'].every((file) => existsSync(join(core, file)))) {
+      throw new LauncherRefusal(`konzilo-compose-${version}.tgz, though signed, is not the Compose files of Konzilo ${version}`);
+    }
+    const cli = join(work, 'cli');
+    mkdirSync(cli);
+    ran('tar', ['-x', '-z', '-f', pack, '-C', cli, '--strip-components=1', 'package/package.json'], `cannot read ${pack}`);
+    const manifest = JSON.parse(readFileSync(join(cli, 'package.json'), 'utf8'));
+    if (manifest.name !== '@kntnt/konzilo' || manifest.version !== version) throw new LauncherRefusal(`kntnt-konzilo-${version}.tgz, though signed, is not the package of @kntnt/konzilo ${version}`);
+    copyFileSync(join(core, 'package-lock.json'), join(cli, 'package-lock.json'));
+    installDependencies({ cli, core, server });
+    const unpacked = join(cli, 'node_modules', '@kntnt', 'konzilo');
+    mkdirSync(unpacked, { recursive: true });
+    ran('tar', ['-x', '-z', '-f', pack, '-C', unpacked, '--strip-components=1'], `cannot unpack ${pack}`);
+    writeFileSync(join(work, 'ready'), `${version}\n`);
+    const folder = releaseFolder(store, version);
+    if (!stored(store, version)) {
+      rmSync(folder, { recursive: true, force: true });
+      try {
+        renameSync(work, folder);
+      } catch (error) {
+        // Another run made it whole meanwhile.
+        if (!stored(store, version)) throw error;
+      }
+    }
+    return folder;
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}

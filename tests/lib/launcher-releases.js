@@ -3,7 +3,15 @@
 // in the form GitHub's list of releases answers, so that nothing reaches GitHub in a test.
 
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+
+import { tar } from './tar.js';
+
+const VERSIONS = fileURLToPath(new URL('../../scripts/versions', import.meta.url));
 
 // A key a test signs with, ECDSA on P-256 as cosign's keys are: { publicKey, sign(file) }, the public
 // half in PEM, and sign() writing the bundle of `file`'s signature beside it, `<file>.sigstore.json`.
@@ -25,4 +33,98 @@ export function signingKey() {
       }));
     },
   };
+}
+
+// The release `version` of a stand-in core, in `folder`/v<version>/, as a release attaches its files,
+// each signed by `key`: its package, `kntnt-konzilo-<version>.tgz`, whose command, bin/konzilo.js,
+// prints what it was given as JSON, { version, args, cwd, node, env }, the launcher's settings of
+// it among them, and exits with the number after `--exit` where one is given; and its Compose files,
+// `konzilo-compose-<version>.tgz`, with the Node they pin, `node` (NODE_RELEASE), and a lock of no
+// dependencies. `change` names a file whose bytes change after it is signed, as on its way.
+export function makeRelease({ folder, version, key, node = '26.15.0', change }) {
+  const at = join(folder, `v${version}`);
+  mkdirSync(at, { recursive: true });
+  const command = [
+    '#!/usr/bin/env node',
+    `const said = { version: ${JSON.stringify(version)}, args: process.argv.slice(2), cwd: process.cwd(), node: process.execPath, env: {} };`,
+    'for (const name of ["KONZILO_RELEASE", "KONZILO_CORE", "KONZILO_STORE", "KONZILO_SITE_DIR", "KONZILO_SITE"]) said.env[name] = process.env[name] ?? null;',
+    'process.stdout.write(`${JSON.stringify(said)}\\n`);',
+    'const exit = process.argv.indexOf("--exit");',
+    'process.exitCode = exit < 0 ? 0 : Number(process.argv[exit + 1]);',
+  ].join('\n');
+  const manifest = { name: '@kntnt/konzilo', version, type: 'module', bin: { konzilo: './bin/konzilo.js' }, dependencies: {} };
+  const lock = { name: '@kntnt/konzilo', version, lockfileVersion: 3, requires: true, packages: { '': { name: '@kntnt/konzilo', version, dependencies: {} } } };
+  const files = {
+    [`kntnt-konzilo-${version}.tgz`]: gzipSync(tar([
+      { name: 'package/package.json', body: `${JSON.stringify(manifest, null, 2)}\n` },
+      { name: 'package/bin/konzilo.js', body: `${command}\n` },
+    ])),
+    [`konzilo-compose-${version}.tgz`]: gzipSync(tar([
+      { name: 'versions.env', body: `NODE_RELEASE=${node}\nNODE_DIGEST=${'4'.repeat(64)}\n` },
+      { name: 'scripts/versions', body: readFileSync(VERSIONS, 'utf8') },
+      { name: 'package-lock.json', body: `${JSON.stringify(lock, null, 2)}\n` },
+      { name: 'compose/compose.yaml', body: `# The Compose file of Konzilo ${version}'s release: a stand-in.\nname: \${KONZILO_SITE}\n` },
+      { name: 'compose/server.yaml', body: `# The server overlay of Konzilo ${version}'s release: a stand-in.\n` },
+    ])),
+  };
+  for (const [name, bytes] of Object.entries(files)) {
+    writeFileSync(join(at, name), bytes);
+    key.sign(join(at, name));
+    if (change === name) writeFileSync(join(at, name), Buffer.concat([bytes, Buffer.from('changed')]));
+  }
+  return at;
+}
+
+// A release address on the loopback, listing the releases in `folder` that `published` names, by
+// their tags, as GitHub's list of a repository's releases answers, newest first, `perPage` a page
+// with a link to the next, and serving each release's files from `folder`. `prerelease` and `draft`
+// name tags GitHub would mark so. { address, asked, published, close() }, `asked` the paths asked
+// for, in order.
+export async function releaseAddress({ folder, published = [], prerelease = [], draft = [], perPage = 100 }) {
+  const asked = [];
+  const server = createServer((request, response) => {
+    const url = new URL(request.url, 'http://address');
+    asked.push(`${url.pathname}${url.search}`);
+    if (url.pathname === '/releases') {
+      const tags = [...state.published].reverse();
+      const page = Number(url.searchParams.get('page') ?? 1);
+      const listed = tags.slice((page - 1) * perPage, page * perPage).map((tag) => ({
+        tag_name: tag,
+        name: tag,
+        draft: draft.includes(tag),
+        prerelease: prerelease.includes(tag),
+        assets: existsSync(join(folder, tag)) ? readdirSync(join(folder, tag)).map((name) => ({ name, browser_download_url: `http://${request.headers.host}/download/${tag}/${name}` })) : [],
+      }));
+      if (page * perPage < tags.length) response.setHeader('link', `<http://${request.headers.host}/releases?page=${page + 1}>; rel="next", <http://${request.headers.host}/releases?page=${Math.ceil(tags.length / perPage)}>; rel="last"`);
+      response.setHeader('content-type', 'application/json');
+      return response.end(JSON.stringify(listed));
+    }
+    const [, tag, name] = /^\/download\/([^/]+)\/([^/]+)$/.exec(url.pathname) ?? [];
+    if (tag && existsSync(join(folder, tag, name))) return response.end(readFileSync(join(folder, tag, name)));
+    response.statusCode = 404;
+    return response.end();
+  });
+  const state = { published: [...published] };
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  return {
+    address: `http://127.0.0.1:${server.address().port}/releases`,
+    asked,
+    get published() {
+      return state.published;
+    },
+    publish: (tag) => state.published.push(tag),
+    close: () => new Promise((done) => {
+      server.closeAllConnections();
+      server.close(done);
+    }),
+  };
+}
+
+// An address on the loopback where nothing answers: a port that was free a moment ago.
+export async function silentAddress() {
+  const server = createServer();
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const { port } = server.address();
+  await new Promise((done) => server.close(done));
+  return `http://127.0.0.1:${port}/releases`;
 }
