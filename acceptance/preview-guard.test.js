@@ -161,6 +161,8 @@ describe('a page in the preview\'s pane', () => {
           window.kept = true;
         });
       };
+      // What the guard tells of an attempt it stops comes as it stops it, and a second word of one
+      // within moments; nothing tells that no more will come, so the page is given a little longer.
       const settled = () => page.waitForTimeout(400);
       const told = () => page.evaluate(() => window.told);
       const toldBy = async (count) => {
@@ -352,6 +354,8 @@ describe('a page in the preview\'s pane', () => {
           // As the dev server's own script has it do to show a change.
           await inFrame(() => location.reload());
           await frame().locator('h1').filter({ hasNotText: before }).waitFor();
+          // The frames a while after the page shows are caught too, as a blank one would come as
+          // the document is swapped or its transition ends, which nothing on the page tells of.
           await page.waitForTimeout(800);
         });
         assert.equal(await inFrame(() => window.scrollY), 600);

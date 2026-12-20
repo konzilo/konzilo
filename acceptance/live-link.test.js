@@ -100,7 +100,7 @@ describe('the link to the live preview', () => {
       site.compose('restart', 'preview');
       for (let tries = 0; (await fetch(`${site.origin.preview}/_konzilo/preview/health`).catch(() => null))?.status !== 200; tries += 1) {
         assert.ok(tries < 120, 'the preview stands again');
-        await page.waitForTimeout(500);
+        await page.waitForTimeout(500); // before it is asked again
       }
       await page.goto(formAddress());
       await page.getByRole('textbox', { name: 'Main headline', exact: true }).waitFor({ timeout: 60_000 });
@@ -183,7 +183,7 @@ describe('the link to the live preview', () => {
       const link = linkIn(page);
       for (let waited = 0; await link.getAttribute('aria-disabled') !== 'true'; waited += 250) {
         assert.ok(waited < 30_000, 'greyed once the preview has found it');
-        await page.waitForTimeout(250);
+        await page.waitForTimeout(250); // before the link is looked at again
       }
       assert.equal(await link.getAttribute('href'), null);
       assert.equal(await page.getByText('The site cannot publish this yet, so the live preview has no page for it. The form’s preview says what to change.').filter({ visible: true }).count(), 1);

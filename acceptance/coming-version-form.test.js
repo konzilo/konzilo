@@ -196,7 +196,7 @@ describe('a coming version\'s form, in Compose', () => {
         await page.mouse.move(box.x + box.width / 2, Math.min(Math.max(box.y + 5, 10), page.viewportSize().height - 10));
         for (let tries = 0; await wanted.count() === 0 && tries < 40; tries += 1) {
           await page.mouse.wheel(0, 600);
-          await page.waitForTimeout(250);
+          await page.waitForTimeout(250); // for Sveltia to draw the fields that came near
         }
         await wanted.scrollIntoViewIfNeeded();
       };

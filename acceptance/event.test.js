@@ -73,7 +73,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
         }, path.split('/'));
       } catch (error) {
         if (tries <= 1) throw error;
-        await page.waitForTimeout(300);
+        await page.waitForTimeout(300); // for Sveltia to be done with the file
         return fileAt(path, tries - 1);
       }
     };
@@ -87,7 +87,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const wanted = page.locator(`section.field[data-key-path="${key}"]`);
       for (let tries = 0; await wanted.count() === 0 && tries < 40; tries += 1) {
         await page.locator('section.field').last().scrollIntoViewIfNeeded();
-        await page.waitForTimeout(250);
+        await page.waitForTimeout(250); // for Sveltia to draw the fields that came near
       }
       await wanted.scrollIntoViewIfNeeded();
     };

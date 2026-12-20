@@ -167,7 +167,7 @@ describe('copying from the other pane\'s language, in chromium', () => {
     const teaser = async (tag) => {
       for (let tries = 0; tries < 40 && await field(tag, 'teaser').count() === 0; tries += 1) {
         await pane(tag).locator('section.field').last().scrollIntoViewIfNeeded();
-        await page.waitForTimeout(150);
+        await page.waitForTimeout(150); // for Sveltia to draw the fields that came near
       }
       const bar = field(tag, 'teaser').locator('button[aria-controls$="-item-list"]');
       await bar.scrollIntoViewIfNeeded();
