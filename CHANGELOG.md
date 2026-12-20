@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The Compose guide, under *What another arrangement sets*, names every folder and port that another arrangement of the core's programs provides: the backup's `/backup-control`, `/backup-work` and `/purges-made`, Forgejo's data at `/forgejo-data`, `/share-releases`, `/sources-control` and the web server's own check of the saves' hold at `127.0.0.1:2081` among them, each folder with the programs that write it and those that only read it, and each port with whether it listens on the loopback alone. It says too that the backup needs `/backup-control` and `/purges-made` where a site names no backup destination.
+
 ## [0.41.1] – 2026-12-20
 
 ### Fixed
