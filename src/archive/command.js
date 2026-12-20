@@ -10,6 +10,7 @@ import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
 import { MOST_DESTINATIONS, NUMBERS } from '../backup/destinations.js';
+import { MAJOR } from '../launcher/site.js';
 import { ARCHIVE_EXTENSION } from './index.js';
 import { identitiesIn, LOCKED_EXTENSION, LOCKED_TO_KEY, lockOn, recipientFault, recipientsIn } from './lock.js';
 import { isPersonName } from '../people.js';
@@ -262,9 +263,6 @@ export function firstPasswordRequest(args) {
   if (!isPersonName(rest[0])) throw new UsageError(`"${rest[0]}" is no account's name: letters, digits and single dots, dashes or underscores between them`);
   return { name: rest[0] };
 }
-
-// A major of Konzilo as --major takes it, as a site's package.json names it (ADR 0011).
-const MAJOR = /^(?:0\.(?:0|[1-9]\d*)|[1-9]\d*)$/;
 
 // What `konzilo start <args>` and `konzilo update <args>` ask: { key }, the file of the public key
 // the release's files and images are checked against, where another is named; and of `update`,

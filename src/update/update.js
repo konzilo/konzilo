@@ -39,9 +39,10 @@ import { Refusal } from '../archive/refusal.js';
 import { restoreSite } from '../archive/restore.js';
 import { ARCHIVE_WITHOUT_RELEASE, BACKUP_REFUSED, BACKUP_SAYS } from '../backup/diagnostics.js';
 import { NUMBERS } from '../backup/destinations.js';
+import { holdsOwnTemplates } from '../built-in-templates.js';
 import { AddressSilence, listedReleases, RELEASE_ADDRESS } from '../launcher/address.js';
 import { compareMajors, majorOf, releaseToTake } from '../launcher/pick.js';
-import { LauncherRefusal } from '../launcher/site.js';
+import { LauncherRefusal, MAJOR } from '../launcher/site.js';
 import { SignatureRefusal } from '../launcher/signatures.js';
 import { coreOf as storedCore, FetchFailure, fetchRelease, recordUse, siteRecord, storeOf } from '../launcher/store.js';
 import { restoreChoice } from './choice.js';
@@ -235,9 +236,6 @@ function failingOf(docker) {
   });
 }
 
-// Whether the site's folder `folder` holds templates of its own, by an Astro configuration of its own.
-const holdsOwnTemplates = (folder) => ['astro.config.mjs', 'astro.config.js', 'astro.config.ts', 'astro.config.mts'].some((name) => existsSync(join(folder, name)));
-
 // The services of the project in `config`, as `docker compose config` resolves it, that run with
 // the site's folder mounted, which read the site's files as they start.
 export const readingSite = (config) => Object.entries(config.services ?? {}).filter(([, service]) => (service.volumes ?? []).some((volume) => volume?.type === 'bind' && volume.target === '/site')).map(([name]) => name).sort();
@@ -379,7 +377,6 @@ const lastWords = (error) => error.message.trim().split('\n').at(-1).replace(/^(
 
 // How a major is to be named, as a refusal says it, and the form of one (ADR 0011).
 const HOW = 'such as "1", or below 1.0.0 "0.43"';
-export const MAJOR = /^(?:0\.(?:0|[1-9]\d*)|[1-9]\d*)$/;
 
 
 // The major the site's files at `commit` name, as engines.konzilo in their package.json, by
