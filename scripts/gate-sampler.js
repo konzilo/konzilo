@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 import { baseline, containersOf, dockerSocket, readContainers, readHost, sampleOf } from './gate-host.js';
 import { openRun, runAt } from './gate-report.js';
+import { shownAt } from './moment.js';
 
 const INTERVAL = 30_000;
 const HEARTBEAT = 300_000;
@@ -151,7 +152,7 @@ export function createSampler({ run, commit = null, label = 'gate', readHost: re
     const still = share < 0.01 && machine < 0.05 && what === beat.what;
     const since = file && fileSince !== null ? at - fileSince : null;
     const gauges = lastRecord?.gauges ?? {};
-    const clock = new Date(at).toTimeString().slice(0, 5);
+    const clock = shownAt(at);
     print(`gate: ${clock} still running ${what}${since === null ? '' : `, for ${minutes(since)}`}; its processes at ${percent(share)} of a processor over the last ${minutes(at - beat.at)}, Docker's machine at ${percent(machine)}; memory pressure ${gauges.pressure ?? 'unread'}, swap ${gauges.swapUsedMiB ?? '?'} of ${gauges.swapTotalMiB ?? '?'} MiB${still ? `; nothing has moved for ${minutes(at - beat.at)}` : ''}`);
     run.write('heartbeat.json', { at: new Date(at).toISOString(), phase: context.phase, file: what, processors: Math.round(share * 100) / 100, dockerMachine: Math.round(machine * 100) / 100, still });
     beat = { at, tree, vm, what };

@@ -4,11 +4,13 @@
 // editor's address, at the root and under each language's prefix (ADR 0093). A page with an alternate links it
 // and the files its row has on, varies by Accept, and answers with the alternate where the request
 // prefers Markdown, by the dev server's rule, prefersMarkdown(); a publish that adds or removes an
-// alternate needs no reload. One container, without Compose, removed by its name.
+// alternate needs no reload. A visitor's request it passes on to a server of the core's own reaches
+// it, though that server's connection stood idle as long as Node's own idle timeout (ADR 0044). One
+// container, without Compose, and one beside it for that server, each removed by its name.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -29,10 +31,46 @@ await takeTurn();
 
 const pinned = (key) => execFileSync('sh', [join(core, 'scripts/versions'), key], { encoding: 'utf8' }).trim();
 const IMAGE = `caddy:${pinned('CADDY')}-alpine@sha256:${pinned('CADDY_DIGEST')}`;
+const NODE_IMAGE = `node:${pinned('NODE_RELEASE')}-bookworm-slim@sha256:${pinned('NODE_DIGEST')}`;
 const ORIGIN = 'https://www.example.com';
 const NAME = `konzilo-web-server-${process.pid}`;
 // The editor's address, as Compose gives the web server it.
 const ADMIN_ORIGIN = 'http://localhost:9001';
+
+// A stand-in for `visitors`, the service's role behind the public host, made by the core's own
+// proxiedServer(), whose module this test reads and hands it, so that a change to it runs this
+// test again (src/proxied-server.js), in the web server's network: it answers every request
+// 204, and is busy for a moment around the time Node's own idle timeout, createServer()'s
+// default, would end the connection a request with `first` came on, as a server is now and then.
+// A request that comes in that moment waits in the connection, unread: a server that ends the
+// connection at the moment's end, idle as it has read nothing, throws it away, and the web server,
+// which sent it, answers it 502. Each answer says whether its request waited so.
+const STAND_IN_PORT = 4200;
+const BUSY_BEFORE = 100;
+const PROXIED_SERVER = `data:text/javascript,${encodeURIComponent(readFileSync(join(core, 'src/proxied-server.js'), 'utf8'))}`;
+const STAND_IN = `
+import { Server } from 'node:http';
+import { proxiedServer } from ${JSON.stringify(PROXIED_SERVER)};
+const plain = new Server();
+const idle = plain.keepAliveTimeout + (plain.keepAliveTimeoutBuffer ?? 0);
+let ended = null;
+proxiedServer({}, (request, response) => {
+  const at = performance.now();
+  const waited = ended !== null && at >= ended && at - ended < 20;
+  request.resume();
+  request.on('end', () => {
+    if (new URL(request.url, 'http://stand-in').searchParams.has('first')) {
+      ended = null;
+      response.on('finish', () => setTimeout(() => setImmediate(() => {
+        const until = performance.now() + ${2 * BUSY_BEFORE};
+        while (performance.now() < until);
+        ended = performance.now();
+      }), idle - ${BUSY_BEFORE}));
+    }
+    response.writeHead(204, { 'X-Waited': String(waited) }).end();
+  });
+}).listen(${STAND_IN_PORT}, '127.0.0.1', () => console.log(JSON.stringify({ idle })));
+`;
 
 const freePort = () => new Promise((resolve, reject) => {
   const probe = createServer().listen(0, '127.0.0.1', () => {
@@ -122,7 +160,8 @@ describe('the public host\'s web server', () => {
     live = releases(join(folder, 'site'));
     const port = await freePort();
     site = `http://127.0.0.1:${port}`;
-    const ports = [...['SITE', 'ADMIN', 'GIT', 'PREVIEW'].flatMap((host, at) => ['--env', `KONZILO_PORT_${host}=${at === 0 ? port : 9000 + at}`]), '--env', `KONZILO_ADMIN_ORIGIN=${ADMIN_ORIGIN}`];
+    // The visitors' kinds at a stand-in in the web server's own network, below.
+    const ports = [...['SITE', 'ADMIN', 'GIT', 'PREVIEW'].flatMap((host, at) => ['--env', `KONZILO_PORT_${host}=${at === 0 ? port : 9000 + at}`]), '--env', `KONZILO_ADMIN_ORIGIN=${ADMIN_ORIGIN}`, '--env', `KONZILO_PEER_VISITORS=http://127.0.0.1:${STAND_IN_PORT}`];
     execFileSync('docker', ['run', '--detach', '--rm', '--name', NAME, '--publish', `127.0.0.1:${port}:${port}`, ...ports,
       '--volume', `${NAME}:/srv/site`, '--volume', `${join(core, 'compose/web/Caddyfile')}:/etc/caddy/Caddyfile:ro`,
       IMAGE, 'caddy', 'run', '--config', '/etc/caddy/Caddyfile', '--adapter', 'caddyfile', '--watch'], { stdio: 'pipe' });
@@ -394,6 +433,38 @@ describe('the public host\'s web server', () => {
       await released([], '/editor', (one) => one.status !== 302);
       assert.equal((await answer('/editor')).status, 404);
       assert.equal((await answer('/admin')).location, '/landeddmin');
+    });
+  });
+
+  // ADR 0044: the web server alone ever closes an idle connection to a server of the core's own.
+  describe('with a server of the core\'s own behind it', () => {
+    const SERVICE = `${NAME}-visitors`;
+    let idle;
+
+    before(async () => {
+      execFileSync('docker', ['run', '--detach', '--rm', '--name', SERVICE, '--network', `container:${NAME}`, '--user', 'node', NODE_IMAGE, 'node', '--input-type=module', '--eval', STAND_IN], { stdio: 'pipe' });
+      const deadline = Date.now() + 30_000;
+      while (idle === undefined) {
+        const said = spawnSync('docker', ['logs', SERVICE], { encoding: 'utf8' });
+        const line = said.stdout.split('\n').find((one) => one.startsWith('{'));
+        if (line) idle = JSON.parse(line).idle;
+        else if (Date.now() > deadline) throw new Error(`the stand-in did not start:\n${said.stdout}${said.stderr}`);
+        else await new Promise((go) => setTimeout(go, 100));
+      }
+    });
+
+    after(() => spawnSync('docker', ['rm', '--force', SERVICE], { stdio: 'ignore' }));
+
+    test('passes on a visitor\'s POST that comes as Node\'s own idle timeout would end the connection, and the server answers it, not the web server with 502', async () => {
+      const send = (query) => fetch(`${site}/_konzilo/forms/contact?${query}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'message=Hello' });
+      const first = await send('first');
+      assert.equal(first.status, 204);
+      await first.arrayBuffer();
+      // Into the moment the server is busy, a little before its connection's idle timeout of Node's own.
+      await new Promise((go) => setTimeout(go, idle - BUSY_BEFORE / 5));
+      const second = await send('second');
+      assert.equal(second.status, 204, 'the web server answered for a server that never read the request');
+      assert.equal(second.headers.get('x-waited'), 'true', 'the request did not come while the server was busy, which this test needs');
     });
   });
 });

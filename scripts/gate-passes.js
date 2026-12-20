@@ -64,8 +64,8 @@ export const partsOf = (identity, own, file) => ({ ...identity, own: own?.[file]
 //           each of its runs and what its latest run reached, and its outcome, null while it has none
 //   files   each file's pass that may be kept, { gate, at, commit, parts, ms, tests, reach }, `reach`
 //           the hash of what the run it was kept from reached, or null where it was not recorded;
-//           its red,
-//           { gate, at, commit, again, settled }, or null; and its last result
+//           its red, { gate, at, commit, again, settled, repeat }, or null, `repeat` where runs
+//           alone opened it, `gate` then their report's name; and its last result
 //   looks   what was found of each red, by gate and file
 //   checks  the runs of the gate's checks alone, repeats the runs of a file alone, settlements
 export function historyOf(events) {
@@ -118,9 +118,14 @@ export function historyOf(events) {
     } else if (event.kind === 'checks') checks.push(event);
     else if (event.kind === 'repeat') {
       repeats.push(event);
-      // A red in the runs alone of a file with an open red is that red come again.
-      const state = files[event.file];
-      if (state?.red && event.reds > 0) state.red.again = true;
+      // A red in the runs alone ends the file's pass: with an open red, it is that red come again,
+      // and with none, it opens one, the runs its evidence, by the name of their report.
+      if (event.reds > 0) {
+        const state = fileOf(event.file);
+        state.pass = null;
+        if (state.red) state.red.again = true;
+        else state.red = { gate: event.report?.split('/').filter(Boolean).at(-1) ?? null, at: event.at, commit: event.commit ?? null, again: false, settled: false, repeat: true };
+      }
     } else if (event.kind === 'settled') {
       settlements.push(event);
       for (const file of event.files ?? []) if (files[file]?.red) files[file].red.settled = true;
@@ -308,7 +313,9 @@ export function settlementOf({ history, gate: id, commit, changedSince, contains
     const last = done.at(-1);
     return { file, ok: false, says: `${file}: ${last ? `${last.passed} of ${last.times} passed${last.clean ? '' : ', leaving something behind'}${last.profile !== later.identity.profile || last.browsers !== later.identity.browsers ? ', in another profile or other browsers than its red' : ''}` : 'not run alone'} on ${commit}, where ${TIMES} in a row, clean, are asked` };
   });
-  const four = [checked ? `the checks passed on ${commit}` : `the checks on this machine have not passed on ${commit}`, ...runs.map(({ says }) => says)];
+  // Whether the Linux part ran here, in a run of the checks on that commit, or is the workflow's.
+  const inLinux = [...history.checks.filter((one) => one.commit === commit && one.passed), ...gates.filter((one) => one.commit === commit)].some((one) => one.phases?.some((phase) => phase.name === 'linux' && phase.ok));
+  const four = [checked ? `the checks passed on ${commit}, ${inLinux ? 'in Linux here too' : `not in Linux here: that part rests on the workflow \`Linux\` green on ${commit}`}` : `the checks on this machine have not passed on ${commit}`, ...runs.map(({ says }) => says)];
   say(4, checked && runs.every(({ ok }) => ok), four.join('; '));
 
   // 5. Each unexplained red filed open, with its evidence, in an issue.
