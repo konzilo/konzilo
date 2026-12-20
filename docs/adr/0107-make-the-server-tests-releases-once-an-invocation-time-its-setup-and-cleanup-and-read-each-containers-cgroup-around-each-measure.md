@@ -34,4 +34,6 @@
 
 ## What practice has shown
 
-To be written from the first runs.
+A focused check of budgets, with the demo content of 7 articles, passed in 11.8 minutes of work, the candidate's 4.3 and the file's 7.5, and said that it certifies no release. The candidate, unscanned, spent 3.0 of its minutes building its images for two platforms; the budgets' own setup 3.7 minutes, 2.2 of them to install the site; its cleanup 4 seconds. Its four measures each had their readings, 9 in all, and they showed a ceiling held back each measure on that `ccx13`: the sources proxy in two of three periods at each save and start, for 1.3 to 5.0 seconds, the visitors' server for 0.2 to 1.2, and no container's memory killed and no swap. Its web server obtained 5 certificates, all from the staging CA, and it left no server and no record.
+
+The last release's whole run, before this change, took 63.6 minutes: the budgets 31.9, of which their images 1.9, and the site 31.6, of which its images 10.8, 3.8 of them the candidate's scan. The whole run now saves the budgets' images; the figure for a whole run at a release, with the production CA and 1,000 articles, comes from that release's record.
