@@ -137,7 +137,8 @@ export function spawnedLines({ program, args = [], cwd = process.cwd(), env = pr
 // built, a site's containers started without the reach's own Compose file
 // (acceptance/lib/reach.js), whose Node then records nothing, or a site's volumes removed before the
 // harness has read what its containers keep there of their records, which says so by
-// KONZILO_REACH_READ.
+// KONZILO_REACH_READ: brought down with them, its containers removed with theirs, or a volume
+// removed by its name, as an import that keeps a volume does.
 const VALUED = new Set(['-f', '--file', '-p', '--project-name', '--profile', '--env-file', '--progress', '--project-directory', '--ansi', '--parallel', '--context', '-c', '--host', '-H', '--log-level', '-l', '--config']);
 export function dockerLines(args, env = process.env) {
   const words = [];
@@ -158,8 +159,12 @@ export function dockerLines(args, env = process.env) {
   if (first === 'compose' && ['up', 'run', 'create'].includes(second) && (files || !named)) {
     return [`u docker compose ${second} without the reach's own Compose file, whose Node records nothing`];
   }
-  if (first === 'compose' && second === 'down' && named && !env?.KONZILO_REACH_READ && args.some((arg) => ['-v', '--volumes', '--volumes=true'].includes(String(arg)))) {
-    return ["u docker compose down --volumes before what the site's containers keep of their records was read"];
+  if (named && !env?.KONZILO_REACH_READ) {
+    const volumes = args.some((arg) => ['-v', '--volumes', '--volumes=true'].includes(String(arg)));
+    if (first === 'compose' && ['down', 'rm'].includes(second) && volumes) {
+      return [`u docker compose ${second} --volumes before what the site's containers keep of their records was read`];
+    }
+    if (first === 'volume' && ['rm', 'remove'].includes(second)) return ["u docker volume rm before what the site's containers keep of their records was read"];
   }
   return [];
 }
