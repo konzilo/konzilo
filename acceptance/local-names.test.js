@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { sharp } from '../tests/lib/images.js';
-import { ENGINES, openEditor, signIn } from './lib/editor.js';
+import { ENGINES, openEditor, reported, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
 
 // Each engine edits a post of its own, with an image of its own.
@@ -214,7 +214,7 @@ describe('a local copy that goes by a name under .localhost', () => {
         const page = await shownThere(site, file, `The caption of ${title}`);
         await masterServed(site, page, title);
         assert.deepEqual([...hosts], [NAME], 'the browser asked the copy by its name alone');
-        assert.deepEqual(session.seen, { outside: [], refused: [], errors: [], details: [] });
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
       } finally {
         await session.browser.close();
       }
@@ -268,7 +268,7 @@ describe('a local copy that goes by [::1]', () => {
       const page = await shownThere(site, file, `The caption of ${title}`);
       await masterServed(site, page, title);
       assert.deepEqual([...hosts], [NAME], 'the browser asked the copy by its name alone');
-      assert.deepEqual(session.seen, { outside: [], refused: [], errors: [], details: [] });
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await session.browser.close();
     }

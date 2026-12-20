@@ -145,6 +145,11 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone, sta
   return { browser, context, page, seen, watch };
 }
 
+// What a session's `seen` holds to nothing where all went well: what was asked of outside, what
+// was refused and the errors. `details` and `trail` are a failure report's, and hold what any
+// session meets.
+export const reported = ({ outside, refused, errors }) => ({ outside, refused, errors });
+
 // How an icon of the core's own beside its words, in `control`, is drawn: its font, its size, its
 // box, a glyph's and not its name's in words, whether it stands before the words, and whether its
 // stroke is that of Sveltia's own icons. DRAWN is how each is drawn.
