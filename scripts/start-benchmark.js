@@ -73,6 +73,14 @@ const sizeOf = (file) => {
 // Each of the project's containers by its ID, with its service, from what Docker's events said.
 const servicesOf = (file) => Object.fromEntries(lines(file).map((event) => [event.id ?? event.Actor?.ID, event.Actor?.Attributes?.['com.docker.compose.service']]).filter(([id, service]) => id && service));
 
+// The ceiling on processors each of the project's containers was started with, as Docker holds
+// it, in processors, or null for none.
+const ceilingsOf = (site) => {
+  const ids = site.compose('ps', '--all', '--quiet').split('\n').filter(Boolean);
+  const inspected = JSON.parse(spawnSync('docker', ['inspect', ...ids], { encoding: 'utf8' }).stdout || '[]');
+  return Object.fromEntries(inspected.map((one) => [one.Config.Labels['com.docker.compose.service'], one.HostConfig.NanoCpus ? one.HostConfig.NanoCpus / 1e9 : null]).sort(([a], [b]) => a.localeCompare(b)));
+};
+
 const median = (numbers) => {
   const sorted = numbers.filter((value) => typeof value === 'number').sort((a, b) => a - b);
   if (sorted.length === 0) return null;
@@ -101,6 +109,7 @@ try {
       const host = [memory()];
       let site = null;
       let reading = null;
+      let ceilings = null;
       try {
         site = await makeSite({ name, people: 'anna:admin,ebba:editor', profile });
         host.push(memory());
@@ -110,6 +119,7 @@ try {
         for (let waited = 0; sizeOf(files.readings) === 0 && waited < 30_000; waited += 100) await wait(100);
         site.up();
         host.push(memory());
+        ceilings = ceilingsOf(site);
         for (const login of ['anna', 'ebba']) {
           await keptSignIn(site, login);
           host.push(memory());
@@ -131,8 +141,10 @@ try {
         profile,
         project: name,
         readings: readings.length,
+        ceilings,
         steps: site.steps.map((step) => ({ ...step, ...stepOf({ readings, from: step.from, to: step.to, services }), host: { before: nearest(step.from, false), after: nearest(step.to, true) } })),
       };
+      if (readings.length === 0) console.error(`${name}: the reader in Docker's machine read nothing, so no step has its containers' counters`);
       rows.push(row);
       run.write('benchmark.json', { commit, repeats, profiles, rows });
       console.log(`${name}: ${row.steps.map(({ step, ms }) => `${step} ${Math.round(ms / 100) / 10} s`).join(', ')}`);

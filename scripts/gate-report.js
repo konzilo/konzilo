@@ -6,7 +6,8 @@
 //   run.json        when it started, what ran, on which commit, and how it ended
 //   baseline.json   the machine before the run's first clone (scripts/gate-host.js)
 //   samples.jsonl   the machine at each phase, file, failure and interval
-//   marks.jsonl     the run's phases, its files' starts and ends, its sites and its failures
+//   marks.jsonl     the run's phases, its files' starts and ends, its sites, each step of a
+//                   site's start (acceptance/lib/site.js) and its failures
 //   heartbeat.json  what runs now, rewritten at each sample, which says that the run still moves
 //   failures/       a report for each failed test and the site it ran on, taken before the site
 //                   is removed (acceptance/lib/failure-report.js)
