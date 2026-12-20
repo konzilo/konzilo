@@ -99,9 +99,9 @@ test("the workflow can only read, uses no secret, and takes only actions of GitH
 
 const gate = (...args) => spawnSync(process.execPath, [join(core, 'scripts/gate.js'), ...args], { encoding: 'utf8' });
 
-test('the gate runs the Linux part where --linux asks, and refuses it beside a short check, which runs no checks', () => {
-  assert.match(gate('--no-such-option').stderr, /^gate: no option --no-such-option: .*--linux$/m);
-  const short = gate('--short', 'acceptance/field.test.js', '--linux');
+test('the gate refuses to leave the Linux part to the workflow beside a short check, which runs no checks, before it reads anything', () => {
+  assert.match(gate('--no-such-option').stderr, /^gate: no option --no-such-option: .*--linux-by-workflow$/m);
+  const short = gate('--short', 'acceptance/field.test.js', '--linux-by-workflow');
   assert.equal(short.status, 1);
-  assert.match(short.stderr, /^gate: --short runs no checks, so no --linux$/m);
+  assert.match(short.stderr, /^gate: --short runs no checks, so no --linux-by-workflow$/m);
 });

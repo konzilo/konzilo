@@ -262,8 +262,16 @@ test('a red gate stays red without the checks and ten clean runs alone on the co
 test('the checks on the commit that merges are those on this machine, with the Linux part where the gate ran it', () => {
   // A gate on the commit that merges, whose phases ran as `phases`, each a name and whether it passed.
   const ran = (phases) => [{ kind: 'gate', gate: 'm', at: '2026-12-10T01:30:00Z', commit: 'c-m', mode: 'gate', identity: machine, own }, ...phases.map(([name, ok]) => ({ kind: 'phase', gate: 'm', at: '2026-12-10T01:31:00Z', name, ms: 1000, ok }))];
-  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', true]]) }))), []);
-  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', true], ['linux', true]]) }))), []);
+  // What the condition says of the Linux part: run here, or the workflow's.
+  const four = (events) => settle(events).conditions.find(({ rule }) => rule === 4).says;
+  const mac = [['clone', true], ['install', true], ['mac', true]];
+  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran(mac) }))), []);
+  assert.match(four(settling({ checks: false, extra: ran(mac) })), /^the checks passed on c-m, not in Linux here: that part rests on the workflow `Linux` green on c-m; /);
+  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([...mac, ['linux', true]]) }))), []);
+  assert.match(four(settling({ checks: false, extra: ran([...mac, ['linux', true]]) })), /^the checks passed on c-m, in Linux here too; /);
+  // A run of the checks alone tells it by its phases as well.
+  assert.match(four(settling()), /not in Linux here: that part rests on the workflow `Linux`/);
+  assert.match(four(settling({ checks: false, extra: [{ kind: 'checks', at: '2026-12-10T01:00:00Z', commit: 'c-m', passed: true, linux: 'here', phases: [{ name: 'linux', ms: 1000, ok: true }] }] })), /in Linux here too/);
   assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', true], ['linux', false]]) }))), [4]);
   assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', false]]) }))), [4]);
 });

@@ -284,7 +284,9 @@ export function settlementOf({ history, gate: id, commit, changedSince, now }) {
     const last = done.at(-1);
     return { file, ok: false, says: `${file}: ${last ? `${last.passed} of ${last.times} passed${last.clean ? '' : ', leaving something behind'}${last.profile !== later.identity.profile || last.browsers !== later.identity.browsers ? ', in another profile or other browsers than its red' : ''}` : 'not run alone'} on ${commit}, where the rule asks ${TIMES} in a row, clean` };
   });
-  const four = [checked ? `the checks passed on ${commit}` : `the checks on this machine have not passed on ${commit}`, ...runs.map(({ says }) => says)];
+  // Whether the Linux part ran here, in a run of the checks on that commit, or is the workflow's.
+  const inLinux = [...history.checks.filter((one) => one.commit === commit && one.passed), ...gates.filter((one) => one.commit === commit)].some((one) => one.phases?.some((phase) => phase.name === 'linux' && phase.ok));
+  const four = [checked ? `the checks passed on ${commit}, ${inLinux ? 'in Linux here too' : `not in Linux here: that part rests on the workflow \`Linux\` green on ${commit}`}` : `the checks on this machine have not passed on ${commit}`, ...runs.map(({ says }) => says)];
   say(4, checked && runs.every(({ ok }) => ok), four.join('; '));
 
   // 5. Each unexplained red filed open, with its evidence, in an issue.

@@ -3,8 +3,9 @@
 // nothing depends on what lies around in this checkout; the unit suite on this machine, since a
 // site's developer runs the core's code on a Mac too, on a file system that ignores case; and in a
 // real Compose project, with real browsers. The Linux part, the unit suite in Linux on the pinned
-// Node with the audit and the check for one copy of the Markdown reader, is the workflow's,
-// .github/workflows/linux.yml, at every push, and a merge rests on both on the same commit (ADR 0010).
+// Node with the audit and the check for one copy of the Markdown reader, runs here too, as the
+// workflow .github/workflows/linux.yml runs it at every push, unless --linux-by-workflow says that
+// the workflow runs on the commit, since a merge rests on it (ADR 0010).
 //
 //   gate            check the current commit; the working tree must be clean
 //   gate --whole    the same, keeping no pass
@@ -16,8 +17,10 @@
 //                   an author's short check: the files given, from a fresh clone, as the gate
 //                   runs them, with no checks, which earns no gate's green, keeps no pass and
 //                   writes nothing to the gate record
-//   gate --linux    with any but --short: the Linux part too, in a container on this machine, as
-//                   the workflow runs it (scripts/linux.sh), for a commit no workflow runs on
+//   gate --linux-by-workflow
+//                   with any but --short: the Linux part left to the workflow `Linux`, which runs
+//                   on the commit; without it, the gate runs that part in a container on this
+//                   machine, as the workflow runs it (scripts/linux.sh), which --linux says outright
 //
 // Each acceptance file runs alone, timed by the gate, and keeps its pass from an earlier gate
 // while nothing it runs on has changed, which the gate record tells (scripts/gate-passes.js,
@@ -36,6 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { BUDGETS_FILE, OVERRUNS, overrunsOf, readBudgets, unbudgeted, withBudgets } from './gate-budgets.js';
 import { runChild, runFiles } from './gate-files.js';
 import { dockerOf, identityOf, treeOf } from './gate-identity.js';
+import { linuxSaid, optionsOf } from './gate-options.js';
 import { lineOf, outcomeOf, selectFiles, summaryOf, took } from './gate-passes.js';
 import { lineIn, readOnly, recordAt, recordPath } from './gate-record.js';
 import { startSampler } from './gate-sampler.js';
@@ -78,12 +82,9 @@ const stop = (message) => {
 const install = async (cwd) => (await run('npm', ['ci', '--no-fund'], cwd)) || 'npm ci failed';
 
 const given = process.argv.slice(2);
-const short = given.includes('--short') ? given.filter((arg) => !arg.startsWith('--')).map((arg) => arg.replace(/^\.\//, '')) : null;
-const unknown = given.filter((option) => !['--whole', '--release', '--checks', '--short', '--linux'].includes(option) && !short?.includes(option.replace(/^\.\//, '')));
-if (unknown.length > 0) stop(`no option ${unknown.join(', ')}: --whole, --release, --checks, --short or --linux`);
-if (short && short.length === 0) stop('--short names the acceptance files it runs');
-const linux = given.includes('--linux');
-if (short && linux) stop('--short runs no checks, so no --linux');
+// `linux`: 'here', where the gate runs the Linux part itself, 'workflow', or null for a short check.
+const { short, linux, usage } = optionsOf(given);
+if (usage) stop(usage);
 
 if (read('git', ['status', '--porcelain'], root).stdout !== '') stop('commit first: the gate checks commits, not a working tree');
 if (!await run('docker', ['info', '--format', 'Docker {{.ServerVersion}}'], root)) stop('Docker is not running');
@@ -106,7 +107,7 @@ process.prependListener('exit', () => removeByName({ containers: [container], fo
 const record = mode === 'short' ? readOnly(recordAt(recordPath())) : recordAt(recordPath());
 const gate = basename(sampler.run.path);
 const began = Date.now();
-if (mode !== 'checks') record.append({ kind: 'gate', gate, commit: full, mode });
+if (mode !== 'checks') record.append({ kind: 'gate', gate, commit: full, mode, linux });
 const phases = [];
 // Runs the phase `name` by `work`, which gives true or why it failed; timed by the gate, marked in
 // its report, and added to the record.
@@ -128,8 +129,8 @@ const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
   const ms = Date.now() - began;
   if (mode === 'checks') {
     const passed = !interrupted && failed === null;
-    record.append({ kind: 'checks', commit: full, passed, node: process.version, docker: dockerOf(), phases });
-    console.log(`\ngate --checks: ${interrupted ? 'stopped' : passed ? 'passed' : `red: ${failed}`} on ${commit}, in ${took(ms)}; the checks alone, which earn no gate's green${linux ? '' : `; in Linux, a merge waits for the workflow green on ${commit}`}`);
+    record.append({ kind: 'checks', commit: full, passed, linux, node: process.version, docker: dockerOf(), phases });
+    console.log(`\ngate --checks: ${interrupted ? 'stopped' : passed ? 'passed' : `red: ${failed}`} on ${commit}, in ${took(ms)}; the checks alone, which earn no gate's green${passed ? `; ${linuxSaid(linux, commit)}` : ''}`);
     console.log(`  phases: ${phases.map(({ name, ms: spent, ok }) => `${name} ${took(spent)}${ok ? '' : ' (failed)'}`).join(', ')}`);
     sampler.end(interrupted ? 'incomplete' : passed ? 'passed' : 'failed');
     process.exit(interrupted ? 128 + constants.signals[stoppedBy] : passed ? 0 : 1);
@@ -148,7 +149,7 @@ const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
   if (failed) console.log(`  stopped at: ${failed}`);
   sampler.run.write('results.json', { gate, commit: full, mode, outcome, phases, record: record.path });
   sampler.end(outcome.outcome === 'passed' ? 'passed' : outcome.outcome === 'incomplete' ? 'incomplete' : 'failed');
-  if (outcome.outcome === 'passed' && mode !== 'short') console.log(`\ngate passed: ${commit}, on this machine${linux ? ', in Linux' : ''} and in Compose with three browser engines${outcome.whole ? '' : `, ${outcome.kept.length} of its files' passes kept`}${linux ? '' : `; in Linux, a merge waits for the workflow green on ${commit}`}`);
+  if (outcome.outcome === 'passed' && mode !== 'short') console.log(`\ngate passed: ${commit}, on this machine and in Compose with three browser engines${outcome.whole ? '' : `, ${outcome.kept.length} of its files' passes kept`}; ${linuxSaid(linux, commit)}`);
   process.exit(stoppedBy ? 128 + constants.signals[stoppedBy] : outcome.outcome === 'passed' ? 0 : 1);
 };
 let identity = null;
@@ -173,14 +174,14 @@ let second = null;
 const steps = [
   ['clone', async () => {
     first = await clone('here');
-    second = linux ? first && await clone('linux') : first;
+    second = linux === 'here' ? first && await clone('linux') : first;
     return Boolean(first && second) || 'the clone failed';
   }],
   ['install', () => install(first)],
   // A short check runs none of the checks.
   ...(mode === 'short' ? [] : [['mac', async () => (await run('npm', ['test'], first)) || 'the tests failed']]),
-  // The Linux part where --linux asks, as the workflow runs it.
-  ...(linux ? [['linux', async () => {
+  // The Linux part, as the workflow runs it, unless it is left to the workflow.
+  ...(linux === 'here' ? [['linux', async () => {
     console.log(`\n=== ${commit} in Linux\n`);
     return (await run('sh', [join(second, 'scripts/linux.sh'), '--name', container, second], root)) || 'the checks failed in Linux';
   }]] : []),

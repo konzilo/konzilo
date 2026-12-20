@@ -3,8 +3,8 @@
 # the check for one copy of the Markdown reader and the unit suite, in the pinned Node's image by
 # its digest, the image the core's own images are built from, on a copy of the checkout that the
 # image's user `node` owns and runs the checks as, since a test of a refusal on permissions would
-# pass as root. The workflow .github/workflows/linux.yml runs it at every push, and
-# `npm run gate -- --linux` on the gate's clone (ADR 0010).
+# pass as root. The workflow .github/workflows/linux.yml runs it at every push, and `npm run gate`
+# on the gate's clone, unless `--linux-by-workflow` leaves it to the workflow (ADR 0010).
 #
 #   linux.sh [--name CONTAINER] CHECKOUT   CONTAINER names the container, for its removal by name
 #

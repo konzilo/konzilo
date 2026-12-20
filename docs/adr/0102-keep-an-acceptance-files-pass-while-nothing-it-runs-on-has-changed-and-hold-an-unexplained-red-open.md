@@ -4,7 +4,7 @@
 
 ## Decision
 
-- **Each phase and each acceptance file is timed by the gate** (`scripts/gate.js`): the clone, the install, the checks on this machine, and in Linux where `--linux` asks (ADR 0010), the browsers' install, the reading of what the files run on, and the acceptance suite, and each file in it, which the gate starts alone, in a process of its own, riding on its turn (`scripts/gate-files.js`). Each phase's and each file's time goes into the gate record as it ends, and into the summary, beside the time the file took when it last ran.
+- **Each phase and each acceptance file is timed by the gate** (`scripts/gate.js`): the clone, the install, the checks on this machine, and in Linux unless `--linux-by-workflow` leaves it to the workflow (ADR 0010), the browsers' install, the reading of what the files run on, and the acceptance suite, and each file in it, which the gate starts alone, in a process of its own, riding on its turn (`scripts/gate-files.js`). Each phase's and each file's time goes into the gate record as it ends, and into the summary, beside the time the file took when it last ran.
 - **The gate record** (`scripts/gate-record.js`) holds what each gate read, ran, kept and found, file by file, what was found of each red since, each run of the checks alone and each file's runs alone. The next gate reads it. What its events say is a pure function of them (`scripts/gate-passes.js`), so that a history made up for a test decides as a real one does.
 - **A file's pass is kept while nothing it runs on has changed** (`scripts/gate-identity.js`), with no limit of time:
   - *the file itself*, its text and that of any acceptance file it imports;
