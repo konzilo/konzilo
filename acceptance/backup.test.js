@@ -26,6 +26,7 @@ import { NO_DESTINATION } from '../src/backup/program.js';
 import { partsOf, UTC } from '../src/format/time-zone.js';
 import { siteCompose } from '../src/site-compose.js';
 import { clonedAnew } from './lib/cloned.js';
+import { readReachAround } from './lib/reach.js';
 import { makeSite } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -264,7 +265,9 @@ describe('a backup taken from within the project, and a restore that makes every
     assert.equal(noted.purges.length, 1);
     assert.equal(noted.purges[0].request.passage, PASSAGE);
 
-    const restored = konzilo('restore', '--replace', snapshot.slice(0, 8));
+    // The restore removes the site's volumes, what the sources' container keeps its records in
+    // among them, which are read first where the run records its reach (reach.js).
+    const restored = readReachAround(site.env, () => konzilo('restore', '--replace', snapshot.slice(0, 8)));
     assert.equal(restored.status, 0, restored.stderr);
     assert.equal(restored.stdout.trim(), snapshot);
     assert.match(restored.stderr, new RegExp(`konzilo: restored the site ${site.name} from the snapshot ${snapshot.slice(0, 8)} of destination 1, taken `));
