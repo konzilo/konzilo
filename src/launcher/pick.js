@@ -65,6 +65,10 @@ export function majorOf(text) {
   return version.major === 0 ? `0.${version.minor}` : String(version.major);
 }
 
+// The precedence of the majors `a` and `b`, each as a site's files name it, `1` or `0.43`, as
+// compareVersions() gives it of their first releases: negative where `a` is the older.
+export const compareMajors = (a, b) => compareVersions(...[a, b].map((major) => (major.includes('.') ? `${major}.0` : `${major}.0.0`)));
+
 // The release to take of `releases`, the versions or tags a release address lists, for a site whose
 // files name the major `major`, `1` or `0.43`, or any major where it is null, with `inUse` the
 // release in use or null: the newest that is of that major, no pre-release, and not older than

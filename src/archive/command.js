@@ -10,6 +10,7 @@ import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
 import { MOST_DESTINATIONS, NUMBERS } from '../backup/destinations.js';
+import { MAJOR } from '../launcher/site.js';
 import { ARCHIVE_EXTENSION } from './index.js';
 import { identitiesIn, LOCKED_EXTENSION, LOCKED_TO_KEY, lockOn, recipientFault, recipientsIn } from './lock.js';
 import { isPersonName } from '../people.js';
@@ -55,29 +56,37 @@ const USAGES = {
          given, and then makes again every purge made since the snapshot, before the site opens,
          refusing a project that holds data unless given --replace, which stops it and removes its
          data first. --list lists the snapshots a destination holds, oldest first. On a server, it
-         first checks the signatures of the core's images the site pins against the core's
+         first checks the signatures of the images of the release in use against the core's
          maintainers' public key, /etc/konzilo/image-signing-key.pub, unless --key names another
          file, as start does, before it runs any of them, and marks the restore beside the site's
          folder until it has finished, while which neither start nor update starts the site.`,
   },
   start: {
     lines: ['konzilo start [--key <file>]'],
-    text: `start    checks the signatures of the core's images the site pins against the core's maintainers'
-         public key, /etc/konzilo/image-signing-key.pub, where the install line puts it, unless
-         --key names another file, and starts the site: docker compose up --wait. It starts
-         nothing while a restore on the server has not finished.`,
+    text: `start    checks the signatures of the images of the release the site runs against the core's
+         maintainers' public key, /etc/konzilo/image-signing-key.pub, where the install line puts
+         it, unless --key names another file, and starts the site, waiting until every container
+         is up. It starts nothing while a restore on the server has not finished.`,
   },
   update: {
-    lines: ['konzilo update [--key <file>]'],
-    text: `update   takes the site on a server to the commit its repository's branch has moved to: checks
-         the signatures of the core's images its new pin names, as start does; takes a backup to
-         each of the site's backup destinations, and changes nothing where none took it, or, where
-         the site names none, a whole archive of the site, unlocked, into the folder updates
-         beside the site's, /srv/konzilo/updates on a server the install line prepared, which only
-         the account reads, and which goes once the update has passed; pulls the commit
-         and the images, starts it, and waits until each host that answered before answers again.
-         Where the new version does not come up, it brings the previous one back, with the backup
-         where Forgejo's or the service's data had moved forward, says what failed, and exits 1.`,
+    lines: ['konzilo update [--key <file>] [--release-only | --major <major> | --repository <address>]'],
+    text: `update   takes the site on a server to the commit its repository's branch has moved to, where
+         it follows one, and to the newest release of the major its files name, never a
+         pre-release and never an older release: a newer major its files name is taken, and an
+         older one refused. --release-only takes the release alone, the files as they are.
+         --major takes a site that runs the built-in templates, and follows no repository, to the
+         newest release of a newer major, naming it in the site's package.json in a commit of its
+         own. --repository takes the site's files from the repository at <address> from then on,
+         whatever the folder held. It checks each file of the release, and then its images'
+         signatures, against the key start checks them against; takes a backup to each of the
+         site's backup destinations, and changes nothing where none took it, or, where the site
+         names none, a whole archive of the site, unlocked, into the folder updates beside the
+         site's, /srv/konzilo/updates on a server the install line prepared, which only the
+         account reads, and which goes once the update has passed; takes the files and the
+         images, starts them, and waits until each host that answered before answers again.
+         Where the new version does not come up, it brings the previous files and release back
+         together, with the backup where Forgejo's or the service's data had moved forward, says
+         what failed, and exits 1.`,
   },
   'first-password': {
     lines: ['konzilo first-password <name>'],
@@ -259,13 +268,22 @@ export function firstPasswordRequest(args) {
 }
 
 // What `konzilo start <args>` and `konzilo update <args>` ask: { key }, the file of the public key
-// the images' signatures are checked against, where another is named.
+// the release's files and images are checked against, where another is named; and of `update`,
+// beside it, { releaseOnly, major, repository }, at most one of them given.
 export function serverRequest(command, args) {
-  const { given, rest } = split(args, [], { '--key': 'the file of a public key' });
+  const update = command === 'update';
+  const { given, rest } = split(args, update ? ['--release-only'] : [], { '--key': 'the file of a public key', ...(update ? { '--major': 'a major of Konzilo', '--repository': 'the address of a repository' } : {}) });
   if (rest.length > 0) throw new UsageError(`${command} takes no ${rest.length === 1 ? 'argument' : 'arguments'}, and was given ${rest.join(', ')}`);
   const [key, ...more] = given.get('--key') ?? [];
   if (more.length > 0) throw new UsageError(`${command} takes one key`);
-  return { key };
+  if (!update) return { key };
+  if (['--release-only', '--major', '--repository'].filter((flag) => given.has(flag)).length > 1) throw new UsageError('update takes one of --release-only, --major and --repository');
+  const [major = null, ...majors] = given.get('--major') ?? [];
+  if (majors.length > 0) throw new UsageError('update takes one major');
+  if (major !== null && !MAJOR.test(major)) throw new UsageError(`--major takes a major of Konzilo, such as 1, or below 1.0.0 0.43, and was given ${major}`);
+  const [repository = null, ...repositories] = given.get('--repository') ?? [];
+  if (repositories.length > 0) throw new UsageError('update takes one repository');
+  return { key, releaseOnly: given.has('--release-only'), major, repository };
 }
 
 // A refusal that says `file` cannot be read, for `error`.

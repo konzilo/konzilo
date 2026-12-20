@@ -1,8 +1,10 @@
 // The site's folder the launcher runs in, and the major of Konzilo its files name (ADR 0011): the
 // first folder, from the working folder upward, that holds a site description,
-// `site-description.json`, or a `package.json` that names `engines.konzilo`, as an extension names
-// the VS Code it is made for. The major is `"1"`, and below 1.0.0 the minor, `"0.43"`. A site's
-// folder that holds `server.env` is a server's (compose/README.md, A site on a server of its own).
+// `site-description.json`, a `package.json` that names `engines.konzilo`, as an extension names the
+// VS Code it is made for, or a server's settings, `server.env`, which only a site's folder on a
+// server holds, so that a server's site whose files name no major is refused rather than run as
+// no site. The major is `"1"`, and below 1.0.0 the minor, `"0.43"`. A site's folder that holds
+// `server.env` is a server's (compose/README.md, A site on a server of its own).
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -45,8 +47,9 @@ function majorNamed(folder, { file, manifest, error }) {
 export function siteOf(start) {
   for (let folder = start; ; folder = dirname(folder)) {
     const read = manifestIn(folder);
-    if (existsSync(join(folder, 'site-description.json')) || read.manifest?.engines?.konzilo !== undefined) {
-      return { folder, major: majorNamed(folder, read), server: existsSync(join(folder, 'server.env')) };
+    const server = existsSync(join(folder, 'server.env'));
+    if (server || existsSync(join(folder, 'site-description.json')) || read.manifest?.engines?.konzilo !== undefined) {
+      return { folder, major: majorNamed(folder, read), server };
     }
     if (dirname(folder) === folder) return null;
   }
