@@ -24,6 +24,9 @@ const minutes = (count) => count * 60_000;
 const budgets = (seconds) => ({ setOn: '2026-12-20', seconds });
 
 // Each file once, and nothing else: the groups, the local files and the kept passes together.
+// The groups without their deadlines.
+const groupsIn = (plan) => plan.groups.map(({ group, files, ms }) => ({ group, files, ms }));
+
 const accounted = (plan) => [...plan.groups.flatMap(({ files }) => files), ...plan.local.map(({ file }) => file), ...plan.kept.map(({ file }) => file)].sort();
 
 test('plans no group where no file is due, and says so', () => {
@@ -36,7 +39,7 @@ test('plans no group where no file is due, and says so', () => {
 
 test('plans one group for one file due, weighed by its measured time', () => {
   const plan = planOf({ commit: COMMIT, files: [A], budgets: budgets({ [A]: 1110 }), times: { [A]: minutes(8) } });
-  assert.deepEqual(plan.groups, [{ group: 'g1', files: [A], ms: minutes(8) }]);
+  assert.deepEqual(groupsIn(plan), [{ group: 'g1', files: [A], ms: minutes(8) }]);
   assert.equal(plan.due, 1);
   assert.deepEqual(plan.weights[A], { ms: minutes(8), from: 'measured' });
   assert.deepEqual(accounted(plan), [A]);
@@ -48,7 +51,7 @@ test('puts the longest file first into the lightest group, and never splits a fi
   // → g1 (20), the first of the two at 18.
   const times = { [C]: minutes(18), [F]: minutes(12), [A]: minutes(9), [B]: minutes(8), [D]: minutes(6), [G]: minutes(4), [E]: minutes(2) };
   const plan = planOf({ commit: COMMIT, files: [A, B, C, D, E, F, G], budgets: budgets({}), times, workers: 3, setup: minutes(1) });
-  assert.deepEqual(plan.groups, [
+  assert.deepEqual(groupsIn(plan), [
     { group: 'g1', files: [C, E], ms: minutes(20) },
     { group: 'g2', files: [F, D], ms: minutes(18) },
     { group: 'g3', files: [A, B, G], ms: minutes(21) },
@@ -112,7 +115,7 @@ test('leaves each file that stays on the Mac to its owner, and plans the rest', 
   const local = { [C]: { owner: 'the gate on the Mac', why: 'it reads the kernel log of Docker Desktop' } };
   const plan = planOf({ commit: COMMIT, files: [A, B, C], selection, budgets: budgets({}), times: { [B]: minutes(9) }, local, setup: minutes(1) });
   assert.deepEqual(plan.local, [{ file: C, owner: 'the gate on the Mac', why: 'it reads the kernel log of Docker Desktop' }]);
-  assert.deepEqual(plan.groups, [{ group: 'g1', files: [B], ms: minutes(9) }]);
+  assert.deepEqual(groupsIn(plan), [{ group: 'g1', files: [B], ms: minutes(9) }]);
   assert.deepEqual(accounted(plan), [A, B, C]);
   // A kept pass stays kept, wherever the file would run.
   const keptLocal = planOf({ commit: COMMIT, files: [A, B, C], selection, budgets: budgets({}), local: { [A]: local[C] }, setup: minutes(1) });
@@ -173,4 +176,13 @@ test('gives every check that stays off the runners its owner', () => {
   const { checks } = planOf({ commit: COMMIT, files: [], budgets: budgets({}) });
   assert.deepEqual(checks.map(({ owner }) => owner), ['the gate on the Mac', 'the workflow Linux', 'the release, on a throwaway server of the lab']);
   for (const { check } of checks) assert.ok(check.length > 0);
+});
+
+test("gives each group a deadline: its files' budgets, the longest once more, and the runner's setup", () => {
+  const plan = planOf({ commit: COMMIT, files: [A, B, E], budgets: budgets({ [A]: 1110, [B]: 880 }), times: { [A]: minutes(8), [B]: minutes(9), [E]: minutes(1) }, workers: 2, setup: minutes(6) });
+  // g1: B 9 min, budget 880 s; g2: A 8 + E 1, budgets 1110 s and none, E then weighed by its time.
+  assert.deepEqual(plan.groups.map(({ group, files }) => [group, files]), [['g1', [B]], ['g2', [A, E]]]);
+  // In whole minutes up: 880 + 880 + 1200 s for the setup = 49 min 20 s; 1110 + 60 + 1110 + 1200
+  // = 58 min.
+  assert.deepEqual(plan.groups.map(({ deadline }) => deadline), [50, 58]);
 });

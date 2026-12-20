@@ -13,6 +13,13 @@ export const WORKERS = 5;
 // which a group's work must at least match to be worth a runner of its own.
 export const SETUP = 6 * 60_000;
 
+// The pilot: one file that makes one site and drives one engine, which tries the route, the
+// image build and a runner's setup before any group is spread over five.
+export const PILOT = 'acceptance/deleted.test.js';
+
+// Each acceptance file that stays on the Mac, with its owner and why, which no group takes.
+export const LOCAL = {};
+
 // The checks that no runner of the trial takes, each with its owner, which a merge and a release
 // rest on as before (ADR 0010).
 export const CHECKS = [
@@ -20,6 +27,16 @@ export const CHECKS = [
   { check: 'npm ci, the audit, one copy of the Markdown reader and the unit suite in Linux on the pinned Node', owner: 'the workflow Linux' },
   { check: "the server test: a release installed, served over HTTPS, updated, rolled back and restored, and a site's budgets on a server", owner: 'the release, on a throwaway server of the lab' },
 ];
+
+// What a group's deadline allows for its runner's setup, beyond its files' budgets.
+export const SETUP_ALLOWANCE = 20 * 60_000;
+
+// A group's deadline in whole minutes: each of its files' budgets, or its weight where it has
+// none, the longest once more for a run over its budget, and the setup's allowance.
+const deadlineOf = (files, { budgets, weights }) => {
+  const allowed = files.map((file) => budgetOf(budgets, file) ?? weights[file].ms);
+  return Math.ceil((allowed.reduce((sum, ms) => sum + ms, 0) + Math.max(0, ...allowed) + SETUP_ALLOWANCE) / 60_000);
+};
 
 // How many groups `due` files of `weights` make: none for none, else as many as their work holds
 // setups, at least one, and at most `workers` and the files.
@@ -87,7 +104,7 @@ export function planOf({ commit, files, selection = null, local = {}, budgets, t
   const stays = toRun.filter((file) => local[file]).map((file) => ({ file, owner: local[file].owner, why: local[file].why }));
   const due = toRun.filter((file) => !local[file]);
   const weights = weightsOf(due, { budgets, times });
-  const groups = groupsOf(due, weights, countOf(due, weights, { workers, setup }));
+  const groups = groupsOf(due, weights, countOf(due, weights, { workers, setup })).map((group) => ({ ...group, deadline: deadlineOf(group.files, { budgets, weights }) }));
   const why = Object.fromEntries(due.map((file) => [file, chosen.get(file).why]));
   const says = due.length === 0 ? 'no acceptance file is due, so no group runs' : `${due.length} files due in ${groups.length} groups`;
   const plan = { commit, inputs, required, kept, local: stays, checks: CHECKS, groups, weights, why, due: due.length, workers, says };
