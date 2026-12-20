@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { historyOf, lineOf, outcomeOf, selectFiles, settlementOf } from '../scripts/gate-passes.js';
+import { historyOf, lineOf, outcomeOf, selectFiles, settlementOf, summaryOf } from '../scripts/gate-passes.js';
 
 const A = 'acceptance/archive.test.js';
 const B = 'acceptance/backup.test.js';
@@ -33,7 +33,7 @@ const gate = (id, { commit = `commit-${id}`, parts = machine, owns = own, result
   return [
     { kind: 'gate', gate: id, at: at(), commit, mode, identity: parts, own: owns },
     ...(phases ? ['clone', 'install', 'mac', 'linux'].map((name) => ({ kind: 'phase', gate: id, at: at(), name, ms: 1000, ok: true })) : []),
-    ...Object.entries(results).map(([file, result]) => ({ kind: 'file', gate: id, at: at(), file, result, ms: 120_000 })),
+    ...Object.entries(results).map(([file, result]) => ({ kind: 'file', gate: id, at: at(), file, result, ms: 120_000, ...(result === 'kept' ? {} : { tests: { tests: 10, passed: result === 'red' ? 9 : 10, failed: result === 'red' ? 1 : 0, cancelled: 0, skipped: 0 } }) })),
     ...(outcome ? [{ kind: 'end', gate: id, at: at(), outcome }] : []),
   ];
 };
@@ -252,4 +252,24 @@ test('a red gate stays red without the checks and ten clean runs alone on the co
 test('an unexplained red is settled in part only once it is filed open', () => {
   assert.deepEqual(unmet(settle(settling({ look: { cause: 'unexplained', issue: null } }))), [5]);
   assert.deepEqual(unmet(settle(settling({ look: { cause: 'test', issue: null } }))), []);
+});
+
+test('the summary names each file as ran or kept from its gate, and lists the files of each kind apart', () => {
+  clock = Date.parse('2026-12-20T08:00:00Z');
+  const events = [
+    ...gate('20261220T080000Z-gate-1', { commit: 'aaaaaaaa1111', results: { [A]: 'passed', [B]: 'passed', [C]: 'red' }, outcome: 'red' }),
+    ...gate('20261220T120000Z-gate-2', { commit: 'bbbbbbbb2222', results: { [B]: 'kept', [A]: 'passed', [C]: 'passed' } }),
+  ];
+  const history = historyOf(events);
+  const lines = summaryOf({ history, id: '20261220T120000Z-gate-2', outcome: outcomeOf(history, '20261220T120000Z-gate-2'), ms: 2_520_000 });
+  assert.equal(lines[0], 'gate: passed on bbbbbbbb, 2 files ran and 1 kept, in 42 min');
+  assert.equal(lines[1], '  phases: clone 1 s, install 1 s, mac 1 s, linux 1 s');
+  assert.ok(lines.includes(`  ${A}: ran, passed in 2 min (2 min before)`));
+  assert.ok(lines.includes(`  ${B}: kept from 20261220T080000Z-gate-1 on aaaaaaaa, 2026-12-20 08:07 UTC (2 min when it ran)`));
+  assert.ok(lines.includes('  tests: 20 of 20 passed in the files that ran, and 10 of 10 in the files kept, when they ran'));
+  assert.ok(lines.includes('  executed 2: archive, compose'));
+  assert.ok(lines.includes('  kept 1: backup'));
+  assert.ok(lines.includes('  failed 0'));
+  assert.ok(lines.includes('  open 1: compose, red since 20261220T080000Z-gate-1'));
+  assert.ok(lines.includes('  unrun 0'));
 });

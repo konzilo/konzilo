@@ -16,7 +16,7 @@ import { givenRun } from '../../scripts/gate-report.js';
 import { takeReport } from './failure-report.js';
 
 // The profile a site runs under: the product's limits on processors and memory as it ships them.
-const PROFILE = 'ceilings';
+export const PROFILE = 'ceilings';
 // Reports a site gives for its failed tests, after which a failed test is only listed.
 const REPORTS = 3;
 const NOTES = 200;
