@@ -10,10 +10,11 @@
 // it waits for are kept in its folder, so that a restart goes on waiting for them.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
 import { organisationTeams } from '../forgejo.js';
 import { addPushers, eventsAfter, headOf } from './pushers.js';
+import { PUSHES_WAITING } from './roles-folder.js';
 
 const PAGE = 50;
 // The organisation's teams of Admins and of Reviewers (ADR 0008).
@@ -49,7 +50,7 @@ export function forgejoRoles({ forgejo, repository, token, instance, folder, sle
   const known = join(folder, 'pushers-known.json');
   // The pushes waited for, by their commit: { seen, named, over }, `seen` when a build first read
   // it, `named` when the feed was found to name it since, and `over` once it has waited its time.
-  const waitingFile = join(folder, 'pushes-waiting.json');
+  const waitingFile = join(folder, PUSHES_WAITING);
   const readJson = (file, otherwise) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : otherwise);
   const keep = (file, value) => {
     mkdirSync(folder, { recursive: true });
@@ -103,31 +104,30 @@ export function forgejoRoles({ forgejo, repository, token, instance, folder, sle
       const started = now().toISOString();
       const held = readJson(known, { last: 0, commits: {} });
       const waiting = readJson(waitingFile, {});
-      const asked = [...new Set([...Object.keys(waiting), ...awaited])];
+      const askedAbout = [...new Set([...Object.keys(waiting), ...awaited])];
       // When each commit asked about was found named in this read.
       const found = {};
       const look = async () => {
         await learn(held, source);
         const at = now().toISOString();
-        for (const commit of asked) if (!found[commit] && Object.hasOwn(held.commits, commit)) found[commit] = at;
+        for (const commit of askedAbout) if (!found[commit] && Object.hasOwn(held.commits, commit)) found[commit] = at;
       };
       await look();
       for (let waited = 0; waited < settled && awaited.some((commit) => !Object.hasOwn(held.commits, commit)); waited += step) {
         await sleep(step);
         await look();
       }
-      writeFileSync(known, JSON.stringify(held));
-      mkdirSync(dirname(files.admins), { recursive: true });
+      keep(known, held);
       const teams = organisationTeams({ forgejo, organisation, token, get });
-      writeFileSync(files.admins, JSON.stringify([instance, ...await teams.members(ADMINS_TEAM)]));
-      writeFileSync(files.reviewers, JSON.stringify((await teams.members(REVIEWERS_TEAM)).filter((login) => login !== instance)));
+      keep(files.admins, [instance, ...await teams.members(ADMINS_TEAM)]);
+      keep(files.reviewers, (await teams.members(REVIEWERS_TEAM)).filter((login) => login !== instance));
       const pushers = { ...held.commits };
       const purged = await carried();
       for (const [commit, pusher] of Object.entries(purged)) {
         if (pusher) pushers[commit] = pusher.login;
         else delete pushers[commit];
       }
-      writeFileSync(files.pushers, JSON.stringify(pushers));
+      keep(files.pushers, pushers);
 
       // A save a purge rewrote is the record of purges' to name, and the feed never names it. A push
       // named or over stays among those waited for until the build that read it says what still
@@ -136,7 +136,7 @@ export function forgejoRoles({ forgejo, repository, token, instance, folder, sle
       const at = now();
       const kept = {};
       const pushes = [];
-      for (const commit of asked.filter((one) => !Object.hasOwn(purged, one))) {
+      for (const commit of askedAbout.filter((one) => !Object.hasOwn(purged, one))) {
         const was = waiting[commit];
         const seen = was?.seen ?? started;
         const late = was ? { late: true } : {};
@@ -148,7 +148,7 @@ export function forgejoRoles({ forgejo, repository, token, instance, folder, sle
         if (was || push.waiting) kept[commit] = { seen, ...(push.named ? { named: push.named } : {}), ...(push.over ? { over: true } : {}) };
       }
       keep(waitingFile, kept);
-      writeFileSync(files.unconfirmed, JSON.stringify(pushes.filter(({ waiting: open }) => open).map(({ commit }) => commit)));
+      keep(files.unconfirmed, pushes.filter(({ waiting: open }) => open).map(({ commit }) => commit));
       return { ...files, pushes: pushes.slice(0, PUSHES_NAMED) };
     },
 

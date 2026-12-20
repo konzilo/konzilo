@@ -15,11 +15,13 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 
 import { readHost, readKernel, sampleOf } from '../../scripts/gate-host.js';
 import { givenRun, openRun } from '../../scripts/gate-report.js';
 import { sanitise, sanitisedUrl, sanitisedValue } from '../../scripts/sanitise.js';
+import { ARRANGEMENT } from '../../src/arrangement.js';
+import { PUSHES_WAITING, rolesFolderOf } from '../../src/build/roles-folder.js';
 
 const MiB = 1024 * 1024;
 // A tail of each container's log, as long as fits a report of half a megabyte.
@@ -229,10 +231,11 @@ function collect(site, since) {
     return { ...end, log: linesOf(lines.join('\n'), secrets) };
   });
   // The builder keeps its log in the folder it shares with the service, and the pushes it waits for
-  // in its own (src/build/record.js, src/build/roles.js).
+  // in its own work folder, as Compose leaves it where the arrangement puts it (src/build/record.js,
+  // src/build/roles-folder.js).
   const builder = services.find(({ service, state }) => service === 'builder' && state === 'running');
   const builds = builder ? docker(['exec', builder.container, 'tail', '-n', '30', '/control/build-log.jsonl'], { timeout: 20_000 }) : null;
-  const waiting = builder ? docker(['exec', builder.container, 'cat', '/work/roles/pushes-waiting.json'], { timeout: 20_000 }) : null;
+  const waiting = builder ? docker(['exec', builder.container, 'cat', posix.join(rolesFolderOf(ARRANGEMENT.KONZILO_FOLDER_WORK), PUSHES_WAITING)], { timeout: 20_000 }) : null;
   const pushes = builder ? pushesOf(builds?.status === 0 ? builds.stdout : '', waiting?.status === 0 ? waiting.stdout : null, { secrets }) : null;
   return { secrets, answered, services, logs, ended, events: happened.slice(-200), builds: builds?.status === 0 ? linesOf(builds.stdout, secrets, 1000) : null, pushes };
 }

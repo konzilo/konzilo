@@ -29,6 +29,7 @@ import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
 import { buildOnRequest } from '../src/build/requests.js';
 import { forgejoRoles } from '../src/build/roles.js';
+import { rolesFolderOf } from '../src/build/roles-folder.js';
 import { SHARE_REQUESTS, shareBuilds } from '../src/build/shares.js';
 import { searchDocumentsCommand, siteSearch } from '../src/build/search-index.js';
 import { contentSteps, forgejoStepSave, intakeCheck } from '../src/build/steps.js';
@@ -103,7 +104,7 @@ const purgeRecords = purgeRecordReader({ forgejo: FORGEJO, repository, token });
 const purges = purgeMarks({ reader: purgeRecords, file: join(work, 'purge-mark') });
 
 const code = codeOf('/site', `${SITE_FOLDER}/node_modules/@kntnt/konzilo`);
-const roles = forgejoRoles({ forgejo: FORGEJO, repository, token: secret('roles-token'), instance: INSTANCE_ACCOUNT, folder: join(work, 'roles'), carried: async () => (await purgeRecords.record()).pushes, purgedAt: () => control.purgedAt() });
+const roles = forgejoRoles({ forgejo: FORGEJO, repository, token: secret('roles-token'), instance: INSTANCE_ACCOUNT, folder: rolesFolderOf(work), carried: async () => (await purgeRecords.record()).pushes, purgedAt: () => control.purgedAt() });
 const intake = intakeCommand({
   program: '/konzilo/bin/konzilo-intake.js',
   siteFolder: SITE_FOLDER,

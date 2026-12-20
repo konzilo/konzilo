@@ -117,9 +117,11 @@ export function namingReach(env, { directory, file, made = () => {} }) {
   return env;
 }
 
-// A line of the run's reach from the harness itself, in the folder `reach`: what makes it
-// incomplete.
-const incomplete = (reach, why) => writeFileSync(join(reach, `${hostname()}-harness-${process.pid}-${process.hrtime.bigint().toString(36)}.reach`), `# ["acceptance/lib/reach.js"]\nu ${why}\n`);
+// A record of the run's reach from the harness itself, the file `file`: what makes it incomplete.
+const mark = (file, why) => writeFileSync(file, `# ["acceptance/lib/reach.js"]\nu ${why}\n`);
+
+// Such a record in the folder `reach`, of its own.
+const incomplete = (reach, why) => mark(join(reach, `${hostname()}-harness-${process.pid}-${process.hrtime.bigint().toString(36)}.reach`), why);
 
 const onThisMachine = (args, { cwd, env } = {}) => spawnSync('docker', args, { cwd, env, encoding: 'utf8' });
 
@@ -140,7 +142,7 @@ export function keptRecords({ reach, directory, env, docker = onThisMachine }) {
   const kept = new Map();
   let read = false;
   const markOf = ({ project, service }) => join(reach, `${hostname()}-harness-${process.pid}-kept-${project}-${service}.reach`);
-  const says = (one, why) => writeFileSync(markOf(one), `# ["acceptance/lib/reach.js"]\nu ${why}\n`);
+  const says = (one, why) => mark(markOf(one), why);
   const unread = (one) => `the records the container ${one.service} of ${one.project} keeps`;
   return {
     keep(given) {
