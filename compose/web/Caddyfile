@@ -244,9 +244,15 @@ http://127.0.0.1:2081 {
 				header_up X-Konzilo-Host {http.request.hostport}
 				# Without it the proxy would name itself, as Go does where a request names no browser.
 				header_up User-Agent ""
+				# A connection with no request on it is kept two minutes, Caddy's own default, written
+				# out, since every server of the core's own that the web server passes requests on to
+				# keeps one a minute longer, so that the web server alone closes it: a server that
+				# closed it first could do so as a request comes on it, which the web server then
+				# answers 502, a GET apart, which it sends again (src/proxied-server.js).
 				transport http {
 					dial_timeout 5s
 					response_header_timeout 10s
+					keepalive 2m
 				}
 			}
 		}
@@ -370,6 +376,10 @@ http://127.0.0.1:2081 {
 		handle @service {
 			reverse_proxy {$KONZILO_PEER_EDITORS:http://editors:4100} {
 				header_up -X-Real-IP
+				# Shorter than the service keeps it, as the proxy to the service for visitors has it.
+				transport http {
+					keepalive 2m
+				}
 			}
 		}
 		handle {
@@ -396,12 +406,20 @@ http://127.0.0.1:2081 {
 			reverse_proxy {$KONZILO_PEER_EDITORS:http://editors:4100} {
 				header_up -Authorization
 				header_up -X-Real-IP
+				# Shorter than the service keeps it, as the proxy to the service for visitors has it.
+				transport http {
+					keepalive 2m
+				}
 			}
 		}
 		handle {
 			reverse_proxy {$KONZILO_PEER_PREVIEW:http://127.0.0.1:4000} {
 				flush_interval -1
 				header_up -X-Real-IP
+				# Shorter than the preview's gate keeps it, as the proxy to the service for visitors has it.
+				transport http {
+					keepalive 2m
+				}
 			}
 		}
 	}

@@ -8,7 +8,6 @@
 // is never passed to anything but Git.
 
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { join } from 'node:path';
 
 import { arrangement } from '../src/arrangement.js';
@@ -18,6 +17,7 @@ import { devServer } from '../src/preview/dev-server.js';
 import { previewGate } from '../src/preview/gate.js';
 import { firstRun, runnerOncePrepared } from '../src/preview/runner.js';
 import { gitSource } from '../src/preview/source.js';
+import { proxiedServer } from '../src/proxied-server.js';
 import { purgeMarks, purgeRecordReader } from '../src/purge/mark.js';
 
 const PORT = 4000;
@@ -121,7 +121,8 @@ const gate = previewGate({
   runner,
 });
 
-const server = createServer((incoming, outgoing) => {
+// The gate's server, which keeps an idle connection longer than the web server does.
+const server = proxiedServer({}, (incoming, outgoing) => {
   gate.request(incoming, outgoing).catch((error) => {
     console.error(`The preview's gate broke: ${error.stack ?? error.message}`);
     if (!outgoing.headersSent) outgoing.writeHead(500);

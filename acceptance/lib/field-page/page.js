@@ -34,20 +34,25 @@ let fields = [];
 
 // A library with nothing behind it, for what the field does with one. `throwing` says what it
 // fails at; `added` is what it was asked to add, and `addedBytes` each file's bytes, as base64.
-// `settings` is how an upload is converted, as the site's settings would say.
+// `settings` is how an upload is converted, as the site's settings would say. `held` keeps the
+// list from answering until `letTheListGo()`, as Forgejo answers a moment after the chooser opens.
 const PICTURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEBgIApD5fRAAAAABJRU5ErkJggg==';
 // A picture three wide to two high, 300 × 200, for an image whose address says `wide`.
 const WIDE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#468"/></svg>')}`;
 const pictureOf = async (address) => (address.includes('no-picture') ? null : address.includes('wide') ? WIDE : PICTURE);
-const libraryWith = ({ entries = [], throwing = {}, settings = { longestSide: 3840, quality: 90 } }) => {
+const libraryWith = ({ entries = [], throwing = {}, settings = { longestSide: 3840, quality: 90 }, held = false }) => {
   const added = [];
   const addedBytes = [];
+  let letGo = () => {};
+  const answered = held ? new Promise((go) => { letGo = go; }) : null;
   return {
     added,
     addedBytes,
     entries,
     throwing,
+    letGo: () => letGo(),
     async list() {
+      await answered;
       if (this.throwing.list) throw new Error('the list failed');
       return this.entries;
     },
@@ -287,6 +292,7 @@ globalThis.fieldPage = {
   stopThrowing() {
     current().library.throwing = {};
   },
+  letTheListGo: () => current().library.letGo(),
   // The library's entries as they stand.
   libraryEntries: () => current().library.entries,
   // Each image as the document holds it, its display width only where it has one.
