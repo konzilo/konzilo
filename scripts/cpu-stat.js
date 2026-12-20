@@ -78,6 +78,12 @@ const summed = (seq, fromZero) => {
   return { sums, fell };
 };
 
+// Each container of a project by its ID, with its service, { <ID>: <service> }, from Docker's
+// events for it, `docker events --format '{{json .}}'`: only those Compose made, which carry its
+// `oneoff` label, since a container of an image Compose built carries the project's and a
+// service's labels from its image.
+export const servicesOf = (events) => Object.fromEntries(events.filter((event) => event.Actor?.Attributes?.['com.docker.compose.oneoff'] !== undefined).map((event) => [event.id ?? event.Actor?.ID, event.Actor.Attributes['com.docker.compose.service']]).filter(([id, service]) => id && service));
+
 // The reading of `readings`, sorted by `at`, last at or before `moment`, or null.
 export const readingAt = (readings, moment) => {
   let found = null;

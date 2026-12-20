@@ -21,7 +21,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { buildImages, keptSignIn, makeSite, PROFILES } from '../acceptance/lib/site.js';
-import { readerScript, stepOf } from './cpu-stat.js';
+import { readerScript, servicesOf, stepOf } from './cpu-stat.js';
 import { openRun } from './gate-report.js';
 import { readHost, sampleOf } from './gate-host.js';
 import { removeByName } from './teardown.js';
@@ -70,10 +70,6 @@ const sizeOf = (file) => {
     return 0;
   }
 };
-
-// Each of the project's containers by its ID, with its service, from what Docker's events said:
-// only those Compose made, which carry its `oneoff` label, as an image's own labels do not.
-const servicesOf = (file) => Object.fromEntries(lines(file).filter((event) => event.Actor?.Attributes?.['com.docker.compose.oneoff'] !== undefined).map((event) => [event.id ?? event.Actor?.ID, event.Actor?.Attributes?.['com.docker.compose.service']]).filter(([id, service]) => id && service));
 
 // The ceiling on processors each of the project's containers was started with, as Docker holds
 // it, in processors, or null for none.
@@ -136,7 +132,7 @@ try {
         removeByName({ containers: [reader] });
       }
       const readings = lines(files.readings);
-      const services = servicesOf(files.events);
+      const services = servicesOf(lines(files.events));
       const nearest = (moment, after) => (after ? host.find((one) => one.at >= moment - 50) : host.findLast((one) => one.at <= moment + 50)) ?? null;
       const row = {
         repeat,

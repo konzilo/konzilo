@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { cpuStatOf, FIELDS, readerScript, readingAt, stepOf } from '../scripts/cpu-stat.js';
+import { cpuStatOf, FIELDS, readerScript, readingAt, servicesOf, stepOf } from '../scripts/cpu-stat.js';
 
 const TEXT = 'usage_usec 1500000\nuser_usec 1000000\nsystem_usec 500000\nnr_periods 40\nnr_throttled 12\nthrottled_usec 300000\nnr_bursts 0\nburst_usec 0\n';
 
@@ -109,4 +109,16 @@ test("reads every container's counters and memory, and the machine's, from a cgr
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("names each container of a project by its service from Docker's events, and no container that only runs one of its images", () => {
+  const event = (id, attributes) => ({ Action: 'create', Actor: { ID: id, Attributes: attributes } });
+  const events = [
+    event('a1', { 'com.docker.compose.project': 'p', 'com.docker.compose.service': 'web', 'com.docker.compose.oneoff': 'False' }),
+    event('b2', { 'com.docker.compose.project': 'p', 'com.docker.compose.service': 'code', 'com.docker.compose.oneoff': 'True' }),
+    // A container of an image Compose built, which carries the project's and a service's labels.
+    event('c3', { 'com.docker.compose.project': 'p', 'com.docker.compose.service': 'accounts', name: 'reader' }),
+    event('d4', { name: 'other' }),
+  ];
+  assert.deepEqual(servicesOf(events), { a1: 'web', b2: 'code' });
 });
