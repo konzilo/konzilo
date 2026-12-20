@@ -893,9 +893,9 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
       assert.equal(found.trim().split('\n').at(-1), '0', `${searched}: ${found}`);
       assert.equal(found.trim().split('\n').length, 1, `${searched}: ${found}`);
     }
-    const { address } = await savedPost('Published in chromium');
+    const { address: post } = await savedPost('Published in chromium');
     const page = await until('the post on the restored site', async () => {
-      const answer = await ask({ name: names.site, path: address });
+      const answer = await ask({ name: names.site, path: post });
       return answer.status === 200 && answer;
     }, 300_000, 5000);
     assert.doesNotMatch(page.body, /Ebba Svensson/);
