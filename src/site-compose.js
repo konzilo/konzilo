@@ -36,7 +36,7 @@ export function siteComposeEnvironment({ site, env = process.env, exists = exist
   const own = siteComposeFiles({ site, core, exists });
   const named = (env.COMPOSE_FILE ?? '').split(':').filter((file) => file !== '' && !own.includes(file));
   const pins = join(core, 'versions.env');
-  const settings = env.COMPOSE_ENV_FILES ? env.COMPOSE_ENV_FILES.split(',').filter(Boolean) : ['.env', ...(exists(join(site, 'server.env')) ? ['server.env'] : [])];
+  const settings = env.COMPOSE_ENV_FILES ? env.COMPOSE_ENV_FILES.split(',').filter(Boolean) : ['.env', 'server.env'].filter((file) => exists(join(site, file)));
   return {
     ...env,
     KONZILO_CORE: core,

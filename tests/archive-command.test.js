@@ -261,21 +261,22 @@ test('reads the project as Compose resolves it, under a project name of its own'
   assert.throws(() => projectOf({ name: 'x', services: {} }), { name: 'ProjectRefusal', message: /not a Konzilo site/ });
 });
 
-// On a server, the site's folder holds a `server.env` beside its `.env`, which Compose reads after
-// it where COMPOSE_ENV_FILES says so (compose/README.md): each command reads it as the server's own
-// `docker compose` does, so that it runs the project with the server overlay, and a folder without
-// one is a local copy's, whose environment is left as it is.
-test('reads a server\'s settings after the site\'s .env, where the site\'s folder has them and the environment names no files of its own', () => {
+// Every Compose command of the site runs with the release's Compose file, the site's folder and its
+// settings (src/site-compose.js); on a server, the site's folder holds a `server.env` beside its
+// `.env`, which Compose reads after it, so that each command runs the project as the server's own
+// does, and a folder without one is a local copy's.
+test('runs Compose with the release\'s file and the site\'s settings, a server\'s after the site\'s .env, and the release\'s pins last', () => {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-compose-environment-'));
   try {
-    const shell = { PATH: '/usr/bin', HOME: '/home/site' };
+    const shell = { PATH: '/usr/bin', HOME: '/home/site', KONZILO_CORE: '/release/core' };
+    const named = (files) => ({ ...shell, KONZILO_SITE_DIR: folder, COMPOSE_FILE: '/release/core/compose/compose.yaml', COMPOSE_ENV_FILES: `${files},/release/core/versions.env` });
     writeFileSync(join(folder, '.env'), 'KONZILO_SITE=acme\n');
-    assert.deepEqual(composeEnvironment(folder, shell), shell, 'a local copy\'s');
+    assert.deepEqual(composeEnvironment(folder, shell), named('.env'), 'a local copy\'s');
     writeFileSync(join(folder, 'server.env'), 'KONZILO_PUBLIC_HOST=acme.example\n');
-    assert.deepEqual(composeEnvironment(folder, shell), { ...shell, COMPOSE_ENV_FILES: '.env,server.env' });
-    assert.deepEqual(composeEnvironment(folder, { ...shell, COMPOSE_ENV_FILES: '.env,other.env' }), { ...shell, COMPOSE_ENV_FILES: '.env,other.env' }, 'the files the environment names');
+    assert.deepEqual(composeEnvironment(folder, shell), named('.env,server.env'));
+    assert.deepEqual(composeEnvironment(folder, { ...shell, COMPOSE_ENV_FILES: '.env,other.env' }), named('.env,other.env'), 'the files the environment names');
     rmSync(join(folder, '.env'));
-    assert.deepEqual(composeEnvironment(folder, shell), { ...shell, COMPOSE_ENV_FILES: 'server.env' });
+    assert.deepEqual(composeEnvironment(folder, shell), named('server.env'));
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

@@ -7,10 +7,8 @@
 // `.env`, as the server's own `docker compose` does.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { isLocalName } from '../local-names.js';
+import { siteComposeEnvironment } from '../site-compose.js';
 import { Refusal } from './refusal.js';
 
 // What the site's Compose project, or Docker, keeps the command from, said in plain words.
@@ -53,13 +51,12 @@ export function projectOf(config) {
 // A command's failure, with what it said.
 const failed = (what, { status, stderr }) => new Error(`${what} failed (${status}): ${String(stderr ?? '').trim()}`);
 
-// The environment `environment` Compose is run in from the site's folder `folder`: as it is, but
-// with COMPOSE_ENV_FILES naming the site's `.env` and then its `server.env`, where the folder holds
-// a server's settings and the environment names no files of its own, since Compose reads no second
-// file of settings by itself (compose/README.md, A site on a server of its own).
+// The environment `environment` Compose is run in from the site's folder `folder`: the release's
+// Compose file, the site's folder, and the site's `.env`, its `server.env` after it where the folder
+// holds a server's settings, and the release's pins, as every Compose command of a site has them
+// (src/site-compose.js, compose/README.md, A site on a server of its own).
 export function composeEnvironment(folder, environment = process.env) {
-  if (environment.COMPOSE_ENV_FILES || !existsSync(join(folder, 'server.env'))) return environment;
-  return { ...environment, COMPOSE_ENV_FILES: ['.env', 'server.env'].filter((file) => existsSync(join(folder, file))).join(',') };
+  return siteComposeEnvironment({ site: folder, env: environment });
 }
 
 // Docker, as the command uses it, from the site's folder `folder` with the environment `given`, a
