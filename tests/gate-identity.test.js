@@ -90,6 +90,8 @@ test("reads an image by its layers and configuration, not by the project Compose
     Config: { Env: ['PATH=/usr/bin'], Cmd: ['node'], Labels: { 'com.docker.compose.project': project, 'com.docker.compose.service': 'web', 'com.docker.compose.version': '5.7.1', ...labels } },
   });
   assert.equal(digestOf(image('one')), digestOf(image('two')));
+  // Of the services that share an image, Compose names whichever it built it for last.
+  assert.equal(digestOf(image('one', undefined, { 'com.docker.compose.service': 'editors' })), digestOf(image('one', undefined, { 'com.docker.compose.service': 'visitors' })));
   assert.notEqual(digestOf(image('one')), digestOf(image('one', ['sha256:a', 'sha256:c'])));
   assert.notEqual(digestOf(image('one')), digestOf(image('one', undefined, { 'org.opencontainers.image.version': '2' })));
 });

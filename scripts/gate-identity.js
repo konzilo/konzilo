@@ -106,7 +106,8 @@ const ROLES = ['web', 'builder', 'service', 'typesense', 'backup'];
 
 // What an image holds, from what `docker image inspect` says of it: its layers and its
 // configuration, without the labels Compose gives an image it builds, which name the project that
-// built it rather than anything in it.
+// built it and, of the services that share the image, whichever Compose built it for last, rather
+// than anything in it.
 export function digestOf(inspected) {
   const config = { ...(inspected?.Config ?? {}) };
   config.Labels = Object.fromEntries(Object.entries(config.Labels ?? {}).filter(([label]) => !label.startsWith('com.docker.compose.')));
