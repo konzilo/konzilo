@@ -201,7 +201,7 @@ A default of a component or a helper is part of the markup a design relies on, s
 
 | What | Detail |
 |---|---|
-| A site's `package.json` that lists neither the core's package, `@kntnt/konzilo`, nor Astro, which come from Konzilo's images; one that lists either is refused by every command and program, naming the line to remove | [A site's release](../site-template/README.md#a-sites-release), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
+| A site's `package.json` that lists neither the core's package, `@kntnt/konzilo`, nor Astro, which come from Konzilo's images; one that lists either is refused by a developer's commands and by each program that runs the site's code, naming the line to remove | [A site's release](../site-template/README.md#a-sites-release), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 | The major a site's files are made for, `engines.konzilo` in its `package.json`: `"1"`, or below 1.0.0 the minor, `"0.43"`, of which the launcher runs the newest release, never a pre-release and never one older than the release in use | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 
 ### The settings Compose reads
