@@ -1,7 +1,7 @@
 // The server test's releases (ADR 0011, ADR 0005), each made as docs/agents/release.md makes one,
-// but for where it publishes, by scripts/images.js: the package `npm pack` makes, with the release's
-// version; the core's images built from this checkout for both platforms, labelled with that
-// version, listed and scanned in the release's own registry, copied by their digests into a
+// but for where it publishes, by scripts/images.js: the package `npm pack` makes, with the
+// release's version; the core's images built from this checkout for both platforms, labelled with
+// that version, listed and scanned in the release's own registry, copied by their digests into a
 // registry the test runs on this machine, signed there by the key the environment names, and
 // tagged; and the release's Compose files, which name the images by their digests, the package,
 // the Compose files and the line that installs a site each signed by the same key; checked then as
@@ -9,8 +9,9 @@
 // out a release's files, which the test's release address lists and a server's launcher fetches
 // from (tests/lib/launcher-releases.js). Versions built of the same files so differ by their
 // digests. The release after, which does not come up, has its `editors` broken in its Compose
-// files before they are signed, as BROKEN_EDITORS says. The server reaches the registry through a tunnel, by the same address as this machine,
-// 127.0.0.1 and the registry's port. The registries and the folder go at remove().
+// files before they are signed, as BROKEN_EDITORS says. The server reaches the registry through a
+// tunnel, by the same address as this machine, 127.0.0.1 and the registry's port. The registries
+// and the folder go at remove().
 //
 //   KONZILO_SIGNING_KEY          the file of the private key the release is signed by, cosign's,
 //                                whose password is COSIGN_PASSWORD; the maintainers' at a release
@@ -25,6 +26,7 @@ import { basename, join } from 'node:path';
 
 import { check, localRegistry, release as makeImages, STEPS } from '../../scripts/images.js';
 import { takeTurn } from '../../scripts/turn.js';
+import { ROLES } from './candidate.js';
 import { timedEach } from './record.js';
 
 // Whether this machine's tar is libarchive's, macOS's own, which writes a file's own metadata as
@@ -57,7 +59,7 @@ export function pack(core, version, into) {
 
 // What a version's release is, as said in its progress: the candidate, scanned or not, or a
 // stand-in, never scanned.
-const AS = { candidate: 'the candidate', patch: 'the patch after it, a stand-in', major: 'the newer major, a stand-in', after: 'the release after, which does not come up, a stand-in' };
+const AS = Object.fromEntries(Object.entries(ROLES).map(([role, said]) => [role, role === 'candidate' ? said : `${said}, a stand-in`]));
 
 // What `editors` of the release after runs in place of the service: it moves the service's data
 // forward, as a new release's step would, and stops, as a release with a fault would, so that an

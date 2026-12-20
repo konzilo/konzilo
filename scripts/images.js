@@ -6,8 +6,9 @@
 // reason; then pushed to a registry, signed by the core's maintainers' key, the list of each
 // platform's contents attested by the same key, and tagged with the version; and the release's
 // Compose files, the core's with each image by its digest, in a tarball with every file of the
-// core they name, which a site keeps in its vendor/ (site-template/README.md), signed by the same
-// key as the release's package, the line that installs a site and the script that gives a
+// core they name, which the release store keeps as the release's core/, and Konzilo's command runs
+// every Compose command on a site with (src/site-compose.js), signed by the same key as the
+// release's package, the line that installs a site and the script that gives a
 // developer's computer Konzilo's command are, each signature a bundle beside its file,
 // `<file>.sigstore.json`.
 // docs/agents/release.md runs it at a release, against GitHub's registry, and the server test
@@ -146,8 +147,9 @@ export function releaseCompose({ compose, server, references, version }) {
   const header = (what) => [
     `# ${what} of Konzilo ${version}'s release: the core's, with each image it builds named by the`,
     '# digest the release pushed, signed and scanned, and nothing built or mounted from a checkout of',
-    '# the core. A site keeps it in vendor/konzilo/ with the files of the core it names, and raises it',
-    '# with the package (site-template/README.md, A site that pins a release).',
+    '# the core. The release store keeps it, with the files of the core it names, as the release\'s',
+    '# core/, and Konzilo\'s command runs every Compose command on a site with it, so that a site holds',
+    '# no Compose file of Konzilo\'s (compose/README.md, Konzilo\'s command on a computer).',
     '#',
   ].join('\n');
   const made = { compose: `${header('The Compose file')}\n${released(compose, references)}`, server: `${header('The server overlay')}\n${released(server, references)}` };
@@ -452,7 +454,8 @@ export function signFiles({ files, key }) {
 
 // Writes the Compose files of the release `version`, each image the core builds by `references`,
 // name to its reference by digest, with every file of the core they name and versions.env, as
-// `out`/konzilo-compose-<version>.tgz, which a site unpacks into vendor/konzilo/.
+// `out`/konzilo-compose-<version>.tgz, which Konzilo's command unpacks into the release store as
+// the release's core/.
 export function writeComposeAsset({ out, version, references }) {
   const made = releaseCompose({ compose: readFileSync(join(ROOT, 'compose/compose.yaml'), 'utf8'), server: readFileSync(join(ROOT, 'compose/server.yaml'), 'utf8'), references, version });
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-compose-'));

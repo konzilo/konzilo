@@ -143,6 +143,6 @@ describe('konzilo new-site', () => {
     assert.equal(existsSync(join(folder, 'quay')), false);
     const unread = run(['new-site', '--major', 'two', 'quay'], folder, { ...environment, KONZILO_RELEASE: '1.4.2' });
     assert.equal(unread.status, 2);
-    assert.match(unread.stderr, /a major is a number, such as 1, or below 1\.0\.0 the minor too, such as 0\.43: two/);
+    assert.match(unread.stderr, /^konzilo: --major takes a major of Konzilo, such as "1", or below 1\.0\.0 the minor, such as "0\.43", and was given two$/m);
   });
 });

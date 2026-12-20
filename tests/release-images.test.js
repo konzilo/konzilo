@@ -76,9 +76,14 @@ test('names each image of the release\'s Compose file by its digest, and builds 
     assert.match(service.image, /@sha256:(\$\{[A-Z_]+_DIGEST\}|[0-9a-f]{64})$/, `${name}: ${service.image}`);
   }
   assert.equal(parse(server, { customTags: OVERRIDE }).services.settings.image, references['konzilo-builder']);
-  // Each says which release it is, above what the core's says.
+  // Each says which release it is, above what the core's says, and where it is kept and read.
   assert.match(compose.split('\n')[0], /^# The Compose file of Konzilo 1\.2\.3's release/);
   assert.match(server.split('\n')[0], /^# The server overlay of Konzilo 1\.2\.3's release/);
+  for (const text of [compose, server]) {
+    const header = text.slice(0, text.indexOf('\n#\n')).replace(/\n# /g, ' ');
+    assert.match(header, /The release store keeps it, with the files of the core it names, as the release's core\/, and Konzilo's command runs every Compose command on a site with it, so that a site holds no Compose file of Konzilo's \(compose\/README\.md, Konzilo's command on a computer\)\.$/);
+    assert.doesNotMatch(header, /vendor/);
+  }
 });
 
 // What a server checks the signatures of before it starts a release's images: the core's, each
@@ -90,8 +95,8 @@ test('names the core\'s images in a release\'s Compose file, each once, for a se
   assert.throws(() => coreImagesIn(read('compose/compose.yaml')), /builds/);
 });
 
-// A core pinned by a release is the package in the site's vendor/, which Compose mounts with the
-// site's folder, so that nothing mounts a checkout of the core.
+// A release's core is the package and the Compose files in the release store, which Konzilo's
+// command runs a site with, so that nothing mounts a checkout of the core.
 test('mounts no checkout of the core, and changes nothing else of the core\'s Compose files', () => {
   const { compose, server } = releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), references, version: '1.2.3' });
   assert.doesNotMatch(compose, /\$\{KONZILO_CORE\}:\$\{KONZILO_CORE\}/);

@@ -48,9 +48,9 @@ const args = process.argv.slice(2);
 const [command, ...rest] = args;
 const folder = process.cwd();
 
-// On a server, a release Konzilo's command runs, rather than a checkout, runs `import` and `restore`
-// at the newest release of the major the site's files name, handing them to it where it is newer,
-// and records the one that ran them as the release in use once they have passed
+// On a server, a release Konzilo's command runs, rather than a checkout, runs `import` and
+// `restore` at the newest release of the major the site's files name, handing them to it where it
+// is newer, and records the one that ran them as the release in use once they have passed
 // (src/update/hand-over.js); where the site's folder takes the archive's files, of another major,
 // they are handed to the newest release of theirs.
 const onServer = existsSync(join(folder, 'server.env'));

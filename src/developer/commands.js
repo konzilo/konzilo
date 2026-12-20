@@ -9,6 +9,7 @@ import { UsageError } from '../archive/command.js';
 import { ejectTemplates } from '../built-in-templates.js';
 import { develop } from './develop.js';
 import { checkedSite, composeOn, up } from './local-copy.js';
+import { MAJOR_FORM } from '../launcher/pick.js';
 import { MAJOR } from '../launcher/site.js';
 import { newSite, SITE_NAME } from './new-site.js';
 
@@ -18,8 +19,9 @@ const USAGES = {
     lines: ['konzilo new-site [--major <major>] <name>'],
     text: `new-site makes the site <name> in a folder of that name here, a Git repository of one commit,
          on Konzilo's built-in templates, its package.json naming the major of the release in use,
-         or of the newest release of the major given, such as 1, or below 1.0.0 such as 0.43. Its
-         files hold no core, no Astro and no Compose file: Konzilo's images bring them.`,
+         or of the newest release of the major given, such as "1", or below 1.0.0 the minor, such
+         as "0.43". Its files hold no core, no Astro and no Compose file: Konzilo's images bring
+         them.`,
   },
   eject: {
     lines: ['konzilo eject'],
@@ -107,11 +109,11 @@ function split(args, valued = {}) {
 
 // What `konzilo new-site <args>` asks: { name, major }, `major` where one is given.
 export function newSiteRequest(args) {
-  const { given, rest } = split(args, { '--major': 'a major, such as 1, or below 1.0.0 such as 0.43' });
+  const { given, rest } = split(args, { '--major': `a major, ${MAJOR_FORM}` });
   if (rest.length !== 1) throw new UsageError(rest.length === 0 ? 'new-site takes the name of the site to make' : `new-site takes one name, and was given ${rest.join(', ')}`);
   if (!SITE_NAME.test(rest[0])) throw new UsageError(`the name must be lowercase letters, digits and inner hyphens, at most 63: ${rest[0]}`);
   const major = given.get('--major');
-  if (major !== undefined && !MAJOR.test(major)) throw new UsageError(`a major is a number, such as 1, or below 1.0.0 the minor too, such as 0.43: ${major}`);
+  if (major !== undefined && !MAJOR.test(major)) throw new UsageError(`--major takes a major of Konzilo, ${MAJOR_FORM}, and was given ${major}`);
   return { name: rest[0], major };
 }
 
