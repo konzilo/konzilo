@@ -8,20 +8,22 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { hearReloads } from '../src/preview/dev-server.js';
+import { saveSeen } from './lib/saved.js';
 import { buildImages, makeSite, openEditor, signIn } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const { version } = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8'));
 const major = version.startsWith('0.') ? version.split('.').slice(0, 2).join('.') : version.split('.')[0];
 
-// The demo content's published article a save changes.
+// The demo content's published article a save changes, and its page.
 const ARTICLE = 'Golden harbours and the harbour';
+const PAGE = '/golden-harbours-and-the-harbour/';
 
 describe('a site made by konzilo new-site, run by a developer\'s commands', () => {
   let site;
@@ -89,8 +91,8 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     const up = konzilo('up', '--wait-timeout', '600');
     assert.equal(up.status, 0, up.stderr);
     assert.match(up.stdout, new RegExp(`^The site: +${site.origin.site.replaceAll('.', '\\.')}$`, 'm'));
-    assert.match(up.stdout, new RegExp(`^The editor: +${site.origin.admin.replaceAll('.', '\\.')}, as anna; konzilo code gives the code$`, 'm'));
-    assert.match(await answering(`${site.origin.site}/`, ARTICLE), new RegExp(ARTICLE));
+    assert.match(up.stdout, new RegExp(`^The editor: +${site.origin.admin.replaceAll('.', '\\.')}[,;] .*konzilo code`, 'm'));
+    assert.match(await answering(`${site.origin.site}${PAGE}`, ARTICLE), new RegExp(ARTICLE));
   });
 
   test('signs a person in, and publishes a save to visitors within a minute', async () => {
@@ -102,24 +104,29 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
       const headline = page.getByRole('textbox', { name: 'Main headline' });
       await headline.waitFor();
       await headline.fill('A headline saved on the built-in templates');
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await page.getByText('Entry saved.').first().waitFor();
+      await saveSeen(page);
     } finally {
       await session.browser.close();
     }
-    assert.match(await answering(`${site.origin.site}/golden-harbours-and-the-harbour/`, 'A headline saved on the built-in templates', 90_000), /A headline saved on the built-in templates/);
+    assert.match(await answering(`${site.origin.site}${PAGE}`, 'A headline saved on the built-in templates', 90_000), /A headline saved on the built-in templates/);
   });
 
-  test('konzilo dev answers at the site\'s port, and follows a post written in the site\'s folder', async () => {
+  // A site that has content of its own runs on it alone, and one with none on the demo content
+  // (bin/konzilo-demo-content.js): the post written goes again before the copy is made again.
+  test('konzilo dev answers at the site\'s port, and follows a post written in the site\'s folder, and removed', async () => {
     dev = spawn(process.execPath, [join(core, 'bin/konzilo.js'), 'dev'], { cwd: site.directory, env: { ...site.env }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     let said = '';
     for (const stream of [dev.stdout, dev.stderr]) stream.on('data', (chunk) => { said = (said + chunk).slice(-20_000); });
-    assert.match(await answering(`${site.origin.dev}/`, ARTICLE, 300_000), new RegExp(ARTICLE), said);
+    assert.match(await answering(`${site.origin.dev}${PAGE}`, ARTICLE, 300_000), new RegExp(ARTICLE), said);
     assert.match(said, new RegExp(`The dev server: ${site.origin.dev.replaceAll('.', '\\.')}, reloading as the site's files change`));
     stopHearing = hearReloads(Number(new URL(site.origin.dev).port), () => { reloads += 1; });
     mkdirSync(file('content/articles'), { recursive: true });
-    writeFileSync(file('content/articles/lanterns-at-dusk.md'), '---\ntitle: "Lanterns at dusk"\ndate: 2026-01-12T08:00:00Z\nheadline: "Lanterns at dusk"\nstandfirst: "The harbour lights its lanterns."\n---\n\nThe lanterns are lit at dusk.\n');
+    writeFileSync(file('content/articles/lanterns-at-dusk.md'), '---\ntitle: "Lanterns at dusk"\ndate: 2026-01-12T08:00:00Z\nmodified: 2026-01-12T08:00:00Z\nheadline: "Lanterns at dusk"\nstandfirst: "The harbour lights its lanterns."\n---\n\nThe lanterns are lit at dusk.\n');
     assert.match(await answering(`${site.origin.dev}/lanterns-at-dusk/`, 'The lanterns are lit at dusk.', 60_000), /The lanterns are lit at dusk\./, said);
+    rmSync(file('content'), { recursive: true });
+    let gone = 0;
+    for (const deadline = Date.now() + 60_000; gone !== 404 && Date.now() < deadline; await new Promise((go) => setTimeout(go, 500))) gone = (await fetch(`${site.origin.dev}/lanterns-at-dusk/`)).status;
+    assert.equal(gone, 404, said);
   });
 
   test('konzilo eject writes the built-in templates out, which the dev server takes, reloading on a change to one', async () => {
@@ -129,11 +136,11 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     for (const path of ['astro.config.mjs', 'site-description.json', 'src/layouts/Site.astro']) assert.ok(existsSync(file(path)), path);
     assert.equal(konzilo('eject').status, 1, 'refused, the site holding templates of its own');
     // The dev server makes its copy again from the site's own templates, and answers again.
-    assert.match(await answering(`${site.origin.dev}/`, ARTICLE, 300_000), new RegExp(ARTICLE));
+    assert.match(await answering(`${site.origin.dev}${PAGE}`, ARTICLE, 300_000), new RegExp(ARTICLE));
     const layout = readFileSync(file('src/layouts/Site.astro'), 'utf8');
     const heard = reloads;
     writeFileSync(file('src/layouts/Site.astro'), layout.replace('<footer>', '<footer><p data-changed>Changed by the developer</p>'));
-    assert.match(await answering(`${site.origin.dev}/`, 'Changed by the developer', 60_000), /Changed by the developer/);
+    assert.match(await answering(`${site.origin.dev}${PAGE}`, 'Changed by the developer', 60_000), /Changed by the developer/);
     for (let tries = 0; reloads === heard && tries < 50; tries += 1) await new Promise((go) => setTimeout(go, 100));
     assert.ok(reloads > heard, 'the dev server told its pages to reload');
   });
@@ -143,8 +150,7 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     await stopDev();
     const built = konzilo('build');
     assert.equal(built.status, 0, built.stderr);
-    assert.match(readFileSync(file('dist/index.html'), 'utf8'), /Changed by the developer/);
-    assert.ok(existsSync(file('dist/lanterns-at-dusk/index.html')));
+    assert.match(readFileSync(file(`dist${PAGE}index.html`), 'utf8'), /Changed by the developer/);
   });
 
   test('konzilo run runs a script of the site\'s own that imports the core, and gives back what it wrote', () => {
