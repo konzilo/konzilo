@@ -524,7 +524,7 @@ import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 
 import { releaseFiles } from './address.js';
-import { compareVersions, versionOf } from './pick.js';
+import { compareVersions, majorOf, versionOf } from './pick.js';
 import { LauncherRefusal } from './site.js';
 import { checkFile } from './signatures.js';
 
@@ -594,12 +594,14 @@ function nodeImage(core) {
   return { image: `node:${release}-bookworm-slim@sha256:${digest}`, kept: `${release}-${digest.slice(0, 12)}` };
 }
 
-// Removes each release no site's folder runs or ran before, that is older than the newest release
-// one runs; a record of a site's folder that is gone; and on a server, Node of a release removed.
+// Removes each release no site's folder runs or ran before that is older than one of its major a
+// folder runs, or, where no folder runs one of its major, that was taken an hour ago or more, so
+// that one another run has just taken stays; a record of a site's folder that is gone; and on a
+// server, Node of a release removed.
 export function removeUnused(store) {
   const sites = join(store, 'sites');
   const named = new Set();
-  let newest = null;
+  const inUse = [];
   for (const name of existsSync(sites) ? readdirSync(sites).filter((one) => one.endsWith('.json')) : []) {
     let record;
     try {
@@ -611,8 +613,8 @@ export function removeUnused(store) {
       rmSync(join(sites, name), { force: true });
       continue;
     }
-    for (const version of [record.release, record.before]) if (version) named.add(version);
-    if (record.release && (newest === null || compareVersions(record.release, newest) > 0)) newest = record.release;
+    for (const version of [record?.release, record?.before]) if (versionOf(version)) named.add(version);
+    if (versionOf(record?.release)) inUse.push(record.release);
   }
   const folder = join(store, 'releases');
   for (const name of existsSync(folder) ? readdirSync(folder) : []) {
@@ -620,7 +622,12 @@ export function removeUnused(store) {
     if (name.startsWith('.new-')) {
       // One left half way by a run that stopped, a day ago or more.
       if (Date.now() - statSync(at).mtimeMs > 86_400_000) rmSync(at, { recursive: true, force: true });
-    } else if (versionOf(name) && !named.has(name) && newest !== null && compareVersions(name, newest) < 0) {
+      continue;
+    }
+    if (!versionOf(name) || named.has(name)) continue;
+    const ofMajor = inUse.filter((version) => majorOf(version) === majorOf(name));
+    const taken = existsSync(join(at, 'ready')) ? statSync(join(at, 'ready')).mtimeMs : 0;
+    if (ofMajor.length > 0 ? ofMajor.some((version) => compareVersions(name, version) < 0) : Date.now() - taken > 3_600_000) {
       rmSync(at, { recursive: true, force: true });
     }
   }

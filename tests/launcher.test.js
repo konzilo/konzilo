@@ -126,7 +126,7 @@ describe('in a site\'s folder', () => {
     assert.match(ran.stderr, /^konzilo: the release address, .+, did not answer: .+, and no release of 0\.43 is kept here to run in its place$/m);
   });
 
-  test('takes a later patch once the address lists it, keeping the release in use and the one before it, and removing older ones', async () => {
+  test('takes a later patch once the address lists it, keeping the release in use and the one before it, and removing older ones of its major', async () => {
     const lantern = site('lantern', { konzilo: '0.43' });
     const own = join(folder, 'store-later');
     const later = await releaseAddress({ folder: releases, published: ['v0.43.0'] });
@@ -141,6 +141,10 @@ describe('in a site\'s folder', () => {
       const ran = await launch([], { cwd: lantern, env: env(3) });
       assert.equal(ran.said.version, '0.43.3');
       assert.deepEqual(readdirSync(join(own, 'releases')).sort(), ['0.43.1', '0.43.3']);
+      // A site of another major keeps them: they are older than its release, not than one of theirs.
+      later.publish('v1.0.0');
+      assert.equal((await launch([], { cwd: site('lighthouse', { konzilo: '1' }), env: env(4) })).said.version, '1.0.0');
+      assert.deepEqual(readdirSync(join(own, 'releases')).sort(), ['0.43.1', '0.43.3', '1.0.0']);
     } finally {
       await later.close();
     }
