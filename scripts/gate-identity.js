@@ -118,7 +118,9 @@ export function digestOf(inspected) {
 // its install resolved by npm, with no install, and its five images built by Compose, as a site's
 // start builds them, read by their layers and configuration, which a build from Docker's cache
 // keeps, and removed by name. { resolved, images, ms }, each null where it could not be read.
-export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n`) } = {}) {
+// `keep({ directory, env })`, where given, is handed the probe site once its images are read, so
+// that the run can keep them as its candidate's (scripts/candidate-images.js).
+export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n`), keep } = {}) {
   const began = Date.now();
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-gate-probe-')));
   const name = `gate-probe-${process.pid}`;
@@ -152,6 +154,7 @@ export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n
       built = digests.every(Boolean) ? hash(digests.map((digest, at) => `${ROLES[at]} ${digest}`)) : null;
     }
     if (built === null) say("gate: the images' digests could not be read");
+    else if (keep && !keep({ directory, env })) say('gate: the images could not be kept for the sites, so each site builds its own');
     return { resolved, images: built, ms: Date.now() - began };
   } finally {
     removeByName({ images: existsSync(directory) ? images : [], folders: [folder] });
@@ -161,9 +164,9 @@ export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n
 // What the files of `clone` run on now: { files, own, parts }, `parts` the gate's, the same for
 // every file; with `probe`, the versions a site resolves and the images' digests too, which need
 // the turn, else neither, which runs every file.
-export function identityOf(clone, { probe = true, say } = {}) {
+export function identityOf(clone, { probe = true, say, keep } = {}) {
   const tree = treeOf(clone);
-  const probed = probe ? probeOf(clone, { say }) : { resolved: null, images: null, ms: 0 };
+  const probed = probe ? probeOf(clone, { say, keep }) : { resolved: null, images: null, ms: 0 };
   return {
     files: tree?.files ?? [],
     own: tree?.own ?? {},
