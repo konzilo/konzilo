@@ -1,11 +1,13 @@
 // What the editor's session helper lets through of a form's lock as a test ends its page
 // (acceptance/lib/editor.js, ADR 0073), in each engine, since each ends a page in its own way:
-// the tab closed, the form left by its hash, another page of the editor loaded, the page loaded
-// again, the site's public host loaded, the session's context closed and its browser closed. Each
-// time the lock is let go by a call that reaches the service at once, and no test waits for the
-// service's sweep of a tab that has stopped answering. The page is a stand-in for the editor that
-// keeps its form's lock by the editor's own lock client, as the editor wires it, and the service
-// a stand-in that records what reaches it, with no Compose.
+// the form left by its hash, another page of the editor loaded, the page loaded again, the site's
+// public host loaded, the session's context closed and its browser closed. Each time the lock is
+// let go by a call that reaches the service at once, and no test waits for the service's sweep of
+// a tab that has stopped answering. The page is a stand-in for the editor that keeps its form's
+// lock by the editor's own lock client, as the editor wires it, and the service a stand-in that
+// records what reaches it, with no Compose. A tab closed, which the helper leaves as the browser
+// closes it, is the editor's own release, which acceptance/lock.test.js proves in each engine
+// against the service itself.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -103,7 +105,6 @@ describe('the editor\'s session helper, as a test ends its page', () => {
 
   // How a test ends its page, or leaves its form: the session as openEditor() gives it.
   const WAYS = {
-    'closes its tab': ({ page }) => page.close(),
     'leaves the form by its hash': ({ page }) => page.evaluate(() => {
       window.location.hash = '#/collections/articles';
     }),
