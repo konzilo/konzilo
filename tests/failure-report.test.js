@@ -1,11 +1,12 @@
 // What a failure report keeps of a site's containers (acceptance/lib/failure-report.js): chosen
-// fields of `docker inspect`, never its configuration, and a verdict that tells a test that failed
-// from a site whose containers were lost, a start that failed and a run that was stopped.
+// fields of `docker inspect`, never its configuration, a verdict that tells a test that failed
+// from a site whose containers were lost, a start that failed and a run that was stopped, and
+// which containers ended by themselves, whose log up to that end it keeps.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { browserNote, servicesOf, verdictOf } from '../acceptance/lib/failure-report.js';
+import { browserNote, endsOf, servicesOf, verdictOf } from '../acceptance/lib/failure-report.js';
 
 const PLANTED = 'Planted-Env-Secret-4c3b2a';
 
@@ -97,4 +98,55 @@ test('notes a browser\'s error with its stack and the frame it came from, and an
     status: 502,
     frame: 'admin /',
   });
+});
+
+// An event of Docker's for the container of `service`, as `docker events --format '{{json .}}'`
+// gives it, `seconds` after 09:00:00.
+const event = (service, action, seconds, attributes = {}) => ({
+  status: action,
+  id: `${service}0123456789abcdef`,
+  Type: 'container',
+  Action: action,
+  Actor: { ID: `${service}0123456789abcdef`, Attributes: { name: `accept-1-${service}-1`, 'com.docker.compose.service': service, ...attributes } },
+  time: 1797757200 + Math.floor(seconds),
+  timeNano: (1797757200 + seconds) * 1e9,
+});
+
+test('names each container that ended by itself, at its last end, with its exit and whether memory killed it, and none that was stopped', () => {
+  const containers = [
+    inspected({ service: 'typesense', restarts: 1, health: 'starting' }),
+    inspected({ service: 'builder' }),
+    inspected({ service: 'web' }),
+    inspected({ service: 'seed', status: 'exited', policy: 'no', check: false }),
+    inspected({ service: 'accounts', status: 'exited', exitCode: 1, policy: 'no', check: false }),
+  ];
+  const events = [
+    // Typesense ended by itself twice, the second time for memory, and started again each time.
+    event('typesense', 'start', 1),
+    event('typesense', 'die', 4.25, { exitCode: '139' }),
+    event('typesense', 'start', 4.5),
+    event('typesense', 'oom', 9),
+    event('typesense', 'die', 9.5, { exitCode: '137' }),
+    event('typesense', 'start', 10),
+    // The builder was stopped, as `down` or a test stops one, and started again.
+    event('builder', 'start', 1),
+    event('builder', 'kill', 6, { signal: '15' }),
+    event('builder', 'die', 7, { exitCode: '0' }),
+    event('builder', 'stop', 7),
+    event('builder', 'start', 8),
+    // The seed ended as it should; the accounts' program, a one-shot too, did not.
+    event('seed', 'start', 0.5),
+    event('seed', 'die', 3, { exitCode: '0' }),
+    event('accounts', 'start', 2),
+    event('accounts', 'die', 5, { exitCode: '1' }),
+    // A container of the web server's that a start before removed, which has the same name.
+    { ...event('web', 'die', 0.25, { exitCode: '2' }), id: 'gone', Actor: { ...event('web', 'die', 0.25).Actor, ID: 'gone' } },
+  ];
+  // Its log up to its next start, where it started again, so that what it wrote last is not lost
+  // behind what it wrote after.
+  assert.deepEqual(endsOf(containers, events), [
+    { service: 'typesense', container: 'accept-1-typesense-1', at: '2026-12-20T09:00:09.500Z', exitCode: 137, oomKilled: true, until: '2026-12-20T09:00:10.000Z' },
+    { service: 'accounts', container: 'accept-1-accounts-1', at: '2026-12-20T09:00:05.000Z', exitCode: 1, oomKilled: false, until: null },
+  ]);
+  assert.deepEqual(endsOf(containers, []), []);
 });
