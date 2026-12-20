@@ -1,0 +1,275 @@
+// What a gate runs and what it keeps, from the record of the gates before it (ADR 0102), with no
+// reading of its own: every function here takes what the record and the machine say, and gives
+// back what follows from them, so that a history made up for a test decides as a real one does.
+//
+// A file's pass is kept while nothing it runs on has changed: its own text, with the acceptance
+// files it imports; the rest of the tree, the other acceptance files apart; the versions a site's
+// install resolved; the images' digests; Node's, Docker's and the browsers' versions; the system;
+// and the profile it ran under. It is kept for as long as these are unchanged, with no limit of
+// time, and where any of them cannot be told, the file runs. A red ends a pass.
+//
+// A file is in one of three states: passed, whose pass may be kept; passed with an open red, which
+// runs at every gate until the red is explained and closed, and keeps no pass; and the red came
+// again, which holds every gate red until the red is explained and fixed.
+
+// What a pass is kept on, each a part of what the gate reads of a file and of the machine, in the
+// order a summary names them. `own` is the file's; the rest are the gate's, the same for every file.
+export const PARTS = [
+  ['own', 'the file itself'],
+  ['shared', 'the tree beside the acceptance files'],
+  ['resolved', 'the versions a site resolves'],
+  ['images', "the images' digests"],
+  ['node', 'Node'],
+  ['docker', 'Docker'],
+  ['browsers', 'the browsers'],
+  ['system', 'the system'],
+  ['profile', 'the profile'],
+];
+
+const named = Object.fromEntries(PARTS);
+
+// What differs between the parts a pass was earned on and those of now: { changed, unknown }, each a
+// list of part names. A part that either side could not tell is unknown, never the same.
+export function changesOf(earned, now) {
+  const changed = [];
+  const unknown = [];
+  for (const [part] of PARTS) {
+    const before = earned?.[part] ?? null;
+    const after = now?.[part] ?? null;
+    if (before === null || after === null) unknown.push(part);
+    else if (before !== after) changed.push(part);
+  }
+  return { changed, unknown };
+}
+
+// The parts of `file` in a gate's reading, `identity` the gate's and `own` each file's.
+export const partsOf = (identity, own, file) => ({ ...identity, own: own?.[file] ?? null });
+
+// The record's events folded into what they say, in the order they were written:
+//
+//   gates   each gate by its name: when, on which commit, in which mode, what it read, its phases,
+//           each file's result and how long it took, and its outcome, null while it has none
+//   files   each file's pass that may be kept, { gate, at, commit, parts, ms }, or null; its red,
+//           { gate, at, commit, again, settled }, or null; and its last result
+//   looks   what was found of each red, by gate and file
+//   checks  the runs of the gate's checks alone, repeats the runs of a file alone, settlements
+export function historyOf(events) {
+  const gates = new Map();
+  const files = {};
+  const looks = {};
+  const checks = [];
+  const repeats = [];
+  const settlements = [];
+  const fileOf = (file) => (files[file] ??= { pass: null, red: null, last: null });
+  for (const event of events) {
+    if (event.kind === 'gate') {
+      gates.set(event.gate, { id: event.gate, at: event.at, commit: event.commit, mode: event.mode ?? 'gate', identity: event.identity ?? {}, own: event.own ?? {}, selected: event.selected ?? null, phases: [], files: {}, outcome: null, ended: null });
+      continue;
+    }
+    const one = gates.get(event.gate);
+    if (event.kind === 'phase' && one) one.phases.push({ name: event.name, ms: event.ms, ok: event.ok });
+    else if (event.kind === 'end' && one) {
+      one.outcome = event.outcome;
+      one.ended = event.at;
+    } else if (event.kind === 'file' && one) {
+      one.files[event.file] = { result: event.result, ms: event.ms ?? null, at: event.at, from: event.from ?? null };
+      const state = fileOf(event.file);
+      if (event.result !== 'kept') state.last = { gate: one.id, result: event.result, ms: event.ms ?? null, at: event.at };
+      if (event.result === 'passed') {
+        // A file with an open red keeps no pass.
+        state.pass = state.red ? null : { gate: one.id, at: event.at, commit: one.commit, parts: partsOf(one.identity, one.own, event.file), ms: event.ms ?? null };
+      } else if (event.result === 'red') {
+        state.pass = null;
+        if (state.red) state.red.again = true;
+        else state.red = { gate: one.id, at: event.at, commit: one.commit, again: false, settled: false };
+      }
+    } else if (event.kind === 'look') {
+      ((looks[event.gate] ??= {})[event.file] = { cause: event.cause, issue: event.issue ?? null, note: event.note ?? null, at: event.at });
+    } else if (event.kind === 'close') {
+      const state = fileOf(event.file);
+      state.red = null;
+      state.pass = null;
+    } else if (event.kind === 'checks') checks.push(event);
+    else if (event.kind === 'repeat') {
+      repeats.push(event);
+      // A red in the runs alone of a file with an open red is that red come again.
+      const state = files[event.file];
+      if (state?.red && event.reds > 0) state.red.again = true;
+    } else if (event.kind === 'settled') {
+      settlements.push(event);
+      for (const file of event.files ?? []) if (files[file]?.red) files[file].red.settled = true;
+    }
+  }
+  return { gates, files, looks, checks, repeats, settlements };
+}
+
+// Which of `files` a gate runs and which passes it keeps, as [{ file, run, why, from }], `from` the
+// pass kept, { gate, at, commit, ms }. `current` is what the gate reads now, { parts, own }; `mode`
+// is 'gate', 'whole' or 'release', of which only a plain gate keeps a pass; `line` is the outcome
+// of the latest gate that ran to its end on this line of commits, of which only a green one, or
+// one settled in part, lets a pass be kept, since after a red gate only the rule for a red gate
+// settled in part applies.
+export function selectFiles({ files, history, current, mode = 'gate', line = null }) {
+  const whole = mode === 'release' ? "a release's gate runs whole" : mode === 'whole' ? 'the whole gate was asked for' : line === null ? 'no gate before it on this line ran to its end' : line === 'passed' || line === 'settled' ? null : 'the gate before it on this line was red';
+  return [...files].sort().map((file) => {
+    const state = history.files[file] ?? { pass: null, red: null };
+    if (whole) return { file, run: true, why: whole };
+    if (state.red?.again) return { file, run: true, why: 'its red came again' };
+    if (state.red) return { file, run: true, why: 'it has an open red' };
+    if (!state.pass) return { file, run: true, why: state.last ? `its last run was ${state.last.result}` : 'it has no pass' };
+    const { changed, unknown } = changesOf(state.pass.parts, partsOf(current.parts, current.own, file));
+    if (changed.length > 0) return { file, run: true, why: `changed: ${changed.map((part) => named[part]).join(', ')}` };
+    if (unknown.length > 0) return { file, run: true, why: `cannot tell: ${unknown.map((part) => named[part]).join(', ')}` };
+    const { gate, at, commit, ms } = state.pass;
+    return { file, run: false, why: 'nothing it runs on has changed', from: { gate, at, commit, ms } };
+  });
+}
+
+// The outcome of the latest gate on this line of commits that ran to its end, 'passed', 'red' or
+// 'settled', for a red gate settled in part since, or null where none did. `onLine(commit)` says
+// whether a gate's commit is on the line, the commit gated or one before it.
+export function lineOf(history, onLine) {
+  const settled = new Set(history.settlements.map(({ gate }) => gate));
+  const ended = [...history.gates.values()].filter((one) => one.outcome === 'passed' || one.outcome === 'red');
+  for (const one of ended.reverse()) {
+    if (!onLine(one.commit)) continue;
+    if (one.outcome === 'red' && settled.has(one.id)) return 'settled';
+    return one.outcome;
+  }
+  return null;
+}
+
+const SORTED = (list) => [...list].sort();
+
+// What the gate `id` of `history` came to, the gate's own events among it: { outcome, whole, ran,
+// kept, failed, lost, unrun, open, again, phases }. `interrupted` says that it was stopped. It is
+// incomplete where it was stopped, lost a file to the machine, or left a file unrun with no red
+// to stop it; red where a check failed, a file went red, or a red came again; else passed, and
+// passed with open reds where `open` names any.
+export function outcomeOf(history, id, { interrupted = false } = {}) {
+  const one = history.gates.get(id);
+  const list = one.selected ? one.selected.map(({ file }) => file) : Object.keys(one.own);
+  const toRun = new Set(one.selected ? one.selected.filter(({ run }) => run).map(({ file }) => file) : list);
+  const result = (file) => one.files[file]?.result ?? null;
+  const ran = list.filter((file) => ['passed', 'red'].includes(result(file)));
+  const kept = list.filter((file) => result(file) === 'kept');
+  const failed = list.filter((file) => result(file) === 'red');
+  const lost = list.filter((file) => ['lost', 'interrupted'].includes(result(file)));
+  const unrun = list.filter((file) => toRun.has(file) && result(file) === null || lost.includes(file));
+  const again = list.filter((file) => history.files[file]?.red?.again);
+  const open = list.filter((file) => history.files[file]?.red && !history.files[file].red.again);
+  const checksFailed = one.phases.filter(({ ok }) => !ok).map(({ name }) => name);
+  let outcome = 'passed';
+  if (interrupted || lost.length > 0) outcome = 'incomplete';
+  else if (checksFailed.length > 0 || failed.length > 0 || again.length > 0) outcome = 'red';
+  else if (unrun.length > 0) outcome = 'incomplete';
+  return { outcome, whole: kept.length === 0, ran: SORTED(ran), kept: SORTED(kept), failed: SORTED(failed), lost: SORTED(lost), unrun: SORTED(unrun), open: SORTED(open), again: SORTED(again), checksFailed };
+}
+
+// The rule's own ten runs in a row, alone, from a fresh clone.
+export const TIMES = 10;
+
+const ACCEPTANCE_FILE = /^acceptance\/[^/]+\.test\.[cm]?js$/;
+// What changes nothing a gate's acceptance files run on, by the rule: prose under docs/ and in
+// Markdown at the root, and the vulnerabilities a release's scan accepts, which only that scan and
+// the unit tests read.
+const PROSE = (path) => /^docs\/.+\.md$/.test(path) || /^[^/]+\.md$/.test(path) || path === 'compose/accepted-vulnerabilities.json';
+const CAUSES = ['test', 'machine', 'unexplained', 'product'];
+export { CAUSES };
+
+// Whether a gate ran every file to its end, with no pass kept: a whole gate.
+const wholeAndEnded = (history, one) => {
+  if (one.outcome !== 'passed' && one.outcome !== 'red') return false;
+  const { kept, unrun } = outcomeOf(history, one.id);
+  return kept.length === 0 && unrun.length === 0;
+};
+const sameMachine = (one, now) => one.identity.node === now.node && one.identity.docker === now.docker;
+
+// Whether the red gate `id` of `history` is settled in part on `commit`, the commit that merges, by
+// waves.md's rule for a red gate settled in part: { settled, files, conditions: [{ rule, met, says }] },
+// `files` the red files. `changedSince(commit)` gives the paths changed from a gate's commit to
+// `commit`, or null where that cannot be told; `now` is this machine's { node, docker }.
+export function settlementOf({ history, gate: id, commit, changedSince, now }) {
+  const later = history.gates.get(id);
+  const conditions = [];
+  const say = (rule, met, says) => conditions.push({ rule, met, says });
+  if (!later) {
+    say(1, false, `no gate ${id} in the record`);
+    return { settled: false, files: [], conditions };
+  }
+  const reds = outcomeOf(history, id).failed;
+  const list = later.selected ? later.selected.map(({ file }) => file) : Object.keys(later.own);
+  const sinceLater = changedSince(later.commit);
+
+  // 1. Two whole gates on the product as it stands and this machine's Node and Docker, every file
+  // not changed since passed in one of them.
+  const gates = [...history.gates.values()];
+  if (!wholeAndEnded(history, later)) say(1, false, `${id} is no whole gate run to its end: a gate that kept a pass, or left a file unrun, is none of the rule's two`);
+  else if (!sameMachine(later, now)) say(1, false, `${id} ran on Node ${later.identity.node} and Docker ${later.identity.docker}, not this machine's present ${now.node} and ${now.docker}`);
+  else {
+    const tried = [];
+    let found = null;
+    for (const earlier of gates.slice(0, gates.indexOf(later)).reverse()) {
+      if (!wholeAndEnded(history, earlier) || !sameMachine(earlier, now)) continue;
+      const since = changedSince(earlier.commit);
+      if (since === null || since.some((path) => !ACCEPTANCE_FILE.test(path) && !PROSE(path))) {
+        tried.push(`${earlier.id} ran on other product code`);
+        continue;
+      }
+      const changed = new Set([...since, ...(sinceLater ?? [])]);
+      const neither = list.filter((file) => !changed.has(file) && earlier.files[file]?.result !== 'passed' && later.files[file]?.result !== 'passed');
+      if (neither.length > 0) {
+        tried.push(`${earlier.id} and ${id} both failed ${neither.join(', ')}`);
+        continue;
+      }
+      found = earlier;
+      break;
+    }
+    if (found) say(1, true, `${found.id} on ${found.commit} and ${id} on ${later.commit}, whole gates on the product as it stands, on Node ${now.node} and Docker ${now.docker}, every unchanged file passed in one of them`);
+    else say(1, false, `no second whole gate on the product as it stands with every unchanged file passed in one of the two${tried.length > 0 ? `: ${tried.join('; ')}` : ''}`);
+  }
+
+  // 2. The later gate red in the acceptance suite alone, each red looked into, none the product's,
+  // and none come again.
+  const looks = history.looks[id] ?? {};
+  const failedChecks = later.phases.filter(({ ok }) => !ok).map(({ name }) => name);
+  const unlooked = reds.filter((file) => !looks[file]);
+  const product = reds.filter((file) => looks[file]?.cause === 'product');
+  const again = reds.filter((file) => history.files[file]?.red?.again);
+  if (reds.length === 0) say(2, false, `${id} has no red file`);
+  else if (failedChecks.length > 0) say(2, false, `${id} failed outside the acceptance suite: ${failedChecks.join(', ')}`);
+  else if (unlooked.length > 0 || product.length > 0 || again.length > 0) {
+    say(2, false, [
+      unlooked.length > 0 ? `not looked into: ${unlooked.join(', ')}` : null,
+      product.length > 0 ? `a fault in the product, which is fixed and gated whole: ${product.join(', ')}` : null,
+      again.length > 0 ? `the red came again: ${again.join(', ')}` : null,
+    ].filter(Boolean).join('; '));
+  } else say(2, true, reds.map((file) => `${file}: ${looks[file].cause === 'unexplained' ? 'its first red, its cause looked for and not found' : `in its ${looks[file].cause}`}`).join('; '));
+
+  // 3. Nothing but red files, prose and the accepted vulnerabilities changed since the later gate.
+  if (sinceLater === null) say(3, false, `what changed from ${later.commit} to ${commit} cannot be told`);
+  else {
+    const other = sinceLater.filter((path) => !reds.includes(path) && !PROSE(path));
+    say(3, other.length === 0, other.length === 0 ? `since ${later.commit}: ${sinceLater.length === 0 ? 'nothing' : sinceLater.join(', ')}` : `changed since ${later.commit}, which needs a whole gate: ${other.join(', ')}`);
+  }
+
+  // 4. The checks on this machine and in Linux, and ten clean runs in a row alone of each red file
+  // from a fresh clone, in the profile and browsers it went red in, on the commit that merges.
+  const checked = history.checks.some((one) => one.commit === commit && one.passed) || gates.some((one) => one.commit === commit && ['install', 'mac', 'linux'].every((name) => one.phases.some((phase) => phase.name === name && phase.ok)));
+  const runs = reds.map((file) => {
+    const done = history.repeats.filter((one) => one.file === file && one.commit === commit);
+    const good = done.find((one) => one.times >= TIMES && one.passed === one.times && one.reds === 0 && one.clean && one.profile === later.identity.profile && one.browsers === later.identity.browsers);
+    if (good) return { file, ok: true, says: `${file}: ${good.passed} of ${good.times} alone, clean` };
+    const last = done.at(-1);
+    return { file, ok: false, says: `${file}: ${last ? `${last.passed} of ${last.times} passed${last.clean ? '' : ', leaving something behind'}${last.profile !== later.identity.profile || last.browsers !== later.identity.browsers ? ', in another profile or other browsers than its red' : ''}` : 'not run alone'} on ${commit}, where the rule asks ${TIMES} in a row, clean` };
+  });
+  const four = [checked ? `the checks passed on ${commit}` : `the checks on this machine and in Linux have not passed on ${commit}`, ...runs.map(({ says }) => says)];
+  say(4, checked && runs.every(({ ok }) => ok), four.join('; '));
+
+  // 5. Each unexplained red filed open, with its evidence, in an issue.
+  const unfiled = reds.filter((file) => looks[file]?.cause === 'unexplained' && !looks[file].issue);
+  say(5, unfiled.length === 0, unfiled.length === 0 ? reds.filter((file) => looks[file]?.issue).map((file) => `${file}: ${looks[file].issue}`).join('; ') || 'no red left unexplained' : `unexplained and filed in no issue: ${unfiled.join(', ')}`);
+
+  conditions.sort((a, b) => a.rule - b.rule);
+  return { settled: conditions.every(({ met }) => met), files: reds, conditions };
+}

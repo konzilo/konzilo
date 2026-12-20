@@ -1,0 +1,255 @@
+// What a gate runs and what it keeps (scripts/gate-passes.js), from the record of the gates before
+// it: a file's pass is kept while nothing it runs on has changed, with no limit of time; a file is
+// passed, passed with an open red, or its red came again; and a red gate is settled in part only
+// where every condition of waves.md's rule holds. Each history here is made up for the test.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { historyOf, lineOf, outcomeOf, selectFiles, settlementOf } from '../scripts/gate-passes.js';
+
+const A = 'acceptance/archive.test.js';
+const B = 'acceptance/backup.test.js';
+const C = 'acceptance/compose.test.js';
+const FILES = [A, B, C];
+
+// What a file runs on, as the gate reads it: each part a value, or null where it cannot be told.
+const machine = {
+  shared: 'tree-1',
+  resolved: 'resolved-1',
+  images: 'images-1',
+  node: 'v26.15.1',
+  docker: '29.9.3',
+  browsers: 'chromium-1200 firefox-1500 webkit-2300',
+  system: '26.2 arm64',
+  profile: 'ceilings',
+};
+const own = { [A]: 'a-1', [B]: 'b-1', [C]: 'c-1' };
+
+// The events of a gate that ran `results`, each file's 'passed' or 'red', and ended `outcome`.
+let clock = Date.parse('2026-12-01T08:00:00Z');
+const gate = (id, { commit = `commit-${id}`, parts = machine, owns = own, results, outcome, mode = 'gate', phases = true }) => {
+  const at = () => new Date((clock += 60_000)).toISOString();
+  return [
+    { kind: 'gate', gate: id, at: at(), commit, mode, identity: parts, own: owns },
+    ...(phases ? ['clone', 'install', 'mac', 'linux'].map((name) => ({ kind: 'phase', gate: id, at: at(), name, ms: 1000, ok: true })) : []),
+    ...Object.entries(results).map(([file, result]) => ({ kind: 'file', gate: id, at: at(), file, result, ms: 120_000 })),
+    ...(outcome ? [{ kind: 'end', gate: id, at: at(), outcome }] : []),
+  ];
+};
+const allPassed = { [A]: 'passed', [B]: 'passed', [C]: 'passed' };
+
+const run = (selection) => selection.filter((one) => one.run).map((one) => one.file);
+const kept = (selection) => selection.filter((one) => !one.run).map((one) => one.file);
+
+test('a change to one acceptance file runs that file, and keeps the passes of the others', () => {
+  const history = historyOf(gate('g1', { results: allPassed, outcome: 'passed' }));
+  const selection = selectFiles({ files: FILES, history, current: { parts: machine, own: { ...own, [B]: 'b-2' } }, line: 'passed' });
+  assert.deepEqual(run(selection), [B]);
+  assert.deepEqual(kept(selection), [A, C]);
+  assert.equal(selection.find((one) => one.file === A).from.gate, 'g1');
+  assert.match(selection.find((one) => one.file === B).why, /changed: the file itself/);
+});
+
+test('a pass days old is kept while nothing it runs on has changed, with no limit of time', () => {
+  clock = Date.parse('2026-09-01T08:00:00Z');
+  const history = historyOf(gate('g-old', { results: allPassed, outcome: 'passed' }));
+  clock = Date.parse('2026-12-01T08:00:00Z');
+  const selection = selectFiles({ files: FILES, history, current: { parts: machine, own }, line: 'passed' });
+  assert.deepEqual(run(selection), []);
+  assert.deepEqual(selection.map((one) => one.from.gate), ['g-old', 'g-old', 'g-old']);
+});
+
+test('a change to a shared helper runs every file', () => {
+  const history = historyOf(gate('g1', { results: allPassed, outcome: 'passed' }));
+  const selection = selectFiles({ files: FILES, history, current: { parts: { ...machine, shared: 'tree-2' }, own }, line: 'passed' });
+  assert.deepEqual(run(selection), FILES);
+  assert.match(selection[0].why, /changed: the tree beside the acceptance files/);
+});
+
+test('a changed resolved dependency, a browser or a part that cannot be told runs every file', () => {
+  const history = historyOf(gate('g1', { results: allPassed, outcome: 'passed' }));
+  const resolved = selectFiles({ files: FILES, history, current: { parts: { ...machine, resolved: 'resolved-2' }, own }, line: 'passed' });
+  assert.deepEqual(run(resolved), FILES);
+  assert.match(resolved[0].why, /the versions a site resolves/);
+  const browsers = selectFiles({ files: FILES, history, current: { parts: { ...machine, browsers: 'chromium-1201 firefox-1500 webkit-2300' }, own }, line: 'passed' });
+  assert.deepEqual(run(browsers), FILES);
+  assert.match(browsers[0].why, /changed: the browsers/);
+  const unknown = selectFiles({ files: FILES, history, current: { parts: { ...machine, images: null }, own }, line: 'passed' });
+  assert.deepEqual(run(unknown), FILES);
+  assert.match(unknown[0].why, /cannot tell: the images' digests/);
+});
+
+test("a release's gate, and a gate asked to, runs whole", () => {
+  const history = historyOf(gate('g1', { results: allPassed, outcome: 'passed' }));
+  const current = { parts: machine, own };
+  assert.deepEqual(run(selectFiles({ files: FILES, history, current, mode: 'release', line: 'passed' })), FILES);
+  assert.match(selectFiles({ files: FILES, history, current, mode: 'release', line: 'passed' })[0].why, /a release's gate runs whole/);
+  assert.deepEqual(run(selectFiles({ files: FILES, history, current, mode: 'whole', line: 'passed' })), FILES);
+});
+
+test('after a red gate on its line, or none, a gate runs whole', () => {
+  const history = historyOf(gate('g1', { results: allPassed, outcome: 'passed' }));
+  const current = { parts: machine, own };
+  assert.match(selectFiles({ files: FILES, history, current, line: 'red' })[0].why, /the gate before it on this line was red/);
+  assert.deepEqual(run(selectFiles({ files: FILES, history, current, line: null })), FILES);
+  assert.deepEqual(run(selectFiles({ files: FILES, history, current, line: 'settled' })), []);
+});
+
+test('the latest gate on the line that ran to its end says whether a pass may be kept', () => {
+  const history = historyOf([
+    ...gate('g1', { commit: 'c1', results: allPassed, outcome: 'passed' }),
+    ...gate('g2', { commit: 'c2', results: { [A]: 'red' }, outcome: 'red' }),
+    ...gate('g3', { commit: 'c3', results: { [A]: 'passed' }, outcome: 'incomplete' }),
+    ...gate('elsewhere', { commit: 'x1', results: allPassed, outcome: 'passed' }),
+  ]);
+  const onLine = (commit) => ['c1', 'c2', 'c3'].includes(commit);
+  assert.equal(lineOf(history, onLine), 'red');
+  assert.equal(lineOf(history, (commit) => commit === 'c1'), 'passed');
+  assert.equal(lineOf(history, () => false), null);
+  const settled = historyOf([...gate('g1', { commit: 'c1', results: { [A]: 'red' }, outcome: 'red' }), { kind: 'settled', at: '2026-12-02T00:00:00Z', gate: 'g1', commit: 'c1b', files: [A] }]);
+  assert.equal(lineOf(settled, () => true), 'settled');
+});
+
+test('a file with an open red runs at every gate and keeps no pass, until the red is closed', () => {
+  const history = historyOf([
+    ...gate('g1', { results: { [A]: 'red', [B]: 'passed', [C]: 'passed' }, outcome: 'red' }),
+    ...gate('g2', { results: allPassed, outcome: 'passed' }),
+  ]);
+  assert.equal(history.files[A].pass, null);
+  assert.equal(history.files[A].red.gate, 'g1');
+  const selection = selectFiles({ files: FILES, history, current: { parts: machine, own }, line: 'passed' });
+  assert.deepEqual(run(selection), [A]);
+  assert.equal(selection[0].why, 'it has an open red');
+  assert.deepEqual(outcomeOf(historyOf([...gate('g1', { results: { [A]: 'red', [B]: 'passed', [C]: 'passed' }, outcome: 'red' }), ...gate('g2', { results: allPassed })]), 'g2').open, [A]);
+  const closed = historyOf([...gate('g1', { results: { [A]: 'red', [B]: 'passed', [C]: 'passed' }, outcome: 'red' }), ...gate('g2', { results: allPassed, outcome: 'passed' }), { kind: 'close', at: '2026-12-03T00:00:00Z', file: A, because: 'the test waited for the wrong message' }]);
+  assert.equal(closed.files[A].red, null);
+  // Its pass from while the red was open is no pass to keep.
+  assert.equal(selectFiles({ files: FILES, history: closed, current: { parts: machine, own }, line: 'passed' })[0].run, true);
+});
+
+test('a red that comes again holds every gate red until it is explained and fixed', () => {
+  const events = [
+    ...gate('g1', { results: { [A]: 'passed', [B]: 'passed', [C]: 'red' }, outcome: 'red' }),
+    ...gate('g2', { results: { [A]: 'passed', [B]: 'passed', [C]: 'red' } }),
+  ];
+  const history = historyOf(events);
+  assert.equal(history.files[C].red.again, true);
+  assert.equal(history.files[C].red.gate, 'g1');
+  const second = outcomeOf(history, 'g2');
+  assert.equal(second.outcome, 'red');
+  assert.deepEqual(second.again, [C]);
+  const third = historyOf([...events, { kind: 'end', gate: 'g2', at: '2026-12-02T00:00:00Z', outcome: 'red' }, ...gate('g3', { results: allPassed })]);
+  assert.equal(outcomeOf(third, 'g3').outcome, 'red');
+  assert.equal(selectFiles({ files: FILES, history: third, current: { parts: machine, own }, line: 'passed' })[2].why, 'its red came again');
+  const fixed = historyOf([...events, { kind: 'end', gate: 'g2', at: '2026-12-02T00:00:00Z', outcome: 'red' }, { kind: 'close', at: '2026-12-02T01:00:00Z', file: C, because: 'fixed' }, ...gate('g3', { results: allPassed })]);
+  assert.equal(outcomeOf(fixed, 'g3').outcome, 'passed');
+});
+
+test('a change to one test file, then reds in another, unchanged file: the gate after a red runs whole, and the red is a first', () => {
+  // The first gate is red; the commit after it changes one test file alone; the gate on it runs
+  // every file, as after any red gate, and an unchanged file goes red in it for the first time.
+  const history = historyOf(gate('g1', { results: { [A]: 'red', [B]: 'passed', [C]: 'passed' }, outcome: 'red' }));
+  const selection = selectFiles({ files: FILES, history, current: { parts: machine, own: { ...own, [B]: 'b-2' } }, line: lineOf(history, () => true) });
+  assert.deepEqual(run(selection), FILES);
+  const after = historyOf([
+    ...gate('g1', { results: { [A]: 'red', [B]: 'passed', [C]: 'passed' }, outcome: 'red' }),
+    ...gate('g2', { owns: { ...own, [B]: 'b-2' }, results: { [A]: 'passed', [B]: 'passed', [C]: 'red' } }),
+  ]);
+  const outcome = outcomeOf(after, 'g2');
+  assert.equal(outcome.outcome, 'red');
+  assert.deepEqual(outcome.failed, [C]);
+  assert.deepEqual(outcome.again, []);
+  assert.deepEqual(outcome.open, [A, C]);
+  assert.equal(after.files[C].red.gate, 'g2');
+});
+
+test('an interrupted run is incomplete: what it did not run stays unrun, and its passes stand', () => {
+  const events = [
+    ...gate('g1', { results: allPassed, outcome: 'passed' }),
+    { kind: 'gate', gate: 'g2', at: '2026-12-05T00:00:00Z', commit: 'c2', mode: 'gate', identity: { ...machine, shared: 'tree-2' }, own, selected: FILES.map((file) => ({ file, run: true })) },
+    { kind: 'file', gate: 'g2', at: '2026-12-05T00:10:00Z', file: A, result: 'passed', ms: 1000 },
+    { kind: 'file', gate: 'g2', at: '2026-12-05T00:20:00Z', file: B, result: 'interrupted', ms: 1000 },
+  ];
+  const history = historyOf(events);
+  const outcome = outcomeOf(history, 'g2', { interrupted: true });
+  assert.equal(outcome.outcome, 'incomplete');
+  assert.deepEqual(outcome.unrun, [B, C]);
+  assert.deepEqual(outcome.ran, [A]);
+  // Unended, it is no gate of the line; a gate after it keeps what it passed.
+  const ended = historyOf([...events, { kind: 'end', gate: 'g2', at: '2026-12-05T00:21:00Z', outcome: 'incomplete' }]);
+  assert.equal(lineOf(ended, () => true), 'passed');
+  const selection = selectFiles({ files: FILES, history: ended, current: { parts: { ...machine, shared: 'tree-2' }, own }, line: 'passed' });
+  assert.deepEqual(kept(selection), [A]);
+  assert.equal(selection[0].from.gate, 'g2');
+});
+
+test('a gate whose checks failed is red, and a gate lost to the machine is incomplete', () => {
+  const failed = historyOf([{ kind: 'gate', gate: 'g1', at: '2026-12-05T00:00:00Z', commit: 'c1', identity: machine, own, selected: FILES.map((file) => ({ file, run: true })) }, { kind: 'phase', gate: 'g1', at: '2026-12-05T00:01:00Z', name: 'mac', ms: 60_000, ok: false }]);
+  assert.equal(outcomeOf(failed, 'g1').outcome, 'red');
+  const lost = historyOf(gate('g1', { results: { [A]: 'passed', [B]: 'lost' } }));
+  assert.equal(outcomeOf(lost, 'g1').outcome, 'incomplete');
+  assert.deepEqual(outcomeOf(lost, 'g1').lost, [B]);
+});
+
+// A red gate settled in part (waves.md, The rules of a run): two whole gates on the product as it
+// stands, the later red in the acceptance suite alone, each red looked into, nothing but red test
+// files and prose changed since, the checks and ten runs alone of each red file on the commit that
+// merges, and an unexplained red filed open.
+const settling = ({ earlier = allPassed, later = { [A]: 'passed', [B]: 'red', [C]: 'passed' }, earlierParts = machine, laterKept = false, look = { cause: 'unexplained', issue: '#9001' }, repeat = { times: 10, passed: 10, reds: 0, clean: true }, checks = true, between = [], extra = [] } = {}) => [
+  ...gate('e', { commit: 'c-e', parts: earlierParts, results: earlier, outcome: Object.values(earlier).includes('red') ? 'red' : 'passed' }),
+  ...between,
+  ...gate('l', { commit: 'c-l', results: laterKept ? { ...later, [A]: 'kept' } : later, outcome: 'red' }),
+  ...(look ? [{ kind: 'look', at: '2026-12-10T00:00:00Z', gate: 'l', file: B, ...look }] : []),
+  ...(checks ? [{ kind: 'checks', at: '2026-12-10T01:00:00Z', commit: 'c-m', passed: true }] : []),
+  ...(repeat ? [{ kind: 'repeat', at: '2026-12-10T02:00:00Z', file: B, commit: 'c-m', profile: 'ceilings', browsers: machine.browsers, ...repeat }] : []),
+  ...extra,
+];
+const prose = { 'c-e': ['docs/agents/waves.md'], 'c-l': ['docs/agents/waves.md'] };
+const settle = (events, changed = prose, now = { node: machine.node, docker: machine.docker }) => settlementOf({ history: historyOf(events), gate: 'l', commit: 'c-m', changedSince: (commit) => changed[commit] ?? null, now });
+const unmet = (result) => result.conditions.filter(({ met }) => !met).map(({ rule }) => rule);
+
+test('a red gate is settled in part where every condition of the rule holds', () => {
+  const result = settle(settling());
+  assert.deepEqual(unmet(result), []);
+  assert.equal(result.settled, true);
+  assert.deepEqual(result.files, [B]);
+});
+
+test('a red gate stays red without a second whole gate on the product as it stands', () => {
+  // Neither gate passed the red file, whose red in the earlier gate was closed as the machine's;
+  // the earlier gate ran on other product code; the later gate kept passes; Node has changed since.
+  const closed = [{ kind: 'close', at: '2026-12-09T00:00:00Z', file: B, because: 'the machine' }];
+  assert.deepEqual(unmet(settle(settling({ earlier: { [A]: 'passed', [B]: 'red', [C]: 'passed' }, between: closed }))), [1]);
+  assert.deepEqual(unmet(settle(settling(), { ...prose, 'c-e': ['src/build/roles.js'] })), [1]);
+  assert.deepEqual(unmet(settle(settling({ laterKept: true }))), [1]);
+  assert.deepEqual(unmet(settle(settling(), prose, { node: 'v26.16.0', docker: machine.docker })), [1]);
+  assert.equal(settle(settling({ laterKept: true })).settled, false);
+});
+
+test('a red gate stays red where a red lies in the product, came again or was not looked into', () => {
+  assert.deepEqual(unmet(settle(settling({ look: { cause: 'product' } }))), [2]);
+  assert.deepEqual(unmet(settle(settling({ look: null }))), [2]);
+  // A red in its ten runs alone is the red come again.
+  assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 3, reds: 1, clean: true } }))), [2, 4]);
+});
+
+test('a red gate stays red where anything but its red files and prose changed since', () => {
+  assert.deepEqual(unmet(settle(settling(), { ...prose, 'c-l': [B, 'docs/agents/waves.md', 'README.md', 'compose/accepted-vulnerabilities.json'] })), []);
+  assert.deepEqual(unmet(settle(settling(), { ...prose, 'c-l': ['acceptance/lib/site.js'] })), [3]);
+  assert.deepEqual(unmet(settle(settling(), { ...prose, 'c-l': [A] })), [3]);
+  assert.deepEqual(unmet(settle(settling(), { ...prose, 'c-l': null })), [3]);
+});
+
+test('a red gate stays red without the checks and ten clean runs alone on the commit that merges', () => {
+  assert.deepEqual(unmet(settle(settling({ checks: false }))), [4]);
+  assert.deepEqual(unmet(settle(settling({ repeat: { times: 3, passed: 3, reds: 0, clean: true } }))), [4]);
+  assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: false } }))), [4]);
+  assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, profile: 'free' } }))), [4]);
+  assert.deepEqual(unmet(settle(settling({ repeat: null }))), [4]);
+});
+
+test('an unexplained red is settled in part only once it is filed open', () => {
+  assert.deepEqual(unmet(settle(settling({ look: { cause: 'unexplained', issue: null } }))), [5]);
+  assert.deepEqual(unmet(settle(settling({ look: { cause: 'test', issue: null } }))), []);
+});
