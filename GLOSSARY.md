@@ -32,6 +32,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Core**: The released whole of this repository: the Crepe field, the intake, the build, the Node service, the live preview, the Astro integration and the `konzilo` command, as images and one npm package, under one version number. _Avoid_: framework, platform.
 
+**Public API**: What a core release is numbered against by Semantic Versioning: what a site's own files and data rely on, and what editors and Admins use in the editor, as `docs/public-api.md` lists it, which a test holds to the code. What it does not list may change in any release. _Avoid_: interface, contract (the site design contract is a part of it).
+
 **Site**: One website built on Konzilo: its site repository, its source and content repositories and its public pages. _Avoid_: project, instance.
 
 **Site repository**: A thin repository that pins a core release and holds what is the site's own: its site description, templates, styles, components and tests, and any demo content of its own, never its content. _Avoid_: site template, theme.
