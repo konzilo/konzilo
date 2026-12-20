@@ -12,8 +12,12 @@
 - The demo's design is the default in Konzilo and in Konzilo Design, and Konzilo carries its typefaces alone. The demo's mark, without its words, is a new site's placeholder logo.
 - Konzilo Design also exports DESIGN.md, and may later export a CSS framework.
 - A tool like a block editor of finished patterns, and one like Figma or Bricks, are kept possible and not built.
+- Every name is English, and is shown translated by its label. Konzilo's CSS classes and custom properties begin with `kz-`, which replaces `konzilo-` and `kn-`. A site's own components begin with `site-`, and Konzilo's keep short names.
+- A site with templates of its own may draw one of Konzilo's components itself, under its name.
 
-Thomas left the division into two repositories to the agent, who chose to keep them apart with Konzilo Design depending on Konzilo; he let it stand. A technical choice he may veto: what an import takes from a design file.
+Thomas left the division into two repositories to the agent, who chose to keep them apart with Konzilo Design depending on Konzilo; he let it stand. Technical choices he may veto:
+- what an import takes from a design file;
+- that the design file names the Konzilo release it is made for, and Konzilo refuses one made for a newer release or another major.
 
 ## Decision
 
@@ -46,6 +50,11 @@ Thomas left the division into two repositories to the agent, who chose to keep t
   - the exports: the design, with only the typefaces it uses, then DESIGN.md, and later a CSS framework of every component's HTML, its CSS and its script, for building elsewhere.
 
   It draws its preview and its exports with Konzilo's components, from Konzilo's package at the major it is made for. Started with no design, it opens the default design. Konzilo depends on nothing of it, and `wire` goes.
+- **Names.** Every name is English, and the editor shows it by its label in the editor's language, `hero` as *Hjältesektion* in Swedish.
+  - Konzilo's components keep short names.
+  - A site's own component's name begins with `site-`, which Konzilo never uses, so that no component a later release adds meets one of a site's.
+  - Every CSS class and custom property of Konzilo's begins with `kz-`, in the place of `konzilo-` and `kn-`, and a site's own CSS uses any other.
+- **A site with templates of its own may draw one of Konzilo's components itself,** under its name. What the component may hold stays Konzilo's, so that every page keeps its standing. That component then takes no fix of Konzilo's drawing.
 - **Tools to come,** one that places finished patterns as a block editor does and one that builds at a lower level as Figma or Bricks does, are not built. The list of components and the design file's format are Konzilo's to publish to any tool, so that nothing here rules them out.
 
 ## Why

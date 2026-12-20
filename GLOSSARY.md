@@ -8,7 +8,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Customer**: An organisation that has a site on Konzilo. _Avoid_: client, tenant.
 
-**Kntnt**: The agency that builds, hosts and runs Konzilo sites in its own hosting: Kntnt Sweden AB, which holds the copyright in Konzilo and its name.
+**Kntnt**: The company that created Konzilo and contributes to it, as Automattic does WordPress and Acquia Drupal, and builds, hosts and runs Konzilo sites in its own hosting: Kntnt Sweden AB, which holds the copyright in Konzilo and its name. Konzilo, never Kntnt, names the project, its code, its packages and anything else of it.
 
 **Admin**: The customer's highest role: manages the customer's users and changes menus, site settings, redirects and services. _Avoid_: site owner, administrator.
 
