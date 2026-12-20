@@ -127,6 +127,20 @@ test('puts the image\'s Astro in place of one that npm installed for a package o
   assert.equal(linked(join(work, 'site/node_modules/astro')), ASTRO);
 });
 
+// Both come from the image alone: a site that lists Astro without the core would otherwise build on
+// an Astro it did not ask for.
+test('refuses a site that lists Astro or the core among its own packages, naming both, and copies and installs nothing', () => {
+  for (const [name, version] of [['astro', '7.4.13'], ['@kntnt/konzilo', '1.0.0']]) {
+    const { site, work, prepare, installs, stderr } = fixture();
+    writeFileSync(join(site, 'package.json'), `{\n  "name": "a-site",\n  "dependencies": {\n    "${name}": "${version}"\n  }\n}\n`);
+    assert.notEqual(prepare(), 0, name);
+    const other = name === 'astro' ? '@kntnt/konzilo' : 'astro';
+    assert.match(stderr(), new RegExp(`package\\.json:4: "${name}" comes from Konzilo's images, as "${other}" does, never from a site's own packages: remove "${name}": "${version.replaceAll('.', '\\.')}" from "dependencies"`), name);
+    assert.equal(installs(), 0, name);
+    assert.equal(existsSync(join(work, 'site/src')), false, name);
+  }
+});
+
 test('installs again after the site\'s package.json or its lock changes, once each', () => {
   const { site, manifest, prepare, installs } = fixture();
   prepare();

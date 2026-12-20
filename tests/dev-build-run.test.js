@@ -102,7 +102,7 @@ describe('on the developer\'s computer', () => {
       for (const args of [['dev'], ['build'], ['run', 'check']]) {
         const refused = run(args);
         assert.equal(refused.status, 1, args.join(' '));
-        assert.match(refused.stderr, /^konzilo: package\.json:3: "astro" comes from Konzilo's images, never from a site's own packages: remove "astro": "7\.4\.13" from "devDependencies"$/m);
+        assert.match(refused.stderr, /^konzilo: package\.json:3: "astro" comes from Konzilo's images, as "@kntnt\/konzilo" does, never from a site's own packages: remove "astro": "7\.4\.13" from "devDependencies"$/m);
       }
       assert.deepEqual(called(), []);
     } finally {

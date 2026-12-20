@@ -14,7 +14,7 @@
 # with the core's own dependencies beside the copy, and npm installs only the site's own packages,
 # from its lock, with no package that one of them names as a peer, so that there is one Astro, the
 # image's (image-packages.js, ADR 0011). A site that lists the core or Astro among its own packages
-# is refused before this runs (src/site-code.js).
+# is refused, naming both, and nothing is copied (src/site-packages.js).
 #
 #   prepare-site.sh <the program's work folder> [what tar leaves out, such as --exclude=./content]
 set -eu
@@ -25,6 +25,7 @@ script_folder=$(cd "$(dirname "$0")" && pwd)
 export HOME="$work/home"
 mkdir -p "$HOME" "$work/site"
 
+node "$script_folder/image-packages.js" check .
 installed_from=$(node "$script_folder/installed-from.js" .)
 tar --exclude=./node_modules --exclude=./dist --exclude=./.astro --exclude=./.git \
 	--exclude=./local-secrets --exclude=./.env --exclude=./server.env "$@" -cf - . | tar -xf - -C "$work/site"
