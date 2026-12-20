@@ -4,8 +4,8 @@
 // import` makes the folder's project the site an archive holds, `konzilo restore` makes it the
 // site a backup holds, making again every purge made since (ADR 0099), `konzilo start` starts the
 // site once its images' signatures check, `konzilo update` takes a server's site to the commit its
-// repository has moved to, bringing the previous version back where the new one does not come up
-// (ADR 0013), and `konzilo first-password` gives a person a first password, after a scrubbed
+// repository has moved to and the newest release of the major its files name, bringing the
+// previous files and release back where the new ones do not come up (ADR 0013), and `konzilo first-password` gives a person a first password, after a scrubbed
 // import where no mail brings one. What it is asked is in src/archive/command.js, and what it does
 // in src/archive/export.js, src/archive/import.js and src/update/update.js. A passphrase is asked
 // for before anything else is done, so that no one waits on a long export to be asked.
@@ -89,8 +89,8 @@ try {
     await startSite(serverOf({ folder, key }), { log });
     log('the site is started');
   } else if (command === 'update') {
-    const { key } = serverRequest(command, rest);
-    await updateSite(serverOf({ folder, key }), { log });
+    const { key, releaseOnly, major, repository } = serverRequest(command, rest);
+    await updateSite(serverOf({ folder, key }), { log, releaseOnly, major, repository });
   } else if (command === 'first-password') {
     const { name } = firstPasswordRequest(rest);
     const given = await firstPassword({ folder, name });

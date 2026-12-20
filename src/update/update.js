@@ -1,19 +1,35 @@
 // `konzilo start` and `konzilo update`, run on a server in the site's folder by the account that
-// owns it (ADR 0002, ADR 0013). `start` checks the signatures of the core's images the site's pin
-// names, and starts the site. `update` takes the site from the commit its folder is at to the one
-// its repository's branch has moved to, which raised its pin: it checks the signatures of what the
-// new pin names, takes a backup to each of the site's backup destinations (ADR 0099), or, where it
-// names none, a whole archive of the site into the folder `updates` beside the site's, pulls the
-// site repository and the images, starts the site, and waits until each host that answered before
-// answers again. Where the new version does not come up, it stops it, brings the previous commit
-// back, takes the backup in again where Forgejo or the service had already moved their data
-// forward (choice.js), starts the previous images again, and says what failed, and where a step of
-// that fails in turn, which, and the commands that finish it by hand. No timer runs it; the update
-// flow does, or a person.
+// owns it, through Konzilo's command, which runs the release in use from the release store outside
+// the site's folder (ADR 0002, ADR 0011, ADR 0013). `start` checks the signatures of the images of
+// the release in use, and starts the site. `update` takes the site's files and the release together:
+//
+//   1. the files: where the site's folder follows a branch of a repository, the commit it has moved
+//      to; where it has none, as they are; with --release-only, as they are; with --major, a commit
+//      of the site's package.json naming the newer major, on a site that runs the built-in
+//      templates and has no developer to name it; with --repository, the branch of the repository
+//      named, from then on;
+//   2. the release: the newest of the major the files name, by the one function a computer takes
+//      its release by (src/launcher/pick.js), never a pre-release and never one older than the
+//      release in use; files that name a newer major take its newest release, since their
+//      developer has checked the site against it, and files that name an older one are refused;
+//   3. it fetches that release into the release store, each file checked against its signature,
+//      checks the signatures of its images, takes a backup to each of the site's backup
+//      destinations (ADR 0099), or, where it names none, a whole archive of the site into the folder
+//      `updates` beside the site's, takes the files, pulls the images, starts the site with the
+//      programs that read the site's files started again where they moved, and waits until each
+//      host that answered before answers again;
+//   4. where the new version does not come up, it stops it, brings the previous commit and the
+//      previous release back together, takes the backup in again where Forgejo or the service had
+//      already moved their data forward (choice.js), starts the previous version again, and says
+//      what failed, and where a step of that fails in turn, which, and the commands that finish it
+//      by hand.
+//
+// Only once it has passed is the new release recorded as the one the site runs, which Konzilo's
+// command runs from then on. A timer, or a person, runs it.
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { constants } from 'node:os';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { constants, homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { dockerOf } from '../archive/compose-project.js';
@@ -23,16 +39,22 @@ import { Refusal } from '../archive/refusal.js';
 import { restoreSite } from '../archive/restore.js';
 import { ARCHIVE_WITHOUT_RELEASE, BACKUP_REFUSED, BACKUP_SAYS } from '../backup/diagnostics.js';
 import { NUMBERS } from '../backup/destinations.js';
+import { AddressSilence, listedReleases, RELEASE_ADDRESS } from '../launcher/address.js';
+import { compareVersions, majorOf, releaseToTake } from '../launcher/pick.js';
+import { LauncherRefusal } from '../launcher/site.js';
+import { SignatureRefusal } from '../launcher/signatures.js';
+import { coreOf as storedCore, FetchFailure, fetchRelease, recordUse, siteRecord, storeOf } from '../launcher/store.js';
 import { restoreChoice } from './choice.js';
 import { markedRestore, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
 import { coreImagesIn, cosignImage, onLoopback, pinsFrom, verifyImages } from '../core-signatures.js';
 
-// Where the install line puts the core's maintainers' public key (compose/konzilo-install.sh).
+// Where the install line puts the core's maintainers' public key (compose/konzilo-install.sh), by
+// which an update checks both a release's files and its images.
 export const SIGNING_KEY = '/etc/konzilo/image-signing-key.pub';
 
-// The Compose files of a release, in a site's folder, which name the core's images.
-export const RELEASE_COMPOSE_FILES = Object.freeze(['vendor/konzilo/compose/compose.yaml', 'vendor/konzilo/compose/server.yaml']);
+// The release's Compose files, in the folder of the release's own, which name the core's images.
+export const RELEASE_COMPOSE_FILES = Object.freeze(['compose/compose.yaml', 'compose/server.yaml']);
 
 // The release the Compose file `text` is of, as its first line names it, or null.
 export const releaseOf = (text) => /^# The Compose file of Konzilo (\S+)'s release/.exec(text)?.[1] ?? null;
@@ -76,26 +98,84 @@ const shownAccount = ({ uid, name }) => name ?? `the user ${uid}`;
 // `#<uid>`, quoted, since a shell reads a word that starts with `#` as a comment.
 const sudoAccount = ({ uid, name }) => name ?? `'#${uid}'`;
 
-// Git in the site's folder `folder`.
-export function gitOf(folder) {
+// Whether the repository `address` is reached by SSH, as Git reads one: neither a URL of another
+// scheme nor a folder.
+const bySsh = (address) => !/^(?:https?|file|git):\/\//.test(address) && !address.startsWith('/');
+
+// Git in the site's folder `folder`, as the account `home` is the home of, whose SSH key reaches a
+// repository named by SSH.
+export function gitOf(folder, { home = homedir() } = {}) {
   const run = (...args) => {
     const done = spawnSync('git', args, { cwd: folder, encoding: 'utf8' });
     if (done.error) throw done.error;
     if (done.status !== 0) throw new Error(`git ${args[0]} failed (${done.status}): ${done.stderr.trim()}`);
     return done.stdout;
   };
+  const quiet = (...args) => spawnSync('git', args, { cwd: folder, encoding: 'utf8' });
+  const branch = () => run('symbolic-ref', '--short', 'HEAD').trim();
   return {
     changes: () => run('status', '--porcelain', '--untracked-files=no').split('\n').filter(Boolean),
-    fetch: () => run('fetch', '--quiet'),
-    head: () => run('rev-parse', 'HEAD').trim(),
-    upstream: () => {
-      const done = spawnSync('git', ['rev-parse', '--verify', '--quiet', '@{upstream}'], { cwd: folder, encoding: 'utf8' });
+    // The address of the repository the site's files come from, `origin`, or null.
+    remote: () => {
+      const done = quiet('remote', 'get-url', 'origin');
       return done.status === 0 ? done.stdout.trim() : null;
     },
-    contains: (ancestor, commit) => spawnSync('git', ['merge-base', '--is-ancestor', ancestor, commit], { cwd: folder }).status === 0,
+    // Makes `address` the repository the site's files come from, its branch the one the folder's
+    // follows, or, with null, none.
+    setRemote: (address) => {
+      if (address === null) {
+        quiet('remote', 'remove', 'origin');
+        quiet('config', '--unset', `branch.${branch()}.remote`);
+        quiet('config', '--unset', `branch.${branch()}.merge`);
+        return;
+      }
+      if (quiet('remote', 'get-url', 'origin').status === 0) run('remote', 'set-url', 'origin', address);
+      else run('remote', 'add', 'origin', address);
+      // By SSH, the host's key taken at the first connection, as the install line takes it.
+      if (bySsh(address) && quiet('config', 'core.sshCommand').status !== 0) run('config', 'core.sshCommand', 'ssh -o StrictHostKeyChecking=accept-new');
+    },
+    fetch: () => run('fetch', '--quiet', '--prune', 'origin'),
+    head: () => run('rev-parse', 'HEAD').trim(),
+    upstream: () => {
+      const done = quiet('rev-parse', '--verify', '--quiet', '@{upstream}');
+      return done.status === 0 ? done.stdout.trim() : null;
+    },
+    // The commit of the branch the repository's own HEAD names, which the folder's branch then
+    // follows.
+    remoteHead: () => {
+      run('remote', 'set-head', 'origin', '--auto');
+      const ref = run('symbolic-ref', '--short', 'refs/remotes/origin/HEAD').trim();
+      run('branch', `--set-upstream-to=${ref}`);
+      return run('rev-parse', ref).trim();
+    },
+    contains: (ancestor, commit) => quiet('merge-base', '--is-ancestor', ancestor, commit).status === 0,
     show: (commit, path) => run('show', `${commit}:${path}`),
     forward: (commit) => run('merge', '--ff-only', '--quiet', commit),
+    switchTo: (commit) => run('reset', '--hard', '--quiet', commit),
     back: (commit) => run('reset', '--hard', '--quiet', commit),
+    // Writes `major` as engines.konzilo in the site's package.json, and commits it: the commit.
+    writeMajor: (major) => {
+      const file = join(folder, 'package.json');
+      const manifest = JSON.parse(readFileSync(file, 'utf8'));
+      manifest.engines = { ...manifest.engines, konzilo: major };
+      writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+      run('add', 'package.json');
+      // By the account's own name in Git, where it has one.
+      const own = (key) => quiet('config', key).stdout?.trim();
+      const who = [['user.name', 'konzilo update'], ['user.email', 'update@konzilo.invalid']].flatMap(([key, value]) => (own(key) ? [] : ['-c', `${key}=${value}`]));
+      run(...who, 'commit', '--quiet', `--message=Name Konzilo ${major}, the major the site runs, by konzilo update --major`);
+      return run('rev-parse', 'HEAD').trim();
+    },
+    // The public half of the account's SSH key, made where there is none, for a repository named by SSH.
+    publicKey: () => {
+      const key = join(home, '.ssh', 'id_ed25519');
+      if (!existsSync(key)) {
+        mkdirSync(dirname(key), { recursive: true, mode: 0o700 });
+        const made = spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', key], { encoding: 'utf8' });
+        if (made.status !== 0) return null;
+      }
+      return readFileSync(`${key}.pub`, 'utf8').trim();
+    },
   };
 }
 
@@ -155,33 +235,82 @@ function failingOf(docker) {
   });
 }
 
+// Whether the site's folder `folder` holds templates of its own, by an Astro configuration of its own.
+const holdsOwnTemplates = (folder) => ['astro.config.mjs', 'astro.config.js', 'astro.config.ts', 'astro.config.mts'].some((name) => existsSync(join(folder, name)));
+
+// The services of the project in `config`, as `docker compose config` resolves it, that run with
+// the site's folder mounted, which read the site's files as they start.
+export const readingSite = (config) => Object.entries(config.services ?? {}).filter(([, service]) => (service.volumes ?? []).some((volume) => volume?.type === 'bind' && volume.target === '/site')).map(([name]) => name).sort();
+
 // What a server's site is, from its folder `folder`, to `start` and `update`, each step a seam a
-// test may stand in for, `exportArchive` what writes an archive, as exportSite().
-export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder }), git = gitOf(folder), exportArchive = exportSite }) {
-  const settings = serverSettings(folder, docker);
+// test may stand in for: the release in use, as the release store records it for the folder, else
+// as Konzilo's command names it, KONZILO_RELEASE, with its Compose files, KONZILO_CORE; the store,
+// KONZILO_STORE; the release address, KONZILO_RELEASE_ADDRESS; `key`, the file of the public key
+// both a release's files and its images are checked against; `docker`, the project as dockerOf()
+// gives it for the release in use, and `exportArchive` what writes an archive, as exportSite().
+export function serverOf({ folder, key = SIGNING_KEY, env = process.env, docker, git = gitOf(folder), exportArchive = exportSite, fetch = globalThis.fetch }) {
+  const store = storeOf(env);
+  const address = env.KONZILO_RELEASE_ADDRESS || RELEASE_ADDRESS;
+  const inUse = siteRecord(store, folder)?.release ?? env.KONZILO_RELEASE ?? null;
+  const core = env.KONZILO_CORE || (inUse ? storedCore(store, inUse) : null);
+  const projects = new Map();
+  // The project with the Compose files of the release in `at`.
+  const projectAt = (at) => {
+    if (at === core && docker) return docker;
+    if (!projects.has(at)) projects.set(at, dockerOf({ folder, env: { ...env, KONZILO_CORE: at } }));
+    return projects.get(at);
+  };
+  const current = projectAt(core);
+  const settings = serverSettings(folder, current);
   const roots = settings?.KONZILO_CERTIFICATE_ROOTS_FILE && existsSync(settings.KONZILO_CERTIFICATE_ROOTS_FILE) ? readFileSync(settings.KONZILO_CERTIFICATE_ROOTS_FILE, 'utf8') : null;
   const ca = rootsWith(roots);
-  const checks = () => hostChecks(JSON.parse(docker.compose('config', '--format', 'json')));
+  const checks = () => hostChecks(JSON.parse(current.compose('config', '--format', 'json')));
+  const keyText = () => {
+    if (!existsSync(key)) throw new UpdateRefusal(`there is no public key at ${key} to check the release's signatures against: give --key <file>, the core's maintainers' public key, as compose/image-signing-key.pub holds it`);
+    return readFileSync(key, 'utf8');
+  };
   return {
     folder,
     git,
-    docker,
+    docker: current,
     server: settings !== null,
+    address,
     owned: () => statSync(folder).uid === process.getuid?.(),
     // The account that owns the site's folder: { uid, name }.
     owner: () => accountOf(statSync(folder).uid),
-    // The release's Compose files at `commit`, or as the folder holds them where none is given.
-    composeFiles: (commit) => RELEASE_COMPOSE_FILES.map((path) => {
-      if (commit) return git.show(commit, path);
-      return existsSync(join(folder, path)) ? readFileSync(join(folder, path), 'utf8') : '';
-    }),
+    inUse: () => inUse,
+    core,
+    coreOf: (version) => storedCore(store, version),
+    ownTemplates: () => holdsOwnTemplates(folder),
+    // The releases the address lists, each { version, files }.
+    async releases() {
+      try {
+        return (await listedReleases({ address, store, maxAge: 0, fetch })).releases;
+      } catch (error) {
+        if (error instanceof AddressSilence) throw new UpdateRefusal(`${error.message}, so nothing is updated`);
+        throw error;
+      }
+    },
+    // Takes `release` into the store, each of its files checked against its signature: the folder
+    // of its Compose files.
+    async take(release) {
+      try {
+        await fetchRelease({ store, release, key: keyText(), server: true, fetch });
+      } catch (error) {
+        if (error instanceof FetchFailure || error instanceof SignatureRefusal || error instanceof LauncherRefusal) throw new UpdateRefusal(`${error.message}, so nothing is updated`);
+        throw error;
+      }
+      return storedCore(store, release.version);
+    },
+    // The release's Compose files, in the folder `at` of its own.
+    composeFiles: (at) => RELEASE_COMPOSE_FILES.map((path) => (at && existsSync(join(at, path)) ? readFileSync(join(at, path), 'utf8') : '')),
     // Checks the signatures of `references` and the lists of their contents against the key, by the
-    // cosign the folder's pin names (src/core-signatures.js), in the server's own network where the
-    // registry is on its loopback.
-    async verify(references) {
-      if (!existsSync(key)) throw new UpdateRefusal(`there is no public key at ${key} to check the images' signatures against: give --key <file>, the core's maintainers' public key, as compose/image-signing-key.pub holds it`);
-      const pins = spawnSync('sh', [join(folder, 'vendor/konzilo/scripts/versions')], { cwd: folder, encoding: 'utf8' });
-      if (pins.status !== 0) throw new UpdateRefusal(`the pins of the release the site pins cannot be read: ${(pins.stderr || pins.error?.message || '').trim()}`);
+    // cosign the release in `at` pins (src/core-signatures.js), in the server's own network where
+    // the registry is on its loopback.
+    async verify(references, at) {
+      keyText();
+      const pins = spawnSync('sh', [join(at, 'scripts/versions')], { cwd: folder, encoding: 'utf8' });
+      if (pins.status !== 0) throw new UpdateRefusal(`the pins of the release at ${at} cannot be read: ${(pins.stderr || pins.error?.message || '').trim()}`);
       const cosign = cosignImage(pinsFrom(pins.stdout));
       try {
         await verifyImages({ references, key, cosign, network: references.every(onLoopback) ? 'host' : undefined });
@@ -189,11 +318,20 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
         throw new UpdateRefusal(`the images' signatures or the lists of their contents do not check against the key ${key}, so nothing is started: ${error.message}`);
       }
     },
-    up: () => docker.compose('up', '--wait', '--wait-timeout', String(WAIT), '--remove-orphans', '--quiet-pull'),
-    pull: () => docker.compose('pull', '--quiet'),
-    stop: () => docker.compose('stop'),
-    failing: () => failingOf(docker),
-    dataVersions: () => JSON.parse(docker.runService('backup', ['node', '/konzilo/bin/konzilo-data-versions.js']).trim().split('\n').at(-1)),
+    // Records `version` as the release the site runs, the one before it kept beside it.
+    record: (version) => recordUse(store, folder, version),
+    // Starts the release in `at`, and starts again, where `recreate` asks, each program that reads
+    // the site's files, which it reads as it starts.
+    up(at, { recreate = false } = {}) {
+      const project = projectAt(at);
+      project.compose('up', '--wait', '--wait-timeout', String(WAIT), '--remove-orphans', '--quiet-pull');
+      const reading = recreate ? readingSite(JSON.parse(project.compose('config', '--format', 'json'))) : [];
+      if (reading.length > 0) project.compose('up', '--wait', '--wait-timeout', String(WAIT), '--force-recreate', '--no-deps', '--quiet-pull', ...reading);
+    },
+    pull: (at) => projectAt(at).compose('pull', '--quiet'),
+    stop: (at) => projectAt(at).compose('stop'),
+    failing: (at = core) => failingOf(projectAt(at)),
+    dataVersions: (at = core) => JSON.parse(projectAt(at).runService('backup', ['node', '/konzilo/bin/konzilo-data-versions.js']).trim().split('\n').at(-1)),
     answering: () => answering(checks(), { ca }),
     // The names of the site's hosts, each that an update may check.
     hosts: () => checks().map(({ name }) => name),
@@ -210,17 +348,17 @@ export function serverOf({ folder, key = SIGNING_KEY, docker = dockerOf({ folder
         mkdirSync(updates, { recursive: true, mode: 0o700 });
         chmodSync(updates, 0o700);
         log(`the site names no backup destination, so the backup is a whole archive of it, unlocked, in ${updates}, which only the account reads, and which goes once the update has passed`);
-        const { file, withoutRelease = null } = await exportArchive({ folder, file: `${updates}/`, holds: ['site', 'release'], kind: 'whole', lock: null, docker, log });
+        const { file, withoutRelease = null } = await exportArchive({ folder, file: `${updates}/`, holds: ['site', 'release'], kind: 'whole', lock: null, docker: current, log });
         chmodSync(file, 0o600);
         return { file, withoutRelease };
       }
-      return backupTaken(docker.composeDone('exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now'));
+      return backupTaken(current.composeDone('exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now'));
     },
-    // Takes `backup` in again, over the data the project holds, a snapshot's restore marked until it
-    // has finished (restore-mark.js).
+    // Takes `backup` in again, over the data the project holds, by the release in use, a
+    // snapshot's restore marked until it has finished (restore-mark.js).
     restore: (backup, log) => (backup.file
-      ? importSite({ folder, file: backup.file, replace: true, docker, log })
-      : markedRestore(folder, (changing) => restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker, log, changing }))),
+      ? importSite({ folder, file: backup.file, replace: true, docker: current, log })
+      : markedRestore(folder, (changing) => restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker: current, log, changing }))),
     // The mark of a restore on the server that has not finished, or null.
     restoreUnfinished: () => restoreUnfinished(folder),
     // Lets go of `backup` where the update kept it: an archive goes, and a snapshot stays at its
@@ -239,30 +377,59 @@ const shownBackup = (backup) => (backup.file ? `the archive ${backup.file}` : `t
 // The last line of what a failed command said, without the words that name the command.
 const lastWords = (error) => error.message.trim().split('\n').at(-1).replace(/^(docker|git) \S+ failed \(\d+\): /, '');
 
-// The release the commit's Compose files are of, for what is said.
-const named = (files) => (releaseOf(files[0]) ? `Konzilo ${releaseOf(files[0])}` : 'the core');
+// How a major is to be named, as a refusal says it, and the form of one (ADR 0011).
+const HOW = 'such as "1", or below 1.0.0 "0.43"';
+export const MAJOR = /^(?:0\.(?:0|[1-9]\d*)|[1-9]\d*)$/;
 
-// Checks the signatures of the core's images the pin of the site of `server`, as serverOf() gives
-// it, names, and the lists of their contents, before any of them runs: the Compose files of the
-// release it pins.
-export async function checkImages(server, { log = () => {} } = {}) {
-  const files = server.composeFiles();
+// The precedence of the majors `a` and `b`, as compareVersions() gives it of their first releases.
+const firstOf = (major) => (major.includes('.') ? `${major}.0` : `${major}.0.0`);
+export const compareMajors = (a, b) => compareVersions(firstOf(a), firstOf(b));
+
+// The major the site's files at `commit` name, as engines.konzilo in their package.json, by
+// `server`'s Git, or a refusal that says why none is.
+function majorAt(server, commit) {
+  const at = `the site's files at ${commit.slice(0, 8)}`;
+  let manifest;
+  try {
+    manifest = JSON.parse(server.git.show(commit, 'package.json'));
+  } catch {
+    throw new UpdateRefusal(`${at} hold no package.json that names the major of Konzilo they are made for, as engines.konzilo, ${HOW}, so nothing is updated`);
+  }
+  const named = manifest?.engines?.konzilo;
+  if (named === undefined) throw new UpdateRefusal(`${at} name no major of Konzilo, as engines.konzilo in package.json, ${HOW}, so nothing is updated`);
+  if (typeof named !== 'string' || !MAJOR.test(named)) throw new UpdateRefusal(`${at} name engines.konzilo ${JSON.stringify(named)}, which is no major, ${HOW}, so nothing is updated`);
+  return named;
+}
+
+// Checks the signatures of the images of the release whose Compose files are in `at`, and the
+// lists of their contents, before any of them runs, `server` as serverOf() gives it, and says so
+// with `what` said of it: its Compose files.
+async function checkedImages(server, at, { log, what }) {
+  if (!at) throw new UpdateRefusal('no release of Konzilo is in use here: run it by Konzilo\'s command, konzilo, which takes the newest release of the major the site\'s files name');
+  const files = server.composeFiles(at);
   const references = imagesIn(files);
-  if (references.length === 0) throw new UpdateRefusal('the site pins no release of the core whose images a server pulls, in vendor/konzilo/ (site-template/README.md, A site that pins a release)');
-  log(`checking the signatures of the ${references.length} images of ${named(files)}`);
-  await server.verify(references);
+  if (references.length === 0) throw new UpdateRefusal(`the release at ${at} names no image of the core's that a server pulls: a server runs a release of Konzilo, as Konzilo's command takes it`);
+  log(`checking the signatures of the ${references.length} images of ${what}`);
+  await server.verify(references, at);
   return files;
 }
 
-// Starts the site of `server`, as serverOf() gives it, once the signatures of the core's images its
-// pin names check: { release }.
+// Checks the signatures of the core's images of the release the site of `server`, as serverOf()
+// gives it, runs, and the lists of their contents, before any of them runs: its Compose files.
+export async function checkImages(server, { log = () => {} } = {}) {
+  const files = server.composeFiles(server.core);
+  return checkedImages(server, server.core, { log, what: releaseOf(files[0]) ? `Konzilo ${releaseOf(files[0])}` : 'the core' });
+}
+
+// Starts the site of `server`, as serverOf() gives it, once the signatures of the images of the
+// release in use check: { release }.
 export async function startSite(server, { log = () => {} } = {}) {
   const unfinished = server.restoreUnfinished();
   if (unfinished) throw new UpdateRefusal(unfinishedSaid('the site is not started', unfinished));
   const files = await checkImages(server, { log });
   log('starting the site, which waits until every container is up');
   try {
-    server.up();
+    server.up(server.core);
   } catch (error) {
     const failed = server.failing().map(({ said }) => said);
     throw new UpdateRefusal(`the site did not start: ${(failed.length > 0 ? failed : [lastWords(error)]).join('; ')}`);
@@ -270,31 +437,119 @@ export async function startSite(server, { log = () => {} } = {}) {
   return { release: releaseOf(files[0]) };
 }
 
-// Updates the site of `server`, as serverOf() gives it: { from, to, updated } where it is updated or
-// already up to date; throws an UpdateRefusal, having changed nothing, or an UpdateFailure, once the
-// previous version is back, or not.
-export async function updateSite(server, { log = () => {} } = {}) {
+// The files the update takes, by `server` and what it was asked: { to, switching }, `to` their
+// commit and `switching` whether they come from a repository named now, whatever the folder held.
+// Where `repository` names one, the folder's repository becomes it, which `undo` puts back.
+function filesToTake(server, { releaseOnly, major, repository, log }) {
+  const { git } = server;
+  const from = git.head();
+  if (repository) {
+    try {
+      git.fetch();
+    } catch (error) {
+      const key = bySsh(repository) ? git.publicKey?.() : null;
+      if (key) log(`the account reaches ${repository} by SSH with its own key, which the repository is to let in, as a read-only deploy key: ${key}`);
+      throw new UpdateRefusal(`cannot fetch the site's files from ${repository}, so nothing is updated: ${lastWords(error)}`);
+    }
+    const to = git.remoteHead();
+    log(`the site's files come from ${repository} from now on, its branch at ${to.slice(0, 8)}`);
+    return { to, switching: true };
+  }
+  if (releaseOnly || major || git.remote() === null) return { to: from, switching: false };
+  git.fetch();
+  const to = git.upstream();
+  if (!to) throw new UpdateRefusal('the site\'s branch follows no branch of its repository, which an update takes its files from');
+  if (to !== from && !git.contains(from, to)) throw new UpdateRefusal(`the site's folder is at ${from.slice(0, 8)}, which its repository's branch does not hold: the branch was rewritten, or the folder has commits of its own. Bring the folder to the branch by hand`);
+  return { to, switching: false };
+}
+
+// The release to take of the major `named`, of `listed`, the address's releases, for a site that
+// runs `inUse`, `older` and `none` what a refusal says where `named` is older than the major of
+// `inUse`, and where it has no release: its version.
+function releaseFor({ named, listed, inUse, older, none }) {
+  const current = majorOf(inUse);
+  if (compareMajors(named, current) < 0) throw new UpdateRefusal(`${older} older than ${current}, the major of Konzilo ${inUse}, which the site runs: a server never goes back to an older release, so nothing is updated, and the site runs as it was`);
+  const version = releaseToTake({ releases: listed.map((one) => one.version), major: named, inUse });
+  if (version) return version;
+  // The address no longer lists the release in use, or anything newer of its major.
+  if (named === current) return inUse;
+  throw new UpdateRefusal(none);
+}
+
+// Updates the site of `server`, as serverOf() gives it, as the header says, with `releaseOnly`,
+// `major` or `repository` where the command was given one: { from, to, release, updated } where it
+// is updated or already up to date; throws an UpdateRefusal, having changed nothing, or an
+// UpdateFailure, once the previous version is back, or not.
+export async function updateSite(server, { log = () => {}, releaseOnly = false, major = null, repository = null } = {}) {
   if (!server.server) throw new UpdateRefusal('this folder holds no server.env: konzilo update runs on a server, in the site\'s folder');
   if (!server.owned()) throw new UpdateRefusal(`run it as the account that owns the site's folder, ${shownAccount(server.owner())}, such as: sudo -u ${sudoAccount(server.owner())} -i sh -c 'cd site && konzilo update'`);
   const unfinished = server.restoreUnfinished();
   if (unfinished) throw new UpdateRefusal(unfinishedSaid('nothing is updated', unfinished));
   const changes = server.git.changes();
-  if (changes.length > 0) throw new UpdateRefusal(`the site's folder has changes Git tracks and no commit holds, which an update would leave out or lose: ${changes.map((line) => line.slice(3)).join(', ')}. Commit them to the site repository, or set them aside, and update again`);
-  server.git.fetch();
-  const from = server.git.head();
-  const to = server.git.upstream();
-  if (!to) throw new UpdateRefusal('the site\'s branch follows no branch of its repository, which an update pulls');
-  const previous = server.composeFiles();
-  if (from === to) {
-    log(`the site is up to date, at ${from.slice(0, 8)}, ${named(previous)}`);
-    return { from, to, updated: false };
+  if (changes.length > 0) throw new UpdateRefusal(`the site's folder has changes Git tracks and no commit holds, which an update would leave out or lose: ${changes.map((line) => line.slice(3)).join(', ')}. Commit them, or set them aside, and update again`);
+  const { git } = server;
+  const inUse = server.inUse();
+  if (!inUse) throw new UpdateRefusal('the site runs no release yet: start it with konzilo start, which takes the newest release of the major its files name');
+  if (major) {
+    const remote = git.remote();
+    if (remote !== null) throw new UpdateRefusal(`the site's files come from ${remote}, whose developer names the major they are made for, as engines.konzilo in package.json: konzilo update takes it from there`);
+    if (server.ownTemplates()) throw new UpdateRefusal(`the site has templates of its own, whose developer names the major they are made for: name ${major} as engines.konzilo in its package.json, commit it, and run konzilo update`);
   }
-  if (!server.git.contains(from, to)) throw new UpdateRefusal(`the site's folder is at ${from.slice(0, 8)}, which its repository's branch does not hold: the branch was rewritten, or the folder has commits of its own. Bring the folder to the branch by hand`);
-  const files = server.composeFiles(to);
-  const references = imagesIn(files);
-  if (references.length === 0) throw new UpdateRefusal(`the site at ${to.slice(0, 8)} pins no release of the core whose images a server pulls, in vendor/konzilo/`);
-  log(`checking the signatures of the ${references.length} images of ${named(files)}, which ${to.slice(0, 8)} pins`);
-  await server.verify(references);
+
+  const from = git.head();
+  // The folder's repository before a repository named now, put back where the update does not go
+  // through.
+  const remoteBefore = repository ? git.remote() : undefined;
+  if (repository) git.setRemote(repository);
+  const putBack = () => {
+    if (repository) git.setRemote(remoteBefore);
+  };
+  let to;
+  let switching;
+  let version;
+  let listed;
+  let named;
+  // Whether the update writes the major --major names into the site's files, which name another.
+  let writing = false;
+  try {
+    ({ to, switching } = filesToTake(server, { releaseOnly, major, repository, log }));
+    listed = await server.releases();
+    const files = majorAt(server, to);
+    if (major) {
+      named = major;
+      writing = files !== major;
+      version = releaseFor({ named, listed, inUse, older: `${major} is`, none: `the release address, ${server.address}, lists no release of ${major}, so nothing is updated` });
+    } else {
+      named = files;
+      version = releaseFor({ named, listed, inUse, older: `the site's files at ${to.slice(0, 8)} name ${named},`, none: `the release address, ${server.address}, lists no release of ${named}, which the site's files at ${to.slice(0, 8)} name as engines.konzilo in package.json, so nothing is updated` });
+    }
+  } catch (error) {
+    putBack();
+    throw error;
+  }
+
+  // A newer major than the one the files name waits: for the site's developer, or, on a site that
+  // runs the built-in templates and has no repository, for its owner's command.
+  const newest = releaseToTake({ releases: listed.map((one) => one.version), major: null, inUse: null });
+  if (newest && compareMajors(majorOf(newest), named) > 0) {
+    const builtIn = !server.ownTemplates() && git.remote() === null;
+    log(`Konzilo ${newest}, of a newer major, ${majorOf(newest)}, is out: the site's files name ${named}, so it waits${builtIn ? `; take it, with its built-in templates, by: konzilo update --major ${majorOf(newest)}` : ' for the site\'s developer, who names it in them, as engines.konzilo in package.json'}`);
+  }
+  if (to === from && version === inUse && !writing) {
+    log(`the site is up to date, at ${from.slice(0, 8)}, with Konzilo ${inUse}, the newest release of ${named}`);
+    return { from, to, release: inUse, updated: false };
+  }
+
+  // The release, taken into the store, and its images' signatures checked, before anything runs.
+  const previous = server.core;
+  let next = previous;
+  try {
+    if (version !== inUse) next = await server.take(listed.find((one) => one.version === version));
+    await checkedImages(server, next, { log, what: `Konzilo ${version}, the newest release of ${named}, which ${writing ? `the site takes by --major ${major}` : `the site's files at ${to.slice(0, 8)} name`}` });
+  } catch (error) {
+    putBack();
+    throw error;
+  }
 
   const before = { data: server.dataVersions(), hosts: await server.answering() };
   // The hosts that did not answer before the update, such as where a name does not lead here yet,
@@ -303,42 +558,62 @@ export async function updateSite(server, { log = () => {} } = {}) {
   if (before.hosts.length === 0) log('no host of the site answered over HTTPS before the update, such as where its names do not lead to this server yet, so none is checked after it: the update goes by the containers\' health checks alone');
   else if (silent.length > 0) log(`${LIST.format(silent)} did not answer over HTTPS before the update, so ${silent.length === 1 ? 'it is' : 'they are'} not checked after it`);
   log('taking a backup first');
-  const backup = await server.backup(log);
+  let backup;
+  try {
+    backup = await server.backup(log);
+  } catch (error) {
+    putBack();
+    throw error;
+  }
   for (const words of backup.said ?? []) log(`the backup was not taken at ${words}`);
   log(`took ${shownBackup(backup)}`);
   // An archive's export has said so as it collected.
   if (backup.snapshot && backup.withoutRelease) log(`the snapshot leaves out the release in use: ${backup.withoutRelease}`);
-  log(`pulling ${to.slice(0, 8)} and the images it names`);
-  server.git.forward(to);
+
+  if (writing) {
+    to = git.writeMajor(major);
+    log(`the site's package.json names ${major} in a commit of its own, ${to.slice(0, 8)}, and the site runs Konzilo ${version}'s built-in templates`);
+  } else if (to !== from) {
+    log(`taking the site's files at ${to.slice(0, 8)}`);
+    if (switching) git.switchTo(to);
+    else git.forward(to);
+  }
+  const moved = to !== from;
+  log(`pulling the images of Konzilo ${version}`);
   try {
-    server.pull();
+    server.pull(next);
   } catch (error) {
-    server.git.back(from);
+    if (moved) git.back(from);
+    putBack();
     server.forget(backup);
-    throw new UpdateRefusal(`the images of ${named(files)} could not be pulled, so the site runs as it was, at ${from.slice(0, 8)}: ${lastWords(error)}`);
+    throw new UpdateRefusal(`the images of Konzilo ${version} could not be pulled, so the site runs as it was, Konzilo ${inUse} at ${from.slice(0, 8)}: ${lastWords(error)}`);
   }
 
-  log(`starting ${named(files)}, which waits until every container is up`);
+  log(`starting Konzilo ${version}, at ${to.slice(0, 8)}, which waits until every container is up`);
   let failed = [];
   try {
-    server.up();
+    server.up(next, { recreate: moved });
   } catch (error) {
-    failed = server.failing().map(({ said }) => said);
+    failed = server.failing(next).map(({ said }) => said);
     if (failed.length === 0) failed = [lastWords(error)];
   }
   if (failed.length === 0) failed = await server.untilAnswering(before.hosts);
   if (failed.length === 0) {
+    if (version !== inUse) server.record(version);
     server.forget(backup);
-    log(`updated the site from ${named(previous)}, at ${from.slice(0, 8)}, to ${named(files)}, at ${to.slice(0, 8)}`);
-    return { from, to, updated: true };
+    log(`updated the site from Konzilo ${inUse}, at ${from.slice(0, 8)}, to Konzilo ${version}, at ${to.slice(0, 8)}`);
+    return { from, to, release: version, updated: true };
   }
 
-  log(`${named(files)} did not come up: ${failed.join('; ')}`);
-  log(`bringing ${named(previous)}, at ${from.slice(0, 8)}, back`);
+  const was = `Konzilo ${inUse}, at ${from.slice(0, 8)}`;
+  const tried = `Konzilo ${version}, at ${to.slice(0, 8)}`;
+  log(`${tried} did not come up: ${failed.join('; ')}`);
+  log(`bringing ${was}, back`);
   // Each step of bringing it back, which where it fails says so, and the commands, from its own on,
-  // that finish it by hand; the backup taken in again where it is not known whether the data moved.
+  // that finish it by hand, by Konzilo's command, which runs the release in use, the previous one;
+  // the backup taken in again where it is not known whether the data moved.
   const byHand = {
-    stop: 'docker compose stop',
+    stop: 'konzilo compose stop',
     back: `git reset --hard ${from}`,
     restore: backup.file ? `konzilo import --replace ${backup.file}` : `konzilo restore --replace --destination ${backup.destination} ${backup.snapshot}`,
     up: 'konzilo start',
@@ -348,23 +623,26 @@ export async function updateSite(server, { log = () => {} } = {}) {
     try {
       return await run();
     } catch (error) {
-      throw new UpdateFailure(`the update to ${named(files)}, at ${to.slice(0, 8)}, did not come up: ${failed.join('; ')}; and bringing ${named(previous)}, at ${from.slice(0, 8)}, back failed as it ${doing}: ${lastWords(error)}. ${finishBy(left)}`);
+      throw new UpdateFailure(`the update to ${tried}, did not come up: ${failed.join('; ')}; and bringing ${was}, back failed as it ${doing}: ${lastWords(error)}. ${finishBy(left)}`);
     }
   };
-  await stepBack('stopped the new version', () => server.stop(), ['stop', 'back', 'restore', 'up']);
-  await stepBack('brought the previous commit back', () => server.git.back(from), ['back', 'restore', 'up']);
-  const after = await stepBack('read how far forward Forgejo\'s and the service\'s data had moved', () => server.dataVersions(), ['restore', 'up']);
+  await stepBack('stopped the new version', () => server.stop(next), ['stop', 'back', 'restore', 'up']);
+  await stepBack('brought the previous commit back', () => {
+    if (moved) git.back(from);
+    putBack();
+  }, ['back', 'restore', 'up']);
+  const after = await stepBack('read how far forward Forgejo\'s and the service\'s data had moved', () => server.dataVersions(previous), ['restore', 'up']);
   const choice = restoreChoice({ before: before.data, after });
   const parts = choice.moved.map((part) => (part === 'forgejo' ? 'Forgejo\'s' : 'the service\'s')).join(' and ');
   if (choice.restore) {
-    log(`taking the backup in again, ${shownBackup(backup)}, since ${parts} data had moved forward, which ${named(previous)} cannot read`);
+    log(`taking the backup in again, ${shownBackup(backup)}, since ${parts} data had moved forward, which Konzilo ${inUse} cannot read`);
     await stepBack('took the backup in again', () => server.restore(backup, log), ['restore', 'up']);
   }
   try {
-    server.up();
+    server.up(previous, { recreate: moved });
   } catch (error) {
-    const still = server.failing().map(({ said }) => said);
-    throw new UpdateFailure(`the update to ${named(files)} did not come up, ${failed.join('; ')}, and ${named(previous)} did not come up again either: ${(still.length > 0 ? still : [lastWords(error)]).join('; ')}. The backup taken before the update is ${shownBackup(backup)}. Once that is put right, start it by hand, as ${shownAccount(server.owner())} in the site's folder: ${byHand.up}`);
+    const still = server.failing(previous).map(({ said }) => said);
+    throw new UpdateFailure(`the update to Konzilo ${version} did not come up, ${failed.join('; ')}, and Konzilo ${inUse} did not come up again either: ${(still.length > 0 ? still : [lastWords(error)]).join('; ')}. The backup taken before the update is ${shownBackup(backup)}. Once that is put right, start it by hand, as ${shownAccount(server.owner())} in the site's folder: ${byHand.up}`);
   }
-  throw new UpdateFailure(`the update to ${named(files)}, at ${to.slice(0, 8)}, did not come up: ${failed.join('; ')}. ${named(previous)}, at ${from.slice(0, 8)}, runs again${choice.restore ? `, with the site as the backup taken before the update held it, since ${parts} data had moved forward${backup.withoutRelease ? ', but with no release in use, which the backup left out, so that the site answers only once a build has made one' : ''}` : ', with its data as it was, which had not moved forward'}; the backup taken before the update is ${shownBackup(backup)}`);
+  throw new UpdateFailure(`the update to ${tried}, did not come up: ${failed.join('; ')}. ${was}, runs again${choice.restore ? `, with the site as the backup taken before the update held it, since ${parts} data had moved forward${backup.withoutRelease ? ', but with no release in use, which the backup left out, so that the site answers only once a build has made one' : ''}` : ', with its data as it was, which had not moved forward'}; the backup taken before the update is ${shownBackup(backup)}`);
 }
