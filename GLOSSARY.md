@@ -490,6 +490,10 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Server test**: The test, `npm run server`, that makes a throwaway server and fresh names in the test zone, starts a site there as an own server is started, proves what no local copy can, holds it to its budgets, and removes the server and its names. _Avoid_: end-to-end test, smoke test, live test.
 
+**Candidate**: The release of the checkout that the server test makes once an invocation, as a release makes it, and both its files prove, its package as `npm pack` made it, which a release publishes once the server test certifies it (ADR 0107). _Avoid_: build, artefact, release candidate (for a version's `-rc` stand-ins).
+
+**Focused check**: A run of one scenario of the server test, `npm run server -- --focus <scenario>`, on fresh servers, with the setup it needs and nothing after it, which says so and certifies no release (ADR 0107). _Avoid_: quick server test, partial run, smoke test.
+
 **Budget**: A limit that a measure of the core's images or of a site on a server keeps within, and whose breach fails the run: each image's size, which the gate measures, and a site's start, idle memory, save to the public page and first byte of a page, which the server test measures on one server type, each set by measuring, held in `compose/budgets.json` and said in ADR 0005. _Avoid_: threshold, target, SLO.
 
 **Turn**: The one run at a time on a machine that may start Compose, a browser or an image build of the core, whichever clone or session it comes from: the gate, the acceptance suite or a file of it, a release's image builds and the server test's each take it first, wait while another run holds it, and give it back as they end, and a run one of them starts rides on its turn (ADR 0014). _Avoid_: slot, lock, mutex.

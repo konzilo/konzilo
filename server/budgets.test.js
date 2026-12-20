@@ -267,6 +267,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       await upload(remote, join(work, 'content'), ['.'], CONTENT);
       await remote.run(`chmod -R a+rX ${CONTENT} && mkdir -p -m 1777 ${CLONE}`, { quiet: true });
     });
+    const first = await reading();
     const pushed = Date.now();
     const commit = await setup('push', async () => {
       const said = (await compose(remote, site, `run --rm --no-deps -T --volume ${CONTENT}:/content:ro --volume ${CLONE}:/clone --entrypoint sh seed -s`, { input: PUSH })).trim().split('\n').at(-1);
@@ -275,7 +276,6 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     });
     assert.match(commit, /^[0-9a-f]{40}$/);
     say(`waiting for the first build of ${commit.slice(0, 8)}`);
-    const first = await reading();
     await setup('first build', () => built(commit, 10_800_000));
     await sampled('the first build', 1, (Date.now() - pushed) / 1000, first);
     say(`the first build with ${wanted.content} was public ${((Date.now() - pushed) / 60_000).toFixed(1)} min after the push`);

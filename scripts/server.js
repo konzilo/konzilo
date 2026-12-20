@@ -29,7 +29,6 @@ import { handOver, inputOf, RELEASE_BEFORE, THIS, unlikeMade, VERSIONS } from '.
 import { labFrom, leftOf } from '../server/lib/lab.js';
 import { certificatesLine, summaryOf, timerOf, verdictOf } from '../server/lib/record.js';
 import { makeReleases } from '../server/lib/release.js';
-import { removedOnce } from '../server/lib/run.js';
 import { focusFrom, SCENARIOS, wantedReleases } from '../server/lib/scenarios.js';
 import { openRun } from './gate-report.js';
 
@@ -61,18 +60,27 @@ say(`${focus ? `a focused check of ${focus}, which certifies no release` : 'ever
 
 const timer = timerOf({ file: 'images', run: record });
 let releases = null;
-const removeReleases = removedOnce(() => timer.time('cleanup', 'removal', () => releases?.remove()));
+// A signal stops the files, each of which removes what it made as it stops; the releases go once
+// they have.
+const stop = new AbortController();
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    say(`${signal}: stopping the files, each of which removes what it made first`);
+    stop.abort();
+  });
+}
 
 let summary = null;
 try {
   const wanted = wantedReleases({ focus, versions: VERSIONS, releaseBefore: RELEASE_BEFORE });
-  say(`making ${wanted.length > 0 ? wanted.map(({ version, role, scan }) => `${version}, ${role === 'candidate' ? 'the candidate' : `the release ${role}`}${scan ? ', scanned' : ''}`).join('; ') : 'no release, the release before being published'}, once for both files`);
+  say(`making ${wanted.length > 0 ? wanted.map(({ version, role, scan }) => `${version}, ${role === 'candidate' ? 'the candidate' : `the release ${role}`}${scan ? ', scanned' : ''}`).join('; ') : 'no release, the release before being published'}${focus ? '' : ', once for both files'}`);
   releases = await makeReleases({ core, name: `konzilo-server-test-${process.pid}`, versions: wanted, say, timer });
+  if (stop.signal.aborted) throw new Error('stopped by a signal');
   process.env.KONZILO_SERVER_RELEASES = handOver(releases, { folder: dirname(releases.releases), input });
   Object.assign(process.env, record.env);
 
   const files = (focus ? SCENARIOS[focus].files : ['site', 'budgets']).map((file) => join(core, 'server', `${file}.test.js`));
-  const stream = run({ files, concurrency: 1, timeout: 7_200_000 });
+  const stream = run({ files, concurrency: 1, timeout: 7_200_000, signal: stop.signal });
   stream.on('test:summary', (data) => {
     if (!data.file) summary = data;
   });
@@ -81,7 +89,7 @@ try {
 } catch (error) {
   say(`stopped before the files: ${error.message}`);
 } finally {
-  await removeReleases().catch((error) => say(`the releases could not all be removed: ${error.message}`));
+  await timer.time('cleanup', 'removal', () => releases?.remove()).catch((error) => say(`the releases could not all be removed: ${error.message}`));
 }
 
 // What the run's record says, once both files are done.
