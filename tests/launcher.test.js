@@ -434,4 +434,13 @@ describe('run from a folder a symbolic link leads to', () => {
     assert.equal(ran.status, 1, ran.stderr);
     assert.match(ran.stderr, /^konzilo: the release address, .*, did not answer/);
   });
+
+  test('runs all the same through a link to the launcher itself, as a command named konzilo that leads to it', async () => {
+    const command = join(folder, 'konzilo-link');
+    symlinkSync(LAUNCHER, command);
+    const silent = await silentAddress();
+    const ran = spawnSync(process.execPath, [command, '--version'], { cwd: folder, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: join(folder, 'home-linked'), KONZILO_SIGNING_PUBLIC_KEY: keyFile, KONZILO_RELEASE_ADDRESS: silent } });
+    assert.equal(ran.status, 1, ran.stderr);
+    assert.match(ran.stderr, /^konzilo: the release address, .*, did not answer/);
+  });
 });
