@@ -7,7 +7,7 @@
 // the run.
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,13 +41,18 @@ describe('a release\'s files, signed by cosign and checked by Konzilo\'s command
   const password = process.env.COSIGN_PASSWORD;
 
   // Konzilo's command outside a site's folder, which takes the newest release the address lists,
-  // checked against `key`'s file, else the core's maintainers'.
-  const launched = (key) => {
+  // checked against `key`'s file, else the core's maintainers': { status, stderr }. It runs beside
+  // the test, whose address answers it, which a run that waited for it would keep from answering.
+  const launched = (key) => new Promise((done, fail) => {
     const env = { ...process.env, KONZILO_RELEASE_ADDRESS: address.address, KONZILO_STORE: store };
     for (const name of ['KONZILO_SIGNING_PUBLIC_KEY', 'KONZILO_CHECKOUT', 'KONZILO_CORE', 'KONZILO_SITE_DIR', 'KONZILO_RELEASE']) delete env[name];
     if (key) env.KONZILO_SIGNING_PUBLIC_KEY = key;
-    return run(process.execPath, [join(core, 'src/launcher/main.js'), '--version'], { cwd: elsewhere, env });
-  };
+    const child = spawn(process.execPath, [join(core, 'src/launcher/main.js'), '--version'], { cwd: elsewhere, env, stdio: ['ignore', 'ignore', 'pipe'] });
+    const said = [];
+    child.stderr.on('data', (chunk) => said.push(chunk));
+    child.on('error', fail);
+    child.on('close', (status) => done({ status, stderr: Buffer.concat(said).toString('utf8') }));
+  });
   const taken = () => (existsSync(join(store, 'releases')) ? readdirSync(join(store, 'releases')).filter((name) => /^\d+\.\d+\.\d+$/.test(name)) : []);
 
   before(async () => {
@@ -82,8 +87,8 @@ describe('a release\'s files, signed by cosign and checked by Konzilo\'s command
     assert.equal(bundle.messageSignature.messageDigest.algorithm, 'SHA2_256');
   });
 
-  test('refuses the files against the core\'s maintainers\' key, which did not sign them, and takes nothing', () => {
-    const refused = launched();
+  test('refuses the files against the core\'s maintainers\' key, which did not sign them, and takes nothing', async () => {
+    const refused = await launched();
     assert.equal(refused.status, 1, refused.stderr);
     assert.match(refused.stderr, new RegExp(`^konzilo: kntnt-konzilo-${escaped(version)}\\.tgz is not signed by the key it is checked against`, 'm'));
     assert.deepEqual(taken(), []);
@@ -94,9 +99,9 @@ describe('a release\'s files, signed by cosign and checked by Konzilo\'s command
     for (const name of [`kntnt-konzilo-${version}.tgz`, `konzilo-compose-${version}.tgz`]) assert.doesNotThrow(() => checkFile({ file: join(releases, release, name), key }), name);
   });
 
-  test('refuses a Compose file changed after it was signed, and takes nothing', () => {
+  test('refuses a Compose file changed after it was signed, and takes nothing', async () => {
     appendFileSync(join(releases, release, `konzilo-compose-${version}.tgz`), 'changed on its way');
-    const refused = launched(join(folder, 'keys', 'cosign.pub'));
+    const refused = await launched(join(folder, 'keys', 'cosign.pub'));
     assert.equal(refused.status, 1, refused.stderr);
     assert.match(refused.stderr, new RegExp(`^konzilo: konzilo-compose-${escaped(version)}\\.tgz does not match the bundle of its signature`, 'm'));
     assert.deepEqual(taken(), []);
