@@ -89,8 +89,8 @@ export const hashOf = (plan) => {
 // every file is due; `local` each file that stays on the Mac, { owner, why }; `budgets` the gate's
 // time budgets; `times` each file's measured time; `workers` the most runners; `setup` what each
 // repeats; `inputs` what the files run on that the commit fixes, which a group's result must
-// match. Gives { commit, inputs, required, kept, local, checks, groups, weights, why, due, workers, says,
-// hash }: the groups, the local files and the kept passes are the required set, each file once.
+// match. Gives { commit, inputs, required, kept, local, checks, groups, weights, budgets, why, due,
+// workers, says, hash }: the groups, the local files and the kept passes are the required set, each file once.
 export function planOf({ commit, files, selection = null, local = {}, budgets, times = {}, workers = WORKERS, setup = SETUP, inputs = {} }) {
   const required = [...files].sort();
   const known = new Set(required);
@@ -107,6 +107,8 @@ export function planOf({ commit, files, selection = null, local = {}, budgets, t
   const groups = groupsOf(due, weights, countOf(due, weights, { workers, setup })).map((group) => ({ ...group, deadline: deadlineOf(group.files, { budgets, weights }) }));
   const why = Object.fromEntries(due.map((file) => [file, chosen.get(file).why]));
   const says = due.length === 0 ? 'no acceptance file is due, so no group runs' : `${due.length} files due in ${groups.length} groups`;
-  const plan = { commit, inputs, required, kept, local: stays, checks: CHECKS, groups, weights, why, due: due.length, workers, says };
+  // Each file's budget, which its runs are held to wherever they run, and not what a result says.
+  const allowed = Object.fromEntries(due.map((file) => [file, budgetOf(budgets, file)]));
+  const plan = { commit, inputs, required, kept, local: stays, checks: CHECKS, groups, weights, budgets: allowed, why, due: due.length, workers, says };
   return { ...plan, hash: hashOf(plan) };
 }
