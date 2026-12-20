@@ -104,6 +104,15 @@ export function profileOf(clone) {
 
 const ROLES = ['web', 'builder', 'service', 'typesense', 'backup'];
 
+// What an image holds, from what `docker image inspect` says of it: its layers and its
+// configuration, without the labels Compose gives an image it builds, which name the project that
+// built it rather than anything in it.
+export function digestOf(inspected) {
+  const config = { ...(inspected?.Config ?? {}) };
+  config.Labels = Object.fromEntries(Object.entries(config.Labels ?? {}).filter(([label]) => !label.startsWith('com.docker.compose.')));
+  return JSON.stringify([inspected?.RootFS?.Layers ?? null, config]);
+}
+
 // The versions a site resolves now and its images' digests, from a site new-site makes in `clone`:
 // its install resolved by npm, with no install, and its five images built by Compose, as a site's
 // start builds them, read by their layers and configuration, which a build from Docker's cache
@@ -135,7 +144,10 @@ export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n
     const build = spawnSync('docker', ['compose', 'build', '--quiet'], { cwd: directory, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
     if (build.status !== 0) say(`gate: the probe site's images did not build:\n${(build.stderr ?? '').split('\n').slice(-20).join('\n')}`);
     else {
-      const digests = images.map((image) => read('docker', ['image', 'inspect', image, '--format', '{{json .RootFS.Layers}} {{json .Config}}']));
+      const digests = images.map((image) => {
+        const inspected = read('docker', ['image', 'inspect', image, '--format', '{{json .}}']);
+        return inspected && digestOf(JSON.parse(inspected));
+      });
       built = digests.every(Boolean) ? hash(digests.map((digest, at) => `${ROLES[at]} ${digest}`)) : null;
     }
     if (built === null) say("gate: the images' digests could not be read");

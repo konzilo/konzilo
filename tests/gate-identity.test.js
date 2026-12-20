@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { browsersOf, profileOf, resolvedFrom, treeOf } from '../scripts/gate-identity.js';
+import { browsersOf, digestOf, profileOf, resolvedFrom, treeOf } from '../scripts/gate-identity.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 
@@ -80,4 +80,16 @@ test("reads a clone's browsers and the profile its harness makes sites in", () =
     rmSync(clone, { recursive: true, force: true });
   }
   assert.equal(profileOf(core), 'ceilings');
+});
+
+test("reads an image by its layers and configuration, not by the project Compose built it for", () => {
+  const image = (project, layers = ['sha256:a', 'sha256:b'], labels = {}) => ({
+    Id: `sha256:${project}`,
+    Created: project === 'one' ? '2026-12-01T00:00:00Z' : '2026-12-02T00:00:00Z',
+    RootFS: { Type: 'layers', Layers: layers },
+    Config: { Env: ['PATH=/usr/bin'], Cmd: ['node'], Labels: { 'com.docker.compose.project': project, 'com.docker.compose.service': 'web', 'com.docker.compose.version': '5.7.1', ...labels } },
+  });
+  assert.equal(digestOf(image('one')), digestOf(image('two')));
+  assert.notEqual(digestOf(image('one')), digestOf(image('one', ['sha256:a', 'sha256:c'])));
+  assert.notEqual(digestOf(image('one')), digestOf(image('one', undefined, { 'org.opencontainers.image.version': '2' })));
 });
