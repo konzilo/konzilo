@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A press on a button of an image's dialog in a body, or of the dialog *Focal point…* opens, is no longer lost while the picture is still coming in. The dialog now keeps room for the picture at the most it takes, 320 pixels high, whatever picture comes, so that its buttons stay where they stood as the picture comes in.
+
 ## [0.41.1] – 2026-12-20
 
 ### Fixed

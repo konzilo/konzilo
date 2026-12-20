@@ -41,6 +41,12 @@
    (focal-point.js), the hint under it and the button that clears the point. */
 .konzilo-focal { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font: 14px/1.4 var(--sui-font-family-default, system-ui, sans-serif); color: var(--sui-primary-foreground-color, inherit); }
 .konzilo-focal [hidden] { display: none !important; }
+/* The room the picture takes: none beside the picture's own, but in a dialog the most the picture
+   can take, whatever picture comes, so that the dialog keeps its size. Its picture may come a
+   moment after it opens, and a dialog drawn around the page's middle that grew then would move
+   its buttons from under a press begun on one, which would end on something else. */
+.konzilo-focal-stage { display: contents; }
+.konzilo-dialog .konzilo-focal-stage { display: block; align-self: stretch; height: 320px; line-height: 0; }
 .konzilo-focal-picture { position: relative; display: inline-block; max-width: 100%; line-height: 0; cursor: crosshair; touch-action: none; user-select: none; }
 .konzilo-focal-picture img { display: block; max-width: 100%; max-height: 320px; border-radius: 4px; }
 .konzilo-focal-frame { position: absolute; box-sizing: border-box; border: 2px dashed #fff; outline: 1px solid rgb(0 0 0 / 0.6); pointer-events: none; }
