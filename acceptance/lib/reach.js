@@ -6,8 +6,8 @@
 // a site is as it was.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const core = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '');
@@ -34,25 +34,47 @@ export function reachOverride(config, { root = core, folder }) {
   return { services };
 }
 
-// The Compose files a command in `directory` takes, as Compose finds them by itself: `given`, or
-// the site's own file and its override, where it has one.
-const filesOf = (directory, given) => {
+// The COMPOSE_FILE the env files `names` give, COMPOSE_ENV_FILES's list, else the folder's `.env`,
+// in `directory`, the last word of the last file winning, as Compose reads them; null for none.
+const fromEnvFiles = (directory, names) => {
+  let value = null;
+  for (const name of (names || '.env').split(',').map((one) => one.trim()).filter(Boolean)) {
+    let text;
+    try {
+      text = readFileSync(isAbsolute(name) ? name : join(directory, name), 'utf8');
+    } catch {
+      continue;
+    }
+    for (const line of text.split('\n')) {
+      const said = /^\s*(?:export\s+)?COMPOSE_FILE\s*=\s*(.*?)\s*$/.exec(line);
+      if (said) value = said[1].replace(/^(['"])(.*)\1$/, '$2');
+    }
+  }
+  return value || null;
+};
+
+// The Compose files a command in `directory` takes, as Compose finds them by itself: `given`, the
+// shell's own, else those the env files name, else the site's own file and its override, where it
+// has one.
+const filesOf = (directory, given, envFiles) => {
   if (given) return given.split(':');
+  const named = fromEnvFiles(directory, envFiles);
+  if (named) return named.split(':');
   const base = BASE.find((name) => existsSync(join(directory, name)));
   const override = OVERRIDE.find((name) => existsSync(join(directory, name)));
   return [base, override].filter(Boolean);
 };
 
 // Has `env`'s COMPOSE_FILE name the reach's Compose file, `file`, last, after the files Compose
-// finds by itself in `directory`, or after those set in its place, however and whenever a test or
-// the harness sets them, so that a site started under any profile or with files of its own still
+// finds by itself in `directory`, those an env file names among them, or after those set in its
+// place, however and whenever a test or the harness sets them, so that a site started under any profile or with files of its own still
 // records. Gives `env`.
 export function namingReach(env, { directory, file }) {
   let given = env.COMPOSE_FILE;
   Object.defineProperty(env, 'COMPOSE_FILE', {
     enumerable: true,
     configurable: true,
-    get: () => [...filesOf(directory, given).filter((one) => one !== file), file].join(':'),
+    get: () => [...filesOf(directory, given, env.COMPOSE_ENV_FILES).filter((one) => one !== file), file].join(':'),
     set: (value) => {
       given = value;
     },

@@ -14,20 +14,49 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 
 // What no measure reaches, and so runs every file when it changes: `version` says that a change to
-// package.json or the lock is to the core's version alone, which the record reaches as a file.
-const GATE_CODE = /^scripts\/(?:gate[^/]*|reach-recorder|acceptance|turn|teardown|repeat)\.js$/;
-export function unmeasured(path, { version = false } = {}) {
+// package.json or the lock is to the core's version alone, which the record reaches as a file, and
+// `gate` that the path is the gate's own code (gateCode()), which decides what every file runs on.
+export function unmeasured(path, { version = false, gate = false } = {}) {
+  if (gate) return true;
   if ((path === 'package.json' || path === 'package-lock.json') && version) return false;
   if (path === 'package.json' || path === 'package-lock.json' || path === 'versions.env' || path === 'scripts/versions') return true;
   if (path.startsWith('compose/')) return path !== 'compose/README.md' && path !== 'compose/accepted-vulnerabilities.json';
   if (path.startsWith('acceptance/lib/') || path.startsWith('tests/lib/')) return true;
   if (/(^|\/)(Dockerfile|\.dockerignore|compose\.ya?ml)$/.test(path) || path === '.gitattributes') return true;
-  return GATE_CODE.test(path);
+  return false;
+}
+
+// The modules a module's text imports by a relative path, statically or by a literal dynamic
+// import, in the order it names them. A word in a comment that reads as one counts too, which runs
+// more, never less.
+export function importsOf(text) {
+  return [...new Set([...String(text ?? '').matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.\.?\/[^'"]+)['"]/g)].map(([, specifier]) => specifier))];
+}
+
+// The gate's own code: every module of the tree that scripts/gate.js imports, and they import, and
+// the recorder every run loads, by `read(path)`, a path's text or null, sorted. Taken from the
+// imports, so that a module the gate gains is its code at once.
+const GATE_ROOTS = ['scripts/gate.js', 'scripts/reach-recorder.js'];
+export function gateCode(read) {
+  const found = new Set();
+  const waiting = [...GATE_ROOTS];
+  while (waiting.length > 0) {
+    const path = waiting.pop();
+    if (found.has(path)) continue;
+    found.add(path);
+    const text = read(path);
+    if (text === null || text === undefined) continue;
+    for (const specifier of importsOf(text)) {
+      const next = posix.normalize(posix.join(posix.dirname(path), specifier));
+      if (!next.startsWith('../') && !found.has(next)) waiting.push(next);
+    }
+  }
+  return [...found].sort();
 }
 
 // Programs of the tree other than Node, by what they read of it: `trees` throughout, `files` each.
@@ -103,8 +132,8 @@ export function reachedBy(reach, changes) {
   const trees = new Set(reach.trees);
   const always = [];
   const reached = [];
-  for (const { status, path, version = false } of changes) {
-    if (unmeasured(path, { version })) {
+  for (const { status, path, version = false, gate = false } of changes) {
+    if (unmeasured(path, { version, gate })) {
       always.push(path);
       continue;
     }
@@ -216,6 +245,8 @@ export function changesBetween(cwd, from, to) {
   const listed = git(['diff', '--name-status', '--no-renames', '-z', from, to], cwd);
   if (listed === null) return null;
   const words = listed.split('\0').filter((word) => word !== '');
+  // The gate's code on either side: a module it gained or lost is its code too.
+  const code = new Set(['from', 'to'].flatMap((side) => gateCode((path) => git(['show', `${side === 'from' ? from : to}:${path}`], cwd))));
   const changes = [];
   for (let at = 0; at + 1 < words.length; at += 2) {
     const status = words[at][0];
@@ -226,7 +257,7 @@ export function changesBetween(cwd, from, to) {
       const after = git(['show', `${to}:${path}`], cwd);
       version = before !== null && after !== null && versionOnly(before, after, path);
     }
-    changes.push({ status, path, version });
+    changes.push({ status, path, version, gate: code.has(path) });
   }
   return changes;
 }

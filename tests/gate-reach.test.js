@@ -11,13 +11,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { changesBetween, collectReach, editorSources, reachedBy, reachEnv, reachFrom, reachStore, recordsIn, unmeasured, versionOnly } from '../scripts/gate-reach.js';
+import { changesBetween, collectReach, editorSources, gateCode, importsOf, reachedBy, reachEnv, reachFrom, reachStore, recordsIn, unmeasured, versionOnly } from '../scripts/gate-reach.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const temporary = (name) => mkdtempSync(join(tmpdir(), `konzilo-gate-reach-${name}-`));
 
 test('what no measure reaches: the Compose files, the images, the pins, the lock, the shared harness and the gate', () => {
-  for (const path of ['compose/compose.yaml', 'compose/web/Caddyfile', 'compose/builder/Dockerfile', 'compose/seed/seed.js', 'versions.env', 'scripts/versions', 'package-lock.json', 'package.json', 'acceptance/lib/site.js', 'tests/lib/astro.js', 'scripts/gate.js', 'scripts/gate-passes.js', 'scripts/gate-reach.js', 'scripts/reach-recorder.js', 'scripts/acceptance.js', 'scripts/turn.js', 'site-template/files/compose.yaml', '.dockerignore']) {
+  for (const path of ['compose/compose.yaml', 'compose/web/Caddyfile', 'compose/builder/Dockerfile', 'compose/seed/seed.js', 'versions.env', 'scripts/versions', 'package-lock.json', 'package.json', 'acceptance/lib/site.js', 'tests/lib/astro.js', 'site-template/files/compose.yaml', '.dockerignore']) {
     assert.equal(unmeasured(path), true, path);
   }
   for (const path of ['src/service/index.js', 'bin/konzilo.js', 'site-template/demo-content/posts/a.md', 'CHANGELOG.md', 'compose/README.md', 'compose/accepted-vulnerabilities.json', 'server/site.test.js', 'docs/adr/0001-x.md', 'acceptance/archive.test.js', 'scripts/images.js']) {
@@ -111,11 +111,11 @@ test("what changed between two commits, a release's version among it", () => {
     git('add', '--all');
     git('commit', '--quiet', '-m', 'two');
     assert.deepEqual(changesBetween(folder, one, 'HEAD'), [
-      { status: 'M', path: 'package-lock.json', version: true },
-      { status: 'M', path: 'package.json', version: true },
-      { status: 'M', path: 'src/a.js', version: false },
-      { status: 'D', path: 'src/b.js', version: false },
-      { status: 'A', path: 'src/c.js', version: false },
+      { status: 'M', path: 'package-lock.json', version: true, gate: false },
+      { status: 'M', path: 'package.json', version: true, gate: false },
+      { status: 'M', path: 'src/a.js', version: false, gate: false },
+      { status: 'D', path: 'src/b.js', version: false, gate: false },
+      { status: 'A', path: 'src/c.js', version: false, gate: false },
     ]);
     assert.equal(changesBetween(folder, 'f'.repeat(40), 'HEAD'), null);
   } finally {
@@ -177,5 +177,44 @@ test("the core's version is read when it is first asked for, so that a service's
     assert.ok(asked.lines.includes('f package.json'), asked.lines.join('\n'));
   } finally {
     rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("the gate's code is what scripts/gate.js imports, module by module, so that a module it gains runs every file when it changes", () => {
+  assert.deepEqual(importsOf("import { a } from './a.js';\nimport './b.js';\nconst c = await import('../c.js');\nimport x from 'node:fs';\nexport { d } from './d.js';"), ['./a.js', './b.js', '../c.js', './d.js']);
+  const texts = { 'scripts/gate.js': "import { x } from './gate-x.js';\nimport { images } from './candidate-images.js';", 'scripts/gate-x.js': "import '../src/shared.js';", 'scripts/candidate-images.js': '', 'src/shared.js': '' };
+  assert.deepEqual(gateCode((path) => texts[path] ?? null), ['scripts/candidate-images.js', 'scripts/gate-x.js', 'scripts/gate.js', 'scripts/reach-recorder.js', 'src/shared.js']);
+  // The real gate's, read from this tree.
+  const code = gateCode((path) => {
+    try {
+      return readFileSync(join(core, path), 'utf8');
+    } catch {
+      return null;
+    }
+  });
+  for (const path of ['scripts/gate.js', 'scripts/gate-passes.js', 'scripts/gate-reach.js', 'scripts/gate-files.js', 'scripts/turn.js', 'scripts/reach-recorder.js']) assert.ok(code.includes(path), path);
+  assert.equal(unmeasured('scripts/candidate-images.js', { gate: true }), true);
+  assert.equal(unmeasured('scripts/candidate-images.js'), false);
+});
+
+test('what changed is marked as the gate\'s code where the gate imports it on either side', () => {
+  const repository = temporary('gate-code');
+  try {
+    const git = (...args) => execFileSync('git', args, { cwd: repository, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@localhost.invalid', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@localhost.invalid' } }).trim();
+    git('init', '-q');
+    mkdirSync(join(repository, 'scripts'));
+    writeFileSync(join(repository, 'scripts/gate.js'), "import './gate-x.js';\n");
+    writeFileSync(join(repository, 'scripts/gate-x.js'), '');
+    writeFileSync(join(repository, 'scripts/candidate-images.js'), '');
+    git('add', '-A');
+    git('commit', '-qm', 'one');
+    const from = git('rev-parse', 'HEAD');
+    writeFileSync(join(repository, 'scripts/gate.js'), "import './gate-x.js';\nimport './candidate-images.js';\n");
+    writeFileSync(join(repository, 'scripts/candidate-images.js'), 'export const images = 1;\n');
+    git('commit', '-qam', 'two');
+    const changes = changesBetween(repository, from, git('rev-parse', 'HEAD'));
+    assert.deepEqual(changes.map(({ path, gate }) => [path, gate]), [['scripts/candidate-images.js', true], ['scripts/gate.js', true]]);
+  } finally {
+    rmSync(repository, { recursive: true, force: true });
   }
 });

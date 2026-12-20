@@ -175,8 +175,12 @@ const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
   if (failed) console.log(`  stopped at: ${failed}`);
   sampler.run.write('results.json', { gate, commit: full, mode, outcome, phases, record: record.path });
   sampler.end(outcome.outcome === 'passed' ? 'passed' : outcome.outcome === 'incomplete' ? 'incomplete' : 'failed');
-  if (outcome.outcome === 'passed' && mode !== 'short') console.log(`\ngate passed: ${commit}, on this machine, in Linux, and in Compose with three browser engines${outcome.whole ? '' : `, ${outcome.kept.length} of its files' passes kept`}`);
-  process.exit(stoppedBy ? 128 + constants.signals[stoppedBy] : outcome.outcome === 'passed' ? 0 : 1);
+  // A gate that passed leaves its line red where a red gate before it is neither fixed and gated
+  // nor settled: a red that passes once again is no red explained (waves.md, A red gate).
+  const red = outcome.outcome === 'passed' && mode !== 'short' && lineOf(history, lineIn(root, full)) === 'red';
+  if (red) console.log(`\ngate passed on its own files, but its line stays red: a red gate before it on this line is neither fixed and gated on a later commit nor settled; \`node scripts/gate-record.js\` says its open reds, and \`settle\` what it lacks`);
+  else if (outcome.outcome === 'passed' && mode !== 'short') console.log(`\ngate passed: ${commit}, on this machine, in Linux, and in Compose with three browser engines${outcome.whole ? '' : `, ${outcome.kept.length} of its files' passes kept`}`);
+  process.exit(stoppedBy ? 128 + constants.signals[stoppedBy] : outcome.outcome === 'passed' && !red ? 0 : 1);
 };
 let identity = null;
 let first = null;

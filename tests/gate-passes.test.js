@@ -117,14 +117,53 @@ test('a red gate on the line holds a pass back until a green gate on a commit th
   assert.equal(lineOf(history, upTo('c3')), 'red');
   assert.equal(lineOf(history, upTo('c1')), 'passed');
   assert.equal(lineOf(history, { onLine: () => false, contains }), null);
-  // A green gate after the red one, on an earlier commit, clears nothing; one on a commit that
-  // holds the red one's does.
-  const older = historyOf([...gate('g2', { commit: 'c2', results: { [A]: 'red' }, outcome: 'red' }), ...gate('g4', { commit: 'c1', results: allPassed, outcome: 'passed' })]);
+  // A green gate after the red one, on an earlier commit, clears nothing; one on a later commit
+  // that holds the red one's, and the fix of a red found in its test, does.
+  const fixed = { kind: 'look', at: '2026-12-02T00:00:00Z', gate: 'g2', file: A, cause: 'test' };
+  const older = historyOf([...gate('g2', { commit: 'c2', results: { [A]: 'red' }, outcome: 'red' }), fixed, ...gate('g4', { commit: 'c1', results: allPassed, outcome: 'passed' })]);
   assert.equal(lineOf(older, upTo('c3')), 'red');
-  const cleared = historyOf([...gate('g2', { commit: 'c2', results: { [A]: 'red' }, outcome: 'red' }), ...gate('g4', { commit: 'c3', results: allPassed, outcome: 'passed' })]);
+  const cleared = historyOf([...gate('g2', { commit: 'c2', results: { [A]: 'red' }, outcome: 'red' }), fixed, ...gate('g4', { commit: 'c3', results: allPassed, outcome: 'passed' })]);
   assert.equal(lineOf(cleared, upTo('c4')), 'passed');
   const settled = historyOf([...gate('g1', { commit: 'c1', results: { [A]: 'red' }, outcome: 'red' }), { kind: 'settled', at: '2026-12-02T00:00:00Z', gate: 'g1', commit: 'c2', files: [A] }]);
   assert.equal(lineOf(settled, upTo('c2')), 'settled');
+});
+
+test('a red not fixed is cleared by no later green gate, only by its settlement after its ten runs alone', () => {
+  // F red in g1; g2 runs it on the same commit, with no fix, and it passes once.
+  const red = gate('g1', { commit: 'c2', results: { [A]: 'red', [B]: 'passed', [C]: 'passed' }, outcome: 'red' });
+  const again = gate('g2', { commit: 'c2', results: { [A]: 'passed', [B]: 'kept', [C]: 'kept' }, outcome: 'passed' });
+  const look = (cause) => [{ kind: 'look', at: '2026-12-02T00:00:00Z', gate: 'g1', file: A, cause }];
+  assert.equal(lineOf(historyOf([...red, ...again]), upTo('c2')), 'red', 'no look');
+  for (const cause of ['unexplained', 'machine', 'test', 'product']) assert.equal(lineOf(historyOf([...red, ...look(cause), ...again]), upTo('c2')), 'red', `${cause}, on the same commit`);
+  // On a later commit, a red found in its test or the product is fixed there, and a green gate clears it.
+  const later = gate('g2', { commit: 'c3', results: { [A]: 'passed', [B]: 'kept', [C]: 'kept' }, outcome: 'passed' });
+  for (const cause of ['test', 'product']) assert.equal(lineOf(historyOf([...red, ...look(cause), ...later]), upTo('c3')), 'passed', cause);
+  for (const cause of ['unexplained', 'machine']) assert.equal(lineOf(historyOf([...red, ...look(cause), ...later]), upTo('c3')), 'red', cause);
+  // Settled, the line is clear, and its latest green word is the green gate after it.
+  assert.equal(lineOf(historyOf([...red, ...look('unexplained'), ...later, { kind: 'settled', at: '2026-12-03T00:00:00Z', gate: 'g1', commit: 'c3', files: [A] }]), upTo('c3')), 'passed');
+  assert.equal(lineOf(historyOf([...red, ...look('unexplained'), { kind: 'settled', at: '2026-12-03T00:00:00Z', gate: 'g1', commit: 'c2', files: [A] }]), upTo('c2')), 'settled');
+  // A gate red for a check alone is cleared by a green gate on any commit that holds it.
+  const check = [...gate('g1', { commit: 'c2', results: allPassed, outcome: 'red' }), { kind: 'phase', gate: 'g1', at: '2026-12-01T00:00:00Z', name: 'mac', ms: 1000, ok: false }];
+  assert.equal(lineOf(historyOf([...check, ...again]), upTo('c2')), 'passed');
+});
+
+test('a red gate with reds of both kinds is settled once the fixed ones passed in a gate on a later commit, and the others ran ten times alone', () => {
+  const events = [
+    ...gate('g1', { commit: 'c1', results: { [A]: 'red', [B]: 'red', [C]: 'passed' }, outcome: 'red' }),
+    { kind: 'look', at: '2026-12-02T00:00:00Z', gate: 'g1', file: A, cause: 'product' },
+    { kind: 'look', at: '2026-12-02T00:00:00Z', gate: 'g1', file: B, cause: 'unexplained', issue: '#9001' },
+    ...gate('g2', { commit: 'c2', results: { [A]: 'passed', [B]: 'passed', [C]: 'kept' }, outcome: 'passed' }),
+    { kind: 'checks', at: '2026-12-03T01:00:00Z', commit: 'c3', passed: true },
+    { kind: 'repeat', at: '2026-12-03T02:00:00Z', file: B, commit: 'c3', profile: 'ceilings', browsers: machine.browsers, times: 10, passed: 10, reds: 0, clean: true },
+  ];
+  const changed = { c1: ['src/service/index.js'], c2: ['docs/agents/waves.md'] };
+  const result = settlementOf({ history: historyOf(events), gate: 'g1', commit: 'c3', changedSince: (commit) => changed[commit] ?? null, contains });
+  assert.deepEqual(unmet(result), [], result.conditions.map(({ says }) => says).join('\n'));
+  assert.deepEqual(result.files, [B]);
+  assert.deepEqual(result.gates, ['g1', 'g2']);
+  // With no green gate on a later commit, the fix is not gated, and the change since is the product's.
+  const ungated = settlementOf({ history: historyOf(events.filter(({ gate: name }) => name !== 'g2')), gate: 'g1', commit: 'c3', changedSince: (commit) => changed[commit] ?? null, contains });
+  assert.deepEqual(unmet(ungated), [2, 3]);
 });
 
 test('a file with an open red runs at every gate and keeps no pass, until the red is closed', () => {
@@ -332,12 +371,16 @@ test('a change to a data file the builder read runs the files whose runs read it
   assert.deepEqual(run(select([{ status: 'A', path: 'src/migrations/0099-new.js', version: false }])), [B]);
 });
 
-test('a change under compose/, to the lock or to acceptance/lib/ runs every file', () => {
-  for (const path of ['compose/compose.yaml', 'compose/web/Caddyfile', 'package-lock.json', 'acceptance/lib/site.js', 'tests/lib/astro.js', 'versions.env', 'scripts/gate-passes.js']) {
+test("a change under compose/, to the lock, to acceptance/lib/ or to the gate's code runs every file", () => {
+  for (const path of ['compose/compose.yaml', 'compose/web/Caddyfile', 'package-lock.json', 'acceptance/lib/site.js', 'tests/lib/astro.js', 'versions.env']) {
     const selection = select(changed(path));
     assert.deepEqual(run(selection), FILES, path);
     assert.equal(selection[0].why, `changed: ${path}, which no measure reaches`);
   }
+  // The gate's code is what the gate imports, as the change says.
+  const selection = select([{ status: 'M', path: 'scripts/candidate-images.js', version: false, gate: true }]);
+  assert.deepEqual(run(selection), FILES);
+  assert.equal(selection[0].why, 'changed: scripts/candidate-images.js, which no measure reaches');
 });
 
 test('a file with no recorded reach runs on any change beside the acceptance files, and one whose change cannot be told runs', () => {

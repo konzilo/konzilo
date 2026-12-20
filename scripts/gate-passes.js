@@ -156,6 +156,22 @@ export function selectFiles({ files, history, current, mode = 'gate', line = nul
   });
 }
 
+// The causes of a red that is fixed in the repository, whose fix a gate then runs.
+const FIXED = new Set(['test', 'product']);
+
+// Whether `later`, a green gate after the red gate `one`, clears it, by `contains(earlier, later)`:
+// a gate red for a check alone, on any commit that holds its commit; else one on a later commit
+// that holds it, and so the fix, where each of its red files was found in its test or the product.
+// A red not looked into, found in the machine or unexplained is cleared only by its gate's
+// settlement, after its ten runs alone: passing once again says nothing of a red that comes and goes.
+function clears(history, one, later, contains) {
+  if (!contains(one.commit, later.commit)) return false;
+  const reds = outcomeOf(history, one.id).failed;
+  if (reds.length === 0) return true;
+  const looks = history.looks[one.id] ?? {};
+  return later.commit !== one.commit && reds.every((file) => FIXED.has(looks[file]?.cause));
+}
+
 // Whether a pass may be kept on this line of commits, by the gates on it that ran to their end:
 // 'red' where a red one, not settled in part, has no green gate after it on a commit that holds
 // its commit; else 'settled' where the latest green word on the line is a settlement in part,
@@ -169,7 +185,7 @@ export function lineOf(history, { onLine, contains }) {
   const green = (one) => one.outcome === 'passed' || settled.has(one.id);
   for (const [at, one] of ended.entries()) {
     if (green(one)) continue;
-    if (!ended.slice(at + 1).some((later) => green(later) && contains(one.commit, later.commit))) return 'red';
+    if (!ended.slice(at + 1).some((later) => green(later) && clears(history, one, later, contains))) return 'red';
   }
   const latest = ended.filter(green).at(-1);
   return latest ? (latest.outcome === 'red' ? 'settled' : 'passed') : null;
@@ -218,7 +234,7 @@ export { CAUSES };
 // was found in its test or the product is fixed instead, and the next gate runs it with what the
 // fix reaches; one that came again holds every gate red. `changedSince(commit)` gives the paths
 // changed from a gate's commit to `commit`, or null where that cannot be told.
-export function settlementOf({ history, gate: id, commit, changedSince }) {
+export function settlementOf({ history, gate: id, commit, changedSince, contains = null }) {
   const later = history.gates.get(id);
   const conditions = [];
   const say = (rule, met, says) => conditions.push({ rule, met, says });
@@ -227,7 +243,13 @@ export function settlementOf({ history, gate: id, commit, changedSince }) {
     return { settled: false, files: [], gates: [], conditions };
   }
   const reds = outcomeOf(history, id).failed;
-  const sinceLater = changedSince(later.commit);
+  const looks = history.looks[id] ?? {};
+  // The latest green gate after it on a later commit that holds it and that the commit merging
+  // holds: it ran the fix of each red found in its test or the product, and what else changed.
+  const settled = new Set(history.settlements.map(({ gate }) => gate));
+  const fix = contains ? [...history.gates.values()].filter((one) => one.at > later.at && one.commit !== later.commit && (one.outcome === 'passed' || settled.has(one.id)) && contains(later.commit, one.commit) && contains(one.commit, commit)).at(-1) ?? null : null;
+  const since = fix ?? later;
+  const sinceLater = changedSince(since.commit);
 
   // 1. The gate ran to its end, red in the acceptance suite alone.
   const failedChecks = later.phases.filter(({ ok }) => !ok).map(({ name }) => name);
@@ -237,26 +259,26 @@ export function settlementOf({ history, gate: id, commit, changedSince }) {
   else say(1, true, `${id} on ${later.commit} ran to its end, red in ${reds.length === 1 ? 'one file' : `${reds.length} files`} of the acceptance suite alone`);
 
   // 2. Each red looked into, its cause the machine's or looked for and not found, and none come
-  // again: a red in its test or the product is fixed, and the next gate runs it.
-  const looks = history.looks[id] ?? {};
+  // again: a red in its test or the product is fixed, and passed in a green gate on the fix.
   const unlooked = reds.filter((file) => !looks[file]);
-  const fixed = reds.filter((file) => ['test', 'product'].includes(looks[file]?.cause));
+  const fixed = reds.filter((file) => FIXED.has(looks[file]?.cause));
   const again = reds.filter((file) => history.files[file]?.red?.again);
   if (reds.length === 0) say(2, false, 'no red to look into');
-  else if (unlooked.length > 0 || fixed.length > 0 || again.length > 0) {
+  else if (unlooked.length > 0 || (fixed.length > 0 && !fix) || again.length > 0) {
     say(2, false, [
       unlooked.length > 0 ? `not looked into: ${unlooked.join(', ')}` : null,
-      fixed.length > 0 ? `found in its test or the product, which is fixed and the next gate runs: ${fixed.map((file) => `${file} (${looks[file].cause})`).join(', ')}` : null,
+      fixed.length > 0 && !fix ? `found in its test or the product, and its fix passed in no green gate on a later commit: ${fixed.map((file) => `${file} (${looks[file].cause})`).join(', ')}` : null,
       again.length > 0 ? `the red came again: ${again.join(', ')}` : null,
     ].filter(Boolean).join('; '));
-  } else say(2, true, reds.map((file) => `${file}: ${looks[file].cause === 'unexplained' ? 'its first red, its cause looked for and not found' : 'in the machine'}`).join('; '));
+  } else say(2, true, reds.map((file) => `${file}: ${FIXED.has(looks[file].cause) ? `in ${looks[file].cause === 'test' ? 'its test' : 'the product'}, fixed, and passed in ${fix.id} on ${fix.commit}` : looks[file].cause === 'unexplained' ? 'its first red, its cause looked for and not found' : 'in the machine'}`).join('; '));
+  const open = reds.filter((file) => !FIXED.has(looks[file]?.cause));
 
   // 3. Nothing but red files, prose and the accepted vulnerabilities changed since the gate: any
   // other change is gated, which runs what it reaches.
-  if (sinceLater === null) say(3, false, `what changed from ${later.commit} to ${commit} cannot be told`);
+  if (sinceLater === null) say(3, false, `what changed from ${since.commit} to ${commit} cannot be told`);
   else {
     const other = sinceLater.filter((path) => !reds.includes(path) && !PROSE(path));
-    say(3, other.length === 0, other.length === 0 ? `since ${later.commit}: ${sinceLater.length === 0 ? 'nothing' : sinceLater.join(', ')}` : `changed since ${later.commit}, which a gate runs what it reaches of: ${other.join(', ')}`);
+    say(3, other.length === 0, other.length === 0 ? `since ${since.commit}: ${sinceLater.length === 0 ? 'nothing' : sinceLater.join(', ')}` : `changed since ${since.commit}, which a gate runs what it reaches of: ${other.join(', ')}`);
   }
 
   // 4. The checks on this machine, and in Linux where the gate ran them (ADR 0010), beside the
@@ -264,7 +286,7 @@ export function settlementOf({ history, gate: id, commit, changedSince }) {
   // a fresh clone, in the profile and browsers it went red in, on the commit that merges.
   const gates = [...history.gates.values()];
   const checked = history.checks.some((one) => one.commit === commit && one.passed) || gates.some((one) => one.commit === commit && ['install', 'mac'].every((name) => one.phases.some((phase) => phase.name === name && phase.ok)) && !one.phases.some((phase) => phase.name === 'linux' && !phase.ok));
-  const runs = reds.map((file) => {
+  const runs = open.map((file) => {
     const done = history.repeats.filter((one) => one.file === file && one.commit === commit);
     const good = done.find((one) => one.times >= TIMES && one.passed === one.times && one.reds === 0 && one.clean && one.profile === later.identity.profile && one.browsers === later.identity.browsers);
     if (good) return { file, ok: true, says: `${file}: ${good.passed} of ${good.times} alone, clean` };
@@ -279,7 +301,7 @@ export function settlementOf({ history, gate: id, commit, changedSince }) {
   say(5, unfiled.length === 0, unfiled.length === 0 ? reds.filter((file) => looks[file]?.issue).map((file) => `${file}: ${looks[file].issue}`).join('; ') || 'no red left unexplained' : `unexplained and filed in no issue: ${unfiled.join(', ')}`);
 
   conditions.sort((a, b) => a.rule - b.rule);
-  return { settled: conditions.every(({ met }) => met), files: reds, gates: [later.id], conditions };
+  return { settled: conditions.every(({ met }) => met), files: open, gates: fix ? [later.id, fix.id] : [later.id], conditions };
 }
 
 // A length of time as a person reads it: 12 s, 4 min 12 s, 2 h 41 min.

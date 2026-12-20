@@ -41,3 +41,25 @@ test("the site's COMPOSE_FILE names the reach's file last, after the site's own,
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("COMPOSE_FILE named only in an env file COMPOSE_ENV_FILES names keeps its files, the last file's word winning, before the reach's", () => {
+  const directory = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+  try {
+    writeFileSync(join(directory, 'compose.yaml'), 'services: {}\n');
+    writeFileSync(join(directory, '.env'), 'KONZILO_SITE=x\nCOMPOSE_FILE=compose.yaml:first.yaml\n');
+    writeFileSync(join(directory, 'server.env'), "COMPOSE_PROFILES=\nCOMPOSE_FILE='compose.yaml:/core/compose/server.yaml:own-server.yaml'\n");
+    const file = join(directory, 'konzilo-reach.json');
+    const env = namingReach({ PATH: '/bin' }, { directory, file });
+    // With no COMPOSE_ENV_FILES, Compose reads the folder's .env.
+    assert.equal(env.COMPOSE_FILE, `compose.yaml:first.yaml:${file}`);
+    env.COMPOSE_ENV_FILES = '.env,server.env';
+    assert.equal(env.COMPOSE_FILE, `compose.yaml:/core/compose/server.yaml:own-server.yaml:${file}`);
+    // A copy of the environment, as a test hands a command, keeps them.
+    assert.equal({ ...env }.COMPOSE_FILE, `compose.yaml:/core/compose/server.yaml:own-server.yaml:${file}`);
+    // The shell's own goes before any env file's, as in Compose.
+    env.COMPOSE_FILE = 'compose.yaml';
+    assert.equal(env.COMPOSE_FILE, `compose.yaml:${file}`);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

@@ -153,7 +153,7 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
     const gate = option('gate') ?? gates.filter((one) => one.outcome === 'red' && line.onLine(one.commit)).at(-1)?.id;
     if (!gate) fail(`no red gate on the line of ${commit.slice(0, 8)} in the record`);
     if (lineOf(history, line) === 'settled') console.log(`gate-record: the latest gate on this line is settled in part already`);
-    const result = settlementOf({ history, gate, commit, changedSince: (from) => changedBetween(cwd, from, commit) });
+    const result = settlementOf({ history, gate, commit, changedSince: (from) => changedBetween(cwd, from, commit), contains: line.contains });
     console.log(`${gate}, red, on ${history.gates.get(gate).commit.slice(0, 8)}, for ${commit.slice(0, 8)}:`);
     for (const { rule, met, says } of result.conditions) console.log(`  ${rule}. ${met ? 'met' : 'NOT met'}: ${says}`);
     if (!result.settled) {
