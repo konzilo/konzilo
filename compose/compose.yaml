@@ -637,6 +637,34 @@ services:
     volumes:
       - state:/state:ro
 
+  # A developer's `konzilo dev`, `konzilo build` and `konzilo run <script>` (ADR 0011), run only
+  # when asked, as `docker compose run --rm develop <command>`: the site's code in a copy of its own,
+  # content included, with the core and Astro from the image, and the site's folder mounted, for the
+  # copy to follow and for what a build or a script writes to be given back (bin/konzilo-develop.js).
+  # Astro's dev server's port is published on this machine alone. It is in a network of its own,
+  # with a way out, for the site's own packages, and nothing else of the site's on it.
+  develop:
+    <<: *hardened
+    build: *builder
+    image: konzilo-builder:${KONZILO_SITE}
+    profiles: [tools]
+    init: true
+    networks: [develop]
+    stop_grace_period: 2s
+    cpus: 2
+    cpu_shares: 1024
+    mem_limit: 3g
+    entrypoint: ["node", "/konzilo/bin/konzilo-develop.js"]
+    ports:
+      - 127.0.0.1:${KONZILO_PORT_DEV:-4321}:${KONZILO_PORT_DEV:-4321}
+      - "[::1]:${KONZILO_PORT_DEV:-4321}:${KONZILO_PORT_DEV:-4321}"
+    environment:
+      KONZILO_PORT_DEV: ${KONZILO_PORT_DEV:-4321}
+    volumes:
+      - develop-work:/work
+      - ${KONZILO_SITE_DIR:-.}:/site
+      - ${KONZILO_CORE}:${KONZILO_CORE}:ro
+
   # The backup (ADR 0099): it sleeps, and wakes at the times of each destination's level, which the
   # settings name, KONZILO_BACKUP_1 to KONZILO_BACKUP_3 (README.md, What a server sets), and backs
   # the site up to each due by restic, from within the project, as no container gets Docker's
@@ -789,6 +817,8 @@ networks:
   sources:
   # The backup's own, with a way out and nothing else of the site's on it.
   backup:
+  # A developer's own commands', with a way out and nothing else of the site's on it.
+  develop:
 
 volumes:
   forgejo-data:
@@ -831,3 +861,5 @@ volumes:
   backup-control:
   backup-work:
   purges-made:
+  # A developer's copy of the site's code, kept between runs for what it installed.
+  develop-work:

@@ -22,12 +22,13 @@ import { packagesRefusal } from './site-packages.js';
 const run = promisify(execFile);
 const PREPARE = fileURLToPath(new URL('../compose/builder/prepare-site.sh', import.meta.url));
 
-// Prepares the copy in `work`, the program's work folder, from `site`, the site's folder; done
-// once the copy and its dependencies are there, and rejected where the site lists a package of
-// Konzilo's or the script fails.
-export async function prepareSiteCode(work, site = '/site') {
+// Prepares the copy in `work`, the program's work folder, from `site`, the site's folder, with its
+// content and demo content where `content` says, as a developer's copy has them; done once the copy
+// and its dependencies are there, and rejected where the site lists a package of Konzilo's or the
+// script fails.
+export async function prepareSiteCode(work, site = '/site', { content = false } = {}) {
   const refused = packagesRefusal(readFileSync(join(site, 'package.json'), 'utf8'));
   if (refused) throw new Error(refused);
-  await run('sh', [PREPARE, work, '--exclude=./content', '--exclude=./demo-content'], { cwd: site, maxBuffer: 1024 * 1024 * 64 });
+  await run('sh', [PREPARE, work, ...(content ? [] : ['--exclude=./content', '--exclude=./demo-content'])], { cwd: site, maxBuffer: 1024 * 1024 * 64 });
   layBuiltInTemplates(join(work, 'site'), { site });
 }

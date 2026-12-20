@@ -54,6 +54,20 @@ describe('a program\'s copy of a site\'s code', () => {
     assert.equal(existsSync(join(folder, 'src')), false, 'the site\'s own folder is left as it is');
   });
 
+  // A developer's copy (bin/konzilo-develop.js) runs Astro on the site's own content, as the
+  // programs never do, since theirs reaches them as source.
+  test('copies the site\'s content and demo content only where asked', async () => {
+    const folder = site('with-content');
+    for (const path of ['content/posts/a.md', 'demo-content/posts/b.md']) {
+      mkdirSync(join(folder, path, '..'), { recursive: true });
+      writeFileSync(join(folder, path), 'a post\n');
+    }
+    await prepareSiteCode(join(root, 'work-programs'), folder);
+    assert.ok(!filesIn(join(root, 'work-programs/site')).some((path) => path.includes('content/')));
+    await prepareSiteCode(join(root, 'work-developer'), folder, { content: true });
+    assert.deepEqual(filesIn(join(root, 'work-developer/site')).filter((path) => path.includes('content/')), ['content/posts/a.md', 'demo-content/posts/b.md']);
+  });
+
   test('copies the same files for a site and its twin whose built-in templates were written out', async () => {
     const running = site('running');
     const ejected = site('ejected');

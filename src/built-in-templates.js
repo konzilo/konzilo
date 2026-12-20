@@ -62,7 +62,7 @@ export function templateFiles(from = BUILT_IN_TEMPLATES) {
 }
 
 // The entries at the top of the templates' folder `from`, such as `src`, that are templates.
-const templateEntries = (from) => [...new Set(templateFiles(from).map((path) => path.split('/')[0]))];
+export const templateEntries = (from = BUILT_IN_TEMPLATES) => [...new Set(templateFiles(from).map((path) => path.split('/')[0]))];
 
 // Lays the built-in templates, from `from`, into `copy`, a program's copy of the site's code, where
 // the site's folder, `site`, holds none of its own: what an earlier copy left of templates goes

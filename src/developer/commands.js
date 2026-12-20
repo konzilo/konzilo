@@ -7,6 +7,7 @@
 
 import { UsageError } from '../archive/command.js';
 import { ejectTemplates } from '../built-in-templates.js';
+import { develop } from './develop.js';
 import { checkedSite, composeOn, up } from './local-copy.js';
 import { MAJOR } from './major.js';
 import { newSite, SITE_NAME } from './new-site.js';
@@ -41,6 +42,21 @@ const USAGES = {
     lines: ['konzilo code [<name>]'],
     text: `code     prints the account's current second-factor code, or the person <name>'s, to sign in to
          the local copy's editor.`,
+  },
+  dev: {
+    lines: ['konzilo dev [<option of astro dev>...]'],
+    text: `dev      runs Astro's dev server on the site's code in Konzilo's image, at the site's port,
+         KONZILO_PORT_DEV, reloading as the site's files change. npm run dev calls it.`,
+  },
+  build: {
+    lines: ['konzilo build [<option of astro build>...]'],
+    text: `build    builds the site's pages in Konzilo's image into its dist/, with the demo content where
+         the site has no content. npm run build calls it.`,
+  },
+  run: {
+    lines: ['konzilo run <script> [<argument>...]'],
+    text: `run      runs a script of the site's own package.json in Konzilo's image, where the core and
+         Astro resolve, and gives back to the site's folder what the script wrote there.`,
   },
   compose: {
     lines: ['konzilo compose <command of docker compose> [<argument>...]'],
@@ -143,6 +159,8 @@ export async function developerCommand(command, args, { folder, site = folder, r
     const { rest } = split(args);
     if (rest.length > 1) throw new UsageError(`code takes one name at most, and was given ${rest.join(', ')}`);
     return composeOn(checkedSite(site, command), ['run', '--rm', 'code', ...rest], env);
+  } else if (command === 'dev' || command === 'build' || command === 'run') {
+    return develop(command, args, { folder, site, env, say });
   } else if (command === 'compose') {
     if (args.length === 0) throw new UsageError('compose takes a command of docker compose, such as ps');
     return composeOn(checkedSite(site, command), args, env);

@@ -31,7 +31,7 @@ test('builds an image per role, each from its Dockerfile with the pins versions.
   const byName = Object.fromEntries(images.map((image) => [image.name, image]));
   assert.equal(byName['konzilo-service'].dockerfile, 'compose/service/Dockerfile');
   assert.deepEqual(byName['konzilo-service'].services, ['editors', 'visitors']);
-  assert.deepEqual(byName['konzilo-builder'].services, ['seed', 'builder', 'preview', 'sources', 'purge', 'accounts', 'code']);
+  assert.deepEqual(byName['konzilo-builder'].services, ['seed', 'builder', 'preview', 'sources', 'purge', 'accounts', 'code', 'develop']);
   // Caddy, Git LFS, restic and rclone are built from their makers' tags by the pinned Go, with the
   // modules raised that carry a fix their makers have not released.
   assert.deepEqual(byName['konzilo-web'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, KLAUSPOST_COMPRESS: versions.KLAUSPOST_COMPRESS, CADDY: versions.CADDY, CADDY_DIGEST: versions.CADDY_DIGEST });

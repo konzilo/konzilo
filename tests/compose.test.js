@@ -354,12 +354,14 @@ test('names Forgejo and the live preview in the editor\'s policy as a policy can
 
 // On the loopback's two addresses, so that each host answers at http://[::1]:<port> as at
 // http://127.0.0.1:<port>, whichever local name the copy goes by, and on nothing beyond: the web
-// server's four hosts, and a local copy's mailbox's page.
-test('publishes ports on the web server and the local mailbox alone, and on this machine alone', () => {
+// server's four hosts, a local copy's mailbox's page, and a developer's dev server, at the same
+// port within as without, so that Astro says its address as the browser reaches it.
+test('publishes ports on the web server, the local mailbox and a developer\'s dev server alone, and on this machine alone', () => {
   const blocks = compose.split(/^ {2}(?=[a-z-]+:\n)/m);
   const withPorts = blocks.filter((block) => /^ {4}ports:/m.test(block));
-  assert.deepEqual(withPorts.map((block) => block.slice(0, block.indexOf(':'))).sort(), ['mailbox', 'web']);
+  assert.deepEqual(withPorts.map((block) => block.slice(0, block.indexOf(':'))).sort(), ['develop', 'mailbox', 'web']);
   assert.deepEqual(resolved(aSite).services.mailbox.ports, ['127.0.0.1:4405:8025', '[::1]:4405:8025']);
+  assert.deepEqual(resolved({ ...aSite, KONZILO_PORT_DEV: '4406' }).services.develop.ports, ['127.0.0.1:4406:4406', '[::1]:4406:4406']);
   for (const setting of [{}, { KONZILO_LOCAL_HOST: '[::1]' }, { KONZILO_LOCAL_HOST: 'acme.localhost' }]) {
     const { ports } = resolved({ ...aSite, ...setting }).services.web;
     const wanted = HOSTS.map((host) => PORTS[host]).flatMap((port) => [`127.0.0.1:${port}:${port}`, `[::1]:${port}:${port}`]);
@@ -1114,7 +1116,7 @@ test('copies into the web image every file of the core the editor\'s bundle impo
 test('runs nothing in the builder\'s image that imports a package the image does not install', () => {
   const installed = new Set(Object.keys(JSON.parse(read('package.json')).dependencies));
   const root = fileURLToPath(new URL('../', import.meta.url));
-  const programs = ['compose/seed/seed.js', 'bin/konzilo-builder.js', 'bin/konzilo-service.js', 'bin/konzilo-preview.js', 'bin/konzilo-sources.js', 'src/sources/child.js', 'bin/konzilo-sources-proxy.js', 'bin/konzilo-code.js', 'bin/konzilo-intake.js', 'bin/konzilo-cms.js'];
+  const programs = ['compose/seed/seed.js', 'bin/konzilo-builder.js', 'bin/konzilo-service.js', 'bin/konzilo-preview.js', 'bin/konzilo-sources.js', 'src/sources/child.js', 'bin/konzilo-sources-proxy.js', 'bin/konzilo-code.js', 'bin/konzilo-intake.js', 'bin/konzilo-cms.js', 'bin/konzilo-develop.js'];
   const seen = new Set();
   const outside = [];
   const walk = (file) => {

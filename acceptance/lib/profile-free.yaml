@@ -20,5 +20,6 @@ services:
   accounts: { cpus: !reset null }
   mailbox: { cpus: !reset null }
   code: { cpus: !reset null }
+  develop: { cpus: !reset null }
   backup: { cpus: !reset null }
   collect: { cpus: !reset null }
