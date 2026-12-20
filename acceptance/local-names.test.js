@@ -59,6 +59,38 @@ const watchHosts = (context) => {
   return hosts;
 };
 
+// What becomes of a press on Upload a new image in the chooser `dialog`, kept in the page for the
+// error a missing upload form throws, until the dialog closes: where the button stands at first,
+// each pointer event, the element it arrived at and where the button stood then, and each change
+// to what the dialog shows, at most 30 in all.
+const watchThePress = (dialog) => {
+  const button = dialog.querySelector('.konzilo-chooser-new');
+  const body = dialog.querySelector('.konzilo-dialog-body');
+  const started = performance.now();
+  const heard = [];
+  const note = (words) => {
+    if (heard.length < 30) heard.push(`${Math.round(performance.now() - started)} ms: ${words}`);
+  };
+  const named = (element) => (element === button ? 'the button' : element?.className || element?.tagName || 'nothing');
+  const standing = () => {
+    const { x, y } = button.getBoundingClientRect();
+    return `${Math.round(x)},${Math.round(y)}`;
+  };
+  const done = new AbortController();
+  for (const type of ['pointerdown', 'pointerup', 'click']) {
+    document.addEventListener(type, (event) => note(`${type} at ${Math.round(event.clientX)},${Math.round(event.clientY)} on ${named(event.target)}, the button at ${standing()}`), { capture: true, signal: done.signal });
+  }
+  const changes = new MutationObserver(() => note(`shows ${[...body.children].map((part) => part.className || part.tagName).join(', ')}, the button at ${standing()}`));
+  changes.observe(body, { childList: true, subtree: true });
+  dialog.addEventListener('close', () => {
+    note('closed');
+    done.abort();
+    changes.disconnect();
+  });
+  note(`watched, the button at ${standing()}`);
+  globalThis.thePress = { dialog, heard };
+};
+
 // Opens the post `post`, names it `title` and saves it, with an image of `colour` uploaded into its
 // body where `colour` is given, as an editor does.
 const savePost = async (page, post, title, colour = null) => {
@@ -70,30 +102,50 @@ const savePost = async (page, post, title, colour = null) => {
   if (colour) {
     const editor = page.locator('.konzilo-body-visual .ProseMirror');
     await editor.waitFor({ timeout: 30_000 });
-    await editor.locator('> p').last().evaluate((paragraph) => {
+    // The editor takes a selection the page sets once the browser tells of it by selectionchange,
+    // which the editor heard first; Enter before that would split the block it held.
+    const atTheEnd = await editor.locator('> p').last().evaluate((paragraph) => new Promise((told) => {
+      document.addEventListener('selectionchange', () => setTimeout(() => {
+        const { focusNode, focusOffset, isCollapsed } = document.getSelection();
+        const after = document.createRange();
+        after.setStart(focusNode, focusOffset);
+        after.setEnd(paragraph, paragraph.childNodes.length);
+        told(isCollapsed && paragraph.contains(focusNode) && after.toString() === '');
+      }), { once: true });
       const range = document.createRange();
       range.selectNodeContents(paragraph);
       range.collapse(false);
       const selection = document.getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-    });
-    await page.waitForTimeout(100);
+    }));
+    assert.ok(atTheEnd, 'the editor holds the selection at the end of the last paragraph');
     await page.keyboard.press('Enter');
     await page.keyboard.type('/image', { delay: 30 });
     await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Image' }).waitFor();
     await page.keyboard.press('Enter');
     const chooser = page.getByRole('dialog', { name: 'Choose an image' });
     await chooser.waitFor();
+    await chooser.evaluate(watchThePress);
     await chooser.getByRole('button', { name: 'Upload a new image' }).click();
     const bytes = await sharp({ create: { width: 800, height: 600, channels: 3, background: colour } }).png().toBuffer();
     try {
       await chooser.locator('input[type=file]').setInputFiles({ name: `${title}.png`, mimeType: 'image/png', buffer: bytes });
     } catch (error) {
-      // Twice in a gate of 0.41.0, in WebKit and in Firefox, no upload form came of the click: say
-      // what the page held then, so that the next time names the cause.
-      const held = await page.evaluate(() => [...document.querySelectorAll('dialog')].map((one) => `${one.open ? 'open' : 'closed'} "${one.getAttribute('aria-label')}": ${[...(one.querySelector('.konzilo-dialog-body')?.children ?? [])].map((part) => part.className || part.tagName).join(', ')}`));
-      throw new Error(`no upload form after the click on Upload a new image; the page's dialogs: ${JSON.stringify(held)}`, { cause: error });
+      // Where no upload form came of the press, the error says what each dialog on the page
+      // shows, and what became of the press in the dialog it was made in, so that it names its
+      // cause.
+      const held = await page.evaluate(() => ({
+        dialogs: [...document.querySelectorAll('dialog')].map((one) => `${one.open ? 'open' : 'closed'} "${one.getAttribute('aria-label')}": ${[...(one.querySelector('.konzilo-dialog-body')?.children ?? [])].map((part) => part.className || part.tagName).join(', ')}`),
+        pressed: globalThis.thePress && {
+          inThePage: globalThis.thePress.dialog.isConnected,
+          open: globalThis.thePress.dialog.open,
+          hidden: globalThis.thePress.dialog.closest('[aria-hidden="true"], [inert]') !== null,
+          fileInput: globalThis.thePress.dialog.querySelector('input[type=file]') !== null,
+          heard: globalThis.thePress.heard,
+        },
+      }));
+      throw new Error(`no upload form after the press on Upload a new image: ${JSON.stringify(held)}`, { cause: error });
     }
     await chooser.getByRole('textbox', { name: 'Alt text' }).fill(`An image for ${title}`);
     await chooser.getByRole('textbox', { name: 'Caption' }).fill(`The caption of ${title}`);
@@ -162,7 +214,7 @@ describe('a local copy that goes by a name under .localhost', () => {
         const page = await shownThere(site, file, `The caption of ${title}`);
         await masterServed(site, page, title);
         assert.deepEqual([...hosts], [NAME], 'the browser asked the copy by its name alone');
-        assert.deepEqual(session.seen, { outside: [], refused: [], errors: [] });
+        assert.deepEqual(session.seen, { outside: [], refused: [], errors: [], details: [] });
       } finally {
         await session.browser.close();
       }
@@ -216,7 +268,7 @@ describe('a local copy that goes by [::1]', () => {
       const page = await shownThere(site, file, `The caption of ${title}`);
       await masterServed(site, page, title);
       assert.deepEqual([...hosts], [NAME], 'the browser asked the copy by its name alone');
-      assert.deepEqual(session.seen, { outside: [], refused: [], errors: [] });
+      assert.deepEqual(session.seen, { outside: [], refused: [], errors: [], details: [] });
     } finally {
       await session.browser.close();
     }
