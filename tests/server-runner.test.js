@@ -17,7 +17,7 @@ const invoked = (args, env = {}) => {
 test('refuses a scenario it does not know, naming those it does, before it makes anything', () => {
   const { status, said } = invoked(['--focus', 'restore']);
   assert.equal(status, 2);
-  assert.match(said, /no scenario restore for a focused check: one of install, update, rollback, site, budgets/);
+  assert.match(said, /no scenario restore for a focused check: one of install, update, majors, rollback, site, budgets/);
 });
 
 test('refuses a focused check with the production CA, whose certificates only a release takes', () => {
