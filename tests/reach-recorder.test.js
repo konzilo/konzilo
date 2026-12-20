@@ -289,3 +289,19 @@ test("a site's volumes removed before the harness has read what its containers k
   assert.equal(dockerLines(['compose', 'down'], site).length, 0);
   assert.equal(dockerLines(['compose', 'down', '--volumes', '--remove-orphans', '--timeout', '2'], { ...site, KONZILO_REACH_READ: '1' }).length, 0);
 });
+
+test("a site's volumes removed one by one, or with its containers, before the harness has read their records cannot be followed", () => {
+  const site = { COMPOSE_FILE: 'compose.yaml:/f/konzilo-reach.json' };
+  // An import that keeps a volume removes the containers with theirs, and then each other volume.
+  assert.deepEqual(dockerLines(['compose', 'rm', '--stop', '--force', '--volumes'], site), ["u docker compose rm --volumes before what the site's containers keep of their records was read"]);
+  assert.equal(dockerLines(['compose', 'rm', '-s', '-f', '-v'], site).length, 1);
+  assert.deepEqual(dockerLines(['volume', 'rm', 'site_sources-work'], site), ["u docker volume rm before what the site's containers keep of their records was read"]);
+  assert.equal(dockerLines(['volume', 'remove', '--force', 'site_sources-work'], site).length, 1);
+  // A container removed with its volumes kept, a volume listed, another site's or a run's own
+  // volume, or volumes removed once the records are read.
+  assert.equal(dockerLines(['compose', 'rm', '--stop', '--force', 'mailbox'], site).length, 0);
+  assert.equal(dockerLines(['volume', 'ls', '--format', '{{.Name}}'], site).length, 0);
+  assert.equal(dockerLines(['volume', 'rm', 'destination'], {}).length, 0);
+  assert.equal(dockerLines(['compose', 'rm', '--force', '--volumes'], { ...site, KONZILO_REACH_READ: '1' }).length, 0);
+  assert.equal(dockerLines(['volume', 'rm', 'site_sources-work'], { ...site, KONZILO_REACH_READ: '1' }).length, 0);
+});

@@ -858,6 +858,8 @@
   "publishing.newTab": "(opens in a new tab)",
   "publishing.being": "Being published, which takes at most about a minute.",
   "publishing.beingShown": "Being published, which takes at most about a minute. Until then visitors see the last version.",
+  "publishing.unconfirmed": "Being published once Forgejo has confirmed that an Admin saved it.",
+  "publishing.unconfirmedShown": "Being published once Forgejo has confirmed that an Admin saved it. Until then visitors see the last version.",
   "publishing.draft": "A draft, which is not on the site.",
   "publishing.draftShown": "A draft, on its way off the site.",
   "publishing.scheduled": "Scheduled: goes live {at}.",

@@ -97,7 +97,7 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
     const holder = React.useRef(null);
     const shown = React.useRef(null);
     // The page the frame was made for, as the frame is made anew for each until one is drawn.
-    const firstFrame = React.useRef(null);
+    const frameMadeFor = React.useRef(null);
     const client = React.useRef(null);
     const unsavedId = React.useRef(null);
     // A window of its own, when the editor's menu says so and the window is open: the page is
@@ -245,12 +245,12 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
     // nothing of a page asked for before, its word or its load, is taken for the page asked for
     // now; from then on, it goes from page to page in place, with no empty frame between.
     const src = state.address === null ? null : `${origin}${atMoment(state.address, state.moment)}`;
-    if (!state.drawn) firstFrame.current = src;
+    if (!state.drawn) frameMadeFor.current = src;
     // White behind the page, so that a page being drawn again never shows the editor's colours.
     // A page drawn says so (preview-drawn.js), and one that says nothing, as an error's, has drawn
     // once it has loaded.
     const frame = away || src === null ? null : h('iframe', {
-      key: firstFrame.current,
+      key: frameMadeFor.current,
       ref: shown,
       title: say('preview.title'),
       src,

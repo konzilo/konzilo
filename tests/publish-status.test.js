@@ -128,8 +128,10 @@ describe('a post\'s publish status', () => {
     // The release holds only the posts that went live in it.
     const status = publishStatus(record({ posts: { [FILE]: post({ state: 'unconfirmed', version: 'v2' }) }, held: {} }), FILE, 'v2');
     assert.equal(status.status, 'being-published');
+    assert.equal(status.waitsForFeed, true, 'told apart from a build\'s minute');
     assert.equal(status.stillShown, true);
     assert.equal(status.refusals, undefined);
+    assert.equal(publishStatus(record({ posts: { [FILE]: post({ state: 'live', version: 'v1' }) } }), FILE, 'v2').waitsForFeed, undefined, 'a version no build has read yet waits for no feed');
   });
 });
 
@@ -502,6 +504,26 @@ describe('who pushed what', () => {
         const second = await roles.read({ source: fetched, awaited: ['c3'] });
         assert.deepEqual(JSON.parse(readFileSync(second.pushers, 'utf8')), { c1: 'konzilo', c2: 'anna', c3: 'anna' });
         assert.equal(clock.now - START, 0, 'and waits for nothing');
+      });
+
+      test('takes a push a purge has since rewritten away as read, so that it holds no later push unnamed (ADR 0078)', async () => {
+        const { clock, named } = lab('late-purged');
+        const where = join(folder, 'late-purged');
+        // The purge rewrote c2 as p2, 30 seconds on, and the checkout holds the history it left.
+        const history = ['c1', 'p2', 'c3'];
+        const rewritten = {
+          commitsOf: async (after, before) => (history.includes(after) ? history.slice(before ? history.indexOf(before) + 1 : 0, history.indexOf(after) + 1).reverse() : []),
+          holds: async (commit) => history.includes(commit),
+        };
+        const roles = (purgedAt) => forgejoRoles({ forgejo: 'http://forgejo', repository: 'org/source', token: 'a-token', instance: 'konzilo', folder: join(where, String(purgedAt !== undefined)), get: standIn(() => [...named].reverse()).get, now: () => new Date(clock.now), sleep: async (ms) => { clock.now += ms; }, ...(purgedAt ? { purgedAt } : {}) });
+        named.push({ ...feedEntry(2, 'anna', 'c2', 'c1'), created: at(0) }, { ...feedEntry(3, 'konzilo', 'p2', 'c1'), created: at(30_000) }, { ...feedEntry(4, 'anna', 'c3', 'p2'), created: at(60_000) });
+        clock.now = START + 70_000;
+        const files = await roles(() => at(30_000)).read({ source: rewritten, awaited: ['c3'] });
+        assert.equal(JSON.parse(readFileSync(files.pushers, 'utf8')).c3, 'anna');
+        assert.equal(clock.now - START, 70_000, 'and waits for nothing');
+        // Where no purge was done since, a push the checkout does not hold is read again later.
+        const unpurged = await roles(undefined).read({ source: rewritten, awaited: ['c3'] });
+        assert.equal(JSON.parse(readFileSync(unpurged.pushers, 'utf8')).c3, undefined);
       });
     });
   });
