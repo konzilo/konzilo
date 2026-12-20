@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The live preview's pane no longer says that the preview is opening or starting once its first page is drawn and answers to a click: a slow image or another resource still loading on the page kept the words up, beside a busy indicator, until it had loaded. The words now go as soon as the page has been read and drawn, and never for a page that is not the one asked for, such as one asked for before the draft's address changed.
+
 ## [0.41.1] – 2026-12-20
 
 ### Fixed
