@@ -4404,6 +4404,8 @@ describe('the structure field\'s form, in every engine', () => {
 
   for (const [name, engine] of Object.entries(ENGINES)) {
     describe(`in ${name}`, () => {
+      // Chromium alone where a test proves the field's markup, not the browser (ADR 0014).
+      const inChromium = name === 'chromium' ? test : () => {};
       let site;
       let page;
       let seen;
@@ -4595,7 +4597,7 @@ describe('the structure field\'s form, in every engine', () => {
         assert.equal(await describedBy(inner), null);
       });
 
-      test('gives each box of refusals and each mark an id of its own in a document that holds two structure fields', async () => {
+      inChromium('gives each box of refusals and each mark an id of its own in a document that holds two structure fields', async () => {
         await open(':::section{tone="odd"}\n\nA paragraph\n\n:::', { checked: true, beside: true });
         const fields = page.locator('.konzilo-tree');
         assert.equal(await fields.count(), 2);

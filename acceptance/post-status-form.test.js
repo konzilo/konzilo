@@ -15,7 +15,9 @@
 // published; and a Save stopped by a problem of a published post names *New coming version*, by
 // which the work is put away as a draft; and on a site in two languages each translation has its
 // own line, *Unpublish* names the language of its pane, and one coming version holds both
-// languages. The service and Forgejo are this test's own stand-ins.
+// languages. What the form makes of the service's answer alone, for a post made from a feed and
+// one that went out at its moment or by its triggers, is proved in Chromium alone. The service and
+// Forgejo are this test's own stand-ins.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -39,6 +41,8 @@ const STOPPED = 'The page has 1 problem, so the site cannot publish it, and noth
 
 for (const [engineName, engine] of Object.entries(ENGINES)) {
   describe(`how a post stands in its form, in ${engineName}`, () => {
+    // Chromium alone where a test proves what the form makes of the service's answer (ADR 0014).
+    const inChromium = engineName === 'chromium' ? test : () => {};
     let site;
     let page;
     let seen;
@@ -431,7 +435,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.deepEqual(service.commits, []);
     });
 
-    test('a post made from a feed has the line and no act', async () => {
+    inChromium('a post made from a feed has the line and no act', async () => {
       service.fromFeed.add(`articles/${post}`);
       try {
         await toList();
@@ -446,7 +450,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       }
     });
 
-    test('a post that went out at its moment has the line, and a change to it saves with no choice of status, as published', async () => {
+    inChromium('a post that went out at its moment has the line, and a change to it saves with no choice of status, as published', async () => {
       await openNew(page, 'articles');
       await name().fill('The opening');
       await headline().fill('The opening');
@@ -485,7 +489,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.equal(await headline().inputValue(), 'The opening night');
     });
 
-    test('a post that went out by its triggers holds the date the site gave it and no triggers, with nothing counted as changed, and its next save writes them with the status', async () => {
+    inChromium('a post that went out by its triggers holds the date the site gave it and no triggers, with nothing counted as changed, and its next save writes them with the status', async () => {
       await openNew(page, 'articles');
       await name().fill('The sequel');
       await headline().fill('The sequel');

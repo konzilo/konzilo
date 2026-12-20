@@ -1,11 +1,13 @@
 // An Admin's purge (ADR 0078), in a site in Compose, with an Admin and an Editor signed in: a post
 // the Editor published and deleted is purged from the *Deleted* page, by the keyboard, after its
-// steps, in each browser engine; afterwards neither repository, cloned anew from Forgejo, holds any
-// revision of it, Forgejo answers for none of its commits, the service names it nowhere, its rules
-// are gone and its addresses answer as unknown, every other form's History reads as before, the
-// role check reads the same pushers, and the next build and the live preview work on the rewritten
-// history. In one engine: an image library entry's original goes from LFS unless a current file
-// names it, an Editor sees no way to purge, and others' open forms are run over or waited for.
+// steps; afterwards neither repository, cloned anew from Forgejo, holds any revision of it, Forgejo
+// answers for none of its commits, the service names it nowhere, its rules are gone and its
+// addresses answer as unknown, every other form's History reads as before, the role check reads
+// the same pushers, and the next build and the live preview work on the rewritten history. And: an
+// image library entry's original goes from LFS unless a current file names it, an Editor sees no
+// way to purge, and others' open forms are run over or waited for. Chromium alone runs it, since a
+// purge is the service's, seen through a browser (ADR 0014); its dialog, by the keyboard through
+// its steps, is the one purge-passage.test.js takes in each engine.
 
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
@@ -165,7 +167,8 @@ describe('an Admin\'s purge', () => {
 
   after(() => site?.remove());
 
-  for (const engine of Object.keys(ENGINES)) {
+  // Chromium alone: a purge is the service's; purge-passage.test.js has its dialog in each engine (ADR 0014).
+  for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
     describe(engine, () => {
       let anna;
       let ebba;

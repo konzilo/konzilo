@@ -44,6 +44,9 @@ const pixel = ({ data, info }, x, y) => [...data.subarray((y * info.width + x) *
 const near = (seen, wanted, by = 8) => seen.every((value, at) => Math.abs(value - wanted[at]) <= by);
 
 for (const [name, engine] of Object.entries(ENGINES)) {
+  // Chromium alone where a test proves what the field makes of a source's answer (ADR 0014).
+  const inChromium = name === 'chromium' ? test : () => {};
+
   describe(`an image converted before it is uploaded, in ${name}`, () => {
     let site;
     let page;
@@ -244,7 +247,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
         assert.deepEqual((await call('record')).read, [], 'nothing asked of the source');
       });
 
-      test('says so where the source cannot give the file', async () => {
+      inChromium('says so where the source cannot give the file', async () => {
         await call('open', { value: '/media/gone-0123456789.webp' });
         await download().click();
         await field().getByRole('alert').filter({ hasText: 'The file could not be downloaded just now.' }).waitFor();

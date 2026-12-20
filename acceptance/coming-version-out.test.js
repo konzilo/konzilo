@@ -1,5 +1,5 @@
 // A coming version that has gone out is its post (ADR 0098), in a site made from the site template
-// in Compose, in Chromium, Firefox and WebKit, with the save that brings it into its post's own
+// in Compose, in Chromium, with the save that brings it into its post's own
 // file held back, so that its file stands for as long as the test looks: an Editor has a coming
 // version's form open when the version goes out, and the form then says that the version has gone
 // out and is now the post, in the line above it, in what names its post, in how publishing stands
@@ -21,7 +21,7 @@ const STARTS_WITHIN = 240_000;
 const BUILT_WITHIN = 300_000;
 
 // Each engine's report, with a coming version of it.
-const OF = Object.fromEntries(Object.keys(ENGINES).map((engine, at) => [engine, {
+const OF = Object.fromEntries(Object.keys(ENGINES).filter((name) => name === 'chromium').map((engine, at) => [engine, {
   post: `a0e00000000${at + 1}`,
   version: `c0e00000000${at + 1}`,
   slug: `the-plan-in-${engine}`,
@@ -108,7 +108,8 @@ describe('a coming version that has gone out, while its file still stands', () =
 
   after(() => site?.remove());
 
-  for (const engine of Object.keys(ENGINES)) {
+  // Chromium alone: what the open form is told, and the lock, are the service's (ADR 0014).
+  for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
     test(`its form, open as it goes out, says that it is now the post and leads to the post's form, no one gets its lock, and the live preview shows the post's page as the post's own, in ${engine}`, { timeout: 900_000 }, async () => {
       const of = OF[engine];
       const form = `reports-coming/${of.version}`;
