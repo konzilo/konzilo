@@ -64,6 +64,11 @@ test('says the infrastructure was lost where a container ended, was killed for m
   assert.deepEqual(verdictOf({ step: 'test', services: [], answered: false }), { verdict: 'infrastructure lost', reasons: ['Docker did not answer'] });
 });
 
+test('says a suite\'s setup failed where no test ran on a site that stood as it should', () => {
+  assert.deepEqual(verdictOf({ step: 'setup', services: servicesOf([inspected({ service: 'web' })]), answered: true }), { verdict: 'setup failed', reasons: [] });
+  assert.deepEqual(verdictOf({ step: 'setup', services: servicesOf([inspected({ service: 'web', health: 'unhealthy' })]), answered: true }), { verdict: 'infrastructure lost', reasons: ['web is unhealthy'] });
+});
+
 test('says a start failed, or the run was stopped, whatever the containers', () => {
   const services = servicesOf([inspected({ service: 'typesense', health: 'unhealthy' })]);
   assert.deepEqual(verdictOf({ step: 'start', services, answered: true }), { verdict: 'start failed', reasons: ['typesense is unhealthy'] });

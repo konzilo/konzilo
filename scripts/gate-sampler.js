@@ -7,7 +7,7 @@
 // up at the end, from its baseline, beside the gate before. A sample that takes long makes the
 // next wait longer, so that sampling stays a small part of the machine's time.
 //
-//   node scripts/gate-sampler.js <run folder>   sample into a run's report until its gate ends
+//   node scripts/gate-sampler.js <run folder> [<commit> <label>]   sample into a run's report until it ends
 //
 // The gate starts it by startSampler(), and marks its phases; each test worker marks its file
 // (scripts/gate-mark.js), and a failure report its failure (acceptance/lib/failure-watch.js).
@@ -211,7 +211,7 @@ export function createSampler({ run, commit = null, label = 'gate', readHost: re
     const { from, to } = summary.machine;
     const shown = (value, unit) => (typeof value !== 'number' ? '?' : unit.startsWith('GiB') ? value.toFixed(1) : String(Math.round(value)));
     const change = (name, key, unit) => `${name} ${shown(from?.[key], unit)} → ${shown(to?.[key], unit)} ${unit}`;
-    print(`gate report: ${run.path} (${summary.outcome}; ${spent.count} samples, ${summary.samples.processorSeconds} s of the sampler's processor and ${summary.samples.seconds} s in all)`);
+    print(`${label} report: ${run.path} (${summary.outcome}; ${spent.count} samples, ${summary.samples.processorSeconds} s of the sampler's processor and ${summary.samples.seconds} s in all)`);
     print(`  ${change('fseventsd', 'fseventsdMiB', 'MiB resident')}, ${change("Docker's machine", 'dockerVmMiB', 'MiB resident')}, ${change('swap', 'swapUsedMiB', 'MiB')}, ${change('compressor', 'compressorMiB', 'MiB')}, ${change('disk', 'diskFreeGiB', 'GiB free')}`);
     print(`  at most: memory pressure ${peaks.pressure}, swap ${peaks.swapUsedMiB} MiB, ${peaks.compressedMiBps} MiB/s compressed, ${peaks.swapoutMiBps} MiB/s swapped out${summary.left.length > 0 ? `; left running: ${summary.left.join(', ')}` : ''}`);
     if (summary.before) print(`  the ${label} before, ${summary.before.run} (${summary.before.outcome}), ended at fseventsd ${summary.before.to?.fseventsdMiB ?? '?'} MiB, swap ${summary.before.to?.swapUsedMiB ?? '?'} MiB`);
@@ -233,7 +233,7 @@ export function startSampler({ commit, label = 'gate' }) {
   const env = { ...run.env, NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${marker}`].filter(Boolean).join(' ') };
   if (process.platform === 'darwin') {
     // Neither keeps the gate from ending: its end closes the sampler's input.
-    const child = spawn(process.execPath, [here, run.path, String(commit ?? '')], { stdio: ['pipe', 'inherit', 'inherit'] });
+    const child = spawn(process.execPath, [here, run.path, String(commit ?? ''), label], { stdio: ['pipe', 'inherit', 'inherit'] });
     child.unref();
     child.stdin.unref();
   }
@@ -244,7 +244,7 @@ export function startSampler({ commit, label = 'gate' }) {
     run.mark({ mark: 'phase', name: 'end', outcome });
   };
   process.on('exit', (code) => end(code === 0 ? 'passed' : 'failed'));
-  console.log(`gate: its report is in ${run.path}`);
+  console.log(`${label}: its report is in ${run.path}`);
   return { run, env, phase: (name) => run.mark({ mark: 'phase', name }), end };
 }
 
@@ -252,7 +252,7 @@ export function startSampler({ commit, label = 'gate' }) {
 if (process.argv[1] === here) {
   const run = runAt(process.argv[2]);
   const socket = dockerSocket();
-  const sampler = createSampler({ run, commit: process.argv[3] || null, readContainers: () => readContainers(socket) });
+  const sampler = createSampler({ run, commit: process.argv[3] || null, label: process.argv[4] || 'gate', readContainers: () => readContainers(socket) });
   let closed = false;
   process.stdin.on('end', () => {
     closed = true;

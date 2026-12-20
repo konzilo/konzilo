@@ -59,7 +59,8 @@ const failed = (context) => {
 };
 
 // Only in a test file: a script that loads this module has no tests to watch.
-if (/\.test\.[cm]?js$/.test(process.argv[1] ?? '')) {
+const testFile = /\.test\.[cm]?js$/.test(process.argv[1] ?? '');
+if (testFile) {
   beforeEach(() => {
     testing = Date.now();
     for (const one of live) one.ran = true;
@@ -127,7 +128,7 @@ export function watchSite(site) {
       if (!live.has(one)) return;
       if (!stopping) {
         if (one.start) report(one, { step: 'start', test: null, error: one.start.error });
-        else if (!one.ran && one.reports === 0) report(one, { step: 'setup', test: null, error: null });
+        else if (testFile && !one.ran && one.reports === 0) report(one, { step: 'setup', test: null, error: null });
       }
       live.delete(one);
       run?.mark({ mark: 'site', step: 'removed', project: site.project });

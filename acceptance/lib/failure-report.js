@@ -62,8 +62,9 @@ export function servicesOf(inspected = [], { secrets = [] } = {}) {
   });
 }
 
-// Whether the test failed while the site stood as it should, or the site's containers were lost,
-// or the site failed to start, or the run was stopped; with what was seen of the containers.
+// Whether the test, or its suite's setup, failed while the site stood as it should, or the site's
+// containers were lost, or the site failed to start, or the run was stopped; with what was seen of
+// the containers.
 export function verdictOf({ step, services, answered }) {
   const reasons = [];
   if (!answered) reasons.push('Docker did not answer');
@@ -77,7 +78,7 @@ export function verdictOf({ step, services, answered }) {
     if (one.restarts > 0) reasons.push(`${name} started again ${one.restarts} time${one.restarts === 1 ? '' : 's'}`);
     if (one.health?.status === 'unhealthy') reasons.push(`${name} is unhealthy`);
   }
-  const verdict = step === 'interrupted' ? 'interrupted' : step === 'start' ? 'start failed' : reasons.length > 0 ? 'infrastructure lost' : 'test failed';
+  const verdict = step === 'interrupted' ? 'interrupted' : step === 'start' ? 'start failed' : reasons.length > 0 ? 'infrastructure lost' : step === 'setup' ? 'setup failed' : 'test failed';
   return { verdict, reasons };
 }
 
@@ -223,7 +224,7 @@ export function takeReport(site, { step, test = null, error = null, since = Date
     report.took = Date.now() - began;
     const run = runFor(file);
     written += 1;
-    const name = `failures/${String(written).padStart(3, '0')}-${(file ?? 'run').split('/').at(-1).replace(/\.test\.js$/, '')}-${site?.project ?? 'no-site'}.json`;
+    const name = `failures/${String(written).padStart(3, '0')}-${(file ?? 'run').split('/').at(-1).replace(/(\.test)?\.[cm]?js$/, '')}-${site?.project ?? 'no-site'}.json`;
     // Where the run has no room left for the logs, the rest without them; then nothing.
     const fits = run.write(name, report) || run.write(name, { ...report, logs: null, logsCut: 'the run\'s report is full' });
     run.mark({ mark: 'failure', file, project: site?.project ?? null, verdict, report: fits ? name : null });

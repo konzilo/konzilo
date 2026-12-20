@@ -1,9 +1,11 @@
 // A failure report (ADR 0101), taken of a real Compose project before it is removed: a test
 // that fails leaves a report in the report folder that outlives the project and says whether the
 // test failed or the infrastructure was lost; a run stopped by Ctrl-C leaves one and is still
-// removed; a report that cannot be written leaves the failure as it was, and the project is still
-// removed; and no report keeps a token, a cookie, a one-time code, a query's value, a mail address
-// or a secret of the project's, each planted in its log, its configuration and the failure.
+// removed; a start or a setup that fails in a suite's setup leaves one that says so, and a start
+// that fails as its test asks leaves none; a report that cannot be written leaves the failure as
+// it was, and the project is still removed; and no report keeps a token, a cookie, a one-time
+// code, a query's value, a mail address or a secret of the project's, each planted in its log,
+// its configuration and the failure.
 //
 // Each run is a test file of its own, run by `node --test` in a process of its own, as the gate
 // runs the suite, on a project of two small containers of the pinned Node image, which the
@@ -70,11 +72,16 @@ describe('a small project', () => {
   let site;
   before(async () => {
     site = await siteIn({ folder: process.env.SITE_FOLDER, directory: process.env.SITE_DIRECTORY, name: process.env.SITE_NAME, project: process.env.SITE_NAME, images: false });
-    site.up();
+    site.up(...(process.env.HOW === 'start' ? ['no-such-service'] : []));
+    if (process.env.HOW === 'setup') throw new Error('the setup failed');
   });
   after(() => site?.remove());
 
   test('a check that fails', async () => {
+    if (process.env.HOW === 'refused') {
+      assert.throws(() => site.up('no-such-service'));
+      return;
+    }
     if (process.env.HOW === 'lost') site.compose('kill', 'fragile');
     if (process.env.HOW === 'stopped') {
       writeFileSync(process.env.READY, 'ready');
@@ -190,6 +197,31 @@ describe('a failure report', () => {
     assert.equal(report.verdict, 'interrupted');
     assert.equal(report.failing.step, 'interrupted');
     assert.deepEqual(leaks(reports), []);
+  });
+
+  test('of a start that failed in a suite\'s setup is taken before the site is removed, and says the start failed', async () => {
+    const { status, printed, reports, name } = await runChild('start');
+    assert.equal(status, 1, printed);
+    assert.ok(await gone(name));
+    const report = JSON.parse(readFileSync(reportsIn(reports)[0], 'utf8'));
+    assert.equal(report.verdict, 'start failed');
+    assert.match(report.failing.error.message, /no such service/);
+  });
+
+  test('of a suite whose setup failed after its site started says the setup failed', async () => {
+    const { status, printed, reports, name } = await runChild('setup');
+    assert.equal(status, 1, printed);
+    assert.ok(await gone(name));
+    const report = JSON.parse(readFileSync(reportsIn(reports)[0], 'utf8'));
+    assert.equal(report.verdict, 'setup failed');
+    assert.equal(report.failing.step, 'setup');
+  });
+
+  test('is not taken where a start fails as the test asks, and the test passes', async () => {
+    const { status, printed, reports, name } = await runChild('refused');
+    assert.equal(status, 0, printed);
+    assert.ok(await gone(name));
+    assert.deepEqual(reportsIn(reports), []);
   });
 
   test('that cannot be written leaves the failure as it was, and the project is still removed', async () => {
