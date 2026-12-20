@@ -179,7 +179,7 @@ import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 
 import { AddressSilence, listedReleases, RELEASE_ADDRESS } from './address.js';
-import { majorOf, releaseToTake } from './pick.js';
+import { compareMajors, majorOf, releaseToTake } from './pick.js';
 import { SignatureRefusal } from './signatures.js';
 import { LauncherRefusal, siteOf } from './site.js';
 import { commandOf, coreOf, FetchFailure, fetchRelease, nodeFromImage, pinOf, recordUse, removeUnused, siteRecord, stored, storedReleases, storeOf } from './store.js';
@@ -187,10 +187,17 @@ import { commandOf, coreOf, FetchFailure, fetchRelease, nodeFromImage, pinOf, re
 // How long a computer takes the address's last answer for its own before asking again.
 export const KEPT_FOR = 10 * 60_000;
 
+// Where a server keeps the core's maintainers' public key, which the install line writes and
+// `konzilo start` and `konzilo update` check the release's images against.
+export const SERVER_KEY = '/etc/konzilo/image-signing-key.pub';
+
 // The file of the public key the release's files are checked against: KONZILO_SIGNING_PUBLIC_KEY's,
-// else the one the computer's script installs beside the launcher, else a checkout's.
-export function keyFileOf(env) {
+// else, on a server, the server's own, `serverKey`, where it is there, so that the release's files
+// and its images are checked against one key, else the one the computer's script, or the install
+// line, installs beside the launcher, else a checkout's.
+export function keyFileOf(env, { serverKey = SERVER_KEY } = {}) {
   if (env.KONZILO_SIGNING_PUBLIC_KEY) return env.KONZILO_SIGNING_PUBLIC_KEY;
+  if (env.KONZILO_ON_SERVER === '1' && existsSync(serverKey)) return serverKey;
   for (const near of ['image-signing-key.pub', '../../compose/image-signing-key.pub']) {
     const file = fileURLToPath(new URL(near, import.meta.url));
     if (existsSync(file)) return file;
@@ -217,10 +224,14 @@ function keptInstead({ store, major, inUse, server, why, say }) {
   throw new LauncherRefusal(`${why}, and no release of ${ofMajor(major)} is kept here to run in its place`);
 }
 
-// Why no release of `listed` is to be taken for the site `site`, which runs `inUse`.
+// Why no release of `listed` is to be taken for the site `site`, which runs `inUse`, where the
+// store holds `inUse` no more, or it is of another major.
 function noneFor({ site, listed, inUse, address }) {
-  if (site && inUse && listed.some((release) => majorOf(release.version) === site.major)) {
+  if (site && inUse && compareMajors(site.major, majorOf(inUse)) < 0) {
     return `the site's ${site.folder}/package.json names ${site.major}, older than Konzilo ${inUse}, which the site's folder runs: a site never goes back to an older release`;
+  }
+  if (inUse && listed.some((release) => site === null || majorOf(release.version) === site.major)) {
+    return `the release address, ${address}, lists no release of ${ofMajor(site?.major ?? null)} as new as Konzilo ${inUse}, which the site's folder runs, and the store holds it no more`;
   }
   return site ? `the release address, ${address}, lists no release of ${site.major}, which the site's ${site.folder}/package.json names as engines.konzilo` : `the release address, ${address}, lists no release`;
 }
@@ -253,6 +264,12 @@ export async function releaseToRun({ site, store, address, key, say, server: onS
     return keptInstead({ store, major, inUse, server, why: error.message, say });
   }
   const version = server && inUse ? inUse : releaseToTake({ releases: listed.map((release) => release.version), major, inUse });
+  // The release in use, withdrawn from the address, which lists only older ones of its major: run
+  // as the store holds it, as where the address is silent.
+  if (version === null && inUse && stored(store, inUse) && (major === null || majorOf(inUse) === major)) {
+    say(`the release address, ${address}, lists no release of ${ofMajor(major)} as new as Konzilo ${inUse}, the release in use: running Konzilo ${inUse}, which the store holds`);
+    return inUse;
+  }
   if (version === null) throw new LauncherRefusal(noneFor({ site, listed, inUse, address }));
   if (stored(store, version)) return version;
   const release = listed.find((one) => one.version === version);
@@ -405,6 +422,10 @@ export function majorOf(text) {
   if (!version) throw new Error(`not a version: ${text}`);
   return version.major === 0 ? `0.${version.minor}` : String(version.major);
 }
+
+// The precedence of the majors `a` and `b`, each as a site's files name it, `1` or `0.43`, as
+// compareVersions() gives it of their first releases: negative where `a` is the older.
+export const compareMajors = (a, b) => compareVersions(...[a, b].map((major) => (major.includes('.') ? `${major}.0` : `${major}.0.0`)));
 
 // The release to take of `releases`, the versions or tags a release address lists, for a site whose
 // files name the major `major`, `1` or `0.43`, or any major where it is null, with `inUse` the

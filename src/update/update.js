@@ -40,7 +40,7 @@ import { restoreSite } from '../archive/restore.js';
 import { ARCHIVE_WITHOUT_RELEASE, BACKUP_REFUSED, BACKUP_SAYS } from '../backup/diagnostics.js';
 import { NUMBERS } from '../backup/destinations.js';
 import { AddressSilence, listedReleases, RELEASE_ADDRESS } from '../launcher/address.js';
-import { compareVersions, majorOf, releaseToTake } from '../launcher/pick.js';
+import { compareMajors, majorOf, releaseToTake } from '../launcher/pick.js';
 import { LauncherRefusal } from '../launcher/site.js';
 import { SignatureRefusal } from '../launcher/signatures.js';
 import { coreOf as storedCore, FetchFailure, fetchRelease, recordUse, siteRecord, storeOf } from '../launcher/store.js';
@@ -381,9 +381,6 @@ const lastWords = (error) => error.message.trim().split('\n').at(-1).replace(/^(
 const HOW = 'such as "1", or below 1.0.0 "0.43"';
 export const MAJOR = /^(?:0\.(?:0|[1-9]\d*)|[1-9]\d*)$/;
 
-// The precedence of the majors `a` and `b`, as compareVersions() gives it of their first releases.
-const firstOf = (major) => (major.includes('.') ? `${major}.0` : `${major}.0.0`);
-export const compareMajors = (a, b) => compareVersions(firstOf(a), firstOf(b));
 
 // The major the site's files at `commit` name, as engines.konzilo in their package.json, by
 // `server`'s Git, or a refusal that says why none is.

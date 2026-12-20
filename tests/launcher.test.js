@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { keyFileOf } from '../src/launcher/main.js';
 import { makeRelease, releaseAddress, signingKey, silentAddress } from './lib/launcher-releases.js';
 
 const LAUNCHER = fileURLToPath(new URL('../src/launcher/main.js', import.meta.url));
@@ -227,6 +228,29 @@ describe('a site\'s files', () => {
     assert.match(ran.stderr, /names 0\.43, older than Konzilo 0\.44\.0, which the site's folder runs: a site never goes back to an older release$/m);
   });
 
+  test('naming the major of the release in use, which the address no longer lists, run it where the store holds it, saying so, never that the major is older', async () => {
+    const first = await releaseAddress({ folder: releases, published: ['v0.43.0', 'v0.43.1'] });
+    const later = await releaseAddress({ folder: releases, published: ['v0.43.0'] });
+    try {
+      const lighthouse = site('lighthouse', { konzilo: '0.43' });
+      const store = { KONZILO_STORE: join(folder, 'store-withdrawn') };
+      assert.equal((await launch([], { cwd: lighthouse, env: { ...store, KONZILO_RELEASE_ADDRESS: first.address } })).said.version, '0.43.1');
+      const ran = await launch([], { cwd: lighthouse, env: { ...store, KONZILO_RELEASE_ADDRESS: later.address } });
+      assert.equal(ran.status, 0, ran.stderr);
+      assert.equal(ran.said.version, '0.43.1');
+      assert.match(ran.stderr, /^konzilo: the release address, http:\S+, lists no release of 0\.43 as new as Konzilo 0\.43\.1, the release in use: running Konzilo 0\.43\.1, which the store holds$/m);
+      assert.doesNotMatch(ran.stderr, /older/);
+      // Where the store holds it no more, it is refused, saying so, and still not as older.
+      rmSync(join(folder, 'store-withdrawn', 'releases', '0.43.1'), { recursive: true });
+      const gone = await launch([], { cwd: lighthouse, env: { ...store, KONZILO_RELEASE_ADDRESS: later.address } });
+      assert.equal(gone.status, 1);
+      assert.match(gone.stderr, /^konzilo: the release address, http:\S+, lists no release of 0\.43 as new as Konzilo 0\.43\.1, which the site's folder runs, and the store holds it no more$/m);
+    } finally {
+      await first.close();
+      await later.close();
+    }
+  });
+
   test('a package.json elsewhere, naming no major and beside no site description, is no site\'s, and the newest release runs', async () => {
     const other = join(folder, 'elsewhere');
     mkdirSync(other, { recursive: true });
@@ -294,6 +318,16 @@ describe('a checkout of the core, where KONZILO_CHECKOUT names one', () => {
 
 // A server's site, whose folder holds server.env, with a stand-in Docker that records what it is
 // asked, gives a Node that runs this one's, and runs npm in the folder it is given as the image's.
+test('checks a release\'s files against KONZILO_SIGNING_PUBLIC_KEY\'s key, else, on a server, the server\'s own, where the install line keeps it, else the one beside the launcher', () => {
+  const server = join(folder, 'etc-konzilo.pub');
+  writeFileSync(server, key.publicKey);
+  const beside = fileURLToPath(new URL('../compose/image-signing-key.pub', import.meta.url));
+  assert.equal(keyFileOf({ KONZILO_SIGNING_PUBLIC_KEY: keyFile, KONZILO_ON_SERVER: '1' }, { serverKey: server }), keyFile);
+  assert.equal(keyFileOf({ KONZILO_ON_SERVER: '1' }, { serverKey: server }), server);
+  assert.equal(keyFileOf({ KONZILO_ON_SERVER: '1' }, { serverKey: join(folder, 'none.pub') }), beside, 'a server without its own key takes the one beside the launcher');
+  assert.equal(keyFileOf({}, { serverKey: server }), beside, 'a computer has no server\'s key');
+});
+
 describe('on a server', () => {
   let address;
   let docker;

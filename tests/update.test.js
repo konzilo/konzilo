@@ -19,6 +19,7 @@ import { movedParts, restoreChoice } from '../src/update/choice.js';
 import { markedRestore, restoreUnfinished } from '../src/update/restore-mark.js';
 import { dataVersions } from '../src/update/data-versions.js';
 import { hostChecks, untilAnswering } from '../src/update/hosts.js';
+import { recordUse, siteRecord } from '../src/launcher/store.js';
 import { backupTaken, gitOf, imagesIn, readingSite, releaseOf, serverOf, serverSettings, startSite, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
 
 const FORGEJO = { version: 305, forgejo_version: 44, migrations: 120 };
@@ -525,6 +526,28 @@ function siteIn(folder, { environment = 'KONZILO_PUBLIC_HOST=example.org\n', com
   };
   return serverOf({ folder: site, docker, git: {}, exportArchive });
 }
+
+test('records the release an update took for the site\'s folder in the release store, which Konzilo\'s command runs from then on on a server', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-record-'));
+  try {
+    const site = join(folder, 'site');
+    mkdirSync(site);
+    writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+    const store = join(folder, 'store');
+    const env = { KONZILO_STORE: store };
+    // As Konzilo's command records the release it ran the site's folder by.
+    recordUse(store, site, '0.43.0');
+    const docker = { compose: () => 'KONZILO_PUBLIC_HOST=example.org\n' };
+    const server = serverOf({ folder: site, env, docker, git: {} });
+    assert.equal(server.inUse(), '0.43.0');
+    server.record('0.43.1');
+    assert.deepEqual(siteRecord(store, site), { folder: site, release: '0.43.1', before: '0.43.0' });
+    assert.equal(serverOf({ folder: site, env, docker, git: {} }).inUse(), '0.43.1');
+    assert.equal(serverOf({ folder: site, env, docker, git: {} }).coreOf('0.43.1'), join(store, 'releases', '0.43.1', 'core'));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
 
 test('archives a site with no backup destination into a folder only its owner reads, as a file only its owner reads, which goes once the update passes', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-archive-'));
