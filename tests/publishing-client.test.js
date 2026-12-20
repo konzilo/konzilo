@@ -176,9 +176,9 @@ describe('what a status says', () => {
 
   // ADR 0008: a change only an Admin may make waits up to ten minutes for Forgejo's feed to name
   // who pushed it, so it is told apart from a build's minute.
-  test('being published once Forgejo has confirmed that an Admin saved it, with no promise of a minute, in each language', () => {
-    assert.deepEqual(statusWords({ status: 'being-published', waitsForFeed: true, stillShown: true }), { tone: 'busy', words: 'Being published once Forgejo has confirmed that an Admin saved it. Until then visitors see the last version.', details: [] });
-    assert.equal(statusWords({ status: 'being-published', waitsForFeed: true, stillShown: false }).words, 'Being published once Forgejo has confirmed that an Admin saved it.');
+  test('goes live once Forgejo has confirmed that an Admin saved it, with no promise of a minute, in each language', () => {
+    assert.deepEqual(statusWords({ status: 'being-published', waitsForFeed: true, stillShown: true }), { tone: 'busy', words: 'Goes live once Forgejo has confirmed that an Admin saved it. Until then visitors see the last version.', details: [] });
+    assert.equal(statusWords({ status: 'being-published', waitsForFeed: true, stillShown: false }).words, 'Goes live once Forgejo has confirmed that an Admin saved it.');
     assert.equal(statusWords({ status: 'being-published', stillShown: true }).words, 'Being published, which takes at most about a minute. Until then visitors see the last version.');
     try {
       useInterfaceLanguage('sv');

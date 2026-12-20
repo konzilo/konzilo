@@ -125,7 +125,7 @@ describe('the Publishing page\'s part of the coming versions', () => {
     const status = { posts: [OFFER], others: { refusals: [{ file: 'menus/main.json', name: 'refusal.setting-shape', values: {}, reason: 'settings are a map' }], warnings: [], unconfirmed: [{ file: 'settings.json' }] } };
     const items = (tree) => find(tree, (element) => element.type === 'h3' && /Menus and settings|Menyer och inställningar/.test(textOf(element))).length === 1 ? find(tree, (element) => element.type === 'li').map(textOf) : [];
     const [first, second] = items(await drawn(status));
-    assert.equal(first, 'The file settings.json: being published once Forgejo has confirmed that an Admin saved it; until then visitors get the last version an Admin left');
+    assert.equal(first, 'The file settings.json: goes live once Forgejo has confirmed that an Admin saved it; until then visitors get the last version an Admin left');
     assert.match(second, /^The file menus\/main\.json: /);
     assert.equal(items(await drawn(status, 'sv'))[0], 'Filen settings.json: publiceras när Forgejo har bekräftat att en Admin sparade den; tills dess får besökare den senaste versionen som en Admin lämnade');
   });
