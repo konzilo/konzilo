@@ -88,6 +88,20 @@ test('a process records the modules it loads, the files it reads or looks for, a
   }
 });
 
+test("a process makes the folder its record goes in where it is not there yet, as in a container's own work folder", () => {
+  const root = tree({ 'src/main.js': "import './a.js';\n", 'src/a.js': '' });
+  const folder = join(root, '..', `${root.split('/').at(-1)}-work`, 'konzilo-reach');
+  try {
+    const env = { ...process.env, KONZILO_REACH: folder, KONZILO_REACH_ROOTS: root, NODE_OPTIONS: `--import=${pathToFileURL(recorder).href}` };
+    execFileSync(process.execPath, ['src/main.js'], { cwd: root, env, stdio: 'pipe' });
+    const [name] = readdirSync(folder);
+    assert.deepEqual(readFileSync(join(folder, name), 'utf8').split('\n').filter((line) => line && !line.startsWith('#')), ['f src/main.js', 'f src/a.js']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(join(folder, '..'), { recursive: true, force: true });
+  }
+});
+
 test('a manifest read only by a dependency, as a resolver reads it, is not recorded', () => {
   const root = tree({
     'package.json': JSON.stringify({ name: 'core', version: '1.0.0', type: 'module' }),
@@ -264,4 +278,14 @@ test("what docker starts that the record cannot follow, and a site's start with 
   assert.equal(dockerLines(['compose', '-f', 'other.yaml', 'up'], { COMPOSE_FILE: 'compose.yaml:/f/konzilo-reach.json' }).length, 1);
   assert.equal(dockerLines(['compose', 'up'], {}).length, 1);
   assert.equal(dockerLines(['compose', 'down', '-v'], {}).length, 0);
+});
+
+test("a site's volumes removed before the harness has read what its containers keep of their records cannot be followed", () => {
+  const site = { COMPOSE_FILE: 'compose.yaml:/f/konzilo-reach.json' };
+  assert.deepEqual(dockerLines(['compose', 'down', '--volumes'], site), ["u docker compose down --volumes before what the site's containers keep of their records was read"]);
+  assert.equal(dockerLines(['compose', 'down', '-v', '--remove-orphans'], site).length, 1);
+  assert.equal(dockerLines(['compose', '--progress', 'quiet', 'down', '--volumes=true'], site).length, 1);
+  // Brought down with its volumes kept, or once its records are read, as its removal does.
+  assert.equal(dockerLines(['compose', 'down'], site).length, 0);
+  assert.equal(dockerLines(['compose', 'down', '--volumes', '--remove-orphans', '--timeout', '2'], { ...site, KONZILO_REACH_READ: '1' }).length, 0);
 });
