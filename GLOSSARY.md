@@ -508,6 +508,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Short check**: A run of chosen acceptance files by an author at work, `npm run gate -- --short`, `npm run acceptance` outside the gate, or fewer than ten runs alone, which says so, earns no gate's green and keeps no pass (ADR 0102). _Avoid_: quick gate, partial gate, smoke test.
 
+**Browser trail**: What an editor's session in the acceptance suite keeps, in order, of what its browser met in every frame: where each went, the size of the viewport and of each frame, each view transition across documents, and each error, console error and promise rejection, sanitised, its last hundred entries; each error's note carries the part of it before (ADR 0101). _Avoid_: timeline, which is the site's moments.
+
 **Core image**: One of the container images a core release builds, one per role where the roles need different things: the web server's, the builder's, the service's, which `editors` and `visitors` run, Typesense's and the backup's; pushed to `ghcr.io/konzilo`, signed by the core's maintainers' key, listed and scanned, and named by its digest. Forgejo's and the mailbox's are their makers' images. _Avoid_: base image, container (the running one).
 
 **Release's Compose files**: The core's `compose.yaml` and server overlay as a core release carries them, `konzilo-compose-X.Y.Z.tgz` beside the package, each core image named by its digest, with the files of the core they name; a site that pins the release keeps them in `vendor/konzilo/`, so that it runs with no checkout of the core. _Avoid_: deploy files.

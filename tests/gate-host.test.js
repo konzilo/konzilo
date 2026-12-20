@@ -1,11 +1,13 @@
 // What the gate reads of the machine (scripts/gate-host.js), from what macOS's own commands
 // print: gauges apart from counters, rates per second by the machine's own page size, a missing
-// reading apart from a zero, and a process that started again apart from a counter that fell.
+// reading apart from a zero, and a process that started again apart from a counter that fell; and
+// what the kernel of Docker's machine said of memory kills and crashes, from the log Docker
+// Desktop keeps of it.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { containersOf, processesOf, sampleOf, swapOf, vmStatOf } from '../scripts/gate-host.js';
+import { containersOf, kernelLinesOf, processesOf, sampleOf, swapOf, vmStatOf } from '../scripts/gate-host.js';
 
 const VM_STAT = `Mach Virtual Memory Statistics: (page size of 16384 bytes)
 Pages free:                                   176445.
@@ -114,4 +116,35 @@ test('reads each container\'s memory and processor by its project and service, a
   assert.doesNotMatch(JSON.stringify(first.record), /someone-elses-project/);
   const again = containersOf({ list, stats: { ...stats, a1: { ...stats.a1, cpu_stats: { cpu_usage: { total_usage: 15e9 }, throttling_data: { periods: 150, throttled_periods: 13, throttled_time: 6e8 } } } }, previous: first.state, seconds: 10, own: ['accept-1'] });
   assert.deepEqual(again.record.projects['accept-1'].typesense, { memoryMiB: 256, limitMiB: 512, cpu: 0.5, throttledPeriods: 10, throttledSeconds: 0.5 });
+});
+
+// Lines of the log Docker Desktop keeps of its machine's start and services, `init.log`, as it
+// writes them: one JSON record each, the kernel's under `kmsg`.
+const record = (component, msg, time) => JSON.stringify({ component, level: 'info', msg, time });
+
+test('keeps of what the kernel of Docker\'s machine said since a time its memory kills and crashes, and none of the rest', () => {
+  const older = [
+    record('kmsg', 'Memory cgroup out of memory: Killed process 101 (earlier) total-vm:1kB', '2026-12-20T09:59:59.000000000Z'),
+    record('kmsg', 'typesense-serve invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=0', '2026-12-20T10:00:01.100000000Z'),
+  ].join('\n');
+  const newer = [
+    record('oom-tracer', 'OOM Killer: 32886 (typesense-serve) total-vm:67760kB\n', '2026-12-20T10:00:01.200000000Z'),
+    record('kmsg', 'pglazyfree 0', '2026-12-20T10:00:01.300000000Z'),
+    record('kmsg', '[  32900]  1000 32900      972      351       63      288         0    49152        0             0 bash', '2026-12-20T10:00:01.300000000Z'),
+    record('kmsg', 'oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=21e85c18717219ad,mems_allowed=0,oom_memcg=/docker/21e85c18717219ad', '2026-12-20T10:00:01.400000000Z'),
+    record('kmsg', 'Memory cgroup out of memory: Killed process 32886 (typesense-serve) total-vm:67760kB, anon-rss:64184kB', '2026-12-20T10:00:01.500000000Z'),
+    record('apiproxy', '>> POST /v1.56/containers/create?name=t-oom', '2026-12-20T10:00:02.000000000Z'),
+    record('kmsg', 'Out of memory: Killed process 4242 (node) total-vm:3000000kB', '2026-12-20T10:00:03.000000000Z'),
+    record('kmsg', 'typesense-serve[4321]: segfault at 20 ip 0000aaaa sp 0000ffff error 4 in typesense-server', '2026-12-20T10:00:04.000000000Z'),
+    'not a record at all',
+  ].join('\n');
+  assert.deepEqual(kernelLinesOf([older, newer], { since: Date.parse('2026-12-20T10:00:00Z') }), [
+    { at: '2026-12-20T10:00:01.100Z', line: 'typesense-serve invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=0' },
+    { at: '2026-12-20T10:00:01.200Z', line: 'OOM Killer: 32886 (typesense-serve) total-vm:67760kB' },
+    { at: '2026-12-20T10:00:01.400Z', line: 'oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=21e85c18717219ad,mems_allowed=0,oom_memcg=/docker/21e85c18717219ad' },
+    { at: '2026-12-20T10:00:01.500Z', line: 'Memory cgroup out of memory: Killed process 32886 (typesense-serve) total-vm:67760kB, anon-rss:64184kB' },
+    { at: '2026-12-20T10:00:03.000Z', line: 'Out of memory: Killed process 4242 (node) total-vm:3000000kB' },
+    { at: '2026-12-20T10:00:04.000Z', line: 'typesense-serve[4321]: segfault at 20 ip 0000aaaa sp 0000ffff error 4 in typesense-server' },
+  ]);
+  assert.deepEqual(kernelLinesOf([], { since: 0 }), []);
 });

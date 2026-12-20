@@ -18,6 +18,8 @@ const same = (one, other) => one.src === other.src && one.alt === other.alt && (
 export function chooseImage({ library, smallestWidth = null, several = false, root = document.body }) {
   return new Promise((resolve) => {
     const { dialog, head, body } = dialogOf(say(several ? 'body.chooseImages' : 'body.chooseImage'));
+    // Of one size whatever it shows, so that nothing in it moves as the entries come in (field.css).
+    dialog.classList.add('konzilo-chooser');
     const close = button('', say('body.close'), head);
     const picked = [];
     const add = several ? button('', '', made('div', 'konzilo-chooser-foot', dialog)) : null;
