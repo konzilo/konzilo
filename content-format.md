@@ -8,7 +8,7 @@ What the intake writes is the *exact form*: another tool that writes content fil
 
 ## Its version
 
-This document is part of Konzilo's npm package, `@kntnt/konzilo`, and its version is the package's, the core's version in the `package.json` beside it: it describes the files that core writes and reads. A site installs the package at the core's version it pins, and a site's handover package carries it, so each site carries the description of the format its own core writes. The content files carry no version of their own.
+This document is part of Konzilo's npm package, `@kntnt/konzilo`, and its version is the package's, the core's version in the `package.json` beside it: it describes the files that core writes and reads. A site runs the newest release of the major its `package.json` names, `engines.konzilo`, whose package Konzilo's command keeps in its release store, so each site reads the description of the format its own core writes, in the package of its release in use. The content files carry no version of their own.
 
 - A change that makes an existing content file read otherwise, or refused, is a major change of the core, and comes with a new major version.
 - A new element, field or file is a minor change.
@@ -74,7 +74,7 @@ Each kind of file has its path. The placeholders are a collection's folder, `<co
 
 ## The site description
 
-The site description, `site-description.json` in the site repository, declares the site's content model. As far as it decides the content files:
+The site description, `site-description.json`, declares the site's content model: the site repository's own where the site has templates of its own, else the built-in templates', from the release in use. As far as it decides the content files:
 
 - **`language`**, a locale such as `en_GB`, or **`languages`**, several, the main one first, which put each post into a language's folder ([Several languages](#several-languages)).
 - **`timeZone`**, the site's time zone by its IANA name, such as `Europe/Stockholm`, UTC where it declares none; a name the runtime does not know refuses the description, and one it knows is taken as the runtime names the zone, whatever case or alias it is written in, so that `europe/stockholm` is `Europe/Stockholm`. A post's address takes its date's day in it ([A post's address](#a-posts-address)), a post list's date condition compares a post's date as a day in it ([Post lists](#post-lists)), and `consent.json`'s `revised` is a day in it. Every moment a file holds stays in UTC, a field of the type `moment` among them, and a field of the type `date` a day with no zone.

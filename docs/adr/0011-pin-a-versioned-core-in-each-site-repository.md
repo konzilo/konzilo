@@ -41,7 +41,6 @@
 
 ## What practice has shown
 
-- npm installs a site pinned `file:vendor/….tgz` from the tarball alone, with its `resolved` and `integrity` in the lock, and the site builds from it (`tests/new-site.test.js`, with a tarball packed from the checkout standing in for a release's file).
 - A packed core holds `bin/`, `src/`, the demo content and the notices, but no `compose/`, `versions.env`, `scripts/` or lock; the release's Compose files carry what of `compose/` and `versions.env` a site's Compose reads.
 - The server test (`server/site.test.js`) makes a release of the checkout as a release is made, into a registry of its own, starts a site made by `konzilo new-site` from that release's files alone on a server with no checkout of the core, after checking the images' signatures there, and finds each of the core's containers running the release's image by its digest.
 - Chained shell commands and a guard that greps under `pipefail` can tag the wrong commit. Verifying and tagging are separate steps, and each result is read before the next.

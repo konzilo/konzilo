@@ -19,7 +19,7 @@ Nothing is recorded as running. A run says here what it builds as it starts, and
 
 - **On Thomas:**
   - konzilo/konzilo-design#82, the npm organisation `konzilo` and a token, `ready-for-human`, by a guided script its first builder writes; 04D waits on it.
-  - #307, renaming the repository `konzilo-cms`: `needs-triage`, in no package, and a repository's name is his (`autonomy.md`).
+  - #307, renaming the repository `konzilo-cms`: `needs-triage`, its package to be given at its triage, and a repository's name is his (`autonomy.md`).
   - The choices each closing comment lists, which he may veto. Package 05, several languages (#129), named its first to look at only here: #203's term slugs per language, #214's and #216's review fixes, and konzilo/konzilo-demo#6's Swedish words.
 - **The demo's lockstep is set aside** for 04B's and 04C's core releases: no site is built until 04D, so the demo stays on its present releases until then (Thomas, 2026-12-20; #350, #360).
 - **On others' releases:**

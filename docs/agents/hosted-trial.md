@@ -23,7 +23,7 @@ The workflow `Hosted trial` (`.github/workflows/hosted-trial.yml`, ADR 0109) run
 
 - A group that failed, was cancelled or timed out: `gh run rerun <run> --failed`, then `check` again. A red stays a red through a green retry; the check says what is still due.
 - A result in doubt, of another plan, commit or run, or of another shape: run the trial again from the push; the check plans every file again.
-- The trial is off, GitHub is down, or the runners are busy: nothing changes. The gate runs every file on the Mac as before, and no required check waits on the trial.
+- The trial is off, GitHub is down, or the runners are busy: nothing changes. The gate runs every file on the Mac, and no required check waits on the trial.
 
 ## Stop it
 

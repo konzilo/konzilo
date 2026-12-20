@@ -101,9 +101,9 @@ describe('a program\'s copy of a site\'s code', () => {
 
   test('refuses a site that lists the core or Astro, naming the line, and copies nothing', async () => {
     const folder = site('listed');
-    writeFileSync(join(folder, 'package.json'), '{\n  "name": "lantern",\n  "dependencies": {\n    "@kntnt/konzilo": "file:vendor/kntnt-konzilo-0.41.1.tgz"\n  }\n}\n');
+    writeFileSync(join(folder, 'package.json'), '{\n  "name": "lantern",\n  "dependencies": {\n    "@kntnt/konzilo": "file:vendor/kntnt-konzilo-1.0.0.tgz"\n  }\n}\n');
     const work = join(root, 'work-listed');
-    await assert.rejects(prepareSiteCode(work, folder), { message: 'package.json:4: "@kntnt/konzilo" comes from Konzilo\'s images, as "astro" does, never from a site\'s own packages: remove "@kntnt/konzilo": "file:vendor/kntnt-konzilo-0.41.1.tgz" from "dependencies"' });
+    await assert.rejects(prepareSiteCode(work, folder), { message: 'package.json:4: "@kntnt/konzilo" comes from Konzilo\'s images, as "astro" does, never from a site\'s own packages: remove "@kntnt/konzilo": "file:vendor/kntnt-konzilo-1.0.0.tgz" from "dependencies"' });
     assert.equal(existsSync(join(work, 'site')), false);
   });
 });
