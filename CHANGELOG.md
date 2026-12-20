@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - A press on a button of an image's dialog in a body, or of the dialog *Focal point…* opens, is no longer lost while the picture is still coming in. The dialog now keeps room for the picture at the most it takes, 320 pixels high, whatever picture comes, so that its buttons stay where they stood as the picture comes in.
+- A press on *Add a condition*, *Cancel* or *Done* in a post list's dialog is no longer lost while the terms of its taxonomies are still coming in, where the list names a term that is no longer there. The dialog now opens with the terms the field has read, the warning for such a term in its place from the first, and reads them afresh after.
 
 ## [0.41.1] – 2026-12-20
 
