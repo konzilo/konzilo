@@ -72,6 +72,9 @@ const timed = (site, name, work, more = {}) => {
   return result;
 };
 
+// The steps of `site`, said in a line of its own, as a run's log keeps them.
+const stepsSaid = (site) => `steps of ${site.project}, ${site.profile}: ${site.steps.map(({ step, login, ms }) => `${step}${login ? ` ${login}` : ''} ${(ms / 1000).toFixed(1)} s`).join(', ')}`;
+
 // The images of `site`, built by Compose from the site's own files, as its start would build them:
 // the one place a site's images are made.
 export function buildImages(site) {
@@ -208,7 +211,9 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
       watched.removing();
       // A site's images go by its name, and Docker's cache keeps what they are made of.
       const named = images ? [`konzilo-web:${name}`, `konzilo-builder:${name}`, `konzilo-service:${name}`, `konzilo-typesense:${name}`, `konzilo-backup:${name}`] : [];
-      return timed(site, 'removal', () => removeByName({ project: { name: project ?? name, directory, env }, images: named, folders: [folder] }));
+      const left = timed(site, 'removal', () => removeByName({ project: { name: project ?? name, directory, env }, images: named, folders: [folder] }));
+      process.stderr.write(`${stepsSaid(site)}\n`);
+      return left;
     },
   };
   const watched = watchSite(site);
