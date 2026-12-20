@@ -14,7 +14,7 @@
 
 ## Why
 
-- A whole gate grew from about an hour to some three and a half hours in November and December 2026 without anything failing on time. A file that grows past its budget is now named in the gate that sees it, in the change that made it grow.
+- Without a limit, a whole gate can grow by hours with nothing failing on time, and a slower file is seen only in the gate's whole time, long after the change that made it slower. A file that grows past its budget is named in the gate that sees it, in the change that made it grow.
 - A file's time varies from run to run, a site's start alone by half a minute; a budget that one slow run broke would be the next thing to fail at random. Two slow runs in a row, minutes apart, are the file's, not the moment's.
 - A pass kept from a run over its budget would let a gate red on time be made green by running it again with nothing changed.
 - A budget that counted as part of the tree would run every file again each time one was lowered.
