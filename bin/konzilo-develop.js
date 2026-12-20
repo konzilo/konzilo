@@ -64,7 +64,14 @@ if (command === 'build') {
 }
 
 if (command === 'run') {
-  const { script, rest } = runRequest(args, COPY);
+  let request;
+  try {
+    request = runRequest(args, COPY);
+  } catch (error) {
+    log(error.message);
+    process.exit(2);
+  }
+  const { script, rest } = request;
   const before = filesOf(COPY);
   const status = scriptIn(COPY, script, rest, env);
   const given = writeBack({ copy: COPY, site: SITE, before, laid });

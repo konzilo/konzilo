@@ -29,6 +29,18 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
   let reloads = 0;
   let stopHearing = () => {};
 
+  // Ends `konzilo dev` as Ctrl-C in its terminal does, by a signal to its whole process group, Compose
+  // among it, and waits for it to end.
+  const stopDev = async () => {
+    if (!dev || dev.exitCode !== null || dev.signalCode !== null) return;
+    const ended = new Promise((resolve) => {
+      dev.once('exit', resolve);
+      setTimeout(resolve, 30_000);
+    });
+    process.kill(-dev.pid, 'SIGINT');
+    await ended;
+  };
+
   // Konzilo's command, as a developer runs it in the site's folder.
   const konzilo = (...args) => spawnSync(process.execPath, [join(core, 'bin/konzilo.js'), ...args], { cwd: site.directory, env: { ...site.env }, encoding: 'utf8', maxBuffer: 1 << 26 });
   const file = (path) => join(site.directory, path);
@@ -58,13 +70,7 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
 
   after(async () => {
     stopHearing();
-    if (dev && dev.exitCode === null) {
-      dev.kill('SIGINT');
-      await new Promise((resolve) => {
-        dev.once('exit', resolve);
-        setTimeout(resolve, 15_000);
-      });
-    }
+    await stopDev();
     site?.remove();
   });
 
@@ -105,7 +111,7 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
   });
 
   test('konzilo dev answers at the site\'s port, and follows a post written in the site\'s folder', async () => {
-    dev = spawn(process.execPath, [join(core, 'bin/konzilo.js'), 'dev'], { cwd: site.directory, env: { ...site.env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    dev = spawn(process.execPath, [join(core, 'bin/konzilo.js'), 'dev'], { cwd: site.directory, env: { ...site.env }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     let said = '';
     for (const stream of [dev.stdout, dev.stderr]) stream.on('data', (chunk) => { said = (said + chunk).slice(-20_000); });
     assert.match(await answering(`${site.origin.dev}/`, ARTICLE, 300_000), new RegExp(ARTICLE), said);
@@ -132,8 +138,9 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     assert.ok(reloads > heard, 'the dev server told its pages to reload');
   });
 
-  test('konzilo build writes the site\'s pages, the changed component among them, into its dist/', () => {
-    dev.kill('SIGINT');
+  test('konzilo build writes the site\'s pages, the changed component among them, into its dist/', async () => {
+    stopHearing();
+    await stopDev();
     const built = konzilo('build');
     assert.equal(built.status, 0, built.stderr);
     assert.match(readFileSync(file('dist/index.html'), 'utf8'), /Changed by the developer/);
