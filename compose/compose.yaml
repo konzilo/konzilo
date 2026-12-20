@@ -755,9 +755,9 @@ services:
 # account-password-<name> (README.md, What another arrangement sets).
 secrets:
   instance-password:
-    file: ${KONZILO_SECRETS:-./local-secrets}/instance-password
+    file: ${KONZILO_SECRETS:-${KONZILO_SITE_DIR}/local-secrets}/instance-password
   account-password:
-    file: ${KONZILO_SECRETS:-./local-secrets}/account-password
+    file: ${KONZILO_SECRETS:-${KONZILO_SITE_DIR}/local-secrets}/account-password
   # The password of the SMTP server Forgejo sends its mail through, which a local copy, sending its
   # mail to its mailbox, has empty.
   forgejo-smtp-password:

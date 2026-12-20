@@ -110,7 +110,7 @@ try {
         return '';
       }
     };
-    await developerCommand(command, rest, { folder, site: process.env.KONZILO_SITE_DIR || folder, release: process.env.KONZILO_RELEASE || coreVersion(), env: process.env, log, say: (text) => process.stdout.write(text), gitConfig });
+    process.exitCode = await developerCommand(command, rest, { folder, site: process.env.KONZILO_SITE_DIR || folder, release: process.env.KONZILO_RELEASE || coreVersion(), env: process.env, log, say: (text) => process.stdout.write(text), gitConfig });
   } else {
     throw new UsageError(command.startsWith('-') ? `unknown option '${command}'` : `unknown command '${command}'`);
   }

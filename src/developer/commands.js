@@ -7,6 +7,7 @@
 
 import { UsageError } from '../archive/command.js';
 import { ejectTemplates } from '../built-in-templates.js';
+import { checkedSite, composeOn, up } from './local-copy.js';
 import { MAJOR } from './major.js';
 import { newSite, SITE_NAME } from './new-site.js';
 
@@ -25,6 +26,26 @@ const USAGES = {
          runs on from then on and no update changes: its Astro configuration, its site description
          and src/. It refuses where the site has templates of its own, or a file it would write.
          On a server it commits them in the site's repository.`,
+  },
+  up: {
+    lines: ['konzilo up [<option of docker compose up>...]'],
+    text: `up       starts the site's whole local copy, with Forgejo and the editor, in Konzilo's images, as
+         docker compose up --wait does, returns once its hosts answer, and says their addresses.
+         --build builds the images first, where Konzilo's command runs a checkout of the core.`,
+  },
+  down: {
+    lines: ['konzilo down [<option of docker compose down>...]'],
+    text: `down     stops the local copy and keeps what is saved in it, as docker compose down does.`,
+  },
+  code: {
+    lines: ['konzilo code [<name>]'],
+    text: `code     prints the account's current second-factor code, or the person <name>'s, to sign in to
+         the local copy's editor.`,
+  },
+  compose: {
+    lines: ['konzilo compose <command of docker compose> [<argument>...]'],
+    text: `compose  runs any of Compose's own commands on the local copy, such as ps or logs builder, with
+         the release's Compose file and the site's settings, since the site's files hold none.`,
   },
 };
 
@@ -93,9 +114,10 @@ function authorOf(env, gitConfig) {
   };
 }
 
-// Runs the developer's command `command` with `args`, in the working folder `folder`, for the
-// release `release`, with the environment `env`. `log(line)` writes a diagnostic, `say(text)` the
-// command's own output, and `gitConfig(key)` gives a value of Git's own settings, or ''.
+// Runs the developer's command `command` with `args`, in the working folder `folder`, of the site
+// at `site`, for the release `release`, with the environment `env`, and gives its exit status.
+// `log(line)` writes a diagnostic, `say(text)` the command's own output, and `gitConfig(key)` gives
+// a value of Git's own settings, or ''.
 export async function developerCommand(command, args, { folder, site = folder, release, env, log, say, gitConfig }) {
   if (command === 'new-site') {
     const { name, major } = newSiteRequest(args);
@@ -113,5 +135,17 @@ export async function developerCommand(command, args, { folder, site = folder, r
     const written = ejectTemplates(site, { git: env.GIT_AUTHOR_NAME ? authorOf(env, gitConfig) : undefined });
     log(`wrote the built-in templates of Konzilo ${release} as the site's own, ${written.length} files: the site runs on them from now on`);
     say(`${written.join('\n')}\n`);
+  } else if (command === 'up') {
+    return up(site, args, { env, log, say });
+  } else if (command === 'down') {
+    return composeOn(checkedSite(site, command), ['down', ...args], env);
+  } else if (command === 'code') {
+    const { rest } = split(args);
+    if (rest.length > 1) throw new UsageError(`code takes one name at most, and was given ${rest.join(', ')}`);
+    return composeOn(checkedSite(site, command), ['run', '--rm', 'code', ...rest], env);
+  } else if (command === 'compose') {
+    if (args.length === 0) throw new UsageError('compose takes a command of docker compose, such as ps');
+    return composeOn(checkedSite(site, command), args, env);
   }
+  return 0;
 }

@@ -1,0 +1,159 @@
+// A developer's commands for a site's local copy (ADR 0011): `konzilo up`, `down`, `code` and
+// `compose` run Compose on the site, from its folder, with the release's Compose file and the site's
+// settings (src/site-compose.js), since the site's files hold no Compose file. `up` says the copy's
+// addresses once its hosts answer. A site that lists the core or Astro is refused before Compose
+// runs. A stand-in Docker on the PATH records what each is asked and in which environment.
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, beforeEach, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const command = fileURLToPath(new URL('../bin/konzilo.js', import.meta.url));
+
+// A stand-in for Docker that writes each call, its arguments, folder and Compose's settings, as a
+// line of JSON, and exits with the status in the file `status` beside it, else 0.
+const DOCKER = `#!/usr/bin/env node
+const { appendFileSync, existsSync, readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const pick = ['KONZILO_CORE', 'KONZILO_SITE_DIR', 'COMPOSE_FILE', 'COMPOSE_ENV_FILES'];
+appendFileSync(join(__dirname, 'calls'), JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), env: Object.fromEntries(pick.map((name) => [name, process.env[name]])) }) + '\\n');
+if (process.argv[3] === 'run') process.stdout.write('123456\\n');
+const status = join(__dirname, 'status');
+process.exit(existsSync(status) ? Number(readFileSync(status, 'utf8')) : 0);
+`;
+
+describe('a local copy\'s commands', () => {
+  let root;
+  let site;
+  let bin;
+  let core;
+
+  before(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-local-copy-')));
+    site = join(root, 'lantern');
+    bin = join(root, 'bin');
+    core = join(root, 'release/core');
+    for (const folder of [site, bin, join(core, 'compose')]) mkdirSync(folder, { recursive: true });
+    writeFileSync(join(bin, 'docker'), DOCKER);
+    chmodSync(join(bin, 'docker'), 0o755);
+    writeFileSync(join(site, 'package.json'), '{\n  "name": "lantern",\n  "engines": { "konzilo": "0.42" }\n}\n');
+    writeFileSync(join(site, '.env'), 'KONZILO_SITE=lantern\nKONZILO_PORT_SITE=20101\nKONZILO_PORT_ADMIN=20102\nKONZILO_PORT_GIT=20103\nKONZILO_PORT_PREVIEW=20104\nKONZILO_PORT_MAIL=20105\nKONZILO_PORT_DEV=20106\nKONZILO_ACCOUNT=anna\nCOMPOSE_PROFILES=local-mailbox\n#KONZILO_LOCAL_HOST=lantern.localhost\n');
+  });
+
+  after(() => rmSync(root, { recursive: true, force: true }));
+
+  beforeEach(() => {
+    rmSync(join(bin, 'calls'), { force: true });
+    rmSync(join(bin, 'status'), { force: true });
+  });
+
+  const env = (more = {}) => {
+    const given = { ...process.env, PATH: `${bin}:${process.env.PATH}`, KONZILO_CORE: core, KONZILO_SITE_DIR: site, ...more };
+    for (const name of ['COMPOSE_FILE', 'COMPOSE_ENV_FILES', 'COMPOSE_PROJECT_NAME', 'KONZILO_LOCAL_HOST', 'KONZILO_PORT_SITE', 'KONZILO_PORT_ADMIN', 'KONZILO_PORT_MAIL']) if (!(name in more)) delete given[name];
+    return given;
+  };
+  const run = (args, more) => spawnSync(process.execPath, [command, ...args], { cwd: site, env: env(more), encoding: 'utf8' });
+  const calls = () => {
+    try {
+      return readFileSync(join(bin, 'calls'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    } catch {
+      return [];
+    }
+  };
+  const composed = () => ({
+    KONZILO_CORE: core,
+    KONZILO_SITE_DIR: site,
+    COMPOSE_FILE: join(core, 'compose/compose.yaml'),
+    COMPOSE_ENV_FILES: `.env,${join(core, 'versions.env')}`,
+  });
+
+  test('konzilo up starts the whole local copy and waits for it, with the release\'s Compose file, and says its addresses', () => {
+    const up = run(['up']);
+    assert.equal(up.status, 0, up.stderr);
+    assert.deepEqual(calls(), [{ args: ['compose', 'up', '--wait'], cwd: site, env: composed() }]);
+    assert.equal(up.stdout, [
+      'The site:      http://localhost:20101',
+      'The editor:    http://localhost:20102, as anna; konzilo code gives the code',
+      'The mailbox:   http://localhost:20105, every mail the copy sends',
+      '',
+    ].join('\n'));
+  });
+
+  test('konzilo up takes Compose\'s own options, and the names and ports the shell sets go first', () => {
+    const up = run(['up', '--build'], { KONZILO_LOCAL_HOST: 'lantern.localhost', KONZILO_PORT_SITE: '30001' });
+    assert.equal(up.status, 0, up.stderr);
+    assert.deepEqual(calls()[0].args, ['compose', 'up', '--wait', '--build']);
+    assert.match(up.stdout, /^The site: {6}http:\/\/lantern\.localhost:30001$/m);
+    assert.match(up.stdout, /^The editor: {4}http:\/\/lantern\.localhost:20102, as anna/m);
+  });
+
+  test('konzilo up says no mailbox where the copy runs none, and names the Admin the settings name', () => {
+    writeFileSync(join(site, '.env.other'), 'KONZILO_SITE=lantern\nKONZILO_PORT_SITE=20101\nKONZILO_PORT_ADMIN=20102\nKONZILO_ACCOUNT=ines\n');
+    try {
+      const up = run(['up'], { COMPOSE_ENV_FILES: '.env.other' });
+      assert.equal(up.status, 0, up.stderr);
+      assert.doesNotMatch(up.stdout, /mailbox/);
+      assert.match(up.stdout, /as ines;/);
+    } finally {
+      rmSync(join(site, '.env.other'));
+    }
+  });
+
+  test('konzilo up passes Compose\'s failure on, and says no address', () => {
+    writeFileSync(join(bin, 'status'), '1');
+    const up = run(['up']);
+    assert.equal(up.status, 1);
+    assert.equal(up.stdout, '');
+    assert.match(up.stderr, /^konzilo: the local copy did not come up: docker compose up --wait exited 1; konzilo compose logs <service> says why$/m);
+  });
+
+  test('konzilo down stops it and keeps what is saved; konzilo code gives a person\'s code', () => {
+    assert.equal(run(['down']).status, 0);
+    assert.equal(run(['code']).stdout, '123456\n');
+    assert.equal(run(['code', 'ebba']).status, 0);
+    assert.deepEqual(calls().map(({ args }) => args), [['compose', 'down'], ['compose', 'run', '--rm', 'code'], ['compose', 'run', '--rm', 'code', 'ebba']]);
+    for (const call of calls()) assert.deepEqual(call.env, composed());
+  });
+
+  test('konzilo compose runs any of Compose\'s commands on the copy, as given', () => {
+    const logs = run(['compose', 'logs', '--tail', '5', 'builder']);
+    assert.equal(logs.status, 0, logs.stderr);
+    assert.deepEqual(calls(), [{ args: ['compose', 'logs', '--tail', '5', 'builder'], cwd: site, env: composed() }]);
+    assert.equal(run(['compose']).status, 2, 'Compose\'s command is needed');
+  });
+
+  test('takes the site\'s folder from Konzilo\'s command where it is run deeper in it', () => {
+    mkdirSync(join(site, 'src'), { recursive: true });
+    const down = spawnSync(process.execPath, [command, 'down'], { cwd: join(site, 'src'), env: env(), encoding: 'utf8' });
+    assert.equal(down.status, 0, down.stderr);
+    assert.equal(calls()[0].cwd, site);
+  });
+
+  test('refuses a site that lists the core or Astro, naming the line, and runs nothing', () => {
+    const manifest = readFileSync(join(site, 'package.json'), 'utf8');
+    writeFileSync(join(site, 'package.json'), '{\n  "name": "lantern",\n  "engines": { "konzilo": "0.42" },\n  "dependencies": { "astro": "7.4.13" }\n}\n');
+    try {
+      for (const args of [['up'], ['down'], ['code'], ['compose', 'ps']]) {
+        const refused = run(args);
+        assert.equal(refused.status, 1, args.join(' '));
+        assert.equal(refused.stderr, 'konzilo: package.json:4: "astro" comes from Konzilo\'s images, never from a site\'s own packages: remove "astro": "7.4.13" from "dependencies"\n');
+      }
+      assert.deepEqual(calls(), []);
+    } finally {
+      writeFileSync(join(site, 'package.json'), manifest);
+    }
+  });
+
+  test('refuses a folder that is no site\'s, and runs nothing', () => {
+    const elsewhere = join(root, 'elsewhere');
+    mkdirSync(elsewhere, { recursive: true });
+    const refused = spawnSync(process.execPath, [command, 'up'], { cwd: elsewhere, env: env({ KONZILO_SITE_DIR: '' }), encoding: 'utf8' });
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /^konzilo: .*\/elsewhere holds no site: run konzilo up in a site's folder, which holds its package\.json and \.env$/m);
+    assert.deepEqual(calls(), []);
+  });
+});

@@ -1,0 +1,76 @@
+// A site's local copy, as a developer runs it (ADR 0011): Compose on the site, from its folder,
+// with the release's Compose file and the site's settings (src/site-compose.js), since the site's
+// files hold no Compose file. `konzilo up` is `docker compose up --wait`, which returns once the
+// copy's hosts answer, and then says the copy's addresses, as its settings and the shell give them.
+// Every command refuses a folder that is no site's, and a site that lists the core or Astro, before
+// Compose runs.
+
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseEnv } from 'node:util';
+
+import { Refusal } from '../archive/refusal.js';
+import { siteComposeEnvironment } from '../site-compose.js';
+import { packagesRefusal } from '../site-packages.js';
+
+// What a site's local copy will not do, said in plain words.
+export class LocalCopyRefusal extends Refusal {}
+
+// The site at `site`, checked before anything runs on it: a site's folder, holding its
+// package.json and `.env`, that lists neither the core nor Astro. `command` names what was run.
+export function checkedSite(site, command) {
+  if (!existsSync(join(site, 'package.json')) || !existsSync(join(site, '.env'))) throw new LocalCopyRefusal(`${site} holds no site: run konzilo ${command} in a site's folder, which holds its package.json and .env`);
+  const refused = packagesRefusal(readFileSync(join(site, 'package.json'), 'utf8'));
+  if (refused) throw new LocalCopyRefusal(refused);
+  return site;
+}
+
+// The settings Compose reads for the site, as `env` has it run: each env file, a later one going
+// before an earlier one, but the release's pins, and the shell going before them all.
+export function settingsOf(site, env) {
+  const settings = {};
+  for (const file of env.COMPOSE_ENV_FILES.split(',').slice(0, -1)) {
+    const path = file.startsWith('/') ? file : join(site, file);
+    if (existsSync(path)) Object.assign(settings, parseEnv(readFileSync(path, 'utf8')));
+  }
+  for (const [name, value] of Object.entries(env)) if (name.startsWith('KONZILO_') || name.startsWith('COMPOSE_')) settings[name] = value;
+  return settings;
+}
+
+// The copy's addresses, as lines to show, from its settings `settings`.
+export function addressesOf(settings) {
+  const host = settings.KONZILO_LOCAL_HOST || 'localhost';
+  const at = (port) => `http://${host}:${port}`;
+  const people = (settings.KONZILO_PEOPLE ?? '').split(',').map((one) => one.trim()).filter(Boolean);
+  const who = people.length > 0
+    ? `, as anyone KONZILO_PEOPLE lists; konzilo code <name> gives each one's code`
+    : settings.KONZILO_ACCOUNT ? `, as ${settings.KONZILO_ACCOUNT}; konzilo code gives the code` : '; konzilo code gives the code';
+  const mailbox = settings.KONZILO_PORT_MAIL && (settings.COMPOSE_PROFILES ?? '').split(',').includes('local-mailbox');
+  return [
+    `The site:      ${at(settings.KONZILO_PORT_SITE)}`,
+    `The editor:    ${at(settings.KONZILO_PORT_ADMIN)}${who}`,
+    ...(mailbox ? [`The mailbox:   ${at(settings.KONZILO_PORT_MAIL)}, every mail the copy sends`] : []),
+  ];
+}
+
+// Compose's command `args` on the site at `site`, in the environment `env`, its streams this
+// process's: its exit status.
+export function composeOn(site, args, env) {
+  const done = spawnSync('docker', ['compose', ...args], { cwd: site, env: siteComposeEnvironment({ site, env }), stdio: 'inherit' });
+  if (done.error?.code === 'ENOENT') throw new LocalCopyRefusal('Docker is not installed here, or not on the PATH, and runs the local copy: Konzilo\'s script for a computer says how to install it');
+  if (done.error) throw done.error;
+  return done.status ?? 1;
+}
+
+// `konzilo up [<Compose's options>]`: starts the copy and waits for it, then says its addresses.
+// Gives the exit status.
+export function up(site, args, { env, log, say }) {
+  const status = composeOn(checkedSite(site, 'up'), ['up', '--wait', ...args], env);
+  if (status !== 0) {
+    log(`the local copy did not come up: docker compose up --wait exited ${status}; konzilo compose logs <service> says why`);
+    return status;
+  }
+  say(`${addressesOf(settingsOf(site, siteComposeEnvironment({ site, env }))).join('\n')}\n`);
+  return 0;
+}

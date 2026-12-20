@@ -72,7 +72,7 @@ services:
     volumes:
       - ${KONZILO_SITE_DIR:-.}:/site:ro
       - <<: *as-it-is
-        source: ${KONZILO_SECRETS:-./local-secrets}
+        source: ${KONZILO_SECRETS:-${KONZILO_SITE_DIR}/local-secrets}
         target: /secrets
       - <<: *as-it-is
         source: ${KONZILO_FORGEJO_SMTP_PASSWORD_FILE:-${KONZILO_CORE}/compose/forgejo/no-password}
