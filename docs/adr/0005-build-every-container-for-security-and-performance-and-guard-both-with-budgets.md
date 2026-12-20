@@ -67,13 +67,13 @@ Forgejo and a local copy's mailbox run from their makers' images by digest. Each
 | Image | Size |
 |---|---:|
 | `konzilo-web` | 58 MB |
-| `konzilo-builder` | 163 MB |
+| `konzilo-builder` | 205 MB |
 | `konzilo-typesense` | 414 MB |
 | `konzilo-service` | 74 MB |
 | `konzilo-backup` | 193 MB |
 | `forgejo` | 85 MB |
 
-For `linux/amd64`, compressed; `forgejo` is Forgejo's own image.
+For `linux/amd64`, compressed; `forgejo` is Forgejo's own image. `konzilo-builder`'s was set again on 2026-12-20 by the same rule, from 194.9 MB, when Astro and its dependencies moved into it from each copy of a site's code, since a site's code takes them from the image ([ADR 0011](0011-pin-a-versioned-core-in-each-site-repository.md)). The image holds more because it is meant to, so the budget follows it, rather than letting a change through: a technical choice Thomas may veto.
 
 **The budgets of a site on a server, set on 2026-12-17**
 

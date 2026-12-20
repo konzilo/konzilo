@@ -36,9 +36,11 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Site**: One website built on Konzilo: its site repository, its source and content repositories and its public pages. _Avoid_: project, instance.
 
-**Site repository**: A thin repository that pins a core release and holds what is the site's own: its site description, templates, styles, components and tests, and any demo content of its own, never its content. _Avoid_: site template, theme.
+**Site repository**: A repository that holds what is the site's own and none of Konzilo: its `package.json`, which names the site's major as `engines.konzilo` and lists neither the core nor Astro, its `.env`, and, where it has templates of its own, its site description, templates, styles, components and tests, and any demo content of its own; never its content, and no `vendor/` or Compose file of Konzilo's. _Avoid_: site template, theme.
 
-**Site template**: The files `new-site` starts a site repository from. A change reaches only sites made after it.
+**Site template**: The files Konzilo starts a site from, `site-template/files/`: those `konzilo new-site` writes as the site's own, its `package.json`, `.env`, `.gitignore` and README, and the built-in templates. A change to the first reaches only sites made after it; one to the built-in templates reaches every site that runs them. _Avoid_: starter, theme.
+
+**Built-in templates**: The site template's Astro configuration, site description and `src/`, which a site whose folder holds no Astro configuration runs from the core release in use, with their content model, and which `konzilo eject` writes into the site's folder as the site's own, after which no update changes them. How they look is part of the public API. _Avoid_: default theme, starter templates, fallback.
 
 **Theme**: A site's look and feel as a whole: Konzilo's components and the site's templates with its design applied. Nothing one delivers, installs or imports. _Avoid_: design (for the whole), theme file.
 
@@ -502,7 +504,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Computer's script**: Konzilo's script for a developer's computer, `konzilo-computer.sh`, run as the person, never as root, on macOS or Linux, which each core release carries, signed, and whose SHA-256 the Compose guide at the release's tag gives: it checks Docker, running, with Compose v2, Node, npm and Git, says how to install what is missing and installs none of them, and installs the launcher for the person, without sudo, in a folder of theirs on their PATH. Unlike the install line, it prepares nothing of the machine. _Avoid_: installer, setup script, install line (the server's).
 
-**Launcher**: Konzilo's command, `konzilo`, one on a computer and on a server: in a site's folder it runs the newest core release of the site's major, taken from the release address into the release store, each file checked against its signature first, by that release's own command, and the release in use where the address does not answer; outside a site's folder, the newest release; on a server, the release the site runs, until `konzilo update` takes another. _Avoid_: wrapper, shim.
+**Launcher**: Konzilo's command, `konzilo`, one on a computer and on a server: in a site's folder it runs the newest core release of the site's major, taken from the release address into the release store, each file checked against its signature first, by that release's own command, and the release in use where the address does not answer; outside a site's folder, the newest release, or the newest of the major `konzilo new-site --major` asks for; on a server, the release the site runs, until `konzilo update` takes another. _Avoid_: wrapper, shim.
 
 **Major**: The core releases a site's files are made for, which its `package.json` names as `engines.konzilo`, as an extension names the VS Code it is made for: `"1"`, and below 1.0.0 the minor, `"0.43"`. The launcher and a server take every release of it, never a pre-release and never one older than the release in use. _Avoid_: series, channel, pin.
 
@@ -542,15 +544,15 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Core image**: One of the container images a core release builds, one per role where the roles need different things: the web server's, the builder's, the service's, which `editors` and `visitors` run, Typesense's and the backup's; pushed to `ghcr.io/konzilo`, signed by the core's maintainers' key, listed and scanned, and named by its digest. Forgejo's and the mailbox's are their makers' images. _Avoid_: base image, container (the running one).
 
-**Release's Compose files**: The core's `compose.yaml` and server overlay as a core release carries them, `konzilo-compose-X.Y.Z.tgz` beside the package, each core image named by its digest, with the files of the core they name; a site that pins the release keeps them in `vendor/konzilo/`, so that it runs with no checkout of the core. _Avoid_: deploy files.
+**Release's Compose files**: The core's `compose.yaml` and server overlay as a core release carries them, `konzilo-compose-X.Y.Z.tgz` beside the package, each core image named by its digest, with the files of the core they name; the release store keeps them as the release's `core/`, and each Compose command on a site is run with them, so that a site runs with no checkout of the core and holds no Compose file. _Avoid_: deploy files.
 
 **Accepted vulnerability**: A known vulnerability rated critical or high, with a fix, that a core release's scan lets through because the fix waits on a program's makers, named with its image, package and version, why and the day after which it stops a release again, in `compose/accepted-vulnerabilities.json`. _Avoid_: ignored vulnerability, exception.
 
-**Pin**: A package a site repository holds at one exact version. _Avoid_: dependency.
+**Pin**: One exact version of what the core is built from or runs, such as Node's or Forgejo's, with its digest where it has one, held in the core's `versions.env` alone. A site holds no pin: it names its major. _Avoid_: dependency.
 
-**Update**: A server's site taken to the newest release of the major its files name, and to the commit its repository's branch has moved to where it follows one, by `konzilo update` on the server, after a backup, bringing the files and the release before back together where the new ones do not come up. A newer major the files name is taken, an older one never. _Avoid_: upgrade, deploy.
+**Update**: A site's move to a later core release of the major its files name. On a developer's computer the launcher takes the newest release at a command; on an own server `konzilo update` takes it, with the commit the site repository's branch has moved to where the site follows one, after a backup, and brings the files and the release before back together where the new ones do not come up. A newer major waits for the site's files to name it, as `engines.konzilo`, which its developer changes, or, for a site on the built-in templates with no repository, its owner by `konzilo update --major`; an older one is never taken. _Avoid_: upgrade, deploy.
 
-**Security fix**: An update that moves each pin to a later version with the same first two numbers, and changes nothing but pins. _Avoid_: hotfix.
+**Security fix**: A patch release that fixes a vulnerability, which reaches a site as every release of its major does. _Avoid_: hotfix.
 
 **Larger update**: An update that is no security fix; it waits for a person. _Avoid_: major update.
 

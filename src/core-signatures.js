@@ -5,9 +5,10 @@
 // bundle of its signature beside it, `<file>.sigstore.json`. Each check runs the cosign
 // versions.env pins, in a container, against the public key it is given,
 // compose/image-signing-key.pub for the core's own. The signatures are in no transparency log, so
-// that a check needs the key, and the registry for an image, and nothing else. `new-site --release`
-// checks a release's files with it before it unpacks them; the release and the server test check
-// the images, and a server's update checks both before it takes a release.
+// that a check needs the key, and the registry for an image, and nothing else. The release checks
+// its files and its images with it, and the server test and a server's update the images, before a
+// release is taken; Konzilo's command checks a release's files by Node's own crypto instead
+// (src/launcher/signatures.js).
 //
 //   <pins> | node src/core-signatures.js files --key <public key> <file>...
 //   <pins> | node src/core-signatures.js images --key <public key> [--network <network>] <reference>...

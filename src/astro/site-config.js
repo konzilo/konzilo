@@ -11,7 +11,7 @@ import { INTEGRATION_NAME } from './integration-name.js';
 
 // The names Astro looks for its configuration under, in its order, but for TypeScript's, which
 // Node reads too.
-const CONFIG_FILES = ['astro.config.mjs', 'astro.config.js', 'astro.config.ts', 'astro.config.mts'];
+export const CONFIG_FILES = ['astro.config.mjs', 'astro.config.js', 'astro.config.ts', 'astro.config.mts'];
 
 // The Astro configuration of the site in `site`, its folder, { name, config, konzilo }: the file
 // it is in, what it exports, and Konzilo's integration in it, or null; null for a site without

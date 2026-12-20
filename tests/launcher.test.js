@@ -262,6 +262,25 @@ describe('a site\'s files', () => {
     assert.equal(ran.said.env.KONZILO_SITE_DIR, null);
     assert.match(ran.stderr, /^konzilo: took Konzilo 1\.0\.0, the newest release of Konzilo, its files checked against their signatures$/m);
   });
+
+  test('outside a site\'s folder, konzilo new-site --major takes the newest release of that major, and refuses one with none', async () => {
+    const other = join(folder, 'elsewhere-major');
+    mkdirSync(other, { recursive: true });
+    for (const args of [['new-site', '--major', '0.43', 'beacon'], ['new-site', '--major=0.43', 'beacon'], ['new-site', 'beacon', '--major', '0.43']]) {
+      const ran = await launch(args, { cwd: other, env: env('store-outside-major') });
+      assert.equal(ran.status, 0, ran.stderr);
+      assert.equal(ran.said.version, '0.43.1', args.join(' '));
+      assert.deepEqual(ran.said.args, args);
+    }
+    const none = await launch(['new-site', '--major', '0.99', 'beacon'], { cwd: other, env: env('store-outside-major') });
+    assert.equal(none.status, 1);
+    assert.match(none.stderr, /^konzilo: the release address, .+, lists no release of 0\.99, which konzilo new-site --major names$/m);
+    // Another command, and a major that is none, are the release's to take: the newest runs.
+    assert.equal((await launch(['import', '--major', '0.43'], { cwd: other, env: env('store-outside-major') })).said.version, '1.0.0');
+    assert.equal((await launch(['new-site', '--major', '^0.43', 'beacon'], { cwd: other, env: env('store-outside-major') })).said.version, '1.0.0');
+    // No site's folder runs a release that a new site's major could be older than.
+    assert.equal((await launch(['new-site', '--major', '0.43', 'beacon'], { cwd: other, env: env('store-outside-major') })).said.version, '0.43.1');
+  });
 });
 
 

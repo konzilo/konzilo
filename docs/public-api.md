@@ -171,8 +171,8 @@ Each is `@kntnt/konzilo/astro/<name>`, with the props the comment at its top giv
 
 | Command | What it does | Detail |
 |---|---|---|
-| `konzilo` | Moves, restores, starts and updates a site, in its folder | [The konzilo command](#the-konzilo-command) |
-| `konzilo-demo-content` | Copies the demo content into a site that has no content, before `npm run dev` and `npm run build` | [konzilo-demo-content.js](../bin/konzilo-demo-content.js), [A site's own demo content](../site-template/README.md#a-sites-own-demo-content) |
+| `konzilo` | Makes a site, runs its local copy and a developer's commands, and moves, restores, starts and updates a site, in its folder | [The konzilo command](#the-konzilo-command) |
+| `konzilo-demo-content` | Copies the demo content into a site that has no content, before `konzilo dev` and `konzilo build`, which run it in Konzilo's image | [konzilo-demo-content.js](../bin/konzilo-demo-content.js), [A site's own demo content](../site-template/README.md#a-sites-own-demo-content) |
 | `konzilo-intake` | Writes the content folder from a checkout of the source, as the builder does | [konzilo-intake.js](../bin/konzilo-intake.js), [ADR 0027](adr/0027-let-the-intake-read-source-files-and-write-content-files-or-refusals.md) |
 | `konzilo-search` | Makes the site's search documents, and indexes them | [konzilo-search.js](../bin/konzilo-search.js), [ADR 0053](adr/0053-search-with-typesense-indexed-from-the-published-files.md) |
 
@@ -201,7 +201,7 @@ A default of a component or a helper is part of the markup a design relies on, s
 
 | What | Detail |
 |---|---|
-| The core's package, `@kntnt/konzilo`, pinned by its release's file, and Astro at the version the core names, in a site's `package.json` | [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md), [A site that pins a release](../site-template/README.md#a-site-that-pins-a-release) |
+| A site's `package.json` that lists neither the core's package, `@kntnt/konzilo`, nor Astro, which come from Konzilo's images; one that lists either is refused by a developer's commands and by each program that runs the site's code, naming the line to remove | [A site's release](../site-template/README.md#a-sites-release), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 | The major a site's files are made for, `engines.konzilo` in its `package.json`: `"1"`, or below 1.0.0 the minor, `"0.43"`, of which the launcher runs the newest release, never a pre-release and never one older than the release in use | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 
 ### The settings Compose reads
@@ -210,8 +210,8 @@ What a site's `.env` and a server's `server.env` set, which the core's Compose f
 
 | Setting | What it sets | Detail |
 |---|---|---|
-| `KONZILO_SITE`, `KONZILO_CORE` | The site's name, and where the core's Compose files are | [The site template's `.env`](../site-template/files/.env), [One site in containers](../compose/README.md#one-site-in-containers) |
-| `KONZILO_PORT_SITE`, `KONZILO_PORT_ADMIN`, `KONZILO_PORT_GIT`, `KONZILO_PORT_PREVIEW` | A local copy's port of each host | [The site template's `.env`](../site-template/files/.env) |
+| `KONZILO_SITE`, `KONZILO_CORE` | The site's name, and where the release's Compose files are, which Konzilo's command names | [The site template's `.env`](../site-template/files/.env), [A developer's day](../compose/README.md#a-developers-day) |
+| `KONZILO_PORT_SITE`, `KONZILO_PORT_ADMIN`, `KONZILO_PORT_GIT`, `KONZILO_PORT_PREVIEW`, `KONZILO_PORT_DEV` | A local copy's port of each host, and of a developer's dev server | [The site template's `.env`](../site-template/files/.env), [A developer's day](../compose/README.md#a-developers-day) |
 | `KONZILO_LOCAL_HOST`, `KONZILO_WEB_HOSTS` | The name a local copy goes by, and the names the web server answers for | [The name a local copy goes by](../compose/README.md#the-name-a-local-copy-goes-by), [What the web server answers for](../compose/README.md#what-the-web-server-answers-for) |
 | `KONZILO_ACCOUNT`, `KONZILO_PEOPLE` | A local copy's people | [A local copy's people](../compose/README.md#a-local-copys-people) |
 | `COMPOSE_PROFILES`, `KONZILO_PORT_MAIL` | A local copy's mailbox, and its page's port | [A local copy's mailbox](../compose/README.md#a-local-copys-mailbox) |
@@ -228,11 +228,11 @@ What a site's `.env` and a server's `server.env` set, which the core's Compose f
 | `KONZILO_BACKUP_1`, `KONZILO_BACKUP_1_LEVEL`, `KONZILO_BACKUP_1_ACCESS_FILE`, `KONZILO_BACKUP_2`, `KONZILO_BACKUP_2_LEVEL`, `KONZILO_BACKUP_2_ACCESS_FILE`, `KONZILO_BACKUP_3`, `KONZILO_BACKUP_3_LEVEL`, `KONZILO_BACKUP_3_ACCESS_FILE` | The backup's destinations, each with its level and what reaches it | [The backup's settings](../compose/README.md#the-backups-settings), [ADR 0099](adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md) |
 | `KONZILO_BACKUP_KEY_FILE`, `KONZILO_BACKUP_SSH_KEY_FILE`, `KONZILO_BACKUP_KNOWN_HOSTS_FILE`, `KONZILO_BACKUP_TIMES`, `KONZILO_BACKUP_KEEP` | The backup's key, its SFTP keys, and the `custom` level's times and counts | [The backup's settings](../compose/README.md#the-backups-settings) |
 
-Compose's own `COMPOSE_FILE`, which a server's `server.env` sets to name the server overlay after the site's `compose.yaml`, and `COMPOSE_ENV_FILES`, by which Compose reads `server.env` after `.env`, are relied on too ([A site on a server of its own](../compose/README.md#a-site-on-a-server-of-its-own)).
+Compose's own `--project-directory`, `COMPOSE_FILE` and `COMPOSE_ENV_FILES`, which Konzilo's command sets for each Compose command on a site, are relied on too: the site's folder as the project's, from which a relative path in a site's own override is taken; the release's Compose file, the server overlay after it where the site's folder holds `server.env`, and a site's own `compose.override.yaml` last; and the site's `.env`, its `server.env` after it, and the release's `versions.env` last ([A developer's day](../compose/README.md#a-developers-day), [A site on a server of its own](../compose/README.md#a-site-on-a-server-of-its-own)).
 
 ### The konzilo command
 
-What `konzilo` does in a site's folder, each subcommand with its options; `-h` or `--help` prints a usage, and `--version` the core's version. Its exit status is 0 where it did what was asked, 1 where it says in plain words why it will not, and 2 for a request it cannot take ([konzilo.js](../bin/konzilo.js)).
+What `konzilo` does in a site's folder, and `new-site` where the site's folder goes, each subcommand with its options; `-h` or `--help` prints a usage, and `--version` the core's version. Its exit status is 0 where it did what was asked, 1 where it says in plain words why it will not, and 2 for a request it cannot take ([konzilo.js](../bin/konzilo.js)).
 
 | Command | Options | What it does | Detail |
 |---|---|---|---|
@@ -242,13 +242,21 @@ What `konzilo` does in a site's folder, each subcommand with its options; `-h` o
 | `konzilo start` | `--key` | Starts a server's site once its images' signatures check | [A site on a server of its own](../compose/README.md#a-site-on-a-server-of-its-own) |
 | `konzilo update` | `--key`, and one of `--release-only`, `--major` and `--repository` | Takes a server's site to the newest release of the major its files name, and to its repository's new commit where it follows one, bringing the files and the release before back together where the new ones do not come up; `--release-only` takes the release alone, `--major` a newer major for a site on the built-in templates with no repository, and `--repository` the site's files from a repository named later | [Updating a site on a server](../compose/README.md#updating-a-site-on-a-server), [ADR 0013](adr/0013-update-a-site-through-its-repository-and-land-a-security-fix-when-the-suites-pass.md) |
 | `konzilo first-password` | | Gives a person a first password | [Moving a site](../compose/README.md#moving-a-site) |
+| `konzilo new-site` | `--major` | Makes a site on the built-in templates, a Git repository of one commit whose files name the major of the release in use, or of the newest release of the major given | [A developer's day](../site-template/README.md#a-developers-day), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
+| `konzilo eject` | | Writes the built-in templates into the site's folder as its own, and commits them on a server | [The built-in templates](../site-template/README.md#the-built-in-templates), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
+| `konzilo up` | Compose's own, such as `--build` | Starts the whole local copy, and says its addresses once its hosts answer | [A developer's day](../compose/README.md#a-developers-day) |
+| `konzilo down` | Compose's own | Stops the local copy, keeping what is saved in it | [A developer's day](../compose/README.md#a-developers-day) |
+| `konzilo code` | | Prints the second-factor code of the account, or of a person, for the local copy's editor | [A developer's day](../compose/README.md#a-developers-day) |
+| `konzilo dev` | Astro's own | Runs Astro's dev server on the site's code in Konzilo's image, at `KONZILO_PORT_DEV`, reloading as the site's files change | [A developer's day](../compose/README.md#a-developers-day) |
+| `konzilo build` | Astro's own | Builds the site's pages in Konzilo's image into its `dist/` | [A developer's day](../compose/README.md#a-developers-day) |
+| `konzilo run` | | Runs a script of the site's own `package.json` in Konzilo's image, where the core and Astro resolve, giving back what it wrote | [A developer's day](../compose/README.md#a-developers-day) |
+| `konzilo compose` | | Runs any of Compose's own commands on the local copy, with the release's Compose file and the site's settings | [A developer's day](../compose/README.md#a-developers-day) |
 
-### The install line and `new-site`
+### The install line and the computer's script
 
 | Command | What it does | Detail |
 |---|---|---|
 | `konzilo-install.sh`, with the options its `--help` prints | Prepares a fresh Ubuntu server and installs a site on it | [Installing a site by one line](../compose/README.md#installing-a-site-by-one-line) |
-| `new-site`, with `--release` and the settings `KONZILO_RELEASES` and `KONZILO_SIGNING_PUBLIC_KEY` | Makes a site repository from the site template, pinned to a release | [The site template](../site-template/README.md), [new-site](../bin/new-site) |
 | `konzilo-computer.sh` | Checks a developer's computer for Docker, running, with Compose v2, Node, npm and Git, says how to install what is missing, installs none of them, and installs Konzilo's command, the launcher, for the person, without sudo | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer) |
 
 ### The launcher's settings
@@ -269,6 +277,7 @@ What a person sets in the environment of Konzilo's command, the launcher, which 
 |---|---|
 | Astro, at the version `versions.env` pins as `ASTRO`, which a site's templates are written against | [versions.env](../versions.env), [ADR 0012](adr/0012-pin-the-platform-versions-in-one-file.md) |
 | Node, at the release `versions.env` pins as `NODE_RELEASE`, which a site's build, its data sources and its migration steps run in | [versions.env](../versions.env), [ADR 0012](adr/0012-pin-the-platform-versions-in-one-file.md) |
+| The core and Astro, which a site's `package.json` lists neither of, for its build, its preview, its data sources and its own scripts, with npm installing only the site's own packages and none that one of them names as a peer | [What runs on demand](../compose/README.md#what-runs-on-demand), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 
 ## What a site's own code adds to the core
 
@@ -350,6 +359,7 @@ The site template's templates, for a site that runs them rather than templates o
 |---|---|
 | Their content model, the site description they declare | [site-description.json](../site-template/files/site-description.json) |
 | How they look: their layouts, pages, components and styles | [The site template's `src/`](../site-template/files/src), [The site template](../site-template/README.md) |
+| The mark of a site that has templates of its own, an Astro configuration in its folder, and `konzilo eject`, which writes the built-in templates out as the site's own | [The built-in templates](../site-template/README.md#the-built-in-templates), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 
 ## What is not in it
 

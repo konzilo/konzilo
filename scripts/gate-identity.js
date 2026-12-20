@@ -4,13 +4,14 @@
 //
 //   own       each acceptance file's text, with the acceptance files it imports
 //   shared    the rest of the tree, every other acceptance file and the files' time budgets apart
-//   resolved  the versions a site's install resolves now, by npm in a site new-site makes
+//   resolved  the versions a site's code runs on, the core's dependencies by the core's lock, as
+//             the builder's image installs them for every site, whose own files list neither
 //   images    the digests of the five images a site builds, by their layers and configuration
 //   packages  the distribution's packages those images hold, by their package managers' records
 //   node, docker, browsers, system, profile
 //
-// The images and the versions are read from a site new-site makes in the clone, its images built
-// and removed by name, which needs the machine's turn (scripts/turn.js); the rest needs no Docker.
+// The images are read from a site `konzilo new-site` makes in the clone, its images built and
+// removed by name, which needs the machine's turn (scripts/turn.js); the rest needs no Docker.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -18,6 +19,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { release, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { siteComposeEnvironment } from '../src/site-compose.js';
 import { BUDGETS_FILE } from './gate-budgets.js';
 import { removeByName } from './teardown.js';
 
@@ -165,37 +167,36 @@ export function digestOf(inspected) {
   return JSON.stringify([inspected?.RootFS?.Layers ?? null, config]);
 }
 
-// The versions a site resolves now and its images' digests and packages, from a site new-site
-// makes in `clone`: its install resolved by npm, with no install, and its five images built by
-// Compose, as a site's start builds them, read by their layers and configuration, which a build
-// from Docker's cache keeps, and by their packages, and removed by name. { resolved, images,
-// packages, ms }, each null where it could not be read. `keep({ directory, env })`, where given,
-// is handed the probe site once its images are read, so that the run can keep them as its
-// candidate's (scripts/candidate-images.js).
+// The versions a site's code runs on, by the core's lock in `clone`, and the images' digests and
+// packages, from a site `konzilo new-site` makes in `clone`: its five images built by Compose with
+// the clone's Compose file, as a site's start builds them (src/site-compose.js), read by their
+// layers and configuration, which a build from Docker's cache keeps, and by their packages, and
+// removed by name. { resolved, images, packages, ms }, each null where it could not be read.
+// `keep({ directory, env })`, where given, is handed the probe site once its images are read, so
+// that the run can keep them as its candidate's (scripts/candidate-images.js).
 export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n`), keep } = {}) {
   const began = Date.now();
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-gate-probe-')));
   const name = `gate-probe-${process.pid}`;
   const directory = join(folder, name);
-  const env = { ...process.env };
-  for (const setting of ['KONZILO_PEOPLE', 'KONZILO_ACCOUNT', 'KONZILO_LOCAL_HOST', 'COMPOSE_PROJECT_NAME']) delete env[setting];
+  const shell = { ...process.env, KONZILO_CORE: clone };
+  for (const setting of ['KONZILO_PEOPLE', 'KONZILO_ACCOUNT', 'KONZILO_LOCAL_HOST', 'COMPOSE_PROJECT_NAME', 'COMPOSE_FILE', 'COMPOSE_ENV_FILES', 'KONZILO_SITE_DIR', 'KONZILO_RELEASE']) delete shell[setting];
+  const env = siteComposeEnvironment({ site: directory, env: shell });
   const images = ROLES.map((role) => `konzilo-${role}:${name}`);
   let resolved = null;
   let built = null;
   let packages = null;
   try {
-    if (spawnSync(join(clone, 'bin/new-site'), [name], { cwd: folder, stdio: 'pipe', env }).status !== 0) {
-      say('gate: new-site failed, so what a site resolves and builds cannot be told');
+    if (spawnSync(process.execPath, [join(clone, 'bin/konzilo.js'), 'new-site', name], { cwd: folder, stdio: 'pipe', env: shell }).status !== 0) {
+      say('gate: konzilo new-site failed, so what a site builds cannot be told');
       return { resolved: null, images: null, packages: null, ms: Date.now() - began };
     }
-    if (spawnSync('npm', ['install', '--package-lock-only', '--install-links', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: directory, stdio: ['ignore', 'ignore', 'inherit'], env }).status === 0) {
-      try {
-        resolved = resolvedFrom(JSON.parse(readFileSync(join(directory, 'package-lock.json'), 'utf8')));
-      } catch {
-        resolved = null;
-      }
+    try {
+      resolved = resolvedFrom(JSON.parse(readFileSync(join(clone, 'package-lock.json'), 'utf8')));
+    } catch {
+      resolved = null;
     }
-    if (resolved === null) say('gate: the versions a site resolves could not be read');
+    if (resolved === null) say('gate: the versions a site\'s code runs on could not be read');
     // What the build says goes to the gate's output only where it failed.
     const build = spawnSync('docker', ['compose', 'build', '--quiet'], { cwd: directory, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
     if (build.status !== 0) say(`gate: the probe site's images did not build:\n${(build.stderr ?? '').split('\n').slice(-20).join('\n')}`);

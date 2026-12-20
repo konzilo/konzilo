@@ -15,6 +15,9 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --omit=peer --no-audit --no-fund
 COPY bin bin
 COPY src src
+# The built-in templates' site description, which the service reads for a site with no templates of
+# its own (ADR 0011).
+COPY site-template/files/site-description.json site-template/files/site-description.json
 COPY compose/service/files.js /files.js
 RUN node /files.js bin/konzilo-service.js >/tmp/files \
 	&& mkdir /service && tar -cf - -T /tmp/files | tar -xf - -C /service

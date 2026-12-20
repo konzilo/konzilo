@@ -232,10 +232,11 @@ test("what the builder reads of the core only to hash it, naming the site's code
   assert.match(readFileSync(fileURLToPath(new URL('../bin/konzilo-builder.js', import.meta.url)), 'utf8'), /^function codeOf\(/m);
 });
 
-test('npm copying the core into a site, and the record of what a site was installed from, record nothing', () => {
+test('npm copying the core into a site, the record of what a site was installed from, and the links to the image\'s core, record nothing', () => {
   assert.equal(copying(['node', '/usr/lib/node_modules/npm/bin/npm-cli.js', 'install'], '/work/site', ['/clone']), true);
   assert.equal(copying(['node', '/usr/lib/node_modules/npm/bin/npm-cli.js', 'pack'], '/clone', ['/clone']), false);
   assert.equal(copying(['node', '/konzilo/compose/builder/installed-from.js', '.'], '/work/site', ['/konzilo']), true);
+  assert.equal(copying(['node', '/konzilo/compose/builder/image-packages.js', 'link', '.'], '/work/site', ['/konzilo']), true);
   assert.equal(copying(['node', '/konzilo/bin/konzilo-builder.js'], '/', ['/konzilo']), false);
 });
 
@@ -243,7 +244,7 @@ test('a program other than Node reaches what it is given of the tree and the fol
   const env = { NODE_OPTIONS: '--import=file:///x/reach-recorder.js', KONZILO_REACH: '/r' };
   assert.deepEqual(spawnedLines({ program: 'git', args: ['ls-files'], cwd: '/clone/site-template', env }, ['/clone']), ['t site-template']);
   assert.deepEqual(spawnedLines({ program: 'cp', args: ['-R', '/clone/site-template/files', '/tmp/x'], cwd: '/tmp', env }, ['/clone']), ['t site-template/files']);
-  assert.deepEqual(spawnedLines({ program: '/clone/bin/new-site', args: ['name'], cwd: '/tmp', env }, ['/clone']), ['x bin/new-site']);
+  assert.deepEqual(spawnedLines({ program: '/clone/compose/konzilo-computer.sh', args: [], cwd: '/tmp', env }, ['/clone']), ['x compose/konzilo-computer.sh']);
   assert.deepEqual(spawnedLines({ program: 'sh', args: ['/clone/scripts/versions', 'NODE'], cwd: '/clone', env }, ['/clone']), ['x scripts/versions']);
   assert.deepEqual(spawnedLines({ program: process.execPath, args: ['x.js'], cwd: '/clone', env }, ['/clone']), []);
   assert.deepEqual(spawnedLines({ program: '/bin/sh', args: ['cat /clone/src/a.js'], cwd: '/tmp', env, shell: true }, ['/clone']), ['t src/a.js']);

@@ -186,7 +186,8 @@ KONZILO_FILE
 // folder, checks each against the bundle of its signature and the core's maintainers' public key
 // before it reads it (signatures.js), and keeps there the release in use and the one before it,
 // removing older ones (store.js). Where the address does not answer, the release in use runs, and
-// it says so. Outside a site's folder it runs the newest release, for `konzilo new-site`.
+// it says so. Outside a site's folder it runs the newest release, for `konzilo new-site`, or the
+// newest of the major `konzilo new-site --major` asks for.
 //
 // On a computer, the release's command runs on the computer's own Node, the one that runs this; on a
 // server, a site's folder that holds server.env, on Node from the release's image, and there the
@@ -219,7 +220,7 @@ import { parseEnv } from 'node:util';
 import { AddressSilence, listedReleases, RELEASE_ADDRESS } from './address.js';
 import { compareMajors, majorOf, releaseToTake } from './pick.js';
 import { SignatureRefusal } from './signatures.js';
-import { LauncherRefusal, siteOf } from './site.js';
+import { LauncherRefusal, MAJOR, siteOf } from './site.js';
 import { commandOf, coreOf, FetchFailure, fetchRelease, nodeFromImage, pinOf, recordUse, removeUnused, siteRecord, stored, storedReleases, storeOf } from './store.js';
 
 // How long a computer takes the address's last answer for its own before asking again.
@@ -263,15 +264,28 @@ function keptInstead({ store, major, inUse, server, why, say }) {
 }
 
 // Why no release of `listed` is to be taken for the site `site`, which runs `inUse`, where the
-// store holds `inUse` no more, or it is of another major.
-function noneFor({ site, listed, inUse, address }) {
+// store holds `inUse` no more, or it is of another major; or outside a site's folder for the major
+// `asked`.
+function noneFor({ site, asked, listed, inUse, address }) {
   if (site && inUse && compareMajors(site.major, majorOf(inUse)) < 0) {
     return `the site's ${site.folder}/package.json names ${site.major}, older than Konzilo ${inUse}, which the site's folder runs: a site never goes back to an older release`;
   }
-  if (inUse && listed.some((release) => site === null || majorOf(release.version) === site.major)) {
-    return `the release address, ${address}, lists no release of ${ofMajor(site?.major ?? null)} as new as Konzilo ${inUse}, which the site's folder runs, and the store holds it no more`;
+  if (site && inUse && listed.some((release) => majorOf(release.version) === site.major)) {
+    return `the release address, ${address}, lists no release of ${site.major} as new as Konzilo ${inUse}, which the site's folder runs, and the store holds it no more`;
   }
-  return site ? `the release address, ${address}, lists no release of ${site.major}, which the site's ${site.folder}/package.json names as engines.konzilo` : `the release address, ${address}, lists no release`;
+  if (site) return `the release address, ${address}, lists no release of ${site.major}, which the site's ${site.folder}/package.json names as engines.konzilo`;
+  return asked ? `the release address, ${address}, lists no release of ${asked}, which konzilo new-site --major names` : `the release address, ${address}, lists no release`;
+}
+
+// The major `konzilo new-site` is asked for by `args`, `--major <major>` or `--major=<major>`, or
+// null where it is asked for none, or for what is no major, which the release's command refuses.
+export function majorAsked(args) {
+  if (args[0] !== 'new-site') return null;
+  for (const [at, arg] of args.entries()) {
+    const given = arg === '--major' ? args[at + 1] : arg.startsWith('--major=') ? arg.slice('--major='.length) : undefined;
+    if (given !== undefined) return MAJOR.test(given) ? given : null;
+  }
+  return null;
 }
 
 // The release address a server's site `site` names in its server.env, or undefined.
@@ -287,12 +301,14 @@ export function serverAddressOf(site) {
 
 // The release the site `site`, null outside a site's folder, runs from the store `store`, taken from
 // the address `address` where it is to be, its files checked against the key `key`, on a server
-// where `server` says so, as a server's site always is.
-export async function releaseToRun({ site, store, address, key, say, server: onServer = false }) {
+// where `server` says so, as a server's site always is; outside a site's folder, of the major
+// `asked` where one is.
+export async function releaseToRun({ site, asked = null, store, address, key, say, server: onServer = false }) {
   const folder = site?.folder ?? null;
-  const major = site?.major ?? null;
+  const major = site?.major ?? asked;
   const server = Boolean(site?.server || onServer);
-  const inUse = siteRecord(store, folder)?.release ?? null;
+  // A new site of the major asked for is no folder that runs a release, which it could be older than.
+  const inUse = asked === null ? siteRecord(store, folder)?.release ?? null : null;
   if (server && inUse && stored(store, inUse)) return inUse;
   let listed;
   try {
@@ -308,7 +324,7 @@ export async function releaseToRun({ site, store, address, key, say, server: onS
     say(`the release address, ${address}, lists no release of ${ofMajor(major)} as new as Konzilo ${inUse}, the release in use: running Konzilo ${inUse}, which the store holds`);
     return inUse;
   }
-  if (version === null) throw new LauncherRefusal(noneFor({ site, listed, inUse, address }));
+  if (version === null) throw new LauncherRefusal(noneFor({ site, asked, listed, inUse, address }));
   if (stored(store, version)) return version;
   const release = listed.find((one) => one.version === version);
   if (!release) throw new LauncherRefusal(`the release address, ${address}, no longer lists Konzilo ${version}, which the site's folder runs, and the store holds it no more`);
@@ -368,7 +384,7 @@ export async function launch({ args, cwd, env, say }) {
   const address = env.KONZILO_RELEASE_ADDRESS || serverAddressOf(site) || RELEASE_ADDRESS;
   given.KONZILO_RELEASE_ADDRESS = address;
   const key = readFileSync(keyFileOf(env), 'utf8');
-  const version = await releaseToRun({ site, store, address, key, say, server });
+  const version = await releaseToRun({ site, asked: site ? null : majorAsked(args), store, address, key, say, server });
   recordUse(store, site?.folder ?? null, version);
   removeUnused(store);
   const core = coreOf(store, version);
@@ -541,7 +557,8 @@ import { dirname, join } from 'node:path';
 // What the launcher will not do, said in plain words; it exits 1.
 export class LauncherRefusal extends Error {}
 
-const MAJOR = /^(?:[1-9]\d*|0\.(?:0|[1-9]\d*))$/;
+// A major as a site's files name it.
+export const MAJOR = /^(?:[1-9]\d*|0\.(?:0|[1-9]\d*))$/;
 const HOW = 'engines.konzilo names the major of Konzilo a site is made for, such as "1", or below 1.0.0 the minor, such as "0.43"';
 
 // The `package.json` in `folder`: { file, manifest }, `manifest` null where there is none, and
