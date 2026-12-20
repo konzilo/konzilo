@@ -100,6 +100,9 @@ try {
     for (const profile of repeat % 2 ? profiles : [...profiles].reverse()) {
       const name = `start-bench-${process.pid}-${repeat}-${profile}`;
       const reader = `${name}-reader`;
+      // The reader's own tag of the builder's image, which the site's removal leaves while the
+      // reader still runs from it.
+      const readerImage = `konzilo-builder:${reader}`;
       const files = { readings: join(scratch, `${name}.readings`), events: join(scratch, `${name}.events`) };
       const eventsOut = openSync(files.events, 'w');
       const events = spawn('docker', ['events', '--filter', 'type=container', '--filter', `label=com.docker.compose.project=${name}`, '--filter', 'event=create', '--filter', 'event=start', '--filter', 'event=die', '--filter', 'event=destroy', '--format', '{{json .}}'], { stdio: ['ignore', eventsOut, 'ignore'] });
@@ -113,7 +116,8 @@ try {
         host.push(memory());
         buildImages(site);
         host.push(memory());
-        reading = startReader(reader, `konzilo-builder:${name}`, files.readings);
+        spawnSync('docker', ['image', 'tag', `konzilo-builder:${name}`, readerImage]);
+        reading = startReader(reader, readerImage, files.readings);
         for (let waited = 0; sizeOf(files.readings) === 0 && waited < 30_000; waited += 100) await wait(100);
         site.up();
         host.push(memory());
@@ -129,7 +133,7 @@ try {
         await wait(1000);
         reading?.kill();
         events.kill();
-        removeByName({ containers: [reader] });
+        removeByName({ containers: [reader], images: [readerImage] });
       }
       const readings = lines(files.readings);
       const services = servicesOf(lines(files.events));
