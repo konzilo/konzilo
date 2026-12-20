@@ -17,6 +17,7 @@ import { frontMatterOf } from '../src/cms/groups/source.js';
 import { siteDescription } from '../src/site-description.js';
 import { ENGINES, openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
+import { saveSeen } from './lib/saved.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 // A stand-in for Forgejo on a port every engine asks, WebKit refusing port 1 before a route can
@@ -259,8 +260,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       // The test repository keeps its files in the browser's own file system, which Playwright's
       // WebKit has not, so there the file is not read (form.test.js).
       if (engineName === 'webkit') return;
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await page.getByText('Entry saved.').first().waitFor();
+      await saveSeen(page);
       const id = /\/entries\/([^/?#]+)/.exec(await page.evaluate(() => window.location.hash))[1];
       const text = await page.evaluate(async (name) => {
         const folder = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('sveltia-cms-test')).getDirectoryHandle('articles');

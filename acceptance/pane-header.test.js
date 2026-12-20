@@ -17,6 +17,7 @@ import { twoLanguages } from '../tests/lib/two-languages.js';
 import { openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
 import { routed } from './lib/routes.js';
+import { saveSeen } from './lib/saved.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const SCHEDULED_AHEAD = text('en', 'parts.scheduledAhead');
@@ -80,8 +81,7 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
       // Not saved yet, in either language.
       for (const locale of ['en_GB', 'sv_SE']) await state(locale).getByText('Not saved yet', { exact: true }).waitFor();
       await statusIs('en_GB', 'Published');
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await page.getByText('Entry saved.').first().waitFor();
+      await saveSeen(page);
       id = await idShown();
       await reopened('articles', id);
       await besideSwedish();
