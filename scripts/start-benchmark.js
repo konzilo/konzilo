@@ -55,10 +55,11 @@ const memory = () => {
 };
 
 // The reader, in a container of the site's builder image, which shares Docker's machine's cgroup
-// namespace and reaches no network, writing into `file`.
+// namespace and reaches no network, writing into `file`. The image's labels, which Compose gave
+// it, are emptied, so that the reader is no container of the site's project.
 const startReader = (name, image, file) => {
   const out = openSync(file, 'w');
-  const child = spawn('docker', ['run', '--rm', '--name', name, '--cgroupns=host', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', image, 'node', '-e', readerScript(250)], { stdio: ['ignore', out, 'ignore'] });
+  const child = spawn('docker', ['run', '--rm', '--name', name, '--cgroupns=host', '--label', 'com.docker.compose.project=', '--label', 'com.docker.compose.service=', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', image, 'node', '-e', readerScript(250)], { stdio: ['ignore', out, 'ignore'] });
   closeSync(out);
   return child;
 };
@@ -70,8 +71,9 @@ const sizeOf = (file) => {
   }
 };
 
-// Each of the project's containers by its ID, with its service, from what Docker's events said.
-const servicesOf = (file) => Object.fromEntries(lines(file).map((event) => [event.id ?? event.Actor?.ID, event.Actor?.Attributes?.['com.docker.compose.service']]).filter(([id, service]) => id && service));
+// Each of the project's containers by its ID, with its service, from what Docker's events said:
+// only those Compose made, which carry its `oneoff` label, as an image's own labels do not.
+const servicesOf = (file) => Object.fromEntries(lines(file).filter((event) => event.Actor?.Attributes?.['com.docker.compose.oneoff'] !== undefined).map((event) => [event.id ?? event.Actor?.ID, event.Actor?.Attributes?.['com.docker.compose.service']]).filter(([id, service]) => id && service));
 
 // The ceiling on processors each of the project's containers was started with, as Docker holds
 // it, in processors, or null for none.
