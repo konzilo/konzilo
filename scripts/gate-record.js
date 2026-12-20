@@ -81,8 +81,18 @@ const git = (args, cwd) => {
   return run.status === 0 ? run.stdout.trim() : null;
 };
 
-// Whether `commit` is the commit `head` of the repository at `cwd`, or one before it.
-export const onLineOf = (cwd, head = 'HEAD') => (commit) => Boolean(commit) && spawnSync('git', ['merge-base', '--is-ancestor', commit, head], { cwd }).status === 0;
+// The line of commits up to `head` in the repository at `cwd`, as lineOf() asks it: whether a
+// commit is `head` or one before it, and whether one commit holds another.
+export const lineIn = (cwd, head = 'HEAD') => {
+  const known = new Map();
+  const contains = (earlier, later) => {
+    if (!earlier || !later) return false;
+    const key = `${earlier} ${later}`;
+    if (!known.has(key)) known.set(key, spawnSync('git', ['merge-base', '--is-ancestor', earlier, later], { cwd }).status === 0);
+    return known.get(key);
+  };
+  return { onLine: (commit) => contains(commit, head), contains };
+};
 
 // The paths changed from `from` to `to` in the repository at `cwd`, or null where git cannot tell.
 export const changedBetween = (cwd, from, to) => {
@@ -137,10 +147,10 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
   } else if (command === 'settle') {
     const commit = git(['rev-parse', option('commit') ?? 'HEAD'], cwd);
     if (!commit) fail('no such commit');
-    const onLine = onLineOf(cwd, commit);
-    const gate = option('gate') ?? gates.filter((one) => one.outcome === 'red' && onLine(one.commit)).at(-1)?.id;
+    const line = lineIn(cwd, commit);
+    const gate = option('gate') ?? gates.filter((one) => one.outcome === 'red' && line.onLine(one.commit)).at(-1)?.id;
     if (!gate) fail(`no red gate on the line of ${commit.slice(0, 8)} in the record`);
-    if (lineOf(history, onLine) === 'settled') console.log(`gate-record: the latest gate on this line is settled in part already`);
+    if (lineOf(history, line) === 'settled') console.log(`gate-record: the latest gate on this line is settled in part already`);
     // This machine's present Node and Docker, as the gate's checks on the commit read them.
     const checks = history.checks.filter((one) => one.commit === commit && one.passed).at(-1);
     const now = { node: checks?.node ?? null, docker: checks?.docker ?? null };

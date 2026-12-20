@@ -96,19 +96,29 @@ test('after a red gate on its line, or none, a gate runs whole', () => {
   assert.deepEqual(run(selectFiles({ files: FILES, history, current, line: 'settled' })), []);
 });
 
-test('the latest gate on the line that ran to its end says whether a pass may be kept', () => {
+// A line of commits, each holding those before it: c1, c2, c3, c4; x1 lies beside it.
+const order = ['c1', 'c2', 'c3', 'c4'];
+const contains = (earlier, later) => order.includes(earlier) && order.includes(later) && order.indexOf(earlier) <= order.indexOf(later);
+const upTo = (head) => ({ onLine: (commit) => contains(commit, head), contains });
+
+test('a red gate on the line holds a pass back until a green gate on a commit that holds it', () => {
   const history = historyOf([
     ...gate('g1', { commit: 'c1', results: allPassed, outcome: 'passed' }),
     ...gate('g2', { commit: 'c2', results: { [A]: 'red' }, outcome: 'red' }),
     ...gate('g3', { commit: 'c3', results: { [A]: 'passed' }, outcome: 'incomplete' }),
     ...gate('elsewhere', { commit: 'x1', results: allPassed, outcome: 'passed' }),
   ]);
-  const onLine = (commit) => ['c1', 'c2', 'c3'].includes(commit);
-  assert.equal(lineOf(history, onLine), 'red');
-  assert.equal(lineOf(history, (commit) => commit === 'c1'), 'passed');
-  assert.equal(lineOf(history, () => false), null);
-  const settled = historyOf([...gate('g1', { commit: 'c1', results: { [A]: 'red' }, outcome: 'red' }), { kind: 'settled', at: '2026-12-02T00:00:00Z', gate: 'g1', commit: 'c1b', files: [A] }]);
-  assert.equal(lineOf(settled, () => true), 'settled');
+  assert.equal(lineOf(history, upTo('c3')), 'red');
+  assert.equal(lineOf(history, upTo('c1')), 'passed');
+  assert.equal(lineOf(history, { onLine: () => false, contains }), null);
+  // A green gate after the red one, on an earlier commit, clears nothing; one on a commit that
+  // holds the red one's does.
+  const older = historyOf([...gate('g2', { commit: 'c2', results: { [A]: 'red' }, outcome: 'red' }), ...gate('g4', { commit: 'c1', results: allPassed, outcome: 'passed' })]);
+  assert.equal(lineOf(older, upTo('c3')), 'red');
+  const cleared = historyOf([...gate('g2', { commit: 'c2', results: { [A]: 'red' }, outcome: 'red' }), ...gate('g4', { commit: 'c3', results: allPassed, outcome: 'passed' })]);
+  assert.equal(lineOf(cleared, upTo('c4')), 'passed');
+  const settled = historyOf([...gate('g1', { commit: 'c1', results: { [A]: 'red' }, outcome: 'red' }), { kind: 'settled', at: '2026-12-02T00:00:00Z', gate: 'g1', commit: 'c2', files: [A] }]);
+  assert.equal(lineOf(settled, upTo('c2')), 'settled');
 });
 
 test('a file with an open red runs at every gate and keeps no pass, until the red is closed', () => {
@@ -150,7 +160,7 @@ test('a change to one test file, then reds in another, unchanged file: the gate 
   // The first gate is red; the commit after it changes one test file alone; the gate on it runs
   // every file, as after any red gate, and an unchanged file goes red in it for the first time.
   const history = historyOf(gate('g1', { results: { [A]: 'red', [B]: 'passed', [C]: 'passed' }, outcome: 'red' }));
-  const selection = selectFiles({ files: FILES, history, current: { parts: machine, own: { ...own, [B]: 'b-2' } }, line: lineOf(history, () => true) });
+  const selection = selectFiles({ files: FILES, history, current: { parts: machine, own: { ...own, [B]: 'b-2' } }, line: lineOf(history, upTo('c4')) });
   assert.deepEqual(run(selection), FILES);
   const after = historyOf([
     ...gate('g1', { results: { [A]: 'red', [B]: 'passed', [C]: 'passed' }, outcome: 'red' }),
@@ -178,7 +188,7 @@ test('an interrupted run is incomplete: what it did not run stays unrun, and its
   assert.deepEqual(outcome.ran, [A]);
   // Unended, it is no gate of the line; a gate after it keeps what it passed.
   const ended = historyOf([...events, { kind: 'end', gate: 'g2', at: '2026-12-05T00:21:00Z', outcome: 'incomplete' }]);
-  assert.equal(lineOf(ended, () => true), 'passed');
+  assert.equal(lineOf(ended, { onLine: () => true, contains: () => true }), 'passed');
   const selection = selectFiles({ files: FILES, history: ended, current: { parts: { ...machine, shared: 'tree-2' }, own }, line: 'passed' });
   assert.deepEqual(kept(selection), [A]);
   assert.equal(selection[0].from.gate, 'g2');

@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { runChild, runFiles } from './gate-files.js';
 import { dockerOf, identityOf } from './gate-identity.js';
 import { lineOf, outcomeOf, selectFiles, summaryOf, took } from './gate-passes.js';
-import { onLineOf, readOnly, recordAt, recordPath } from './gate-record.js';
+import { lineIn, readOnly, recordAt, recordPath } from './gate-record.js';
 import { startSampler } from './gate-sampler.js';
 import { removeByName } from './teardown.js';
 import { takeTurn } from './turn.js';
@@ -238,7 +238,7 @@ for (const [name, work] of [
   if (done !== true) end({ failed: done });
 }
 const history = record.history();
-const line = lineOf(history, onLineOf(root, full));
+const line = lineOf(history, lineIn(root, full));
 const chosen = selectFiles({ files: identity.files, history, current: { parts: identity.parts, own: identity.own }, mode: mode === 'short' ? 'gate' : mode, line });
 // A short check runs the files given, and says what a gate now would run.
 let selection = chosen;

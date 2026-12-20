@@ -131,18 +131,22 @@ export function selectFiles({ files, history, current, mode = 'gate', line = nul
   });
 }
 
-// The outcome of the latest gate on this line of commits that ran to its end, 'passed', 'red' or
-// 'settled', for a red gate settled in part since, or null where none did. `onLine(commit)` says
-// whether a gate's commit is on the line, the commit gated or one before it.
-export function lineOf(history, onLine) {
+// Whether a pass may be kept on this line of commits, by the gates on it that ran to their end:
+// 'red' where a red one, not settled in part, has no green gate after it on a commit that holds
+// its commit; else 'settled' where the latest green word on the line is a settlement in part,
+// 'passed' where it is a green gate, and null where no gate on the line ran to its end.
+// `onLine(commit)` says whether a gate's commit is the commit gated or one before it, and
+// `contains(earlier, later)` whether the commit `later` holds the commit `earlier`.
+export function lineOf(history, { onLine, contains }) {
   const settled = new Set(history.settlements.map(({ gate }) => gate));
-  const ended = [...history.gates.values()].filter((one) => one.outcome === 'passed' || one.outcome === 'red');
-  for (const one of ended.reverse()) {
-    if (!onLine(one.commit)) continue;
-    if (one.outcome === 'red' && settled.has(one.id)) return 'settled';
-    return one.outcome;
+  const ended = [...history.gates.values()].filter((one) => (one.outcome === 'passed' || one.outcome === 'red') && onLine(one.commit));
+  const green = (one) => one.outcome === 'passed' || settled.has(one.id);
+  for (const [at, one] of ended.entries()) {
+    if (green(one)) continue;
+    if (!ended.slice(at + 1).some((later) => green(later) && contains(one.commit, later.commit))) return 'red';
   }
-  return null;
+  const latest = ended.filter(green).at(-1);
+  return latest ? (latest.outcome === 'red' ? 'settled' : 'passed') : null;
 }
 
 const SORTED = (list) => [...list].sort();
