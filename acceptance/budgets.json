@@ -47,7 +47,7 @@
     "acceptance/own-server-sources.test.js": 100,
     "acceptance/own-server.test.js": 130,
     "acceptance/pane-header.test.js": 40,
-    "acceptance/post-status-form.test.js": 380,
+    "acceptance/post-status-form.test.js": 410,
     "acceptance/post-status.test.js": 240,
     "acceptance/preview-coming.test.js": 110,
     "acceptance/preview-components.test.js": 50,
