@@ -10,6 +10,12 @@
 # written once an install has ended and removed before one begins, so that an install that
 # fails or is stopped leaves none and the next start installs again.
 #
+# The site's code takes the core and Astro from this image, linked into the copy at every start,
+# with the core's own dependencies beside the copy, and npm installs only the site's own packages,
+# from its lock, with no package that one of them names as a peer, so that there is one Astro, the
+# image's (image-packages.js, ADR 0011). A site that lists the core among its own packages installs
+# the core and Astro itself instead, with nothing of the image's beside the copy.
+#
 #   prepare-site.sh <the program's work folder> [what tar leaves out, such as --exclude=./content]
 set -eu
 
@@ -24,11 +30,22 @@ tar --exclude=./node_modules --exclude=./dist --exclude=./.astro --exclude=./.gi
 	--exclude=./local-secrets --exclude=./.env --exclude=./server.env "$@" -cf - . | tar -xf - -C "$work/site"
 
 cd "$work/site"
+form=$(node "$script_folder/image-packages.js" form .)
 record=node_modules/.konzilo-installed-from
 if [ -f "$record" ] && [ "$(cat "$record")" = "$installed_from" ]; then
+	[ "$form" = own ] || node "$script_folder/image-packages.js" link .
 	exit 0
 fi
 rm -f "$record"
+if [ "$form" = image ]; then
+	node "$script_folder/image-packages.js" unlink .
+	npm install --install-links --omit=peer --no-audit --no-fund --loglevel=error
+	node "$script_folder/image-packages.js" link .
+	printf '%s\n' "$installed_from" >"$record.new"
+	mv "$record.new" "$record"
+	exit 0
+fi
+[ ! -L "$work/node_modules" ] || rm "$work/node_modules"
 # A core pinned by a checkout's path has no version to tell npm it has changed, so it goes with
 # the lock. One pinned by a tarball, a release's package in the site's vendor/, is named by its
 # version, and is installed from the lock, whose integrity holds its bytes.

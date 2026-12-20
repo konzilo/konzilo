@@ -268,6 +268,7 @@ What a person sets in the environment of Konzilo's command, the launcher, which 
 |---|---|
 | Astro, at the version `versions.env` pins as `ASTRO`, which a site's templates are written against | [versions.env](../versions.env), [ADR 0012](adr/0012-pin-the-platform-versions-in-one-file.md) |
 | Node, at the release `versions.env` pins as `NODE_RELEASE`, which a site's build, its data sources and its migration steps run in | [versions.env](../versions.env), [ADR 0012](adr/0012-pin-the-platform-versions-in-one-file.md) |
+| The core and Astro, to a site whose `package.json` lists neither `@kntnt/konzilo` nor `astro`, for its build, its preview, its data sources and its own scripts, with npm installing only the site's own packages and none that one of them names as a peer | [What runs on demand](../compose/README.md#what-runs-on-demand), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 
 ## What a site's own code adds to the core
 
