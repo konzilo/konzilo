@@ -16,28 +16,36 @@
 //                                compose/image-signing-key.pub, which a release never sets
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
 import { check, localRegistry, release as makeImages, STEPS } from '../../scripts/images.js';
 import { takeTurn } from '../../scripts/turn.js';
+import { timedEach } from './record.js';
 
 // Whether this machine's tar is libarchive's, macOS's own, which writes a file's own metadata as
 // files of their own unless told not to.
 const BSD_TAR = /bsdtar/.test(execFileSync('tar', ['--version'], { encoding: 'utf8' }));
 
 // The package of the checkout `core`, as `npm pack` makes it, with the version `version`, into the
-// folder `into`: its path.
-function pack(core, version, into) {
+// folder `into`: its path. The checkout's own version keeps the bytes `npm pack` made, which a
+// release publishes; a stand-in's version is written into the package's manifest.
+export function pack(core, version, into) {
   const work = mkdtempSync(join(tmpdir(), 'konzilo-server-pack-'));
   try {
     execFileSync('npm', ['pack', '--pack-destination', work], { cwd: core, stdio: 'ignore' });
     const [packed] = readdirSync(work);
+    const file = join(into, `kntnt-konzilo-${version}.tgz`);
+    const own = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version;
+    if (version === own) {
+      copyFileSync(join(work, packed), file);
+      return file;
+    }
     execFileSync('tar', ['-x', '-z', '-f', join(work, packed), '-C', work]);
     const manifest = JSON.parse(readFileSync(join(work, 'package/package.json'), 'utf8'));
     writeFileSync(join(work, 'package/package.json'), `${JSON.stringify({ ...manifest, version }, null, 2)}\n`);
-    const file = join(into, `kntnt-konzilo-${version}.tgz`);
     execFileSync('tar', ['-c', '-z', '-f', file, ...(BSD_TAR ? ['--no-mac-metadata', '--no-xattrs'] : []), '-C', work, 'package'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
     return file;
   } finally {
@@ -45,17 +53,25 @@ function pack(core, version, into) {
   }
 }
 
-// Makes a release of this checkout `core` for each of `versions`, [{ version, scan }], in that
-// order, into one registry, its container named `name`, saying each step by `say`, a version not
-// scanned where it says so: { port, registry, releases, made, publicKey, remove() }, `releases` the
-// folder new-site fetches from, `made` each version's { tag, images }, `images` what images.json
-// records of each image, and `publicKey` the file of the key its signatures are checked against.
-// The images are built in the machine's one turn, which it gives back once they are made
-// (scripts/turn.js, ADR 0014), since the rest of the test runs on the servers it makes.
-export async function makeReleases({ core, name, versions, say = () => {} }) {
+// What a version's release is, as said in its progress: the candidate, scanned or not, or a
+// stand-in, never scanned.
+const AS = { before: 'the release before, a stand-in', candidate: 'the candidate', after: 'the release after, which does not come up' };
+
+// Makes a release of this checkout `core` for each of `versions`, [{ version, role, scan }], in
+// that order, into one registry, its container named `name`, saying each step by `say`, a version
+// not scanned where it says so, which its progress says, and timing each step by `timer` where one
+// is given (server/lib/record.js): { port, registry, releases, made, publicKey, remove() },
+// `releases` the folder new-site fetches from, `made` each version's { tag, role, scanned, images,
+// package }, `images` what images.json records of each image, `package` its file and SHA-256, and
+// `publicKey` the file of the key its signatures are checked against. The images are built in the
+// machine's one turn, which it gives back once they are made (scripts/turn.js, ADR 0014), since the
+// rest of the test runs on the servers it makes.
+export async function makeReleases({ core, name, versions, say = () => {}, timer = null }) {
   const key = process.env.KONZILO_SIGNING_KEY;
   if (!key || !process.env.COSIGN_PASSWORD) throw new Error('KONZILO_SIGNING_KEY names the key the release\'s images are signed by, and COSIGN_PASSWORD holds its password');
   const publicKey = process.env.KONZILO_SIGNING_PUBLIC_KEY || join(core, 'compose/image-signing-key.pub');
+  const turn = await takeTurn();
+  // Made in the turn, so that a run that stops while it waits for it leaves nothing.
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-release-'));
   const stageName = `${name}-stage`;
   // Each registry by its name, which goes whether or not this run made it.
@@ -63,22 +79,24 @@ export async function makeReleases({ core, name, versions, say = () => {} }) {
     for (const made of [`${name}-registry`, stageName]) spawnSync('docker', ['rm', '--force', '--volumes', made], { stdio: 'ignore' });
     rmSync(folder, { recursive: true, force: true });
   };
-  const turn = await takeTurn();
+  const timed = (version, steps) => (timer ? timedEach(steps, timer, { part: 'setup', of: version }) : steps);
   try {
-    const { port, registry, network } = await localRegistry(`${name}-registry`);
+    const { port, registry, network } = await (timer ? timer.time('setup', 'registry', () => localRegistry(`${name}-registry`)) : localRegistry(`${name}-registry`));
     const releases = join(folder, 'releases');
     const made = {};
-    for (const { version, scan } of versions) {
+    for (const { version, role = 'candidate', scan } of versions) {
       const tag = `v${version}`;
+      const tell = (text) => say(`${version}, ${AS[role] ?? role}: ${text === 'scanning the lists' && !scan ? `leaving the lists unscanned, as ${role === 'candidate' ? 'a focused check certifies no release' : 'a stand-in is no release'}` : text}`);
       mkdirSync(join(releases, tag), { recursive: true });
-      const packed = pack(core, version, join(releases, tag));
+      const { pack: packed } = timed(version, { pack: () => pack(core, version, join(releases, tag)) });
+      const file = packed();
       const out = join(folder, `images-${version}`);
-      const steps = scan ? STEPS : { ...STEPS, scan: () => ({ passed: true, text: '' }) };
-      const { images, files: [asset, line] } = await makeImages({ registry, version, out, key, package: packed, network, stageName, say: (text) => say(`${version}: ${text}`) }, steps);
+      const steps = timed(version, scan ? STEPS : { ...STEPS, scan: () => ({ passed: true, text: '' }) });
+      const { images, files: [asset, line] } = await makeImages({ registry, version, out, key, package: file, network, stageName, say: tell }, steps);
       const compose = join(releases, tag, basename(asset));
       for (const suffix of ['', '.sigstore.json']) renameSync(`${asset}${suffix}`, `${compose}${suffix}`);
-      await check({ out, key: publicKey, network, files: [packed, compose, line], say: (text) => say(`${version}: ${text}`) });
-      made[version] = { tag, images };
+      await timed(version, { check }).check({ out, key: publicKey, network, files: [file, compose, line], say: tell });
+      made[version] = { tag, role, scanned: Boolean(scan), images, package: { file, sha256: createHash('sha256').update(readFileSync(file)).digest('hex') } };
     }
     return { port, registry, releases, made, publicKey, remove };
   } catch (error) {
