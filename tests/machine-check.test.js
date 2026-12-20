@@ -1,0 +1,120 @@
+// Whether the machine is ready for expensive work (scripts/machine-check.js): Node of the pin's
+// major, read through scripts/versions, and whether an unattended updater may replace it; Docker
+// answering; free disk; memory pressure; the network names the work needs; and what changed of
+// the toolchain while a run went on. It reads the machine and changes nothing: a stop names the
+// next action, and never restarts, cleans or reconfigures anything by itself.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { driftOf, NAMES, readinessOf, stableNodes } from '../scripts/machine-check.js';
+
+const GiB = 1024 ** 3;
+
+const facts = (change = {}) => ({
+  node: { running: 'v26.15.1', onPath: { version: 'v26.15.1', path: '/usr/local/bin/node', real: '/usr/local/bin/node' } },
+  pin: '26.15.0',
+  stable: [],
+  docker: { server: '29.9.3', compose: '5.8.1', processors: 8, memoryBytes: 8 * GiB },
+  disk: { homeFreeBytes: 400 * GiB, temporaryFreeBytes: 400 * GiB },
+  memory: { pressure: 'normal', swapUsedMiB: 0, swapTotalMiB: 0 },
+  names: Object.fromEntries(NAMES.gate.map((name) => [name, true])),
+  ...change,
+});
+
+const whats = (list) => list.map(({ what }) => what);
+
+test('finds a machine ready for a gate, and notes a Node apart from the pin that the gate record keeps with each pass', () => {
+  const ready = readinessOf(facts(), { purpose: 'gate' });
+  assert.equal(ready.ready, true);
+  assert.deepEqual(ready.stops, []);
+  assert.deepEqual(ready.warnings, []);
+  assert.equal(ready.notes.length, 1);
+  assert.match(ready.notes[0], /v26\.15\.1.*26\.15\.0/);
+});
+
+test('stops where Docker does not answer, and leaves starting it to a person', () => {
+  const ready = readinessOf(facts({ docker: null }), { purpose: 'gate' });
+  assert.equal(ready.ready, false);
+  assert.deepEqual(whats(ready.stops), ['Docker']);
+  assert.match(ready.stops[0].next, /start Docker/);
+  assert.match(ready.stops[0].next, /starts, restarts and cleans nothing/);
+});
+
+test('stops on a Node of another major than the pin, or none on the PATH, and names a Node of the pin installed apart', () => {
+  const other = readinessOf(facts({ node: { running: 'v27.0.0', onPath: { version: 'v27.0.0', path: '/usr/local/bin/node', real: '/usr/local/bin/node' } }, stable: ['/home/me/.nvm/versions/node/v26.15.0/bin/node'] }), { purpose: 'gate' });
+  assert.equal(other.ready, false);
+  assert.deepEqual(whats(other.stops), ['Node']);
+  assert.match(other.stops[0].found, /v27\.0\.0/);
+  assert.match(other.stops[0].next, /\/home\/me\/\.nvm\/versions\/node\/v26\.15\.0\/bin/);
+  const none = readinessOf(facts({ node: { running: 'v26.15.0', onPath: null } }), { purpose: 'gate' });
+  assert.deepEqual(whats(none.stops), ['Node']);
+});
+
+test('warns of a Node an unattended updater may replace during the run, and of a run whose own Node is not the one on the PATH', () => {
+  const brew = readinessOf(facts({ node: { running: 'v26.15.1', onPath: { version: 'v26.15.1', path: '/opt/homebrew/bin/node', real: '/opt/homebrew/Cellar/node/26.15.1_1/bin/node' } } }), { purpose: 'gate' });
+  assert.equal(brew.ready, true);
+  assert.deepEqual(whats(brew.warnings), ['Node']);
+  assert.match(brew.warnings[0].found, /Homebrew/);
+  assert.match(brew.warnings[0].next, /no Node of the pin is installed apart/);
+  const apart = readinessOf(facts({ node: { running: 'v26.15.1', onPath: { version: 'v26.15.1', path: '/opt/homebrew/bin/node', real: '/opt/homebrew/Cellar/node/26.15.1_1/bin/node' } }, stable: ['/home/me/.volta/tools/image/node/26.15.0/bin/node'] }), { purpose: 'gate' });
+  assert.match(apart.warnings[0].next, /PATH=\/home\/me\/\.volta\/tools\/image\/node\/26\.15\.0\/bin:/);
+  const two = readinessOf(facts({ node: { running: 'v26.14.0', onPath: { version: 'v26.15.1', path: '/usr/local/bin/node', real: '/usr/local/bin/node' } } }), { purpose: 'gate' });
+  assert.deepEqual(whats(two.warnings), ['Node']);
+  assert.match(two.warnings[0].found, /v26\.14\.0.*v26\.15\.1/);
+});
+
+test('stops below 10 GiB of free disk and warns below 30, in the home folder or the temporary one', () => {
+  assert.deepEqual(whats(readinessOf(facts({ disk: { homeFreeBytes: 9 * GiB, temporaryFreeBytes: 400 * GiB } }), { purpose: 'gate' }).stops), ['disk']);
+  assert.deepEqual(whats(readinessOf(facts({ disk: { homeFreeBytes: 400 * GiB, temporaryFreeBytes: 20 * GiB } }), { purpose: 'gate' }).warnings), ['disk']);
+  assert.deepEqual(whats(readinessOf(facts({ disk: { homeFreeBytes: null, temporaryFreeBytes: null } }), { purpose: 'gate' }).warnings), ['disk']);
+});
+
+test('stops at critical memory pressure, warns at a warning or a swap nearly full, and asks for no restart', () => {
+  const critical = readinessOf(facts({ memory: { pressure: 'critical', swapUsedMiB: 0, swapTotalMiB: 0 } }), { purpose: 'gate' });
+  assert.deepEqual(whats(critical.stops), ['memory']);
+  assert.match(critical.stops[0].next, /starts, restarts and cleans nothing/);
+  assert.deepEqual(whats(readinessOf(facts({ memory: { pressure: 'warning', swapUsedMiB: 0, swapTotalMiB: 0 } }), { purpose: 'gate' }).warnings), ['memory']);
+  assert.deepEqual(whats(readinessOf(facts({ memory: { pressure: 'normal', swapUsedMiB: 7000, swapTotalMiB: 8192 } }), { purpose: 'gate' }).warnings), ['memory']);
+});
+
+test('warns of a name a gate needs that does not resolve, since a cache may serve it, and stops a release or a server test on one', () => {
+  const names = { ...Object.fromEntries(NAMES.release.map((name) => [name, true])), 'grype.anchore.io': false };
+  const gate = readinessOf(facts({ names: { ...facts().names, 'registry.npmjs.org': false } }), { purpose: 'gate' });
+  assert.equal(gate.ready, true);
+  assert.deepEqual(whats(gate.warnings), ['network']);
+  assert.match(gate.warnings[0].found, /registry\.npmjs\.org/);
+  const release = readinessOf(facts({ names }), { purpose: 'release' });
+  assert.equal(release.ready, false);
+  assert.deepEqual(whats(release.stops), ['network']);
+  assert.match(release.stops[0].found, /grype\.anchore\.io/);
+  assert.ok(NAMES.server.includes('acme-v02.api.letsencrypt.org') && NAMES.server.includes('api.hetzner.cloud'));
+  for (const name of NAMES.gate) assert.ok(NAMES.release.includes(name) && NAMES.server.includes(name), name);
+});
+
+test('warns of a Docker machine smaller than a gate needs', () => {
+  const small = readinessOf(facts({ docker: { server: '29.9.3', compose: '5.8.1', processors: 2, memoryBytes: 4 * GiB } }), { purpose: 'gate' });
+  assert.equal(small.ready, true);
+  assert.deepEqual(whats(small.warnings), ['Docker']);
+});
+
+test('finds a Node of the pin installed apart from any updater, by the version managers\' own folders', () => {
+  const there = new Set(['/home/me/.nvm/versions/node/v26.15.0/bin/node', '/home/me/.local/share/fnm/node-versions/v26.15.0/installation/bin/node']);
+  assert.deepEqual(stableNodes('26.15.0', { home: '/home/me', exists: (path) => there.has(path) }), [...there]);
+  assert.deepEqual(stableNodes(null, { home: '/home/me', exists: () => true }), []);
+});
+
+test('says what of the toolchain changed while a run went on, and what that means for its proof', () => {
+  const before = { node: { version: 'v26.15.1', real: '/opt/homebrew/Cellar/node/26.15.1/bin/node' }, docker: { server: '29.9.3', compose: '5.8.1' } };
+  assert.deepEqual(driftOf(before, before), []);
+  const after = { node: { version: 'v26.15.2', real: '/opt/homebrew/Cellar/node/26.15.2/bin/node' }, docker: { server: '29.10.0', compose: '5.8.1' } };
+  const drift = driftOf(before, after);
+  assert.deepEqual(drift.map(({ part, from, to }) => [part, from, to]), [
+    ['Node', 'v26.15.1 at /opt/homebrew/Cellar/node/26.15.1/bin/node', 'v26.15.2 at /opt/homebrew/Cellar/node/26.15.2/bin/node'],
+    ['Docker', 'Docker 29.9.3, Compose 5.8.1', 'Docker 29.10.0, Compose 5.8.1'],
+  ]);
+  for (const { means } of drift) assert.match(means, /a red after it lies first in the machine/);
+  assert.deepEqual(driftOf(before, { ...before, node: null }).map(({ part, to }) => [part, to]), [['Node', 'none on the PATH']]);
+  const rebuilt = driftOf(before, { ...before, node: { version: 'v26.15.1', real: '/opt/homebrew/Cellar/node/26.15.1_1/bin/node' } });
+  assert.deepEqual(rebuilt.map(({ part }) => part), ['Node'], 'the same version from another build is a change too');
+});
