@@ -49,9 +49,10 @@ KONZILO_FILE
 // GitHub answers 60 requests an hour from one IP address signed out, so the launcher on a computer
 // keeps the last answer in the store and asks again only once it is older than a while.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { writeWhole } from './files.js';
 import { versionOf } from './pick.js';
 
 export const RELEASE_ADDRESS = 'https://api.github.com/repos/konzilo/konzilo/releases?per_page=100';
@@ -65,6 +66,10 @@ const PAGES = 10;
 
 // How long it waits for each answer.
 const WAIT = 20_000;
+
+// Why the fetch that failed with `error` failed, as Node's fetch says it: the code or the message of
+// its cause, else its own message.
+export const whyUnfetched = (error) => error.cause?.code ?? error.cause?.message ?? error.message;
 
 // The address did not answer, or answered with nothing it could read: `why` says how.
 export class AddressSilence extends Error {
@@ -122,7 +127,7 @@ export async function listedReleases({ address, store, maxAge = 0, fetch: get = 
       // type, application/vnd.github+json, has been answered 500 without a compressed answer asked.
       answer = await get(page, { headers: { accept: 'application/json', 'user-agent': 'konzilo' }, signal: AbortSignal.timeout(WAIT) });
     } catch (error) {
-      throw new AddressSilence(address, error.cause?.code ?? error.cause?.message ?? error.message);
+      throw new AddressSilence(address, whyUnfetched(error));
     }
     if (!answer.ok) throw new AddressSilence(address, `it answered ${answer.status}${answer.statusText ? ` ${answer.statusText}` : ''}`);
     try {
@@ -134,11 +139,23 @@ export async function listedReleases({ address, store, maxAge = 0, fetch: get = 
   }
   if (store) {
     mkdirSync(store, { recursive: true });
-    const file = keptFile(store);
-    writeFileSync(`${file}.new-${process.pid}`, `${JSON.stringify({ address, read: now, releases })}\n`);
-    renameSync(`${file}.new-${process.pid}`, file);
+    writeWhole(keptFile(store), `${JSON.stringify({ address, read: now, releases })}\n`);
   }
   return { releases, asked: true };
+}
+KONZILO_FILE
+	cat >"$1/files.js" <<'KONZILO_FILE'
+// How the launcher writes a file of its store (store.js, address.js): whole or not at all, written
+// beside it and renamed into place, so that a reader never meets half of one, however the run that
+// writes it ends.
+
+import { renameSync, writeFileSync } from 'node:fs';
+
+// `text` written to `file` whole or not at all.
+export function writeWhole(file, text) {
+  const beside = `${file}.new-${process.pid}`;
+  writeFileSync(beside, text);
+  renameSync(beside, file);
 }
 KONZILO_FILE
 	cat >"$1/main.js" <<'KONZILO_FILE'
@@ -381,6 +398,13 @@ export function compareVersions(a, b) {
   return 0;
 }
 
+// A major as a site's files name it, and as majorOf() gives it: a whole number from 1, or below
+// 1.0.0 the minor after `0.`, with no leading zero.
+const MAJOR = new RegExp(`^(?:[1-9]\\d*|0\\.${NUMBER})$`);
+
+// Whether `text` is a major as a site's files name it, such as `1` or `0.43`.
+export const isMajor = (text) => typeof text === 'string' && MAJOR.test(text);
+
 // The major of the version `text` as a site's files name it: `1` for 1.4.2, and below 1.0.0 the
 // minor, `0.43` for 0.43.2.
 export function majorOf(text) {
@@ -460,10 +484,11 @@ KONZILO_FILE
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { isMajor } from './pick.js';
+
 // What the launcher will not do, said in plain words; it exits 1.
 export class LauncherRefusal extends Error {}
 
-const MAJOR = /^(?:[1-9]\d*|0\.(?:0|[1-9]\d*))$/;
 const HOW = 'engines.konzilo names the major of Konzilo a site is made for, such as "1", or below 1.0.0 the minor, such as "0.43"';
 
 // The `package.json` in `folder`: { file, manifest }, `manifest` null where there is none, and
@@ -485,7 +510,7 @@ function majorNamed(folder, { file, manifest, error }) {
   if (manifest === null) throw new LauncherRefusal(`the site's folder, ${folder}, holds no package.json, whose ${HOW}`);
   const named = manifest?.engines?.konzilo;
   if (named === undefined) throw new LauncherRefusal(`the site's ${file} names no major of Konzilo: ${HOW}`);
-  if (typeof named !== 'string' || !MAJOR.test(named)) throw new LauncherRefusal(`the site's ${file} names engines.konzilo ${JSON.stringify(named)}, which is no major: ${HOW}`);
+  if (!isMajor(named)) throw new LauncherRefusal(`the site's ${file} names engines.konzilo ${JSON.stringify(named)}, which is no major: ${HOW}`);
   return named;
 }
 
@@ -529,7 +554,8 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 
-import { releaseFiles } from './address.js';
+import { releaseFiles, whyUnfetched } from './address.js';
+import { writeWhole } from './files.js';
 import { compareVersions, majorOf, versionOf } from './pick.js';
 import { LauncherRefusal } from './site.js';
 import { checkFile } from './signatures.js';
@@ -559,12 +585,6 @@ export function storedReleases(store) {
 
 // The file of what the site's folder `folder` runs, or of what runs outside a site's folder, null.
 const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 'outside' : createHash('sha256').update(folder).digest('hex').slice(0, 16)}.json`);
-
-// `text` written to `file` whole or not at all.
-function writeWhole(file, text) {
-  writeFileSync(`${file}.new-${process.pid}`, text);
-  renameSync(`${file}.new-${process.pid}`, file);
-}
 
 // What the site's folder `folder` runs, null outside one: { folder, release, before }, `release` the
 // release in use and `before` the one it ran before, or null where it has run none.
@@ -747,7 +767,7 @@ export async function fetchRelease({ store, release: { version, files }, key, se
       try {
         answer = await get(url, { headers: { 'user-agent': 'konzilo' }, signal: AbortSignal.timeout(300_000) });
       } catch (error) {
-        throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: ${error.cause?.code ?? error.cause?.message ?? error.message}`);
+        throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: ${whyUnfetched(error)}`);
       }
       if (!answer.ok) throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: it answered ${answer.status}`);
       writeFileSync(join(work, name), Buffer.from(await answer.arrayBuffer()));

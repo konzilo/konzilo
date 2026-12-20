@@ -50,6 +50,13 @@ export function compareVersions(a, b) {
   return 0;
 }
 
+// A major as a site's files name it, and as majorOf() gives it: a whole number from 1, or below
+// 1.0.0 the minor after `0.`, with no leading zero.
+const MAJOR = new RegExp(`^(?:[1-9]\\d*|0\\.${NUMBER})$`);
+
+// Whether `text` is a major as a site's files name it, such as `1` or `0.43`.
+export const isMajor = (text) => typeof text === 'string' && MAJOR.test(text);
+
 // The major of the version `text` as a site's files name it: `1` for 1.4.2, and below 1.0.0 the
 // minor, `0.43` for 0.43.2.
 export function majorOf(text) {

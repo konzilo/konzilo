@@ -25,7 +25,8 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 
-import { releaseFiles } from './address.js';
+import { releaseFiles, whyUnfetched } from './address.js';
+import { writeWhole } from './files.js';
 import { compareVersions, majorOf, versionOf } from './pick.js';
 import { LauncherRefusal } from './site.js';
 import { checkFile } from './signatures.js';
@@ -55,12 +56,6 @@ export function storedReleases(store) {
 
 // The file of what the site's folder `folder` runs, or of what runs outside a site's folder, null.
 const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 'outside' : createHash('sha256').update(folder).digest('hex').slice(0, 16)}.json`);
-
-// `text` written to `file` whole or not at all.
-function writeWhole(file, text) {
-  writeFileSync(`${file}.new-${process.pid}`, text);
-  renameSync(`${file}.new-${process.pid}`, file);
-}
 
 // What the site's folder `folder` runs, null outside one: { folder, release, before }, `release` the
 // release in use and `before` the one it ran before, or null where it has run none.
@@ -243,7 +238,7 @@ export async function fetchRelease({ store, release: { version, files }, key, se
       try {
         answer = await get(url, { headers: { 'user-agent': 'konzilo' }, signal: AbortSignal.timeout(300_000) });
       } catch (error) {
-        throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: ${error.cause?.code ?? error.cause?.message ?? error.message}`);
+        throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: ${whyUnfetched(error)}`);
       }
       if (!answer.ok) throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: it answered ${answer.status}`);
       writeFileSync(join(work, name), Buffer.from(await answer.arrayBuffer()));
