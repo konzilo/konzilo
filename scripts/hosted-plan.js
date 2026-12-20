@@ -17,8 +17,26 @@ export const SETUP = 6 * 60_000;
 // image build and a runner's setup before any group is spread over five.
 export const PILOT = 'acceptance/deleted.test.js';
 
-// Each acceptance file that stays on the Mac, with its owner and why, which no group takes.
-export const LOCAL = {};
+// Each acceptance file that stays on the Mac, with its owner and why, which no group takes: each
+// red on a runner, twice, where the Mac's engines pass it, or over its budget there twice.
+const MAC = 'the gate on the Mac';
+const CONSOLE = "WebKit on Linux logs a message for the viewport's interactive-widget key, which the editor sets, and the file counts what a page logs";
+export const LOCAL = {
+  'acceptance/compose.test.js': { owner: MAC, why: CONSOLE },
+  'acceptance/field-look.test.js': { owner: MAC, why: CONSOLE },
+  'acceptance/local-names.test.js': { owner: MAC, why: CONSOLE },
+  'acceptance/users.test.js': { owner: MAC, why: CONSOLE },
+  'acceptance/structure-markdown.test.js': { owner: MAC, why: 'in WebKit on Linux a page of Sveltia reports something, where the file holds that it reports nothing' },
+  'acceptance/post-status-form.test.js': { owner: MAC, why: 'on a runner its check that nothing was asked outside, refused or logged fails, in all three engines' },
+  'acceptance/publishing-sets.test.js': { owner: MAC, why: 'on a runner its check that nothing was asked outside, refused or logged fails, in all three engines' },
+  'acceptance/triggers.test.js': { owner: MAC, why: 'on a runner its check that nothing was asked outside, refused or logged fails, in all three engines' },
+  'acceptance/form.test.js': { owner: MAC, why: "on a runner a scroll to a field under Search times out, and its check that nothing was asked outside, refused or logged fails" },
+  'acceptance/reading-fields.test.js': { owner: MAC, why: "on a runner a form moves while a post's status is read, and its check that nothing was asked outside, refused or logged fails" },
+  'acceptance/field.test.js': { owner: MAC, why: "in WebKit on Linux the body field's layout is not the one it holds: its line with the title, its place at the top, its blocks told to the preview" },
+  'acceptance/preview-toolbar.test.js': { owner: MAC, why: "on a runner a finger's drag of the toolbar on a phone's screen waits 30 seconds for what never comes" },
+  'acceptance/sign-in.test.js': { owner: MAC, why: "on a runner its window's way to Forgejo's page fails its check, with each picture held 0 ms" },
+  'acceptance/lock.test.js': { owner: MAC, why: 'it ran over its time budget in both runs on a runner, at about 1.9 times its time on the Mac' },
+};
 
 // The checks that no runner of the trial takes, each with its owner, which a merge and a release
 // rest on as before (ADR 0010).

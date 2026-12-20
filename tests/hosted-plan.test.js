@@ -203,3 +203,18 @@ test("plans this commit's own files: the pilot's one file, or every file, each o
   assert.match(all.inputs.node, /^\d+\.\d+\.\d+$/);
   assert.throws(() => planIn(core, { files: ['acceptance/no-such.test.js'] }), /no acceptance file acceptance\/no-such\.test\.js/);
 });
+
+test("leaves on the Mac each file that LOCAL names, with the gate on the Mac its owner and its reason given, and plans the rest", async () => {
+  const { planIn } = await import('../scripts/hosted.js');
+  const { LOCAL } = await import('../scripts/hosted-plan.js');
+  const core = new URL('../', import.meta.url).pathname;
+  const plan = planIn(core);
+  assert.deepEqual(plan.local.map(({ file }) => file).sort(), Object.keys(LOCAL).sort());
+  for (const { owner, why } of plan.local) {
+    assert.equal(owner, 'the gate on the Mac');
+    assert.ok(why.length > 20, why);
+  }
+  const grouped = plan.groups.flatMap(({ files }) => files);
+  for (const file of Object.keys(LOCAL)) assert.ok(!grouped.includes(file), file);
+  assert.equal(grouped.length + plan.local.length + plan.kept.length, plan.required.length);
+});
