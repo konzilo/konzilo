@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { combinedOf, resultOf, retryOf, verdictOf } from '../scripts/hosted-check.js';
+import { combinedOf, resultOf, retryOf, timingsOf, verdictOf } from '../scripts/hosted-check.js';
 import { planOf } from '../scripts/hosted-plan.js';
 
 const A = 'acceptance/archive.test.js';
@@ -228,4 +228,27 @@ test('runs again only what is still due, and every planned file where any result
   assert.equal(retry.broad, true);
   assert.deepEqual(retry.files, [A, B, C]);
   assert.match(retry.why[B], /a result of the run is in doubt/);
+});
+
+test("times a run from GitHub's own times and its groups' phases: queue, setup, execution, slowest group, compute and wall time", () => {
+  const at = (minute, second = 0) => `2026-12-20T20:${String(minute).padStart(2, '0')}:${String(second).padStart(2, '0')}Z`;
+  const jobs = [
+    { name: 'plan', created_at: at(10), started_at: at(10, 8), completed_at: at(10, 20), steps: [] },
+    { name: 'group g1', created_at: at(10, 20), started_at: at(10, 30), completed_at: at(40), steps: [{ name: 'Run actions/upload-artifact@x', started_at: at(39, 58), completed_at: at(40) }] },
+    { name: 'group g2', created_at: at(10, 20), started_at: at(11), completed_at: at(31), steps: [] },
+  ];
+  const results = [
+    { group: 'g1', phases: [{ name: 'install', ms: 4000 }, { name: 'browsers', ms: 56_000 }, { name: 'reading', ms: 270_000 }, { name: 'acceptance', ms: 1_400_000 }, { name: 'overruns', ms: 60_000 }], disk: { start: 85_000_000, reading: 78_000_000, acceptance: 70_000_000 } },
+    { group: 'g2', phases: [{ name: 'install', ms: 5000 }, { name: 'browsers', ms: 55_000 }, { name: 'reading', ms: 300_000 }, { name: 'acceptance', ms: 800_000 }], disk: { start: 85_000_000, acceptance: 75_000_000 } },
+  ];
+  const timings = timingsOf({ run: { created_at: at(10), updated_at: at(40, 5) }, jobs, results });
+  assert.equal(timings.wall, minutes(30) + 5000);
+  assert.deepEqual(timings.plan, { queued: 8000, ms: 12_000 });
+  assert.deepEqual(timings.groups.map(({ group, queued, ms, setup, execution, report, leastFreeKiB }) => [group, queued, ms, setup, execution, report, leastFreeKiB]), [
+    ['g1', 10_000, minutes(29) + 30_000, 330_000, 1_460_000, 2000, 70_000_000],
+    ['g2', 40_000, minutes(20), 360_000, 800_000, null, 75_000_000],
+  ]);
+  assert.deepEqual(timings.slowest, { group: 'g1', ms: minutes(29) + 30_000 });
+  // The plan's 12 s and the groups' 29 min 30 s and 20 min.
+  assert.equal(timings.compute, 12_000 + minutes(49) + 30_000);
 });

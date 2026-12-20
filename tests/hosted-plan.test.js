@@ -186,3 +186,20 @@ test("gives each group a deadline: its files' budgets, the longest once more, an
   // = 58 min.
   assert.deepEqual(plan.groups.map(({ deadline }) => deadline), [50, 58]);
 });
+
+test("plans this commit's own files: the pilot's one file, or every file, each once, and nothing on the Mac that is not a file", async () => {
+  const { planIn } = await import('../scripts/hosted.js');
+  const { LOCAL, PILOT } = await import('../scripts/hosted-plan.js');
+  const core = new URL('../', import.meta.url).pathname;
+  const pilot = planIn(core, { scope: 'pilot' });
+  assert.deepEqual(pilot.groups.map(({ files }) => files), [[PILOT]]);
+  assert.deepEqual(pilot.local, []);
+  const all = planIn(core);
+  assert.deepEqual(accounted(all), all.required);
+  assert.ok(all.required.includes(PILOT));
+  for (const file of Object.keys(LOCAL)) assert.ok(all.required.includes(file), file);
+  assert.ok(all.groups.length > 0 && all.groups.length <= 5);
+  assert.match(all.inputs.playwright, /^\d+\.\d+\.\d+$/);
+  assert.match(all.inputs.node, /^\d+\.\d+\.\d+$/);
+  assert.throws(() => planIn(core, { files: ['acceptance/no-such.test.js'] }), /no acceptance file acceptance\/no-such\.test\.js/);
+});

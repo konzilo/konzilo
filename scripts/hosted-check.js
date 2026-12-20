@@ -212,3 +212,26 @@ export function retryOf(plan, verdicts) {
   const due = files.filter(({ state }) => state !== 'passed');
   return { files: due.map(({ file }) => file).sort(), broad: false, why: Object.fromEntries(due.map(({ file, state, why }) => [file, state === 'failed' ? 'it has an open red' : why])) };
 }
+
+const SETUP_PHASES = ['install', 'browsers', 'reading'];
+const EXECUTION_PHASES = ['acceptance', 'overruns'];
+const between = (from, to) => (from && to ? Date.parse(to) - Date.parse(from) : null);
+
+// What a run's time went on, from GitHub's own times of the run, `run`, { created_at, updated_at },
+// and of its jobs, `jobs`, as its API gives them, and from each group's phases in `results`:
+// { wall, plan, groups, slowest, compute }, in milliseconds, each group { group, queued, ms, setup,
+// execution, report, leastFreeKiB }, `report` the time its result took to be kept.
+export function timingsOf({ run, jobs, results }) {
+  const plan = jobs.find(({ name }) => name === 'plan');
+  const groups = jobs.filter(({ name }) => name.startsWith('group ')).map((job) => {
+    const group = job.name.slice('group '.length);
+    const result = results.find((one) => isObject(one) && one.group === group);
+    const sum = (names) => (result ? (result.phases ?? []).filter(({ name }) => names.includes(name)).reduce((total, { ms }) => total + (ms ?? 0), 0) : null);
+    const upload = (job.steps ?? []).find(({ name }) => name.startsWith('Run actions/upload-artifact@'));
+    const free = Object.values(result?.disk ?? {}).filter((kib) => typeof kib === 'number');
+    return { group, queued: between(job.created_at, job.started_at), ms: between(job.started_at, job.completed_at), setup: sum(SETUP_PHASES), execution: sum(EXECUTION_PHASES), report: upload ? between(upload.started_at, upload.completed_at) : null, leastFreeKiB: free.length > 0 ? Math.min(...free) : null };
+  });
+  const slowest = groups.reduce((most, one) => (most === null || (one.ms ?? 0) > most.ms ? { group: one.group, ms: one.ms ?? 0 } : most), null);
+  const compute = [plan, ...jobs.filter(({ name }) => name.startsWith('group '))].filter(Boolean).reduce((total, job) => total + (between(job.started_at, job.completed_at) ?? 0), 0);
+  return { wall: between(run.created_at, run.updated_at), plan: plan ? { queued: between(plan.created_at, plan.started_at), ms: between(plan.started_at, plan.completed_at) } : null, groups, slowest, compute };
+}

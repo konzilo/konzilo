@@ -524,6 +524,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Short check**: A run of chosen acceptance files by an author at work, `npm run gate -- --short`, `npm run acceptance` outside the gate, or fewer than ten runs alone, which says so, earns no gate's green and keeps no pass (ADR 0102). _Avoid_: quick gate, partial gate, smoke test.
 
+**Hosted trial**: A run of a commit's acceptance files on GitHub's standard runners by the workflow `Hosted trial`, only where asked: a plan of at most five groups of whole files, each group on a runner of its own as the gate runs its files, and a check on the Mac that holds each group's result to the plan and to the run GitHub says it was; it counts toward no gate or merge (ADR 0109). _Avoid_: remote gate, CI acceptance, cloud run.
+
 **Browser trail**: What an editor's session in the acceptance suite keeps, in order, of what its browser met in every frame: where each went, the size of the viewport and of each frame, each view transition across documents, and each error, console error and promise rejection, sanitised, its last hundred entries; each error's note carries the part of it before (ADR 0101). _Avoid_: timeline, which is the site's moments.
 
 **Time budget**: The time an acceptance file's run in the gate keeps within, its whole seconds in `acceptance/budgets.json`, set from the file's slowest recorded run with room for what varies: a file without one stops the gate, and a file over it runs once more, alone, after the others, and fails the gate only over it again (ADR 0106). _Avoid_: timeout, test limit, quota.

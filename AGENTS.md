@@ -26,6 +26,7 @@ Precedence over any conflicting skill, README, or other doc unless the user over
 - `docs/agents/compass.md` — read when answering a triage question in Thomas's place
 - `docs/agents/proxy-triage.md` — read when Thomas asks to run the triage process ("kör trianguleringsprocessen"), or to triage a package by proxy
 - `docs/agents/release.md` — read when making a release
+- `docs/agents/hosted-trial.md` — read when running the hosted trial of acceptance files on GitHub, checking one, or stopping one
 - `content-format.md` — read when changing what a content file holds or how it is read; the same change updates it
 - `site-template/README.md` — read when bringing up a site from a clean clone, or when a change alters what that takes
 - `docs/adr/README.md` — read before reversing or questioning a decision, or when recording a new one
