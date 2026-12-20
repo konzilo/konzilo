@@ -1,6 +1,6 @@
 # ADR 0054: Take a site's design from the Konzilo Design System
 
-**Date:** 2026-11-01, amended 2026-11-13 and 2026-11-25 · **Status:** Accepted, settled by Thomas on 2026-11-01. Settled by him on 2026-11-05, with the design system's session: the design file carries a format version, a site works without one, the file styles the public site and not Sveltia's interface, and the package reaches a site as a file in its repository. Settled by him on 2026-11-13: the site template stays plain.
+**Date:** 2026-11-01, amended 2026-11-13, 2026-11-25 and 2026-12-20 · **Status:** Accepted, settled by Thomas on 2026-11-01. Amended by him on 2026-12-20 (ADR 0100): Konzilo draws every component, and a site takes its look from a design an Admin imports, so that no site depends on the design system's package and `fromDesign`, the package as a file in a site's repository and its fonts command go once ADR 0100 is built; the format version and that the design styles the public site and not Sveltia's interface stand. Settled by him on 2026-11-05, with the design system's session: the design file carries a format version, a site works without one, the file styles the public site and not Sveltia's interface, and the package reaches a site as a file in its repository. Settled by him on 2026-11-13: the site template stays plain.
 
 ## Decision
 
