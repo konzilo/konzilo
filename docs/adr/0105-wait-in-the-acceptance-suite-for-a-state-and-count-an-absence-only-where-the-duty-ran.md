@@ -9,7 +9,7 @@
 - **The clock tests keep the wall clock** where they prove a promise on time: a publish within a minute, a scheduled moment, a feed's or a source's interval. Each waits for the moment the promise names, never a margin of its own beyond it.
 - **A publishing set's two moments come from one base**: whole minutes, the earlier at least two minutes ahead, the later two minutes after it. Twenty seconds before the later one, which leaves a build the clock asked for at the earlier one 100 seconds to end, neither post is on the site or in the content repository; a test that cannot look then fails, saying so. Both then go out in one commit of the content repository, made at the later moment or after by the site's own clock, each dated by the later moment.
 - **A route a test puts in a page's way for a while** is taken away by `routed(target, url, handler).off()`, which removes it and settles once every request it took has been answered, so that no request comes to the route next in line as well, and no handler answers after the test has gone on.
-- **A save's notice is the one that came after the save.** Sveltia's *Entry saved.* is one notice, shown or hidden, for five seconds after a save, so a save made while it shows shows nothing new: a test looks for it after the notice of the save before has gone.
+- **A save's notice is the one that came after the save.** Sveltia's *Entry saved.* is one notice, shown or hidden, for five seconds after a save, so a save made while it shows shows nothing new: a test presses Save once the notice of the save before has gone, and looks for it then (`saveSeen(page)`, `acceptance/lib/saved.js`).
 
 ## Why
 
