@@ -45,9 +45,10 @@ const site = (name, engines, { more = {}, description = true } = {}) => {
 // The files below `at`, by their paths from it.
 const filesIn = (at) => readdirSync(at, { recursive: true }).sort();
 
-// Runs the launcher with `args` in `cwd`, with `env` beside a home and a store of the test's own:
-// { status, signal, stdout, stderr, said }, `said` what the release's command printed.
-const launch = (args, { cwd, env = {} }) => new Promise((done, fail) => {
+// Starts the launcher with `args` in `cwd`, with `env` beside a home and a store of the test's own:
+// { said, ended }, `said` fulfilled once the release's command has printed what it was given, and
+// `ended` with how it ended, { status, signal, stdout, stderr, said }, `said` what it printed.
+const start = (args, { cwd, env = {} }) => {
   const child = spawn(process.execPath, [LAUNCHER, ...args], {
     cwd,
     env: { PATH: process.env.PATH, HOME: join(folder, 'home'), KONZILO_SIGNING_PUBLIC_KEY: keyFile, ...env },
@@ -55,20 +56,27 @@ const launch = (args, { cwd, env = {} }) => new Promise((done, fail) => {
   });
   const out = [];
   const err = [];
+  const said = new Promise((done) => child.stdout.once('data', done));
   child.stdout.on('data', (chunk) => out.push(chunk));
   child.stderr.on('data', (chunk) => err.push(chunk));
-  child.on('error', fail);
-  child.on('close', (status, signal) => {
-    const stdout = Buffer.concat(out).toString('utf8');
-    let said = null;
-    try {
-      said = JSON.parse(stdout);
-    } catch {
-      // The release's command did not run.
-    }
-    done({ status, signal, stdout, stderr: Buffer.concat(err).toString('utf8'), said });
+  const ended = new Promise((done, fail) => {
+    child.on('error', fail);
+    child.on('close', (status, signal) => {
+      const stdout = Buffer.concat(out).toString('utf8');
+      let printed = null;
+      try {
+        printed = JSON.parse(stdout);
+      } catch {
+        // The release's command did not run.
+      }
+      done({ status, signal, stdout, stderr: Buffer.concat(err).toString('utf8'), said: printed });
+    });
   });
-});
+  return { said, ended };
+};
+
+// Runs the launcher as start() does, to its end: how it ended.
+const launch = (args, options) => start(args, options).ended;
 
 describe('in a site\'s folder', () => {
   let address;
@@ -239,6 +247,36 @@ describe('a site\'s files', () => {
   });
 });
 
+
+describe('the store\'s clean-up', () => {
+  test('never removes a release a launcher still running runs, and removes it once that launcher has ended', async () => {
+    const own = join(folder, 'held-releases');
+    for (const version of ['0.43.0', '0.43.1', '0.43.2']) makeRelease({ folder: own, version, key });
+    const served = await releaseAddress({ folder: own, published: ['v0.43.0'] });
+    const dock = site('dock', { konzilo: '0.43' });
+    const store = join(folder, 'store-held');
+    const ends = join(folder, 'dock-ends');
+    const env = (round) => ({ KONZILO_RELEASE_ADDRESS: `${served.address}?round=${round}`, KONZILO_STORE: store });
+    try {
+      const long = start(['dev', '--wait', ends], { cwd: dock, env: env(1) });
+      await Promise.race([long.said, long.ended]);
+      served.publish('v0.43.1');
+      assert.equal((await launch([], { cwd: dock, env: env(2) })).said.version, '0.43.1');
+      served.publish('v0.43.2');
+      assert.equal((await launch([], { cwd: dock, env: env(3) })).said.version, '0.43.2');
+      assert.deepEqual(readdirSync(join(store, 'releases')).sort(), ['0.43.0', '0.43.1', '0.43.2'], 'the release the running launcher runs stays');
+      writeFileSync(ends, '');
+      const ended = await long.ended;
+      assert.equal(ended.status, 0, ended.stderr);
+      assert.equal(ended.said.version, '0.43.0');
+      assert.equal((await launch([], { cwd: dock, env: env(4) })).said.version, '0.43.2');
+      assert.deepEqual(readdirSync(join(store, 'releases')).sort(), ['0.43.1', '0.43.2'], 'a launcher that has ended holds nothing');
+    } finally {
+      writeFileSync(ends, '');
+      await served.close();
+    }
+  });
+});
 
 describe('the address\'s list', () => {
   test('is read page by page, and a release it marks a draft or a pre-release is never taken, whatever its tag', async () => {
