@@ -10,9 +10,9 @@ import { join } from 'node:path';
 
 // Runs `command` in `cwd` with `env`: { status, signal, tail }, the command's own end and, where
 // `tee`, the end of what it wrote, which goes on to the gate's own output as it comes. `running`
-// is told of the child, so that a signal to the gate reaches it.
-export const runChild = ([program, ...args], { cwd, env, running = () => {}, tee = false }) => new Promise((done) => {
-  const child = spawn(program, args, { cwd, env, stdio: ['inherit', tee ? 'pipe' : 'inherit', 'inherit'] });
+// is told of the child, so that a signal to the gate reaches it; `quiet` keeps all it writes.
+export const runChild = ([program, ...args], { cwd, env, running = () => {}, tee = false, quiet = false }) => new Promise((done) => {
+  const child = spawn(program, args, { cwd, env, stdio: quiet ? 'ignore' : ['inherit', tee ? 'pipe' : 'inherit', 'inherit'] });
   let tail = '';
   child.stdout?.on('data', (chunk) => {
     process.stdout.write(chunk);

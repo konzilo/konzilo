@@ -56,6 +56,26 @@ export const recordAt = (path) => ({
   },
 });
 
+// The record at hand as a short check reads it: what it adds stays with it, and the record itself
+// is left as it was, since a short check keeps no pass and finds no red of the gate's.
+export const readOnly = (record) => {
+  const added = [];
+  return {
+    path: null,
+    append(event) {
+      const line = { at: new Date().toISOString(), ...event };
+      added.push(line);
+      return line;
+    },
+    events() {
+      return [...record.events(), ...added];
+    },
+    history() {
+      return historyOf(this.events());
+    },
+  };
+};
+
 const git = (args, cwd) => {
   const run = spawnSync('git', args, { cwd, encoding: 'utf8' });
   return run.status === 0 ? run.stdout.trim() : null;

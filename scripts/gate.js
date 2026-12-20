@@ -12,6 +12,10 @@
 //   gate --checks   the checks alone, on this machine and in Linux, with no acceptance file,
 //                   which earns no gate's green: what the rule for a red gate settled in part
 //                   asks of the commit that merges
+//   gate --short acceptance/<file>.test.js…
+//                   an author's short check: the files given, from a fresh clone, as the gate
+//                   runs them, with no checks, which earns no gate's green, keeps no pass and
+//                   writes nothing to the gate record
 //   gate --here     run the checks where it stands, which is what a CI job would call
 //
 // Each acceptance file runs alone, timed by the gate, and keeps its pass from an earlier gate
@@ -29,7 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { runChild, runFiles } from './gate-files.js';
 import { dockerOf, identityOf } from './gate-identity.js';
 import { lineOf, outcomeOf, selectFiles, summaryOf, took } from './gate-passes.js';
-import { onLineOf, recordAt, recordPath } from './gate-record.js';
+import { onLineOf, readOnly, recordAt, recordPath } from './gate-record.js';
 import { startSampler } from './gate-sampler.js';
 import { removeByName } from './teardown.js';
 import { takeTurn } from './turn.js';
@@ -99,8 +103,10 @@ if (process.argv[2] === '--here') {
 }
 
 const given = process.argv.slice(2);
-const unknown = given.filter((option) => !['--whole', '--release', '--checks'].includes(option));
-if (unknown.length > 0) stop(`no option ${unknown.join(', ')}: --whole, --release, --checks or --here`);
+const short = given.includes('--short') ? given.filter((arg) => !arg.startsWith('--')).map((arg) => arg.replace(/^\.\//, '')) : null;
+const unknown = given.filter((option) => !['--whole', '--release', '--checks', '--short'].includes(option) && !short?.includes(option.replace(/^\.\//, '')));
+if (unknown.length > 0) stop(`no option ${unknown.join(', ')}: --whole, --release, --checks, --short or --here`);
+if (short && short.length === 0) stop('--short names the acceptance files it runs');
 
 if (read('git', ['status', '--porcelain'], root).stdout !== '') stop('commit first: the gate checks commits, not a working tree');
 if (!await run('docker', ['info', '--format', 'Docker {{.ServerVersion}}'], root)) stop('Docker is not running');
@@ -111,7 +117,7 @@ const full = read('git', ['rev-parse', 'HEAD'], root).stdout.trim();
 const commit = read('git', ['rev-parse', '--short', 'HEAD'], root).stdout.trim();
 // A release's commit keeps no pass, until the gate can tell what its changes reach.
 const release = given.includes('--release') || /^Release \d+\.\d+\.\d+/.test(read('git', ['log', '-1', '--format=%s'], root).stdout);
-const mode = given.includes('--checks') ? 'checks' : release ? 'release' : given.includes('--whole') ? 'whole' : 'gate';
+const mode = short ? 'short' : given.includes('--checks') ? 'checks' : release ? 'release' : given.includes('--whole') ? 'whole' : 'gate';
 // The machine before the gate's first clone, and samples of it until its end, in its report (ADR 0101).
 const sampler = startSampler({ commit });
 const node = read('sh', [join(root, 'scripts/versions'), 'NODE_RELEASE'], root).stdout.trim();
@@ -121,7 +127,7 @@ const container = `konzilo-gate-${process.pid}`;
 process.prependListener('exit', () => removeByName({ containers: [container], folders: [folder] }));
 
 // The gate record, which the next gate reads (ADR 0102): the gate goes by its report's name.
-const record = recordAt(recordPath());
+const record = mode === 'short' ? readOnly(recordAt(recordPath())) : recordAt(recordPath());
 const gate = basename(sampler.run.path);
 const began = Date.now();
 if (mode !== 'checks') record.append({ kind: 'gate', gate, commit: full, mode });
@@ -156,9 +162,14 @@ const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
   const outcome = outcomeOf(history, gate, { interrupted });
   record.append({ kind: 'end', gate, outcome: outcome.outcome, ms });
   const lines = summaryOf({ history, id: gate, outcome, ms });
+  if (mode === 'short') lines[0] = lines[0].replace(/^gate:/, "gate --short: a short check, which earns no gate's green and keeps no pass,");
   console.log(`\n${lines.join('\n')}`);
   if (failed) console.log(`  stopped at: ${failed}`);
   sampler.run.write('results.json', { gate, commit: full, mode, outcome, phases, record: record.path });
+  if (mode === 'short') {
+    sampler.end(outcome.outcome === 'passed' ? 'passed' : outcome.outcome === 'incomplete' ? 'incomplete' : 'failed');
+    process.exit(stoppedBy ? 128 + constants.signals[stoppedBy] : outcome.outcome === 'passed' ? 0 : 1);
+  }
   sampler.end(outcome.outcome === 'passed' ? 'passed' : outcome.outcome === 'incomplete' ? 'incomplete' : 'failed');
   if (outcome.outcome === 'passed') console.log(`\ngate passed: ${commit}, on this machine, in Linux, and in Compose with three browser engines${outcome.whole ? '' : `, ${outcome.kept.length} of its files' passes kept`}`);
   process.exit(stoppedBy ? 128 + constants.signals[stoppedBy] : outcome.outcome === 'passed' ? 0 : 1);
@@ -184,12 +195,13 @@ let second = null;
 const steps = [
   ['clone', async () => {
     first = await clone('here');
-    second = first && await clone('linux');
+    second = mode === 'short' ? first : first && await clone('linux');
     return Boolean(first && second) || 'the clone failed';
   }],
   ['install', () => install(first)],
-  ['mac', () => checks(first)],
-  ['linux', async () => {
+  // A short check runs none of the checks.
+  ...(mode === 'short' ? [] : [['mac', () => checks(first)]]),
+  ...(mode === 'short' ? [] : [['linux', async () => {
     console.log(`\n=== ${commit} in Linux, Node ${node}\n`);
     const inside = [
       'set -e',
@@ -201,7 +213,7 @@ const steps = [
       'su node -s /bin/sh -c "cd /home/node/konzilo && node scripts/gate.js --here"',
     ].join('\n');
     return (await run('docker', ['run', '--rm', '--name', container, '--volume', `${second}:/source:ro`, `node:${node}-bookworm-slim`, 'sh', '-c', inside], root)) || 'the checks failed in Linux';
-  }],
+  }]]),
 ];
 for (const [name, work] of steps) {
   const done = await phase(name, work);
@@ -227,7 +239,15 @@ for (const [name, work] of [
 }
 const history = record.history();
 const line = lineOf(history, onLineOf(root, full));
-const selection = selectFiles({ files: identity.files, history, current: { parts: identity.parts, own: identity.own }, mode, line });
+const chosen = selectFiles({ files: identity.files, history, current: { parts: identity.parts, own: identity.own }, mode: mode === 'short' ? 'gate' : mode, line });
+// A short check runs the files given, and says what a gate now would run.
+let selection = chosen;
+if (mode === 'short') {
+  const missing = short.filter((file) => !identity.files.includes(file));
+  if (missing.length > 0) stop(`no acceptance file ${missing.join(', ')} in ${commit}`);
+  console.log(`gate --short: a gate now would run ${chosen.filter(({ run: runs }) => runs).length} of ${chosen.length} acceptance files`);
+  selection = short.map((file) => ({ file, run: true, why: 'given to the short check' }));
+}
 record.append({ kind: 'select', gate, identity: identity.parts, own: identity.own, selected: selection });
 for (const { file, from } of selection.filter(({ run: runs }) => !runs)) record.append({ kind: 'file', gate, file, result: 'kept', from });
 const toRun = selection.filter(({ run: runs }) => runs);
