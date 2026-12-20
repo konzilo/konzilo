@@ -43,18 +43,33 @@ const filesOf = (directory, given) => {
   return [base, override].filter(Boolean);
 };
 
+// Has `env`'s COMPOSE_FILE name the reach's Compose file, `file`, last, after the files Compose
+// finds by itself in `directory`, or after those set in its place, however and whenever a test or
+// the harness sets them, so that a site started under any profile or with files of its own still
+// records. Gives `env`.
+export function namingReach(env, { directory, file }) {
+  let given = env.COMPOSE_FILE;
+  Object.defineProperty(env, 'COMPOSE_FILE', {
+    enumerable: true,
+    configurable: true,
+    get: () => [...filesOf(directory, given).filter((one) => one !== file), file].join(':'),
+    set: (value) => {
+      given = value;
+    },
+  });
+  return env;
+}
+
 // Has `env`, the environment every Compose command of the site in `directory` runs in, name the
 // reach's own Compose file, written in `folder`, the site's. Gives `env`.
 export function withReach({ env, directory, folder }) {
   const reach = process.env.KONZILO_REACH;
   if (!reach) return env;
-  const given = env.COMPOSE_FILE;
   const config = spawnSync('docker', ['compose', '--profile', '*', 'config', '--format', 'json'], { cwd: directory, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   // A site whose services cannot be read starts without it, and its run's reach is incomplete.
   if (config.status !== 0) return env;
   const file = join(folder, 'konzilo-reach.json');
   mkdirSync(reach, { recursive: true });
   writeFileSync(file, JSON.stringify(reachOverride(JSON.parse(config.stdout), { folder: reach })));
-  Object.defineProperty(env, 'COMPOSE_FILE', { enumerable: true, configurable: true, get: () => [...filesOf(directory, given), file].join(':') });
-  return env;
+  return namingReach(env, { directory, file });
 }

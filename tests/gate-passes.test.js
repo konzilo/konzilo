@@ -267,6 +267,32 @@ test('a red gate stays red without the checks and ten clean runs alone on the co
   assert.deepEqual(unmet(settle(settling({ repeat: null }))), [4]);
 });
 
+test('a settled red stays open: no later green gate or clean runs alone close it, and its file runs at every gate until it is closed', () => {
+  const later = [
+    { kind: 'settled', at: '2026-12-10T03:00:00Z', gate: 'l', commit: 'c-m', files: [B] },
+    ...gate('n', { commit: 'c-n', results: allPassed, outcome: 'passed' }),
+    { kind: 'repeat', at: '2026-12-11T02:00:00Z', file: B, commit: 'c-n', profile: 'ceilings', browsers: machine.browsers, times: 10, passed: 10, reds: 0, clean: true },
+  ];
+  const history = historyOf([...settling(), ...later]);
+  assert.equal(history.files[B].red?.settled, true);
+  assert.equal(history.files[B].pass, null);
+  const selection = selectFiles({ files: FILES, history, current: { parts: machine, own }, line: 'passed' });
+  assert.deepEqual(run(selection), [B]);
+  assert.equal(selection.find(({ file }) => file === B).why, 'it has an open red');
+  // Only a close, with its reason, ends it.
+  const closed = historyOf([...settling(), ...later, { kind: 'close', at: '2026-12-12T00:00:00Z', file: B, because: 'the machine ran out of memory, as its report shows' }]);
+  assert.equal(closed.files[B].red, null);
+});
+
+test('the checks on the commit that merges are those on this machine, with the Linux part where the gate ran it', () => {
+  // A gate on the commit that merges, whose phases ran as `phases`, each a name and whether it passed.
+  const ran = (phases) => [{ kind: 'gate', gate: 'm', at: '2026-12-10T01:30:00Z', commit: 'c-m', mode: 'gate', identity: machine, own }, ...phases.map(([name, ok]) => ({ kind: 'phase', gate: 'm', at: '2026-12-10T01:31:00Z', name, ms: 1000, ok }))];
+  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', true]]) }))), []);
+  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', true], ['linux', true]]) }))), []);
+  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', true], ['linux', false]]) }))), [4]);
+  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', false]]) }))), [4]);
+});
+
 test('an unexplained red is settled only once it is filed open', () => {
   assert.deepEqual(unmet(settle(settling({ look: { cause: 'unexplained', issue: null } }))), [5]);
   assert.deepEqual(unmet(settle(settling({ look: { cause: 'machine', issue: null } }))), []);

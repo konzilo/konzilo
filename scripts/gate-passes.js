@@ -259,10 +259,11 @@ export function settlementOf({ history, gate: id, commit, changedSince }) {
     say(3, other.length === 0, other.length === 0 ? `since ${later.commit}: ${sinceLater.length === 0 ? 'nothing' : sinceLater.join(', ')}` : `changed since ${later.commit}, which a gate runs what it reaches of: ${other.join(', ')}`);
   }
 
-  // 4. The checks, and ten clean runs in a row alone of each red file from a fresh clone, in the
-  // profile and browsers it went red in, on the commit that merges.
+  // 4. The checks on this machine, and in Linux where the gate ran them (ADR 0010), beside the
+  // workflow green that every merge needs, and ten clean runs in a row alone of each red file from
+  // a fresh clone, in the profile and browsers it went red in, on the commit that merges.
   const gates = [...history.gates.values()];
-  const checked = history.checks.some((one) => one.commit === commit && one.passed) || gates.some((one) => one.commit === commit && ['install', 'mac', 'linux'].every((name) => one.phases.some((phase) => phase.name === name && phase.ok)));
+  const checked = history.checks.some((one) => one.commit === commit && one.passed) || gates.some((one) => one.commit === commit && ['install', 'mac'].every((name) => one.phases.some((phase) => phase.name === name && phase.ok)) && !one.phases.some((phase) => phase.name === 'linux' && !phase.ok));
   const runs = reds.map((file) => {
     const done = history.repeats.filter((one) => one.file === file && one.commit === commit);
     const good = done.find((one) => one.times >= TIMES && one.passed === one.times && one.reds === 0 && one.clean && one.profile === later.identity.profile && one.browsers === later.identity.browsers);
@@ -270,7 +271,7 @@ export function settlementOf({ history, gate: id, commit, changedSince }) {
     const last = done.at(-1);
     return { file, ok: false, says: `${file}: ${last ? `${last.passed} of ${last.times} passed${last.clean ? '' : ', leaving something behind'}${last.profile !== later.identity.profile || last.browsers !== later.identity.browsers ? ', in another profile or other browsers than its red' : ''}` : 'not run alone'} on ${commit}, where ${TIMES} in a row, clean, are asked` };
   });
-  const four = [checked ? `the checks passed on ${commit}` : `the checks have not passed on ${commit}`, ...runs.map(({ says }) => says)];
+  const four = [checked ? `the checks passed on ${commit}` : `the checks on this machine have not passed on ${commit}`, ...runs.map(({ says }) => says)];
   say(4, checked && runs.every(({ ok }) => ok), four.join('; '));
 
   // 5. Each unexplained red filed open, with its evidence, in an issue.
