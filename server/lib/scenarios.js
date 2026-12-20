@@ -21,13 +21,17 @@
 
 const STAGES = ['install', 'update', 'majors', 'rollback', 'rest'];
 
+// Each scenario's `freshWebServers` names each web server its own stage starts with no data of
+// Caddy's, which obtains a certificate for each of its site's names: a new server, and a backup
+// taken in, at a rollback or a restore, which removes Caddy's data with the rest. An update keeps
+// it, whatever it takes, and so does a refused one, which changes nothing.
 export const SCENARIOS = Object.freeze({
-  install: { files: ['site'], through: 'install' },
-  update: { files: ['site'], through: 'update' },
-  majors: { files: ['site'], through: 'majors' },
-  rollback: { files: ['site'], through: 'rollback' },
-  site: { files: ['site'], through: 'rest' },
-  budgets: { files: ['budgets'], through: null },
+  install: { files: ['site'], through: 'install', freshWebServers: [{ site: 'site', server: 'first', what: 'the install of the site, by the line' }] },
+  update: { files: ['site'], through: 'update', freshWebServers: [] },
+  majors: { files: ['site'], through: 'majors', freshWebServers: [] },
+  rollback: { files: ['site'], through: 'rollback', freshWebServers: [{ site: 'site', server: 'first', what: 'the rollback from the version that does not come up, whose backup, taken in again, removes the site\'s data, Caddy\'s with it' }] },
+  site: { files: ['site'], through: 'rest', freshWebServers: [{ site: 'site', server: 'second', what: 'the restore onto the second server, which takes the site\'s names' }] },
+  budgets: { files: ['budgets'], through: null, freshWebServers: [{ site: 'budgets', server: 'budgets', what: 'the install of the budgets\' site, by the line' }] },
 });
 
 // The focus `environment` names, KONZILO_SERVER_FOCUS, or null for every scenario.
