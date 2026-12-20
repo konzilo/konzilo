@@ -5,8 +5,9 @@
 // its configuration, which holds the site's secrets; the tail of each one's log, and of each that
 // ended by itself what it wrote before it ended, up to its next start; Docker's events for the
 // project; the web server's lines about what it passed on; the builds' log; what the browsers
-// met; the machine's memory; and a verdict that tells a test that failed from a site whose
-// containers were lost. Every text goes through scripts/sanitise.js, the site's own secrets first.
+// met; the machine's memory; what the kernel of Docker's machine said of memory kills and
+// crashes meanwhile; and a verdict that tells a test that failed from a site whose containers
+// were lost. Every text goes through scripts/sanitise.js, the site's own secrets first.
 //
 // Taking a report never throws: where it fails, it says so on stderr and in what it could write,
 // and the failure it was taken for, and the removal after it, go on as they would have.
@@ -15,15 +16,17 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { readHost, sampleOf } from '../../scripts/gate-host.js';
+import { readHost, readKernel, sampleOf } from '../../scripts/gate-host.js';
 import { givenRun, openRun } from '../../scripts/gate-report.js';
 import { sanitise, sanitisedUrl, sanitisedValue } from '../../scripts/sanitise.js';
 
 const MiB = 1024 * 1024;
 // A tail of each container's log, as long as fits a report of half a megabyte.
 const TAIL = 200;
-// What a container that ended by itself wrote before it ended: the lines that say why.
+// What a container that ended by itself wrote before it ended, the lines that say why: the last
+// 60 of the minute before.
 const ENDED_TAIL = 60;
+const ENDED_BEFORE = 60_000;
 const WIDE = 400;
 const REPORT_LIMIT = 512 * 1024;
 
@@ -192,10 +195,12 @@ function collect(site, since) {
   });
   const happened = raw.map((event) => ({ at: new Date(Math.floor((event.timeNano ?? event.time * 1e9) / 1e6)).toISOString(), service: event.Actor?.Attributes?.['com.docker.compose.service'] ?? null, action: event.Action, ...(event.Actor?.Attributes?.exitCode === undefined ? {} : { exitCode: Number(event.Actor.Attributes.exitCode) }) }));
   // What a container that ended by itself wrote last, which what it wrote once it started again
-  // would push out of its log's tail.
+  // would push out of its log's tail: the minute before it ended, up to its next start, since
+  // Docker takes a tail before it holds the lines to a time.
   const ended = endsOf(inspected, raw).map((end) => {
-    const read = docker(['logs', '--timestamps', '--tail', String(ENDED_TAIL), ...(end.until ? ['--until', end.until] : []), end.container]);
-    const lines = read.status === 0 ? [...read.stdout.split('\n'), ...read.stderr.split('\n')].filter(Boolean).sort() : [`no log: ${cut(read.stderr ?? '', 200)}`];
+    const from = new Date(Date.parse(end.at) - ENDED_BEFORE).toISOString();
+    const read = docker(['logs', '--timestamps', '--since', from, ...(end.until ? ['--until', end.until] : []), end.container]);
+    const lines = read.status === 0 ? [...read.stdout.split('\n'), ...read.stderr.split('\n')].filter(Boolean).sort().slice(-ENDED_TAIL) : [`no log: ${cut(read.stderr ?? '', 200)}`];
     return { ...end, log: linesOf(lines.join('\n'), secrets) };
   });
   const builder = services.find(({ service, state }) => service === 'builder' && state === 'running');
@@ -208,6 +213,17 @@ const hostNow = () => {
   try {
     const { record } = sampleOf({ at: new Date(), ...readHost(), containers: { missing: 'in the services' } });
     return { pressure: record.gauges.pressure, freeMiB: record.gauges.freeMiB, compressorMiB: record.gauges.compressorMiB, swapUsedMiB: record.gauges.swapUsedMiB, swapTotalMiB: record.gauges.swapTotalMiB, diskFreeGiB: record.gauges.diskFreeGiB, processes: record.gauges.processes };
+  } catch (error) {
+    return { missing: error.message };
+  }
+};
+
+// What the kernel of Docker's machine said of memory kills and crashes since `since`: a kill under
+// a container's own limit apart from one for the machine's memory.
+const kernelSince = (since, secrets) => {
+  try {
+    const read = readKernel({ since });
+    return read.missing ? { missing: read.missing } : { lines: read.lines.map(({ at, line }) => ({ at, line: cut(sanitise(line, { secrets })) })) };
   } catch (error) {
     return { missing: error.message };
   }
@@ -259,6 +275,7 @@ export function takeReport(site, { step, test = null, error = null, since = Date
       builds: seen.builds,
       browser: browser.map((note) => sanitisedValue(note, { secrets })).slice(-50),
       host: hostNow(),
+      kernel: kernelSince(since, secrets),
       logs: Object.fromEntries(Object.entries(seen.logs).map(([service, lines]) => [service, linesOf(lines.join('\n'), secrets)])),
     };
     // As much of each log's tail as fits the report's half megabyte.
