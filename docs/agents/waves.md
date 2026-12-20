@@ -4,7 +4,7 @@ A run carries on by itself from its first spec or package to its last, each thro
 
 ## A run of specs
 
-Build the specs in the order their blockers give, each as *One spec* says, then its release, as `release.md` says, then the next. A package builds its specs and plain tickets into one tip, proved once and released once (`packages.md`). The run is done when every spec is closed, or when what is left waits on something only Thomas may do, which `docs/agents/status.md` then says.
+Build the specs in the order their blockers give, each as *One spec* says, then the next. A spec on its own is released as it reaches `main`, as `release.md` says; a package builds its specs and plain tickets into one tip, proved once and released once (`packages.md`). The run is done when every spec is closed, or when what is left waits on something only Thomas may do, which `docs/agents/status.md` then says.
 
 ## One spec
 
