@@ -60,6 +60,10 @@ describe('konzilo new-site', () => {
     assert.match(made.stderr, /^konzilo: made the site lantern in .*\/lantern, for Konzilo \d+(\.\d+)?, on its built-in templates$/m);
     assert.match(made.stdout, /^ {2}cd lantern && konzilo up\b/m);
     assert.match(made.stdout, /^ {2}konzilo eject\b/m);
+    // Each command's words start in one column, whatever the name's length.
+    const next = made.stdout.split('\n').slice(made.stdout.split('\n').indexOf('Next:') + 1).filter(Boolean);
+    assert.equal(next.length, 3, made.stdout);
+    assert.equal(new Set(next.map((line) => /^ {2}\S.*?\S {2,}(?=\S)/.exec(line)[0].length)).size, 1, made.stdout);
     assert.equal(git(site, 'log', '--format=%s').trim(), 'Make the site lantern with konzilo new-site');
     assert.equal(git(site, 'status', '--porcelain'), '');
   });
