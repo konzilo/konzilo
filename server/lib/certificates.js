@@ -51,7 +51,8 @@ export function certificatesOf(focus) {
   return { obtained: takings.length * HOSTS.length, names: bySite.size * HOSTS.length, mostOfOne: Math.max(0, ...bySite.values()), byServer, takings };
 }
 
-const said = ({ obtained, names, mostOfOne }) => `${obtained} for ${names} names, none more than ${mostOfOne} times`;
+const times = (n) => ({ 1: 'once', 2: 'twice' })[n] ?? `${n} times`;
+const said = ({ obtained, names, mostOfOne }) => `${obtained} for ${names} names, none more than ${times(mostOfOne)}`;
 
 // A line of how `found`, the certificates a run's sites obtained, each { name }, stands to
 // `counted`, what certificatesOf counts for the run.
@@ -60,5 +61,5 @@ export function countedLine(found, counted) {
   for (const { name } of found) each.set(name, (each.get(name) ?? 0) + 1);
   const most = Math.max(0, ...each.values());
   if (found.length === counted.obtained && each.size === counted.names && most === counted.mostOfOne) return `as counted for it: ${said(counted)} (server/lib/certificates.js)`;
-  return `not as counted for it, ${said(counted)}: ${found.length} for ${each.size} names, one of them ${most} times; server/lib/certificates.js and docs/agents/release.md, step 5, are to follow a run that passed`;
+  return `not as counted for it, ${said(counted)}: ${found.length} for ${each.size} names, one of them ${times(most)}; server/lib/certificates.js and docs/agents/release.md, step 5, are to follow a run that passed`;
 }

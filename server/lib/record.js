@@ -18,7 +18,8 @@ export function timerOf({ file, run = null, now = () => performance.now() }) {
     run?.mark(mark);
   };
   // Marks the step begun at `begun`, now ended, `ok` or not.
-  const ended = (part, step, of, begun, ok) => note({ mark: 'step', file, part, step, ...(of ? { of } : {}), begun: Math.round(begun), ms: Math.round(now() - begun), ok });
+  // Both ends rounded, so that a step that follows another never seems to begin before it ended.
+  const ended = (part, step, of, begun, ok) => note({ mark: 'step', file, part, step, ...(of ? { of } : {}), begun: Math.round(begun), ms: Math.round(now()) - Math.round(begun), ok });
   return {
     marks,
     note,

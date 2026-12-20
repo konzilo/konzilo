@@ -101,6 +101,17 @@ test('times a file\'s setup as it took, steps run beside each other once, each s
   ]);
 });
 
+test('says no step ran beside another that only followed it, its times rounded', async () => {
+  // The first begun at 1000.75 ms on the clock and ended at 1001.25, as the second begins, which
+  // ends at 1001.75.
+  const at = clock(0.5, 0, 0.5);
+  const timer = timerOf({ file: 'images', run: null, now: () => 1000.75 + at() });
+  await timer.time('setup', 'compose', () => 'written');
+  await timer.time('setup', 'installLine', () => 'written');
+  assert.deepEqual(timer.marks.map(({ begun, ms }) => [begun, ms]), [[1001, 0], [1001, 1]]);
+  assert.deepEqual(summaryOf(timer.marks).slice(0, 1), ['images, setup 0.0 s: compose 0.0 s, installLine 0.0 s']);
+});
+
 // Caddy's lines as the server's journal keeps them, and as Compose prints them.
 const OBTAINED = (name, issuer = 'acme-staging-v02.api.letsencrypt.org-directory') => `{"level":"info","ts":1797509652.34,"logger":"tls.obtain","msg":"certificate obtained successfully","identifier":"${name}","issuer":"${issuer}"}`;
 

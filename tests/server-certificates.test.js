@@ -60,6 +60,8 @@ test('says that a run obtained what is counted for it, or what it obtained besid
   const budgets = Object.values(siteNames('r1-b.example.org'));
   const whole = certificatesOf(null);
   assert.equal(countedLine([...found(site, 3), ...found(budgets)], whole), 'as counted for it: 20 for 10 names, none more than 3 times (server/lib/certificates.js)');
+  assert.equal(countedLine(found(budgets), certificatesOf('budgets')), 'as counted for it: 5 for 5 names, none more than once (server/lib/certificates.js)');
+  assert.equal(countedLine(found(site, 2), certificatesOf('site')), 'not as counted for it, 15 for 5 names, none more than 3 times: 10 for 5 names, one of them twice; server/lib/certificates.js and docs/agents/release.md, step 5, are to follow a run that passed');
   assert.equal(
     countedLine([...found(site, 4), ...found(budgets)], whole),
     'not as counted for it, 20 for 10 names, none more than 3 times: 25 for 10 names, one of them 4 times; server/lib/certificates.js and docs/agents/release.md, step 5, are to follow a run that passed',
