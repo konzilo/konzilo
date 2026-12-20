@@ -2,7 +2,8 @@
 // builder waits for a command of a build (ADR 0031): settings, each with what Compose arranges as
 // its default, so that Compose sets none of them, while a hosting layer or a site may arrange the
 // same programs otherwise, on other machines or several in one container. compose/README.md lists
-// them, under What another arrangement sets.
+// them, under What another arrangement sets, with the folders and ports that no setting moves,
+// which arrangement-fixed.js lists beside this.
 
 import { posix } from 'node:path';
 
