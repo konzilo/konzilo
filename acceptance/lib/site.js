@@ -6,7 +6,8 @@
 //
 // A site runs under a profile: `ceilings`, the product's limits as it ships them, where neither its
 // file nor its test names another, or `free`, the same with each processor's ceiling lifted by the
-// harness's own override (acceptance/lib/profile-free.yaml). A file says its profile once, with
+// harness's own override (acceptance/lib/profile-free.yaml), which lifts none while the product
+// names none (ADR 0005), so that the two run a site alike. A file says its profile once, with
 // runUnder(); a test, for a site of its own, with makeSite()'s `profile`.
 //
 // Each step of a site's start is timed, and noted in the run's report where the run has one
