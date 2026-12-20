@@ -1,0 +1,29 @@
+# The gate's Linux part at every push to a branch: `npm ci`, the audit of known vulnerabilities,
+# the check for one copy of the Markdown reader and the unit suite, in the pinned Node's image by
+# its digest, through scripts/linux.sh, which `npm run gate -- --linux` runs on the Mac too. A merge
+# to `main` rests on this workflow green and `npm run gate` on the same commit (ADR 0010). It runs
+# on GitHub's standard runners, which cost a public repository nothing, with no secret and a token
+# that can only read.
+
+name: Linux
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: npm ci, audit, one Markdown reader, unit suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history, as the gate's clone has it.
+          fetch-depth: 0
+          persist-credentials: false
+      - run: sh scripts/linux.sh "$GITHUB_WORKSPACE"
