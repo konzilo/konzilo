@@ -67,7 +67,7 @@ describe('on the developer\'s computer', () => {
   test('konzilo dev runs Astro\'s dev server in Konzilo\'s image at the site\'s port, and says where', () => {
     const dev = run(['dev', '--open']);
     assert.equal(dev.status, 0, dev.stderr);
-    assert.deepEqual(called().map(({ args, cwd }) => ({ args, cwd })), [{ args: ['compose', 'run', '--rm', '--service-ports', 'develop', 'dev', '--open'], cwd: site }]);
+    assert.deepEqual(called().map(({ args, cwd }) => ({ args, cwd })), [{ args: ['compose', '--project-directory', site, 'run', '--rm', '--service-ports', 'develop', 'dev', '--open'], cwd: site }]);
     assert.equal(dev.stdout, 'The dev server: http://localhost:20106, reloading as the site\'s files change\n');
   });
 
@@ -75,8 +75,8 @@ describe('on the developer\'s computer', () => {
     assert.equal(run(['build']).status, 0);
     assert.equal(run(['run', 'check', '--', '--quick']).status, 0);
     assert.deepEqual(called().map(({ args }) => args), [
-      ['compose', 'run', '--rm', 'develop', 'build'],
-      ['compose', 'run', '--rm', 'develop', 'run', 'check', '--quick'],
+      ['compose', '--project-directory', site, 'run', '--rm', 'develop', 'build'],
+      ['compose', '--project-directory', site, 'run', '--rm', 'develop', 'run', 'check', '--quick'],
     ]);
   });
 

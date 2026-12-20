@@ -22,6 +22,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { givenRun } from '../../scripts/gate-report.js';
+import { siteCompose } from '../../src/site-compose.js';
 import { removeByName } from '../../scripts/teardown.js';
 import { takeTurn } from '../../scripts/turn.js';
 import { candidateOf, takenFrom } from './candidate-images.js';
@@ -231,7 +232,7 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
 
   const compose = (...args) => {
     profiled();
-    const run = spawnSync('docker', ['compose', ...args], { cwd: directory, env, encoding: 'utf8' });
+    const run = spawnSync('docker', siteCompose(directory, args), { cwd: directory, env, encoding: 'utf8' });
     if (run.status !== 0) throw new Error(`docker compose ${args.join(' ')}: ${run.status}\n${run.stdout}\n${run.stderr}`);
     return run.stdout;
   };

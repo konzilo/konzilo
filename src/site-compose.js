@@ -31,6 +31,12 @@ export function siteComposeFiles({ site, core, exists = existsSync }) {
   return [join(core, 'compose/compose.yaml'), ...server, ...(override ? [join(site, override)] : [])];
 }
 
+// Compose's arguments for its command `args` on the site at `site`, the site's folder its project's
+// folder: Compose takes every relative path from there, by default the first file's folder, the
+// release's, and reads no setting of it from the environment, so that a relative path in the site's
+// own override would be the release's.
+export const siteCompose = (site, args) => ['compose', '--project-directory', site, ...args];
+
 // The environment `env` every Compose command of the site at `site` runs in, from its folder:
 // as it is, with the release's files, the site's folder and the settings Compose reads named, as
 // above, the files and the env files `env` names kept after them.

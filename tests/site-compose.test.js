@@ -4,13 +4,14 @@
 // release's pins, and the site's own override where it has one, as Compose takes one by itself.
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { siteComposeEnvironment, siteComposeFiles } from '../src/site-compose.js';
+import { siteCompose, siteComposeEnvironment, siteComposeFiles } from '../src/site-compose.js';
 
 const checkout = fileURLToPath(new URL('../', import.meta.url)).replace(/\/$/, '');
 
@@ -48,6 +49,20 @@ describe('a site\'s Compose environment', () => {
       rmSync(join(site, 'compose.override.yaml'));
     }
     assert.deepEqual(siteComposeFiles({ site, core }), [join(core, 'compose/compose.yaml')]);
+  });
+
+  // Compose takes every relative path from the project's folder, by default the first file's, the
+  // release's, and its environment has no setting for it.
+  test('takes a relative path in the site\'s own override from the site\'s folder', () => {
+    writeFileSync(join(site, 'compose.override.yaml'), 'services:\n  web:\n    volumes:\n      - ./stand-in:/stand-in:ro\n');
+    try {
+      const done = spawnSync('docker', siteCompose(site, ['config', '--format', 'json']), { cwd: site, env: siteComposeEnvironment({ site, env: { ...process.env, KONZILO_CORE: core } }), encoding: 'utf8' });
+      assert.equal(done.status, 0, done.stderr);
+      const sources = JSON.parse(done.stdout).services.web.volumes.map((volume) => volume.source);
+      assert.deepEqual(sources.sort(), [site, join(site, 'stand-in')]);
+    } finally {
+      rmSync(join(site, 'compose.override.yaml'));
+    }
   });
 
   test('puts the files the environment names after the release\'s, and the release\'s own once', () => {

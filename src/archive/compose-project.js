@@ -8,7 +8,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { isLocalName } from '../local-names.js';
-import { siteComposeEnvironment } from '../site-compose.js';
+import { siteCompose, siteComposeEnvironment } from '../site-compose.js';
 import { Refusal } from './refusal.js';
 
 // What the site's Compose project, or Docker, keeps the command from, said in plain words.
@@ -64,8 +64,10 @@ export function composeEnvironment(folder, environment = process.env) {
 // containers.
 export function dockerOf({ folder, env: given = process.env }) {
   const env = composeEnvironment(folder, given);
+  // Docker's arguments, a Compose command's with the site's folder as its project's.
+  const full = (args) => (args[0] === 'compose' ? siteCompose(folder, args.slice(1)) : args);
   const sync = (args, { input } = {}) => {
-    const done = spawnSync('docker', args, { cwd: folder, env, input, maxBuffer: 1 << 28 });
+    const done = spawnSync('docker', full(args), { cwd: folder, env, input, maxBuffer: 1 << 28 });
     if (done.error?.code === 'ENOENT') throw new ProjectRefusal('Docker is not installed here, or not on the PATH: run the command on the machine whose Docker runs the site');
     if (done.error) throw done.error;
     return done;
@@ -76,7 +78,7 @@ export function dockerOf({ folder, env: given = process.env }) {
     return done.stdout.toString();
   };
   // The backup's program with `args` in a container of `service`'s own.
-  const programIn = (service, args) => spawn('docker', ['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args], { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const programIn = (service, args) => spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] });
   // The arguments of a throwaway container: removed when it ends, with no network, with each of
   // `volumes`, by its name in Docker, at its path.
   const throwaway = ({ image, volumes = {}, user, entrypoint, interactive = false, command }) => [

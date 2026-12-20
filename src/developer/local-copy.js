@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 
 import { Refusal } from '../archive/refusal.js';
-import { siteComposeEnvironment } from '../site-compose.js';
+import { siteCompose, siteComposeEnvironment } from '../site-compose.js';
 import { packagesRefusal } from '../site-packages.js';
 
 // What a site's local copy will not do, said in plain words.
@@ -57,7 +57,7 @@ export function addressesOf(settings) {
 // Compose's command `args` on the site at `site`, in the environment `env`, its streams this
 // process's: its exit status.
 export function composeOn(site, args, env) {
-  const done = spawnSync('docker', ['compose', ...args], { cwd: site, env: siteComposeEnvironment({ site, env }), stdio: 'inherit' });
+  const done = spawnSync('docker', siteCompose(site, args), { cwd: site, env: siteComposeEnvironment({ site, env }), stdio: 'inherit' });
   if (done.error?.code === 'ENOENT') throw new LocalCopyRefusal('Docker is not installed here, or not on the PATH, and runs the local copy: Konzilo\'s script for a computer says how to install it');
   if (done.error) throw done.error;
   return done.status ?? 1;

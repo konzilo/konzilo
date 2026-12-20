@@ -21,7 +21,7 @@ const { appendFileSync, existsSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const pick = ['KONZILO_CORE', 'KONZILO_SITE_DIR', 'COMPOSE_FILE', 'COMPOSE_ENV_FILES'];
 appendFileSync(join(__dirname, 'calls'), JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), env: Object.fromEntries(pick.map((name) => [name, process.env[name]])) }) + '\\n');
-if (process.argv[3] === 'run') process.stdout.write('123456\\n');
+if (process.argv.slice(2).includes('run')) process.stdout.write('123456\\n');
 const status = join(__dirname, 'status');
 process.exit(existsSync(status) ? Number(readFileSync(status, 'utf8')) : 0);
 `;
@@ -74,7 +74,7 @@ describe('a local copy\'s commands', () => {
   test('konzilo up starts the whole local copy and waits for it, with the release\'s Compose file, and says its addresses', () => {
     const up = run(['up']);
     assert.equal(up.status, 0, up.stderr);
-    assert.deepEqual(calls(), [{ args: ['compose', 'up', '--wait'], cwd: site, env: composed() }]);
+    assert.deepEqual(calls(), [{ args: ['compose', '--project-directory', site, 'up', '--wait'], cwd: site, env: composed() }]);
     assert.equal(up.stdout, [
       'The site:      http://localhost:20101',
       'The editor:    http://localhost:20102, as anna; konzilo code gives the code',
@@ -86,7 +86,7 @@ describe('a local copy\'s commands', () => {
   test('konzilo up takes Compose\'s own options, and the names and ports the shell sets go first', () => {
     const up = run(['up', '--build'], { KONZILO_LOCAL_HOST: 'lantern.localhost', KONZILO_PORT_SITE: '30001' });
     assert.equal(up.status, 0, up.stderr);
-    assert.deepEqual(calls()[0].args, ['compose', 'up', '--wait', '--build']);
+    assert.deepEqual(calls()[0].args, ['compose', '--project-directory', site, 'up', '--wait', '--build']);
     assert.match(up.stdout, /^The site: {6}http:\/\/lantern\.localhost:30001$/m);
     assert.match(up.stdout, /^The editor: {4}http:\/\/lantern\.localhost:20102, as anna/m);
   });
@@ -115,14 +115,14 @@ describe('a local copy\'s commands', () => {
     assert.equal(run(['down']).status, 0);
     assert.equal(run(['code']).stdout, '123456\n');
     assert.equal(run(['code', 'ebba']).status, 0);
-    assert.deepEqual(calls().map(({ args }) => args), [['compose', 'down'], ['compose', 'run', '--rm', 'code'], ['compose', 'run', '--rm', 'code', 'ebba']]);
+    assert.deepEqual(calls().map(({ args }) => args), [['compose', '--project-directory', site, 'down'], ['compose', '--project-directory', site, 'run', '--rm', 'code'], ['compose', '--project-directory', site, 'run', '--rm', 'code', 'ebba']]);
     for (const call of calls()) assert.deepEqual(call.env, composed());
   });
 
   test('konzilo compose runs any of Compose\'s commands on the copy, as given', () => {
     const logs = run(['compose', 'logs', '--tail', '5', 'builder']);
     assert.equal(logs.status, 0, logs.stderr);
-    assert.deepEqual(calls(), [{ args: ['compose', 'logs', '--tail', '5', 'builder'], cwd: site, env: composed() }]);
+    assert.deepEqual(calls(), [{ args: ['compose', '--project-directory', site, 'logs', '--tail', '5', 'builder'], cwd: site, env: composed() }]);
     assert.equal(run(['compose']).status, 2, 'Compose\'s command is needed');
   });
 
@@ -140,7 +140,7 @@ describe('a local copy\'s commands', () => {
       for (const args of [['up'], ['down'], ['code'], ['compose', 'ps']]) {
         const refused = run(args);
         assert.equal(refused.status, 1, args.join(' '));
-        assert.equal(refused.stderr, 'konzilo: package.json:4: "astro" comes from Konzilo\'s images, never from a site\'s own packages: remove "astro": "7.4.13" from "dependencies"\n');
+        assert.equal(refused.stderr, 'konzilo: package.json:4: "astro" comes from Konzilo\'s images, as "@kntnt/konzilo" does, never from a site\'s own packages: remove "astro": "7.4.13" from "dependencies"\n');
       }
       assert.deepEqual(calls(), []);
     } finally {
