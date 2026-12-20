@@ -28,6 +28,10 @@ const PAGE = '/golden-harbours-and-the-harbour/';
 describe('a site made by konzilo new-site, run by a developer\'s commands', () => {
   let site;
   let dev = null;
+  // The end of what `konzilo dev` said, Compose's and Astro's lines among it.
+  let said = '';
+  // How many times Astro's dev server has said it is ready, at its start and at each start again.
+  let readies = 0;
   let reloads = 0;
   let stopHearing = () => {};
 
@@ -115,13 +119,17 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
   // (bin/konzilo-demo-content.js): the post written goes again before the copy is made again.
   test('konzilo dev answers at the site\'s port, and follows a post written in the site\'s folder, and removed', async () => {
     dev = spawn(process.execPath, [join(core, 'bin/konzilo.js'), 'dev'], { cwd: site.directory, env: { ...site.env }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-    let said = '';
-    for (const stream of [dev.stdout, dev.stderr]) stream.on('data', (chunk) => { said = (said + chunk).slice(-20_000); });
+    for (const stream of [dev.stdout, dev.stderr]) {
+      stream.on('data', (chunk) => {
+        said = (said + chunk).slice(-20_000);
+        readies += (String(chunk).match(/ready in/g) ?? []).length;
+      });
+    }
     assert.match(await answering(`${site.origin.dev}${PAGE}`, ARTICLE, 300_000), new RegExp(ARTICLE), said);
     assert.match(said, new RegExp(`The dev server: ${site.origin.dev.replaceAll('.', '\\.')}, reloading as the site's files change`));
     stopHearing = hearReloads(Number(new URL(site.origin.dev).port), () => { reloads += 1; });
     mkdirSync(file('content/articles'), { recursive: true });
-    writeFileSync(file('content/articles/lanterns-at-dusk.md'), '---\ntitle: "Lanterns at dusk"\ndate: 2026-01-12T08:00:00Z\nmodified: 2026-01-12T08:00:00Z\nheadline: "Lanterns at dusk"\nstandfirst: "The harbour lights its lanterns."\n---\n\nThe lanterns are lit at dusk.\n');
+    writeFileSync(file('content/articles/lanterns-at-dusk.md'), '---\ntitle: "Lanterns at dusk"\ndate: 2026-01-12T08:00:00Z\nmodified: 2026-01-12T08:00:00Z\nheadline: "Lanterns at dusk"\nstandfirst: "The harbour lights its lanterns."\nauthors: ["ines-holm"]\ncategory: ["meadows"]\ntopics: ["orchards"]\n---\n\nThe lanterns are lit at dusk.\n');
     assert.match(await answering(`${site.origin.dev}/lanterns-at-dusk/`, 'The lanterns are lit at dusk.', 60_000), /The lanterns are lit at dusk\./, said);
     rmSync(file('content'), { recursive: true });
     let gone = 0;
@@ -135,14 +143,17 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     assert.match(ejected.stderr, /wrote the built-in templates of Konzilo .* as the site's own, \d+ files: the site runs on them from now on/);
     for (const path of ['astro.config.mjs', 'site-description.json', 'src/layouts/Site.astro']) assert.ok(existsSync(file(path)), path);
     assert.equal(konzilo('eject').status, 1, 'refused, the site holding templates of its own');
-    // The dev server makes its copy again from the site's own templates, and answers again.
-    assert.match(await answering(`${site.origin.dev}${PAGE}`, ARTICLE, 300_000), new RegExp(ARTICLE));
+    // The dev server makes its copy again from the site's own templates, starts again, and answers.
+    for (const deadline = Date.now() + 300_000; readies < 2 && Date.now() < deadline;) await new Promise((go) => setTimeout(go, 500));
+    assert.match(said, /astro\.config\.mjs changed: making the site's code ready again/);
+    assert.equal(readies, 2, said);
+    assert.match(await answering(`${site.origin.dev}${PAGE}`, ARTICLE, 120_000), new RegExp(ARTICLE), said);
     const layout = readFileSync(file('src/layouts/Site.astro'), 'utf8');
     const heard = reloads;
     writeFileSync(file('src/layouts/Site.astro'), layout.replace('<footer>', '<footer><p data-changed>Changed by the developer</p>'));
-    assert.match(await answering(`${site.origin.dev}${PAGE}`, 'Changed by the developer', 60_000), /Changed by the developer/);
+    assert.match(await answering(`${site.origin.dev}${PAGE}`, 'Changed by the developer', 60_000), /Changed by the developer/, said);
     for (let tries = 0; reloads === heard && tries < 50; tries += 1) await new Promise((go) => setTimeout(go, 100));
-    assert.ok(reloads > heard, 'the dev server told its pages to reload');
+    assert.ok(reloads > heard, `the dev server told its pages to reload: ${said}`);
   });
 
   test('konzilo build writes the site\'s pages, the changed component among them, into its dist/', async () => {
