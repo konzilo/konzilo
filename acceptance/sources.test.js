@@ -267,8 +267,13 @@ describe('data sources', () => {
     // write nothing.
     const runs = () => JSON.parse(serviceData('SELECT state FROM source WHERE name = \'scheduled\'')[0].state).runs;
     const before = runs();
-    await new Promise((go) => setTimeout(go, 150_000));
-    assert.ok(runs() >= before + 2, `ran ${runs() - before} times more`);
+    // A run keeps its state once what it gave is committed, where it changed anything, so two more
+    // runs kept are two more commits that could have come.
+    const ranTwice = Date.now() + 240_000;
+    while (runs() < before + 2) {
+      assert.ok(Date.now() < ranTwice, `ran ${runs() - before} times more in four minutes`);
+      await new Promise((go) => setTimeout(go, 2000));
+    }
     assert.equal((await commits()).length, 1, 'a run that changes nothing writes no commit');
   }, { timeout: 1_200_000 });
 });
