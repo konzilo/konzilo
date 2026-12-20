@@ -10,9 +10,11 @@
 //     cli/node_modules/@kntnt/konzilo/   the package, its dependencies beside it by the release's lock
 //   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before }; the id
 //                                    the first 16 hex of its path's SHA-256, `outside` outside one
+//   <store>/holds/<pid>              the release a launcher still running runs, by its pid
 //   <store>/listed.json              the release address's last answer (address.js)
 //   <store>/node/<NODE_RELEASE>-<digest>/node   on a server, Node from the release's image
-//   <store>/command/                 the launcher, as the computer's script installs it
+//   <store>/command                  the launcher, as the computer's script installs it: a link
+//                                    to command.a or command.b, the other the launcher before
 //
 // A release is fetched into releases/.new-*, and renamed into place once whole, so that a release
 // that stopped half way is never taken for one.
@@ -23,7 +25,8 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 
-import { releaseFiles } from './address.js';
+import { releaseFiles, whyUnfetched } from './address.js';
+import { writeWhole } from './files.js';
 import { compareVersions, majorOf, versionOf } from './pick.js';
 import { LauncherRefusal } from './site.js';
 import { checkFile } from './signatures.js';
@@ -54,12 +57,6 @@ export function storedReleases(store) {
 // The file of what the site's folder `folder` runs, or of what runs outside a site's folder, null.
 const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 'outside' : createHash('sha256').update(folder).digest('hex').slice(0, 16)}.json`);
 
-// `text` written to `file` whole or not at all.
-function writeWhole(file, text) {
-  writeFileSync(`${file}.new-${process.pid}`, text);
-  renameSync(`${file}.new-${process.pid}`, file);
-}
-
 // What the site's folder `folder` runs, null outside one: { folder, release, before }, `release` the
 // release in use and `before` the one it ran before, or null where it has run none.
 export function siteRecord(store, folder) {
@@ -70,9 +67,25 @@ export function siteRecord(store, folder) {
   }
 }
 
+// The file of the hold of the process `pid` on the release it runs.
+const holdFile = (store, pid) => join(store, 'holds', String(pid));
+
+// Whether the process `pid` runs, on this machine; one of another account's runs too.
+function running(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
+
 // Records that the site's folder `folder`, null outside one, runs the release `version`, the one in
-// use before it becoming the one before.
+// use before it becoming the one before, and that this process runs it, so that removeUnused keeps
+// it while the process runs, however far the folder's record moves on meanwhile.
 export function recordUse(store, folder, version) {
+  mkdirSync(join(store, 'holds'), { recursive: true });
+  writeWhole(holdFile(store, process.pid), `${version}\n`);
   const record = siteRecord(store, folder);
   if (record?.release === version) return;
   mkdirSync(join(store, 'sites'), { recursive: true });
@@ -94,13 +107,34 @@ function nodeImage(core) {
   return { image: `node:${release}-bookworm-slim@sha256:${digest}`, kept: `${release}-${digest.slice(0, 12)}` };
 }
 
-// Removes each release no site's folder runs or ran before that is older than one of its major a
-// folder runs, or, where no folder runs one of its major, that was taken an hour ago or more, so
-// that one another run has just taken stays; a record of a site's folder that is gone; and on a
-// server, Node of a release removed.
+// The releases launchers still running run, by their holds, each hold of a process that has ended
+// removed.
+function heldReleases(store) {
+  const holds = join(store, 'holds');
+  const held = new Set();
+  for (const name of existsSync(holds) ? readdirSync(holds).filter((one) => /^\d+$/.test(one)) : []) {
+    if (!running(Number(name))) {
+      rmSync(join(holds, name), { force: true });
+      continue;
+    }
+    try {
+      const version = readFileSync(join(holds, name), 'utf8').trim();
+      if (versionOf(version)) held.add(version);
+    } catch {
+      // Removed meanwhile by another clean-up, its process having ended.
+    }
+  }
+  return held;
+}
+
+// Removes each release that no site's folder runs or ran before, and that no launcher still running
+// runs, that is older than one of its major a folder runs, or, where no folder runs one of its major,
+// that was taken an hour ago or more, so that one another run has just taken stays; a record of a
+// site's folder that is gone; the hold of a process that has ended; and on a server, Node of a
+// release removed.
 export function removeUnused(store) {
+  const staying = heldReleases(store);
   const sites = join(store, 'sites');
-  const named = new Set();
   const inUse = [];
   for (const name of existsSync(sites) ? readdirSync(sites).filter((one) => one.endsWith('.json')) : []) {
     let record;
@@ -113,7 +147,7 @@ export function removeUnused(store) {
       rmSync(join(sites, name), { force: true });
       continue;
     }
-    for (const version of [record?.release, record?.before]) if (versionOf(version)) named.add(version);
+    for (const version of [record?.release, record?.before]) if (versionOf(version)) staying.add(version);
     if (versionOf(record?.release)) inUse.push(record.release);
   }
   const folder = join(store, 'releases');
@@ -124,7 +158,7 @@ export function removeUnused(store) {
       if (Date.now() - statSync(at).mtimeMs > 86_400_000) rmSync(at, { recursive: true, force: true });
       continue;
     }
-    if (!versionOf(name) || named.has(name)) continue;
+    if (!versionOf(name) || staying.has(name)) continue;
     const ofMajor = inUse.filter((version) => majorOf(version) === majorOf(name));
     const taken = existsSync(join(at, 'ready')) ? statSync(join(at, 'ready')).mtimeMs : 0;
     if (ofMajor.length > 0 ? ofMajor.some((version) => compareVersions(name, version) < 0) : Date.now() - taken > 3_600_000) {
@@ -204,7 +238,7 @@ export async function fetchRelease({ store, release: { version, files }, key, se
       try {
         answer = await get(url, { headers: { 'user-agent': 'konzilo' }, signal: AbortSignal.timeout(300_000) });
       } catch (error) {
-        throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: ${error.cause?.code ?? error.cause?.message ?? error.message}`);
+        throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: ${whyUnfetched(error)}`);
       }
       if (!answer.ok) throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: it answered ${answer.status}`);
       writeFileSync(join(work, name), Buffer.from(await answer.arrayBuffer()));

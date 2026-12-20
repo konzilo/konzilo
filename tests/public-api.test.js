@@ -13,38 +13,16 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import konzilo from '../src/astro/index.js';
+import { INTEGRATION_OPTIONS } from '../src/astro/index.js';
 import { COLLECTION_GROUPS, PAGE_GROUPS } from '../src/cms/list-groups.js';
 import { COLUMN_TYPES } from '../src/format/column-types.js';
+import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
 import { CORE_FIELDS, FIELD_KINDS, FIELD_TYPES, SEO_FIELD, SETTING_TYPES, SITE_DESCRIPTION_KEYS, siteDescription } from '../src/site-description.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const read = (path) => readFileSync(join(core, path), 'utf8');
 const DOCUMENT = 'docs/public-api.md';
 const pkg = JSON.parse(read('package.json'));
-
-// The names a function's first parameter takes apart, `{ a = 1, b } = {}` giving a and b, from its
-// source as the runtime gives it.
-function destructured(fn) {
-  const source = fn.toString();
-  const start = source.indexOf('{', source.indexOf('('));
-  const names = [];
-  let depth = 0;
-  let part = '';
-  for (const character of source.slice(start + 1)) {
-    if ('{[('.includes(character)) depth += 1;
-    if ('}])'.includes(character)) {
-      if (depth === 0) break;
-      depth -= 1;
-    }
-    if (character === ',' && depth === 0) {
-      names.push(part);
-      part = '';
-    } else part += character;
-  }
-  names.push(part);
-  return names.map((one) => one.trim().split(/[\s=:]/)[0]).filter(Boolean);
-}
 
 // What `konzilo` prints for --help, before `--help`, as a person reads it.
 const help = (...command) => {
@@ -56,8 +34,8 @@ const help = (...command) => {
 // The usage lines of the help, each `konzilo <command> …`.
 const usageLines = (text) => text.split('\n').filter((line) => /^ {2}konzilo [a-z]/.test(line)).map((line) => line.trim());
 
-// The `konzilo` command's subcommands, as its usage names them.
-const subcommands = () => [...new Set(usageLines(help()).map((line) => line.split(' ')[1]))];
+// The `konzilo` command's subcommands, as its dispatcher takes them, refusing any other as unknown.
+const subcommands = () => [...KONZILO_COMMANDS];
 
 // What a site's own files and a server's settings set that Compose reads: every variable the
 // core's Compose files interpolate but the pins of versions.env, which the site's Compose takes
@@ -85,7 +63,7 @@ const SOURCES = [
   { heading: 'The controls', what: 'control a field or a setting is shown with', names: () => [...new Set([...Object.values(FIELD_TYPES), ...Object.values(SETTING_TYPES)].flat())] },
   { heading: 'A form\'s fields', what: 'kind of a form\'s field', names: () => Object.keys(FIELD_KINDS) },
   { heading: 'A dataset\'s columns', what: 'type of a dataset\'s column', names: () => [...COLUMN_TYPES] },
-  { heading: 'The Astro integration\'s options', what: 'option the Astro integration takes', names: () => destructured(konzilo) },
+  { heading: 'The Astro integration\'s options', what: 'option the Astro integration takes', names: () => [...INTEGRATION_OPTIONS] },
   { heading: 'The package\'s entry points', what: 'entry point of the package', names: () => Object.keys(pkg.exports).map((path) => `${pkg.name}${path.slice(1)}`) },
   { heading: 'The components', what: 'component the core gives a template', names: () => readdirSync(join(core, 'src/astro')).filter((name) => name.endsWith('.astro')) },
   { heading: 'The package\'s commands', what: 'command of the package', names: () => Object.keys(pkg.bin) },
@@ -140,6 +118,24 @@ test('reads the site description\'s keys as its checker takes them', () => {
   };
   const every = Object.fromEntries([...SITE_DESCRIPTION_KEYS, 'unheardOf'].map((key) => [key, null]));
   assert.deepEqual(refused(every), ['unheardOf']);
+});
+
+// The dispatcher takes the subcommands its usage names, and refuses every other as unknown, so that
+// the table is the dispatcher's own.
+test('takes each `konzilo` subcommand its usage names, and refuses as unknown one it does not list', () => {
+  assert.deepEqual([...new Set(usageLines(help()).map((line) => line.split(' ')[1]))].sort(), subcommands().sort());
+  const unknown = spawnSync(process.execPath, [join(core, 'bin/konzilo.js'), 'unheard-of'], { cwd: core, encoding: 'utf8' });
+  assert.equal(unknown.status, 2);
+  assert.match(unknown.stderr, /^konzilo: unknown command 'unheard-of'$/m);
+});
+
+// The integration reads the options its list names and no other, so that the list is its own.
+test('takes the Astro integration\'s options from its list, and no other', async () => {
+  const { default: konzilo } = await import('../src/astro/index.js');
+  const read = new Set();
+  const given = new Proxy({}, { get: (target, name) => { read.add(name); return undefined; }, ownKeys: () => { read.add('…'); return []; } });
+  konzilo(given);
+  assert.deepEqual([...read].filter((name) => typeof name === 'string').sort(), [...INTEGRATION_OPTIONS].sort());
 });
 
 // Each subcommand's entry names every option its usage lines give, and none its help does not.

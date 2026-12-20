@@ -38,7 +38,8 @@ export function signingKey() {
 // The release `version` of a stand-in core, in `folder`/v<version>/, as a release attaches its files,
 // each signed by `key`: its package, `kntnt-konzilo-<version>.tgz`, whose command, bin/konzilo.js,
 // prints what it was given as JSON, { version, args, cwd, node, env }, the launcher's settings of
-// it among them, or its version alone with --version, and exits with the number after `--exit` where one is given; and its Compose files,
+// it among them, or its version alone with --version, then runs on until the file after `--wait`
+// is there where one is given, and exits with the number after `--exit` where one is given; and its Compose files,
 // `konzilo-compose-<version>.tgz`, with the Node they pin, `node` (NODE_RELEASE), and a lock of no
 // dependencies. `change` names a file whose bytes change after it is signed, as on its way.
 export function makeRelease({ folder, version, key, node = '26.15.0', change }) {
@@ -49,6 +50,8 @@ export function makeRelease({ folder, version, key, node = '26.15.0', change }) 
     `const said = { version: ${JSON.stringify(version)}, args: process.argv.slice(2), cwd: process.cwd(), node: process.execPath, env: {} };`,
     'for (const name of ["KONZILO_RELEASE", "KONZILO_CORE", "KONZILO_STORE", "KONZILO_SITE_DIR", "KONZILO_SITE"]) said.env[name] = process.env[name] ?? null;',
     'process.stdout.write(process.argv.includes("--version") ? `${said.version}\\n` : `${JSON.stringify(said)}\\n`);',
+    'const wait = process.argv.indexOf("--wait");',
+    'if (wait >= 0) { const { existsSync } = await import("node:fs"); while (!existsSync(process.argv[wait + 1])) await new Promise((done) => setTimeout(done, 20)); }',
     'const exit = process.argv.indexOf("--exit");',
     'process.exitCode = exit < 0 ? 0 : Number(process.argv[exit + 1]);',
   ].join('\n');

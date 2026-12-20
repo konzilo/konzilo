@@ -103,6 +103,9 @@ export function usageOf(command) {
 
 export const USAGE = usageOf();
 
+// The commands a site's folder is asked here, by the names its usage gives them.
+export const SITE_COMMANDS = Object.freeze(Object.keys(USAGES));
+
 // A request the command cannot take, said with what to give instead.
 export class UsageError extends Error {
   constructor(message) {
