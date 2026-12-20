@@ -68,8 +68,10 @@ const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // What a program started as `program` with `args`, in `cwd` with `env`, reaches and whether it can
 // be followed, as lines of the record, by `roots`. Node records itself, where its environment
 // lets it; a shell running a script of the tree is known by the script; any other program reaches
-// what it is given of the tree and the folder it starts in, throughout.
-export function spawnedLines({ program, args = [], cwd = process.cwd(), env = process.env, shell = false }, roots) {
+// what it is given of the tree and, where the call names it, `named`, the folder it starts in,
+// throughout. One that runs where its parent runs reaches only what it is given: a test runs in
+// the clone's root, which would make a `ps` reach the whole tree.
+export function spawnedLines({ program, args = [], cwd = process.cwd(), env = process.env, shell = false, named = true }, roots) {
   const lines = [];
   const at = (value) => (typeof value === 'string' && value !== '' ? treePathOf(resolve(cwd, value), roots) : null);
   const name = basename(String(program ?? ''));
@@ -78,7 +80,7 @@ export function spawnedLines({ program, args = [], cwd = process.cwd(), env = pr
   // A program named by a path, as the system finds it; a bare name is found on the PATH.
   const inTree = String(program ?? '').includes('/') ? at(program) : null;
   if (inTree) lines.push(`x ${inTree}`);
-  const folder = treePathOf(resolve(cwd), roots);
+  const folder = named ? treePathOf(resolve(cwd), roots) : null;
   if (shell || SHELLS.has(name)) {
     const script = shell ? null : words.find((word) => !word.startsWith('-'));
     if (script && !words.includes('-c') && at(script)) lines.push(`x ${at(script)}`);
@@ -150,6 +152,11 @@ export const copying = (argv, cwd, roots) => {
 // read by the core's own code, it is reached as a file, its version among it.
 const MANIFEST = new Set(['package.json', 'package-lock.json']);
 
+// Code of the core that reads the core only to hash it, by the script that runs it and the
+// function's frame: the builder's name for the site's code as it stands, which tells one build
+// from the next in a run, and says nothing of what the run's outcome rests on.
+const FINGERPRINTS = { 'bin/konzilo-builder.js': /^at codeOf \(/ };
+
 function start(folder) {
   const roots = rootsOf(process.env.KONZILO_REACH_ROOTS);
   const append = fs.appendFileSync;
@@ -172,15 +179,20 @@ function start(folder) {
   };
   if (copying(process.argv, process.cwd(), roots)) return;
   const here = fileURLToPath(import.meta.url);
+  const fingerprint = process.argv[1] ? FINGERPRINTS[treePathOf(resolve(process.argv[1]), roots)] : undefined;
 
-  // Whether the core's own code, and not a dependency's, made the call that reads a manifest.
-  const byCore = () => {
-    // Enough frames to pass this file's own, whatever a library has set.
+  // The frames of the call being recorded, enough to pass this file's own and a walk's, whatever a
+  // library has set.
+  const frames = () => {
     const limit = Error.stackTraceLimit;
-    Error.stackTraceLimit = 30;
+    Error.stackTraceLimit = 60;
     const stack = new Error().stack ?? '';
     Error.stackTraceLimit = limit;
-    for (const frame of stack.split('\n').slice(1)) {
+    return stack.split('\n').slice(1).map((frame) => frame.trim());
+  };
+  // Whether the core's own code, and not a dependency's, made the call that reads a manifest.
+  const byCore = () => {
+    for (const frame of frames()) {
       const match = /((?:file:\/\/)?\/[^():]+):\d+:\d+\)?$/.exec(frame.trim());
       if (!match) continue;
       const path = match[1].startsWith('file://') ? fileURLToPath(match[1]) : match[1];
@@ -191,7 +203,9 @@ function start(folder) {
   const reached = (kind, value) => {
     const path = pathOf(value);
     const tree = path && treePathOf(path, roots);
-    if (!tree || (MANIFEST.has(tree) && !byCore())) return;
+    if (!tree || seen.has(`${kind} ${tree}`)) return;
+    if (MANIFEST.has(tree) && !byCore()) return;
+    if (fingerprint && frames().some((frame) => fingerprint.test(frame))) return;
     write(`${kind} ${tree}`);
   };
 
@@ -279,15 +293,15 @@ function start(folder) {
   const shapes = {
     file: (args) => {
       const options = objectAt(Array.isArray(args[1]) ? args[2] : args[1]);
-      return { program: args[0], args: Array.isArray(args[1]) ? args[1] : [], cwd: options.cwd ? String(options.cwd) : process.cwd(), env: options.env ?? process.env, shell: Boolean(options.shell) };
+      return { program: args[0], args: Array.isArray(args[1]) ? args[1] : [], cwd: options.cwd ? String(options.cwd) : process.cwd(), named: Boolean(options.cwd), env: options.env ?? process.env, shell: Boolean(options.shell) };
     },
     line: (args) => {
       const options = objectAt(args[1]);
-      return { program: '/bin/sh', args: [String(args[0])], cwd: options.cwd ? String(options.cwd) : process.cwd(), env: options.env ?? process.env, shell: true };
+      return { program: '/bin/sh', args: [String(args[0])], cwd: options.cwd ? String(options.cwd) : process.cwd(), named: Boolean(options.cwd), env: options.env ?? process.env, shell: true };
     },
     fork: (args) => {
       const options = objectAt(Array.isArray(args[1]) ? args[2] : args[1]);
-      return { program: process.execPath, args: [args[0], ...(Array.isArray(args[1]) ? args[1] : [])], cwd: options.cwd ? String(options.cwd) : process.cwd(), env: options.env ?? process.env };
+      return { program: process.execPath, args: [args[0], ...(Array.isArray(args[1]) ? args[1] : [])], cwd: options.cwd ? String(options.cwd) : process.cwd(), named: Boolean(options.cwd), env: options.env ?? process.env };
     },
   };
   for (const [name, shape] of [['spawn', 'file'], ['spawnSync', 'file'], ['execFile', 'file'], ['execFileSync', 'file'], ['exec', 'line'], ['execSync', 'line'], ['fork', 'fork']]) {

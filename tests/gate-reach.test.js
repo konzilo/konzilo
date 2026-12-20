@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { changesBetween, collectReach, editorSources, reachedBy, reachEnv, reachFrom, reachStore, unmeasured, versionOnly } from '../scripts/gate-reach.js';
+import { changesBetween, collectReach, editorSources, reachedBy, reachEnv, reachFrom, reachStore, recordsIn, unmeasured, versionOnly } from '../scripts/gate-reach.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const temporary = (name) => mkdtempSync(join(tmpdir(), `konzilo-gate-reach-${name}-`));
@@ -158,4 +158,24 @@ test('a reach is kept by its hash beside the gate record, and a run whose record
 test("every Node of a file's run loads the recorder from the gate's clone, after what NODE_OPTIONS has already", () => {
   const env = reachEnv({ folder: '/tmp/r', clone: '/tmp/clone', env: { NODE_OPTIONS: '--max-old-space-size=4096' } });
   assert.deepEqual(env, { KONZILO_REACH: '/tmp/r', KONZILO_REACH_ROOTS: '/tmp/clone', NODE_OPTIONS: '--max-old-space-size=4096 --import=file:///tmp/clone/scripts/reach-recorder.js' });
+});
+
+test("the core's version is read when it is first asked for, so that a service's start does not reach a release's version", () => {
+  const folder = temporary('version');
+  try {
+    const env = { ...process.env, ...reachEnv({ folder, clone: core, env: process.env }) };
+    const script = (asked) => `import { coreVersion } from ${JSON.stringify(join(core, 'src/archive/version.js'))}; ${asked ? 'process.stdout.write(coreVersion());' : ''}`;
+    const lines = (asked) => {
+      rmSync(folder, { recursive: true, force: true });
+      mkdirSync(folder, { recursive: true });
+      const out = execFileSync(process.execPath, ['--input-type=module', '-e', script(asked)], { env, encoding: 'utf8' });
+      return { out, lines: recordsIn(folder).lines };
+    };
+    assert.ok(!lines(false).lines.includes('f package.json'));
+    const asked = lines(true);
+    assert.equal(asked.out, JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version);
+    assert.ok(asked.lines.includes('f package.json'), asked.lines.join('\n'));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

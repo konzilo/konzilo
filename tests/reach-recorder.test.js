@@ -141,6 +141,33 @@ test('a child Node records itself, given its record where its environment was ma
   }
 });
 
+test("what the builder reads of the core only to hash it, naming the site's code as it stands, is not recorded", () => {
+  const root = tree({
+    'package.json': JSON.stringify({ type: 'module', version: '1.0.0' }),
+    'bin/konzilo-builder.js': [
+      "import { readdirSync, readFileSync } from 'node:fs';",
+      "import { walk } from '../src/walk.js';",
+      'function codeOf(core) {',
+      "  return walk(core).map((path) => readFileSync(path, 'utf8')).join('');",
+      '}',
+      "codeOf(new URL('../src/', import.meta.url).pathname);",
+      "readFileSync(new URL('../src/rules.json', import.meta.url));",
+    ].join('\n'),
+    'src/walk.js': "import { readdirSync } from 'node:fs';\nimport { join } from 'node:path';\nexport const walk = (folder) => readdirSync(folder, { withFileTypes: true }).flatMap((one) => (one.isDirectory() ? walk(join(folder, one.name)) : [join(folder, one.name)]));\n",
+    'src/rules.json': '{}',
+    'src/other/unread.js': '',
+  });
+  try {
+    const all = recorded(root, 'bin/konzilo-builder.js').flat();
+    assert.ok(all.includes('f src/rules.json') && all.includes('f src/walk.js'), all.join('\n'));
+    assert.ok(!all.some((line) => /src\/other|^d src$|package\.json/.test(line)), all.join('\n'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  // The builder's hash of the site's code is still where the record looks for it.
+  assert.match(readFileSync(fileURLToPath(new URL('../bin/konzilo-builder.js', import.meta.url)), 'utf8'), /^function codeOf\(/m);
+});
+
 test('npm copying the core into a site, and the record of what a site was installed from, record nothing', () => {
   assert.equal(copying(['node', '/usr/lib/node_modules/npm/bin/npm-cli.js', 'install'], '/work/site', ['/clone']), true);
   assert.equal(copying(['node', '/usr/lib/node_modules/npm/bin/npm-cli.js', 'pack'], '/clone', ['/clone']), false);
@@ -148,7 +175,7 @@ test('npm copying the core into a site, and the record of what a site was instal
   assert.equal(copying(['node', '/konzilo/bin/konzilo-builder.js'], '/', ['/konzilo']), false);
 });
 
-test('a program other than Node reaches what it is given of the tree and the folder it starts in, throughout', () => {
+test('a program other than Node reaches what it is given of the tree and the folder it is started in, throughout', () => {
   const env = { NODE_OPTIONS: '--import=file:///x/reach-recorder.js', KONZILO_REACH: '/r' };
   assert.deepEqual(spawnedLines({ program: 'git', args: ['ls-files'], cwd: '/clone/site-template', env }, ['/clone']), ['t site-template']);
   assert.deepEqual(spawnedLines({ program: 'cp', args: ['-R', '/clone/site-template/files', '/tmp/x'], cwd: '/tmp', env }, ['/clone']), ['t site-template/files']);
@@ -156,6 +183,11 @@ test('a program other than Node reaches what it is given of the tree and the fol
   assert.deepEqual(spawnedLines({ program: 'sh', args: ['/clone/scripts/versions', 'NODE'], cwd: '/clone', env }, ['/clone']), ['x scripts/versions']);
   assert.deepEqual(spawnedLines({ program: process.execPath, args: ['x.js'], cwd: '/clone', env }, ['/clone']), []);
   assert.deepEqual(spawnedLines({ program: '/bin/sh', args: ['cat /clone/src/a.js'], cwd: '/tmp', env, shell: true }, ['/clone']), ['t src/a.js']);
+  // One that runs where its parent runs, the call naming no folder, as a test's `ps`, reaches only
+  // what it is given: the parent's folder is the clone's root, and would be the whole tree.
+  assert.deepEqual(spawnedLines({ program: 'ps', args: ['-o', 'stat=', '-p', '1'], cwd: '/clone', env, named: false }, ['/clone']), []);
+  assert.deepEqual(spawnedLines({ program: 'sh', args: ['-c', 'sleep 600 & wait'], cwd: '/clone', env, named: false }, ['/clone']), []);
+  assert.deepEqual(spawnedLines({ program: 'git', args: ['clone', '/clone/x.bundle', '/tmp/y'], cwd: '/clone', env, named: false }, ['/clone']), ['t x.bundle']);
 });
 
 test("what docker starts that the record cannot follow, and a site's start with the reach's own Compose file", () => {

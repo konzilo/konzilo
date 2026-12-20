@@ -47,7 +47,7 @@ import { folderTar } from '../src/archive/files.js';
 import { writeArchive } from '../src/archive/index.js';
 import { instructionOf } from '../src/archive/instruction.js';
 import { Refusal } from '../src/archive/refusal.js';
-import { CORE_VERSION } from '../src/archive/version.js';
+import { coreVersion } from '../src/archive/version.js';
 import { archivesInHandSince, collectParts, FOLDERS, holdArchive, letArchiveGo, partsMissing, RENEW, runFolder, sweepLeft } from '../src/backup/collect.js';
 import { backupDestinations } from '../src/backup/destinations.js';
 import { ARCHIVE_WITHOUT_RELEASE, diagnostic, Unreadable, WITHOUT_RELEASE } from '../src/backup/diagnostics.js';
@@ -141,7 +141,7 @@ async function archive() {
     const missing = partsMissing(collected.parts, { holds: collected.holds, whole: true });
     if (missing.length > 0) throw new Error(`the site's parts were collected without ${missing.join(', ')}`);
     await rm(file, { force: true });
-    await writeArchive(file, { kind: 'whole', holds: collected.holds, visitorsLeftOnServer: false, site, made: collected.at, core: CORE_VERSION, forgejo: environment.KONZILO_FORGEJO_VERSION, hosts, instruction: instructionOf, parts: collected.parts, lock: null, mtime: 0 });
+    await writeArchive(file, { kind: 'whole', holds: collected.holds, visitorsLeftOnServer: false, site, made: collected.at, core: coreVersion(), forgejo: environment.KONZILO_FORGEJO_VERSION, hosts, instruction: instructionOf, parts: collected.parts, lock: null, mtime: 0 });
     return {
       file,
       at: collected.at,
