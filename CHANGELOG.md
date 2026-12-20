@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A request the web server passes on to the service or to the live preview's gate, other than a `GET`, is no longer answered `502` now and then without reaching it, such as an editor's hold or release of a form's lock, a draft sent to the live preview, a visitor's form or a consent record: each of them keeps a connection with no request on it for three minutes, longer than the web server's two, so that the web server alone closes one, rather than after Node's five seconds, when a request the web server had just sent on it was lost (ADR 0044).
+
 ## [0.41.0] – 2026-12-18
 
 ### Added
