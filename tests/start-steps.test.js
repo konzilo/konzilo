@@ -68,6 +68,22 @@ test("keeps a site's environment naming the profile's files before each command,
   assert.equal(ceilings.COMPOSE_FILE, 'compose.yaml:compose.backup.yaml');
 });
 
+test("keeps, free of the ceilings, the site's override that a test writes after the site is made, where Compose would find it", () => {
+  const files = new Set(['compose.yaml']);
+  const exists = (file) => files.has(file);
+  assert.equal(composeFilesOf('free', { directory: '/sites/one', found: ['compose.yaml', 'compose.override.yml'] }), `/sites/one/compose.yaml:/sites/one/compose.override.yml:${FREE}`);
+  const env = {};
+  const again = profiling(env, { profile: 'free', directory: '/sites/one', read: () => '', exists });
+  assert.equal(env.COMPOSE_FILE, `/sites/one/compose.yaml:${FREE}`);
+  files.add('compose.override.yaml');
+  again();
+  assert.equal(env.COMPOSE_FILE, `/sites/one/compose.yaml:/sites/one/compose.override.yaml:${FREE}`);
+  // A test's own files go before it, as in Compose, which then finds no override of itself.
+  env.COMPOSE_FILE = 'compose.yaml:compose.backup.yaml';
+  again();
+  assert.equal(env.COMPOSE_FILE, `compose.yaml:compose.backup.yaml:${FREE}`);
+});
+
 const container = (service, { started, finished = '0001-01-01T00:00:00Z', exit = 0, running = false }) => ({
   Config: { Labels: { 'com.docker.compose.service': service, 'com.docker.compose.project': 'accept-1' } },
   State: { StartedAt: started, FinishedAt: finished, ExitCode: exit, Running: running },

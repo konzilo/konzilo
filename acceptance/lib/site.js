@@ -15,7 +15,7 @@
 // `site.steps` holds them.
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -160,6 +160,7 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
         return '';
       }
     },
+    exists: (file) => existsSync(resolve(directory, file)),
   });
 
   const compose = (...args) => {

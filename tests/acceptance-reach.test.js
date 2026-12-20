@@ -4,7 +4,7 @@
 // site's own files, those a test names itself included, whenever it names them.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -65,7 +65,7 @@ test("COMPOSE_FILE named only in an env file COMPOSE_ENV_FILES names keeps its f
   }
 });
 
-test("a site's profile and the reach's file keep each other's Compose files, and both the files Compose finds as each command runs", () => {
+test("a site's profile and the reach's file keep each other's Compose files, and both the files Compose finds as each command runs, an override written later among them", () => {
   const directory = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
   const read = (file) => {
     try {
@@ -74,6 +74,7 @@ test("a site's profile and the reach's file keep each other's Compose files, and
       return '';
     }
   };
+  const exists = (file) => existsSync(join(directory, file));
   try {
     writeFileSync(join(directory, 'compose.yaml'), 'services: {}\n');
     writeFileSync(join(directory, 'server.env'), 'COMPOSE_FILE=compose.yaml:/core/compose/server.yaml:own-server.yaml\n');
@@ -81,7 +82,7 @@ test("a site's profile and the reach's file keep each other's Compose files, and
     // Under the ceilings, as siteIn makes them: the reach's file first, then the profile's, set
     // again before each command, which leaves Compose to find the site's files.
     const ceilings = namingReach({ PATH: '/bin' }, { directory, file });
-    const again = profiling(ceilings, { profile: 'ceilings', directory, read });
+    const again = profiling(ceilings, { profile: 'ceilings', directory, read, exists });
     again();
     assert.equal(ceilings.COMPOSE_FILE, `compose.yaml:${file}`);
     writeFileSync(join(directory, 'compose.override.yaml'), 'services: {}\n');
@@ -95,11 +96,15 @@ test("a site's profile and the reach's file keep each other's Compose files, and
     assert.equal(ceilings.COMPOSE_FILE, `compose.yaml:compose.backup.yaml:${file}`, "a test's own");
 
     // Free of the ceilings: the override after the site's files, and the reach's file last.
+    rmSync(join(directory, 'compose.override.yaml'));
     const free = namingReach({ PATH: '/bin' }, { directory, file });
-    const freed = profiling(free, { profile: 'free', directory, read });
+    const freed = profiling(free, { profile: 'free', directory, read, exists });
     assert.equal(free.COMPOSE_FILE, `${directory}/compose.yaml:${FREE}:${file}`);
     freed();
     assert.equal(free.COMPOSE_FILE, `${directory}/compose.yaml:${FREE}:${file}`);
+    writeFileSync(join(directory, 'compose.override.yaml'), 'services: {}\n');
+    freed();
+    assert.equal(free.COMPOSE_FILE, `${directory}/compose.yaml:${directory}/compose.override.yaml:${FREE}:${file}`, 'an override written after the site is made');
     free.COMPOSE_ENV_FILES = '.env,server.env';
     freed();
     assert.equal(free.COMPOSE_FILE, `compose.yaml:/core/compose/server.yaml:own-server.yaml:${FREE}:${file}`, "a server's settings named after the site is made");
