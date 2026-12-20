@@ -18,6 +18,7 @@
 // standard error is a diagnostic as GNU writes one, its progress among them: the command's name,
 // then the message from a lowercase start, its sentences as they are, with no full stop at the end.
 
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -32,6 +33,7 @@ import { coreVersion } from '../src/archive/version.js';
 import { momentOf } from '../src/format/moment.js';
 import { markedRestore } from '../src/update/restore-mark.js';
 import { checkImages, serverOf, startSite, updateSite } from '../src/update/update.js';
+import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
 
 const log = (line) => process.stderr.write(`konzilo: ${line}\n`);
 const args = process.argv.slice(2);
@@ -39,8 +41,10 @@ const [command, ...rest] = args;
 const folder = process.cwd();
 
 const options = optionsOf(args);
+// The usage of `command`, a developer's among them, or of every command.
+const usage = (of) => (DEVELOPER_COMMANDS.includes(of) ? developerUsageOf(of) : usageOf(of) + (usageOf(of) === usageOf() ? `\n\n${developerUsageOf()}` : ''));
 if (options.includes('-h') || options.includes('--help')) {
-  process.stdout.write(`${usageOf(command)}\n`);
+  process.stdout.write(`${usage(command)}\n`);
   process.exit(0);
 }
 if (options.includes('--version')) {
@@ -48,7 +52,7 @@ if (options.includes('--version')) {
   process.exit(0);
 }
 if (command === undefined) {
-  process.stderr.write(`${usageOf()}\n`);
+  process.stderr.write(`${usage()}\n`);
   process.exit(2);
 }
 
@@ -96,12 +100,23 @@ try {
     const given = await firstPassword({ folder, name });
     log(`${given.login} signs in with this password once, then chooses their own and sets up a second factor:`);
     process.stdout.write(`${given.password}\n`);
+  } else if (DEVELOPER_COMMANDS.includes(command)) {
+    // A site's folder as Konzilo's command names it (src/launcher), else the working folder; the
+    // release in use as it names it, else this one's.
+    const gitConfig = (key) => {
+      try {
+        return execFileSync('git', ['config', key], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      } catch {
+        return '';
+      }
+    };
+    await developerCommand(command, rest, { folder, site: process.env.KONZILO_SITE_DIR || folder, release: process.env.KONZILO_RELEASE || coreVersion(), env: process.env, log, say: (text) => process.stdout.write(text), gitConfig });
   } else {
     throw new UsageError(command.startsWith('-') ? `unknown option '${command}'` : `unknown command '${command}'`);
   }
 } catch (error) {
   if (error instanceof UsageError) {
-    const own = ['export', 'import', 'restore', 'start', 'update', 'first-password'].includes(command) ? ` ${command}` : '';
+    const own = ['export', 'import', 'restore', 'start', 'update', 'first-password', ...DEVELOPER_COMMANDS].includes(command) ? ` ${command}` : '';
     process.stderr.write(`konzilo: ${error.message}\nTry 'konzilo${own} --help' for more information.\n`);
     process.exit(2);
   }

@@ -1,0 +1,117 @@
+// A developer's commands of `konzilo` (ADR 0011): `new-site`, which makes a site on Konzilo's
+// built-in templates, `eject`, which writes them out as the site's own, and the commands that run
+// the site in Konzilo's images with its folder mounted, `up`, `down`, `code`, `dev`, `build`, `run`
+// and `compose`. What each is asked is read here, and what it does is in the modules beside this
+// one. They run as the rest of `konzilo` runs (bin/konzilo.js): a request they cannot take is a
+// UsageError, and what they will not do a Refusal.
+
+import { UsageError } from '../archive/command.js';
+import { ejectTemplates } from '../built-in-templates.js';
+import { MAJOR } from './major.js';
+import { newSite, SITE_NAME } from './new-site.js';
+
+// What each command is asked, and what it does, as its usage says.
+const USAGES = {
+  'new-site': {
+    lines: ['konzilo new-site [--major <major>] <name>'],
+    text: `new-site makes the site <name> in a folder of that name here, a Git repository of one commit,
+         on Konzilo's built-in templates, its package.json naming the major of the release in use,
+         or of the newest release of the major given, such as 1, or below 1.0.0 such as 0.43. Its
+         files hold no core, no Astro and no Compose file: Konzilo's images bring them.`,
+  },
+  eject: {
+    lines: ['konzilo eject'],
+    text: `eject    writes the built-in templates' files into the site's folder as the site's own, which it
+         runs on from then on and no update changes: its Astro configuration, its site description
+         and src/. It refuses where the site has templates of its own, or a file it would write.
+         On a server it commits them in the site's repository.`,
+  },
+};
+
+// The developer's commands, by name.
+export const DEVELOPER_COMMANDS = Object.freeze(Object.keys(USAGES));
+
+// The usage of the developer's command `command`, or of each where it is none.
+export function developerUsageOf(command) {
+  const shown = Object.hasOwn(USAGES, command) ? [USAGES[command]] : Object.values(USAGES);
+  return [
+    'Usage, in a site\'s folder, or for new-site where the site\'s folder goes:',
+    ...shown.flatMap(({ lines }) => lines.map((line) => `  ${line}`)),
+    '',
+    ...shown.map(({ text }) => text),
+  ].join('\n');
+}
+
+// `args` as { given, rest }: `given` each option among `valued` with its one value, after it or
+// after `=`; `rest` what is no option, everything after `--` among it.
+function split(args, valued = {}) {
+  const given = new Map();
+  const rest = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === '--') {
+      rest.push(...args.slice(index + 1));
+      break;
+    }
+    if (!arg.startsWith('-') || arg === '-') {
+      rest.push(arg);
+      continue;
+    }
+    const equals = arg.indexOf('=');
+    const flag = equals === -1 ? arg : arg.slice(0, equals);
+    if (!Object.hasOwn(valued, flag)) throw new UsageError(`unknown option '${flag}'`);
+    const value = equals === -1 ? args[(index += 1)] : arg.slice(equals + 1);
+    if (value === undefined || value === '' || value.startsWith('--')) throw new UsageError(`${flag} takes ${valued[flag]}`);
+    if (given.has(flag)) throw new UsageError(`${flag} is given once`);
+    given.set(flag, value);
+  }
+  return { given, rest };
+}
+
+// What `konzilo new-site <args>` asks: { name, major }, `major` where one is given.
+export function newSiteRequest(args) {
+  const { given, rest } = split(args, { '--major': 'a major, such as 1, or below 1.0.0 such as 0.43' });
+  if (rest.length !== 1) throw new UsageError(rest.length === 0 ? 'new-site takes the name of the site to make' : `new-site takes one name, and was given ${rest.join(', ')}`);
+  if (!SITE_NAME.test(rest[0])) throw new UsageError(`the name must be lowercase letters, digits and inner hyphens, at most 63: ${rest[0]}`);
+  const major = given.get('--major');
+  if (major !== undefined && !MAJOR.test(major)) throw new UsageError(`a major is a number, such as 1, or below 1.0.0 the minor too, such as 0.43: ${major}`);
+  return { name: rest[0], major };
+}
+
+// A request with no arguments of `command`'s.
+function bare(command, args) {
+  const { rest } = split(args);
+  if (rest.length > 0) throw new UsageError(`${command} takes no ${rest.length === 1 ? 'argument' : 'arguments'}, and was given ${rest.join(', ')}`);
+}
+
+// The person a site's first commit is by: Git's own author where the environment names one, else
+// whoever Git is set up for, else the command.
+function authorOf(env, gitConfig) {
+  return {
+    name: env.GIT_AUTHOR_NAME || gitConfig('user.name') || 'konzilo new-site',
+    email: env.GIT_AUTHOR_EMAIL || gitConfig('user.email') || 'new-site@konzilo.invalid',
+  };
+}
+
+// Runs the developer's command `command` with `args`, in the working folder `folder`, for the
+// release `release`, with the environment `env`. `log(line)` writes a diagnostic, `say(text)` the
+// command's own output, and `gitConfig(key)` gives a value of Git's own settings, or ''.
+export async function developerCommand(command, args, { folder, site = folder, release, env, log, say, gitConfig }) {
+  if (command === 'new-site') {
+    const { name, major } = newSiteRequest(args);
+    const made = newSite({ name, within: folder, release, major, author: authorOf(env, gitConfig) });
+    log(`made the site ${name} in ${made.folder}, for Konzilo ${made.major}, on its built-in templates`);
+    say([
+      'Next:',
+      `  cd ${name} && konzilo up    the whole local copy, with Forgejo and the editor, at http://localhost:${made.ports.SITE}`,
+      '  npm run dev                  Astro\'s dev server alone, reloading as the site\'s files change',
+      '  konzilo eject                the built-in templates written out as the site\'s own, to change freely',
+      '',
+    ].join('\n'));
+  } else if (command === 'eject') {
+    bare(command, args);
+    const written = ejectTemplates(site, { git: env.GIT_AUTHOR_NAME ? authorOf(env, gitConfig) : undefined });
+    log(`wrote the built-in templates of Konzilo ${release} as the site's own, ${written.length} files: the site runs on them from now on`);
+    say(`${written.join('\n')}\n`);
+  }
+}
