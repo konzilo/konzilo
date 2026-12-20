@@ -109,7 +109,7 @@ export function manifestFrom(text, { format, core, forgejo }) {
   if (!isVersion(manifest.core)) throw unreadable('it names no version of the core that made it');
   if (!isVersion(manifest.forgejo)) throw unreadable('it names no version of the Forgejo that made it');
   if (compareVersions(manifest.core, core) > 0) {
-    throw new ArchiveRefusal('newer-core', `this archive was made by Konzilo ${manifest.core}, newer than this one, ${core}, and the service's data only goes forward. Import it with Konzilo ${manifest.core} or later, of the major ${majorOf(manifest.core)}, which Konzilo's command takes for a site whose package.json names it as engines.konzilo`);
+    throw new ArchiveRefusal('newer-core', `this archive was made by Konzilo ${manifest.core}, newer than this one, ${core}, and the service's data only goes forward. Import it with Konzilo ${manifest.core} or later, of the major ${majorOf(manifest.core)}: Konzilo's command takes the newest release of the major a site's package.json names as engines.konzilo for an import, on a computer and on a server alike, once the release address lists it`);
   }
   if (compareVersions(manifest.forgejo, forgejo) > 0) {
     throw new ArchiveRefusal('newer-forgejo', `this archive was made with Forgejo ${manifest.forgejo}, newer than ${forgejo}, the one this Konzilo pins, and Forgejo's database only goes forward. Import it with a core that pins Forgejo ${manifest.forgejo} or later`);
