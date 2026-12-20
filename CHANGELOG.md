@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A developer's computer gets Konzilo's command, `konzilo`, by one line, which each release carries signed, and whose SHA-256 the Compose guide at the release's tag gives. Run as the person on macOS or Linux, its script checks Docker, that it runs, with Compose v2, Node at the major Konzilo pins or later, npm and Git; names what is missing or too old and how to install it, installing none of them; and installs the command for the person alone, without sudo, in a folder of theirs on their PATH, saying which line to add where there is none. Run again, it brings the command up to its release.
+- `konzilo`, in a site's folder, runs the newest release of the major the site's `package.json` names, `engines.konzilo`, such as `"1"`, or below 1.0.0 the minor, such as `"0.43"`: never a pre-release, and never one older than the release the folder runs. It fetches the release's package and Compose files from the release address, by default GitHub's list of Konzilo's releases, read with no account, into a store outside the site's folder, `~/.local/share/konzilo`, and checks each against its signature and the core's maintainers' key before it reads it, refusing a file that does not match and naming it. It keeps the release in use and the one before it, and where the address does not answer, runs the release in use and says so. Outside a site's folder it runs the newest release. A site that names no major, or a major with no release, is refused, naming what was read. `KONZILO_RELEASE_ADDRESS` names another address, `KONZILO_STORE` another store, and `KONZILO_CHECKOUT` a checkout of the core to run in place of any release.
+- Each release carries the computer's script, `konzilo-computer.sh`, with the bundle of its signature beside it.
+
 ## [0.41.1] – 2026-12-20
 
 ### Fixed

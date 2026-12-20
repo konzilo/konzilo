@@ -108,6 +108,19 @@ test('carries the launcher, the public key and the major of Node as scripts/comp
   assert.match(readFileSync(SCRIPT, 'utf8'), new RegExp(`^NODE_MAJOR=${pinned}$`, 'm'));
 });
 
+test('is given in the guide with the release it is of and its SHA-256, which the release writes there', () => {
+  const { version } = JSON.parse(readFileSync(join(CORE, 'package.json'), 'utf8'));
+  const guide = readFileSync(join(CORE, 'compose/README.md'), 'utf8');
+  const [, release, sum] = /releases\/download\/(v[^/]+)\/konzilo-computer\.sh &&\n {2}echo '([^']+) {2}konzilo-computer\.sh' \| shasum -a 256 -c - && sh konzilo-computer\.sh\n/.exec(guide) ?? assert.fail('no line in the guide');
+  // Until a release carries the script, the guide gives the line as the release writes it.
+  if (release === 'vX.Y.Z') {
+    assert.equal(sum, '<its SHA-256>');
+  } else {
+    assert.equal(release, `v${version}`, 'docs/agents/release.md, step 3, writes the release and the sum');
+    assert.match(sum, /^[0-9a-f]{64}$/);
+  }
+});
+
 for (const system of ['Darwin', 'Linux']) {
   describe(`on ${system === 'Darwin' ? 'macOS' : 'Linux'}`, () => {
     const lacking = {
