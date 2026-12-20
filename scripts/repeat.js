@@ -137,7 +137,7 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
   const args = process.argv.slice(2);
   const at = args.indexOf('--times');
   const times = at === -1 ? TIMES : Number(args[at + 1]);
-  const file = args.filter((arg, index) => !arg.startsWith('--') && index !== at + 1).map((arg) => arg.replace(/^\.\//, ''))[0];
+  const file = args.filter((arg, index) => !arg.startsWith('--') && (at === -1 || index !== at + 1)).map((arg) => arg.replace(/^\.\//, ''))[0];
   const fail = (message) => {
     console.error(`repeat: ${message}`);
     process.exit(2);
