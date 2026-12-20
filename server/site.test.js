@@ -35,8 +35,13 @@
 // KONZILO_SIGNING_KEY, the key the release's images are signed by, with its password in
 // COSIGN_PASSWORD, which are checked against compose/image-signing-key.pub, or the public key
 // KONZILO_SIGNING_PUBLIC_KEY names where another key signs them (server/lib/release.js). With
-// KONZILO_TEST_CA=production it takes Let's Encrypt's production certificates, which count against
-// the zone's weekly limit, so only a release does. What it does on the server is in the log it
+// KONZILO_TEST_CA=production it takes Let's Encrypt's production certificates, so only a release
+// does: a whole run obtains 20 certificates, one for each of a site's five hosts each time a web
+// server starts with no data of Caddy's, this file's names at the install, the rollback and the
+// restore, and the budgets' own at theirs (server/lib/certificates.js); Let's Encrypt counts 10 of
+// them, one for each name, against the zone's 50 new certificates a week, leaving 40 of the 50, and
+// the rest as renewals, of which each of this file's names takes 3 of the 5 a week a name may have.
+// What it does on the server is in the log it
 // names as it starts, KONZILO_TEST_LOG where that is given. It times each step of its setup and
 // cleanup, and counts the certificates its sites obtained, into the run's record
 // (server/lib/record.js).
@@ -60,6 +65,7 @@ import { givenRun } from '../scripts/gate-report.js';
 import { totp } from '../src/totp.js';
 import { serverBrowsers } from './lib/browsers.js';
 import { AFTER, BEFORE, handedReleases, inputOf, reachedOf, RELEASE_BEFORE, THIS, VERSIONS } from './lib/candidate.js';
+import { siteNames } from './lib/certificates.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
 import { coreImagesIn } from '../src/core-signatures.js';
 import { asOwner, compose, COMPOSE, install, PLACES, start } from './lib/prepare.js';
@@ -263,7 +269,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     released = coreImagesIn(repository.read('vendor/konzilo/compose/compose.yaml'));
     if (!RELEASE_BEFORE) run?.mark({ mark: 'reached', file: 'site', ...reachedOf(repository, BEFORE) });
     const zone = `${lab.label}.${lab.names.zone}`;
-    names = { site: zone, www: `www.${zone}`, admin: `cms.${zone}`, git: `git.cms.${zone}`, preview: `preview.cms.${zone}` };
+    names = siteNames(zone);
     origins = { site: `https://${names.site}`, admin: `https://${names.admin}`, git: `https://${names.git}`, preview: `https://${names.preview}` };
 
     // A key for each server, since Hetzner takes a public key once in a project, and the backup's

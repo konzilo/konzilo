@@ -26,8 +26,8 @@ test('times each step of a file\'s setup and cleanup, keeps it as a mark of the 
     throw new Error('Hetzner refused');
   }), /Hetzner refused/);
   assert.deepEqual(marked, [
-    { mark: 'step', file: 'site', part: 'setup', step: 'servers', ms: 1500, ok: true },
-    { mark: 'step', file: 'site', part: 'cleanup', step: 'removal', ms: 2000, ok: false },
+    { mark: 'step', file: 'site', part: 'setup', step: 'servers', begun: 0, ms: 1500, ok: true },
+    { mark: 'step', file: 'site', part: 'cleanup', step: 'removal', begun: 1500, ms: 2000, ok: false },
   ]);
   assert.deepEqual(timer.marks, marked, 'kept for the file\'s own summary where no run is given');
 });
@@ -38,8 +38,8 @@ test('times each of a set of steps, as the release\'s steps, sync or not, under 
   assert.equal(steps.build(), 'built');
   assert.equal(await steps.scan(), 'scanned');
   assert.deepEqual(timer.marks, [
-    { mark: 'step', file: 'images', part: 'setup', step: 'build', of: '0.42.0', ms: 10, ok: true },
-    { mark: 'step', file: 'images', part: 'setup', step: 'scan', of: '0.42.0', ms: 20, ok: true },
+    { mark: 'step', file: 'images', part: 'setup', step: 'build', of: '0.42.0', begun: 0, ms: 10, ok: true },
+    { mark: 'step', file: 'images', part: 'setup', step: 'scan', of: '0.42.0', begun: 10, ms: 20, ok: true },
   ]);
 });
 
@@ -49,7 +49,7 @@ test('throws at once what a step that gives at once threw, its time marked', () 
     throw new Error('docker buildx failed');
   } }, timer, { part: 'setup', of: '0.42.0' });
   assert.throws(() => steps.build(), /docker buildx failed/);
-  assert.deepEqual(timer.marks, [{ mark: 'step', file: 'images', part: 'setup', step: 'build', of: '0.42.0', ms: 5, ok: false }]);
+  assert.deepEqual(timer.marks, [{ mark: 'step', file: 'images', part: 'setup', step: 'build', of: '0.42.0', begun: 0, ms: 5, ok: false }]);
 });
 
 test('sums the steps of each file\'s setup and cleanup, in the order they came, the images by their versions', () => {
@@ -75,6 +75,41 @@ test('sums the steps of each file\'s setup and cleanup, in the order they came, 
     'setup 10.4 min and cleanup 16.0 s in all',
   ]);
   assert.deepEqual(summaryOf([]), []);
+});
+
+// The budgets' setup as it runs: the content written while the server is made, named and reached,
+// and the install once both are done.
+test('times a file\'s setup as it took, steps run beside each other once, each saying what it ran beside', () => {
+  const step = (name, from, seconds) => ({ mark: 'step', file: 'budgets', part: 'setup', step: name, begun: from * 1000, ms: seconds * 1000, ok: true });
+  const marks = [
+    step('server', 0, 24),
+    step('names', 24, 1),
+    step('server', 25, 10),
+    step('names', 38, 32),
+    step('content', 0, 114),
+    step('install', 114, 144),
+    { mark: 'step', file: 'budgets', part: 'cleanup', step: 'removal', begun: 300_000, ms: 2000, ok: true },
+  ];
+  assert.deepEqual(summaryOf(marks), [
+    'budgets, setup 4.3 min: server 34.0 s, names 33.0 s, content 1.9 min beside server and names, install 2.4 min',
+    'budgets, cleanup 2.0 s: removal 2.0 s',
+    'setup 4.3 min and cleanup 2.0 s in all',
+  ]);
+  // Written faster than the server is made, the content comes first, and the server beside it.
+  assert.deepEqual(summaryOf([step('content', 0, 1), step('server', 0, 24), step('names', 24, 1), step('install', 25, 144)]).slice(0, 1), [
+    'budgets, setup 2.8 min: content 1.0 s, server 24.0 s beside content, names 1.0 s, install 2.4 min',
+  ]);
+});
+
+test('says no step ran beside another that only followed it, its times rounded', async () => {
+  // The first begun at 1000.75 ms on the clock and ended at 1001.25, as the second begins, which
+  // ends at 1001.75.
+  const at = clock(0.5, 0, 0.5);
+  const timer = timerOf({ file: 'images', run: null, now: () => 1000.75 + at() });
+  await timer.time('setup', 'compose', () => 'written');
+  await timer.time('setup', 'installLine', () => 'written');
+  assert.deepEqual(timer.marks.map(({ begun, ms }) => [begun, ms]), [[1001, 0], [1001, 1]]);
+  assert.deepEqual(summaryOf(timer.marks).slice(0, 1), ['images, setup 0.0 s: compose 0.0 s, installLine 0.0 s']);
 });
 
 // Caddy's lines as the server's journal keeps them, and as Compose prints them.
