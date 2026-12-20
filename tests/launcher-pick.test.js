@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { compareVersions, majorOf, releaseToTake, versionOf } from '../src/launcher/pick.js';
+import { compareMajors, compareVersions, isMajor, majorOf, releaseToTake, versionOf } from '../src/launcher/pick.js';
 
 const LISTED = ['v0.43.0', 'v0.43.1', 'v0.43.2', 'v0.44.0-rc.1', 'v0.44.0', 'v0.44.1', 'v1.0.0-beta.2', 'v1.0.0', 'v1.0.1', 'v1.1.0', 'v1.2.0-rc.1', 'v2.0.0'];
 
@@ -28,6 +28,20 @@ test('names a release\'s major, and below 1.0.0 its minor, as a site\'s files na
   assert.equal(majorOf('v12.0.0'), '12');
   assert.equal(majorOf('0.43.2'), '0.43');
   assert.equal(majorOf('0.0.7'), '0.0');
+});
+
+test('orders majors as a site\'s files name them, below 1.0.0 by the minor', () => {
+  assert.ok(compareMajors('0.43', '0.44') < 0);
+  assert.ok(compareMajors('0.44', '0.43') > 0);
+  assert.ok(compareMajors('0.99', '1') < 0);
+  assert.ok(compareMajors('2', '10') < 0);
+  assert.equal(compareMajors('1', '1'), 0);
+});
+
+test('tells a major as a site\'s files name it from anything else, each major a release has among them', () => {
+  for (const major of ['1', '12', '0.43', '0.0']) assert.ok(isMajor(major), major);
+  for (const not of ['0', '01', '0.01', '1.2', '1.2.0', '^0.43', '~1', 'v1', ' 1', '', 1, null, undefined]) assert.equal(isMajor(not), false, String(not));
+  for (const release of LISTED) assert.ok(isMajor(majorOf(release)), release);
 });
 
 test('takes a later patch and a later minor of the major in use', () => {

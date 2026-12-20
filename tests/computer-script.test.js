@@ -20,9 +20,18 @@ import { makeRelease, releaseAddress, signingKey } from './lib/launcher-releases
 
 const CORE = fileURLToPath(new URL('../', import.meta.url));
 
+// The major of Node versions.env pins, by scripts/versions, which the script names.
+const NODE_MAJOR = spawnSync('sh', [join(CORE, 'scripts/versions'), 'NODE_RELEASE'], { encoding: 'utf8' }).stdout.trim().split('.')[0];
+
+// The release the script is of, package.json's version, which it records beside the launcher.
+const { version: RELEASE } = JSON.parse(readFileSync(join(CORE, 'package.json'), 'utf8'));
+
+// `text` as a pattern that matches it alone.
+const literally = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+
 // The system's tools the script, and the launcher it runs once, use, linked into a PATH of the test's
 // own; one it names that is missing here stops it, so that the list stays whole.
-const TOOLS = ['sh', 'cat', 'mkdir', 'mv', 'rm', 'chmod', 'cut', 'head', 'tail', 'sed', 'basename', 'dirname', 'id', 'awk', 'tar', 'gzip', 'env'];
+const TOOLS = ['sh', 'cat', 'mkdir', 'mv', 'rm', 'ln', 'chmod', 'cut', 'head', 'tail', 'sed', 'basename', 'dirname', 'id', 'awk', 'tar', 'gzip', 'env'];
 
 let folder;
 let key;
@@ -93,8 +102,21 @@ const run = (file, args, { cwd, env }) => new Promise((done, fail) => {
   child.on('close', (status) => done({ status, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') }));
 });
 
-// Runs the script on `machine`, in its home.
-const runScript = (machine, env = {}) => run(join(machine.bin, 'sh'), [SCRIPT], { cwd: machine.home, env: { ...machine.env, ...env } });
+// Runs the script, or the copy `script` of it, on `machine`, in its home.
+const runScript = (machine, env = {}, script = SCRIPT) => run(join(machine.bin, 'sh'), [script], { cwd: machine.home, env: { ...machine.env, ...env } });
+
+// A copy of the script that says it is of the release `release`, as that release's would.
+function scriptOf(release) {
+  const text = readFileSync(SCRIPT, 'utf8');
+  const copy = text.replace(/^RELEASE=.*$/m, `RELEASE=${release}`);
+  assert.notEqual(copy, text, 'the script names the release it is of');
+  const file = join(folder, `konzilo-computer-${release}.sh`);
+  writeFileSync(file, copy);
+  return file;
+}
+
+// The launcher's files in the store `store`, by their names, as they are.
+const launcherIn = (store) => Object.fromEntries(readdirSync(join(store, 'command')).sort().map((name) => [name, readFileSync(join(store, 'command', name), 'utf8')]));
 
 // What `machine`'s stand-ins were asked, a line a run.
 const asked = (machine) => (existsSync(join(machine.bin, 'asked')) ? readFileSync(join(machine.bin, 'asked'), 'utf8') : '');
@@ -102,10 +124,10 @@ const asked = (machine) => (existsSync(join(machine.bin, 'asked')) ? readFileSyn
 // Whatever the script wrote below the home: nothing where it installed nothing.
 const madeIn = (machine) => readdirSync(machine.home, { recursive: true });
 
-test('carries the launcher, the public key and the major of Node as scripts/computer-script.js writes them', () => {
+test('carries the launcher, the public key, the major of Node and the release it is of as scripts/computer-script.js writes them', () => {
   assert.equal(readFileSync(SCRIPT, 'utf8'), written(readFileSync(SCRIPT, 'utf8')), 'run node scripts/computer-script.js');
-  const pinned = spawnSync('sh', [join(CORE, 'scripts/versions'), 'NODE_RELEASE'], { encoding: 'utf8' }).stdout.trim().split('.')[0];
-  assert.match(readFileSync(SCRIPT, 'utf8'), new RegExp(`^NODE_MAJOR=${pinned}$`, 'm'));
+  assert.match(readFileSync(SCRIPT, 'utf8'), new RegExp(`^NODE_MAJOR=${NODE_MAJOR}$`, 'm'));
+  assert.match(readFileSync(SCRIPT, 'utf8'), new RegExp(`^RELEASE=${literally(RELEASE)}$`, 'm'));
 });
 
 test('is given in the guide with the release it is of and its SHA-256, which the release writes there', () => {
@@ -124,17 +146,17 @@ test('is given in the guide with the release it is of and its SHA-256, which the
 for (const system of ['Darwin', 'Linux']) {
   describe(`on ${system === 'Darwin' ? 'macOS' : 'Linux'}`, () => {
     const lacking = {
-      Docker: { given: { docker: false }, says: system === 'Darwin' ? /Docker is not installed\. Install Docker Desktop for Mac, by its makers' page, https:\/\/docs\.docker\.com\/desktop\/setup\/install\/mac-install\/, and start it\./ : /Docker is not installed\. Install Docker Engine with its Compose plugin, by its makers' page for your distribution, https:\/\/docs\.docker\.com\/engine\/install\/, and start it\./ },
-      Node: { given: { node: false, npm: false }, says: system === 'Darwin' ? /Node\.js is not installed\. Install Node\.js 26 or later, by its makers' page, https:\/\/nodejs\.org\/en\/download\./ : /Node\.js is not installed\. Install Node\.js 26 or later, by its makers' page, https:\/\/nodejs\.org\/en\/download, since your distribution's own may be older\./ },
-      npm: { given: { npm: false }, says: /npm is not installed\. It comes with Node\.js by its makers' page, https:\/\/nodejs\.org\/en\/download/ },
-      Git: { given: { git: false }, says: system === 'Darwin' ? /Git is not installed\. Install Apple's command line tools, which hold it, by xcode-select --install, or Git by its makers' page, https:\/\/git-scm\.com\/downloads\/mac\./ : /Git is not installed\. Install it by your system's package manager, or by its makers' page, https:\/\/git-scm\.com\/downloads\/linux\./ },
+      Docker: { given: { docker: false }, says: system === 'Darwin' ? "Docker is not installed. Install Docker Desktop for Mac, and start it, as its makers' page says: https://docs.docker.com/desktop/setup/install/mac-install/\n" : "Docker is not installed. Install Docker Engine with its Compose plugin, and start it, as its makers' page for your distribution says: https://docs.docker.com/engine/install/\n" },
+      Node: { given: { node: false, npm: false }, says: system === 'Darwin' ? `Node.js is not installed. Install Node.js ${NODE_MAJOR} or later, by its makers' page: https://nodejs.org/en/download\n` : `Node.js is not installed. Install Node.js ${NODE_MAJOR} or later, since your distribution's own may be older, by its makers' page: https://nodejs.org/en/download\n` },
+      npm: { given: { npm: false }, says: "npm is not installed. Install Node.js again with npm, by its makers' page: https://nodejs.org/en/download\n" },
+      Git: { given: { git: false }, says: system === 'Darwin' ? "Git is not installed. Install Apple's command line tools, which hold it, by xcode-select --install, or Git by its makers' page: https://git-scm.com/downloads/mac\n" : "Git is not installed. Install it by your system's package manager, or by its makers' page: https://git-scm.com/downloads/linux\n" },
     };
     for (const [tool, { given, says }] of Object.entries(lacking)) {
       test(`without ${tool}, names it, says how to install it, installs nothing and exits 1`, async () => {
         const machine = computer(`${system}-without-${tool}`, { system, ...given, path: ['~/.local/bin'] });
         const ran = await runScript(machine);
         assert.equal(ran.status, 1, ran.stderr);
-        assert.match(ran.stderr, new RegExp(`^konzilo-computer: ${says.source}`, 'm'));
+        assert.ok(ran.stderr.includes(`konzilo-computer: ${says}`), ran.stderr);
         assert.match(ran.stderr, /^konzilo-computer: install what is missing, and run this script again; it installs none of them itself$/m);
         assert.deepEqual(madeIn(machine), []);
         assert.doesNotMatch(asked(machine), /^sudo /m);
@@ -145,13 +167,13 @@ for (const system of ['Darwin', 'Linux']) {
       const machine = computer(`${system}-old-node`, { system, node: 'echo v24.11.0', git: false });
       const ran = await runScript(machine);
       assert.equal(ran.status, 1);
-      assert.match(ran.stderr, /^konzilo-computer: Node\.js is 24\.11\.0, older than Konzilo needs\. Install Node\.js 26 or later, by its makers' page/m);
+      assert.match(ran.stderr, new RegExp(`^konzilo-computer: Node\\.js is 24\\.11\\.0, older than Konzilo needs\\. Install Node\\.js ${NODE_MAJOR} or later, `, 'm'));
       assert.match(ran.stderr, /^konzilo-computer: Git is not installed\./m);
     });
 
     for (const [state, says] of Object.entries({
       stopped: system === 'Darwin' ? /Docker is installed but does not answer\. Start Docker Desktop, and wait until it says it is running\./ : /Docker is installed but does not answer\. Start it, by sudo systemctl start docker, or as your system starts its services\./,
-      locked: /Docker does not let you in\. Add yourself to the group docker, by sudo usermod -aG docker "\$USER", and sign in again, as Docker's page says, https:\/\/docs\.docker\.com\/engine\/install\/linux-postinstall\/; whoever is in that group can do on this computer what root does\./,
+      locked: /Docker does not let you in\. Add yourself to the group docker, by sudo usermod -aG docker "\$USER", and sign in again; whoever is in that group can do on this computer what root does, as Docker's page says: https:\/\/docs\.docker\.com\/engine\/install\/linux-postinstall\/$/,
       'without Compose': /Docker's Compose v2, docker compose, is not installed\. Install Docker/,
       'with Compose v1': /Docker's Compose is 1\.29\.2, older than v2\. Install a newer one, Docker/,
     })) {
@@ -169,9 +191,33 @@ test('on Linux, names the system\'s package manager for Git and npm where it has
   const machine = computer('linux-apt', { system: 'Linux', npm: false, git: false, more: { 'apt-get': 'exit 0' } });
   const ran = await runScript(machine);
   assert.equal(ran.status, 1);
-  assert.match(ran.stderr, /Git is not installed\. Install it by sudo apt-get install git, or by its makers' page/);
-  assert.match(ran.stderr, /npm is not installed\. .+ install it beside, by sudo apt-get install npm\./);
+  assert.match(ran.stderr, /Git is not installed\. Install it by sudo apt-get install git, or by its makers' page: /);
+  assert.match(ran.stderr, /npm is not installed\. Install it beside your system's Node\.js, by sudo apt-get install npm, or Node\.js again with npm, by its makers' page: /);
   assert.doesNotMatch(asked(machine), /^(sudo|apt-get) /m);
+});
+
+test('keeps each URL in its messages last on its line, with no punctuation after it, for every URL it holds', async () => {
+  const machines = [
+    ['Darwin', { docker: false, node: false, npm: false, git: false }],
+    ['Linux', { docker: false, node: false, npm: false, git: false }],
+    ['Darwin', { docker: DOCKER['with Compose v1'], node: false, npm: false, more: { brew: 'exit 0' } }],
+    ['Linux', { docker: DOCKER.locked, npm: false, git: false, more: { 'apt-get': 'exit 0' } }],
+    ['Linux', { docker: DOCKER['without Compose'], node: 'echo v24.11.0' }],
+  ];
+  const seen = new Set();
+  for (const [at, [system, given]] of machines.entries()) {
+    const ran = await runScript(computer(`urls-${at}`, { system, ...given }));
+    assert.equal(ran.status, 1, ran.stderr);
+    for (const line of ran.stderr.split('\n')) {
+      for (const { 0: url, index } of line.matchAll(/https?:\/\/\S+/g)) {
+        seen.add(url);
+        assert.equal(index + url.length, line.length, `the URL ends its line: ${line}`);
+        assert.match(url, /[\w/]$/, `no punctuation after the URL: ${line}`);
+      }
+    }
+  }
+  const own = readFileSync(SCRIPT, 'utf8').split('# <<< Written by scripts/computer-script.js.')[1];
+  assert.deepEqual([...seen].sort(), [...new Set(own.match(/https?:\/\/[^\s'"]+/g))].sort(), 'each URL the script holds is in a message these machines are given');
 });
 
 test('refuses to run as root', async () => {
@@ -206,6 +252,7 @@ describe('with all four', () => {
       const store = join(machine.home, '.local', 'share', 'konzilo');
       assert.ok(existsSync(join(store, 'command', 'main.js')));
       assert.equal(readFileSync(join(store, 'command', 'image-signing-key.pub'), 'utf8'), readFileSync(join(CORE, 'compose/image-signing-key.pub'), 'utf8'));
+      assert.equal(readFileSync(join(store, 'command', 'release'), 'utf8'), `${RELEASE}\n`, 'the release the launcher is of, beside it');
 
       // In a site's folder, the command runs the newest release of the site's major.
       const site = join(machine.home, 'beacon');
@@ -223,6 +270,27 @@ describe('with all four', () => {
       assert.match(again.stderr, new RegExp(`it runs Konzilo 0\\.44\\.${system === 'Darwin' ? 1 : 2}, the newest release;`));
     });
   }
+
+  test('never puts back an older launcher than the one installed, saying so, and takes the same release\'s or a later one\'s', async () => {
+    const machine = computer('older-script', { path: ['~/.local/bin'] });
+    const store = join(machine.home, '.local', 'share', 'konzilo');
+    const command = join(machine.home, '.local', 'bin', 'konzilo');
+    const later = scriptOf('99.0.0');
+    const first = await runScript(machine, {}, later);
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(readFileSync(join(store, 'command', 'release'), 'utf8'), '99.0.0\n');
+    const [launcher, line] = [launcherIn(store), readFileSync(command, 'utf8')];
+    const older = await runScript(machine);
+    assert.equal(older.status, 1);
+    assert.equal(older.stderr, `konzilo-computer: the launcher in ${store}/command is of Konzilo 99.0.0, newer than this script, which is of Konzilo ${RELEASE}, and stays as it is: run the script of Konzilo 99.0.0 or a later release instead\n`);
+    assert.deepEqual(launcherIn(store), launcher);
+    assert.equal(readFileSync(command, 'utf8'), line);
+    const same = await runScript(machine, {}, later);
+    assert.equal(same.status, 0, same.stderr);
+    const newer = await runScript(machine, {}, scriptOf('99.0.1'));
+    assert.equal(newer.status, 0, newer.stderr);
+    assert.equal(readFileSync(join(store, 'command', 'release'), 'utf8'), '99.0.1\n');
+  });
 
   test('puts the command in another folder of the person\'s own on the PATH where ~/.local/bin is not on it, and never over a konzilo that is not its own', async () => {
     const machine = computer('elsewhere', { path: ['~/tools/bin'] });

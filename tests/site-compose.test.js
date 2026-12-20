@@ -84,6 +84,21 @@ describe('a site\'s Compose environment', () => {
     assert.equal(siteComposeEnvironment({ site, env: { KONZILO_CORE: core, COMPOSE_ENV_FILES: `.env,${join(core, 'versions.env')}` } }).COMPOSE_ENV_FILES, `.env,${join(core, 'versions.env')}`);
   });
 
+  test('takes a server\'s own Compose files, which its server.env names, after the release\'s and the site\'s override, a relative one from the site\'s folder', () => {
+    writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=www.example.com\nCOMPOSE_FILE=/opt/mail.yaml:own/backup.yaml\n');
+    writeFileSync(join(site, 'compose.override.yaml'), 'services: {}\n');
+    try {
+      const release = [join(core, 'compose/compose.yaml'), join(core, 'compose/server.yaml'), join(site, 'compose.override.yaml')];
+      assert.equal(siteComposeEnvironment({ site, env: { KONZILO_CORE: core } }).COMPOSE_FILE, [...release, '/opt/mail.yaml', join(site, 'own/backup.yaml')].join(':'));
+      assert.equal(siteComposeEnvironment({ site, env: { KONZILO_CORE: core, COMPOSE_FILE: '/elsewhere/free.yaml' } }).COMPOSE_FILE, [...release, '/opt/mail.yaml', join(site, 'own/backup.yaml'), '/elsewhere/free.yaml'].join(':'), 'and the environment\'s after them');
+      writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=www.example.com\n');
+      assert.equal(siteComposeEnvironment({ site, env: { KONZILO_CORE: core } }).COMPOSE_FILE, release.join(':'));
+    } finally {
+      rmSync(join(site, 'server.env'));
+      rmSync(join(site, 'compose.override.yaml'));
+    }
+  });
+
   test('runs from this checkout where Konzilo\'s command names no release, for the core\'s own development', () => {
     assert.equal(siteComposeEnvironment({ site, env: {} }).KONZILO_CORE, checkout);
   });

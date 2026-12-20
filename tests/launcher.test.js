@@ -7,13 +7,14 @@
 // with a key of its own, and the address one it serves on the loopback (tests/lib/launcher-releases.js).
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { keyFileOf } from '../src/launcher/main.js';
 import { makeRelease, releaseAddress, signingKey, silentAddress } from './lib/launcher-releases.js';
 
 const LAUNCHER = fileURLToPath(new URL('../src/launcher/main.js', import.meta.url));
@@ -45,9 +46,10 @@ const site = (name, engines, { more = {}, description = true } = {}) => {
 // The files below `at`, by their paths from it.
 const filesIn = (at) => readdirSync(at, { recursive: true }).sort();
 
-// Runs the launcher with `args` in `cwd`, with `env` beside a home and a store of the test's own:
-// { status, signal, stdout, stderr, said }, `said` what the release's command printed.
-const launch = (args, { cwd, env = {} }) => new Promise((done, fail) => {
+// Starts the launcher with `args` in `cwd`, with `env` beside a home and a store of the test's own:
+// { said, ended }, `said` fulfilled once the release's command has printed what it was given, and
+// `ended` with how it ended, { status, signal, stdout, stderr, said }, `said` what it printed.
+const start = (args, { cwd, env = {} }) => {
   const child = spawn(process.execPath, [LAUNCHER, ...args], {
     cwd,
     env: { PATH: process.env.PATH, HOME: join(folder, 'home'), KONZILO_SIGNING_PUBLIC_KEY: keyFile, ...env },
@@ -55,20 +57,27 @@ const launch = (args, { cwd, env = {} }) => new Promise((done, fail) => {
   });
   const out = [];
   const err = [];
+  const said = new Promise((done) => child.stdout.once('data', done));
   child.stdout.on('data', (chunk) => out.push(chunk));
   child.stderr.on('data', (chunk) => err.push(chunk));
-  child.on('error', fail);
-  child.on('close', (status, signal) => {
-    const stdout = Buffer.concat(out).toString('utf8');
-    let said = null;
-    try {
-      said = JSON.parse(stdout);
-    } catch {
-      // The release's command did not run.
-    }
-    done({ status, signal, stdout, stderr: Buffer.concat(err).toString('utf8'), said });
+  const ended = new Promise((done, fail) => {
+    child.on('error', fail);
+    child.on('close', (status, signal) => {
+      const stdout = Buffer.concat(out).toString('utf8');
+      let printed = null;
+      try {
+        printed = JSON.parse(stdout);
+      } catch {
+        // The release's command did not run.
+      }
+      done({ status, signal, stdout, stderr: Buffer.concat(err).toString('utf8'), said: printed });
+    });
   });
-});
+  return { said, ended };
+};
+
+// Runs the launcher as start() does, to its end: how it ended.
+const launch = (args, options) => start(args, options).ended;
 
 describe('in a site\'s folder', () => {
   let address;
@@ -95,6 +104,7 @@ describe('in a site\'s folder', () => {
       KONZILO_STORE: store,
       KONZILO_SITE_DIR: beacon,
       KONZILO_SITE: null,
+      KONZILO_RELEASE_ADDRESS: address.address,
     });
     assert.match(ran.stderr, /^konzilo: took Konzilo 0\.43\.1, the newest release of 0\.43, its files checked against their signatures$/m);
     assert.deepEqual(filesIn(beacon), before, 'nothing of the release is in the site\'s folder');
@@ -226,6 +236,29 @@ describe('a site\'s files', () => {
     assert.match(ran.stderr, /names 0\.43, older than Konzilo 0\.44\.0, which the site's folder runs: a site never goes back to an older release$/m);
   });
 
+  test('naming the major of the release in use, which the address no longer lists, run it where the store holds it, saying so, never that the major is older', async () => {
+    const first = await releaseAddress({ folder: releases, published: ['v0.43.0', 'v0.43.1'] });
+    const later = await releaseAddress({ folder: releases, published: ['v0.43.0'] });
+    try {
+      const lighthouse = site('lighthouse', { konzilo: '0.43' });
+      const store = { KONZILO_STORE: join(folder, 'store-withdrawn') };
+      assert.equal((await launch([], { cwd: lighthouse, env: { ...store, KONZILO_RELEASE_ADDRESS: first.address } })).said.version, '0.43.1');
+      const ran = await launch([], { cwd: lighthouse, env: { ...store, KONZILO_RELEASE_ADDRESS: later.address } });
+      assert.equal(ran.status, 0, ran.stderr);
+      assert.equal(ran.said.version, '0.43.1');
+      assert.match(ran.stderr, /^konzilo: the release address, http:\S+, lists no release of 0\.43 as new as Konzilo 0\.43\.1, the release in use: running Konzilo 0\.43\.1, which the store holds$/m);
+      assert.doesNotMatch(ran.stderr, /older/);
+      // Where the store holds it no more, it is refused, saying so, and still not as older.
+      rmSync(join(folder, 'store-withdrawn', 'releases', '0.43.1'), { recursive: true });
+      const gone = await launch([], { cwd: lighthouse, env: { ...store, KONZILO_RELEASE_ADDRESS: later.address } });
+      assert.equal(gone.status, 1);
+      assert.match(gone.stderr, /^konzilo: the release address, http:\S+, lists no release of 0\.43 as new as Konzilo 0\.43\.1, which the site's folder runs, and the store holds it no more$/m);
+    } finally {
+      await first.close();
+      await later.close();
+    }
+  });
+
   test('a package.json elsewhere, naming no major and beside no site description, is no site\'s, and the newest release runs', async () => {
     const other = join(folder, 'elsewhere');
     mkdirSync(other, { recursive: true });
@@ -258,6 +291,36 @@ describe('a site\'s files', () => {
   });
 });
 
+
+describe('the store\'s clean-up', () => {
+  test('never removes a release a launcher still running runs, and removes it once that launcher has ended', async () => {
+    const own = join(folder, 'held-releases');
+    for (const version of ['0.43.0', '0.43.1', '0.43.2']) makeRelease({ folder: own, version, key });
+    const served = await releaseAddress({ folder: own, published: ['v0.43.0'] });
+    const dock = site('dock', { konzilo: '0.43' });
+    const store = join(folder, 'store-held');
+    const ends = join(folder, 'dock-ends');
+    const env = (round) => ({ KONZILO_RELEASE_ADDRESS: `${served.address}?round=${round}`, KONZILO_STORE: store });
+    try {
+      const long = start(['dev', '--wait', ends], { cwd: dock, env: env(1) });
+      await Promise.race([long.said, long.ended]);
+      served.publish('v0.43.1');
+      assert.equal((await launch([], { cwd: dock, env: env(2) })).said.version, '0.43.1');
+      served.publish('v0.43.2');
+      assert.equal((await launch([], { cwd: dock, env: env(3) })).said.version, '0.43.2');
+      assert.deepEqual(readdirSync(join(store, 'releases')).sort(), ['0.43.0', '0.43.1', '0.43.2'], 'the release the running launcher runs stays');
+      writeFileSync(ends, '');
+      const ended = await long.ended;
+      assert.equal(ended.status, 0, ended.stderr);
+      assert.equal(ended.said.version, '0.43.0');
+      assert.equal((await launch([], { cwd: dock, env: env(4) })).said.version, '0.43.2');
+      assert.deepEqual(readdirSync(join(store, 'releases')).sort(), ['0.43.1', '0.43.2'], 'a launcher that has ended holds nothing');
+    } finally {
+      writeFileSync(ends, '');
+      await served.close();
+    }
+  });
+});
 
 describe('the address\'s list', () => {
   test('is read page by page, and a release it marks a draft or a pre-release is never taken, whatever its tag', async () => {
@@ -312,6 +375,16 @@ describe('a checkout of the core, where KONZILO_CHECKOUT names one', () => {
 
 // A server's site, whose folder holds server.env, with a stand-in Docker that records what it is
 // asked, gives a Node that runs this one's, and runs npm in the folder it is given as the image's.
+test('checks a release\'s files against KONZILO_SIGNING_PUBLIC_KEY\'s key, else, on a server, the server\'s own, where the install line keeps it, else the one beside the launcher', () => {
+  const server = join(folder, 'etc-konzilo.pub');
+  writeFileSync(server, key.publicKey);
+  const beside = fileURLToPath(new URL('../compose/image-signing-key.pub', import.meta.url));
+  assert.equal(keyFileOf({ KONZILO_SIGNING_PUBLIC_KEY: keyFile, KONZILO_ON_SERVER: '1' }, { serverKey: server }), keyFile);
+  assert.equal(keyFileOf({ KONZILO_ON_SERVER: '1' }, { serverKey: server }), server);
+  assert.equal(keyFileOf({ KONZILO_ON_SERVER: '1' }, { serverKey: join(folder, 'none.pub') }), beside, 'a server without its own key takes the one beside the launcher');
+  assert.equal(keyFileOf({}, { serverKey: server }), beside, 'a computer has no server\'s key');
+});
+
 describe('on a server', () => {
   let address;
   let docker;
@@ -357,5 +430,74 @@ esac
     assert.equal(again.said.version, '0.43.1');
     assert.equal(again.stderr, '');
     assert.equal(address.asked.length, asking);
+  });
+
+  // The server's own Konzilo's command, as the install line installs it, says that it runs on a
+  // server, where there is no Node or npm of the machine's own, so that what it takes outside a
+  // site's folder, such as for `konzilo new-site`, installs and runs as in a server's site.
+  test('outside a site\'s folder on a server, takes the newest release on Node and npm from the release\'s image', async () => {
+    const store = join(folder, 'store-server-outside');
+    const within = join(folder, 'outside-on-server');
+    mkdirSync(within, { recursive: true });
+    const ranOnImage = () => readFileSync(asked, 'utf8').split('\n').filter((line) => line === 'Node from the image ran').length;
+    const before = ranOnImage();
+    const ran = await launch(['new-site', 'site'], { cwd: within, env: { PATH: `${docker}:${process.env.PATH}`, KONZILO_ON_SERVER: '1', KONZILO_RELEASE_ADDRESS: address.address, KONZILO_STORE: store } });
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.equal(ran.said.version, '0.44.0');
+    assert.equal(ran.said.env.KONZILO_SITE_DIR, null);
+    assert.ok(existsSync(join(store, 'node', '26.15.0-444444444444', 'node')), 'Node from the release\'s image');
+    assert.equal(ranOnImage(), before + 1, 'the release\'s command ran on the image\'s Node');
+  });
+
+  // A server's settings are server.env's, which the launcher reads where its environment names no
+  // release address, so that the account's shell, a timer and the install line take the same one.
+  test('in a server\'s site, takes the release address server.env names where the environment names none, and hands it on', async () => {
+    const live = site('live-address', { konzilo: '0.44' });
+    writeFileSync(join(live, 'server.env'), `KONZILO_PUBLIC_HOST=example.org\nKONZILO_RELEASE_ADDRESS="${address.address}" # the test's\n`);
+    const store = join(folder, 'store-server-address');
+    const ran = await launch(['start'], { cwd: live, env: { PATH: `${docker}:${process.env.PATH}`, KONZILO_STORE: store } });
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.equal(ran.said.version, '0.44.0');
+    assert.equal(ran.said.env.KONZILO_RELEASE_ADDRESS, address.address);
+    // The environment's goes before server.env's.
+    const silent = await silentAddress();
+    const other = site('live-other-address', { konzilo: '0.44' });
+    writeFileSync(join(other, 'server.env'), `KONZILO_RELEASE_ADDRESS=${address.address}\n`);
+    const refused = await launch(['start'], { cwd: other, env: { PATH: `${docker}:${process.env.PATH}`, KONZILO_STORE: join(folder, 'store-server-other'), KONZILO_RELEASE_ADDRESS: silent } });
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, new RegExp(`the release address, ${silent.replaceAll('.', '\\.').replaceAll('/', '\\/')}, did not answer`));
+  });
+  test('refuses a server\'s site whose package.json names no major, or that has none, as a site\'s folder, since it holds server.env, and asks the address nothing', async () => {
+    const asked = address.asked.length;
+    const none = site('live-no-major', undefined, { description: false });
+    writeFileSync(join(none, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+    const ran = await launch(['--version'], { cwd: none, env: { PATH: `${docker}:${process.env.PATH}`, KONZILO_STORE: join(folder, 'store-server-none'), KONZILO_RELEASE_ADDRESS: address.address } });
+    assert.equal(ran.status, 1);
+    assert.equal(ran.stderr, `konzilo: the site's ${join(none, 'package.json')} names no major of Konzilo: engines.konzilo names the major of Konzilo a site is made for, such as "1", or below 1.0.0 the minor, such as "0.43"\n`);
+    const bare = join(folder, 'sites', 'live-bare');
+    mkdirSync(bare, { recursive: true });
+    writeFileSync(join(bare, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+    assert.match((await launch(['start'], { cwd: bare, env: { PATH: `${docker}:${process.env.PATH}`, KONZILO_STORE: join(folder, 'store-server-none'), KONZILO_RELEASE_ADDRESS: address.address } })).stderr, /^konzilo: the site's folder, .*\/live-bare, holds no package\.json, whose engines\.konzilo names the major/);
+    assert.equal(address.asked.length, asked);
+  });
+});
+
+describe('run from a folder a symbolic link leads to', () => {
+  test('runs all the same, as a machine whose folder of programs is a link has it', async () => {
+    const linked = join(folder, 'linked-launcher');
+    symlinkSync(dirname(LAUNCHER), linked);
+    const silent = await silentAddress();
+    const ran = spawnSync(process.execPath, [join(linked, 'main.js'), '--version'], { cwd: folder, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: join(folder, 'home-linked'), KONZILO_SIGNING_PUBLIC_KEY: keyFile, KONZILO_RELEASE_ADDRESS: silent } });
+    assert.equal(ran.status, 1, ran.stderr);
+    assert.match(ran.stderr, /^konzilo: the release address, .*, did not answer/);
+  });
+
+  test('runs all the same through a link to the launcher itself, as a command named konzilo that leads to it', async () => {
+    const command = join(folder, 'konzilo-link');
+    symlinkSync(LAUNCHER, command);
+    const silent = await silentAddress();
+    const ran = spawnSync(process.execPath, [command, '--version'], { cwd: folder, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: join(folder, 'home-linked'), KONZILO_SIGNING_PUBLIC_KEY: keyFile, KONZILO_RELEASE_ADDRESS: silent } });
+    assert.equal(ran.status, 1, ran.stderr);
+    assert.match(ran.stderr, /^konzilo: the release address, .*, did not answer/);
   });
 });

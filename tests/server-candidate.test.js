@@ -6,14 +6,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
-import { handedReleases, handOver, inputOf, refusalsOf, unlikeMade } from '../server/lib/candidate.js';
-import { pack } from '../server/lib/release.js';
+import { handedReleases, handOver, inputOf, refusalsOf, unlikeMade, versionsAfter } from '../server/lib/candidate.js';
+import { BROKEN_EDITORS, breakEditors, pack, rewriteCompose } from '../server/lib/release.js';
 
+const core = fileURLToPath(new URL('../', import.meta.url));
 const work = mkdtempSync(join(tmpdir(), 'konzilo-candidate-test-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 
@@ -31,6 +33,15 @@ const checkout = (name) => {
   git(folder, 'commit', '--quiet', '-m', 'First');
   return folder;
 };
+
+describe('the releases after the candidate', () => {
+  test('are its patch, the next major\'s first and that one\'s patch, each a plain version, so that a server takes it as a release', () => {
+    assert.deepEqual(versionsAfter('0.42.0'), { this: '0.42.0', patch: '0.42.1', major: '0.43.0', after: '0.43.1' }, 'below 1.0.0 the minor is the major');
+    assert.deepEqual(versionsAfter('0.41.7'), { this: '0.41.7', patch: '0.41.8', major: '0.42.0', after: '0.42.1' });
+    assert.deepEqual(versionsAfter('1.4.2'), { this: '1.4.2', patch: '1.4.3', major: '2.0.0', after: '2.0.1' });
+    assert.deepEqual(versionsAfter('2.0.0-rc.1'), { this: '2.0.0-rc.1', patch: '2.0.1', major: '3.0.0', after: '3.0.1' });
+  });
+});
 
 describe('the input a release is made of', () => {
   test('is the commit and whatever the tree holds beside it, so that a file changed between the making and the use is seen', () => {
@@ -71,6 +82,36 @@ describe('the package of a release', () => {
   });
 });
 
+describe('the Compose files of the release after', () => {
+  test('have editors move the service\'s data forward and stop, never restarted, and change nothing else', () => {
+    const text = readFileSync(join(core, 'compose/compose.yaml'), 'utf8');
+    const broken = breakEditors(text);
+    const editors = (yaml) => yaml.slice(yaml.indexOf('\n  editors:\n'), yaml.indexOf('\n  visitors:\n'));
+    assert.match(editors(broken), /restart: "no"/);
+    assert.ok(editors(broken).includes(`command: ["node", "-e", ${JSON.stringify(BROKEN_EDITORS)}]`), editors(broken));
+    assert.match(BROKEN_EDITORS, /PRAGMA user_version = 999/);
+    assert.equal(broken.replace(editors(broken), ''), text.replace(editors(text), ''), 'every other service as it was');
+    assert.throws(() => breakEditors('services:\n  web: {}\n'), /no editors/);
+  });
+
+  test('are written into the release\'s Compose asset before it is signed, every other file as it was, in its order', () => {
+    const folder = join(work, 'asset');
+    mkdirSync(join(folder, 'compose'), { recursive: true });
+    writeFileSync(join(folder, 'versions.env'), 'NODE_RELEASE=1\n');
+    copyFileSync(join(core, 'compose/compose.yaml'), join(folder, 'compose/compose.yaml'));
+    writeFileSync(join(folder, 'compose/server.yaml'), 'services: {}\n');
+    const asset = join(work, 'konzilo-compose-0.43.1.tgz');
+    execFileSync('tar', ['-c', '-z', '-f', asset, '-C', folder, 'versions.env', 'compose/compose.yaml', 'compose/server.yaml']);
+    rewriteCompose(asset, breakEditors);
+    assert.deepEqual(execFileSync('tar', ['-t', '-z', '-f', asset], { encoding: 'utf8' }).trim().split('\n'), ['versions.env', 'compose/compose.yaml', 'compose/server.yaml']);
+    const out = join(work, 'asset-out');
+    mkdirSync(out);
+    execFileSync('tar', ['-x', '-z', '-f', asset, '-C', out]);
+    assert.equal(readFileSync(join(out, 'compose/compose.yaml'), 'utf8'), breakEditors(readFileSync(join(core, 'compose/compose.yaml'), 'utf8')));
+    assert.equal(readFileSync(join(out, 'versions.env'), 'utf8'), 'NODE_RELEASE=1\n');
+  });
+});
+
 describe('the releases one invocation hands its files', () => {
   const key = join(work, 'cosign.pub');
   writeFileSync(key, 'a public key\n');
@@ -82,11 +123,11 @@ describe('the releases one invocation hands its files', () => {
     releases: join(work, 'releases'),
     publicKey: key,
     made: {
-      '0.42.0-rc.1': { tag: 'v0.42.0-rc.1', role: 'before', scanned: false, images: { 'konzilo-web': image('a') }, package: { file: 'p', sha256: 'e'.repeat(64) } },
       '0.42.0': { tag: 'v0.42.0', role: 'candidate', scanned: true, images: { 'konzilo-web': image('b') }, package: { file: 'p', sha256: 'f'.repeat(64) } },
+      '0.42.1': { tag: 'v0.42.1', role: 'patch', scanned: false, images: { 'konzilo-web': image('a') }, package: { file: 'p', sha256: 'e'.repeat(64) } },
     },
   };
-  const wanted = [{ version: '0.42.0-rc.1', role: 'before', scan: false }, { version: '0.42.0', role: 'candidate', scan: true }];
+  const wanted = [{ version: '0.42.0', role: 'candidate', scan: true }, { version: '0.42.1', role: 'patch', scan: false }];
 
   test('are written once and read back as they were made, with nothing for a file to remove', () => {
     const file = handOver(releases, { folder: work, input });
@@ -102,8 +143,8 @@ describe('the releases one invocation hands its files', () => {
     const other = join(work, 'other.pub');
     writeFileSync(other, 'another key\n');
     assert.deepEqual(refusalsOf(manifest, { wanted, input, publicKey: other }), ['they are signed by another key than the one checked against']);
-    assert.deepEqual(refusalsOf(manifest, { wanted: [...wanted, { version: '0.42.1-rc.1', role: 'after', scan: false }], input, publicKey: key }), ['no release 0.42.1-rc.1 was made']);
-    assert.deepEqual(refusalsOf(manifest, { wanted: [{ version: '0.42.0', role: 'before', scan: false }], input, publicKey: key }), ['0.42.0 was made as the candidate, not as the release before']);
+    assert.deepEqual(refusalsOf(manifest, { wanted: [...wanted, { version: '0.43.1', role: 'after', scan: false }], input, publicKey: key }), ['no release 0.43.1 was made']);
+    assert.deepEqual(refusalsOf(manifest, { wanted: [{ version: '0.42.0', role: 'major', scan: false }], input, publicKey: key }), ['0.42.0 was made as the candidate, not as the newer major']);
     const unscanned = structuredClone(manifest);
     unscanned.made['0.42.0'].scanned = false;
     assert.deepEqual(refusalsOf(unscanned, { wanted, input, publicKey: key }), ['0.42.0 was not scanned']);
@@ -112,14 +153,14 @@ describe('the releases one invocation hands its files', () => {
   test('are refused where an image is not named by its digest or lacks a platform', () => {
     const manifest = JSON.parse(readFileSync(handOver(releases, { folder: work, input }), 'utf8'));
     manifest.made['0.42.0'].images['konzilo-web'].reference = '127.0.0.1:5000/konzilo/konzilo-web:0.42.0';
-    delete manifest.made['0.42.0-rc.1'].images['konzilo-web'].platforms['linux/arm64'];
+    delete manifest.made['0.42.1'].images['konzilo-web'].platforms['linux/arm64'];
     assert.deepEqual(refusalsOf(manifest, { wanted, input, publicKey: key }), [
-      '0.42.0-rc.1: konzilo-web is for linux/amd64, not linux/amd64 and linux/arm64',
       '0.42.0: konzilo-web is not named by its digest',
+      '0.42.1: konzilo-web is for linux/amd64, not linux/amd64 and linux/arm64',
     ]);
   });
 
-  test('says where what reached a file\'s site repository is not what was made, by the package\'s SHA-256 and the images\' digests', () => {
+  test('says where what reached a file\'s server is not what was made, by the package\'s SHA-256 and the images\' digests', () => {
     const manifest = JSON.parse(readFileSync(handOver(releases, { folder: work, input }), 'utf8'));
     const candidate = { file: 'budgets', version: '0.42.0', package: 'f'.repeat(64), images: [image('b').reference] };
     assert.deepEqual(unlikeMade(manifest, [candidate, { ...candidate, file: 'site' }]), []);

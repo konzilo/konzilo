@@ -12,6 +12,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { written } from '../scripts/install-script.js';
+
 const core = fileURLToPath(new URL('../', import.meta.url));
 const LINE = join(core, 'compose/konzilo-install.sh');
 
@@ -62,7 +64,6 @@ test('writes server.env from the flags alone, with no terminal', () => {
   const { status, out, err } = line(FLAGS, 'gather; settings_text');
   assert.equal(status, 0, err);
   assert.deepEqual(settings(out), {
-    COMPOSE_FILE: 'compose.yaml:vendor/konzilo/compose/server.yaml',
     COMPOSE_PROFILES: '',
     KONZILO_PORT_MAIL: '',
     KONZILO_SECRETS: '/srv/konzilo/secrets',
@@ -90,11 +91,11 @@ test('names each setting a flag gives that is not asked for by default, and any 
       '--smtp-user', 'konzilo@example.org', '--smtp-password-file', join(folder, 'password'), '--smtp-protocol', 'smtp+starttls',
       '--backup-ssh-key', join(folder, 'ssh-key'), '--backup-known-hosts', join(folder, 'known-hosts'),
       '--certificate-ca=https://acme-staging-v02.api.letsencrypt.org/directory', '--certificate-roots', join(folder, 'roots.pem'),
-      '--setting', 'KONZILO_REDIRECT_HOSTS=', '--setting', 'KONZILO_SHARE_LINKS=personal', '--setting', 'COMPOSE_FILE=compose.yaml:vendor/konzilo/compose/server.yaml:more.yaml'], 'gather; settings_text');
+      '--setting', 'KONZILO_REDIRECT_HOSTS=', '--setting', 'KONZILO_SHARE_LINKS=personal', '--setting', 'COMPOSE_PROFILES=sources', '--setting', 'COMPOSE_FILE=/srv/konzilo/more.yaml'], 'gather; settings_text');
     assert.equal(status, 0, err);
-    assert.equal(out.match(/^COMPOSE_FILE=/gm).length, 1, 'a setting given takes the place of the line the answers give');
+    assert.equal(out.match(/^COMPOSE_PROFILES=/gm).length, 1, 'a setting given takes the place of the line the answers give');
     const given = settings(out);
-    assert.equal(given.COMPOSE_FILE, 'compose.yaml:vendor/konzilo/compose/server.yaml:more.yaml');
+    assert.deepEqual([given.COMPOSE_PROFILES, given.COMPOSE_FILE], ['sources', '/srv/konzilo/more.yaml']);
     assert.deepEqual([given.KONZILO_FORGEJO_SMTP_USER, given.KONZILO_FORGEJO_SMTP_PASSWORD_FILE, given.KONZILO_FORGEJO_MAIL_PROTOCOL], ['konzilo@example.org', '/srv/konzilo/secrets/forgejo-smtp-password', 'smtp+starttls']);
     assert.deepEqual([given.KONZILO_BACKUP_1, given.KONZILO_BACKUP_1_LEVEL, given.KONZILO_BACKUP_SSH_KEY_FILE, given.KONZILO_BACKUP_KNOWN_HOSTS_FILE], ['sftp:backup@backup.example.net:/srv/backups/site', 'extended', '/srv/konzilo/secrets/backup-ssh-key', '/srv/konzilo/secrets/backup-known-hosts']);
     assert.equal(given.KONZILO_BACKUP_1_ACCESS_FILE, undefined);
@@ -124,6 +125,12 @@ test('refuses a run with no terminal that lacks an answer, naming each missing o
   const { status, err } = line(['--repository', 'git@github.com:acme/site.git', '--public-host', 'example.org'], 'gather; echo went on');
   assert.equal(status, 2);
   assert.equal(err.trim(), 'konzilo-install: with no terminal, every answer is an option, and these are missing: --admin-host --certificate-email --smtp --mail-from --first-admin-username --first-admin-name --first-admin-email --backup');
+  // The repository is none where none is given, and asked at a terminal, an empty answer none.
+  const none = line(FLAGS.slice(2), 'gather; printf "[%s]\\n" "$repository"');
+  assert.equal(none.status, 0, none.err);
+  assert.equal(none.out, '[]\n');
+  const asked = line(FLAGS.slice(2), 'gather; printf "[%s]\\n" "$repository"', { ask: true, input: '\n' });
+  assert.equal(asked.out, '[]\n', asked.err);
 });
 
 test('refuses an answer the site would refuse, naming its flag', () => {
@@ -203,13 +210,17 @@ test('restores the site where --restore asks and the project holds nothing, and 
   assert.equal(restoring(['--restore']).out, `ran ${command} restore\nchanged=1\n`);
 }));
 
-test('holds the core\'s maintainers\' public key, as compose/ does, and reads its pins of Docker from the release the site pins', () => {
+test('holds the core\'s maintainers\' public key, as compose/ does, once, and carries the launcher and its release\'s pins as scripts/install-script.js writes them', () => {
   const { out } = line([], 'printf "%s\\n" "$IMAGE_SIGNING_KEY"');
-  assert.equal(out, readFileSync(join(core, 'compose/image-signing-key.pub'), 'utf8'));
+  const key = readFileSync(join(core, 'compose/image-signing-key.pub'), 'utf8');
+  assert.equal(out, key);
   const text = readFileSync(LINE, 'utf8');
-  const versions = readFileSync(join(core, 'versions.env'), 'utf8');
-  for (const [, pin] of text.matchAll(/\$\(pin ([A-Z_]+)\)/g)) assert.match(versions, new RegExp(`^${pin}=`, 'm'), pin);
-  assert.match(text, /\$\(pin DOCKER\)/);
+  assert.equal(text.split(key.trim().split('\n')[1]).length, 2, 'the key\'s text once, which a test may put another in place of');
+  assert.equal(text, written(text), 'run node scripts/install-script.js');
+  const pins = line([], 'printf "%s\\n" "$DOCKER" "$DOCKER_COMPOSE" "$NODE_RELEASE" "$NODE_DIGEST"').out.trim().split('\n');
+  const versions = (name) => execFileSync('sh', [join(core, 'scripts/versions'), name], { encoding: 'utf8' }).trim();
+  assert.deepEqual(pins, ['DOCKER', 'DOCKER_COMPOSE', 'NODE_RELEASE', 'NODE_DIGEST'].map(versions));
+  assert.doesNotMatch(text, /vendor\//, 'a site\'s files hold none of Konzilo');
   assert.equal(spawnSync('bash', ['-n', LINE]).status, 0);
 });
 
@@ -505,68 +516,84 @@ test('lets in SSH at the ports it is given, with 80 and 443', () => inFolder((ro
   for (const tables of ['iptables', 'ip6tables']) assert.ok(rules.includes(`${tables} -w -A KONZILO-INPUT -p tcp -m multiport --dports 22,2222,80,443 -j RETURN`), rules);
 }));
 
-test('gives the account that owns the site Compose\'s two files of settings in a login shell, with a terminal or without one', () => inFolder((root) => {
-  const made = line([], 'id() { return 0; }; folder() { mkdir -p "$1"; }; chown() { :; }; owner_account; owner_account', { root });
-  assert.equal(made.status, 0, made.err);
+test('gives the account that owns the site a name in Git, which its commits on the server are by, where it has none', () => inFolder((root) => {
   const home = join(root, 'srv/konzilo');
-  assert.equal(readFileSync(join(home, '.profile'), 'utf8').match(/^export COMPOSE_ENV_FILES=\.env,server\.env$/gm).length, 1, 'once, at a second run too');
-  // As `sudo -u konzilo -i sh -c '…'` runs it: a login shell, with no terminal.
-  const shell = spawnSync('bash', ['--login', '-c', 'sh -c \'printf %s "$COMPOSE_ENV_FILES"\''], { encoding: 'utf8', env: { HOME: home, PATH: process.env.PATH } });
-  assert.equal(shell.stdout, '.env,server.env');
+  mkdirSync(home, { recursive: true });
+  const made = line([], `id() { return 0; }; folder() { mkdir -p "$1"; }; chown() { :; }; hostname() { echo site-1; }; as_owner() { HOME="${home}" "$@"; }; owner_account; owner_account; git config --file "${home}/.gitconfig" --get-all user.name; git config --file "${home}/.gitconfig" user.email`, { root });
+  assert.equal(made.status, 0, made.err);
+  assert.equal(made.out, 'konzilo\nkonzilo@site-1\n', 'once, at a second run too');
+  assert.equal(existsSync(join(home, '.profile')), false, 'Compose\'s settings are Konzilo\'s command\'s to name');
 }));
 
-test('reads the settings by Compose in the site\'s folder, as the account that owns it, the server\'s after the site\'s', () => inFolder((root) => {
+test('reads the settings by Konzilo\'s command in the site\'s folder, as the account that owns it, the server\'s after the site\'s', () => inFolder((root) => {
   mkdirSync(join(root, 'srv/konzilo/site'), { recursive: true });
   const read = line([], 'as_owner() { printf "%s|%s\\n" "$PWD" "$*"; }; read_settings; printf "%s\\n" "$settings_read"', { root });
   assert.equal(read.status, 0, read.err);
-  assert.equal(read.out, `${join(root, 'srv/konzilo/site')}|env COMPOSE_ENV_FILES=.env,server.env docker compose config --environment\n`);
+  assert.equal(read.out, `${join(root, 'srv/konzilo/site')}|${join(root, 'usr/local/bin/konzilo')} compose config --environment\n`);
 }));
 
-test('runs the konzilo command with the dependencies the release\'s lock pins, each checked by its integrity, and none of their install scripts', () => inFolder((root) => {
-  const commandFile = join(root, 'konzilo');
-  const wrote = line([], `write_file() { [ "$1" = "$COMMAND" ] && cat >"${commandFile}" || cat >/dev/null; }; konzilo_command`, { root });
-  assert.equal(wrote.status, 0, wrote.err);
-  chmodSync(commandFile, 0o755);
-  // A site that pins a release: its package, which holds a command that says what it was given, and
-  // the release's lock and reader of its pins.
-  const site = join(root, 'site');
-  mkdirSync(join(root, 'package/package/bin'), { recursive: true });
-  writeFileSync(join(root, 'package/package/package.json'), '{"name":"@kntnt/konzilo","version":"1.2.3","type":"module","dependencies":{"yaml":"2.9.1"}}\n');
-  writeFileSync(join(root, 'package/package/bin/konzilo.js'), 'console.log(`ran ${process.argv.slice(2).join(\' \')}`);\n');
-  mkdirSync(join(site, 'vendor/konzilo/scripts'), { recursive: true });
-  execFileSync('tar', ['-c', '-z', '-f', join(site, 'vendor/kntnt-konzilo-1.2.3.tgz'), '-C', join(root, 'package'), 'package']);
-  writeFileSync(join(site, 'vendor/konzilo/package-lock.json'), '{"lockfileVersion":3}\n');
-  writeFileSync(join(site, 'vendor/konzilo/scripts/versions'), 'case $1 in NODE_RELEASE) echo 26.15.0 ;; NODE_DIGEST) echo abc ;; esac\n');
-  // Docker, which hands out Node, this machine's, and runs npm by recording what it is asked, as
-  // npm ci would, given the lock beside the package's manifest.
+test('makes a site of the server\'s own where no repository is named, by konzilo new-site, at the release address given, and clones one where it is', () => inFolder((root) => {
+  mkdirSync(join(root, 'srv/konzilo'), { recursive: true });
+  const stubs = `as_owner() { printf "%s|%s\\n" "$PWD" "$*"; }; site_repository() { echo cloned; }`;
+  const made = line(['--setting', 'KONZILO_RELEASE_ADDRESS=https://releases.example.org/konzilo'], `${stubs}; site_folder; echo "changed=$changed"`, { root });
+  assert.equal(made.status, 0, made.err);
+  assert.equal(made.out, `${join(root, 'srv/konzilo')}|env KONZILO_RELEASE_ADDRESS=https://releases.example.org/konzilo ${join(root, 'usr/local/bin/konzilo')} new-site site\nchanged=1\n`);
+  assert.match(made.err, /making the site in .*\/srv\/konzilo\/site, a Git repository of the server's own, on Konzilo's built-in templates/);
+  assert.equal(line([], `${stubs}; site_folder`, { root }).out, `${join(root, 'srv/konzilo')}|${join(root, 'usr/local/bin/konzilo')} new-site site\n`, 'the default address where none is given');
+  assert.equal(line(['--repository', 'https://git.example.org/site.git'], `${stubs}; site_folder`, { root }).out, 'cloned\n');
+  // A folder made before stands.
+  mkdirSync(join(root, 'srv/konzilo/site/.git'), { recursive: true });
+  assert.equal(line([], `${stubs}; site_folder; echo "changed=$changed"`, { root }).out, 'changed=0\n');
+  const failed = line([], 'as_owner() { return 1; }; rm -rf "$SITE_FOLDER"; site_folder; echo went on', { root });
+  assert.equal(failed.status, 1);
+  assert.match(failed.err, /cannot make the site in .*\/srv\/konzilo\/site, as said above$/m);
+}));
+
+test('takes the release the site runs before anything starts, refusing files that name no major, or one with no release', () => inFolder((root) => {
+  mkdirSync(join(root, 'srv/konzilo/site'), { recursive: true });
+  const taken = line([], 'as_owner() { printf "%s|%s\\n" "$PWD" "$*" >&2; echo 0.43.1; }; site_release; echo went on', { root });
+  assert.equal(taken.status, 0, taken.err);
+  assert.equal(taken.out, 'went on\n');
+  assert.equal(taken.err, `${join(root, 'srv/konzilo/site')}|${join(root, 'usr/local/bin/konzilo')} --version\nkonzilo-install: the site runs Konzilo 0.43.1\n`);
+  const refused = line([], 'as_owner() { echo "konzilo: the site\'s package.json names no major of Konzilo" >&2; return 1; }; site_release; echo went on', { root });
+  assert.equal(refused.status, 1);
+  assert.equal(refused.out, '');
+  assert.match(refused.err, /names no major of Konzilo\nkonzilo-install: the site in .*\/srv\/konzilo\/site runs no release of Konzilo, as said above, so nothing is started; once that is put right, run the line again\n$/);
+}));
+
+test('installs Konzilo\'s command as the launcher it carries, on Node from the image its release pins, with the core\'s maintainers\' key beside it, saying it runs on a server', () => inFolder((root) => {
+  // Docker, which hands out Node, this machine's, as a script that runs it, saying what it was asked.
   mkdirSync(join(root, 'bin'));
   writeFileSync(join(root, 'bin/docker'), [
     '#!/bin/bash',
     `printf '%s\\n' "$*" >>"${root}/docker"`,
-    'case $1 in',
-    `cp) printf '#!/bin/sh\\nexec ${process.execPath} "$@"\\n' >"\${3}"; chmod +x "$3" ;;`,
-    'run) for one; do case $one in *:/cli) folder=${one%:/cli} ;; esac; done',
-    '  [ -f "$folder/package-lock.json" ] && [ -f "$folder/package.json" ] || exit 1',
-    '  mkdir -p "$folder/node_modules/yaml" ;;',
-    'esac',
+    `case $1 in cp) printf '#!/bin/sh\\nexec ${process.execPath} "$@"\\n' >"$3"; chmod +x "$3" ;; esac`,
   ].join('\n'));
   chmodSync(join(root, 'bin/docker'), 0o755);
-  const run = (...args) => spawnSync(commandFile, args, { cwd: site, encoding: 'utf8', env: { HOME: root, PATH: `${join(root, 'bin')}:${process.env.PATH}` } });
-  const first = run('update', '--key', 'key.pub');
-  assert.equal(first.status, 0, first.stderr);
-  assert.equal(first.stdout, 'ran update --key key.pub\n');
-  const npm = readFileSync(join(root, 'docker'), 'utf8').split('\n').find((one) => one.startsWith('run '));
-  assert.match(npm, / npm ci --omit=dev --omit=peer --ignore-scripts /);
-  assert.doesNotMatch(npm, /npm install|\/vendor\//);
-  // A second run takes both from the account's cache.
+  const stubs = 'install() { local last=${!#}; if [[ " $* " == *" -d "* ]]; then mkdir -p "$last"; else mkdir -p "${last%/*}"; cp "${@: -2:1}" "$last"; fi; }; holds() { [ -e "$1" ]; }';
+  const env = { PATH: `${join(root, 'bin')}:${process.env.PATH}` };
+  const made = line([], `${stubs}; konzilo_command`, { root, env });
+  assert.equal(made.status, 0, made.err);
+  const asked = readFileSync(join(root, 'docker'), 'utf8');
+  const image = `node:${line([], 'echo "$NODE_RELEASE-bookworm-slim@sha256:$NODE_DIGEST"').out.trim()}`;
+  assert.match(asked, new RegExp(`^create --quiet --name konzilo-install-node-\\d+ ${image.replaceAll('.', '\\.')}$`, 'm'));
+  const launcher = join(root, 'usr/local/lib/konzilo/launcher');
+  assert.equal(readFileSync(join(launcher, 'main.js'), 'utf8'), readFileSync(join(core, 'src/launcher/main.js'), 'utf8'));
+  assert.equal(readFileSync(join(launcher, 'image-signing-key.pub'), 'utf8'), readFileSync(join(core, 'compose/image-signing-key.pub'), 'utf8'));
+  assert.equal(readFileSync(join(root, 'etc/konzilo/image-signing-key.pub'), 'utf8'), readFileSync(join(core, 'compose/image-signing-key.pub'), 'utf8'));
+  const command = readFileSync(join(root, 'usr/local/bin/konzilo'), 'utf8');
+  assert.match(command, /^#!\/bin\/sh\n/);
+  assert.match(command, new RegExp(`\\nKONZILO_ON_SERVER=1 exec '${root}/usr/local/lib/konzilo/node/[^/]+/node' '${launcher}/main\\.js' "\\$@"\\n$`));
+  // It runs the launcher, which, outside a site's folder and with a silent address and no release
+  // kept, says so.
+  chmodSync(join(root, 'usr/local/bin/konzilo'), 0o755);
+  const ran = spawnSync(join(root, 'usr/local/bin/konzilo'), ['--version'], { cwd: root, encoding: 'utf8', env: { ...env, HOME: root, KONZILO_RELEASE_ADDRESS: 'http://127.0.0.1:9/' } });
+  assert.equal(ran.status, 1, `${ran.stdout}${ran.stderr}`);
+  assert.match(ran.stderr, /^konzilo: the release address, http:\/\/127\.0\.0\.1:9\/, did not answer/);
+  // A second run takes Node from the image no more.
   rmSync(join(root, 'docker'));
-  assert.equal(run('start').stdout, 'ran start\n');
+  assert.equal(line([], `${stubs}; konzilo_command; echo "changed=$changed"`, { root, env }).out, 'changed=0\n');
   assert.equal(existsSync(join(root, 'docker')), false);
-  // A release that carries no lock runs nothing.
-  rmSync(join(site, 'vendor/konzilo/package-lock.json'));
-  const unlocked = run('start');
-  assert.equal(unlocked.status, 1);
-  assert.match(unlocked.stderr, /holds no lock of its dependencies, vendor\/konzilo\/package-lock\.json/);
 }));
 
 // The packages of the lock `lock` that `npm ci --omit=dev --omit=peer` installs and whose install

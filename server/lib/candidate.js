@@ -1,4 +1,4 @@
-// The server test's candidate and the releases beside it: the versions each file needs, and the
+// The server test's candidate and the releases after it: the versions each file needs, and the
 // releases one invocation of the test makes once, on this machine, and hands to both its files
 // (scripts/server.js), so that both prove the same images and files. Each file refuses releases
 // made of other files than the checkout holds, signed by another key than it checks against, or
@@ -17,21 +17,25 @@ import { coreImagesIn } from '../../src/core-signatures.js';
 
 const core = fileURLToPath(new URL('../../', import.meta.url));
 
-// The release this checkout is, and the release before it, whose site the site test installs and
-// `konzilo update` takes to this one. No release before 0.41.0, the first that carries the core's
-// images, has any, so at 0.41.0 the test made a stand-in for it from this checkout, under a
-// version before this one's, its images labelled with that version so that their digests differ.
-// From the release after it on, this names the last release, 'v0.41.0' first, and the test takes
-// its files from GitHub's release and its images from GitHub's registry, as a site that pins it does.
-export const RELEASE_BEFORE = 'v0.41.0';
+// The release this checkout is, the candidate, which the line installs the test's sites from.
 export const THIS = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version;
-export const BEFORE = RELEASE_BEFORE ? RELEASE_BEFORE.slice(1) : `${THIS}-rc.1`;
-// A version after this one that does not come up, made from this checkout too, its images labelled
-// with its version, so that a rollback is seen to run this release's images again.
-export const AFTER = THIS.replace(/^(\d+)\.(\d+)\.(\d+)$/, (whole, major, minor, patch) => `${major}.${minor}.${Number(patch) + 1}-rc.1`);
-export const VERSIONS = Object.freeze({ before: BEFORE, this: THIS, after: AFTER });
 
-const ROLES = { before: 'the release before', candidate: 'the candidate', after: 'the release after' };
+// The releases after the candidate `version` that the site test makes of this checkout as
+// stand-ins, each a plain version, as a release's is, so that a server takes it as it takes a
+// release (src/launcher/pick.js), its images labelled with that version, so that their digests
+// differ: the patch within the candidate's major, which `konzilo update` takes by itself; the first
+// of the next major, which it takes only where the site's files, or the owner's --major, name that
+// major; and that major's patch, which does not come up, so that the files and the release before
+// it are seen to come back together. Below 1.0.0 the minor is the major. No release before the
+// candidate is needed, since the site is installed from it (ADR 0013).
+export function versionsAfter(version) {
+  const [, major, minor, patch] = /^(\d+)\.(\d+)\.(\d+)/.exec(version).map(Number);
+  const next = major === 0 ? `0.${minor + 1}.0` : `${major + 1}.0.0`;
+  return { this: version, patch: `${major}.${minor}.${patch + 1}`, major: next, after: next.replace(/\.0$/, '.1') };
+}
+export const VERSIONS = Object.freeze(versionsAfter(THIS));
+
+const ROLES = { candidate: 'the candidate', patch: 'the patch after it', major: 'the newer major', after: 'the release after' };
 
 const sha256 = (...parts) => {
   const hash = createHash('sha256');
@@ -100,16 +104,10 @@ export function handedReleases(file, { wanted, input, publicKey }) {
   return { ...manifest, handed: true, remove: () => {} };
 }
 
-// What a site repository made from the release `version` holds of it, as `new-site --release`
-// fetched it: { version, package, images }, the SHA-256 of its package and its core's images, by
-// digest, as its Compose file names them.
-export function reachedOf(repository, version) {
-  return {
-    version,
-    package: createHash('sha256').update(readFileSync(join(repository.work, 'vendor', `kntnt-konzilo-${version}.tgz`))).digest('hex'),
-    images: coreImagesIn(repository.read('vendor/konzilo/compose/compose.yaml')),
-  };
-}
+// What reached a server of the release `version`, as its release store holds it: { version,
+// package, images }, `package` the SHA-256 of the package, as `sha256sum` says it, and `images` the
+// core's images, by digest, as the Compose file `compose` names them.
+export const reachedOf = ({ version, sha256sum, compose }) => ({ version, package: sha256sum.trim().split(/\s/)[0], images: coreImagesIn(compose) });
 
 // Where what reached each file, `reached`, [{ file, version, package, images }], is not what the
 // invocation made, as `manifest` records it: none where both files took the same.

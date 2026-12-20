@@ -4,12 +4,13 @@
 // array of releases, each `{ tag_name, draft, prerelease, assets: [{ name, browser_download_url }] }`,
 // with the next page, where there is one, in a `Link` header's `rel="next"`, as GitHub pages it.
 //
-// GitHub answers a signed-out client 60 times an hour from one address, so the launcher on a
-// computer keeps the last answer in the store and asks again only once it is older than a while.
+// GitHub answers 60 requests an hour from one IP address signed out, so the launcher on a computer
+// keeps the last answer in the store and asks again only once it is older than a while.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { writeWhole } from './files.js';
 import { versionOf } from './pick.js';
 
 export const RELEASE_ADDRESS = 'https://api.github.com/repos/konzilo/konzilo/releases?per_page=100';
@@ -23,6 +24,10 @@ const PAGES = 10;
 
 // How long it waits for each answer.
 const WAIT = 20_000;
+
+// Why the fetch that failed with `error` failed, as Node's fetch says it: the code or the message of
+// its cause, else its own message.
+export const whyUnfetched = (error) => error.cause?.code ?? error.cause?.message ?? error.message;
 
 // The address did not answer, or answered with nothing it could read: `why` says how.
 export class AddressSilence extends Error {
@@ -80,7 +85,7 @@ export async function listedReleases({ address, store, maxAge = 0, fetch: get = 
       // type, application/vnd.github+json, has been answered 500 without a compressed answer asked.
       answer = await get(page, { headers: { accept: 'application/json', 'user-agent': 'konzilo' }, signal: AbortSignal.timeout(WAIT) });
     } catch (error) {
-      throw new AddressSilence(address, error.cause?.code ?? error.cause?.message ?? error.message);
+      throw new AddressSilence(address, whyUnfetched(error));
     }
     if (!answer.ok) throw new AddressSilence(address, `it answered ${answer.status}${answer.statusText ? ` ${answer.statusText}` : ''}`);
     try {
@@ -92,9 +97,7 @@ export async function listedReleases({ address, store, maxAge = 0, fetch: get = 
   }
   if (store) {
     mkdirSync(store, { recursive: true });
-    const file = keptFile(store);
-    writeFileSync(`${file}.new-${process.pid}`, `${JSON.stringify({ address, read: now, releases })}\n`);
-    renameSync(`${file}.new-${process.pid}`, file);
+    writeWhole(keptFile(store), `${JSON.stringify({ address, read: now, releases })}\n`);
   }
   return { releases, asked: true };
 }
