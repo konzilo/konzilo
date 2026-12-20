@@ -29,6 +29,7 @@ import { freshCode, openEditor, seeded, signIn as signInThrough, throughForgejo,
 import { PROFILE, watchSite } from './failure-watch.js';
 import { readReach, withReach } from './reach.js';
 import { BUILDER_FILES, PROFILES, profileNamed, profiling, stepsOfStart } from './start-steps.js';
+import { freePortNow, startOnFreePorts } from './taken-port.js';
 
 export { freshCode, openEditor, PROFILES, seeded, throughForgejo, usedCode };
 
@@ -194,6 +195,13 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     mail: `http://${host}:${ports.mail}`,
   };
   const state = (file) => compose('run', '--rm', '--entrypoint', 'cat', 'code', `/state/${file}`).trim();
+  // Gives the host `which` the port `port`, which the next start takes, and gives the port.
+  const moveTo = (which, port) => {
+    ports[which] = port;
+    env[`KONZILO_PORT_${which.toUpperCase()}`] = String(port);
+    origin[which] = `http://${host}:${port}`;
+    return port;
+  };
 
   let starts = 0;
   const site = {
@@ -207,12 +215,22 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     built: false,
     compose,
     // Starts the site and waits for it: its images built first with `--build`, or at its first
-    // start where they are its own, and that first start timed step by step.
+    // start where they are its own, and that first start timed step by step. A start that finds a
+    // host's port taken meanwhile gives that host another and starts once more, saying so
+    // (taken-port.js).
     up: (...args) => {
       try {
         if (args.includes('--build') || (images && !site.built)) buildImages(site);
         const from = Date.now();
-        const said = compose('up', '--wait', '--wait-timeout', '600', ...args.filter((arg) => arg !== '--build'));
+        const said = startOnFreePorts({
+          start: () => compose('up', '--wait', '--wait-timeout', '600', ...args.filter((arg) => arg !== '--build')),
+          ports,
+          choose: (which) => moveTo(which, freePortNow()),
+          say: (words) => {
+            process.stderr.write(`${site.project}: ${words}\n`);
+            givenRun()?.mark({ mark: 'site', step: 'port taken', project: site.project, words });
+          },
+        });
         const to = Date.now();
         starts += 1;
         if (starts === 1) for (const one of readStart(site)) note(site, one);
@@ -230,9 +248,7 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     // Gives a host, `site`, `admin`, `git`, `preview` or `mail`, a port of its own, free just now, which
     // the next start takes, as a developer's copy does whose port was taken.
     async move(which) {
-      ports[which] = await freePort();
-      env[`KONZILO_PORT_${which.toUpperCase()}`] = String(ports[which]);
-      origin[which] = `http://${host}:${ports[which]}`;
+      moveTo(which, await freePort());
     },
     // What is left of the site, each as `<kind> <name>`, which it also says.
     remove() {

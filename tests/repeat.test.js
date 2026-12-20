@@ -142,11 +142,36 @@ test('names what a run left in Docker, and the runs are not clean', async () => 
   }
 });
 
+test('runs only the tests a name picks out, where one is given, and says which in its result', async () => {
+  const { notes, root, work, env, done } = setUp();
+  // Each call's work in a folder of its own, as each command's is.
+  const own = (name) => {
+    mkdirSync(join(work, name));
+    return join(work, name);
+  };
+  try {
+    const none = await repeatFile({ root, file: 'acceptance/one.test.js', times: 2, pattern: 'no test is called this', work: own('none'), env, docker: docker(), say: () => {}, quiet: true });
+    assert.equal(none.passed, 2);
+    assert.equal(none.pattern, 'no test is called this');
+    assert.deepEqual(readdirSync(notes), []);
+    const picked = await repeatFile({ root, file: 'acceptance/one.test.js', times: 2, pattern: 'from a fresh clone$', work: own('picked'), env, docker: docker(), say: () => {}, quiet: true });
+    assert.equal(picked.passed, 2);
+    assert.equal(picked.pattern, 'from a fresh clone$');
+    assert.equal(readdirSync(notes).length, 2);
+    // Without a name, every test of the file runs, and the result names none.
+    const whole = await repeatFile({ root, file: 'acceptance/one.test.js', times: 1, work: own('whole'), env, docker: docker(), say: () => {}, quiet: true });
+    assert.equal(whole.pattern, null);
+    assert.equal(readdirSync(notes).length, 3);
+  } finally {
+    done();
+  }
+});
+
 test('refuses, before taking any turn, a run with no acceptance file or no number of runs', async () => {
   const { spawnSync } = await import('node:child_process');
   const script = new URL('../scripts/repeat.js', import.meta.url).pathname;
   const { KONZILO_TURN, ...env } = process.env;
-  for (const args of [[], ['README.md'], ['acceptance/no-such-file.test.js'], ['acceptance/compose.test.js', '--times', '0'], ['--no-reach'], ['acceptance/compose.test.js', '--no-record']]) {
+  for (const args of [[], ['README.md'], ['acceptance/no-such-file.test.js'], ['acceptance/compose.test.js', '--times', '0'], ['acceptance/compose.test.js', '--test-name-pattern'], ['acceptance/compose.test.js', '--no-such-option'], ['--no-reach'], ['acceptance/compose.test.js', '--no-record']]) {
     const run = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env });
     assert.equal(run.status, 2, args.join(' '));
     assert.match(run.stderr, /^repeat: /);
