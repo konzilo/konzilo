@@ -77,7 +77,7 @@ test('a run that finds the turn taken waits, names who holds it, from where and 
   const waiting = second.turn.take({ worktree: '/work/two', command: 'npm run acceptance -- acceptance/lock.test.js' }).then(() => { taken = true; });
   await settle();
   assert.equal(taken, false);
-  assert.deepEqual(second.said, [`waiting: the turn on this machine is held by 'npm run gate' in /work/one since 2026-12-20 10:00:00 (process ${first.pid})`]);
+  assert.deepEqual(second.said, [`waiting: the turn on this machine is held by 'npm run gate' in /work/one since 2026-12-20 10:00 UTC (process ${first.pid})`]);
   assert.equal(second.turn.state().waiting[0].worktree, '/work/two');
 
   held.release();
@@ -95,8 +95,8 @@ test('a waiting run says again at most once a minute that it waits', async () =>
   // The clock moves ten seconds each time the run looks again.
   await settle(200);
   const lines = second.said.slice(0, 4);
-  assert.match(lines[0], /^waiting: the turn on this machine is held by 'npm run gate' in \/work\/one since 2026-12-20 10:00:00 \(process \d+\)$/);
-  assert.match(lines[1], /^still waiting after 1 min: the turn is held by 'npm run gate' in \/work\/one since 2026-12-20 10:00:00/);
+  assert.match(lines[0], /^waiting: the turn on this machine is held by 'npm run gate' in \/work\/one since 2026-12-20 10:00 UTC \(process \d+\)$/);
+  assert.match(lines[1], /^still waiting after 1 min: the turn is held by 'npm run gate' in \/work\/one since 2026-12-20 10:00 UTC/);
   assert.match(lines[2], /^still waiting after 2 min: /);
   assert.match(lines[3], /^still waiting after 3 min: /);
   second.turn.leave();
@@ -148,7 +148,7 @@ test('a holder whose process is gone is released, and the waiting run says so', 
   await settle();
   first.end();
   await waiting;
-  assert.equal(second.said[1], `released the turn held by 'npm run gate' in /work/one since 2026-12-20 10:00:00: its process ${first.pid} is gone`);
+  assert.equal(second.said[1], `released the turn held by 'npm run gate' in /work/one since 2026-12-20 10:00 UTC: its process ${first.pid} is gone`);
   assert.match(second.said[2], /^the turn is free, and taken after \d+ s$/);
   assert.equal(second.said.length, 3);
 });
@@ -161,7 +161,7 @@ test('a holder whose process is gone, found by a run that comes later, is releas
   first.end();
   const second = runs.run(folder);
   await second.turn.take({ worktree: '/work/two', command: 'npm run acceptance' });
-  assert.deepEqual(second.said, [`released the turn held by 'npm run gate' in /work/one since 2026-12-20 10:00:00: its process ${first.pid} is gone`]);
+  assert.deepEqual(second.said, [`released the turn held by 'npm run gate' in /work/one since 2026-12-20 10:00 UTC: its process ${first.pid} is gone`]);
 });
 
 test('a waiting run that leaves takes away its own place alone, and the holder and the runs behind it keep theirs', async () => {
@@ -208,10 +208,10 @@ test('the turn stays held while a run riding on it still runs, though the holder
   const waiting = other.turn.take({ worktree: '/work/two', command: 'npm run acceptance' }).then(() => { taken = true; });
   await settle();
   assert.equal(taken, false);
-  assert.equal(other.said[0], `waiting: the turn on this machine is held by 'npm run gate' in /work/one since 2026-12-20 10:00:00 (process ${gate.pid}, which has ended, though one process it started still runs)`);
+  assert.equal(other.said[0], `waiting: the turn on this machine is held by 'npm run gate' in /work/one since 2026-12-20 10:00 UTC (process ${gate.pid}, which has ended, though one process it started still runs)`);
   suite.end();
   await waiting;
-  assert.equal(other.said.at(-2), `released the turn held by 'npm run gate' in /work/one since 2026-12-20 10:00:00: its process ${gate.pid} is gone`);
+  assert.equal(other.said.at(-2), `released the turn held by 'npm run gate' in /work/one since 2026-12-20 10:00 UTC: its process ${gate.pid} is gone`);
 });
 
 test('a run started within a turn no longer held does not ride on it', async () => {
@@ -265,7 +265,7 @@ test('a command run in the turn waits while another holds it, names that run, an
   const second = command(folder, [process.execPath, '-e', 'console.log("ran")']);
   await until('the second waits', () => second.out.stderr.includes('waiting'));
   assert.equal(second.out.stdout, '');
-  assert.match(second.out.stderr, new RegExp(`^turn: waiting: the turn on this machine is held by '${process.execPath} -e setTimeout\\(\\(\\) => \\{\\}, 1500\\)' in ${core.replace(/\/$/, '')} since \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d \\(process ${first.child.pid}\\)\\n`));
+  assert.match(second.out.stderr, new RegExp(`^turn: waiting: the turn on this machine is held by '${process.execPath} -e setTimeout\\(\\(\\) => \\{\\}, 1500\\)' in ${core.replace(/\/$/, '')} since \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC \\(process ${first.child.pid}\\)\\n`));
   assert.equal((await first.ended).code, 0);
   const { code, stdout } = await second.ended;
   assert.equal(code, 0);

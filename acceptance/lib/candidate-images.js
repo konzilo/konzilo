@@ -57,3 +57,12 @@ export function sharedWith(candidate, config) {
   if (ROLES.some((role) => typeof candidate.images?.[role] !== 'string')) return null;
   return ROLES.map((role) => [candidate.images[role], builds.images[role]]);
 }
+
+// Whether the site whose Compose files' `config` is given has taken `candidate`'s five images
+// under its own names, each made by `tag(id, image)`, which says whether it made it: false where
+// the site builds any of the five otherwise, or a name could not be made, and the site builds its
+// own.
+export function takenFrom(candidate, config, { tag }) {
+  const shared = sharedWith(candidate, config);
+  return shared !== null && shared.every(([id, image]) => tag(id, image));
+}

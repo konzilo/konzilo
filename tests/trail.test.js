@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { trailOf } from '../acceptance/lib/trail.js';
+import { lockAnswer, trailOf } from '../acceptance/lib/trail.js';
 
 const PLANTED = 'Planted-Env-Secret-4c3b2a';
 const origins = { admin: 'http://localhost:51234', preview: 'http://localhost:51235' };
@@ -38,6 +38,21 @@ test('keeps where a frame went, its size and a rejection with its stack, each fr
   assert.equal(rejection.stack.length, 20);
   assert.equal(rejection.stack[1], '    at f0 (http://localhost:51235/x.js?v=…:1:0)');
   assert.doesNotMatch(JSON.stringify(trail.entries), new RegExp(PLANTED));
+});
+
+test('keeps each answer to a lock request by its method, operation and status, with its time, and nothing of the tab or the form', () => {
+  const form = `articles%2Fentries%2F${PLANTED}`;
+  const tab = `tab=${PLANTED}`;
+  const at = 'http://localhost:51234/_konzilo/locks';
+  assert.deepEqual(lockAnswer({ method: 'PUT', url: `${at}/${form}?${tab}`, status: 200 }), { kind: 'lock', method: 'PUT', how: 'hold', status: 200 });
+  assert.deepEqual(lockAnswer({ method: 'PUT', url: `${at}/${form}?${tab}&takeOver=true`, status: 502 }), { kind: 'lock', method: 'PUT', how: 'take over', status: 502 });
+  assert.deepEqual(lockAnswer({ method: 'DELETE', url: `${at}/${form}?${tab}`, status: 204 }), { kind: 'lock', method: 'DELETE', how: 'release', status: 204 });
+  assert.deepEqual(lockAnswer({ method: 'DELETE', url: `${at}?${tab}`, status: 204 }), { kind: 'lock', method: 'DELETE', how: 'end', status: 204 });
+  assert.deepEqual(lockAnswer({ method: 'GET', url: `${at}?${tab}&after=3`, status: 200 }), { kind: 'lock', method: 'GET', how: 'watch', status: 200 });
+  for (const url of ['http://localhost:51234/_konzilo/lockstep', 'http://localhost:51234/api/v1/repos', 'not an address']) assert.equal(lockAnswer({ method: 'GET', url, status: 200 }), null, url);
+  const trail = trailOf({ engine: 'firefox', origins, now: clock() });
+  trail.keep(lockAnswer({ method: 'PUT', url: `${at}/${form}?${tab}`, status: 502 }));
+  assert.deepEqual(trail.entries, [{ at: '2026-12-20T09:00:00.000Z', engine: 'firefox', kind: 'lock', how: 'hold', method: 'PUT', status: 502 }]);
 });
 
 test('keeps the last hundred entries', () => {

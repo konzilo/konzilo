@@ -74,7 +74,7 @@ const drawnPage = async (outgoing, time) => {
 // A page whose copies after the first are not drawn until their stylesheet comes, which the test
 // may hold back, as a page of a slow dev server waits for its styles: time for the frame to change
 // size between the page that goes and the page that comes. It says whether a transition came, and
-// whether it still fades two frames on, which one skipped no longer does.
+// whether it still fades two frames on, which a skipped one does not.
 const heldPage = (time) => `<!doctype html><html><head><script>(${previewGuard})(${JSON.stringify(STOPPED_MESSAGE)});\n(${previewRedraw})();
 addEventListener('pagereveal', (event) => {
   window.came = Boolean(event.viewTransition);
@@ -406,8 +406,8 @@ describe('a page in the preview\'s pane', () => {
       test('is drawn again where its frame changes size before the new page is drawn, with no error, at the scroll it had, answering, and the form keeps the keyboard', async () => {
         await open('/held/');
         await inFrame(() => window.scrollTo(0, 600));
-        // Drawn again once first, as the pane draws its page again at every change: WebKit made no
-        // transition for the first page drawn again in a browser just started.
+        // Drawn again once first, as the pane draws its page again at every change, since WebKit
+        // makes no transition for the first page drawn again in a browser just started.
         sheetGoes = Promise.resolve();
         await inFrame(() => location.reload());
         await frame().locator('h1', { hasText: 'Held 2' }).waitFor();

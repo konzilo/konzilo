@@ -135,8 +135,7 @@ test('beats every five minutes, saying what runs, for how long and how much it u
     await sampler.step();
   }
   assert.equal(printed.length, 1, printed.join('\n'));
-  const clock = new Date('2026-12-20T10:05:00Z').toTimeString().slice(0, 5);
-  assert.match(printed[0], new RegExp(`^gate: ${clock} still running acceptance/compose\\.test\\.js, for 5 min; its processes at 10 % of a processor over the last 5 min`));
+  assert.match(printed[0], new RegExp(`^gate: 2026-12-20 10:05 UTC still running acceptance/compose\\.test\\.js, for 5 min; its processes at 10 % of a processor over the last 5 min`));
   assert.doesNotMatch(printed[0], /nothing has moved/);
   for (let seconds = 330; seconds <= 600; seconds += 30) {
     at(seconds);
