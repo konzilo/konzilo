@@ -128,8 +128,10 @@ describe('a post\'s publish status', () => {
     // The release holds only the posts that went live in it.
     const status = publishStatus(record({ posts: { [FILE]: post({ state: 'unconfirmed', version: 'v2' }) }, held: {} }), FILE, 'v2');
     assert.equal(status.status, 'being-published');
+    assert.equal(status.waitsForFeed, true, 'told apart from a build\'s minute');
     assert.equal(status.stillShown, true);
     assert.equal(status.refusals, undefined);
+    assert.equal(publishStatus(record({ posts: { [FILE]: post({ state: 'live', version: 'v1' }) } }), FILE, 'v2').waitsForFeed, undefined, 'a version no build has read yet waits for no feed');
   });
 });
 

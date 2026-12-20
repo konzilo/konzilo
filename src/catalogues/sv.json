@@ -858,6 +858,8 @@
   "publishing.newTab": "(öppnas i en ny flik)",
   "publishing.being": "Publiceras, vilket tar som mest ungefär en minut.",
   "publishing.beingShown": "Publiceras, vilket tar som mest ungefär en minut. Tills dess ser besökare den förra versionen.",
+  "publishing.unconfirmed": "Publiceras när Forgejo har bekräftat att en Admin sparade ändringen.",
+  "publishing.unconfirmedShown": "Publiceras när Forgejo har bekräftat att en Admin sparade ändringen. Tills dess ser besökare den förra versionen.",
   "publishing.draft": "Ett utkast, som inte finns på webbplatsen.",
   "publishing.draftShown": "Ett utkast, på väg bort från webbplatsen.",
   "publishing.scheduled": "Schemalagd: publiceras {at}.",

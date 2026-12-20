@@ -176,6 +176,8 @@ export function statusWords(status, moment = (at) => new Date(at).toLocaleString
       if (status.waitsForPost) return { tone: 'quiet', words: say('publishing.versionDraftWaits'), details: [] };
       return { tone: 'quiet', words: say(status.stillShown ? 'publishing.draftShown' : 'publishing.draft'), details: [] };
     default:
+      // One that waits for Forgejo's feed to name who pushed it waits longer than a build (ADR 0008).
+      if (status.waitsForFeed) return { tone: 'busy', words: say(status.stillShown ? 'publishing.unconfirmedShown' : 'publishing.unconfirmed'), details: [] };
       return { tone: 'busy', words: say(status.stillShown ? 'publishing.beingShown' : 'publishing.being'), details: [] };
   }
 }
