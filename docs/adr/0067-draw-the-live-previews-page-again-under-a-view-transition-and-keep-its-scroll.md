@@ -1,6 +1,6 @@
 # ADR 0067: Draw the live preview's page again under a view transition, and keep its scroll
 
-**Date:** 2026-11-10, amended 2026-11-11, 2026-12-13 and 2026-12-15 · **Status:** Accepted. Settled by Thomas: the preview draws a page again without an empty frame, keeping the scroll, on every site with no script of its own, and a browser without view transitions reloads it on a white frame, with the scroll kept (2026-11-10). The rest is a technical choice; Thomas may veto.
+**Date:** 2026-11-10, amended 2026-11-11, 2026-12-13, 2026-12-15 and 2026-12-20 · **Status:** Accepted. Settled by Thomas: the preview draws a page again without an empty frame, keeping the scroll, on every site with no script of its own, and a browser without view transitions reloads it on a white frame, with the scroll kept (2026-11-10). The rest is a technical choice; Thomas may veto, among them that a transition the browser skips is the page's to hold, whatever the browser skipped it for, so that it is never an error nothing handled, and that the page drawn is then shown without the fade (2026-12-20).
 
 ## Decision
 
@@ -11,6 +11,7 @@
 - **A browser without view transitions across documents,** or whose session storage is closed to the frame, reloads on the white behind the frame ([ADR 0064](0064-let-the-preview-stand-where-an-editor-wants-it-and-show-a-field-its-block-and-back.md)), and a reload keeps the scroll.
 - **A page with refused blocks marked is drawn again as any other** (2026-12-13). What marks them is in the page as it is read, in a script last in its body, which takes itself out as it runs ([ADR 0032](0032-preview-live-beside-the-form-and-share-a-draft-through-a-secret-link.md)), and runs before the page has been read whole: the marks are drawn, and what stands in for a block never drawn has its height, by the time the page goes back to where it was scrolled to. The page that goes keeps the marks it has until it is gone, whatever its pane tells it of the answer the new page is drawn for.
 - **A page shown with a coming version is drawn again with it** (2026-12-15). The source file asked for as its post is named in the page's address, in its query ([ADR 0098](0098-keep-a-coming-version-of-a-published-post-as-a-source-file-of-its-own-which-replaces-its-post-when-it-goes-out.md)), and the page replaces itself with its own address, query and all: the page that comes is asked for with the same file, in the pane beside a coming version's form and in a tab alike, and no page is drawn again as the post without it.
+- **A transition the browser skips leaves the page drawn without the fade** (2026-12-20). A browser skips a transition across documents where the frame's size changes between the page that goes and the first drawing of the page that comes, as it does when a note of the pane above the page comes or goes with an answer, or when the editor's window is resized, and it then rejects the transition's promise that it is ready. The page that comes holds that promise as it is revealed, so that a skip is never an error that nothing handled, in the frame and in the editor around it. The page, its scroll and the keyboard in the form are as they are after a transition drawn.
 - **Every site has it,** with no script of its own, in the pane and in a window of its own alike, since both frame the same page.
 
 ## Why
@@ -32,8 +33,10 @@
 - A picture the new page shows may not be decoded when the transition begins, and fades in with it.
 - WebKit 27.2 does not say how a page came (`navigation.activation`) in the frame of the window of its own, a page another window opened, though it does in the pane's. A page that waited for it there lost its scroll.
 - A page of a site in Compose with two refused blocks marked, scrolled 300 pixels down, was drawn again after a change to its body with no empty frame and at the same scroll, its marks over their blocks, in Chromium, Firefox and WebKit.
+- Chromium 156 and WebKit 27.2 skip the transition where the frame's size changes after the page that comes has been asked for and before it is first drawn, and rejected the promise nothing then held, *Transition was aborted because of invalid state. Viewport size changed* in Chromium and *Skipping view transition because viewport size changed.* in WebKit, with no stack, which a test that watches the editor's page meets as the page's own error. A change of size before the page that comes was answered skipped nothing. The page was drawn, at its scroll, and the form kept the keyboard, in both. Chromium's `document.activeViewTransition` holds the transition before the page is revealed, but WebKit 27.2 has none, so the page holds it at `pagereveal`, in time in both.
 
 ## Consequences
 
 - A design's `view-transition-name`s and `::view-transition-*` rules take part in the redraw in the preview, which `docs/site-design.md` notes.
 - `acceptance/preview.test.js` measures the frames of a redraw and the scroll kept, in the pane and in the window of its own, in each engine.
+- `acceptance/preview-guard.test.js` changes the frame's size while the page that comes is held from being drawn, and finds the transition skipped, nothing left unhandled, the scroll kept, the page answering a click and the form's field keeping the keyboard, in each engine.

@@ -7,6 +7,7 @@ import { takeTurn } from '../../scripts/turn.js';
 import { isLocalName } from '../../src/local-names.js';
 import { browserNote } from './failure-report.js';
 import { noteBrowser } from './failure-watch.js';
+import { BINDING, inEachFrame, trailOf } from './trail.js';
 
 // Each engine as Playwright has it, but that a browser it launches waits for the machine's one
 // turn first, where the run has none (scripts/turn.js, ADR 0014).
@@ -25,10 +26,14 @@ export const ENGINES = { chromium: inTurn(chromium), firefox: inTurn(firefox), w
 // one this machine starts where none is given, as a server's test has one on its server.
 export async function openEditor(engine, site, { locale = 'en-GB', timeZone, start = `${site.origin.admin}/`, launch = (name) => ENGINES[name].launch() } = {}) {
   const browser = await launch(engine);
-  const context = await browser.newContext({ locale, viewport: { width: 1400, height: 900 }, ...(timeZone ? { timezoneId: timeZone } : {}) });
-  // `details`: each of `errors` as a failure report keeps it, with its time, its stack and the
-  // frame it came from, which a test that clears `errors` leaves.
-  const seen = { outside: [], refused: [], errors: [], details: [] };
+  const viewport = { width: 1400, height: 900 };
+  const context = await browser.newContext({ locale, viewport, ...(timeZone ? { timezoneId: timeZone } : {}) });
+  // `details`: each of `errors` as a failure report keeps it, with its time, its stack, the frame
+  // it came from and the trail before it, and each promise a frame left rejected with the frame
+  // it was in, which a test that clears `errors` leaves. `trail`: the last of what the browser
+  // met, in every frame (trail.js).
+  const trail = trailOf({ engine, origins: site.origin });
+  const seen = { outside: [], refused: [], errors: [], details: [], trail: trail.entries };
 
   // Nothing may leave this copy of the site: what is asked for outside its own hosts, a local
   // copy's local names or a server's names, is noted and stopped, as a strict policy would.
@@ -40,18 +45,48 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone, sta
     return route.abort();
   });
 
-  // What the page reports, kept for a failure report (failure-watch.js) and in `seen.details`.
+  // What the page reports, kept for a failure report (failure-watch.js) and in `seen.details`,
+  // with the trail before it.
   const detail = (what) => {
     const note = browserNote({ engine, origins: site.origin, ...what });
+    const entry = trail.keep({ kind: what.kind, frame: what.frame, message: note.message, stack: what.error?.stack, method: note.method, status: note.status, path: note.path });
+    note.before = trail.before(entry);
     seen.details.push(note);
     noteBrowser(note);
   };
+
+  // What each frame tells of itself (trail.js): its size as it changes, a transition across
+  // documents, and a promise rejected that nothing handled, which is also a detail of its own,
+  // since an error the browser makes has no frame where the page reports it.
+  trail.keep({ kind: 'viewport', size: `${viewport.width}×${viewport.height}` });
+  const TOLD = new Set(['resized', 'transition', 'rejection']);
+  const textIn = (value) => (typeof value === 'string' ? value : undefined);
+  await context.exposeBinding(BINDING, ({ frame }, told) => {
+    if (!TOLD.has(told?.kind)) return;
+    let address = null;
+    let top = false;
+    try {
+      address = frame.url();
+      top = frame.parentFrame() === null;
+    } catch {
+      // A frame gone already: what it said all the same.
+    }
+    const entry = trail.keep({ kind: told.kind, frame: address, top, size: textIn(told.size), how: textIn(told.how), name: textIn(told.name), message: textIn(told.message), stack: textIn(told.stack) });
+    if (told.kind !== 'rejection') return;
+    const note = { ...entry, before: trail.before(entry) };
+    seen.details.push(note);
+    noteBrowser(note);
+  });
+  await context.addInitScript(inEachFrame, BINDING);
 
   // `closing`: a page that closes itself, the sign-in's popup, which loads the editor as
   // Forgejo sends it back and closes at once; Firefox then reports each font the editor was still
   // loading there as stopped (NS_BINDING_ABORTED), which is the page going, not a fault. `into`:
   // where what the page reports is noted, the browser's `seen` where none is given.
   const watch = (page, { closing = false, into = seen } = {}) => {
+    page.on('framenavigated', (frame) => {
+      trail.keep({ kind: 'navigated', frame: frame.url(), top: frame === page.mainFrame() });
+    });
     page.on('console', (message) => {
       if (message.type() !== 'error') return;
       const text = message.text();
