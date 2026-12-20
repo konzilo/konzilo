@@ -46,3 +46,13 @@ export function renderWorkers({ processors: count = processors(), memory: bytes 
   const workers = Math.min(count - 1, Math.floor((bytes - RENDER_MAIN) / RENDER_EACH));
   return workers >= 2 ? workers : null;
 }
+
+// The variable by which the builder gives a build the workers to draw its pages in, as many as
+// renderWorkers() says for its container.
+export const RENDER_WORKERS = 'KONZILO_RENDER_WORKERS';
+
+// The workers `environment` gives a build to draw its pages in: a whole number from 2, or null.
+export function renderWorkersFrom(environment) {
+  const workers = Number(environment[RENDER_WORKERS]);
+  return Number.isInteger(workers) && workers >= 2 ? workers : null;
+}

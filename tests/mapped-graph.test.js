@@ -9,9 +9,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { describe, test } from 'node:test';
 import { headTags } from '../src/astro/search-and-sharing.js';
-import { officesOnNoPage, withListedOffices, withPageRecord, listedOffices } from '../src/astro/page-graph.js';
+import { headWrote, officesOnNoPage, PLACED_OFFICES, placedOffices, withListedOffices, withPageRecord, listedOffices } from '../src/astro/page-graph.js';
 import { siteDescription } from '../src/site-description.js';
 
 const ORIGIN = 'https://www.example.com';
@@ -397,6 +398,27 @@ describe('an office', () => {
       writeFileSync(join(folder, 'offices/malmo.md'), '---\ntitle: "Malmö"\n---\n');
       assert.deepEqual(officesOnNoPage(folder, [officeType], new Set(['offices/stockholm.md'])), ['the office ‘Malmö’ (offices/malmo.md) is published, but no page lists it, chooses it as a place or is its own page, so no page’s structured data holds it']);
     } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  // A build may draw its pages in workers of their own (ADR 0005), each with its own copy of the
+  // module: each worker writes what its pages' graphs held into the folder the build names, which
+  // the build's own thread reads beside what it drew itself.
+  test('counts an office a page drawn in a worker of the build\'s own placed, for the log of offices on no page', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'konzilo-placed-'));
+    const before = process.env[PLACED_OFFICES];
+    process.env[PLACED_OFFICES] = folder;
+    try {
+      headWrote(() => ({}), [], ['offices/stockholm.md']);
+      const module = new URL('../src/astro/page-graph.js', import.meta.url).href;
+      const worker = new Worker(new URL(`data:text/javascript,${encodeURIComponent(`const { headWrote } = await import(${JSON.stringify(module)}); headWrote(() => ({}), [], ['offices/malmo.md', 'offices/malmo.md']);`)}`));
+      await new Promise((done, failed) => worker.once('exit', done).once('error', failed));
+      const placed = placedOffices();
+      assert.ok(placed.has('offices/stockholm.md') && placed.has('offices/malmo.md'), [...placed].join(', '));
+    } finally {
+      if (before === undefined) delete process.env[PLACED_OFFICES];
+      else process.env[PLACED_OFFICES] = before;
       rmSync(folder, { recursive: true, force: true });
     }
   });

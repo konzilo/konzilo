@@ -38,7 +38,7 @@ import { purgeMarks, purgeRecordReader } from '../src/purge/mark.js';
 import { stepRunner } from '../src/migrations/steps.js';
 import { isLaunched, launchedOf } from '../src/astro/tag-manager.js';
 import { adminPaths } from '../src/format/admin-path.js';
-import { threadPool } from '../src/processors.js';
+import { RENDER_WORKERS, renderWorkers, threadPool } from '../src/processors.js';
 import { prepareSiteCode } from '../src/site-code.js';
 import { readSiteDescription } from '../src/site-description.js';
 
@@ -92,8 +92,11 @@ await run(process.execPath, ['/konzilo/bin/konzilo-cms.js', SITE_FOLDER, '/admin
 // Each build is for the public host's origin, and for the launched domain where the server says so,
 // which loads the tag manager (ADR 0050).
 // Each runs with libuv's thread pool a thread for each processor the container has, so that sharp
-// makes as many masters and image versions at once as there are processors (ADR 0005).
-const environment = { PATH: process.env.PATH, HOME, ASTRO_TELEMETRY_DISABLED: '1', KONZILO_ORIGIN: origin, ...threadPool(), ...launchedOf(process.env) };
+// makes as many masters and image versions at once as there are processors, and a build draws its
+// pages in workers of their own where the container has the processors and the memory for them
+// (ADR 0005).
+const workers = renderWorkers();
+const environment = { PATH: process.env.PATH, HOME, ASTRO_TELEMETRY_DISABLED: '1', KONZILO_ORIGIN: origin, ...threadPool(), ...(workers === null ? {} : { [RENDER_WORKERS]: String(workers) }), ...launchedOf(process.env) };
 const control = buildControl('/control');
 const live = releases('/public');
 const source = sourceRepository({ remote: `${FORGEJO}/${repository}.git`, folder: join(work, 'source'), access });

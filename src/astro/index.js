@@ -89,7 +89,8 @@
 // rendered at `/<prefix>/404`, which shows the 404 page in that language, and the
 // dev server shows it at an address below the prefix that nothing holds.
 
-import { existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { INSERT_PATH, PLACE_MESSAGE, READY_MESSAGE, SHOW_MESSAGE, STOPPED_MESSAGE } from '../cms/preview/paths.js';
@@ -134,7 +135,9 @@ import { ROBOTS } from './robots.js';
 import { devLlms, devLlmsFull, LLMS, LLMS_FULL, writeLlms, writeLlmsFull } from './llms-txt.js';
 import { ICONS } from './site-icons.js';
 import { isOfficeType } from '../format/mapped-types.js';
-import { officesOnNoPage, placedOffices } from './page-graph.js';
+import { officesOnNoPage, PLACED_OFFICES, placedOffices } from './page-graph.js';
+import { removeOriginalCopies } from './original-copies.js';
+import { renderWorkersFrom } from '../processors.js';
 import { isNumbered, SITEMAP } from './sitemap.js';
 import { themeColors, writeThemeColors } from './theme-colors.js';
 import { devHeaders, HEADER_LIMIT, HEADERS_FILE, headersFile, securityHeaders } from './security-headers.js';
@@ -507,6 +510,8 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
   // The types of the site's offices, and whether its pages are drawn in workers of their own.
   let offices = [];
   let parallel = false;
+  // The folder of the build's assets, Astro's `build.assets`.
+  let assets = '_astro';
   // The page that says a form's message was not sent, in the site's
   // language, from what the last export left in the content folder.
   const formNotSent = () => siteFormNotSentPage(root, { locale: language, languageTag: languageTag(language), texts: ownFormTexts, folder: contentFolder(), languages });
@@ -542,6 +547,19 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         offices = described ? Object.values(described.types).filter(isOfficeType) : [];
         addMiddleware({ entrypoint: PAGE_MIDDLEWARE, order: 'pre' });
         parallel = Boolean(config.experimental?.parallelPrerender);
+        assets = config.build?.assets ?? assets;
+        // The workers the builder gives a build to draw its pages in, on a server with the
+        // processors and the memory for them (src/processors.js, ADR 0005), where the site sets
+        // none of its own.
+        const workers = command === 'build' && !parallel ? renderWorkersFrom(process.env) : null;
+        if (workers !== null) {
+          updateConfig({ experimental: { parallelPrerender: { workers } } });
+          logger.info(`drawing the pages in ${workers} workers of their own`);
+          parallel = true;
+        }
+        // Where those workers write the offices their pages' graphs held, which this thread reads
+        // (page-graph.js).
+        if (command === 'build' && parallel) process.env[PLACED_OFFICES] = mkdtempSync(join(tmpdir(), 'konzilo-placed-offices-'));
         // The site's directives: the core's, and the components its description declares.
         const known = registryOf(described);
         for (const name of Object.keys(directives)) {
@@ -740,9 +758,13 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         const resolved = resolvedColors(dir, { root, base, tokens: named, warn: (message) => logger.warn(message) });
         const colors = await themeColors(resolved, named.colors, (message) => logger.warn(message));
         await writeThemeColors(dir, { base, colors });
-        // Each published office that no page's graph holds, for the site's developer, where the
-        // pages were drawn in this process, which knows what each graph held.
-        if (!parallel) for (const line of officesOnNoPage(resolve(root, contentFolder()), offices, placedOffices())) logger.warn(line);
+        // Each published office that no page's graph holds, for the site's developer, by what each
+        // page's graph held, drawn in this thread or in a worker of its own.
+        for (const line of officesOnNoPage(resolve(root, contentFolder()), offices, placedOffices())) logger.warn(line);
+        if (process.env[PLACED_OFFICES]) {
+          rmSync(process.env[PLACED_OFFICES], { recursive: true, force: true });
+          delete process.env[PLACED_OFFICES];
+        }
         // What the public host gives a form's post in place of its own
         // error while the endpoint does not answer.
         mkdirSync(new URL('./', new URL(FORM_NOT_SENT, dir)), { recursive: true });
@@ -755,6 +777,9 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         // for the service, which takes a record of a choice only of a
         // revision the site has published; a preview's pages send none.
         if (isPublicBuild(base)) writeConsentRevision(dir, { folder: resolve(root, contentFolder()), languages, base, origin: origin() });
+        // Each copy of an image that only its versions were made from, which pages drawn in
+        // workers of their own leave in the release, once every file that may name one is written.
+        if (parallel) removeOriginalCopies(fileURLToPath(dir), assets);
         // The headers last, once the release holds every page, the
         // redirects' among them.
         const { code, problems } = releaseCode(fileURLToPath(dir));
