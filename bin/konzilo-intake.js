@@ -63,7 +63,7 @@ import { MEDIA_FOLDER } from '../src/format/masters.js';
 import { datasetFiles, postFiles, sourceFilesIn, walk, writeContent } from '../src/intake/content-folder.js';
 import { componentChecksOf } from '../src/intake/component-checks.js';
 import { documentsIn } from '../src/source-checkout.js';
-import { imagesFrom, namedOriginals } from '../src/intake/images.js';
+import { imagesFrom, mastersAtOnce, namedOriginals } from '../src/intake/images.js';
 import { foresee } from '../src/intake/foresee.js';
 import { deletion, intake } from '../src/intake/index.js';
 import { STOPPED_BY_GUARD } from '../src/intake/guard.js';
@@ -216,7 +216,8 @@ try {
   const media = join(content, MEDIA_FOLDER);
   const masters = new Map(walk(media).map((path) => [relative(media, path), () => readFileSync(path)]));
   const originals = walk(join(checkout, MEDIA_FOLDER)).map((path) => ({ path: relative(checkout, path), contents: () => readFileSync(path) }));
-  const images = await imagesFrom(namedOriginals(originals, files), masters);
+  // As many masters at once as the container has processors (ADR 0005).
+  const images = await imagesFrom(namedOriginals(originals, files), masters, { atOnce: mastersAtOnce() });
   const ledgerFile = join(content, POST_IDS_FILE);
   const ledger = existsSync(ledgerFile) ? JSON.parse(readFileSync(ledgerFile, 'utf8')) : null;
   const changes = parsed.values.admins ? lastChanges(readJson(parsed.values.admins), readJson(parsed.values.reviewers), readJson(parsed.values.pushers)) : {};

@@ -38,6 +38,7 @@ import { purgeMarks, purgeRecordReader } from '../src/purge/mark.js';
 import { stepRunner } from '../src/migrations/steps.js';
 import { isLaunched, launchedOf } from '../src/astro/tag-manager.js';
 import { adminPaths } from '../src/format/admin-path.js';
+import { threadPool } from '../src/processors.js';
 import { prepareSiteCode } from '../src/site-code.js';
 import { readSiteDescription } from '../src/site-description.js';
 
@@ -90,7 +91,9 @@ await run(process.execPath, ['/konzilo/bin/konzilo-cms.js', SITE_FOLDER, '/admin
 
 // Each build is for the public host's origin, and for the launched domain where the server says so,
 // which loads the tag manager (ADR 0050).
-const environment = { PATH: process.env.PATH, HOME, ASTRO_TELEMETRY_DISABLED: '1', KONZILO_ORIGIN: origin, ...launchedOf(process.env) };
+// Each runs with libuv's thread pool a thread for each processor the container has, so that sharp
+// makes as many masters and image versions at once as there are processors (ADR 0005).
+const environment = { PATH: process.env.PATH, HOME, ASTRO_TELEMETRY_DISABLED: '1', KONZILO_ORIGIN: origin, ...threadPool(), ...launchedOf(process.env) };
 const control = buildControl('/control');
 const live = releases('/public');
 const source = sourceRepository({ remote: `${FORGEJO}/${repository}.git`, folder: join(work, 'source'), access });
@@ -109,7 +112,7 @@ const intake = intakeCommand({
   // A link to the admin host is refused, unless the site has the same name, as on a local copy;
   // and a service an Admin declares is refused the site's own host.
   // Whether a build asks a video's service what it says of the video (ADR 0090).
-  environment: { PATH: process.env.PATH, HOME, KONZILO_ORIGIN: origin, ...(new URL(adminOrigin).hostname === new URL(origin).hostname ? {} : { KONZILO_ADMIN_ORIGIN: adminOrigin }), ...(process.env.KONZILO_VIDEO_SERVICES ? { KONZILO_VIDEO_SERVICES: process.env.KONZILO_VIDEO_SERVICES } : {}) },
+  environment: { PATH: process.env.PATH, HOME, KONZILO_ORIGIN: origin, ...threadPool(), ...(new URL(adminOrigin).hostname === new URL(origin).hostname ? {} : { KONZILO_ADMIN_ORIGIN: adminOrigin }), ...(process.env.KONZILO_VIDEO_SERVICES ? { KONZILO_VIDEO_SERVICES: process.env.KONZILO_VIDEO_SERVICES } : {}) },
   limit,
 });
 const astro = astroBuild({ folder: SITE_FOLDER, environment, limit });
