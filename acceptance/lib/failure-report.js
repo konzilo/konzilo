@@ -202,7 +202,8 @@ export function takeReport(site, { step, test = null, error = null, since = Date
       failing: {
         step,
         test,
-        error: error ? { message: cut(sanitise(error.message ?? String(error), { secrets }), 4000), stack: sanitise(error.stack ?? '', { secrets }).split('\n').slice(1, 21).map((line) => cut(line)) } : null,
+        // The stack's frames, which follow the message, however many lines it has.
+        error: error ? { message: cut(sanitise(error.message ?? String(error), { secrets }), 4000), stack: sanitise(error.stack ?? '', { secrets }).split('\n').filter((line) => /^\s+at /.test(line)).slice(0, 20).map((line) => cut(line)) } : null,
       },
       later: later.map((one) => sanitisedValue(one, { secrets })),
       services: seen.services,
