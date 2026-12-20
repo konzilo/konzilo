@@ -51,7 +51,8 @@ group)
 		exit 1
 	fi
 	status=0
-	node "$here/hosted-job.js" --plan "$work/plan.json" --group "${GROUP:?}" --out "$work/out" >>"$raw" 2>&1 || status=$?
+	# Its progress, in its own words alone, to the log as it happens, on descriptor 3.
+	HOSTED_PROGRESS_FD=3 node "$here/hosted-job.js" --plan "$work/plan.json" --group "${GROUP:?}" --out "$work/out" 3>&1 >>"$raw" 2>&1 || status=$?
 	node "$here/hosted-job.js" --print "$work/out/result.json" || tail_shown "group $GROUP has no result"
 	[ "$status" -eq 0 ] || [ -f "$work/out/result.json" ] || tail_shown "group $GROUP ended with $status"
 	exit "$status"

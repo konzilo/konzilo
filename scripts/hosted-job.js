@@ -17,7 +17,7 @@
 // wrongly.
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statfsSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -73,13 +73,27 @@ const freeKiB = (path = '/') => {
     return null;
   }
 };
+// Where the job's progress goes as it happens, the public log's descriptor that the workflow gives
+// it beside its own output, in words of the job's own alone: a phase, a file, a state and a time.
+const progressFd = Number(process.env.HOSTED_PROGRESS_FD) || null;
+const progress = (line) => {
+  if (!progressFd) return;
+  try {
+    writeSync(progressFd, `hosted-job: ${line}\n`);
+  } catch {
+    // The log is gone: the result still says it all.
+  }
+};
+const seconds = (ms) => `${Math.round(ms / 1000)} s`;
 const disk = { start: freeKiB() };
 const phases = [];
 const phase = async (name, work) => {
   const began = Date.now();
+  progress(`${name} begins`);
   const done = await work();
   phases.push({ name, ms: Date.now() - began, ok: done === true, ...(done === true ? {} : { why: String(done) }) });
   disk[name] = freeKiB();
+  progress(`${name} ${done === true ? 'done' : 'failed'} in ${seconds(Date.now() - began)}, ${disk[name] === null ? '?' : (disk[name] / 1024 / 1024).toFixed(1)} GiB free`);
   return done === true;
 };
 const run = async (args) => (await runChild(args, { cwd: root, env: process.env })).status === 0;
@@ -157,15 +171,23 @@ const reach = {
   collect: (file) => collectReach({ folder: reachOf(file), clone: root, store }),
 };
 const env = { ...process.env, ...sampler.env, ...candidate.env() };
+delete env.HOSTED_PROGRESS_FD;
+// `record`, telling the progress of each file as its result is added.
+const tellingOf = (record) => ({
+  append: (event) => {
+    if (event.kind === 'file') progress(`${event.file}: ${event.result} in ${seconds(event.ms ?? 0)}${event.engines?.length ? `, in ${event.engines.join(', ')}` : ''}`);
+    return record.append(event);
+  },
+});
 await phase('acceptance', async () => {
-  await runFiles({ selection, clone: root, env, record: withBudgets(record, budgets), gate: id, report: sampler.run.path, reach });
+  await runFiles({ selection, clone: root, env, record: tellingOf(withBudgets(record, budgets)), gate: id, report: sampler.run.path, reach });
   return true;
 });
 const overruns = overrunsOf(record.history(), id);
 if (overruns.length > 0) {
   await phase('overruns', async () => {
     const again = overruns.map((file) => ({ file, run: true, why: 'it took longer than its time budget, and runs once more' }));
-    await runFiles({ selection: again, clone: root, env, record: withBudgets(record, budgets, { second: true }), gate: id, report: sampler.run.path, reach });
+    await runFiles({ selection: again, clone: root, env, record: tellingOf(withBudgets(record, budgets, { second: true })), gate: id, report: sampler.run.path, reach });
     return true;
   });
 }
