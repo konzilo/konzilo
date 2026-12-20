@@ -376,4 +376,17 @@ esac
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, new RegExp(`the release address, ${silent.replaceAll('.', '\\.').replaceAll('/', '\\/')}, did not answer`));
   });
+  test('refuses a server\'s site whose package.json names no major, or that has none, as a site\'s folder, since it holds server.env, and asks the address nothing', async () => {
+    const asked = address.asked.length;
+    const none = site('live-no-major', undefined, { description: false });
+    writeFileSync(join(none, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+    const ran = await launch(['--version'], { cwd: none, env: { PATH: `${docker}:${process.env.PATH}`, KONZILO_STORE: join(folder, 'store-server-none'), KONZILO_RELEASE_ADDRESS: address.address } });
+    assert.equal(ran.status, 1);
+    assert.equal(ran.stderr, `konzilo: the site's ${join(none, 'package.json')} names no major of Konzilo: engines.konzilo names the major of Konzilo a site is made for, such as "1", or below 1.0.0 the minor, such as "0.43"\n`);
+    const bare = join(folder, 'sites', 'live-bare');
+    mkdirSync(bare, { recursive: true });
+    writeFileSync(join(bare, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+    assert.match((await launch(['start'], { cwd: bare, env: { PATH: `${docker}:${process.env.PATH}`, KONZILO_STORE: join(folder, 'store-server-none'), KONZILO_RELEASE_ADDRESS: address.address } })).stderr, /^konzilo: the site's folder, .*\/live-bare, holds no package\.json, whose engines\.konzilo names the major/);
+    assert.equal(address.asked.length, asked);
+  });
 });
