@@ -498,6 +498,14 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Failure report**: What a failed test, a failed start or a stopped run leaves of the site it ran on, taken before the site is removed, in the gate report: each container's state, exit, restarts, health and the tail of its log, Docker's events, what the browsers met, the machine's memory and a verdict, *test failed*, *infrastructure lost*, *start failed* or *interrupted*, with no secret in it (ADR 0101). _Avoid_: dump, trace, crash report.
 
+**Gate record**: The record a machine keeps of its gates, outside any clone, in `~/.konzilo/gate-record.jsonl` unless `KONZILO_GATE_RECORD` names another: what each gate read, ran, kept and found, file by file, with each phase's and file's time, what was found of each red, and each file's runs alone, which the next gate reads to tell which passes it may keep (ADR 0102). _Avoid_: cache, history, database.
+
+**Kept pass**: An acceptance file's pass from an earlier gate that a gate keeps in place of running the file, while nothing it runs on has changed: its own text, the rest of the tree, the versions a site resolves, the images' digests, Node, Docker, the browsers, the system and the profile, with no limit of time (ADR 0102). _Avoid_: cached result, skipped test, reused run.
+
+**Open red**: An acceptance file's red that the gate record holds until whoever looked into it closes it, with why: its file runs at every gate and keeps no pass, and a second red of it while open is its red come again, which holds every gate red until it is explained, fixed and closed (ADR 0102). _Avoid_: flake, known failure, quarantine.
+
+**Short check**: A run of chosen acceptance files by an author at work, `npm run gate -- --short`, `npm run acceptance` outside the gate, or fewer than ten runs alone, which says so, earns no gate's green and keeps no pass (ADR 0102). _Avoid_: quick gate, partial gate, smoke test.
+
 **Core image**: One of the container images a core release builds, one per role where the roles need different things: the web server's, the builder's, the service's, which `editors` and `visitors` run, Typesense's and the backup's; pushed to `ghcr.io/konzilo`, signed by the core's maintainers' key, listed and scanned, and named by its digest. Forgejo's and the mailbox's are their makers' images. _Avoid_: base image, container (the running one).
 
 **Release's Compose files**: The core's `compose.yaml` and server overlay as a core release carries them, `konzilo-compose-X.Y.Z.tgz` beside the package, each core image named by its digest, with the files of the core they name; a site that pins the release keeps them in `vendor/konzilo/`, so that it runs with no checkout of the core. _Avoid_: deploy files.
