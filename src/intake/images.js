@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { optimize } from 'svgo';
 import { DOCUMENT_LIBRARY_FOLDER } from '../format/documents.js';
+import { atOnce } from '../processors.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { isLosslessWebp, kindOf, LONGEST_SIDE, MOST_BYTES } from '../format/originals.js';
 import { asText, inFolder, namedEntries } from './document-originals.js';
@@ -95,6 +96,15 @@ export function namedOriginals(originals, files) {
     return text.includes(name) || text.includes(encodeURI(name));
   });
 }
+
+// What one master holds while it is made: its original, up to 30 MB, the master, and sharp's work
+// on it.
+const MASTER_BYTES = 128 * 1024 * 1024;
+
+// How many masters a program makes at once: one for each processor its container has, as many as
+// its memory holds (ADR 0005), so that a larger server makes a site's masters sooner.
+// `given`: { processors, memory }, as src/processors.js reads them by default.
+export const mastersAtOnce = (given) => atOnce(MASTER_BYTES, given);
 
 // The seam for a set of originals, each { path, contents }: a function of a path below
 // `media/`. `masters`, the content folder's, name to its bytes, so that a master already

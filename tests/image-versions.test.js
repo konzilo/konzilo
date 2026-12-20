@@ -5,7 +5,7 @@
 // a context in konzilo({ images }), and one that gives none has the core's.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -131,6 +131,23 @@ const article = [
   '',
 ].join('\n');
 
+// A page for each picture its paths give it, each drawn through a context's widths and sizes, its
+// picture handed to it in its properties, as a post's featured image is.
+const pictures = [
+  '---',
+  "import { Image } from 'astro:assets';",
+  "import { imageVersions } from '@kntnt/konzilo/astro/images';",
+  "import wide from '../../../content/media/wide.webp';",
+  "import tall from '../../../content/media/tall.webp';",
+  'export function getStaticPaths() {',
+  "  return [{ params: { name: 'wide' }, props: { picture: wide } }, { params: { name: 'tall' }, props: { picture: tall } }];",
+  '}',
+  'const { picture } = Astro.props;',
+  '---',
+  '<html><head><title>A picture</title></head><body><Image src={picture} alt="A picture" {...imageVersions(\'card\')} /></body></html>',
+  '',
+].join('\n');
+
 function write(repository, path, contents) {
   mkdirSync(dirname(join(repository, path)), { recursive: true });
   writeFileSync(join(repository, path), contents);
@@ -153,6 +170,7 @@ async function siteRepository(options) {
     'src/pages/index.astro': '<html><head><title>Start</title></head><body><h1>Start</h1></body></html>\n',
     'src/pages/[slug].astro': article,
     'src/pages/cards.astro': cards,
+    'src/pages/pictures/[name].astro': pictures,
   };
   for (const [path, contents] of Object.entries(sources)) write(repository, path, contents);
   siteSettingsArgs(repository);
@@ -462,6 +480,55 @@ describe('a build of a site whose design names aspect ratios', () => {
     assert.ok(alike(shape.right, BLUE, 24), `${shape.right}`);
     assert.deepEqual([hero.width, hero.height], ['1500', '1000']);
     assert.doesNotMatch(cardsHtml, /konzilo/i, 'and nothing of how it was asked for');
+  });
+});
+
+// A build the builder gives workers to draw its pages in, as it does on a server with three
+// processors or more (src/processors.js, ADR 0005): the same release, file for file and byte for
+// byte, as a build that draws them in its own thread, but for a copy of an image that only its
+// versions were made from, which no file of either release names, and which it leaves out.
+describe('a build that draws its pages in workers of their own', () => {
+  let alone;
+  let workers;
+  let builtAlone;
+  let builtInWorkers;
+  // Every file of a release, by its path, with its bytes.
+  const releaseOf = (repository) => {
+    const dist = join(repository, 'dist');
+    return Object.fromEntries(readdirSync(dist, { recursive: true }).map(String).sort().filter((path) => !statSync(join(dist, path)).isDirectory()).map((path) => [path, readFileSync(join(dist, path))]));
+  };
+
+  before(async () => {
+    [alone, workers] = await Promise.all([siteRepository(), siteRepository()]);
+    builtAlone = build(alone);
+    builtInWorkers = nodeSync([astro, 'build'], { cwd: workers, encoding: 'utf8', env: { ...astroEnvironment, KONZILO_RENDER_WORKERS: '2' } });
+  });
+
+  after(() => {
+    for (const repository of [alone, workers]) rmSync(repository, { recursive: true, force: true });
+  });
+
+  test('succeeds', () => {
+    assert.equal(builtAlone.status, 0, `${builtAlone.stdout}\n${builtAlone.stderr}`);
+    assert.equal(builtInWorkers.status, 0, `${builtInWorkers.stdout}\n${builtInWorkers.stderr}`);
+  });
+
+  test('draws the pages in the workers it is given, and says so, where a build in its own thread says nothing of workers', () => {
+    assert.match(builtInWorkers.stdout, /drawing the pages in 2 workers of their own/);
+    assert.doesNotMatch(builtAlone.stdout, /workers of their own/);
+  });
+
+  test('writes the release a build in its own thread writes, file for file, but for the copies of images no file names', () => {
+    const own = releaseOf(alone);
+    const drawn = releaseOf(workers);
+    const texts = Object.entries(own).filter(([path]) => /\.(html|css|js|json|xml|txt|md)$/.test(path)).map(([, bytes]) => bytes.toString('utf8'));
+    for (const [path, bytes] of Object.entries(drawn)) assert.ok(own[path]?.equals(bytes), path);
+    const left = Object.keys(own).filter((path) => !Object.hasOwn(drawn, path));
+    for (const path of left) {
+      assert.match(path, /^_astro\/[^/]+\.(webp|svg|png|jpe?g)$/, `${path} is in a release drawn in its own thread alone`);
+      assert.ok(!texts.some((text) => text.includes(path.split('/').at(-1))), `${path}, which a page names, is left out`);
+    }
+    assert.ok(Object.keys(drawn).some((path) => path.startsWith('_astro/') && /_[^_.]+\.webp$/.test(path)), 'the release has its images\' versions');
   });
 });
 

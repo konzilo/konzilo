@@ -534,7 +534,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Lost observer**: What the watch, `scripts/watch.js`, calls an agent of a run that ended its turn before its report, or with a command of its own left in the background, so that nobody sees its job end: it is resumed by a message to it, or that command is stopped, and no second job is started (`docs/agents/waves.md`, *Progress and silence*). _Avoid_: dead agent, orphan.
 
-**Ceiling profile**: What a site of the acceptance suite runs under: `ceilings`, its own Compose files as the product ships them, or `free`, the same with the harness's own override after them, which lifts each container's ceiling on processors and nothing else, its memory and weight kept; a file says its own, and a test one for a site of its own (ADR 0104). _Avoid_: mode, unlimited, fast profile.
+**Ceiling profile**: What a site of the acceptance suite runs under: `ceilings`, its own Compose files as the product ships them, or `free`, the same with the harness's own override after them, which lifts each container's ceiling on processors and nothing else, its memory and weight kept; a file says its own, and a test one for a site of its own (ADR 0104). The product names no ceiling on processors (ADR 0005), so the two run a site alike. _Avoid_: mode, unlimited, fast profile.
 
 **Gate report**: The folder a run of the gate, or of acceptance files run on their own, leaves outside any clone, in `~/.konzilo/gate-reports/` unless `KONZILO_GATE_REPORTS` names another: the machine's baseline and samples, the run's phases and files, a heartbeat, a summary and its failure reports, at most 5 MB a run, the last 30 runs kept (ADR 0101). _Avoid_: log, artefacts, diagnostics.
 
