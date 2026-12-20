@@ -21,8 +21,10 @@
 // Each acceptance file runs alone, timed by the gate, and keeps its pass from an earlier gate
 // while nothing it runs on has changed, which the gate record tells (scripts/gate-passes.js,
 // scripts/gate-record.js, ADR 0102). Each phase is timed too, and the summary names each file as
-// ran or kept. Docker is required: a gate that skipped a step when a tool was missing would
-// report a pass it never earned.
+// ran or kept. Each file is held to its time budget (scripts/gate-budgets.js, ADR 0106): a file
+// without one stops the gate before any file runs, and a file over it runs once more after the
+// others, which fails the gate where it is over it again. Docker is required: a gate that skipped
+// a step when a tool was missing would report a pass it never earned.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, realpathSync } from 'node:fs';
@@ -30,6 +32,7 @@ import { constants, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { BUDGETS_FILE, OVERRUNS, overrunsOf, readBudgets, unbudgeted, withBudgets } from './gate-budgets.js';
 import { runChild, runFiles } from './gate-files.js';
 import { dockerOf, identityOf, treeOf } from './gate-identity.js';
 import { lineOf, outcomeOf, selectFiles, summaryOf, took } from './gate-passes.js';
@@ -166,7 +169,7 @@ const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
   const history = record.history();
   const outcome = outcomeOf(history, gate, { interrupted });
   record.append({ kind: 'end', gate, outcome: outcome.outcome, ms });
-  const lines = summaryOf({ history, id: gate, outcome, ms });
+  const lines = summaryOf({ history, id: gate, outcome, ms, budgets });
   if (mode === 'short') lines[0] = lines[0].replace(/^gate:/, "gate --short: a short check, which earns no gate's green and keeps no pass,");
   console.log(`\n${lines.join('\n')}`);
   if (failed) console.log(`  stopped at: ${failed}`);
@@ -176,6 +179,7 @@ const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
   process.exit(stoppedBy ? 128 + constants.signals[stoppedBy] : outcome.outcome === 'passed' ? 0 : 1);
 };
 let identity = null;
+let budgets = null;
 let first = null;
 finish = () => end({ interrupted: true });
 
@@ -231,7 +235,11 @@ for (const [name, work] of [
   // What each file runs on, and so which passes the gate keeps.
   ['reading', () => {
     identity = identityOf(first);
-    return identity.files.length > 0 || 'the acceptance files could not be listed';
+    if (identity.files.length === 0) return 'the acceptance files could not be listed';
+    // A file needs a time budget before the gate takes it; a short check runs one without.
+    budgets = readBudgets(first);
+    const missing = unbudgeted(identity.files, budgets);
+    return missing.length === 0 || mode === 'short' || `no time budget in ${BUDGETS_FILE} for ${missing.join(', ')}: a file needs one before the gate takes it, as node scripts/gate-record.js budgets says`;
   }],
 ]) {
   const done = await phase(name, work);
@@ -257,8 +265,19 @@ for (const { file, run: runs, why, from } of selection) console.log(`  ${file}: 
 
 // Each file that is to run, alone and timed; a red or a file lost to the machine is the file's,
 // in the record, and the phase itself has run.
+let ended = { interrupted: false, lost: false };
 await phase('acceptance', async () => {
-  await runFiles({ selection, clone: first, env: { ...process.env, ...sampler.env }, record, gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running });
+  ended = await runFiles({ selection, clone: first, env: { ...process.env, ...sampler.env }, record: withBudgets(record, budgets), gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running });
   return true;
 });
+// Each file over its time budget runs once more, alone, after the others; over it again, it fails
+// the gate (ADR 0106).
+const overruns = overrunsOf(record.history(), gate);
+if (overruns.length > 0 && !stoppedBy && !ended.interrupted && !ended.lost) {
+  await phase(OVERRUNS, async () => {
+    const again = overruns.map((file) => ({ file, run: true, why: 'it took longer than its time budget, and runs once more' }));
+    await runFiles({ selection: again, clone: first, env: { ...process.env, ...sampler.env }, record: withBudgets(record, budgets, { second: true }), gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running });
+    return true;
+  });
+}
 end();
