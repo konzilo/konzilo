@@ -33,6 +33,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A press on a button of an image's dialog in a body, or of the dialog *Focal point…* opens, is no longer lost while the picture is still coming in. The dialog now keeps room for the picture at the most it takes, 320 pixels high, whatever picture comes, so that its buttons stay where they stood as the picture comes in.
 - A press on *Add a condition*, *Cancel* or *Done* in a post list's dialog is no longer lost while the terms of its taxonomies are still coming in, where the list names a term that is no longer there. The dialog now opens with the terms the field has read, the warning for such a term in its place from the first, and reads them afresh after.
 
+### Security
+
+- Forgejo is 17.0.4, with its makers' fixes for five vulnerabilities in Forgejo itself, among them a way for a user who may create repositories to write files outside them and so run code on the server, a token with `write:user` that could add an SSH key to its user and so act as them in every repository and every call of the API, and a protected file of a branch changed under a quoted file name; and with `golang.org/x/net` 0.64.0, past two advisories rated high (CVE-2026-97044, CVE-2026-97047), and, in its image for x86, SQLite past one (CVE-2026-119586).
+- A local copy's mailbox, Mailpit, is v1.35.1, built with Go 1.27.5 and `golang.org/x/net` 0.65.0, past four advisories rated high (CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97050), with OpenSSL and busybox past seven more in its image (CVE-2026-84786, CVE-2026-107493, CVE-2026-107494, CVE-2026-121482, CVE-2026-124709, CVE-2026-38754, CVE-2026-140044), and with its makers' fix for one rated medium in Mailpit itself, a stylesheet it rewrites that could take all its memory (GHSA-9m8h-fcwh-x67p).
+- The web server's image for ARM holds Alpine's busybox 1.37.0-r35, as the one for x86 did, past four advisories rated high (CVE-2026-38753, CVE-2026-38754, CVE-2026-38755, CVE-2026-124747), now that Alpine has published the fix for ARM too; the release no longer lets the version before through.
+
 ## [0.41.1] – 2026-12-20
 
 ### Fixed
