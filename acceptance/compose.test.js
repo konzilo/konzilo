@@ -21,7 +21,7 @@ import { DEMO_SET, OWN_DEMO, writeDemoSet, writeOwnDemoContent } from '../tests/
 import { namedImages, NOW, sourcePost } from '../tests/lib/intake.js';
 import { ENGINES } from './lib/editor.js';
 import { mailsTo } from './lib/mailbox.js';
-import { freshCode, makeSite, openEditor, seeded, signIn } from './lib/site.js';
+import { buildImages, freshCode, makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
 // Every file of the service's data, one after another, as `cat /service-data/*` gives them, read by
 // Node, since the service's image holds no shell (ADR 0005).
@@ -2406,7 +2406,7 @@ describe('a site whose demo content holds a publishing set, in Compose', () => {
 
   before(async () => {
     site = await makeSite({ name: `accept-set-${process.pid}` });
-    site.compose('build');
+    buildImages(site);
     const folder = join(site.directory, 'demo-content');
     await writeOwnDemoContent(folder);
     moments = { earlier: at(3), later: at(4) };
