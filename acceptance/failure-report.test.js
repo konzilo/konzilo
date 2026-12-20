@@ -2,10 +2,12 @@
 // that fails leaves a report in the report folder that outlives the project and says whether the
 // test failed or the infrastructure was lost; a run stopped by Ctrl-C leaves one and is still
 // removed; a start or a setup that fails in a suite's setup leaves one that says so, and a start
-// that fails as its test asks leaves none; a report that cannot be written leaves the failure as
-// it was, and the project is still removed; and no report keeps a token, a cookie, a one-time
-// code, a query's value, a mail address or a secret of the project's, each planted in its log,
-// its configuration and the failure.
+// that fails as its test asks leaves none; a container that ended by itself at a start and started
+// again leaves what it wrote before it ended, which what it wrote after would push out of the
+// tail; a report that cannot be written leaves the failure as it was, and the project is still
+// removed; and no report keeps a token, a cookie, a one-time code, a query's value, a mail
+// address or a secret of the project's, each planted in its log, its configuration and the
+// failure.
 //
 // Each run is a test file of its own, run by `node --test` in a process of its own, as the gate
 // runs the suite, on a project of two small containers of the pinned Node image, which the
@@ -43,6 +45,15 @@ const LOG = [
   `signed in with ${PLANTED.password}`,
 ];
 
+// The crashing container's program: its first life ends with 3, its last line the cause; each
+// later one writes 500 lines and runs on.
+const CRASHING = [
+  "const fs = require('node:fs');",
+  "if (!fs.existsSync('/var/tmp/lived')) { fs.writeFileSync('/var/tmp/lived', ''); console.log('the first life ends: the planted cause'); process.exit(3); }",
+  'for (let line = 0; line < 500; line += 1) console.log(`a later life, line ${line}`);',
+  'setInterval(() => {}, 1e9);',
+].join(' ');
+
 const COMPOSE = (image) => `services:
   steady:
     image: ${image}
@@ -59,6 +70,18 @@ const COMPOSE = (image) => `services:
     image: ${image}
     init: true
     command: ["node", "-e", "setInterval(() => {}, 1e9)"]
+  # Ends by itself at its first start, saying why, as Typesense may, and writes more at its next
+  # than a log's tail keeps, never to be healthy: started only where a run asks for it.
+  crashing:
+    image: ${image}
+    init: true
+    profiles: [crash]
+    restart: unless-stopped
+    command: ["node", "-e", ${JSON.stringify(CRASHING)}]
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.exit(1)"]
+      interval: 1s
+      retries: 30
 `;
 
 // The test file each run runs: a site of the project, a test that fails as `HOW` says, and the
@@ -206,6 +229,22 @@ describe('a failure report', () => {
     const report = JSON.parse(readFileSync(reportsIn(reports)[0], 'utf8'));
     assert.equal(report.verdict, 'start failed');
     assert.match(report.failing.error.message, /no such service/);
+  });
+
+  test('of a start whose container ended by itself and started again keeps what it wrote before it ended', async () => {
+    const { status, printed, reports, name } = await runChild('start-ended', { env: { COMPOSE_PROFILES: 'crash' } });
+    assert.equal(status, 1, printed);
+    assert.ok(await gone(name));
+    const report = JSON.parse(readFileSync(reportsIn(reports)[0], 'utf8'));
+    assert.equal(report.verdict, 'start failed');
+    const [ended] = report.ended;
+    assert.equal(report.ended.length, 1, JSON.stringify(report.ended));
+    assert.equal(ended.service, 'crashing');
+    assert.equal(ended.exitCode, 3);
+    assert.equal(ended.oomKilled, false);
+    assert.match(ended.log.at(-1), /the first life ends: the planted cause/, ended.log.join('\n'));
+    assert.ok(!ended.log.some((line) => line.includes('a later life')), 'none of what it wrote after');
+    assert.ok(report.events.some(({ service, action, exitCode }) => service === 'crashing' && action === 'die' && exitCode === 3), JSON.stringify(report.events));
   });
 
   test('of a suite whose setup failed after its site started says the setup failed', async () => {

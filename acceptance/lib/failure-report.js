@@ -2,9 +2,10 @@
 // on, taken before the site is removed, so that a red can be looked into without running again
 // what took hours (ADR 0101). For each container of the site's Compose project, chosen fields of
 // `docker inspect`, its state, exit, memory kill, restarts, health history and limits, and never
-// its configuration, which holds the site's secrets; the tail of each one's log; Docker's events
-// for the project; the web server's lines about what it passed on; the builds' log; what the
-// browsers met; the machine's memory; and a verdict that tells a test that failed from a site whose
+// its configuration, which holds the site's secrets; the tail of each one's log, and of each that
+// ended by itself what it wrote before it ended, up to its next start; Docker's events for the
+// project; the web server's lines about what it passed on; the builds' log; what the browsers
+// met; the machine's memory; and a verdict that tells a test that failed from a site whose
 // containers were lost. Every text goes through scripts/sanitise.js, the site's own secrets first.
 //
 // Taking a report never throws: where it fails, it says so on stderr and in what it could write,
@@ -21,6 +22,8 @@ import { sanitise, sanitisedUrl, sanitisedValue } from '../../scripts/sanitise.j
 const MiB = 1024 * 1024;
 // A tail of each container's log, as long as fits a report of half a megabyte.
 const TAIL = 200;
+// What a container that ended by itself wrote before it ended: the lines that say why.
+const ENDED_TAIL = 60;
 const WIDE = 400;
 const REPORT_LIMIT = 512 * 1024;
 
@@ -59,6 +62,40 @@ export function servicesOf(inspected = [], { secrets = [] } = {}) {
       // A container that runs once and ends, as the seed does: no restart policy and no health check.
       oneShot: policy === 'no' && !container.Config?.Healthcheck,
     };
+  });
+}
+
+// Each container of `inspected` (`docker inspect`) that ended by itself, by Docker's `events` for
+// it, as `docker events --format '{{json .}}'` gives them: its last end that no kill or stop came
+// before since it started, with its exit and whether memory killed it, and the time it started
+// again, if it did, up to which its log holds what it wrote last, before what it wrote after. A
+// one-shot that ended well ended as it should, and a container of the same name that an earlier
+// start removed is not one of these.
+export function endsOf(inspected = [], events = []) {
+  const at = (event) => new Date(Math.floor(event.timeNano ? event.timeNano / 1e6 : event.time * 1000)).toISOString();
+  return inspected.flatMap((container) => {
+    const own = events.filter((event) => (event.Actor?.ID ?? event.id) === container.Id);
+    let stopped = false;
+    let oom = false;
+    let end = null;
+    for (const event of own) {
+      const action = event.Action ?? event.status;
+      if (action === 'start') {
+        if (end && end.until === null) end.until = at(event);
+        stopped = false;
+        oom = false;
+      } else if (action === 'kill' || action === 'stop') {
+        stopped = true;
+      } else if (action === 'oom') {
+        oom = true;
+      } else if (action === 'die' && !stopped) {
+        end = { at: at(event), exitCode: Number(event.Actor?.Attributes?.exitCode ?? NaN), oomKilled: oom, until: null };
+      }
+    }
+    const policy = container.HostConfig?.RestartPolicy?.Name || 'no';
+    const oneShot = policy === 'no' && !container.Config?.Healthcheck;
+    if (!end || (oneShot && end.exitCode === 0)) return [];
+    return [{ service: container.Config?.Labels?.['com.docker.compose.service'] ?? null, container: (container.Name ?? '').replace(/^\//, ''), ...end }];
   });
 }
 
@@ -145,18 +182,25 @@ function collect(site, since) {
     logs[one.service ?? one.container] = read.status === 0 ? [...read.stdout.split('\n'), ...read.stderr.split('\n')].filter(Boolean).sort() : [`no log: ${cut(read.stderr ?? '', 200)}`];
   }
   const events = answered ? docker(['events', '--since', String(Math.floor(since / 1000)), '--until', String(Math.ceil(Date.now() / 1000)), '--filter', `label=com.docker.compose.project=${project}`, '--filter', 'type=container', '--format', '{{json .}}'], { timeout: 20_000 }) : null;
-  const happened = (events?.stdout ?? '').split('\n').filter(Boolean).flatMap((line) => {
+  const raw = (events?.stdout ?? '').split('\n').filter(Boolean).flatMap((line) => {
     try {
       const event = JSON.parse(line);
-      if (/^exec_/.test(event.Action ?? event.status ?? '')) return [];
-      return [{ at: new Date(Math.floor((event.timeNano ?? event.time * 1e9) / 1e6)).toISOString(), service: event.Actor?.Attributes?.['com.docker.compose.service'] ?? null, action: event.Action, ...(event.Actor?.Attributes?.exitCode === undefined ? {} : { exitCode: Number(event.Actor.Attributes.exitCode) }) }];
+      return /^exec_/.test(event.Action ?? event.status ?? '') ? [] : [event];
     } catch {
       return [];
     }
   });
+  const happened = raw.map((event) => ({ at: new Date(Math.floor((event.timeNano ?? event.time * 1e9) / 1e6)).toISOString(), service: event.Actor?.Attributes?.['com.docker.compose.service'] ?? null, action: event.Action, ...(event.Actor?.Attributes?.exitCode === undefined ? {} : { exitCode: Number(event.Actor.Attributes.exitCode) }) }));
+  // What a container that ended by itself wrote last, which what it wrote once it started again
+  // would push out of its log's tail.
+  const ended = endsOf(inspected, raw).map((end) => {
+    const read = docker(['logs', '--timestamps', '--tail', String(ENDED_TAIL), ...(end.until ? ['--until', end.until] : []), end.container]);
+    const lines = read.status === 0 ? [...read.stdout.split('\n'), ...read.stderr.split('\n')].filter(Boolean).sort() : [`no log: ${cut(read.stderr ?? '', 200)}`];
+    return { ...end, log: linesOf(lines.join('\n'), secrets) };
+  });
   const builder = services.find(({ service, state }) => service === 'builder' && state === 'running');
   const builds = builder ? docker(['exec', builder.container, 'tail', '-n', '30', '/state/build-log.jsonl'], { timeout: 20_000 }) : null;
-  return { secrets, answered, services, logs, events: happened.slice(-200), builds: builds?.status === 0 ? linesOf(builds.stdout, secrets, 1000) : null };
+  return { secrets, answered, services, logs, ended, events: happened.slice(-200), builds: builds?.status === 0 ? linesOf(builds.stdout, secrets, 1000) : null };
 }
 
 // The machine's memory now, as a sample has it.
@@ -190,7 +234,7 @@ export function takeReport(site, { step, test = null, error = null, since = Date
   const began = Date.now();
   const file = fileOf();
   try {
-    const seen = site ? collect(site, since) : { secrets: [], answered: true, services: [], logs: {}, events: [], builds: null };
+    const seen = site ? collect(site, since) : { secrets: [], answered: true, services: [], logs: {}, ended: [], events: [], builds: null };
     const { secrets } = seen;
     const { verdict, reasons } = site ? verdictOf({ step, services: seen.services, answered: seen.answered }) : { verdict: step === 'interrupted' ? 'interrupted' : 'test failed', reasons: [] };
     const web = Object.entries(seen.logs).find(([service]) => service === 'web')?.[1] ?? [];
@@ -208,6 +252,7 @@ export function takeReport(site, { step, test = null, error = null, since = Date
       },
       later: later.map((one) => sanitisedValue(one, { secrets })),
       services: seen.services,
+      ended: seen.ended,
       events: seen.events,
       // The web server's lines about what it passed on, and failed to.
       proxy: web.filter((line) => /upstream|dial tcp|EOF|connection reset|broken pipe|reverse_proxy|\b50[234]\b/i.test(line)).map((line) => cut(sanitise(line, { secrets }), 1000)).slice(-50),
@@ -219,6 +264,7 @@ export function takeReport(site, { step, test = null, error = null, since = Date
     // As much of each log's tail as fits the report's half megabyte.
     for (let tail = TAIL; tail > 0 && Buffer.byteLength(JSON.stringify(report)) > REPORT_LIMIT; tail = Math.floor(tail / 2)) {
       for (const service of Object.keys(report.logs)) report.logs[service] = report.logs[service].slice(-tail);
+      for (const end of report.ended) end.log = end.log.slice(-Math.min(tail, ENDED_TAIL));
       report.logsCut = `each log's last ${tail} lines`;
     }
     report.took = Date.now() - began;
