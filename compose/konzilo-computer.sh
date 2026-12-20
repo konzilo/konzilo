@@ -13,21 +13,25 @@
 # installs Konzilo's command, `konzilo`, the launcher (src/launcher/), for the person alone, without
 # sudo, in a folder of theirs on their PATH; where no folder on the PATH is theirs to write, it says
 # which line to add, and exits 1, to be run again. The launcher goes into the release store, beside
-# the releases it takes, and the command into that folder, as a line that runs it on the computer's
-# own Node. It then runs the command once outside a site's folder, which takes the newest release,
-# so that a run again brings the command up to the newest release.
+# the releases it takes, whole, and never in place of a later release's, and the command into that
+# folder, as a line that runs it on the computer's own Node. It then runs the command once outside a
+# site's folder, which takes the newest release, so that a run again brings the command up to the
+# newest release.
 #
 # KONZILO_STORE names another store, and KONZILO_RELEASE_ADDRESS another release address, as the
 # command reads them. It uses nothing beyond POSIX's shell and tools, and the four it checks.
 
 set -eu
 
-# >>> Written by scripts/computer-script.js from versions.env, src/launcher/ and
+# >>> Written by scripts/computer-script.js from versions.env, package.json, src/launcher/ and
 # compose/image-signing-key.pub, which a test holds this part to: change those, and run it.
 
 # The major of Node the release pins, versions.env's NODE_RELEASE, which the computer's is checked
 # against.
 NODE_MAJOR=26
+
+# The release this script is of, package.json's version, which it records beside the launcher.
+RELEASE=0.41.1
 
 # Writes the launcher into the folder `$1`: src/launcher/, a package.json that makes its files
 # modules, and the core's maintainers' public key, which it checks each release's files against.
@@ -42,8 +46,8 @@ KONZILO_FILE
 // array of releases, each `{ tag_name, draft, prerelease, assets: [{ name, browser_download_url }] }`,
 // with the next page, where there is one, in a `Link` header's `rel="next"`, as GitHub pages it.
 //
-// GitHub answers a signed-out client 60 times an hour from one address, so the launcher on a
-// computer keeps the last answer in the store and asks again only once it is older than a while.
+// GitHub answers 60 requests an hour from one IP address signed out, so the launcher on a computer
+// keeps the last answer in the store and asks again only once it is older than a while.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -787,17 +791,20 @@ major_of() { printf '%s\n' "${1#v}" | cut -d. -f1; }
 # Whether `text` is a whole number.
 whole() { case $1 in '' | *[!0-9]*) return 1 ;; esac; }
 
-# Docker, that it answers, and Compose v2.
+# Docker, that it answers, and Compose v2. Each line that gives a page ends with its URL, on no stop,
+# so that a terminal takes nothing after it into the link.
 if [ -n "$macos" ]; then
-	docker_page='Docker Desktop for Mac, by its makers'\'' page, https://docs.docker.com/desktop/setup/install/mac-install/'
+	docker_what='Docker Desktop for Mac'
+	docker_how='as its makers'\'' page says: https://docs.docker.com/desktop/setup/install/mac-install/'
 else
-	docker_page='Docker Engine with its Compose plugin, by its makers'\'' page for your distribution, https://docs.docker.com/engine/install/'
+	docker_what='Docker Engine with its Compose plugin'
+	docker_how='as its makers'\'' page for your distribution says: https://docs.docker.com/engine/install/'
 fi
 if ! command -v docker >/dev/null 2>&1; then
-	lacks "Docker is not installed. Install $docker_page, and start it."
+	lacks "Docker is not installed. Install $docker_what, and start it, $docker_how"
 elif ! answer=$(docker info 2>&1 >/dev/null); then
 	case $answer in
-	*'ermission denied'*) lacks "Docker does not let you in. Add yourself to the group docker, by sudo usermod -aG docker \"\$USER\", and sign in again, as Docker's page says, https://docs.docker.com/engine/install/linux-postinstall/; whoever is in that group can do on this computer what root does." ;;
+	*'ermission denied'*) lacks "Docker does not let you in. Add yourself to the group docker, by sudo usermod -aG docker \"\$USER\", and sign in again; whoever is in that group can do on this computer what root does, as Docker's page says: https://docs.docker.com/engine/install/linux-postinstall/" ;;
 	*) if [ -n "$macos" ]; then
 		lacks "Docker is installed but does not answer. Start Docker Desktop, and wait until it says it is running."
 	else
@@ -805,48 +812,50 @@ elif ! answer=$(docker info 2>&1 >/dev/null); then
 	fi ;;
 	esac
 elif ! compose=$(docker compose version --short 2>/dev/null) || ! whole "$(major_of "$compose")"; then
-	lacks "Docker's Compose v2, docker compose, is not installed. Install $docker_page."
+	lacks "Docker's Compose v2, docker compose, is not installed. Install $docker_what, $docker_how"
 elif [ "$(major_of "$compose")" -lt 2 ]; then
-	lacks "Docker's Compose is $compose, older than v2. Install a newer one, $docker_page."
+	lacks "Docker's Compose is $compose, older than v2. Install a newer one, $docker_what, $docker_how"
 fi
 
 # Node, at the major the release pins or later.
-if [ -n "$macos" ]; then
-	node_page="Node.js $NODE_MAJOR or later, by its makers' page, https://nodejs.org/en/download"
-	! command -v brew >/dev/null 2>&1 || node_page="$node_page, or by Homebrew, brew install node"
+node_url='https://nodejs.org/en/download'
+if [ -z "$macos" ]; then
+	node_page="Node.js $NODE_MAJOR or later, since your distribution's own may be older, by its makers' page: $node_url"
+elif command -v brew >/dev/null 2>&1; then
+	node_page="Node.js $NODE_MAJOR or later, by Homebrew, brew install node, or by its makers' page: $node_url"
 else
-	node_page="Node.js $NODE_MAJOR or later, by its makers' page, https://nodejs.org/en/download, since your distribution's own may be older"
+	node_page="Node.js $NODE_MAJOR or later, by its makers' page: $node_url"
 fi
 if ! command -v node >/dev/null 2>&1; then
-	lacks "Node.js is not installed. Install $node_page."
+	lacks "Node.js is not installed. Install $node_page"
 elif ! node_version=$(node --version 2>/dev/null) || ! whole "$(major_of "$node_version")"; then
-	lacks "Node.js does not say its version. Install $node_page."
+	lacks "Node.js does not say its version. Install $node_page"
 elif [ "$(major_of "$node_version")" -lt "$NODE_MAJOR" ]; then
-	lacks "Node.js is ${node_version#v}, older than Konzilo needs. Install $node_page."
+	lacks "Node.js is ${node_version#v}, older than Konzilo needs. Install $node_page"
 fi
 
 # npm, which comes with Node.
 if ! command -v npm >/dev/null 2>&1 || ! npm --version >/dev/null 2>&1; then
 	manager=$(by_package_manager npm)
 	if [ -n "$macos" ] || [ -z "$manager" ]; then
-		lacks "npm is not installed. It comes with Node.js by its makers' page, https://nodejs.org/en/download: install Node.js again from there."
+		lacks "npm is not installed. Install Node.js again with npm, by its makers' page: $node_url"
 	else
-		lacks "npm is not installed. It comes with Node.js by its makers' page, https://nodejs.org/en/download; where your system's packages hold Node.js without it, install it beside, by $manager."
+		lacks "npm is not installed. Install it beside your system's Node.js, by $manager, or Node.js again with npm, by its makers' page: $node_url"
 	fi
 fi
 
 # Git. On macOS, /usr/bin/git without Apple's command line tools only offers to install them.
 if [ -n "$macos" ]; then
-	git_page='Apple'\''s command line tools, which hold it, by xcode-select --install, or Git by its makers'\'' page, https://git-scm.com/downloads/mac'
+	git_page='Apple'\''s command line tools, which hold it, by xcode-select --install, or Git by its makers'\'' page: https://git-scm.com/downloads/mac'
 else
 	manager=$(by_package_manager git)
 	[ -n "$manager" ] || manager="your system's package manager"
-	git_page="it by $manager, or by its makers' page, https://git-scm.com/downloads/linux"
+	git_page="it by $manager, or by its makers' page: https://git-scm.com/downloads/linux"
 fi
 if ! command -v git >/dev/null 2>&1 ||
 	{ [ -n "$macos" ] && [ "$(command -v git)" = /usr/bin/git ] && ! xcode-select -p >/dev/null 2>&1; } ||
 	! git --version >/dev/null 2>&1; then
-	lacks "Git is not installed. Install $git_page."
+	lacks "Git is not installed. Install $git_page"
 fi
 
 if [ -n "$missing" ]; then
@@ -855,8 +864,10 @@ if [ -n "$missing" ]; then
 fi
 
 # The folder of the person's own on their PATH the command goes in: ~/.local/bin or ~/bin first,
-# else any other below their home, made where it is on the PATH and not yet there.
+# else any other below their home, made where it is on the PATH and not yet there. The PATH is split
+# at its colons with globbing off, so that a folder with `*` or `?` in its name is taken as it is.
 bin=''
+set -f
 for wanted in "$HOME/.local/bin" "$HOME/bin" ''; do
 	old_ifs=$IFS
 	IFS=:
@@ -869,6 +880,7 @@ for wanted in "$HOME/.local/bin" "$HOME/bin" ''; do
 	done
 	IFS=$old_ifs
 done
+set +f
 if [ -z "$bin" ]; then
 	# The file and the line, as the person writes them, not as this shell would read them.
 	# shellcheck disable=SC2088,SC2016
@@ -889,24 +901,49 @@ if [ -e "$command" ] && [ "$(head -n 2 "$command" | tail -n 1 | cut -d: -f1)" !=
 	fail "$command is there already, and is not Konzilo's command as this script installs it: move it away, and run this script again"
 fi
 
-# The launcher, into the store, whole or not at all.
+# The launcher, into the store, whole: written beside it, with `release`, the release this script
+# is of; then renamed into the one of the store's two folders for it, command.a and command.b, that
+# the link `command` does not name; and the link then turned to it by one rename, so that the
+# command finds a whole launcher at every moment, and the one before stays beside it. A launcher a
+# later release's script installed stays as it is, so that running an older script never takes the
+# command back to an older launcher.
 store=${KONZILO_STORE:-${XDG_DATA_HOME:-$HOME/.local/share}/konzilo}
 mkdir -p "$store"
 new=$store/command.new-$$
-trap 'rm -rf "$new" "$command.new-$$"' EXIT
-rm -rf "$new"
+link=$store/command.link-$$
+trap 'rm -rf "$new" "$link"' EXIT
 mkdir "$new"
 launcher_files "$new"
-rm -rf "$store/command"
-mv "$new" "$store/command"
+printf '%s\n' "$RELEASE" >"$new/release"
+installed=''
+[ ! -f "$store/command/release" ] || installed=$(cat "$store/command/release")
+# Whether the release `installed` is newer than this script's, by the launcher's own precedence of
+# releases, src/launcher/pick.js; one it cannot read is not.
+newer_installed() {
+	node --input-type=module -e 'import { pathToFileURL } from "node:url"; const [pick, installed, own] = process.argv.slice(1); const { compareVersions } = await import(pathToFileURL(pick)); if (compareVersions(own, installed) >= 0) process.exitCode = 1;' "$new/pick.js" "$installed" "$RELEASE" 2>/dev/null
+}
+if [ -n "$installed" ] && newer_installed; then
+	fail "the launcher in $store/command is of Konzilo $installed, newer than this script, which is of Konzilo $RELEASE, and stays as it is: run the script of Konzilo $installed or a later release instead"
+fi
+in_use=''
+[ ! -L "$store/command" ] || in_use=$(basename "$(cd "$store/command" 2>/dev/null && pwd -P)")
+if [ "$in_use" = command.a ]; then slot=command.b; else slot=command.a; fi
+rm -rf "${store:?}/$slot"
+mv "$new" "$store/$slot"
+ln -s "$slot" "$link"
+# By Node's rename, the computer's own Node, since mv puts a file into the folder a link names
+# rather than over the link.
+node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "$link" "$store/command"
+trap 'rm -f "$command.new-$$"' EXIT
 
-# The command, a line that runs the launcher on the computer's own Node, whichever is on the PATH.
-quoted=$(printf '%s\n' "$store/command/main.js" | sed "s/'/'\\\\''/g")
+# The command, a line that runs the launcher on the computer's own Node, whichever is on the PATH,
+# from the folder the link names as it starts, so that each of its files comes from the one folder.
+quoted=$(printf '%s\n' "$store/command" | sed "s/'/'\\\\''/g")
 cat >"$command.new-$$" <<COMMAND
 #!/bin/sh
 $marker: the launcher it put in the
 # release store, run on the computer's own Node (compose/README.md, Konzilo's command on a computer).
-exec node '$quoted' "\$@"
+launcher=\$(cd '$quoted' && pwd -P) && exec node "\$launcher/main.js" "\$@"
 COMMAND
 chmod 755 "$command.new-$$"
 mv "$command.new-$$" "$command"

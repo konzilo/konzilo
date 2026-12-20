@@ -4,8 +4,8 @@
 // array of releases, each `{ tag_name, draft, prerelease, assets: [{ name, browser_download_url }] }`,
 // with the next page, where there is one, in a `Link` header's `rel="next"`, as GitHub pages it.
 //
-// GitHub answers a signed-out client 60 times an hour from one address, so the launcher on a
-// computer keeps the last answer in the store and asks again only once it is older than a while.
+// GitHub answers 60 requests an hour from one IP address signed out, so the launcher on a computer
+// keeps the last answer in the store and asks again only once it is older than a while.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
