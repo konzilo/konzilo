@@ -108,3 +108,14 @@ test('names what a run left in Docker, and the runs are not clean', async () => 
     done();
   }
 });
+
+test('refuses, before taking any turn, a run with no acceptance file or no number of runs', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const script = new URL('../scripts/repeat.js', import.meta.url).pathname;
+  const { KONZILO_TURN, ...env } = process.env;
+  for (const args of [[], ['README.md'], ['acceptance/no-such-file.test.js'], ['acceptance/compose.test.js', '--times', '0']]) {
+    const run = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env });
+    assert.equal(run.status, 2, args.join(' '));
+    assert.match(run.stderr, /^repeat: /);
+  }
+});
