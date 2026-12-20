@@ -96,7 +96,9 @@ export function processesOf(text) {
     }
   }
   const engines = ENGINES.filter((engine) => rows.some(({ pid, group }) => group === engine && below.has(pid)));
-  return { groups, others, worker: worker?.pid ?? null, below: [...below], file, engines };
+  // The worker's processes and those it started, with each one's processor time.
+  const tree = Object.fromEntries(rows.filter(({ pid }) => below.has(pid)).map(({ pid, seconds }) => [pid, seconds]));
+  return { groups, others, worker: worker?.pid ?? null, tree, file, engines };
 }
 
 // The memory and processor of each running container of the run's own projects, `own`, by
