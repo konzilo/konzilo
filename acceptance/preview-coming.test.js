@@ -1,5 +1,5 @@
 // A coming version in the live preview (ADRs 0032, 0098), in a site made from the site template in
-// Compose, in each browser engine. As a Reviewer reads it in a tab of its own: at now the post as
+// Compose, in Chromium. As a Reviewer reads it in a tab of its own: at now the post as
 // it is published, with its coming versions listed in the toolbar and no link to a form; a
 // scheduled one's entry, which shows the page as the version has it at its moment, with a post
 // scheduled before it out too, and its moment on the timeline, named by its post's title; and a
@@ -34,8 +34,8 @@ const REFUSED_SECTION = ':::section{surface="dim"}\n\nWords in a section.\n\n:::
 // other's: the published post, a post scheduled an hour before the scheduled coming version, that
 // version, and three drafts, the first with a refused component, and two the site takes, of which
 // the one chosen sorts first by its path, so that a rule that took the other, or every draft, would
-// show the other. Each moment as a browser in Stockholm says it.
-const OF = Object.fromEntries(Object.keys(ENGINES).map((engine, index) => [engine, {
+// show the other. Each moment as a browser in Stockholm says it. Chromium's alone, which alone runs them.
+const OF = Object.fromEntries(Object.keys(ENGINES).filter((name) => name === 'chromium').map((engine, index) => [engine, {
   post: `a303a000000${index}`,
   earlier: `a303b000000${index}`,
   scheduled: `c303a000000${index}`,
@@ -175,7 +175,8 @@ describe('a coming version in the live preview', () => {
     return answer.status();
   });
 
-  for (const engine of Object.keys(ENGINES)) {
+  // Chromium alone: what the preview shows of a coming version, and to whom, is the service's (ADR 0014).
+  for (const engine of Object.keys(ENGINES).filter((name) => name === 'chromium')) {
     describe(`in ${engine}`, () => {
       const of = OF[engine];
       const entries = [[of.shownAt, null], [`Draft: ‘${of.draftTitle}’`, null], [`Draft: ‘${of.secondTitle}’`, null], [`Draft: ‘${of.thirdTitle}’`, null]];

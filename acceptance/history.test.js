@@ -5,7 +5,9 @@
 // a revision is restored into the form as unsaved changes, after asking where it replaces some,
 // with the status as it was; saving it makes a new revision and leaves every earlier one; and the
 // refusal of a save older than the latest offers to compare the latest save with the form. That an
-// Editor sees the history of an Admin's forms and restores nothing there is held in one engine.
+// Editor sees the history of an Admin's forms and restores nothing there, and the refusal's offer,
+// are held in Chromium alone, as the service's, seen through a browser (ADR 0014); the refusal's
+// dialog is lock.test.js's in each engine.
 
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
@@ -110,6 +112,8 @@ describe('a form\'s revisions', () => {
 
   for (const engine of Object.keys(ENGINES)) {
     describe(engine, () => {
+      // Chromium alone where a test proves the service, seen through a browser (ADR 0014).
+      const inChromium = engine === 'chromium' ? test : () => {};
       let anna;
       let ebba;
       const index = Object.keys(ENGINES).indexOf(engine);
@@ -207,7 +211,7 @@ describe('a form\'s revisions', () => {
         await toList(anna.page);
       });
 
-      test('offers, at the refusal of a save older than the latest, to compare the latest save with the form', async () => {
+      inChromium('offers, at the refusal of a save older than the latest, to compare the latest save with the form', async () => {
         const name = article(1);
         const path = `articles/${name}.md`;
         await openForm(anna.page, `articles/entries/${name}`);
@@ -229,9 +233,7 @@ describe('a form\'s revisions', () => {
         await toList(anna.page);
       });
 
-      if (engine !== 'chromium') return;
-
-      test('shows an Editor the history of the site settings and a menu, and restores nothing there', async () => {
+      inChromium('shows an Editor the history of the site settings and a menu, and restores nothing there', async () => {
         for (const form of ['settings/entries/settings', 'menus/entries/main']) {
           await go(ebba.page, `#/collections/${form}`);
           await ebba.page.locator('.konzilo-lock-line').filter({ hasText: 'This form is for Admins.' }).waitFor({ timeout: 30_000 });

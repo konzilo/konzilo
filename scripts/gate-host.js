@@ -8,9 +8,10 @@
 // missing, and nothing fails for it.
 
 import { spawnSync } from 'node:child_process';
-import { statfsSync } from 'node:fs';
+import { readdirSync, readFileSync, statfsSync, statSync } from 'node:fs';
 import { request } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const MiB = 1024 * 1024;
 const GiB = 1024 * MiB;
@@ -236,6 +237,56 @@ export function readHost() {
     processes: processesOf(output('ps', ['-Ao', 'pid=,ppid=,rss=,time=,command='])),
     diskFreeBytes: freeBytes(homedir()),
   };
+}
+
+// What the kernel of Docker's machine said of a memory kill or a crash: that the killer was
+// invoked, by whom, under which constraint, the container's own limit (`CONSTRAINT_MEMCG`) or
+// the machine's memory (`CONSTRAINT_NONE`), and what it killed, or that a process faulted.
+const KERNEL = /invoked oom-killer|oom-kill:constraint|Killed process|OOM Killer|Out of memory|segfault|unhandled|traps:|general protection/;
+// The most kept of them.
+const KERNEL_LINES = 40;
+
+// The lines of `texts`, the log Docker Desktop keeps of its machine's start and services, its
+// files' contents oldest first, one JSON record a line, in which the kernel's own say what it
+// did, under `kmsg`, and its memory killer's tracer under `oom-tracer`: those since `since`, in
+// milliseconds, that say of a memory kill or a crash, as { at, line }, the last 40 at most.
+export function kernelLinesOf(texts, { since }) {
+  const lines = [];
+  for (const text of texts) {
+    for (const line of text.split('\n')) {
+      let record;
+      try {
+        record = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (record?.component !== 'kmsg' && record?.component !== 'oom-tracer') continue;
+      const at = Date.parse(record.time);
+      const message = String(record.msg ?? '').trim();
+      if (!(at >= since) || !KERNEL.test(message)) continue;
+      lines.push({ at: new Date(at).toISOString(), line: message });
+    }
+  }
+  return lines.slice(-KERNEL_LINES);
+}
+
+// Where Docker Desktop keeps that log on macOS: `init.log`, and each it set aside, named by when.
+const VM_LOGS = join(homedir(), 'Library/Containers/com.docker.docker/Data/log/vm');
+
+// What the kernel of Docker's machine said of memory kills and crashes since `since`, from the
+// log Docker Desktop keeps of it, which it sets aside at a megabyte, every few minutes while
+// Docker is busy, and keeps three of: { lines } or { missing: why }.
+export function readKernel({ since, folder = VM_LOGS }) {
+  let names;
+  try {
+    names = readdirSync(folder).filter((name) => /^init\.log(\.\d{8}-\d{6}\.\d+)?$/.test(name));
+  } catch {
+    return { missing: 'no log of Docker Desktop\'s machine' };
+  }
+  const files = names.map((name) => ({ path: join(folder, name), modified: statSync(join(folder, name)).mtimeMs }))
+    .filter(({ modified }) => modified >= since)
+    .sort((one, other) => one.modified - other.modified);
+  return { lines: kernelLinesOf(files.map(({ path }) => readFileSync(path, 'utf8')), { since }) };
 }
 
 // Where Docker's API answers: DOCKER_HOST's socket, else the current context's.

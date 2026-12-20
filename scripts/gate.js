@@ -1,28 +1,31 @@
 #!/usr/bin/env node
-// The checks a commit must pass before it joins main, as thoroughly as a CI run
-// would make them: from a fresh clone, so nothing depends on what lies around in
-// this checkout; in a Linux container on the pinned Node as well, since this
-// machine's Node and its file system's handling of case can differ from a server's;
-// and in a real Compose project, with real browsers.
+// The checks a commit must pass on this machine before it joins main: from a fresh clone, so
+// nothing depends on what lies around in this checkout; the unit suite on this machine, since a
+// site's developer runs the core's code on a Mac too, on a file system that ignores case; and in a
+// real Compose project, with real browsers. The Linux part, the unit suite in Linux on the pinned
+// Node with the audit and the check for one copy of the Markdown reader, is the workflow's,
+// .github/workflows/linux.yml, at every push, and a merge rests on both on the same commit (ADR 0010).
 //
 //   gate            check the current commit; the working tree must be clean
 //   gate --whole    the same, keeping no pass
 //   gate --release  a release's gate, which runs whole, as a gate does on a commit whose
 //                   message begins `Release X.Y.Z`
-//   gate --checks   the checks alone, on this machine and in Linux, with no acceptance file,
-//                   which earns no gate's green: what the rule for a red gate settled in part
-//                   asks of the commit that merges
+//   gate --checks   the checks alone, with no acceptance file, which earns no gate's green: what
+//                   the rule for a red gate settled in part asks of the commit that merges
 //   gate --short acceptance/<file>.test.js…
 //                   an author's short check: the files given, from a fresh clone, as the gate
 //                   runs them, with no checks, which earns no gate's green, keeps no pass and
 //                   writes nothing to the gate record
-//   gate --here     run the checks where it stands, which is what a CI job would call
+//   gate --linux    with any but --short: the Linux part too, in a container on this machine, as
+//                   the workflow runs it (scripts/linux.sh), for a commit no workflow runs on
 //
 // Each acceptance file runs alone, timed by the gate, and keeps its pass from an earlier gate
 // while nothing it runs on has changed, which the gate record tells (scripts/gate-passes.js,
 // scripts/gate-record.js, ADR 0102). Each phase is timed too, and the summary names each file as
-// ran or kept. Docker is required: a gate that skipped a step when a tool was missing would
-// report a pass it never earned.
+// ran or kept. Each file is held to its time budget (scripts/gate-budgets.js, ADR 0106): a file
+// without one stops the gate before any file runs, and a file over it runs once more after the
+// others, which fails the gate where it is over it again. Docker is required: a gate that skipped
+// a step when a tool was missing would report a pass it never earned.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, realpathSync } from 'node:fs';
@@ -30,6 +33,7 @@ import { constants, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { BUDGETS_FILE, OVERRUNS, overrunsOf, readBudgets, unbudgeted, withBudgets } from './gate-budgets.js';
 import { runChild, runFiles } from './gate-files.js';
 import { dockerOf, identityOf, treeOf } from './gate-identity.js';
 import { lineOf, outcomeOf, selectFiles, summaryOf, took } from './gate-passes.js';
@@ -71,42 +75,15 @@ const stop = (message) => {
   process.exit(1);
 };
 
-// Exactly one copy of the Markdown reader, since two could read a file differently
-// (ADR 0016).
-const oneReader = (cwd) => {
-  const { stdout } = read('npm', ['ls', 'satteri', '--all', '--json'], cwd);
-  const versions = new Set();
-  const walk = (node) => {
-    for (const [name, child] of Object.entries(node.dependencies ?? {})) {
-      if (name === 'satteri') versions.add(child.version);
-      walk(child);
-    }
-  };
-  walk(JSON.parse(stdout));
-  if (versions.size !== 1) console.error(`gate: Sätteri in ${versions.size} versions: ${[...versions].join(', ')}`);
-  return versions.size === 1;
-};
-
 const install = async (cwd) => (await run('npm', ['ci', '--no-fund'], cwd)) || 'npm ci failed';
-const checks = async (cwd) => {
-  if (!await run('npm', ['audit', '--audit-level=high'], cwd)) return 'a known vulnerability';
-  if (!oneReader(cwd)) return 'more than one copy of the Markdown reader';
-  return (await run('npm', ['test'], cwd)) || 'the tests failed';
-};
-
-if (process.argv[2] === '--here') {
-  for (const step of [install, checks]) {
-    const done = await step(process.cwd());
-    if (done !== true) stop(done);
-  }
-  process.exit(0);
-}
 
 const given = process.argv.slice(2);
 const short = given.includes('--short') ? given.filter((arg) => !arg.startsWith('--')).map((arg) => arg.replace(/^\.\//, '')) : null;
-const unknown = given.filter((option) => !['--whole', '--release', '--checks', '--short'].includes(option) && !short?.includes(option.replace(/^\.\//, '')));
-if (unknown.length > 0) stop(`no option ${unknown.join(', ')}: --whole, --release, --checks, --short or --here`);
+const unknown = given.filter((option) => !['--whole', '--release', '--checks', '--short', '--linux'].includes(option) && !short?.includes(option.replace(/^\.\//, '')));
+if (unknown.length > 0) stop(`no option ${unknown.join(', ')}: --whole, --release, --checks, --short or --linux`);
 if (short && short.length === 0) stop('--short names the acceptance files it runs');
+const linux = given.includes('--linux');
+if (short && linux) stop('--short runs no checks, so no --linux');
 
 if (read('git', ['status', '--porcelain'], root).stdout !== '') stop('commit first: the gate checks commits, not a working tree');
 if (!await run('docker', ['info', '--format', 'Docker {{.ServerVersion}}'], root)) stop('Docker is not running');
@@ -120,7 +97,6 @@ const release = given.includes('--release') || /^Release \d+\.\d+\.\d+/.test(rea
 const mode = short ? 'short' : given.includes('--checks') ? 'checks' : release ? 'release' : given.includes('--whole') ? 'whole' : 'gate';
 // The machine before the gate's first clone, and samples of it until its end, in its report (ADR 0101).
 const sampler = startSampler({ commit, label: mode === 'short' ? 'short-check' : 'gate' });
-const node = read('sh', [join(root, 'scripts/versions'), 'NODE_RELEASE'], root).stdout.trim();
 const folder = mkdtempSync(join(realpathSync(tmpdir()), 'konzilo-gate-'));
 const container = `konzilo-gate-${process.pid}`;
 // The gate's clones and its container in Linux, removed by name as it ends, before the turn is given back.
@@ -153,7 +129,7 @@ const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
   if (mode === 'checks') {
     const passed = !interrupted && failed === null;
     record.append({ kind: 'checks', commit: full, passed, node: process.version, docker: dockerOf(), phases });
-    console.log(`\ngate --checks: ${interrupted ? 'stopped' : passed ? 'passed' : `red: ${failed}`} on ${commit}, in ${took(ms)}; the checks alone, which earn no gate's green`);
+    console.log(`\ngate --checks: ${interrupted ? 'stopped' : passed ? 'passed' : `red: ${failed}`} on ${commit}, in ${took(ms)}; the checks alone, which earn no gate's green${linux ? '' : `; in Linux, a merge waits for the workflow green on ${commit}`}`);
     console.log(`  phases: ${phases.map(({ name, ms: spent, ok }) => `${name} ${took(spent)}${ok ? '' : ' (failed)'}`).join(', ')}`);
     sampler.end(interrupted ? 'incomplete' : passed ? 'passed' : 'failed');
     process.exit(interrupted ? 128 + constants.signals[stoppedBy] : passed ? 0 : 1);
@@ -166,16 +142,17 @@ const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
   const history = record.history();
   const outcome = outcomeOf(history, gate, { interrupted });
   record.append({ kind: 'end', gate, outcome: outcome.outcome, ms });
-  const lines = summaryOf({ history, id: gate, outcome, ms });
+  const lines = summaryOf({ history, id: gate, outcome, ms, budgets });
   if (mode === 'short') lines[0] = lines[0].replace(/^gate:/, "gate --short: a short check, which earns no gate's green and keeps no pass,");
   console.log(`\n${lines.join('\n')}`);
   if (failed) console.log(`  stopped at: ${failed}`);
   sampler.run.write('results.json', { gate, commit: full, mode, outcome, phases, record: record.path });
   sampler.end(outcome.outcome === 'passed' ? 'passed' : outcome.outcome === 'incomplete' ? 'incomplete' : 'failed');
-  if (outcome.outcome === 'passed' && mode !== 'short') console.log(`\ngate passed: ${commit}, on this machine, in Linux, and in Compose with three browser engines${outcome.whole ? '' : `, ${outcome.kept.length} of its files' passes kept`}`);
+  if (outcome.outcome === 'passed' && mode !== 'short') console.log(`\ngate passed: ${commit}, on this machine${linux ? ', in Linux' : ''} and in Compose with three browser engines${outcome.whole ? '' : `, ${outcome.kept.length} of its files' passes kept`}${linux ? '' : `; in Linux, a merge waits for the workflow green on ${commit}`}`);
   process.exit(stoppedBy ? 128 + constants.signals[stoppedBy] : outcome.outcome === 'passed' ? 0 : 1);
 };
 let identity = null;
+let budgets = null;
 let first = null;
 finish = () => end({ interrupted: true });
 
@@ -196,25 +173,17 @@ let second = null;
 const steps = [
   ['clone', async () => {
     first = await clone('here');
-    second = mode === 'short' ? first : first && await clone('linux');
+    second = linux ? first && await clone('linux') : first;
     return Boolean(first && second) || 'the clone failed';
   }],
   ['install', () => install(first)],
   // A short check runs none of the checks.
-  ...(mode === 'short' ? [] : [['mac', () => checks(first)]]),
-  ...(mode === 'short' ? [] : [['linux', async () => {
-    console.log(`\n=== ${commit} in Linux, Node ${node}\n`);
-    const inside = [
-      'set -e',
-      // What a CI runner has and the slim image lacks: git; curl, which new-site fetches a release's
-      // package with; and ssh-keygen, which the install line makes and reads SSH keys with.
-      'apt-get update -qq && apt-get install -qq --no-install-recommends git ca-certificates curl openssh-client >/dev/null',
-      'cp -a /source /home/node/konzilo && chown -R node:node /home/node/konzilo',
-      // A CI runner is no root either, and a test of a refusal on permissions would pass as root.
-      'su node -s /bin/sh -c "cd /home/node/konzilo && node scripts/gate.js --here"',
-    ].join('\n');
-    return (await run('docker', ['run', '--rm', '--name', container, '--volume', `${second}:/source:ro`, `node:${node}-bookworm-slim`, 'sh', '-c', inside], root)) || 'the checks failed in Linux';
-  }]]),
+  ...(mode === 'short' ? [] : [['mac', async () => (await run('npm', ['test'], first)) || 'the tests failed']]),
+  // The Linux part where --linux asks, as the workflow runs it.
+  ...(linux ? [['linux', async () => {
+    console.log(`\n=== ${commit} in Linux\n`);
+    return (await run('sh', [join(second, 'scripts/linux.sh'), '--name', container, second], root)) || 'the checks failed in Linux';
+  }]] : []),
 ];
 for (const [name, work] of steps) {
   const done = await phase(name, work);
@@ -231,7 +200,11 @@ for (const [name, work] of [
   // What each file runs on, and so which passes the gate keeps.
   ['reading', () => {
     identity = identityOf(first);
-    return identity.files.length > 0 || 'the acceptance files could not be listed';
+    if (identity.files.length === 0) return 'the acceptance files could not be listed';
+    // A file needs a time budget before the gate takes it; a short check runs one without.
+    budgets = readBudgets(first);
+    const missing = unbudgeted(identity.files, budgets);
+    return missing.length === 0 || mode === 'short' || `no time budget in ${BUDGETS_FILE} for ${missing.join(', ')}: a file needs one before the gate takes it, as node scripts/gate-record.js budgets says`;
   }],
 ]) {
   const done = await phase(name, work);
@@ -257,8 +230,19 @@ for (const { file, run: runs, why, from } of selection) console.log(`  ${file}: 
 
 // Each file that is to run, alone and timed; a red or a file lost to the machine is the file's,
 // in the record, and the phase itself has run.
+let ended = { interrupted: false, lost: false };
 await phase('acceptance', async () => {
-  await runFiles({ selection, clone: first, env: { ...process.env, ...sampler.env }, record, gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running });
+  ended = await runFiles({ selection, clone: first, env: { ...process.env, ...sampler.env }, record: withBudgets(record, budgets), gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running });
   return true;
 });
+// Each file over its time budget runs once more, alone, after the others; over it again, it fails
+// the gate (ADR 0106).
+const overruns = overrunsOf(record.history(), gate);
+if (overruns.length > 0 && !stoppedBy && !ended.interrupted && !ended.lost) {
+  await phase(OVERRUNS, async () => {
+    const again = overruns.map((file) => ({ file, run: true, why: 'it took longer than its time budget, and runs once more' }));
+    await runFiles({ selection: again, clone: first, env: { ...process.env, ...sampler.env }, record: withBudgets(record, budgets, { second: true }), gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running });
+    return true;
+  });
+}
 end();

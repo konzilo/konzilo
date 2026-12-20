@@ -2,14 +2,16 @@
 // that fails leaves a report in the report folder that outlives the project and says whether the
 // test failed or the infrastructure was lost; a run stopped by Ctrl-C leaves one and is still
 // removed; a start or a setup that fails in a suite's setup leaves one that says so, and a start
-// that fails as its test asks leaves none; a report that cannot be written leaves the failure as
-// it was, and the project is still removed; and no report keeps a token, a cookie, a one-time
-// code, a query's value, a mail address or a secret of the project's, each planted in its log,
-// its configuration and the failure.
+// that fails as its test asks leaves none; a container killed for its memory at a start, which
+// started again, leaves what it wrote before it ended, which what it wrote after would push out
+// of the tail, and what the kernel of Docker's machine said of the kill; a report that cannot be
+// written leaves the failure as it was, and the project is still removed; and no report keeps a
+// token, a cookie, a one-time code, a query's value, a mail address or a secret of the project's,
+// each planted in its log, its configuration and the failure.
 //
 // Each run is a test file of its own, run by `node --test` in a process of its own, as the gate
 // runs the suite, on a project of two small containers of the pinned Node image, which the
-// gate's check in Linux has pulled already, under siteIn(), as a site of the suite is.
+// core's own images are built from, under siteIn(), as a site of the suite is.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -43,6 +45,14 @@ const LOG = [
   `signed in with ${PLANTED.password}`,
 ];
 
+// The crashing container's program: its first life says why it is about to end and takes memory
+// until its limit's killer ends it; each later one writes 500 lines and runs on.
+const CRASHING = [
+  "const fs = require('node:fs');",
+  "if (!fs.existsSync('/var/tmp/lived')) { fs.writeFileSync('/var/tmp/lived', ''); console.log('the first life ends: the planted cause'); const held = []; setInterval(() => { for (let one = 0; one < 16; one += 1) held.push(Buffer.alloc(1048576, 1)); }, 10); }",
+  'else { for (let line = 0; line < 500; line += 1) console.log(`a later life, line ${line}`); setInterval(() => {}, 1e9); }',
+].join(' ');
+
 const COMPOSE = (image) => `services:
   steady:
     image: ${image}
@@ -59,6 +69,20 @@ const COMPOSE = (image) => `services:
     image: ${image}
     init: true
     command: ["node", "-e", "setInterval(() => {}, 1e9)"]
+  # Ends by itself at its first start, killed for its memory, as Typesense may, and writes more at
+  # its next than a log's tail keeps, never to be healthy: started only where a run asks for it.
+  crashing:
+    image: ${image}
+    init: true
+    profiles: [crash]
+    restart: unless-stopped
+    mem_limit: 128m
+    memswap_limit: 128m
+    command: ["node", "-e", ${JSON.stringify(CRASHING)}]
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.exit(1)"]
+      interval: 1s
+      retries: 5
 `;
 
 // The test file each run runs: a site of the project, a test that fails as `HOW` says, and the
@@ -206,6 +230,31 @@ describe('a failure report', () => {
     const report = JSON.parse(readFileSync(reportsIn(reports)[0], 'utf8'));
     assert.equal(report.verdict, 'start failed');
     assert.match(report.failing.error.message, /no such service/);
+  });
+
+  test('of a start whose container was killed for its memory and started again keeps what it wrote before it ended, and what the kernel said', async () => {
+    const { status, printed, reports, name } = await runChild('start-ended', { env: { COMPOSE_PROFILES: 'crash' } });
+    assert.equal(status, 1, printed);
+    assert.ok(await gone(name));
+    const report = JSON.parse(readFileSync(reportsIn(reports)[0], 'utf8'));
+    assert.equal(report.verdict, 'start failed');
+    const [ended] = report.ended;
+    assert.equal(report.ended.length, 1, JSON.stringify(report.ended));
+    assert.equal(ended.service, 'crashing');
+    assert.equal(ended.exitCode, 137);
+    assert.equal(ended.oomKilled, true);
+    assert.match(ended.log.at(-1), /the first life ends: the planted cause/, ended.log.join('\n'));
+    assert.ok(!ended.log.some((line) => line.includes('a later life')), 'none of what it wrote after');
+    assert.ok(report.events.some(({ service, action, exitCode }) => service === 'crashing' && action === 'die' && exitCode === 137), JSON.stringify(report.events));
+    // The kernel of Docker Desktop's machine says the container met its own limit, not the
+    // machine's; elsewhere there is no such log to read.
+    if (process.platform === 'darwin') {
+      const said = report.kernel.lines.map(({ line }) => line).join('\n');
+      assert.match(said, /constraint=CONSTRAINT_MEMCG/, JSON.stringify(report.kernel));
+      assert.match(said, /Memory cgroup out of memory: Killed process \d+ \(node[^)]*\)/);
+    } else {
+      assert.ok(report.kernel.missing, JSON.stringify(report.kernel));
+    }
   });
 
   test('of a suite whose setup failed after its site started says the setup failed', async () => {

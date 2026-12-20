@@ -1,5 +1,5 @@
-// A library entry's file downloaded from its form (ADR 0063), in a site in Compose, in each browser
-// engine, by an Admin and an Editor: one click on Download in an image library entry's form saves
+// A library entry's file downloaded from its form (ADR 0063), in a site in Compose, by an Admin in
+// each engine and an Editor in Chromium: one click on Download in an image library entry's form saves
 // its original, and in a document library entry's its file, a PDF and an image the source keeps in
 // Git LFS, each under its own name, its bytes those uploaded, read through Forgejo with the editor's
 // own sign-in, beside its icon, drawn as Sveltia draws its own. The libraries' lists offer no
@@ -77,7 +77,8 @@ describe('a library entry\'s file, downloaded from its form', () => {
   });
 
   for (const engine of Object.keys(ENGINES)) {
-    for (const [login, role] of [['anna', 'an Admin'], ['ebba', 'an Editor']]) {
+    // An Editor's in Chromium alone: what a role may read is the service's (ADR 0014).
+    for (const [login, role] of [['anna', 'an Admin'], ['ebba', 'an Editor']].filter(([who]) => who === 'anna' || engine === 'chromium')) {
       describe(`by ${role}, in ${engine}`, () => {
         let session;
         const page = () => session.page;
