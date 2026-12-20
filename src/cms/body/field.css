@@ -707,6 +707,19 @@ textarea.konzilo-formula-latex {
   font: inherit;
 }
 
+/* The chooser keeps one size, whatever it shows. Its entries come in a moment after it opens,
+   and a dialog drawn around the page's middle that grew then would move its buttons from under
+   the pointer, so that a press begun on one ended on something else. Room is kept for a scroll
+   bar, so that one coming as the list grows long moves nothing aside either. */
+.konzilo-dialog.konzilo-chooser {
+  height: min(720px, calc(100vh - 64px));
+}
+
+.konzilo-chooser .konzilo-dialog-body {
+  flex: 1;
+  scrollbar-gutter: stable;
+}
+
 .konzilo-chooser-tools {
   display: flex;
   gap: 8px;
