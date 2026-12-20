@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A site whose `package.json` lists neither `@kntnt/konzilo` nor `astro` takes both from the builder's image, which now carries Astro at the version the core's lock gives: the site's build, the live preview, its data sources and its own scripts run on the image's core and Astro, and npm installs only the site's own packages, from its lock, leaving out every package one of them names as a peer, so that the site, the core and the site's packages find one Astro, the image's. A package of the site's own that needs a peer other than Astro has it listed among the site's own packages. A site that lists the core installs the core and Astro itself, as before (ADR 0011).
+
 ## [0.41.1] – 2026-12-20
 
 ### Fixed
