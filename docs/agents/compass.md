@@ -87,7 +87,7 @@ In doubt between 2 and 3, put it off, because adding later is cheap and taking a
 
 ## The operator, and whoever runs a server of their own
 
-The sources say little here, and the hosting layer is still open (N9). Settled, and seldom at issue: every service of Kntnt's is an adapter that can be switched off; one archive serves backup, handover, a move and leaving; updates go through the site's repository; live data never leaves its server.
+The sources say little here, and the hosting layer is still open (N9). Settled, and seldom at issue: every service of Kntnt's is an adapter that can be switched off; one archive serves backup, handover, a move and leaving; a server takes Konzilo's releases itself (O6, O7); live data never leaves its server.
 
 **O1.** Docker everywhere, no Kubernetes. The same images run locally, on one's own server and in hosting, and `up` is all a machine needs, because one arrangement cannot drift from another.
 
@@ -100,6 +100,8 @@ The sources say little here, and the hosting layer is still open (N9). Settled, 
 **O5.** A site uses the server it runs on. A larger server, with more processors or memory, makes it faster with no new image, no change of code and no setting, and the core is made for the server in use, never held to the smallest, which only has to serve. Locally, on one's own computer, a site may take longer; the speed is asked of a live site. A save should be public at once or within a few seconds, a minute being far too long, and a larger minimum server is acceptable where speed needs it, though work that must be done still takes its time, because a customer who finds a site slow should be helped by a larger server alone (Thomas, 2026-12-19).
 
 **O6.** Kntnt answers for everything under a site's design: Forgejo, Sveltia, Astro, the core's own code and the rest come whole in Konzilo's images, at the version Kntnt releases, and a site's own files hold none of it, at most the series they are made for. A security fix reaches every site without the design changing or anyone going through it, as WordPress updates its core while a theme stays as it is. The design, and whatever its developer adds, are the developer's. A site's owner needs no account with GitHub or any other service, and installs on any server with no repository. The server updates itself, by a timer that asks for a new release with a plain request, and nothing reaches into a server from outside (Thomas, 2026-12-19).
+
+**O7.** Konzilo numbers its releases by Semantic Versioning 2.0.0 as written, adding no rule of its own. The public API it is judged by is what a site's own files and data rely on and what editors and Admins use in the editor, so that removing what an editor uses is a major. A server takes every patch and minor of the major its site is made for by itself, and keeps one only when the site builds and publishes with it; a major waits for the site's developer. Below 1.0.0 nothing is guaranteed, and while no site runs on Konzilo no compatibility or migration is owed (X19). Git may be asked for, on a server and on a developer's computer, never a particular service such as GitHub; a developer's computer may be asked for Node, npm, Git and Docker, which a script checks and says how to install, never installing them itself. Others will develop extensions to the core, as they do for WordPress: not now, but nothing built may make that hard (#354) (Thomas, 2026-12-20).
 
 ## Across all
 
