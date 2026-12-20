@@ -14,7 +14,8 @@ Harnesses on this machine run without permission prompts. These gates are the on
 **Allowed without asking:**
 
 - work in this repository and its worktrees;
-- committing, pushing branches, and merging to `main` when CI is green, or, while CI is off, when `npm run gate` passes or its red is settled in part as `waves.md` says (`docs/agents/status.md` says which);
+- committing, pushing branches, and merging to `main` when `npm run gate` passes on the commit, or its red is settled in part as `waves.md` says, and CI, the workflow `Linux`, is green on the same commit, pushed to a branch before the merge; while GitHub Actions is off, `npm run gate -- --linux` stands in for CI (`docs/agents/status.md` says which);
+- switching GitHub Actions on in this repository's settings, for its own workflows on GitHub's standard runners, which cost a public repository nothing;
 - building a spec's tickets, and a run of specs, through to `main`, as `waves.md` says;
 - building a package's issues in `konzilo/konzilo-design`, `konzilo/konzilo-demo` and the hosting layer's repository, their commits, pushes and releases included, as `packages.md` says, an exception to asking first about another repository (Thomas, 2026-11-29);
 - filing a package's issues, at triage, in `konzilo/konzilo-design`, `konzilo/konzilo-demo` and the hosting layer's repository, each a sub-issue of its package (Thomas, 2026-12-01);

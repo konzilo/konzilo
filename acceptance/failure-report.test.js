@@ -9,7 +9,7 @@
 //
 // Each run is a test file of its own, run by `node --test` in a process of its own, as the gate
 // runs the suite, on a project of two small containers of the pinned Node image, which the
-// gate's check in Linux has pulled already, under siteIn(), as a site of the suite is.
+// core's own images are built from, under siteIn(), as a site of the suite is.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
