@@ -16,6 +16,8 @@ import { siteDescription } from '../src/site-description.js';
 import { twoLanguages } from '../tests/lib/two-languages.js';
 import { openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
+import { routed } from './lib/routes.js';
+import { saveSeen } from './lib/saved.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const SCHEDULED_AHEAD = text('en', 'parts.scheduledAhead');
@@ -67,7 +69,7 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
   test('shows in each pane\'s header its own language\'s status, a translation still a draft beside a live original', async () => {
     let id = null;
     const file = (tag, status) => ({ file: `articles/${tag}/${id}.md`, version: 'v1', status, stillShown: false, id, type: 'article', title: 'Lamps', terms: [], warnings: [] });
-    await page.context().route('**/_konzilo/status', (route) => route.fulfill({ json: answer(id ? [file('en-GB', 'live'), file('sv-SE', 'draft')] : []) }));
+    const answering = await routed(page.context(), '**/_konzilo/status', (route) => route.fulfill({ json: answer(id ? [file('en-GB', 'live'), file('sv-SE', 'draft')] : []) }));
     await signedIn();
     try {
       await openNew(page, 'articles');
@@ -79,8 +81,7 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
       // Not saved yet, in either language.
       for (const locale of ['en_GB', 'sv_SE']) await state(locale).getByText('Not saved yet', { exact: true }).waitFor();
       await statusIs('en_GB', 'Published');
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await page.getByText('Entry saved.').first().waitFor();
+      await saveSeen(page);
       id = await idShown();
       await reopened('articles', id);
       await besideSwedish();
@@ -103,7 +104,7 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
       assert.equal(await state('sv_SE').getByRole('status').textContent(), 'Swedish (Sweden): Draft');
       assert.equal(await state('en_GB').getByText('Draft').count(), 0, 'and nothing of the other language');
     } finally {
-      await page.context().unroute('**/_konzilo/status');
+      await answering.off();
     }
   });
 

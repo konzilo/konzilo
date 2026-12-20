@@ -199,7 +199,10 @@ describe('the Sources page', () => {
     await ticker.getByText('Turned off: it is not run, and its posts and rows stay as they are.').waitFor({ timeout: 30_000 });
     assert.equal(await ticker.getByRole('button', { name: 'Run now' }).count(), 0);
     const { runAt } = await shownOf('ticker');
-    await new Promise((go) => setTimeout(go, 75_000));
+    // The first start of a minute at which its interval of a minute has passed since it last ran,
+    // when the duty would run it, and a moment for that run.
+    const due = Math.ceil(((runAt ? new Date(runAt).getTime() : Date.now()) + 55_000) / 60_000) * 60_000 + 10_000;
+    await new Promise((go) => setTimeout(go, Math.max(0, due - Date.now())));
     assert.equal((await shownOf('ticker')).runAt, runAt, 'not run at its interval of a minute');
 
     await go(ebba.page, '#/pages/publishing');

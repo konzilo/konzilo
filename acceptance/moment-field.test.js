@@ -46,7 +46,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
         }, path.split('/'));
       } catch (error) {
         if (tries <= 1) throw error;
-        await page.waitForTimeout(300);
+        await page.waitForTimeout(300); // for Sveltia to be done with the file
         return fileAt(path, tries - 1);
       }
     };

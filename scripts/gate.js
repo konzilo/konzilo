@@ -33,6 +33,7 @@ import { constants, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { candidateImages } from './candidate-images.js';
 import { BUDGETS_FILE, OVERRUNS, overrunsOf, readBudgets, unbudgeted, withBudgets } from './gate-budgets.js';
 import { runChild, runFiles } from './gate-files.js';
 import { dockerOf, identityOf, treeOf } from './gate-identity.js';
@@ -101,6 +102,10 @@ const folder = mkdtempSync(join(realpathSync(tmpdir()), 'konzilo-gate-'));
 const container = `konzilo-gate-${process.pid}`;
 // The gate's clones and its container in Linux, removed by name as it ends, before the turn is given back.
 process.prependListener('exit', () => removeByName({ containers: [container], folders: [folder] }));
+// The five images the reading builds, kept for every site the files make that would build them
+// alike, and removed by name as the gate ends (ADR 0105).
+const candidate = candidateImages({ folder });
+process.prependListener('exit', () => removeByName({ images: candidate.tags() }));
 
 // The gate record, which the next gate reads (ADR 0102): the gate goes by its report's name.
 const record = mode === 'short' ? readOnly(recordAt(recordPath())) : recordAt(recordPath());
@@ -199,7 +204,7 @@ for (const [name, work] of [
   ['browsers', async () => (await run('npx', ['playwright-core', 'install', 'chromium', 'firefox', 'webkit'], first)) || 'the browsers did not install'],
   // What each file runs on, and so which passes the gate keeps.
   ['reading', () => {
-    identity = identityOf(first);
+    identity = identityOf(first, { keep: candidate.keep });
     if (identity.files.length === 0) return 'the acceptance files could not be listed';
     // A file needs a time budget before the gate takes it; a short check runs one without.
     budgets = readBudgets(first);
@@ -232,7 +237,7 @@ for (const { file, run: runs, why, from } of selection) console.log(`  ${file}: 
 // in the record, and the phase itself has run.
 let ended = { interrupted: false, lost: false };
 await phase('acceptance', async () => {
-  ended = await runFiles({ selection, clone: first, env: { ...process.env, ...sampler.env }, record: withBudgets(record, budgets), gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running });
+  ended = await runFiles({ selection, clone: first, env: { ...process.env, ...sampler.env, ...candidate.env() }, record: withBudgets(record, budgets), gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running });
   return true;
 });
 // Each file over its time budget runs once more, alone, after the others; over it again, it fails
@@ -241,7 +246,7 @@ const overruns = overrunsOf(record.history(), gate);
 if (overruns.length > 0 && !stoppedBy && !ended.interrupted && !ended.lost) {
   await phase(OVERRUNS, async () => {
     const again = overruns.map((file) => ({ file, run: true, why: 'it took longer than its time budget, and runs once more' }));
-    await runFiles({ selection: again, clone: first, env: { ...process.env, ...sampler.env }, record: withBudgets(record, budgets, { second: true }), gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running });
+    await runFiles({ selection: again, clone: first, env: { ...process.env, ...sampler.env, ...candidate.env() }, record: withBudgets(record, budgets, { second: true }), gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running });
     return true;
   });
 }

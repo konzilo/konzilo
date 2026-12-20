@@ -16,6 +16,7 @@ import { siteDescription } from '../src/site-description.js';
 import { eventSite } from '../tests/lib/event-site.js';
 import { ENGINES, openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
+import { saveSeen } from './lib/saved.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const SCHEMA_WORDS = /schema\.org|EventScheduled|EventCancelled|EventMovedOnline|EventPostponed|EventRescheduled|InStock|SoldOut|VirtualLocation|startDate|eventStatus/;
@@ -37,7 +38,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
         }, path.split('/'));
       } catch (error) {
         if (tries <= 1) throw error;
-        await page.waitForTimeout(300);
+        await page.waitForTimeout(300); // for Sveltia to be done with the file
         return fileAt(path, tries - 1);
       }
     };
@@ -51,7 +52,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const wanted = page.locator(`section.field[data-key-path="${key}"]`);
       for (let tries = 0; await wanted.count() === 0 && tries < 40; tries += 1) {
         await page.locator('section.field').last().scrollIntoViewIfNeeded();
-        await page.waitForTimeout(250);
+        await page.waitForTimeout(250); // for Sveltia to draw the fields that came near
       }
       await wanted.scrollIntoViewIfNeeded();
     };
@@ -107,9 +108,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       for (const name of ['starts', 'ends']) {
         await page.locator(`[data-key-path="${name}"]`).getByText('In your browser’s time zone, Europe/Stockholm.', { exact: true }).first().waitFor();
       }
-      const notice = page.getByText('Entry saved.');
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await notice.first().waitFor();
+      await saveSeen(page);
       const id = /\/entries\/([^/?#]+)/.exec(await page.evaluate(() => window.location.hash))[1];
       if (!readable) return;
       const held = frontMatterOf(await fileAt(`events/${id}.md`));

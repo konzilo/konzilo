@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
 import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
+import { routed } from './lib/routes.js';
 import { makeSite } from './lib/site.js';
 
 const USER = 'sveltia-cms.user';
@@ -251,7 +252,9 @@ describe('a form locked to the tab that has it open', () => {
           await Promise.all([saveButton(anna.page).click(), saveButton(ebba.page).click()]);
           assert.match(await fileHolding(`articles/${one}.md`, words.anna), new RegExp(words.anna));
           assert.match(await fileHolding(`articles/${two}.md`, words.ebba), new RegExp(words.ebba));
-          await anna.page.waitForTimeout(1000);
+          // Each form has taken its save's answer once Save stands disabled again, with nothing
+          // left to save, or its error dialog is up.
+          for (const { page } of [anna, ebba]) await errorDialog(page).or(page.getByRole('button', { name: 'Save', exact: true, disabled: true })).first().waitFor({ timeout: 30_000 });
           assert.equal(await errorDialog(anna.page).count(), 0);
           assert.equal(await errorDialog(ebba.page).count(), 0);
           await toList(anna.page);
@@ -328,7 +331,7 @@ describe('a form locked to the tab that has it open', () => {
         const held = new Promise((go) => {
           release = go;
         });
-        await anna.page.route('**/_konzilo/locks/**', async (route) => {
+        let locks = await routed(anna.page, '**/_konzilo/locks/**', async (route) => {
           if (route.request().method() !== 'PUT') return route.fallback();
           await held;
           return route.fallback();
@@ -346,8 +349,8 @@ describe('a form locked to the tab that has it open', () => {
           await toList(anna.page);
 
           // A service that never answers is given up on, and the Editor works on.
-          await anna.page.unroute('**/_konzilo/locks/**');
-          await anna.page.route('**/_konzilo/locks/**', (route) => (route.request().method() === 'PUT' ? undefined : route.fallback()));
+          await locks.off();
+          locks = await routed(anna.page, '**/_konzilo/locks/**', (route) => (route.request().method() === 'PUT' ? undefined : route.fallback()));
           await go(anna.page, `#/collections/articles/entries/${article(0)}`);
           await field.waitFor({ timeout: 30_000 });
           assert.equal(await field.isEditable(), false);
@@ -355,7 +358,7 @@ describe('a form locked to the tab that has it open', () => {
           assert.equal(await field.isEditable(), true);
         } finally {
           release();
-          await anna.page.unroute('**/_konzilo/locks/**');
+          await locks.off();
         }
         await toList(anna.page);
       });
@@ -365,7 +368,7 @@ describe('a form locked to the tab that has it open', () => {
         const path = `articles/${name}.md`;
         const commits = (url) => url.pathname.endsWith('/contents');
         let posts = 0;
-        await anna.page.route(commits, async (route) => {
+        const lost = await routed(anna.page, commits, async (route) => {
           if (route.request().method() !== 'POST') return route.fallback();
           posts += 1;
           if (posts > 1) return route.fallback();
@@ -379,6 +382,8 @@ describe('a form locked to the tab that has it open', () => {
           await anna.page.getByRole('textbox', { name: 'Working name' }).fill(words);
           await saveButton(anna.page).click();
           assert.match(await fileHolding(path, words), new RegExp(words));
+          // A refusal of the save as older than the form, or a second POST of it, would come a
+          // moment after the lost answer, and nothing on the page tells that neither will.
           await anna.page.waitForTimeout(3000);
           assert.equal(await anna.page.getByRole('alertdialog').filter({ hasText: 'Reload' }).count(), 0, 'the Editor\'s own save is not refused as older than itself');
           assert.equal(posts, 1, 'not sent again, since it is in');
@@ -388,11 +393,11 @@ describe('a form locked to the tab that has it open', () => {
           assert.match(await fileHolding(path, again), new RegExp(again), 'the form saves on from its own save');
           await toList(anna.page);
         } finally {
-          await anna.page.unroute(commits);
+          await lost.off();
         }
 
         posts = 0;
-        await anna.page.route(commits, (route) => {
+        const forbidden = await routed(anna.page, commits, (route) => {
           if (route.request().method() !== 'POST') return route.fallback();
           posts += 1;
           return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'forbidden' }) });
@@ -405,7 +410,7 @@ describe('a form locked to the tab that has it open', () => {
           assert.equal(posts, 1, 'a forbidden save is not tried again');
           assert.doesNotMatch((await fileOf(path)).text, /Forbidden in/);
         } finally {
-          await anna.page.unroute(commits);
+          await forbidden.off();
         }
         await anna.page.reload();
         await anna.page.getByText('Articles').first().waitFor({ timeout: 60_000 });

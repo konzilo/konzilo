@@ -16,6 +16,7 @@ import { ENGINES, freshCode, openEditor, openNew, seeded, signIn, throughForgejo
 import { framesWhile, isBlank } from './lib/frames.js';
 import { readOfPage, showing } from './lib/pane-page.js';
 import { makeSite } from './lib/site.js';
+import { drawn } from './lib/waits.js';
 
 const POST = 'Northern islands and the meadow';
 const ON_THE_PAGE = 30_000;
@@ -100,6 +101,8 @@ describe('the live preview', () => {
     const frames = await framesWhile(view.on, view.element, async () => {
       await title.fill(changed);
       await view.frame.getByRole('heading', { level: 1, name: changed }).waitFor({ timeout: ON_THE_PAGE });
+      // The frames a while after the page shows are caught too, as a blank one would come as the
+      // document is swapped or its transition ends, which nothing on the page tells of.
       await page.waitForTimeout(800);
     });
     return { scrolled, frames, now: await shown.evaluate(() => window.scrollY), transitions: await shown.evaluate(() => 'CSSViewTransitionRule' in window) };
@@ -533,12 +536,12 @@ describe('the live preview', () => {
           site.compose('restart', 'preview');
           for (let tries = 0; (await fetchAgain(`${site.origin.preview}/_konzilo/preview/health`).catch(() => null))?.status !== 200; tries += 1) {
             assert.ok(tries < 120, 'the preview stands again');
-            await page.waitForTimeout(500);
+            await page.waitForTimeout(500); // before it is asked again
           }
           let runs = [];
           for (let tries = 0; runs.length <= runsBefore; tries += 1) {
             assert.ok(tries < 240, 'the preview makes its first run');
-            await page.waitForTimeout(500);
+            await page.waitForTimeout(500); // before its log is read again
             runs = [...site.compose('logs', '--no-log-prefix', 'preview').matchAll(FIRST_RUN)];
           }
           assert.equal(devServerRuns(), false, 'no dev server before anyone looks');
@@ -657,16 +660,25 @@ describe('the live preview', () => {
     test('shows an image the moment it is uploaded, from the file now in the repository', async () => {
       const editor = page.locator('.konzilo-body-visual .ProseMirror');
       await editor.locator('> p').last().click();
-      // A paragraph runs over several lines, where End goes to the end of one.
-      await editor.locator('> p').last().evaluate((paragraph) => {
+      // A paragraph runs over several lines, where End goes to the end of one. The editor takes a
+      // selection the page sets once the browser tells of it by selectionchange, which the editor
+      // heard first; Enter before that would split the block it held.
+      const atTheEnd = await editor.locator('> p').last().evaluate((paragraph) => new Promise((told) => {
+        document.addEventListener('selectionchange', () => setTimeout(() => {
+          const { focusNode, focusOffset, isCollapsed } = document.getSelection();
+          const after = document.createRange();
+          after.setStart(focusNode, focusOffset);
+          after.setEnd(paragraph, paragraph.childNodes.length);
+          told(isCollapsed && paragraph.contains(focusNode) && after.toString() === '');
+        }), { once: true });
         const range = document.createRange();
         range.selectNodeContents(paragraph);
         range.collapse(false);
         const selection = document.getSelection();
         selection.removeAllRanges();
         selection.addRange(range);
-      });
-      await page.waitForTimeout(100);
+      }));
+      assert.equal(atTheEnd, true, 'the selection stands at the end of the last paragraph');
       await page.keyboard.press('Enter');
       await page.keyboard.type('/image', { delay: 30 });
       await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Image' }).waitFor();
@@ -715,7 +727,9 @@ describe('the live preview', () => {
       assert.equal(await page.evaluate(() => document.activeElement?.matches('iframe.preview') ?? false), true, 'the focus stays in the preview');
       assert.deepEqual(await cursor(), before, 'the cursor has not moved');
       await page.keyboard.type('§', { delay: 30 });
-      await page.waitForTimeout(200);
+      // A key is given to the page by the time it is typed, and what the field would make of it is
+      // drawn in the frames after.
+      await drawn(page);
       assert.equal(await field.textContent(), text, 'a key goes nowhere into the text');
     });
 
@@ -764,7 +778,7 @@ describe('the live preview', () => {
       const title = page.getByRole('textbox', { name: 'Main headline', exact: true });
       for (let tried = 0; ; tried += 1) {
         await title.fill(`${POST}, ${tried}`);
-        await page.waitForTimeout(3000);
+        await page.waitForTimeout(3000); // for the next run, which reads what is saved, to come
         if ((await request.get(`${site.origin.preview}/an-old-address/`, { maxRedirects: 0 })).status() === 302) break;
         assert.ok(tried < 20, 'the preview never read the rule');
       }
@@ -905,14 +919,14 @@ describe('the live preview', () => {
           else await tab.reload();
           await tab.locator('.konzilo-body-visual .ProseMirror').waitFor({ timeout: 60_000 });
           assert.equal(await tab.getByRole('textbox', { name: 'Title', exact: true }).inputValue(), START);
-          await tab.waitForTimeout(3000);
+          await tab.waitForTimeout(3000); // for the pane to show the page the form is at
           if (await address() === '/') break;
           assert.ok(tried < 10, 'the preview never read the choice');
         }
         await frameOf(tab).getByRole('heading', { level: 1, name: START }).waitFor({ timeout: ON_THE_PAGE });
         for (let waited = 0; !/<h1>Hidden gardens and the valley<\/h1>/.test(await (await fetch(`${site.origin.site}/`)).text()); waited += 2000) {
           assert.ok(waited < 180_000, 'the public site never showed the chosen page at /');
-          await tab.waitForTimeout(2000);
+          await tab.waitForTimeout(2000); // before the public site is asked again
         }
         assert.equal((await fetch(`${site.origin.site}/pages/hidden-gardens-and-the-valley/`, { redirect: 'manual' })).status, 301);
       } finally {

@@ -445,6 +445,8 @@ globalThis.fieldPage = {
     selectAt(view, TextSelection.create(view.state.doc, pos + 1 + node.content.size));
   },
   selectionIsNode: () => viewOf().state.selection.node?.type.name ?? null,
+  // Whether the selection, as the editor's state holds it, stands within `element` of the page.
+  selectionIn: (element) => element.contains(viewOf().domAtPos(viewOf().state.selection.from).node),
   focusGalleryCaption(index = 0) {
     const view = viewOf();
     const captions = textblocks(view).filter(({ node }) => node.type.name === 'konzilo_gallery_caption');

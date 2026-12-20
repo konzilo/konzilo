@@ -22,6 +22,7 @@ import { frontMatterOf } from '../src/cms/groups/source.js';
 import { twoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
+import { saveSeen } from './lib/saved.js';
 import { makeSite } from './lib/site.js';
 
 const USER = 'sveltia-cms.user';
@@ -197,7 +198,7 @@ describe('a coming version\'s form, in Compose', () => {
         await page.mouse.move(box.x + box.width / 2, Math.min(Math.max(box.y + 5, 10), page.viewportSize().height - 10));
         for (let tries = 0; await wanted.count() === 0 && tries < 40; tries += 1) {
           await page.mouse.wheel(0, 600);
-          await page.waitForTimeout(250);
+          await page.waitForTimeout(250); // for Sveltia to draw the fields that came near
         }
         await wanted.scrollIntoViewIfNeeded();
       };
@@ -435,8 +436,7 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       assert.equal(await dateOf('sv-SE').inputValue(), '');
       assert.equal(await dateOf('en-GB').inputValue(), '2026-10-01T08:00');
       assert.equal(await status('en-GB').getByRole('checkbox', { name: 'Date the post by the moment this version goes out' }).isChecked(), false);
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await page.getByText('Entry saved.').first().waitFor();
+      await saveSeen(page);
       const english = frontMatterOf(await fileAt(`articles-coming/en-GB/${ID}.md`));
       const swedish = frontMatterOf(await fileAt(`articles-coming/sv-SE/${ID}.md`));
       assert.deepEqual([english.versionOf, swedish.versionOf], ['aaaaaaaaaaaa', 'aaaaaaaaaaaa']);

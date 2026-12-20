@@ -51,7 +51,7 @@ describe('a page\'s refusals beside Save', () => {
         const text = await textOf(file.path);
         if (text.includes(`title: ${title}`) || text.includes(`title: "${title}"`)) return { path: file.path, text };
       }
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(500); // before the source is looked through again
     }
     return null;
   };
@@ -61,7 +61,7 @@ describe('a page\'s refusals beside Save', () => {
     for (let tries = 0; ; tries += 1) {
       const text = await textOf(path);
       if (holds(text) || tries === 60) return text;
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(500); // before the file is read again
     }
   };
 
