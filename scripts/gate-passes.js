@@ -159,8 +159,9 @@ export function selectFiles({ files, history, current, mode = 'gate', line = nul
 // Whether a pass may be kept on this line of commits, by the gates on it that ran to their end:
 // 'red' where a red one, not settled in part, has no green gate after it on a commit that holds
 // its commit; else 'settled' where the latest green word on the line is a settlement in part,
-// 'passed' where it is a green gate, and null where no gate on the line ran to its end.
-// `onLine(commit)` says whether a gate's commit is the commit gated or one before it, and
+// 'passed' where it is a green gate, and null where no gate on the line ran to its end. Only null
+// runs a gate whole: a red gate holds back no pass of a file that passed in it (ADR 0103), and its
+// state tells whether the line may merge. `onLine(commit)` says whether a gate's commit is the commit gated or one before it, and
 // `contains(earlier, later)` whether the commit `later` holds the commit `earlier`.
 export function lineOf(history, { onLine, contains }) {
   const settled = new Set(history.settlements.map(({ gate }) => gate));
