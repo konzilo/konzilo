@@ -561,9 +561,10 @@ for (const [name, engine] of Object.entries(ENGINES)) {
       // What the pane shows at each frame it draws: its words that it waits, the busy indicator
       // beside them, the region of the page marked busy, whether it holds a frame, and whether that
       // frame has loaded the page in place of its empty first document. That document, of the
-      // editor's own origin, tells: it has no window once it is replaced. The page, of the
-      // preview's origin, is never looked into, which WebKit would say in the console; and nothing
-      // is looked at once the page has loaded, so that no later test meets it.
+      // editor's own origin, tells in Chromium and WebKit: it has no window once it is replaced.
+      // Firefox keeps its window, and there the frame no longer gives the editor its document,
+      // which Firefox says nothing of, where WebKit says it in the console. Nothing is looked at
+      // once the page has loaded, so that no later test meets it.
       await pane.locator('body').evaluate((body, words) => {
         const shown = body.ownerDocument;
         const view = shown.defaultView;
@@ -575,7 +576,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
             if (firsts.has(frame)) continue;
             firsts.set(frame, frame.contentDocument);
             frame.addEventListener('load', () => {
-              if (firsts.get(frame)?.defaultView === null) pages.add(frame);
+              if (firsts.get(frame)?.defaultView === null || frame.contentDocument === null) pages.add(frame);
             }, { signal: done.signal });
           }
         };
