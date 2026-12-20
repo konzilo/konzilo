@@ -62,7 +62,7 @@ test('a change to one acceptance file changes its own part alone, and a shared h
 });
 
 test('the versions a lock names change with any package, but not with where the core lies', () => {
-  const lock = (core, vite) => ({ packages: { '': { name: 'site' }, 'node_modules/@kntnt/konzilo': { version: '0.41.0', resolved: `file:${core}` }, 'node_modules/vite': { version: vite, integrity: `sha512-${vite}` } } });
+  const lock = (core, vite) => ({ packages: { '': { name: 'site' }, 'node_modules/@kntnt/konzilo': { version: '1.0.0', resolved: `file:${core}` }, 'node_modules/vite': { version: vite, integrity: `sha512-${vite}` } } });
   assert.equal(resolvedFrom(lock('../a', '8.4.4')), resolvedFrom(lock('../../b', '8.4.4')));
   assert.notEqual(resolvedFrom(lock('../a', '8.4.4')), resolvedFrom(lock('../a', '8.4.5')));
   assert.equal(resolvedFrom({ packages: { '': {} } }), null);
