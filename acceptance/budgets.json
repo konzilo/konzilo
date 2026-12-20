@@ -18,6 +18,7 @@
     "acceptance/datasets.test.js": 160,
     "acceptance/deleted.test.js": 170,
     "acceptance/demo-coming-versions.test.js": 120,
+    "acceptance/developer-commands.test.js": 120,
     "acceptance/document-upload.test.js": 40,
     "acceptance/documents.test.js": 660,
     "acceptance/editor-trail.test.js": 40,

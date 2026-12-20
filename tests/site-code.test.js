@@ -1,0 +1,109 @@
+// A program's copy of a site's code (ADR 0031, ADR 0032, ADR 0011): a site with no templates of
+// its own is copied with Konzilo's built-in templates in place, from the release in use, and one
+// with templates of its own as its folder holds them, so that a site and its twin whose built-in
+// templates were written out are built from the same files. A site that lists the core or Astro is
+// refused before anything is copied. A stand-in for npm on the PATH stands in for the install.
+
+import assert from 'node:assert/strict';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+
+import { ejectTemplates, templateFiles } from '../src/built-in-templates.js';
+import { prepareSiteCode } from '../src/site-code.js';
+
+const filesIn = (folder) => readdirSync(folder, { recursive: true }).filter((path) => !path.startsWith('node_modules') && !path.startsWith('home') && statSync(join(folder, path)).isFile()).sort();
+const tree = (folder) => filesIn(folder).map((file) => [file, readFileSync(join(folder, file), 'utf8')]);
+
+describe('a program\'s copy of a site\'s code', () => {
+  let root;
+  let bin;
+  let path;
+
+  before(() => {
+    root = mkdtempSync(join(tmpdir(), 'konzilo-site-code-'));
+    bin = join(root, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'npm'), '#!/bin/sh\nmkdir -p node_modules\n');
+    chmodSync(join(bin, 'npm'), 0o755);
+    path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+  });
+
+  after(() => {
+    process.env.PATH = path;
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  // A site's folder as `konzilo new-site` makes it, under `name`.
+  const site = (name) => {
+    const folder = join(root, name);
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'package.json'), '{\n  "name": "lantern",\n  "private": true,\n  "engines": { "konzilo": "0.42" }\n}\n');
+    writeFileSync(join(folder, '.env'), 'KONZILO_SITE=lantern\n');
+    return folder;
+  };
+
+  test('lays the built-in templates into the copy of a site with none of its own, and nothing over its own files', async () => {
+    const folder = site('built-in');
+    const work = join(root, 'work-built-in');
+    await prepareSiteCode(work, folder);
+    assert.deepEqual(filesIn(join(work, 'site')), [...templateFiles(), 'package.json'].sort());
+    assert.equal(readFileSync(join(work, 'site/package.json'), 'utf8'), readFileSync(join(folder, 'package.json'), 'utf8'));
+    assert.equal(existsSync(join(folder, 'src')), false, 'the site\'s own folder is left as it is');
+  });
+
+  // A developer's copy (bin/konzilo-develop.js) runs Astro on the site's own content, as the
+  // programs never do, since theirs reaches them as source.
+  test('copies the site\'s content and demo content only where asked', async () => {
+    const folder = site('with-content');
+    for (const path of ['content/posts/a.md', 'demo-content/posts/b.md']) {
+      mkdirSync(join(folder, path, '..'), { recursive: true });
+      writeFileSync(join(folder, path), 'a post\n');
+    }
+    await prepareSiteCode(join(root, 'work-programs'), folder);
+    assert.ok(!filesIn(join(root, 'work-programs/site')).some((path) => path.includes('content/')));
+    await prepareSiteCode(join(root, 'work-developer'), folder, { content: true });
+    assert.deepEqual(filesIn(join(root, 'work-developer/site')).filter((path) => path.includes('content/')), ['content/posts/a.md', 'demo-content/posts/b.md']);
+  });
+
+  test('copies the same files for a site and its twin whose built-in templates were written out', async () => {
+    const running = site('running');
+    const ejected = site('ejected');
+    ejectTemplates(ejected);
+    await prepareSiteCode(join(root, 'work-running'), running);
+    await prepareSiteCode(join(root, 'work-ejected'), ejected);
+    assert.deepEqual(tree(join(root, 'work-ejected/site')), tree(join(root, 'work-running/site')));
+  });
+
+  test('takes a site\'s own templates as its folder holds them, a change to a component among them', async () => {
+    const own = site('own');
+    ejectTemplates(own);
+    writeFileSync(join(own, 'src/components/Cards.astro'), '<p>Cards of the site\'s own</p>\n');
+    const work = join(root, 'work-own');
+    await prepareSiteCode(work, own);
+    assert.equal(readFileSync(join(work, 'site/src/components/Cards.astro'), 'utf8'), '<p>Cards of the site\'s own</p>\n');
+  });
+
+  test('leaves no page of an earlier copy\'s templates in a copy of the built-in ones', async () => {
+    const folder = site('switched');
+    const work = join(root, 'work-switched');
+    ejectTemplates(folder);
+    writeFileSync(join(folder, 'src/pages/prices.astro'), '<p>Prices</p>\n');
+    await prepareSiteCode(work, folder);
+    assert.ok(existsSync(join(work, 'site/src/pages/prices.astro')));
+    for (const entry of ['astro.config.mjs', 'site-description.json', 'src']) rmSync(join(folder, entry), { recursive: true });
+    await prepareSiteCode(work, folder);
+    assert.equal(existsSync(join(work, 'site/src/pages/prices.astro')), false);
+    assert.deepEqual(filesIn(join(work, 'site')), [...templateFiles(), 'package.json'].sort());
+  });
+
+  test('refuses a site that lists the core or Astro, naming the line, and copies nothing', async () => {
+    const folder = site('listed');
+    writeFileSync(join(folder, 'package.json'), '{\n  "name": "lantern",\n  "dependencies": {\n    "@kntnt/konzilo": "file:vendor/kntnt-konzilo-0.41.1.tgz"\n  }\n}\n');
+    const work = join(root, 'work-listed');
+    await assert.rejects(prepareSiteCode(work, folder), { message: 'package.json:4: "@kntnt/konzilo" comes from Konzilo\'s images, as "astro" does, never from a site\'s own packages: remove "@kntnt/konzilo": "file:vendor/kntnt-konzilo-0.41.1.tgz" from "dependencies"' });
+    assert.equal(existsSync(join(work, 'site')), false);
+  });
+});

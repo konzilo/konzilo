@@ -56,6 +56,7 @@ import { backupProgram } from '../src/backup/program.js';
 import { purgesFile, recordWith } from '../src/backup/purges.js';
 import { readySsh, resticOf } from '../src/backup/restic.js';
 import { buildControl } from '../src/build/record.js';
+import { siteDescriptionFileOf } from '../src/built-in-templates.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
 
 const WORK = FOLDERS.work;
@@ -162,7 +163,7 @@ async function archive() {
 // The site's time zone, which the levels' times are in.
 function timeZone() {
   try {
-    return readSiteDescriptionWithoutTakenComponents(join(FOLDERS.site, 'site-description.json')).timeZone;
+    return readSiteDescriptionWithoutTakenComponents(siteDescriptionFileOf(FOLDERS.site)).timeZone;
   } catch {
     return 'UTC';
   }

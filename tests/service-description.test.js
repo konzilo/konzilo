@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
+import { siteDescriptionFileOf } from '../src/built-in-templates.js';
 import { liveDescription } from '../src/service/live-description.js';
 
 let folder;
@@ -45,4 +46,20 @@ test('goes on with the description it read before where the file cannot be read,
   assert.match(warned[0], /goes on with the site description it read before/);
   assert.deepEqual(Object.keys(described().forms), ['alpha']);
   assert.equal(warned.length, 1, 'said once for one change');
+});
+
+// A site on Konzilo's built-in templates runs their site description, and once they are written
+// out as its own, its own, which the service follows from then on (ADR 0011).
+test('follows the site description of a site\'s folder, the built-in templates\' until the site has its own', () => {
+  const site = mkdtempSync(join(tmpdir(), 'konzilo-description-site-'));
+  try {
+    const described = liveDescription(() => siteDescriptionFileOf(site));
+    assert.ok('article' in described().types, 'the built-in templates\' article');
+    writeFileSync(join(site, 'astro.config.mjs'), 'export default {};\n');
+    writeFileSync(join(site, 'site-description.json'), withForm('own'));
+    assert.deepEqual(Object.keys(described().types), ['note']);
+    assert.deepEqual(Object.keys(described().forms), ['own']);
+  } finally {
+    rmSync(site, { recursive: true, force: true });
+  }
 });

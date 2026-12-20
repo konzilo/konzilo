@@ -104,9 +104,7 @@ describe('a site that takes the core and Astro from the image', () => {
     };
     for (const [path, text] of Object.entries(FILES)) write(path, text);
     const manifest = JSON.parse(readFileSync(join(site.directory, 'package.json'), 'utf8'));
-    delete manifest.dependencies['@kntnt/konzilo'];
-    delete manifest.dependencies.astro;
-    for (const name of Object.keys(PACKAGES)) manifest.dependencies[name] = `file:./packages/${name}`;
+    manifest.dependencies = Object.fromEntries(Object.keys(PACKAGES).map((name) => [name, `file:./packages/${name}`]));
     write('package.json', `${JSON.stringify(manifest, null, 2)}\n`);
     const description = JSON.parse(readFileSync(join(site.directory, 'site-description.json'), 'utf8'));
     description.sources = { proof: { label: 'Proof', module: 'sources/proof.js', types: ['report'], every: 1440, staleAfter: 1440 } };

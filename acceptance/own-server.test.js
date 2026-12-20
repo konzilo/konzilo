@@ -42,7 +42,7 @@ describe('a site on a server of its own, on this machine', () => {
 
   // The settings of `server.env`, those given in `changed` beside the rest.
   const settings = (changed = {}) => writeFileSync(join(site.directory, 'server.env'), `${Object.entries({
-    COMPOSE_FILE: `compose.yaml:${join(core, 'compose/server.yaml')}:own-server.yaml`,
+    COMPOSE_FILE: `${join(core, 'compose/compose.yaml')}:${join(core, 'compose/server.yaml')}:own-server.yaml`,
     COMPOSE_PROFILES: '',
     KONZILO_PORT_MAIL: '',
     KONZILO_SECRETS: secrets,

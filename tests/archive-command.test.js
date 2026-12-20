@@ -261,21 +261,22 @@ test('reads the project as Compose resolves it, under a project name of its own'
   assert.throws(() => projectOf({ name: 'x', services: {} }), { name: 'ProjectRefusal', message: /not a Konzilo site/ });
 });
 
-// On a server, the site's folder holds a `server.env` beside its `.env`, which Compose reads after
-// it where COMPOSE_ENV_FILES says so (compose/README.md): each command reads it as the server's own
-// `docker compose` does, so that it runs the project with the server overlay, and a folder without
-// one is a local copy's, whose environment is left as it is.
-test('reads a server\'s settings after the site\'s .env, where the site\'s folder has them and the environment names no files of its own', () => {
+// Every Compose command of the site runs with the release's Compose file, the site's folder and its
+// settings (src/site-compose.js); on a server, the site's folder holds a `server.env` beside its
+// `.env`, which Compose reads after it, with the release's server overlay, so that each command
+// runs the project as the server's own does, and a folder without one is a local copy's.
+test('runs Compose with the release\'s file and the site\'s settings, a server\'s after the site\'s .env, and the release\'s pins last', () => {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-compose-environment-'));
   try {
-    const shell = { PATH: '/usr/bin', HOME: '/home/site' };
+    const shell = { PATH: '/usr/bin', HOME: '/home/site', KONZILO_CORE: '/release/core' };
+    const named = (files) => ({ ...shell, KONZILO_SITE_DIR: folder, COMPOSE_FILE: `/release/core/compose/compose.yaml${files.includes('server.env') ? ':/release/core/compose/server.yaml' : ''}`, COMPOSE_ENV_FILES: `${files},/release/core/versions.env` });
     writeFileSync(join(folder, '.env'), 'KONZILO_SITE=acme\n');
-    assert.deepEqual(composeEnvironment(folder, shell), shell, 'a local copy\'s');
+    assert.deepEqual(composeEnvironment(folder, shell), named('.env'), 'a local copy\'s');
     writeFileSync(join(folder, 'server.env'), 'KONZILO_PUBLIC_HOST=acme.example\n');
-    assert.deepEqual(composeEnvironment(folder, shell), { ...shell, COMPOSE_ENV_FILES: '.env,server.env' });
-    assert.deepEqual(composeEnvironment(folder, { ...shell, COMPOSE_ENV_FILES: '.env,other.env' }), { ...shell, COMPOSE_ENV_FILES: '.env,other.env' }, 'the files the environment names');
+    assert.deepEqual(composeEnvironment(folder, shell), named('.env,server.env'));
+    assert.deepEqual(composeEnvironment(folder, { ...shell, COMPOSE_ENV_FILES: '.env,other.env' }), { ...named('.env,other.env'), COMPOSE_FILE: '/release/core/compose/compose.yaml:/release/core/compose/server.yaml' }, 'the files the environment names, on a server');
     rmSync(join(folder, '.env'));
-    assert.deepEqual(composeEnvironment(folder, shell), { ...shell, COMPOSE_ENV_FILES: 'server.env' });
+    assert.deepEqual(composeEnvironment(folder, shell), named('server.env'));
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -300,10 +301,11 @@ test('refuses, before anything changes, what an import cannot take', () => {
 
 test('the instruction says what each part is, how to run and check the site, and what it leaves out', () => {
   const text = instructionOf(manifest());
-  for (const said of ['site.bundle', 'forgejo/forgejo.db', 'forgejo/lfs/<ID>', 'forgejo/keys/', 'state/', 'service/service.sqlite', 'release/', 'mkdir acme-archive && tar -x -f acme.konzilo -C acme-archive', 'git clone acme-archive/site.bundle acme', 'git clone --branch v0.32.0 https://github.com/konzilo/konzilo.git', 'npx konzilo import', 'docker compose up --wait', 'sign in', 'Send a form', 'static web host', 'a form says that it was not sent', 'What it leaves out', 'https://registry.npmjs.org/', 'belongs to whoever runs this machine', 'age --decrypt --identity', '--identity <file>', 'type the passphrase when it asks', '`sha256sum <part>` on Linux, or `shasum -a 256 <part>` on macOS', '- `forgejo/avatars/` and `forgejo/repo-avatars/`: ']) {
+  for (const said of ['site.bundle', 'forgejo/forgejo.db', 'forgejo/lfs/<ID>', 'forgejo/keys/', 'state/', 'service/service.sqlite', 'release/', 'mkdir acme-archive && tar -x -f acme.konzilo -C acme-archive', 'git clone acme-archive/site.bundle acme', '`konzilo import <this archive>`', '`konzilo up`', 'Konzilo 0.32.0', 'of the major 0.32', 'engines.konzilo', 'sign in', 'Send a form', 'static web host', 'a form says that it was not sent', 'What it leaves out', 'https://registry.npmjs.org/', 'belongs to whoever runs this machine', 'age --decrypt --identity', '--identity <file>', 'type the passphrase when it asks', '`sha256sum <part>` on Linux, or `shasum -a 256 <part>` on macOS', '- `forgejo/avatars/` and `forgejo/repo-avatars/`: ']) {
     assert.ok(text.includes(said), said);
   }
   assert.doesNotMatch(text, /^tar -x -f \S+$/m, 'unpacked into a folder of its own');
+  assert.doesNotMatch(text, /git clone --branch|KONZILO_CORE=|npm install|npx konzilo/, 'no checkout of the core, and nothing of it installed in the site');
   const alone = instructionOf(manifest({ kind: 'release', holds: ['release'] }));
   assert.match(alone, /cannot be imported/);
   assert.ok(!alone.includes('site.bundle'));
@@ -352,7 +354,7 @@ test('the instruction says what the service\'s data holds, true of each kind of 
 });
 
 test('a new site keeps an archive written in its folder out of its repository', () => {
-  const ignored = readFileSync(new URL('../site-template/files/.gitignore', import.meta.url), 'utf8').split('\n');
+  const ignored = readFileSync(new URL('../site-template/files/gitignore', import.meta.url), 'utf8').split('\n');
   assert.ok(ignored.includes('*.konzilo'));
   assert.ok(ignored.includes('*.konzilo.age'));
 });
@@ -360,7 +362,7 @@ test('a new site keeps an archive written in its folder out of its repository', 
 // A server's settings name its hosts, its mail server and its first Admin, and are kept beside the
 // site repository's `.env` on the server alone (ADR 0002).
 test('a new site keeps a server\'s settings file out of its repository', () => {
-  const ignored = readFileSync(new URL('../site-template/files/.gitignore', import.meta.url), 'utf8').split('\n');
+  const ignored = readFileSync(new URL('../site-template/files/gitignore', import.meta.url), 'utf8').split('\n');
   assert.ok(ignored.includes('/server.env'));
 });
 

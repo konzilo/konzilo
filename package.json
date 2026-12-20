@@ -37,6 +37,7 @@
   "files": [
     "bin",
     "src",
+    "site-template/files",
     "site-template/demo-content",
     "content-format.md",
     "ACKNOWLEDGEMENTS.md",

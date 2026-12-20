@@ -68,6 +68,8 @@ COPY --from=dependencies /konzilo/node_modules node_modules
 COPY bin bin
 COPY src src
 COPY site-template/demo-content site-template/demo-content
+# Konzilo's built-in templates, which a site with none of its own runs (ADR 0011).
+COPY site-template/files site-template/files
 COPY compose/seed compose/seed
 COPY compose/builder/prepare-site.sh compose/builder/prepare-site.sh
 COPY compose/builder/installed-from.js compose/builder/installed-from.js

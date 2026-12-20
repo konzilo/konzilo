@@ -13,6 +13,7 @@ import { hostname } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { siteCompose } from '../../src/site-compose.js';
 import { composeFileIn, composeFilesFound, envFilesOf } from './start-steps.js';
 
 const core = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '');
@@ -116,7 +117,7 @@ export function withReach({ env, directory, folder }) {
     const plain = {};
     for (const name of Object.keys(current)) if (name !== 'COMPOSE_FILE') plain[name] = current[name];
     if (files.length > 0) plain.COMPOSE_FILE = files.join(':');
-    const config = spawnSync('docker', ['compose', '--profile', '*', 'config', '--format', 'json'], { cwd: directory, env: plain, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    const config = spawnSync('docker', siteCompose(directory, ['--profile', '*', 'config', '--format', 'json']), { cwd: directory, env: plain, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
     if (config.status !== 0) {
       // A site whose services cannot be read starts without the recorder, and its run's reach is
       // incomplete.

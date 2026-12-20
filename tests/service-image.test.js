@@ -43,7 +43,10 @@ test('holds nothing the service does not load: no other program, no build, no pa
   for (const program of ['bin/konzilo-builder.js', 'bin/konzilo-preview.js', 'bin/konzilo-purge.js', 'bin/konzilo.js']) assert.ok(!files.includes(program), program);
   for (const name of ['lightningcss', 'svgo', 'age-encryption', 'astro']) assert.ok(!packages.has(name), name);
   assert.ok(!files.some((file) => file.startsWith('src/cms/')), 'none of the editor\'s');
-  assert.ok(!files.some((file) => file.startsWith('compose/') || file.startsWith('site-template/')));
+  assert.ok(!files.some((file) => file.startsWith('compose/')));
+  // Of the site template, the built-in templates' site description alone, which a site with no
+  // templates of its own runs on (ADR 0011).
+  assert.deepEqual(files.filter((file) => file.startsWith('site-template/')), ['site-template/files/site-description.json']);
 });
 
 test('is said by the command the image\'s build runs, one path to a line', () => {
