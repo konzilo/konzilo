@@ -1,0 +1,81 @@
+# ADR 0100: Draw every site's components in Konzilo, and take its look from a design an Admin imports
+
+**Date:** 2026-12-20 · **Status:** Accepted. Settled by Thomas on 2026-12-20, in the triage of Package 04D (#360, #361):
+- Konzilo has, out of the box, every common component with a good default look, so that whoever installs it can build a site that looks good, both in its look and in its content.
+- Konzilo decides which components there are and their HTML, and a new one is added in Konzilo.
+- Konzilo Design is the tool in which a design is made, and it shows the design on exactly Konzilo's HTML.
+- A design's file can be written by hand, as WordPress's `theme.json` can, and Konzilo makes the CSS from it.
+- What the file holds is CSS as it should stand, formulas included, which Konzilo neither calculates nor turns into fixed values.
+- The typefaces, the logo, the icon and the other assets a design names come with its file. Konzilo keeps the design outside its images, with the site's settings and content.
+- An Admin imports the design in the editor. A new import replaces every value, and Konzilo can export the design for Konzilo Design.
+- The logo and the icon are content, which an Admin changes in the editor. The colours, typefaces, spacing and the rest are the design's, and are not changed in the editor.
+- The demo's design is the default in Konzilo and in Konzilo Design, and Konzilo carries its typefaces alone. The demo's mark, without its words, is a new site's placeholder logo.
+- Konzilo Design also exports DESIGN.md, and may later export a CSS framework.
+- A tool like a block editor of finished patterns, and one like Figma or Bricks, are kept possible and not built.
+
+Thomas left the division into two repositories to the agent, who chose to keep them apart with Konzilo Design depending on Konzilo; he let it stand. A technical choice he may veto: what an import takes from a design file.
+
+## Decision
+
+- **Konzilo owns the components.** It decides which there are, what they hold, and their HTML, behaviour and CSS:
+  - the frame's header and footer;
+  - the page parts;
+  - the twelve components a body may hold, `hero`, `section`, `aside`, `list`, `cards`, `accordion`, `tabs`, `toc`, `choice`, `eyebrow`, `small` and `breadcrumbs`;
+  - the post lists' presentations;
+  - what the core wrote already: consent, embeds, forms, search, the pager and the lightbox.
+
+  Every site has them from its first start, drawn in its design. A new component comes with a release of Konzilo.
+- **A site's look is its design:** a design file and the assets it names by paths relative to itself, its typefaces, logo, icon and pictures. A design is made in Konzilo Design or by hand.
+- **An Admin imports a design whole, in the editor.** Konzilo takes it in and keeps it with the site's settings and content, outside its images, so that the files uploaded are needed no more. A new import replaces every value of the design before it. Konzilo exports the site's design as it stands, for Konzilo Design to open.
+- **Konzilo reads three things in a design file:**
+  - **Values.** There is one for each custom property Konzilo's components read, each a CSS value as it is to stand: a colour, a `clamp()` formula, or a formula over another value. Konzilo writes each into one stylesheet unchanged, and calculates none. It checks only that each is one CSS value, so that a file cannot write outside it.
+  - **Settings of the components,** which change their HTML or behaviour, such as the header's arrangement or where the hero's picture stands. Konzilo refuses one it does not know.
+  - **The rest,** Konzilo Design's own choices, which Konzilo keeps unread and gives back at an export.
+
+  A value or a setting a file lacks is the default design's.
+- **The logo and the icon are the site's content.** An import puts the design's into the site's settings. An Admin changes them in the editor, and an export carries those that stand. The colours, typefaces, spacing and the components' settings are the design's, and change only by an import.
+- **The default design is the demo's.** Konzilo carries it and its typefaces alone: Mona Sans, Mona Sans Mono, and STIX Two Math for formulas. A new site has it, with the demo's mark, without its words, as its logo until an Admin chooses one. The demo holds no design of its own.
+- **The names of the values and the settings are part of Konzilo's public API** (ADR 0011).
+  - A new one with a default is a minor release. One removed or renamed is a major.
+  - A design made for a major keeps its look through every minor of it.
+  - A component added in a minor draws with the design's colours, typefaces and spacing, and with defaults for what is its own.
+- **Konzilo Design is the tool, in a repository of its own, and depends on Konzilo.** It holds:
+  - the calculations that turn a few choices into the values, such as colour scales, the contrast check and the type scale;
+  - the typeface library, and uploads of one's own;
+  - the presentation for a client;
+  - the exports: the design, with only the typefaces it uses, then DESIGN.md, and later a CSS framework of every component's HTML, its CSS and its script, for building elsewhere.
+
+  It draws its preview and its exports with Konzilo's components, from Konzilo's package at the major it is made for. Started with no design, it opens the default design. Konzilo depends on nothing of it, and `wire` goes.
+- **Tools to come,** one that places finished patterns as a block editor does and one that builds at a lower level as Figma or Bricks does, are not built. The list of components and the design file's format are Konzilo's to publish to any tool, so that nothing here rules them out.
+
+## Why
+
+- **Out of the box.** Whoever installs Konzilo gets everything a good-looking site needs, and changes its look by values, not by building components (Thomas).
+- **A fix reaches every site.** It comes with Konzilo's release, at the version Kntnt releases (`docs/agents/compass.md`, O6). ADR 0054 sought this through the design system's package, which could not give it, since the package was the site's own and its developer raised it.
+- **One HTML.** The tool shows what the site shows, since both draw with Konzilo's components.
+- **A file one can write by hand, and CSS the browser calculates.** Responsive type and colour formulas stay formulas. A value is what the site shows, so the tool's calculations can improve without changing a site that has a design. The check that stopped a site's build when its file had been calculated by other rules goes.
+- **Two repositories.**
+  - A designer hands a client a design to approve before any site exists, with no Docker, Forgejo or Typesense.
+  - DESIGN.md and the CSS framework serve those who build elsewhere.
+  - The tool is released at its own pace.
+
+  Konzilo Design depending on Konzilo keeps the two tight: neither can draw a component the other does not know.
+- **The logo and the icon as content.** An Admin changes them without a designer, and more often than a design.
+
+## Considered and rejected
+
+- **Konzilo Design as one of a site's own packages, wired into its files** (ADR 0054 and 0068 as they stood). A site without it had none of the components, and a fix reached a site only when its developer raised the package.
+- **Konzilo Design's library pinned in Konzilo's images, with Konzilo Design keeping the components.** Konzilo would not own the HTML its content is drawn in, and a new component would be Konzilo Design's to add.
+- **One repository.** The tool would come only with Konzilo, and could not be handed to a designer or a client on its own.
+- **Konzilo calculating the values from a few choices.** The rules would be part of Konzilo's promise, and an improved formula a major.
+- **Every typeface of Konzilo Design's library in Konzilo's images.** Choosing among them is the tool's work, and a site needs only those its design uses.
+- **The design among the site's own files, put there by a developer.** An owner with no developer could not change the site's look.
+- **The colours and typefaces in the editor.** They are the design's (Thomas), until a tool that edits a design is built.
+
+## Consequences
+
+- **ADR 0054 and 0068 are amended:** no site depends on a design package, the components render in Konzilo, and the core reads a design.
+- **The site template's plain styles go.** A site's own templates draw with Konzilo's components in its design (#358).
+- **Konzilo Design's components move into the core,** with their declarations, checks, CSS and the code that turns a design's settings into their props. Before the move, the build checks against `CONTRIBUTING.md` that Kntnt holds the rights to every line.
+- **Konzilo Design's defaults become the demo's design,** read from Konzilo's package.
+- **A Konzilo major that renames a value or a setting carries a step** that brings every stored design forward, as a site's migration steps do its content (ADR 0091).

@@ -34,9 +34,17 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Site**: One website built on Konzilo: its site repository, its source and content repositories and its public pages. _Avoid_: project, instance.
 
-**Site repository**: A thin repository that pins a core release and holds what is the site's own: its site description, design, components and tests, and any demo content of its own, never its content. _Avoid_: site template, theme.
+**Site repository**: A thin repository that pins a core release and holds what is the site's own: its site description, templates, styles, components and tests, and any demo content of its own, never its content. _Avoid_: site template, theme.
 
 **Site template**: The files `new-site` starts a site repository from. A change reaches only sites made after it.
+
+**Theme**: A site's look and feel as a whole: Konzilo's components and the site's templates with its design applied. Nothing one delivers, installs or imports. _Avoid_: design (for the whole), theme file.
+
+**Design**: The colours, typefaces, sizes, spacing and settings of Konzilo's components that give a site its look, with the logo and icon it brings, which are the site's content once imported: a design file and the assets it names, made in Konzilo Design or by hand, and imported whole by an Admin. _Avoid_: theme, design package.
+
+**Design file**: The JSON file of a design, which holds its values and settings and names its assets by paths relative to itself. _Avoid_: theme.json, theme file.
+
+**Default design**: The design a site has until an Admin imports one: Konzilo's own, which the demo has too and Konzilo Design starts a new design from. _Avoid_: built-in design, base theme.
 
 **Site exception**: The additional permission to the license, `SITE-EXCEPTION.md`, that leaves a site's content, its look and its built pages outside the license, and whatever changes what the core does under it. _Avoid_: linking exception.
 
