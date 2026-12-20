@@ -10,7 +10,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -38,7 +38,8 @@ const NAME = `konzilo-web-server-${process.pid}`;
 const ADMIN_ORIGIN = 'http://localhost:9001';
 
 // A stand-in for `visitors`, the service's role behind the public host, made by the core's own
-// proxiedServer() (src/proxied-server.js), in the web server's network: it answers every request
+// proxiedServer(), whose module this test reads and hands it, so that a change to it runs this
+// test again (src/proxied-server.js), in the web server's network: it answers every request
 // 204, and is busy for a moment around the time Node's own idle timeout, createServer()'s
 // default, would end the connection a request with `first` came on, as a server is now and then.
 // A request that comes in that moment waits in the connection, unread: a server that ends the
@@ -46,9 +47,10 @@ const ADMIN_ORIGIN = 'http://localhost:9001';
 // which sent it, answers it 502. Each answer says whether its request waited so.
 const STAND_IN_PORT = 4200;
 const BUSY_BEFORE = 100;
+const PROXIED_SERVER = `data:text/javascript,${encodeURIComponent(readFileSync(join(core, 'src/proxied-server.js'), 'utf8'))}`;
 const STAND_IN = `
 import { Server } from 'node:http';
-import { proxiedServer } from '/stand-in/proxied-server.js';
+import { proxiedServer } from ${JSON.stringify(PROXIED_SERVER)};
 const plain = new Server();
 const idle = plain.keepAliveTimeout + (plain.keepAliveTimeoutBuffer ?? 0);
 let ended = null;
@@ -440,8 +442,7 @@ describe('the public host\'s web server', () => {
     let idle;
 
     before(async () => {
-      execFileSync('docker', ['run', '--detach', '--rm', '--name', SERVICE, '--network', `container:${NAME}`, '--user', 'node',
-        '--volume', `${join(core, 'src/proxied-server.js')}:/stand-in/proxied-server.js:ro`, NODE_IMAGE, 'node', '--input-type=module', '--eval', STAND_IN], { stdio: 'pipe' });
+      execFileSync('docker', ['run', '--detach', '--rm', '--name', SERVICE, '--network', `container:${NAME}`, '--user', 'node', NODE_IMAGE, 'node', '--input-type=module', '--eval', STAND_IN], { stdio: 'pipe' });
       const deadline = Date.now() + 30_000;
       while (idle === undefined) {
         const said = spawnSync('docker', ['logs', SERVICE], { encoding: 'utf8' });
