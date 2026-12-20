@@ -32,6 +32,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Core**: The released whole of this repository: the Crepe field, the intake, the build, the Node service, the live preview, the Astro integration and the `konzilo` command, as images and one npm package, under one version number. _Avoid_: framework, platform.
 
+**Public API**: What a core release is numbered against by Semantic Versioning: what a site's own files and data rely on, and what editors and Admins use in the editor, as `docs/public-api.md` lists it, which a test holds to the code. What it does not list may change in any release. _Avoid_: interface, contract (the site design contract is a part of it).
+
 **Site**: One website built on Konzilo: its site repository, its source and content repositories and its public pages. _Avoid_: project, instance.
 
 **Site repository**: A thin repository that pins a core release and holds what is the site's own: its site description, templates, styles, components and tests, and any demo content of its own, never its content. _Avoid_: site template, theme.
@@ -497,6 +499,16 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 **First Admin**: The person a server's settings name, whom the first start that finds no Admin invites by mail, as the *Users* page invites a colleague, so that nobody else can become a new server's Admin. _Avoid_: superuser, initial account, root user.
 
 **Install line**: The line that prepares a fresh Ubuntu server and installs a site on it, run as root, which each core release carries, signed, and whose SHA-256 the Compose guide at the release's tag gives, `konzilo-install.sh`: Docker with user namespaces, a firewall, the system's unattended updates, the account `konzilo` that owns the site, the site repository cloned, `server.env` written from its answers or its options, the secrets, and the first start. _Avoid_: installer, bootstrap script, setup script.
+
+**Computer's script**: Konzilo's script for a developer's computer, `konzilo-computer.sh`, run as the person, never as root, on macOS or Linux, which each core release carries, signed, and whose SHA-256 the Compose guide at the release's tag gives: it checks Docker, running, with Compose v2, Node, npm and Git, says how to install what is missing and installs none of them, and installs the launcher for the person, without sudo, in a folder of theirs on their PATH. Unlike the install line, it prepares nothing of the machine. _Avoid_: installer, setup script, install line (the server's).
+
+**Launcher**: Konzilo's command, `konzilo`, one on a computer and on a server: in a site's folder it runs the newest core release of the site's major, taken from the release address into the release store, each file checked against its signature first, by that release's own command, and the release in use where the address does not answer; outside a site's folder, the newest release; on a server, the release the site runs, until `konzilo update` takes another. _Avoid_: wrapper, shim.
+
+**Major**: The core releases a site's files are made for, which its `package.json` names as `engines.konzilo`, as an extension names the VS Code it is made for: `"1"`, and below 1.0.0 the minor, `"0.43"`. The launcher and a server take every release of it, never a pre-release and never one older than the release in use. _Avoid_: series, channel, pin.
+
+**Release address**: Where the launcher, `konzilo update` and the update timer ask which core releases there are: a setting, `KONZILO_RELEASE_ADDRESS`, by default GitHub's list of Konzilo's releases, read with no token and no account, which a mirror may answer in the same form. _Avoid_: update server, feed.
+
+**Release store**: The folder outside every site's folder where the launcher keeps the core releases it has taken, each checked against its signatures, with the release each site's folder runs and the one before it: `~/.local/share/konzilo` under the person's home on a computer, and under the account's on a server. _Avoid_: cache, vendor.
 
 **Server test**: The test, `npm run server`, that makes a throwaway server and fresh names in the test zone, starts a site there as an own server is started, proves what no local copy can, holds it to its budgets, and removes the server and its names. _Avoid_: end-to-end test, smoke test, live test.
 

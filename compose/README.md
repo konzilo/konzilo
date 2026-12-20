@@ -99,6 +99,41 @@ The mailbox takes three settings together, which `new-site` writes together into
 
 A copy whose `.env` leaves out the lines runs no mailbox: the *Mail* page's mail is off until an Admin names a mail server, and Forgejo sends none, as on a server that names no SMTP server.
 
+## Konzilo's command on a computer
+
+A developer's computer needs Docker, running, with Compose v2, `docker compose`; Node at the major `versions.env` pins, `NODE_RELEASE`'s, or later; npm; and Git. Konzilo's script for a computer, [`konzilo-computer.sh`](konzilo-computer.sh), which each release carries, checks them, says how to install what is missing, by its makers' page or the system's package manager, and installs none of them; with all four there, it installs Konzilo's command, `konzilo`, for the person alone, without sudo ([ADR 0011](../docs/adr/0011-pin-a-versioned-core-in-each-site-repository.md)). This guide, as the release's tag holds it, `https://github.com/konzilo/konzilo/blob/vX.Y.Z/compose/README.md`, gives the line with that release in place of `vX.Y.Z` and the SHA-256 of its `konzilo-computer.sh` in place of `<its SHA-256>`, written at the release's commit, so that the sum the line checks comes from the repository, never from the release's page beside the file:
+
+```bash
+curl -fsSLO https://github.com/konzilo/konzilo/releases/download/vX.Y.Z/konzilo-computer.sh &&
+  echo '<its SHA-256>  konzilo-computer.sh' | shasum -a 256 -c - && sh konzilo-computer.sh
+```
+
+Run it as yourself, never as root or by sudo, on macOS or Linux; on a Linux without `shasum`, `sha256sum -c -` in its place checks the same. The release carries the bundle of its signature by the core's maintainers' key beside it too, `konzilo-computer.sh.sigstore.json`, which `cosign verify-blob --key image-signing-key.pub --insecure-ignore-tlog=true --bundle konzilo-computer.sh.sigstore.json konzilo-computer.sh` checks on a machine with cosign, `image-signing-key.pub` from this folder.
+
+1. **The checks.** Where one of the four is missing, too old, or Docker does not answer, the script names it and how to set it right, and exits 1, having installed nothing; install it, and run the line again.
+2. **The folder.** The command goes in `~/.local/bin`, else `~/bin`, else another folder below your home, whichever is on your PATH first, made where it is on the PATH and not yet there. Where your PATH has none, the script says which line to add to your shell's startup file, and exits 1; open a new terminal, and run the line again. It never writes over a `konzilo` there that is not its own.
+3. **The command.** The launcher goes into the release store, `~/.local/share/konzilo/command/`, with the core's maintainers' public key beside it, and `konzilo` is a line that runs it on the computer's own Node, the one on the PATH.
+4. **The newest release.** The script runs the command once outside a site's folder, which takes the newest release, and says which. Run again, the line of a later release brings the command up to it.
+
+The command, in a site's folder, the first folder from where it runs upward that holds a site description, `site-description.json`, or a `package.json` that names `engines.konzilo`:
+
+- reads the major the site's `package.json` names, `engines.konzilo`: `"1"`, or below 1.0.0 the minor, `"0.43"`; a site that names none, or one of another form, is refused, naming what was read;
+- asks the release address for the newest release of that major, never a pre-release, and never one older than the release the site's folder runs; a major with no release, or files that name an older major than the release in use, are refused, naming them;
+- fetches that release's package and its Compose files into the release store, `${XDG_DATA_HOME:-$HOME/.local/share}/konzilo`, outside the site's folder, and checks each against the bundle of its signature and the core's maintainers' public key before it reads anything of it, by Node's own crypto; a file that does not match is refused, naming it, and nothing of the release is kept or run;
+- installs the package's dependencies by the release's lock, each checked against the integrity the lock gives and none of their install scripts run, by the computer's own npm;
+- runs that release's own command on the computer's own Node, handing it what it was given, in the folder it runs in, with `KONZILO_RELEASE`, the release, `KONZILO_CORE`, the folder of its Compose files, `KONZILO_STORE` and `KONZILO_SITE_DIR`, the site's folder, and exits as it did;
+- keeps the release each site's folder runs and the one before it, and removes older ones;
+- asks the address at most once every ten minutes, since GitHub answers one address signed out 60 times an hour; where the address does not answer, it runs the release in use, and says that the address did not answer.
+
+Outside a site's folder, it runs the newest release, as `konzilo new-site` needs. In a site's folder on a server, one that holds `server.env`, the same command runs the release the site runs, on Node from that release's image, asking the address only where the site runs none yet, so that only `konzilo update` takes another ([Updating a site on a server](#updating-a-site-on-a-server)).
+
+Its settings are in its environment:
+
+- `KONZILO_RELEASE_ADDRESS`: the release address, by default GitHub's list of Konzilo's releases, `https://api.github.com/repos/konzilo/konzilo/releases?per_page=100`, read with no token and no account. Another address answers in the same form, as a mirror's static file may: a JSON array of releases, each with its `tag_name`, `draft`, `prerelease` and `assets`, each asset by its `name` and `browser_download_url`, and the next page, where there is one, in a `Link` header's `rel="next"`.
+- `KONZILO_STORE`: the release store, by default `${XDG_DATA_HOME:-$HOME/.local/share}/konzilo`.
+- `KONZILO_CHECKOUT`: a checkout of the core, which the command runs in place of any release, asking no address and checking no signature, with `KONZILO_CORE` the checkout, from which Compose builds the images, for the core's own development.
+- `KONZILO_SIGNING_PUBLIC_KEY`: the file of another public key than the core's maintainers', such as a test's.
+
 ## A site on a server of its own
 
 A server runs the same files as a local copy, the site repository with the core release it pins, whose images Compose pulls and whose Compose files are in the site's `vendor/konzilo/`, and a settings file of its own, `server.env`, kept on the server beside the site repository's `.env` and outside Git, with the secrets in a folder outside the site repository, `KONZILO_SECRETS`, where `instance-password` is the one a server needs ([ADR 0002](../docs/adr/0002-let-the-core-know-one-site-and-run-it-everywhere-with-docker-compose.md)). `server.env` names `COMPOSE_FILE`, so that the site repository's `compose.yaml` and the core's server overlay, `compose/server.yaml`, as the release carries it in `vendor/konzilo/`, run together, and Compose reads it after `.env` where `COMPOSE_ENV_FILES=.env,server.env` is in the environment it runs in, so that each of its settings goes before the site's own. Each setting is in [What a server sets](#what-a-server-sets):

@@ -7,8 +7,9 @@
 // platform's contents attested by the same key, and tagged with the version; and the release's
 // Compose files, the core's with each image by its digest, in a tarball with every file of the
 // core they name, which a site keeps in its vendor/ (site-template/README.md), signed by the same
-// key as the release's package and the line that installs a site are, each signature a bundle
-// beside its file, `<file>.sigstore.json`.
+// key as the release's package, the line that installs a site and the script that gives a
+// developer's computer Konzilo's command are, each signature a bundle beside its file,
+// `<file>.sigstore.json`.
 // docs/agents/release.md runs it at a release, against GitHub's registry, and the server test
 // against a registry of its own (server/site.test.js).
 //
@@ -34,9 +35,10 @@
 // config.json that signs the tools in to the registry; Docker's own copy and tag go by Docker's
 // own sign-in. The signing key's password is COSIGN_PASSWORD in the environment. `--out` gets
 // images.json, what was pushed; lists/ and scans/, each platform's list of contents, as SPDX, with
-// what syft found of its distribution, and grype's findings; konzilo-compose-<version>.tgz; and
-// konzilo-install.sh, the line that installs a site, each with the bundle of its signature beside
-// it. `--package` names the release's package, whose signature goes beside it.
+// what syft found of its distribution, and grype's findings; konzilo-compose-<version>.tgz;
+// konzilo-install.sh, the line that installs a site; and konzilo-computer.sh, the script that gives a
+// developer's computer Konzilo's command; each with the bundle of its signature beside it.
+// `--package` names the release's package, whose signature goes beside it.
 //
 // `check` reads what the release `--out` records as anyone does, signed out: with a Docker config
 // of its own and empty, it pulls each image for each platform, checks each signature and each
@@ -482,6 +484,16 @@ export function writeInstallLine({ out }) {
   return line;
 }
 
+// Copies the script that gives a developer's computer Konzilo's command, compose/konzilo-computer.sh,
+// into `out`, where the release signs it beside its other files: its path. The script carries the
+// launcher as src/launcher/ holds it, which scripts/computer-script.js writes and a test holds.
+export function writeComputerScript({ out }) {
+  mkdirSync(out, { recursive: true });
+  const script = join(resolve(out), 'konzilo-computer.sh');
+  copyFileSync(join(ROOT, 'compose/konzilo-computer.sh'), script);
+  return script;
+}
+
 // The release's steps, each a function, which a test may stand in for.
 export const STEPS = {
   stage: localRegistry,
@@ -493,6 +505,7 @@ export const STEPS = {
   tag,
   compose: ({ out, version, images }) => writeComposeAsset({ out, version, references: Object.fromEntries(Object.entries(images).map(([name, { reference }]) => [name, reference])) }),
   installLine: writeInstallLine,
+  computerScript: writeComputerScript,
   signFiles,
 };
 
@@ -520,7 +533,7 @@ export async function release({ registry, version, out, key, package: pack, netw
     steps.sign({ registry, images, out, key, network, auth });
     say(`tagging the images ${version}`);
     steps.tag({ registry, images, version });
-    const files = [steps.compose({ out, version, images }), steps.installLine({ out }), ...(pack ? [resolve(pack)] : [])];
+    const files = [steps.compose({ out, version, images }), steps.installLine({ out }), steps.computerScript({ out }), ...(pack ? [resolve(pack)] : [])];
     say(`signing ${files.map((file) => basename(file)).join(' and ')}`);
     steps.signFiles({ files, key });
     return { images, files };
