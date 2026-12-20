@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 import { cloudnsNames } from '../server/lib/cloudns.js';
 import { hetznerServers } from '../server/lib/hetzner.js';
-import { labFrom, made } from '../server/lib/lab.js';
+import { labFrom, leftOf, made } from '../server/lib/lab.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -63,6 +63,17 @@ describe('the lab', () => {
       },
     };
   };
+
+  test('says what is left of a run where the lab keeps servers and names: a server of one of its names, and a record below its label', async () => {
+    const lab = {
+      label: 'server-abc123',
+      labels: { 'konzilo-test': 'server' },
+      servers: { list: async (labels) => (assert.deepEqual(labels, { 'konzilo-test': 'server' }), [{ id: 1, name: 'server-abc123-b' }, { id: 2, name: 'server-def456' }, { id: 3, name: 'server-abc1234' }]) },
+      names: { zone: 'example.org', below: async (label) => (assert.equal(label, 'server-abc123'), [{ id: '9', name: 'www.server-abc123.example.org', type: 'A' }]) },
+    };
+    assert.deepEqual(await leftOf(lab), ['the server server-abc123-b', 'the record www.server-abc123.example.org A']);
+    assert.deepEqual(await leftOf({ ...lab, servers: { list: async () => [] }, names: { zone: 'example.org' } }), [], 'an adapter that lists no records is asked for none');
+  });
 
   test('sets records below the run\'s own label alone, and removes what it made, by ID, records first', async () => {
     const { lab, asked } = standInLab();
@@ -261,6 +272,14 @@ describe('ClouDNS\'s adapter', () => {
       if (method === 'dns/add-record.json') return json({ status: 'Success', data: { id: 501 } });
       if (method === 'dns/delete-record.json') return json(form['record-id'] === '404' ? { status: 'Failed', statusDescription: 'Invalid record-id param.' } : { status: 'Success' });
       if (method === 'dns/is-updated.json') return json(true);
+      if (method === 'dns/records.json') {
+        return json({
+          601: { id: '601', type: 'A', host: 'server-abc123', record: '192.0.2.7', ttl: '60' },
+          602: { id: '602', type: 'A', host: 'git.cms.server-abc123', record: '192.0.2.7', ttl: '60' },
+          603: { id: '603', type: 'A', host: 'other-server-abc123', record: '192.0.2.8', ttl: '60' },
+          604: { id: '604', type: 'NS', host: '', record: 'ns1.example.net', ttl: '3600' },
+        });
+      }
       return json({ status: 'Failed', statusDescription: 'Unknown method.' });
     };
     return { asked, get };
@@ -278,6 +297,15 @@ describe('ClouDNS\'s adapter', () => {
     await names.remove({ id: '404' });
     assert.equal(await names.served(), true);
     await assert.rejects(names.set({ name: 'www.example.com', type: 'A', value: '192.0.2.7' }), /not below the zone/);
+  });
+
+  test('lists the records below a run\'s label alone, so that a run can tell that it left none', async () => {
+    const names = cloudnsNames(environment, { get: standIn().get });
+    assert.deepEqual(await names.below('server-abc123'), [
+      { id: '601', name: 'server-abc123.example.org', type: 'A' },
+      { id: '602', name: 'git.cms.server-abc123.example.org', type: 'A' },
+    ]);
+    assert.deepEqual(await cloudnsNames(environment, { get: async () => json([]) }).below('server-abc123'), [], 'a zone with no records');
   });
 
   test('needs the zone and a sub-user, and says so', () => {

@@ -1,18 +1,35 @@
-// A site repository in Compose, as a developer makes it, on ports free just now and
-// under a project name of its own, so that several runs can go at once. It removes
-// only what it made, by name, and says what it could not (ADR 0002). Making one takes
-// the machine's one turn first, where the run has none (scripts/turn.js, ADR 0014).
+// A test's site, its people and their sessions, from one module (ADR 0104). The site is a site
+// repository in Compose, as a developer makes it, on ports free just now and under a project name
+// of its own, so that several runs can go at once; each test file's sites are its own. It removes
+// only what it made, by name, and says what it could not (ADR 0002). Making one takes the
+// machine's one turn first, where the run has none (scripts/turn.js, ADR 0014).
+//
+// A site runs under a profile: `ceilings`, the product's limits as it ships them, where neither its
+// file nor its test names another, or `free`, the same with each processor's ceiling lifted by the
+// harness's own override (acceptance/lib/profile-free.yaml). A file says its profile once, with
+// runUnder(); a test, for a site of its own, with makeSite()'s `profile`.
+//
+// Each step of a site's start is timed, and noted in the run's report where the run has one
+// (scripts/gate-report.js): its creation, its image build, Forgejo, the seed, search, the
+// builder's install and first build, the whole start, each person's sign-in, and its removal.
+// `site.steps` holds them.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { givenRun } from '../../scripts/gate-report.js';
 import { removeByName } from '../../scripts/teardown.js';
 import { takeTurn } from '../../scripts/turn.js';
-import { watchSite } from './failure-watch.js';
+import { freshCode, openEditor, seeded, signIn as signInThrough, throughForgejo, usedCode } from './editor.js';
+import { PROFILE, watchSite } from './failure-watch.js';
+import { withReach } from './reach.js';
+import { BUILDER_FILES, PROFILES, profileNamed, profiling, stepsOfStart } from './start-steps.js';
+
+export { freshCode, openEditor, PROFILES, seeded, throughForgejo, usedCode };
 
 const core = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -35,12 +52,59 @@ export const fileIn = (site, service, path) => (SERVICE_IMAGE.has(service)
   ? site.compose('exec', '-T', service, 'node', '-e', 'process.stdout.write(require("node:fs").readFileSync(process.argv[1], "utf8"))', path)
   : site.compose('exec', '-T', service, 'cat', path));
 
+let fileProfile = PROFILE;
+
+// The profile each site of this test file runs under where its test names none, said once, at
+// the file's top. Each file runs in a process of its own, so it is the file's alone.
+export function runUnder(profile) {
+  fileProfile = profileNamed(profile);
+}
+
+// `step` of `site`, { step, ms, from, to, ... }, noted in the site's steps and in the run's report.
+const note = (site, step) => {
+  site.steps.push(step);
+  givenRun()?.mark({ mark: 'step', project: site.project, profile: site.profile, ...step, from: new Date(step.from).toISOString(), to: new Date(step.to).toISOString() });
+};
+
+const timed = (site, name, work, more = {}) => {
+  const from = Date.now();
+  const result = work();
+  note(site, { step: name, ms: Date.now() - from, from, to: Date.now(), ...more });
+  return result;
+};
+
+// The steps of `site`, said in a line of its own, as a run's log keeps them.
+const stepsSaid = (site) => `steps of ${site.project}, ${site.profile}: ${site.steps.map(({ step, login, ms }) => `${step}${login ? ` ${login}` : ''} ${(ms / 1000).toFixed(1)} s`).join(', ')}`;
+
+// The images of `site`, built by Compose from the site's own files, as its start would build them:
+// the one place a site's images are made.
+export function buildImages(site) {
+  timed(site, 'image build', () => site.compose('build', '--quiet'));
+  site.built = true;
+}
+
+// The steps within the start that has just ended, as Docker and the builder's files tell them;
+// none where they cannot be read, which fails nothing.
+const readStart = (site) => {
+  try {
+    const ids = site.compose('ps', '--all', '--quiet').split('\n').filter(Boolean);
+    if (ids.length === 0) return [];
+    const containers = JSON.parse(execFileSync('docker', ['inspect', ...ids], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+    const builder = containers.find((one) => one.Config?.Labels?.['com.docker.compose.service'] === 'builder' && one.State?.Running);
+    const files = builder ? JSON.parse(site.compose('exec', '-T', 'builder', 'node', '-e', BUILDER_FILES)) : {};
+    return stepsOfStart({ containers, ...files });
+  } catch {
+    return [];
+  }
+};
+
 // `name`: the site's, which names its Compose project and its images, one per site at once.
 // `people`: the site's people, as its `.env` lists them in `KONZILO_PEOPLE`, else the one Admin.
 // `localHost`: the local name the copy goes by, as its `.env` sets it in `KONZILO_LOCAL_HOST`,
-// else none, and `localhost` (ADR 0002).
-export async function makeSite({ name = `accept-${process.pid}`, people, localHost } = {}) {
+// else none, and `localhost` (ADR 0002). `profile`: the one it runs under, else its file's.
+export async function makeSite({ name = `accept-${process.pid}`, people, localHost, profile } = {}) {
   await takeTurn();
+  const from = Date.now();
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-acceptance-')));
   execFileSync(join(core, 'bin/new-site'), [name], { cwd: folder, stdio: 'pipe' });
   const directory = join(folder, name);
@@ -48,15 +112,19 @@ export async function makeSite({ name = `accept-${process.pid}`, people, localHo
   const set = (setting, value) => appendFileSync(join(directory, '.env'), `${setting}=${value}\n`);
   if (people) set('KONZILO_PEOPLE', people);
   if (localHost) set('KONZILO_LOCAL_HOST', localHost);
-  return siteIn({ folder, directory, name, localHost });
+  const site = await siteIn({ folder, directory, name, localHost, profile });
+  note(site, { step: 'creation', ms: Date.now() - from, from, to: Date.now() });
+  return site;
 }
 
 // A site whose folder is there already, `directory`, in `folder`, which goes with it, such as a
 // clone of a site repository, in a Compose project named `project`, else the site's own name,
-// so that a second copy of one site runs beside the first. `images`: whether its removal takes
-// the site's images, which a second copy shares with the first.
-export async function siteIn({ folder, directory, name, project, localHost, images = true }) {
+// so that a second copy of one site runs beside the first. `images`: whether its images are its
+// own, built at its first start and taken at its removal, which a second copy shares with the first.
+// `profile`: the one it runs under, else its file's.
+export async function siteIn({ folder, directory, name, project, localHost, images = true, profile = fileProfile }) {
   await takeTurn();
+  profileNamed(profile);
   const set = (setting, value) => appendFileSync(join(directory, '.env'), `${setting}=${value}\n`);
   const host = localHost ?? 'localhost';
   const ports = { site: await freePort(), admin: await freePort(), git: await freePort(), preview: await freePort(), mail: await freePort() };
@@ -76,9 +144,26 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
   delete env.KONZILO_ACCOUNT;
   delete env.KONZILO_LOCAL_HOST;
   delete env.COMPOSE_PROJECT_NAME;
+  delete env.COMPOSE_FILE;
   if (project) env.COMPOSE_PROJECT_NAME = project;
+  // What the site's containers reach, where the gate records it (reach.js).
+  withReach({ env, directory, folder });
+
+  // The profile's Compose files, in the site's environment, set again before each of its commands.
+  const profiled = profiling(env, {
+    profile,
+    directory,
+    read: (file) => {
+      try {
+        return readFileSync(resolve(directory, file), 'utf8');
+      } catch {
+        return '';
+      }
+    },
+  });
 
   const compose = (...args) => {
+    profiled();
     const run = spawnSync('docker', ['compose', ...args], { cwd: directory, env, encoding: 'utf8' });
     if (run.status !== 0) throw new Error(`docker compose ${args.join(' ')}: ${run.status}\n${run.stdout}\n${run.stderr}`);
     return run.stdout;
@@ -93,16 +178,29 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
   };
   const state = (file) => compose('run', '--rm', '--entrypoint', 'cat', 'code', `/state/${file}`).trim();
 
+  let starts = 0;
   const site = {
     name,
     project: project ?? name,
     directory,
     env,
     origin,
+    profile,
+    steps: [],
+    built: false,
     compose,
+    // Starts the site and waits for it: its images built first with `--build`, or at its first
+    // start where they are its own, and that first start timed step by step.
     up: (...args) => {
       try {
-        return compose('up', '--wait', '--wait-timeout', '600', ...args);
+        if (args.includes('--build') || (images && !site.built)) buildImages(site);
+        const from = Date.now();
+        const said = compose('up', '--wait', '--wait-timeout', '600', ...args.filter((arg) => arg !== '--build'));
+        const to = Date.now();
+        starts += 1;
+        if (starts === 1) for (const one of readStart(site)) note(site, one);
+        note(site, { step: starts === 1 ? 'start' : 'start again', ms: to - from, from, to });
+        return said;
       } catch (error) {
         watched.failed(error);
         throw error;
@@ -125,9 +223,64 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
       watched.removing();
       // A site's images go by its name, and Docker's cache keeps what they are made of.
       const named = images ? [`konzilo-web:${name}`, `konzilo-builder:${name}`, `konzilo-service:${name}`, `konzilo-typesense:${name}`, `konzilo-backup:${name}`] : [];
-      return removeByName({ project: { name: project ?? name, directory, env }, images: named, folders: [folder] });
+      const left = timed(site, 'removal', () => removeByName({ project: { name: project ?? name, directory, env }, images: named, folders: [folder] }));
+      process.stderr.write(`${stepsSaid(site)}\n`);
+      return left;
     },
   };
   const watched = watchSite(site);
   return site;
+}
+
+// The key under which Sveltia keeps who is signed in, in the editor's local storage.
+const USER = 'sveltia-cms.user';
+
+// The sign-in Sveltia keeps in `page`'s local storage, as a later session of the same person's
+// takes it, or null.
+export const signInOf = (page) => page.evaluate((key) => localStorage.getItem(key), USER);
+
+// Forgejo's sign-in from the editor in `session`, as a person goes through it, with both factors
+// (acceptance/lib/editor.js): the seeded account's, or `person`'s, { login, password, code() },
+// timed as a step of `site`.
+export async function signIn(session, site, person = seeded(site)) {
+  const from = Date.now();
+  await signInThrough(session, site, person);
+  if (site.steps) note(site, { step: 'sign-in', login: person.login, ms: Date.now() - from, from, to: Date.now() });
+}
+
+// `login`'s sign-in to the editor of `site`, one of the people the seed makes, as Sveltia keeps
+// it: made once, through Forgejo with both factors, in Chromium, and kept for every later session
+// of theirs, as a tab opened later finds it. `within`: how long the editor may take to show its
+// collections once signed in.
+export async function keptSignIn(site, login, { within = 60_000 } = {}) {
+  site.signIns ??= new Map();
+  if (!site.signIns.has(login)) {
+    const session = await openEditor('chromium', site);
+    try {
+      await signIn(session, site, seeded(site, login));
+      await session.page.getByText('Articles').first().waitFor({ timeout: within });
+      site.signIns.set(login, await signInOf(session.page));
+    } finally {
+      await session.browser.close();
+    }
+  }
+  return site.signIns.get(login);
+}
+
+// The editor of `site` in `page`, signed in as `login` by their kept sign-in, as a tab opened
+// later finds it: loaded again with it, its collections shown within `within`.
+export async function restoreSignIn(page, site, login, { within = 60_000 } = {}) {
+  const user = await keptSignIn(site, login, { within });
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [USER, user]);
+  await page.reload();
+  await page.getByText('Articles').first().waitFor({ timeout: within });
+}
+
+// A session of the editor of `site` in `engine`, signed in as `login` by their kept sign-in, as
+// restoreSignIn() leaves it. `options`: openEditor()'s, and `within`.
+export async function sessionAs(engine, site, login, { within, ...options } = {}) {
+  await keptSignIn(site, login, { within });
+  const session = await openEditor(engine, site, options);
+  await restoreSignIn(session.page, site, login, { within });
+  return session;
 }

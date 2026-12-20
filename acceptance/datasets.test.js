@@ -13,8 +13,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { keptSignIn, makeSite, openEditor, seeded, sessionAs, signIn } from './lib/site.js';
 
 const USER = 'sveltia-cms.user';
 const FIGURES = 'datasets/figures.csv';
@@ -24,7 +23,6 @@ const csv = (...lines) => `${lines.join('\n')}\n`;
 describe('the Datasets page', () => {
   let site;
   let token;
-  const sessions = {};
 
   const repository = () => `/repos/${site.name}/source`;
   const api = async (path, init = {}) => {
@@ -51,10 +49,7 @@ describe('the Datasets page', () => {
 
   const pageOf = async (login) => {
     // A browser in London, on a site in Stockholm.
-    const session = await openEditor('chromium', site, { timeZone: 'Europe/London' });
-    await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
-    await session.page.reload();
-    await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+    const session = await sessionAs('chromium', site, login, { timeZone: 'Europe/London' });
     await session.page.evaluate(() => {
       window.location.hash = '#/pages/datasets';
     });
@@ -98,16 +93,7 @@ describe('the Datasets page', () => {
     // The data source's own account, which the seed makes for the source declared above, and which
     // alone may change what the source writes (ADR 0079).
     await pushAs('source-exchange', PRICES, csv('date,close', '2026-11-02,112.5', '2026-11-03,113'));
-    for (const login of ['anna', 'ebba']) {
-      const session = await openEditor('chromium', site);
-      try {
-        await signIn(session, site, seeded(site, login));
-        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-      } finally {
-        await session.browser.close();
-      }
-    }
+    for (const login of ['anna', 'ebba']) await keptSignIn(site, login);
   }, { timeout: 1_200_000 });
 
   after(() => site?.remove());
@@ -269,10 +255,11 @@ describe('the Datasets page', () => {
     try {
       await signIn(session, site, seeded(site, 'rut'));
       await session.page.getByText(/This account reads the site’s live preview only, and can save nothing here/).waitFor({ timeout: 60_000 });
-      await session.page.evaluate(() => {
-        window.location.hash = '#/pages/datasets';
-      });
-      await session.page.waitForTimeout(2000);
+      // The address of the page, once the editor has heard of it and drawn what it shows there.
+      await session.page.evaluate((to) => new Promise((shown) => {
+        window.addEventListener('hashchange', () => requestAnimationFrame(() => requestAnimationFrame(shown)), { once: true });
+        window.location.hash = to;
+      }), '#/pages/datasets');
       assert.equal(await session.page.locator('.konzilo-datasets').count(), 0);
       const held = await session.page.evaluate((key) => {
         try {

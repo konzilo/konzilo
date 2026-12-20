@@ -25,7 +25,9 @@
 // making again the purge of a passage made after the backup, where the first Admin signs in with
 // the same second factor (ADR 0099). It removes the servers and their names whatever happened.
 //
-//   npm run server
+//   npm run server                              with server/budgets.test.js after it
+//   npm run server -- --focus <scenario>        its stages up to one, a focused check, which
+//                                               certifies no release (server/lib/scenarios.js)
 //
 // with, in its environment (server/lib/lab.js): KONZILO_TEST_SERVERS and its adapter's settings,
 // such as HCLOUD_TOKEN; KONZILO_TEST_DNS and its adapter's, such as CLOUDNS_SUB_AUTH_USER and
@@ -35,7 +37,9 @@
 // KONZILO_SIGNING_PUBLIC_KEY names where another key signs them (server/lib/release.js). With
 // KONZILO_TEST_CA=production it takes Let's Encrypt's production certificates, which count against
 // the zone's weekly limit, so only a release does. What it does on the server is in the log it
-// names as it starts, KONZILO_TEST_LOG where that is given.
+// names as it starts, KONZILO_TEST_LOG where that is given. It times each step of its setup and
+// cleanup, and counts the certificates its sites obtained, into the run's record
+// (server/lib/record.js).
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -52,14 +56,18 @@ import { mailsTo } from '../acceptance/lib/mailbox.js';
 import { openEditor, openNew, signIn, usedCode } from '../acceptance/lib/editor.js';
 import { handIn, serviceRuns, shellWords, sourceProbe, standInMail, version } from '../acceptance/lib/own-server.js';
 import { freePort } from '../acceptance/lib/site.js';
+import { givenRun } from '../scripts/gate-report.js';
 import { totp } from '../src/totp.js';
 import { serverBrowsers } from './lib/browsers.js';
-import { labFrom, made as makings } from './lib/lab.js';
+import { AFTER, BEFORE, handedReleases, inputOf, reachedOf, RELEASE_BEFORE, THIS, VERSIONS } from './lib/candidate.js';
+import { labFrom, leftOf, made as makings } from './lib/lab.js';
 import { coreImagesIn } from '../src/core-signatures.js';
 import { asOwner, compose, COMPOSE, install, PLACES, start } from './lib/prepare.js';
+import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/record.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, forgejoApi, removedOnce, until } from './lib/run.js';
+import { focusFrom, outside, wantedReleases } from './lib/scenarios.js';
 import { siteRepository } from './lib/site-repository.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -68,18 +76,14 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 // release, the production CA's, which every system trusts.
 const { production: PRODUCTION, directory: CA, roots: ROOTS, trusted: TRUSTED } = certificateAuthority(core, process.env);
 
-// The release this checkout is, and the release before it, whose site the line installs and
-// `konzilo update` takes to this one. No release before 0.41.0, the first that carries the core's
-// images, has any, so until 0.42.0 the test makes a stand-in for it from this checkout, under a
-// version before this one's, its images labelled with that version so that their digests differ.
-// From 0.42.0 on, this names the last release, 'v0.41.0' first, and the test takes its files from
-// GitHub's release and its images from GitHub's registry, as a site that pins it does.
-const RELEASE_BEFORE = null;
-const THIS = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version;
-const BEFORE = RELEASE_BEFORE ? RELEASE_BEFORE.slice(1) : `${THIS}-rc.1`;
-// A version after this one that does not come up, made from this checkout too, its images labelled
-// with its version, so that a rollback is seen to run this release's images again.
-const AFTER = THIS.replace(/^(\d+)\.(\d+)\.(\d+)$/, (whole, major, minor, patch) => `${major}.${minor}.${Number(patch) + 1}-rc.1`);
+// The release this checkout is, THIS, the release before it, BEFORE, whose site the line installs
+// and `konzilo update` takes to this one, and the one after it, AFTER, which does not come up
+// (server/lib/candidate.js).
+const focus = focusFrom(process.env);
+// Whether the focus leaves out a test of the stage `stage` (server/lib/scenarios.js).
+const at = (stage) => ({ skip: outside(focus, 'site', stage) });
+// The run's record, where the invocation gives one (scripts/server.js).
+const run = givenRun();
 
 // The site repository's name, which names its Compose project and Forgejo's organisation.
 const SITE = 'site';
@@ -96,7 +100,7 @@ const TAG_MANAGER = { manager: 'Matomo Tag Manager', address: 'https://matomo.ex
 // An answer of `name` at `path`, over HTTPS with its certificate checked against the CA's roots.
 const ask = asking(TRUSTED);
 
-describe('a site on a server of its own', () => {
+describe('a site on a server of its own', { skip: outside(focus, 'site', 'install') }, () => {
   const keys = mkdtempSync(join(tmpdir(), 'konzilo-server-test-'));
   const log = process.env.KONZILO_TEST_LOG || join(tmpdir(), `konzilo-server-test-${process.pid}.log`);
   const say = (line) => {
@@ -133,6 +137,9 @@ describe('a site on a server of its own', () => {
   // The public key the line checks the images' signatures against, where another key than the core's
   // maintainers' signs them.
   const publicKey = process.env.KONZILO_SIGNING_PUBLIC_KEY ? readFileSync(process.env.KONZILO_SIGNING_PUBLIC_KEY, 'utf8') : undefined;
+  const timer = timerOf({ file: 'site', run });
+  const setup = (step, work) => timer.time('setup', step, work);
+  const cleanup = (step, work) => timer.time('cleanup', step, work);
 
   const api = (method, path, body) => forgejoApi(ask, { name: names.git, token }, method, path, body);
   // The source file of the post titled `title`, { path, text, address }, or null.
@@ -229,11 +236,17 @@ describe('a site on a server of its own', () => {
 
   before(async () => {
     lab = labFrom(process.env);
+    run?.mark({ mark: 'lab', file: 'site', label: lab.label });
     say(`the log is ${log}; making ${lab.label} below ${lab.names.zone}, ${lab.servers.where}, with ${PRODUCTION ? 'Let\'s Encrypt\'s production' : 'Let\'s Encrypt\'s staging'} CA`);
     making = makings(lab, { log: say });
     // The releases first, which take this machine some minutes and the lab nothing: the stand-in for
-    // the release before, which is neither scanned nor published, and this one.
-    releases = await makeReleases({ core, name: `konzilo-server-test-${lab.label}`, versions: [...(RELEASE_BEFORE ? [] : [{ version: BEFORE, scan: false }]), { version: THIS, scan: true }, { version: AFTER, scan: false }], say });
+    // the release before, which is neither scanned nor published, this one, and the one after it,
+    // as far as the focus reaches; the invocation's, made once for both files, or, for this file
+    // run by itself, its own.
+    const versions = wantedReleases({ focus, versions: VERSIONS, releaseBefore: RELEASE_BEFORE, file: 'site' });
+    releases = process.env.KONZILO_SERVER_RELEASES
+      ? handedReleases(process.env.KONZILO_SERVER_RELEASES, { wanted: versions, input: inputOf(core), publicKey: process.env.KONZILO_SIGNING_PUBLIC_KEY || join(core, 'compose/image-signing-key.pub') })
+      : await setup('images', () => makeReleases({ core, name: `konzilo-server-test-${lab.label}`, versions, say }));
     // The site repository, which pins the release before, with the test's own Compose file: the
     // stand-in SMTP server, the local mailbox's image, which keeps each mail and shows them on its
     // page on the server's loopback alone, in the site's project, where Forgejo reaches it. It
@@ -248,6 +261,7 @@ describe('a site on a server of its own', () => {
       message: 'Add the server test\'s stand-in SMTP server',
     });
     released = coreImagesIn(repository.read('vendor/konzilo/compose/compose.yaml'));
+    if (!RELEASE_BEFORE) run?.mark({ mark: 'reached', file: 'site', ...reachedOf(repository, BEFORE) });
     const zone = `${lab.label}.${lab.names.zone}`;
     names = { site: zone, www: `www.${zone}`, admin: `cms.${zone}`, git: `git.cms.${zone}`, preview: `preview.cms.${zone}` };
     origins = { site: `https://${names.site}`, admin: `https://${names.admin}`, git: `https://${names.git}`, preview: `https://${names.preview}` };
@@ -256,14 +270,14 @@ describe('a site on a server of its own', () => {
     // own, which the second server's SFTP account lets in.
     for (const name of ['key', 'key-b', 'backup']) execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `${lab.label}-${name}`, '-f', join(keys, name)]);
     // IPv4 alone, which the site's names lead to by A records, sparing the lab's addresses.
-    const [server, made] = await Promise.all([
+    const [server, made] = await setup('servers', () => Promise.all([
       making.server(lab.label, readFileSync(join(keys, 'key.pub'), 'utf8').trim(), { ipv6: false }),
       making.server(`${lab.label}-b`, readFileSync(join(keys, 'key-b.pub'), 'utf8').trim(), { ipv6: false }),
-    ]);
-    await making.point(Object.values(names), server.ipv4);
+    ]));
+    await setup('names', () => making.point(Object.values(names), server.ipv4));
     remote = remoteServer({ address: server.ipv4, key: join(keys, 'key'), knownHosts: join(keys, 'known_hosts'), log });
     second = { address: made.ipv4, remote: remoteServer({ address: made.ipv4, key: join(keys, 'key-b'), knownHosts: join(keys, 'known_hosts'), log }), ready: false };
-    await Promise.all([remote.reachable(), second.remote.reachable()]);
+    await setup('servers', () => Promise.all([remote.reachable(), second.remote.reachable()]));
     // The backup's destination on the second server: an account of SFTP's that lets the backup's
     // key in, not `backup`, which Ubuntu has already, as a system account no one signs in as.
     await second.remote.run([
@@ -277,40 +291,59 @@ describe('a site on a server of its own', () => {
 
     tunnelBack = await ready(remote);
     say('waiting for the zone\'s servers to answer with the names');
-    await making.served();
+    await setup('names', () => making.served());
     say(`installing the site, which pins ${BEFORE}, by the line`);
-    installed = await install(remote, core, answers(), { publicKey });
+    installed = await setup('install', () => install(remote, core, answers(), { publicKey }));
     assert.equal(installed.status, 0, installed.said);
     backupKey = /shown this once:\n\n {2}(\S+)\n/.exec(installed.said)?.[1];
     say('starting the browsers');
-    browsers = await serverBrowsers(remote, core, ROOTS);
-    const ports = { browsers: await freePort(), mail: await freePort() };
-    tunnel = await remote.tunnel({ [ports.browsers]: 3000, [ports.mail]: 8025 });
-    launch = browsers.connect(ports.browsers);
-    mailbox = `http://127.0.0.1:${ports.mail}`;
+    await setup('browsers', async () => {
+      browsers = await serverBrowsers(remote, core, ROOTS);
+      const ports = { browsers: await freePort(), mail: await freePort() };
+      tunnel = await remote.tunnel({ [ports.browsers]: 3000, [ports.mail]: 8025 });
+      launch = browsers.connect(ports.browsers);
+      mailbox = `http://127.0.0.1:${ports.mail}`;
+    });
     token = (await compose(remote, site, 'run --rm --no-deps --entrypoint cat code /state/instance-token', { quiet: true })).trim();
     say('waiting for the certificates');
-    await certificates();
+    await setup('certificates', () => certificates());
   }, { timeout: 3_600_000 });
 
   after(async () => {
     try {
-      if (remote) await compose(remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs\n${said}`), () => {});
-      if (second?.ready) await compose(second.remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs on the second server\n${said}`), () => {});
+      await cleanup('logs', async () => {
+        if (remote) await compose(remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs\n${said}`), () => {});
+        if (second?.ready) await compose(second.remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs on the second server\n${said}`), () => {});
+      });
+      // Each certificate a web server obtained, from its server's journal, which keeps a
+      // container's log across its making again: the first server's, and the second's after the
+      // restore.
+      await cleanup('certificates counted', async () => {
+        for (const [server, on] of [[lab?.label, remote], [`${lab?.label}-b`, second?.ready ? second.remote : null]]) {
+          if (!on) continue;
+          const found = certificatesIn(await on.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-web-1 | grep -F 'certificate obtained successfully' || true`, { quiet: true }).catch(() => ''));
+          run?.mark({ mark: 'certificates', file: 'site', server, found });
+          say(`certificates on ${server}: ${certificatesLine(found)}`);
+        }
+      });
     } finally {
-      const failed = await removeAll().then(() => null, (error) => error);
-      // Nothing of the run is left where the lab keeps servers: a server or key of one of the run's
-      // names, its own and its second server's, that is left all the same goes by that name.
+      const failed = await cleanup('removal', () => removeAll()).then(() => null, (error) => error);
+      // Nothing of the run is left where the lab keeps servers and names: a server or key of one of
+      // the run's names, its own and its second server's, that is left all the same goes by that
+      // name.
+      let left = [];
       if (lab) {
         for (const name of [lab.label, `${lab.label}-b`]) await lab.servers.remove({ name });
-        assert.deepEqual((await lab.servers.list(lab.labels)).filter(({ name }) => name === lab.label || name.startsWith(`${lab.label}-`)), [], 'no server of the run left');
+        left = await leftOf(lab);
       }
+      for (const line of summaryOf(timer.marks)) say(line);
       if (failed) throw failed;
+      assert.deepEqual(left, [], 'nothing of the run left in the lab');
       say('removed the server and its names');
     }
   }, { timeout: 600_000 });
 
-  test('runs the core\'s containers from the release\'s images, by their digests, with no checkout of the core on the server', async () => {
+  test('runs the core\'s containers from the release\'s images, by their digests, with no checkout of the core on the server', at('install'), async () => {
     if (!RELEASE_BEFORE) assert.deepEqual(released, Object.values(releases.made[BEFORE].images).map(({ reference }) => reference).sort());
     const core = await running();
     assert.ok(core.length >= 8, core.map(({ Service, Image }) => `${Service} ${Image}`).join('\n'));
@@ -322,7 +355,7 @@ describe('a site on a server of its own', () => {
     assert.match(await remote.run(`ls ${site}/vendor`, { quiet: true }), new RegExp(`^kntnt-konzilo-${BEFORE.replaceAll('.', '\\.')}\\.tgz$`, 'm'));
   });
 
-  test('prepares the server as the line says: Docker at its pinned version, held there, with user namespaces, unattended security updates, and the account that owns the site', async () => {
+  test('prepares the server as the line says: Docker at its pinned version, held there, with user namespaces, unattended security updates, and the account that owns the site', at('install'), async () => {
     const [engine, composer] = (await remote.run('docker version --format \'{{.Server.Version}}\'; docker compose version --short', { quiet: true })).trim().split('\n');
     assert.deepEqual([engine, composer], [version('DOCKER'), version('DOCKER_COMPOSE')]);
     assert.match(await remote.run('docker info --format \'{{json .SecurityOptions}}\'', { quiet: true }), /name=userns/);
@@ -359,7 +392,7 @@ describe('a site on a server of its own', () => {
     socket.once('error', () => done(false));
   });
 
-  test('lets in SSH, 80 and 443 alone, to the server itself and to every port a container publishes', async () => {
+  test('lets in SSH, 80 and 443 alone, to the server itself and to every port a container publishes', at('install'), async () => {
     // A port a container publishes on every address, beside the site's, and one the server itself
     // listens on, each answering on the server.
     await remote.run([
@@ -374,7 +407,7 @@ describe('a site on a server of its own', () => {
     }
   });
 
-  test('changes nothing at a second run of the line with the same answers', async () => {
+  test('changes nothing at a second run of the line with the same answers', at('install'), async () => {
     // What the line makes, its files and their owners, the firewall's rules, Docker's own process,
     // and each container, by its ID and when it started.
     const state = () => remote.run([
@@ -393,7 +426,7 @@ describe('a site on a server of its own', () => {
     assert.equal(await state(), before);
   });
 
-  test('answers every host over HTTPS, with a certificate that verifies against the CA\'s root, for its name', async () => {
+  test('answers every host over HTTPS, with a certificate that verifies against the CA\'s root, for its name', at('install'), async () => {
     for (const [host, name] of Object.entries(names)) {
       const answer = await ask({ name, path: host === 'git' ? '/api/healthz' : '/' });
       assert.ok(answer.status < 500, `${name}: ${answer.status}`);
@@ -406,7 +439,7 @@ describe('a site on a server of its own', () => {
     }
   });
 
-  test('leads www to the public host with a permanent redirect, and HTTP to HTTPS', async () => {
+  test('leads www to the public host with a permanent redirect, and HTTP to HTTPS', at('install'), async () => {
     const www = await ask({ name: names.www, path: '/a/b/?c=d' });
     assert.equal(www.status, 301);
     assert.equal(www.headers.location, `${origins.site}/a/b/?c=d`);
@@ -415,7 +448,7 @@ describe('a site on a server of its own', () => {
     assert.equal(plain.headers.location, `${origins.site}/a/`);
   });
 
-  test('refuses a foreign host with 421 and nothing in it, on both its ports', async () => {
+  test('refuses a foreign host with 421 and nothing in it, on both its ports', at('install'), async () => {
     const overHttps = await ask({ name: names.site, host: 'elsewhere.example.org' });
     assert.deepEqual([overHttps.status, overHttps.body], [421, '']);
     const overHttp = await ask({ name: names.site, host: 'elsewhere.example.org', secure: false });
@@ -423,13 +456,13 @@ describe('a site on a server of its own', () => {
     await assert.rejects(ask({ name: names.site, servername: 'elsewhere.example.org', host: 'elsewhere.example.org' }), 'and no certificate for a name that is none of the site\'s');
   });
 
-  test('leads the public site\'s admin path to the admin host\'s https:// origin', async () => {
+  test('leads the public site\'s admin path to the admin host\'s https:// origin', at('install'), async () => {
     const led = await ask({ name: names.site, path: '/admin' });
     assert.equal(led.status, 302);
     assert.equal(led.headers.location, `${origins.admin}/`);
   });
 
-  test('makes no person but the first Admin, and no demo content', async () => {
+  test('makes no person but the first Admin, and no demo content', at('install'), async () => {
     const teams = await api('GET', `/orgs/${SITE}/teams`);
     const members = {};
     for (const team of teams.filter(({ name }) => ['admins', 'editors', 'reviewers'].includes(name))) {
@@ -440,7 +473,7 @@ describe('a site on a server of its own', () => {
     assert.deepEqual(files.filter((one) => one !== 'migrations.json'), ['.gitattributes']);
   });
 
-  test('mails the first Admin the link, by which they choose a password, set up a second factor and sign in to the editor', async () => {
+  test('mails the first Admin the link, by which they choose a password, set up a second factor and sign in to the editor', at('install'), async () => {
     const [mail] = await until('the first Admin\'s mail', async () => {
       const found = (await mailsTo(mailbox, ADMIN.email)).filter(({ text }) => text.includes('/user/recover_account?code='));
       return found.length > 0 && found;
@@ -487,7 +520,7 @@ describe('a site on a server of its own', () => {
     }
   });
 
-  test('gives Forgejo\'s remember cookie a `__Host-` name, sent over HTTPS alone', async () => {
+  test('gives Forgejo\'s remember cookie a `__Host-` name, sent over HTTPS alone', at('install'), async () => {
     const page = await ask({ name: names.git, path: '/user/login' });
     const remember = (page.headers['set-cookie'] ?? []).find((cookie) => cookie.startsWith('__Host-forgejo_remember='));
     assert.ok(remember, (page.headers['set-cookie'] ?? []).join('\n'));
@@ -497,7 +530,7 @@ describe('a site on a server of its own', () => {
 
   // What a jail against guessing passwords reads (compose/README.md): Forgejo's line of each sign-in
   // that failed, in the system's journal, with the address it came from, as the web server tells it.
-  test('names the address a sign-in failed from in Forgejo\'s log in the system\'s journal, which a jail reads', async () => {
+  test('names the address a sign-in failed from in Forgejo\'s log in the system\'s journal, which a jail reads', at('install'), async () => {
     const from = (await remote.run('printf %s "${SSH_CLIENT%% *}"', { quiet: true })).trim();
     const answer = await ask({ name: names.git, path: '/user/login', method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `user_name=${ADMIN.login}&password=not-the-password` });
     assert.ok(answer.status < 500, String(answer.status));
@@ -505,7 +538,7 @@ describe('a site on a server of its own', () => {
     await until('the failed sign-in in the journal', async () => (await remote.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-forgejo-1 --since -10min`, { quiet: true })).includes(line), 60_000);
   });
 
-  test('adds nobody at a second start of the whole project, which finds an Admin', async () => {
+  test('adds nobody at a second start of the whole project, which finds an Admin', at('install'), async () => {
     // Every service of the site's stops, and the project starts again; the stand-in SMTP server,
     // which keeps its mail in memory, goes on.
     const services = (await compose(remote, site, 'ps --services', { quiet: true })).trim().split('\n').filter((service) => service !== 'stand-in-mail');
@@ -517,7 +550,7 @@ describe('a site on a server of its own', () => {
   });
 
   for (const engine of ['chromium', 'firefox', 'webkit']) {
-    test(`signs in, saves and publishes in ${engine}`, async () => {
+    test(`signs in, saves and publishes in ${engine}`, at('install'), async () => {
       assert.ok(admin, 'the first Admin has signed in');
       const session = await openEditor(engine, { origin: origins }, { start: `${origins.site}/admin`, launch });
       try {
@@ -551,7 +584,7 @@ describe('a site on a server of its own', () => {
   // The builder fetches an image's original from Git LFS where Forgejo's answer leads, its public
   // name, which within the server is the web server's, with the CA's certificate, checked against
   // its roots (ADR 0005).
-  test('publishes an image uploaded in the editor, whose original the build fetches from Git LFS at Forgejo\'s public name', async () => {
+  test('publishes an image uploaded in the editor, whose original the build fetches from Git LFS at Forgejo\'s public name', at('install'), async () => {
     assert.ok(admin, 'the first Admin has signed in');
     const session = await openEditor('chromium', { origin: origins }, { launch });
     try {
@@ -590,7 +623,7 @@ describe('a site on a server of its own', () => {
     }
   });
 
-  test('loads the tag manager on the public site once it is launched, and not before', async () => {
+  test('loads the tag manager on the public site once it is launched, and not before', at('install'), async () => {
     const built = async (commit) => until(`a build of ${commit}`, async () => {
       const record = await published();
       return record.source === commit && record;
@@ -622,11 +655,12 @@ describe('a site on a server of its own', () => {
   // the command of the release the site pins, run on the server by the account that owns the site,
   // checks the new images' signatures, takes a backup to the site's destination, pulls, starts this
   // release and waits until each host answers.
-  test('updates the site from the release before to this one, after a backup, keeping its content, its people and their second factors', async () => {
+  test('updates the site from the release before to this one, after a backup, keeping its content, its people and their second factors', at('update'), async () => {
     assert.ok(admin, 'the first Admin has signed in');
     const kept = { post: await savedPost('Published in chromium'), members: await teamMembers() };
     const from = repository.head();
     const raised = repository.raise(`v${THIS}`, releases.releases);
+    run?.mark({ mark: 'reached', file: 'site', ...reachedOf(repository, THIS) });
     say(`updating the site from ${BEFORE} to ${THIS}`);
     const { status, said } = await asOwner(remote, 'konzilo update');
     assert.equal(status, 0, said);
@@ -655,7 +689,7 @@ describe('a site on a server of its own', () => {
   // the service's data forward, as a new release's step would, and stop, as a release with a fault
   // would. The update brings this release back, its images, and the backup it took, since the data
   // had moved.
-  test('brings this release back where a new version does not come up, its images, and takes the backup in again, since that version had moved the service\'s data forward', async () => {
+  test('brings this release back where a new version does not come up, its images, and takes the backup in again, since that version had moved the service\'s data forward', at('rollback'), async () => {
     const at = repository.head();
     const stop = 'const { DatabaseSync } = require(\'node:sqlite\'); new DatabaseSync(\'/service-data/service.sqlite\').exec(\'PRAGMA user_version = 999\'); console.error(\'a version that moved the service\\\'s data forward, and does not start\'); process.exit(1);';
     const after = Object.values(releases.made[AFTER].images).map(({ reference }) => reference.replace(/^.*@/, ''));
@@ -701,7 +735,7 @@ describe('a site on a server of its own', () => {
   // tries the cloud's metadata address, a private one every provider has, the stand-in SMTP
   // server's page by the private host the settings name, and the site's own public host over HTTP,
   // a public one.
-  test('holds a data source to public addresses, by fetch and by node:http, but a private host the settings name, and to its own settings', async () => {
+  test('holds a data source to public addresses, by fetch and by node:http, but a private host the settings name, and to its own settings', { ...at('rest'), timeout: 1_800_000 }, async () => {
     const metadata = 'http://169.254.169.254/';
     const named = `http://${PRIVATE_HOST}:8025/`;
     const probe = sourceProbe({
@@ -745,7 +779,7 @@ describe('a site on a server of its own', () => {
     const swept = await remote.run(`cd ${site} && set +e; cat ${PLACES.secrets}/instance-password - | ${COMPOSE} exec -T sources grep -rlsF --exclude-dir=proc --exclude-dir=sys --exclude-dir=dev --exclude-dir=node_modules --exclude-dir=.git -f - /; echo "status=$?"`, { input: `${token}\n`, quiet: true });
     assert.match(swept, /status=[12]\n?$/, swept);
     assert.equal(swept.replace(/status=\d\n?$/, '').trim(), '', 'no file a source reads holds a secret of the server\'s');
-  }, { timeout: 1_800_000 });
+  });
 
   // The backup (ADR 0099): to a destination on a second server, by SFTP, with the backup's own SSH
   // key and the second server's host key alone; a post that names a person in the snapshot.
@@ -767,7 +801,7 @@ describe('a site on a server of its own', () => {
     return { status: answer.status, body: answer.body ? JSON.parse(answer.body) : null };
   };
 
-  test('backs the site up by SFTP to a destination on a second server', async () => {
+  test('backs the site up by SFTP to a destination on a second server', at('rest'), async () => {
     assert.ok(admin, 'the first Admin has signed in');
     await built(await changePost('Published in chromium', (text) => `${text.trimEnd()}\n\nAsk ${PASSAGE} about it.\n`, 'Name the contact'));
     say('backing up');
@@ -778,7 +812,7 @@ describe('a site on a server of its own', () => {
     assert.match(snapshot, /^[0-9a-f]{64}$/);
   });
 
-  test('restores onto the second server, which takes the site\'s names, making again a purge made after the backup, and the first Admin signs in there with the same second factor', async () => {
+  test('restores onto the second server, which takes the site\'s names, making again a purge made after the backup, and the first Admin signs in there with the same second factor', at('rest'), async () => {
     assert.ok(snapshot, 'a backup was taken');
     // After the backup: the passage taken out of the post by hand, and purged from every revision.
     await built(await changePost('Published in chromium', (text) => text.replace(`Ask ${PASSAGE} about it.`, 'Ask the office about it.'), 'Leave the contact out'));

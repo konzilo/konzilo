@@ -19,10 +19,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
+import { ENGINES, openNew } from './lib/editor.js';
 import { framesWhile, isBlank } from './lib/frames.js';
 import { askedOfPage, readOfPage, showing } from './lib/pane-page.js';
-import { makeSite } from './lib/site.js';
+import { makeSite, openEditor, signIn } from './lib/site.js';
 
 const ON_THE_PAGE = 60_000;
 // How many times a test that watches a redraw makes it, where the page gave no answer through one.
@@ -247,7 +247,8 @@ describe('a refused block in the live preview', () => {
         await row.locator('.konzilo-tree-kids .konzilo-tree-name').first().click();
         const words = selectedRow().locator('.konzilo-tree-body .ProseMirror');
         await words.waitFor();
-        await page.waitForTimeout(500);
+        // The page shows the paragraph as it is told of it, and scrolls it into sight at once.
+        await until(async () => assert.equal(await countOf(frameOf(page).locator('[data-konzilo-block="1"] [style*="box-shadow"]')), 1, 'the page shows the paragraph selected in the tree'));
         // A page that gave no answer as it was drawn again, and was loaded again from its pane,
         // stands at its top and was empty for a moment by this suite's doing: that redraw was not
         // seen, and the paragraph is written on once more, for one that is.
@@ -265,6 +266,9 @@ describe('a refused block in the live preview', () => {
             await page.keyboard.press('End');
             await page.keyboard.type(' And on.', { delay: 30 });
             await shows(written);
+            // The frames a while after the page shows the words are caught too, as a blank one
+            // would come as the document is swapped or its transition ends, which nothing on the
+            // page tells of.
             await page.waitForTimeout(800);
           });
           second = written;

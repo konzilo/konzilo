@@ -25,8 +25,9 @@ import { after, before, describe, test } from 'node:test';
 import { readCsv } from '../tests/lib/csv.js';
 import { pdfOf } from '../tests/lib/pdf.js';
 import { declared, FORM, POSTS, PUBLISHER, TERMS, TITLE, translated, writeTwoLanguages } from '../tests/lib/two-languages.js';
-import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { ENGINES, openNew } from './lib/editor.js';
+import { saveSeen } from './lib/saved.js';
+import { makeSite, openEditor, signIn } from './lib/site.js';
 
 // What an editor writes in each language, by collection: a category, and a post of every type, the
 // article in that category.
@@ -238,6 +239,8 @@ describe('a site in two languages, in Compose', () => {
         await form.getByRole('textbox', { name: expected.fields[3] }).fill(words);
         await form.getByRole('checkbox', { name: expected.fields[4] }).check();
         assert.equal(await form.getByRole('link').getAttribute('href'), expected.link, `${engine}: ${locale}`);
+        // The service holds a message sent within three seconds of its form's token as spam, as
+        // no person sends one sooner, and gives the token's time in whole seconds.
         if (javaScript) await page.waitForTimeout(3500);
         await form.locator('button[type="submit"]').click();
         const outcome = page.locator('#konzilo-form-contact-sent');
@@ -442,6 +445,7 @@ describe('a site in two languages, in Compose', () => {
     const reach = async (locale, name) => {
       for (let tries = 0; tries < 40 && await section(locale, name).count() === 0; tries += 1) {
         await paneOf(page, locale).locator('section.field').last().scrollIntoViewIfNeeded();
+        // Sveltia adds the fields near the view a moment after it moves; the loop looks again.
         await page.waitForTimeout(250);
       }
       await section(locale, name).scrollIntoViewIfNeeded();
@@ -555,8 +559,7 @@ describe('a site in two languages, in Compose', () => {
 
     const written = 'Mira Lunds lyktor på kajen en vinterkväll';
     await alt.fill(written);
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await page.getByText('Entry saved.').first().waitFor();
+    await saveSeen(page);
     for (let tries = 0; tries < 60 && JSON.parse(await sourceText(`authors/sv-SE/${name}`)).image.alt !== written; tries += 1) await page.waitForTimeout(500);
     assert.deepEqual(JSON.parse(await sourceText(`authors/sv-SE/${name}`)).image, { ...english.image, alt: written });
     assert.deepEqual(JSON.parse(await sourceText(`authors/en-GB/${name}`)).image, english.image, 'the English as it was');
@@ -590,6 +593,7 @@ describe('a site in two languages, in Compose', () => {
       const group = bar(page, 'Start page');
       for (let tries = 0; tries < 50 && await group.count() === 0; tries += 1) {
         await page.locator('section.field').last().scrollIntoViewIfNeeded();
+        // Sveltia adds the fields near the view a moment after it moves; the loop looks again.
         await page.waitForTimeout(200);
       }
       await group.scrollIntoViewIfNeeded();
@@ -650,6 +654,9 @@ describe('a site in two languages, in Compose', () => {
     test('saves a page with a translation in each language, and shows each language\'s at its prefix, each the other\'s alternate', async () => {
       const { page } = session;
       const saved = page.getByText('Entry saved.');
+      // Sveltia shows one notice for five seconds after a save, so this save's comes once the
+      // notice of the one before has gone.
+      await saved.first().waitFor({ state: 'detached', timeout: 30_000 });
       await choose(POSTS.page.en_GB.title);
       await saved.first().waitFor();
       const id = JSON.parse(await sourceText('settings.json')).startPage?.page;
@@ -706,6 +713,7 @@ describe('a site in two languages, in Compose', () => {
       const open = async (name) => {
         for (let tries = 0; tries < 50 && await bar(name).count() === 0; tries += 1) {
           await page.locator('section.field').last().scrollIntoViewIfNeeded();
+          // Sveltia adds the fields near the view a moment after it moves; the loop looks again.
           await page.waitForTimeout(200);
         }
         await bar(name).scrollIntoViewIfNeeded();
@@ -719,6 +727,7 @@ describe('a site in two languages, in Compose', () => {
       await page.mouse.move(top.x + top.width / 2, Math.min(Math.max(top.y + 5, 10), page.viewportSize().height - 10));
       for (let tries = 0; tries < 40 && (await at('country').count()) === 0; tries += 1) {
         await page.mouse.wheel(0, 400);
+        // Sveltia adds the fields near the view a moment after it moves; the loop looks again.
         await page.waitForTimeout(250);
       }
       await at('country').waitFor();
@@ -735,8 +744,7 @@ describe('a site in two languages, in Compose', () => {
     for (const locale of ['en_GB', 'sv_SE']) assert.equal(await at(`tradeRegister.${locale}`).locator('input, textarea').first().inputValue(), 'Bolagsverket', `the register given once, in ${locale}`);
     const swedishAuthority = 'Göteborgs hamnmyndighet';
     await at('supervisoryAuthority.sv_SE').locator('textarea').fill(swedishAuthority);
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await page.getByText('Entry saved.').first().waitFor();
+    await saveSeen(page);
     const after = JSON.parse(await sourceText('settings.json')).search.publisher;
     assert.deepEqual(after.supervisoryAuthority, { en_GB: PUBLISHER.en_GB.supervisoryAuthority, sv_SE: swedishAuthority });
     assert.deepEqual(after.tradeRegister, { en_GB: 'Bolagsverket', sv_SE: 'Bolagsverket' }, 'a register given once becomes each language\'s');
@@ -823,6 +831,7 @@ describe('a site in two languages, in Compose', () => {
     await page.mouse.move(top.x + top.width / 2, Math.min(Math.max(top.y + 5, 10), page.viewportSize().height - 10));
     for (let tries = 0; tries < 40 && (await others.count()) === 0; tries += 1) {
       await page.mouse.wheel(0, 600);
+      // Sveltia adds the fields near the view a moment after it moves; the loop looks again.
       await page.waitForTimeout(250);
     }
     await others.scrollIntoViewIfNeeded();

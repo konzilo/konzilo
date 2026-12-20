@@ -14,10 +14,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
-const USER = 'sveltia-cms.user';
 const KEY = 'right-key-4711';
 const TITLES = ['First report', 'Second report', 'Third report'];
 const DAYS = ['2026-12-01', '2026-12-02', '2026-12-03'];
@@ -71,14 +69,11 @@ describe('the Sources page', () => {
     window.location.hash = to;
   }, hash);
   const pageOf = async (login) => {
-    const session = await openEditor('chromium', site);
+    const session = await sessionAs('chromium', site, login);
     session.page.on('dialog', (dialog) => {
       session.dialogs = [...(session.dialogs ?? []), dialog.message()];
       return dialog.accept();
     });
-    await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
-    await session.page.reload();
-    await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
     return session;
   };
   const exchangeOn = (page) => page.getByRole('region', { name: 'Exchange' });
@@ -99,14 +94,7 @@ describe('the Sources page', () => {
     for (const [name, text] of Object.entries(MODULES)) writeFileSync(join(site.directory, 'sources', `${name}.js`), `${text}\n`);
     site.up('--build');
     for (const login of ['anna', 'ebba']) {
-      const session = await openEditor('chromium', site);
-      try {
-        await signIn(session, site, seeded(site, login));
-        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-      } finally {
-        await session.browser.close();
-      }
+      sessions[login] = await keptSignIn(site, login);
     }
     anna = await pageOf('anna');
     ebba = await pageOf('ebba');
@@ -199,7 +187,10 @@ describe('the Sources page', () => {
     await ticker.getByText('Turned off: it is not run, and its posts and rows stay as they are.').waitFor({ timeout: 30_000 });
     assert.equal(await ticker.getByRole('button', { name: 'Run now' }).count(), 0);
     const { runAt } = await shownOf('ticker');
-    await new Promise((go) => setTimeout(go, 75_000));
+    // The first start of a minute at which its interval of a minute has passed since it last ran,
+    // when the duty would run it, and a moment for that run.
+    const due = Math.ceil(((runAt ? new Date(runAt).getTime() : Date.now()) + 55_000) / 60_000) * 60_000 + 10_000;
+    await new Promise((go) => setTimeout(go, Math.max(0, due - Date.now())));
     assert.equal((await shownOf('ticker')).runAt, runAt, 'not run at its interval of a minute');
 
     await go(ebba.page, '#/pages/publishing');

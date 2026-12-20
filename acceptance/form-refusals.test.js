@@ -13,8 +13,8 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { DRAFT_PATH } from '../src/cms/preview/paths.js';
-import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { ENGINES, openNew } from './lib/editor.js';
+import { makeSite, openEditor, signIn } from './lib/site.js';
 
 const WITHIN = 30_000;
 // How long the live preview's first page is waited for: its dev server starts when the first
@@ -51,7 +51,7 @@ describe('a page\'s refusals beside Save', () => {
         const text = await textOf(file.path);
         if (text.includes(`title: ${title}`) || text.includes(`title: "${title}"`)) return { path: file.path, text };
       }
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(500); // before the source is looked through again
     }
     return null;
   };
@@ -61,7 +61,7 @@ describe('a page\'s refusals beside Save', () => {
     for (let tries = 0; ; tries += 1) {
       const text = await textOf(path);
       if (holds(text) || tries === 60) return text;
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(500); // before the file is read again
     }
   };
 

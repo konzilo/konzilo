@@ -12,6 +12,7 @@ import { siteDescription } from '../src/site-description.js';
 import { declared as twoLanguages } from '../tests/lib/two-languages.js';
 import { openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
+import { drawn } from './lib/waits.js';
 
 // Each body's blocks: the English short where the Swedish is long and the other way round, so that
 // two bodies of about one height hold their paragraphs at quite different heights, and the English
@@ -52,7 +53,7 @@ describe('two languages\' forms side by side', () => {
   const settled = async () => {
     let last = '';
     for (let still = 0, waited = 0; still < 4 && waited < 5000; waited += 100) {
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(100); // between two looks at where the panes stand
       const now = `${await scrollTopOf('en-GB')}/${await scrollTopOf('sv-SE')}`;
       still = now === last ? still + 1 : 0;
       last = now;
@@ -188,7 +189,8 @@ describe('two languages\' forms side by side', () => {
       assert.equal(await inSight('sv-SE', BLOCK, 19), true);
       const swedish = await scrollTopOf('sv-SE');
       await formOf('en-GB').locator(BLOCK).nth(19).click();
-      await page.waitForTimeout(500);
+      // What a click brings into sight in the other form begins to move three frames after it.
+      await drawn(page, 4);
       await settled();
       assert.equal(await scrollTopOf('sv-SE'), swedish, 'a paragraph in sight already moves nothing');
       assert.equal(await scrollTopOf('en-GB'), english);
@@ -262,7 +264,8 @@ describe('two languages\' forms side by side', () => {
       await wheel(await distanceTo(BLOCK, 6, 0.3));
       assert.equal((await atTop('en-GB', BLOCK)).index, 6);
       await formOf('en-GB').locator(BLOCK).nth(6).click();
-      await page.waitForTimeout(500);
+      // What a click brings into sight in the other form begins to move three frames after it.
+      await drawn(page, 4);
       await settled();
       assert.equal(await scrollTopOf('sv-SE'), swedish, 'neither the wheel nor the click moved the Swedish form');
       await syncScrollingBy(true);

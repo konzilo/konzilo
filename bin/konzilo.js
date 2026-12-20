@@ -28,7 +28,7 @@ import { importSite } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
 import { Refusal } from '../src/archive/refusal.js';
 import { restoreSaid, restoreSite, snapshotsOf } from '../src/archive/restore.js';
-import { CORE_VERSION } from '../src/archive/version.js';
+import { coreVersion } from '../src/archive/version.js';
 import { momentOf } from '../src/format/moment.js';
 import { markedRestore } from '../src/update/restore-mark.js';
 import { checkImages, serverOf, startSite, updateSite } from '../src/update/update.js';
@@ -44,7 +44,7 @@ if (options.includes('-h') || options.includes('--help')) {
   process.exit(0);
 }
 if (options.includes('--version')) {
-  process.stdout.write(`${CORE_VERSION}\n`);
+  process.stdout.write(`${coreVersion()}\n`);
   process.exit(0);
 }
 if (command === undefined) {

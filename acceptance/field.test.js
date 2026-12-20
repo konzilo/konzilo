@@ -23,6 +23,7 @@ import { contentFormat, exampleFile, markedExamples } from '../tests/lib/content
 import { everyElement, pageFile, pagePath, pageSource, run, written } from '../tests/lib/intake.js';
 import { ENGINES } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
+import { drawn } from './lib/waits.js';
 import { sharp } from '../tests/lib/images.js';
 import { JSDOM } from 'jsdom';
 import postcss from 'postcss';
@@ -35,6 +36,14 @@ const fixturesRoot = fileURLToPath(new URL('../tests/fixtures/', import.meta.url
 const core = fileURLToPath(new URL('../', import.meta.url));
 const KEY_DELAY = 20;
 const FORMS = ['contact', 'newsletter'];
+
+// A real click in `cell`, a table's cell on `page`, once the editor's state holds the selection
+// there, which it takes a moment after the click: the keys that follow then go into the cell, and
+// the table's own controls stand, or not, for it.
+async function intoCell(page, cell) {
+  await cell.click();
+  await page.waitForFunction((element) => globalThis.fieldPage.selectionIn(element), await cell.elementHandle());
+}
 
 // The block at the top of the body an element stands in, as a locator below it finds it.
 const TOP_BLOCK = 'xpath=ancestor-or-self::*[parent::*[contains(concat(" ", @class, " "), " ProseMirror ")]]';
@@ -468,9 +477,7 @@ describe('the body field, alone', () => {
 
     test('a table takes text through a real click, and writes it unpadded', async () => {
       await call('open', '| A | B |\n| --- | --- |\n| 1 | 2 |');
-      await page.locator('.ProseMirror td').last().click();
-      // Long enough for anything Crepe would do a frame after a click.
-      await page.waitForTimeout(100);
+      await intoCell(page, page.locator('.ProseMirror td').last());
       await page.keyboard.type('3', { delay: KEY_DELAY });
       await call('flush');
       assert.equal(intake(await call('value')), pageFile('| A | B |\n| --- | --- |\n| 1 | 23 |'));
@@ -834,8 +841,7 @@ describe('the body field, alone', () => {
         [{ html: '<table><tr><th>X</th><th>Y</th></tr><tr><td>Z</td><td>W</td></tr></table>' }, '2X Y Z W'],
       ]) {
         await call('open', table);
-        await page.locator('.ProseMirror td').last().click();
-        await page.waitForTimeout(50);
+        await intoCell(page, page.locator('.ProseMirror td').last());
         await call('paste', what);
         await call('flush');
         assert.equal(intake(await call('value')), pageFile(`| A | B |\n| --- | --- |\n| 1 | ${exact} |`));
@@ -1442,6 +1448,9 @@ describe('the body field, alone', () => {
       await call('open', BARN, { library: LIBRARY });
       await call('focusCaption');
       await page.keyboard.type('/im', { delay: KEY_DELAY });
+      await page.waitForFunction(() => globalThis.fieldPage.images()[0]?.caption === '/im');
+      // The block menu looks at what was typed 20 ms after the last change, by a timer of its own
+      // that the page tells nothing of: a menu that would open has opened five times over by then.
       await page.waitForTimeout(100);
       assert.equal(await page.locator('.milkdown-slash-menu[data-show="true"]').count(), 0);
     });
@@ -2777,8 +2786,7 @@ describe('the body field, alone', () => {
       await page.keyboard.type(' & <more>', { delay: KEY_DELAY });
       await call('flush');
       assert.equal(await call('value'), structured('What we packed &amp; &lt;more>'));
-      await page.locator('.ProseMirror td').first().click();
-      await page.waitForTimeout(100);
+      await intoCell(page, page.locator('.ProseMirror td').first());
       await page.keyboard.press('End');
       await page.keyboard.type(' & <pegs>', { delay: KEY_DELAY });
       await call('flush');
@@ -2807,8 +2815,7 @@ describe('the body field, alone', () => {
       await call('open', `Before\n\n${SIMPLE}`);
       await call('focusParagraphEnd', 0);
       assert.equal(await page.getByRole('button', { name: 'Add a caption' }).count(), 0, 'no control until the cursor is in a table');
-      await page.locator('.ProseMirror td').first().click();
-      await page.waitForTimeout(100);
+      await intoCell(page, page.locator('.ProseMirror td').first());
       await page.getByRole('button', { name: 'Add a caption' }).click();
       assert.equal(await call('blockName'), 'table_caption');
       assert.equal(await page.getByRole('button', { name: 'Add a caption' }).count(), 0, 'none for a table with a caption');
@@ -2888,8 +2895,7 @@ describe('the body field, alone', () => {
       assert.deepEqual(await call('topBlocks'), ['table_caption', 'table']);
       await call('poke');
       assert.deepEqual(await call('changes'), []);
-      await page.locator('.ProseMirror td').first().click();
-      await page.waitForTimeout(100);
+      await intoCell(page, page.locator('.ProseMirror td').first());
       await page.keyboard.press('End');
       await page.keyboard.type('s', { delay: KEY_DELAY });
       await call('flush');
@@ -2916,8 +2922,7 @@ describe('the body field, alone', () => {
 
     test('is offered for a table whose link opens in a new tab', async () => {
       await call('open', '| Item |\n| --- |\n| <a href="/tents/" target="_blank">Tent</a> |');
-      await page.locator('.ProseMirror td').first().click();
-      await page.waitForTimeout(100);
+      await intoCell(page, page.locator('.ProseMirror td').first());
       await page.getByRole('button', { name: 'Add a caption' }).click();
       await page.keyboard.type('Kit', { delay: KEY_DELAY });
       await call('flush');
@@ -2928,8 +2933,7 @@ describe('the body field, alone', () => {
 
     test('takes no formula in its table, typed, from the toolbar or pasted, and stays structured', async () => {
       await call('open', CAPTIONED);
-      await page.locator('.ProseMirror td').first().click();
-      await page.waitForTimeout(100);
+      await intoCell(page, page.locator('.ProseMirror td').first());
       await page.keyboard.press('End');
       await page.keyboard.type(' $x$', { delay: KEY_DELAY });
       await call('flush');
@@ -2945,8 +2949,7 @@ describe('the body field, alone', () => {
 
     test('is not offered where a table holds a formula, which the structured form cannot write', async () => {
       await call('open', '| A |\n| --- |\n| $x$ |');
-      await page.locator('.ProseMirror td').first().click();
-      await page.waitForTimeout(100);
+      await intoCell(page, page.locator('.ProseMirror td').first());
       assert.equal(await page.getByRole('button', { name: 'Add a caption' }).count(), 0);
       assert.equal(await call('runCommand', 'KonziloAddTableCaption'), false);
     });
@@ -2977,8 +2980,7 @@ describe('the body field, alone', () => {
     test('is added by the table\'s own control under it, typed, formatted, and undone to the byte', async () => {
       await call('open', `Before\n\n${SIMPLE}`);
       assert.equal(await page.getByRole('button', { name: 'Add a note' }).count(), 0, 'no control until the cursor is in a table');
-      await page.locator('.ProseMirror td').first().click();
-      await page.waitForTimeout(100);
+      await intoCell(page, page.locator('.ProseMirror td').first());
       await page.getByRole('button', { name: 'Add a note' }).click();
       assert.equal(await call('blockName'), 'table_note');
       assert.equal(await page.getByRole('button', { name: 'Add a note' }).count(), 0, 'none for a table with a note');
@@ -2996,12 +2998,10 @@ describe('the body field, alone', () => {
 
     test('stands with a caption, each written in its place', async () => {
       await call('open', SIMPLE);
-      await page.locator('.ProseMirror td').first().click();
-      await page.waitForTimeout(100);
+      await intoCell(page, page.locator('.ProseMirror td').first());
       await page.getByRole('button', { name: 'Add a caption' }).click();
       await page.keyboard.type('What we packed', { delay: KEY_DELAY });
-      await page.locator('.ProseMirror td').first().click();
-      await page.waitForTimeout(100);
+      await intoCell(page, page.locator('.ProseMirror td').first());
       await page.getByRole('button', { name: 'Add a note' }).click();
       await page.keyboard.type('Source: us', { delay: KEY_DELAY });
       await call('flush');
@@ -3079,15 +3079,13 @@ describe('the body field, alone', () => {
 
     test('takes no formula in its table, and is not offered where a table holds one', async () => {
       await call('open', NOTED);
-      await page.locator('.ProseMirror td').first().click();
-      await page.waitForTimeout(100);
+      await intoCell(page, page.locator('.ProseMirror td').first());
       await page.keyboard.press('End');
       await page.keyboard.type(' $x$', { delay: KEY_DELAY });
       await call('flush');
       assert.equal(await call('value'), noted('Source: the packing list', null, 'Tent $x$'), 'typed, it stays text');
       await call('open', '| A |\n| --- |\n| $x$ |');
-      await page.locator('.ProseMirror td').first().click();
-      await page.waitForTimeout(100);
+      await intoCell(page, page.locator('.ProseMirror td').first());
       assert.equal(await page.getByRole('button', { name: 'Add a note' }).count(), 0);
       assert.equal(await call('runCommand', 'KonziloAddTableNote'), false);
     });
@@ -3623,6 +3621,8 @@ describe('the body field, alone', () => {
       await page.mouse.down();
       await page.mouse.move(to.x + 20, to.y + to.height - 2, { steps: 12 });
       await page.mouse.up();
+      // The drop indicator hides itself 30 ms after the drop, by a timer of its own, and the
+      // browser's dragend comes after that; neither shows on the value read next.
       await page.waitForTimeout(300);
       await call('flush');
       assert.equal(await call('value'), 'One\n\nTwo\n\n::eyebrow[Opening _hours_]');
@@ -3884,6 +3884,8 @@ describe('the body field, alone', () => {
       await page.mouse.down();
       await page.mouse.move(to.x + 20, to.y + to.height - 2, { steps: 12 });
       await page.mouse.up();
+      // The drop indicator hides itself 30 ms after the drop, by a timer of its own, and the
+      // browser's dragend comes after that; neither shows on the value read next.
       await page.waitForTimeout(300);
       await call('flush');
       assert.equal(await call('value'), 'One\n\nTwo\n\n:::section\n\nInside\n\n## A heading\n\n:::');
@@ -4088,9 +4090,12 @@ describe('the body field in Sveltia, on a site in two languages', () => {
     for (const gap of [46, 52, 58, 64]) {
       for (const key of ` ${sentence}`) {
         await page.keyboard.type(key);
+        // The keys come at a person's pace, which is what is tried.
         await page.waitForTimeout(gap);
       }
     }
+    // The field writes 50 ms after the last key and Sveltia's value comes back after that, neither
+    // of which the page tells of: a key the two lost is missing once both are past.
     await page.waitForTimeout(150);
     assert.equal(await editors().first().textContent(), `${was}${` ${sentence}`.repeat(4)}`);
     assert.equal(await page.evaluate(() => globalThis.typingIn === document.querySelector('.konzilo-body-visual .ProseMirror')), true);
@@ -4104,10 +4109,12 @@ describe('the body field in Sveltia, on a site in two languages', () => {
     // Past the half second in which Milkdown's undo takes typing as one step.
     await page.waitForTimeout(600);
     await page.keyboard.type(' mer', { delay: KEY_DELAY });
+    // The field writes 50 ms after the last key, which the page tells nothing of, and a person
+    // crosses the breakpoint with the words written.
     await page.waitForTimeout(150);
     for (const width of [700, 1600]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.waitForTimeout(800);
+      await drawn(page);
     }
     await editors().nth(1).waitFor();
     assert.deepEqual(await editors().allTextContents(), ['Svensk text mer', 'English text']);
@@ -4189,10 +4196,14 @@ describe('an entry in Sveltia', () => {
       await title.fill('Stays open');
       await editor.click();
       await page.keyboard.type('Some words', { delay: KEY_DELAY });
+      // A person presses Save after the field has written the last keys, 50 ms after them, which
+      // the page tells nothing of.
       await page.waitForTimeout(400);
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await page.waitForFunction(() => /\/entries\//.test(window.location.hash));
-      await page.waitForTimeout(500);
+      // Sveltia says the entry is saved once it has done what it does after a save.
+      await page.getByText('Entry saved.').first().waitFor();
+      await drawn(page);
       assert.equal(await editor.textContent(), 'Some words', 'with the body still in hand');
       assert.equal(await page.getByRole('button', { name: 'Create New Entry' }).count(), 0, 'and no list in its place');
     } finally {
@@ -4777,7 +4788,7 @@ describe('an image in a gallery', () => {
         await picking.waitFor();
         await page.keyboard.press('Escape');
         await picking.waitFor({ state: 'detached' });
-        await page.waitForTimeout(100);
+        await drawn(page);
         assert.equal(await editing.isVisible(), true);
 
         const from = await rows.nth(0).locator('.konzilo-gallery-handle').boundingBox();
@@ -4801,7 +4812,8 @@ describe('an image in a gallery', () => {
         await page.keyboard.type('!', { delay: 20 });
         assert.equal(await field.inputValue(), 'B!');
         await editing.getByRole('button', { name: 'Cancel' }).click();
-        await page.waitForTimeout(100);
+        await editing.waitFor({ state: 'detached' });
+        await drawn(page);
         assert.deepEqual(seen.errors, []);
       } finally {
         await site.close();
@@ -4884,8 +4896,7 @@ describe('a table\'s caption, in every engine', () => {
         const { page, seen } = await site.newPage();
         const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
         await call('open', '| Item |\n| --- |\n| Tent |');
-        await page.locator('.ProseMirror td').first().click();
-        await page.waitForTimeout(100);
+        await intoCell(page, page.locator('.ProseMirror td').first());
         await page.getByRole('button', { name: 'Add a caption' }).click();
         await page.keyboard.type('Ours & <yours>', { delay: KEY_DELAY });
         await page.keyboard.press('Enter');
@@ -4919,8 +4930,7 @@ describe('a table\'s note, in every engine', () => {
         assert.deepEqual(await call('changes'), []);
         assert.equal(await call('value'), NOTED);
         await call('open', SIMPLE);
-        await page.locator('.ProseMirror td').first().click();
-        await page.waitForTimeout(100);
+        await intoCell(page, page.locator('.ProseMirror td').first());
         await page.getByRole('button', { name: 'Add a note' }).click();
         await page.keyboard.type('Ours & <yours>', { delay: KEY_DELAY });
         await call('selectText', 'Ours');
@@ -5065,7 +5075,8 @@ describe('a container of the site\'s own in Sveltia', () => {
         await page.mouse.down();
         await page.mouse.move(from.x + from.width / 2 + 4, from.y + from.height / 2 + 8, { steps: 3 });
         await page.mouse.move(to.x + 20, to.y + to.height - 2, { steps: 12 });
-        await page.waitForTimeout(100);
+        // Where it would drop shows by the drop indicator, below the middle of the last block.
+        await page.waitForFunction((middle) => (document.querySelector('.milkdown-drop-indicator')?.getBoundingClientRect().top ?? -1) >= middle, to.y + to.height / 2);
         await page.mouse.up();
         await page.waitForFunction(() => /After.*A heading/s.test(document.querySelector('.konzilo-body-visual .ProseMirror')?.textContent ?? ''));
 

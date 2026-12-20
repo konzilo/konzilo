@@ -16,10 +16,9 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { sourcePost } from '../tests/lib/intake.js';
-import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { ENGINES } from './lib/editor.js';
+import { keptSignIn, makeSite, seeded, sessionAs } from './lib/site.js';
 
-const USER = 'sveltia-cms.user';
 // The post the coming versions are of, which the demo content publishes.
 const TITLE = 'Quiet harbours and the lantern';
 // The coming versions of that post, each by its own ID, and the moments of the two that have one.
@@ -42,7 +41,6 @@ const REFUSAL = /this kind of post cannot hold /;
 describe('the coming versions\' publish status, and their part of the Publishing page', () => {
   let site;
   let token;
-  let user;
   let post;
   let other;
   let ebba;
@@ -91,10 +89,8 @@ describe('the coming versions\' publish status, and their part of the Publishing
 
   // The editor in `engine`, signed in as the Editor who signed in before, on its *Publishing* page.
   const onPublishing = async (engine) => {
-    const session = await openEditor(engine, site);
+    const session = await sessionAs(engine, site, 'ebba');
     session.page.on('dialog', (dialog) => dialog.accept());
-    await session.page.evaluate(([key, held]) => localStorage.setItem(key, held), [USER, user]);
-    await session.page.reload();
     await session.page.getByRole('radio', { name: 'Publishing' }).click({ timeout: 60_000 });
     await session.page.getByRole('row', { name: new RegExp(`^${TITLE}`) }).getByText('Live on the site.').waitFor({ timeout: 60_000 });
     return session;
@@ -106,14 +102,7 @@ describe('the coming versions\' publish status, and their part of the Publishing
     site = await makeSite({ name: `accept-coming-${process.pid}`, people: 'anna:admin,ebba:editor' });
     site.up('--build');
     token = site.state('instance-token');
-    const session = await openEditor('chromium', site);
-    try {
-      await signIn(session, site, seeded(site, 'ebba'));
-      await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-      user = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-    } finally {
-      await session.browser.close();
-    }
+    await keptSignIn(site, 'ebba');
     const account = await api('/users/ebba');
     ebba = account.full_name || account.login;
     const live = (await statusOnce(({ posts }) => posts.some((one) => one.title === TITLE && one.status === 'live'))).posts.filter((one) => one.type === 'article' && one.status === 'live');

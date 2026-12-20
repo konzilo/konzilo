@@ -49,14 +49,12 @@ import { makeKeyPair } from '../src/archive/lock.js';
 import { totp } from '../src/totp.js';
 import { sourcePost } from '../tests/lib/intake.js';
 import { secretsInFile } from '../tests/lib/secrets.js';
-import { openEditor, seeded, signIn, usedCode } from './lib/editor.js';
 import { mailsTo } from './lib/mailbox.js';
-import { makeSite, siteIn } from './lib/site.js';
+import { makeSite, openEditor, seeded, signIn, signInOf, siteIn, usedCode } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const version = (key) => execFileSync(join(core, 'scripts/versions'), [key], { encoding: 'utf8' }).trim();
 const CORE_VERSION = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version;
-const USER = 'sveltia-cms.user';
 const KEY = 'register-key-4711';
 const MAIL_PASSWORD = 'smtp-password-4711';
 // What the scrubbed archive must not hold, planted as typed before it is made.
@@ -172,7 +170,7 @@ function reach(site) {
       try {
         await signIn(session, site, person);
         await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        reached.sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
+        reached.sessions[login] = await signInOf(session.page);
         return session.seen;
       } finally {
         await session.browser.close();
@@ -900,6 +898,7 @@ describe('the archive', () => {
     try {
       const button = session.page.getByRole('button', { name: /Forgejo/ });
       await button.waitFor();
+      // Safari opened no popup for a click right after a load (ADR 0007).
       await session.page.waitForTimeout(1000);
       const [popup] = await Promise.all([session.context.waitForEvent('page'), button.click()]);
       await popup.locator('#user_name').waitFor();

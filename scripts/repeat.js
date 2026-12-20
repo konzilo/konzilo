@@ -13,7 +13,7 @@
 //   node scripts/repeat.js acceptance/<file>.test.js [--times <n>]   ten runs by default
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { runChild } from './gate-files.js';
 import { ACCEPTANCE_FILE, browsersOf, profileOf } from './gate-identity.js';
 import { TIMES, took } from './gate-passes.js';
+import { reachEnv } from './gate-reach.js';
 import { recordAt, recordPath } from './gate-record.js';
 import { openRun } from './gate-report.js';
 import { removeByName } from './teardown.js';
@@ -91,8 +92,14 @@ export async function repeatFile({ root, file, times = TIMES, work, env = proces
     const temporary = join(work, `tmp-${at}`);
     mkdirSync(temporary);
     const before = dockerHolds(docker);
+    // Each run records what it reaches, as a gate's run does, so that it runs under the harness the
+    // gate's runs ran under, every container's Node loading the recorder; the record is thrown away.
+    const reached = join(work, `reach-${at}`);
+    const recording = existsSync(join(clone, 'scripts/reach-recorder.js')) ? reachEnv({ folder: reached, clone, env }) : {};
+    if (recording.KONZILO_REACH) mkdirSync(reached, { recursive: true });
     const began = Date.now();
-    const { status, signal } = await runChild([process.execPath, 'scripts/acceptance.js', file], { cwd: clone, env: { ...env, TMPDIR: temporary }, running, quiet });
+    const { status, signal } = await runChild([process.execPath, 'scripts/acceptance.js', file], { cwd: clone, env: { ...env, ...recording, TMPDIR: temporary }, running, quiet });
+    rmSync(reached, { recursive: true, force: true });
     const ms = Date.now() - began;
     const interrupted = stopped() || signal !== null || [129, 130, 143].includes(status);
     // What the run left: in Docker, what is there now and was not before; in its folder, anything.

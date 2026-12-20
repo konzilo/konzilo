@@ -49,7 +49,7 @@
     "gate": "node scripts/gate.js",
     "acceptance": "node scripts/acceptance.js",
     "repeat": "node scripts/repeat.js",
-    "server": "node --test --test-concurrency=1 --test-timeout=7200000 server/*.test.js"
+    "server": "node scripts/server.js"
   },
   "dependencies": {
     "age-encryption": "0.3.1",

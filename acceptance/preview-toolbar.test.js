@@ -157,10 +157,19 @@ describe('the toolbar in the preview\'s tab', () => {
           }
           if (shown === value) return;
           assert.ok(Date.now() < until, `the toolbar names ${shown}, not ${value}`);
-          await page.waitForTimeout(250);
+          await page.waitForTimeout(250); // before the toolbar is read again
         }
       };
       const near = (actual, expected, what) => assert.ok(Math.abs(actual - expected) <= 2, `${what}: ${actual}, not ${expected}`);
+      // Whether a click on a link went on to follow it, from now on, as the page knows once the
+      // click is over: no navigation needs to be waited for to tell that none began.
+      const watchClicks = (page) => page.evaluate(() => {
+        window.followed = false;
+        window.addEventListener('click', (event) => setTimeout(() => {
+          if (!event.defaultPrevented && event.composedPath().some((one) => one.tagName === 'A')) window.followed = true;
+        }), { capture: true });
+      });
+      const followed = (page) => page.evaluate(() => new Promise((told) => setTimeout(() => told(window.followed))));
 
       test('starts in the bottom right corner, says the page\'s status and leads to its form, to a screen reader too', async () => {
         const { context, page } = await opened();
@@ -197,8 +206,9 @@ describe('the toolbar in the preview\'s tab', () => {
           near(after.x, before.x - 150, 'across');
           near(after.y, before.y - 300, 'down');
           // A drag by its link follows nothing.
+          await watchClicks(page);
           await dragged(page, 0, 40, toolbar(page).getByRole('link', { name: 'Edit this page' }));
-          await page.waitForTimeout(300);
+          assert.equal(await followed(page), false, 'the click that ends the drag follows nothing');
           assert.equal(page.url(), `${preview}/one/`);
           near((await barBox(page)).y, after.y + 40, 'dragged by its link');
           await dragged(page, 0, -40);
@@ -300,11 +310,12 @@ describe('the toolbar in the preview\'s tab', () => {
           near((await barBox(page)).y, start.y, 'kept where it began');
           // A press on its link that Escape ends follows nothing.
           const link = await middleOf(toolbar(page).getByRole('link', { name: 'Edit this page' }));
+          await watchClicks(page);
           await page.mouse.move(link.x, link.y);
           await page.mouse.down();
           await page.keyboard.press('Escape');
           await page.mouse.up();
-          await page.waitForTimeout(300);
+          assert.equal(await followed(page), false, 'the click that ends the press follows nothing');
           assert.equal(page.url(), `${preview}/one/`);
         } finally {
           await context.close();

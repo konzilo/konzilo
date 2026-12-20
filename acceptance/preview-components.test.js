@@ -210,6 +210,7 @@ describe('a page of the live preview with components within components', () => {
           await html.evaluate(() => {
             window.stayed = true;
           }).catch(() => {});
+          // A reload of the dev server's comes within this, and nothing tells that none will come.
           await page.waitForTimeout(1500);
           if (await html.evaluate(() => window.stayed === true).catch(() => false)) break;
           if (tries === 5) throw new Error('the page never stayed');

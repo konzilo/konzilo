@@ -20,10 +20,9 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { frontMatterOf } from '../src/cms/groups/source.js';
-import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { ENGINES } from './lib/editor.js';
+import { keptSignIn, makeSite, openEditor, restoreSignIn } from './lib/site.js';
 
-const USER = 'sveltia-cms.user';
 const WITHIN = 30_000;
 // A build, and the minute the service may take to start it.
 const BUILT_WITHIN = 240_000;
@@ -44,7 +43,6 @@ const OF = Object.fromEntries(Object.keys(ENGINES).map((engine, index) => [engin
 describe('how a post stands in its form, in Compose', () => {
   let site;
   let token;
-  let signedIn;
   let ebba;
   // A published page an Admin chose as a legal page.
   let legalPage;
@@ -136,14 +134,7 @@ describe('how a post stands in its form, in Compose', () => {
     await api(`${repository()}/contents/settings.json?sudo=anna`, { method: 'PUT', body: JSON.stringify({ content: Buffer.from(`${JSON.stringify(chosen, null, 2)}\n`).toString('base64'), message: 'A save', sha: settings.sha }) });
 
     // The Editor signs in once, as she would, and every other tab of hers finds the sign-in.
-    const session = await openEditor('chromium', site);
-    try {
-      await signIn(session, site, seeded(site, 'ebba'));
-      await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-      signedIn = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-    } finally {
-      await session.browser.close();
-    }
+    await keptSignIn(site, 'ebba');
   }, { timeout: 1_200_000 });
 
   after(() => site?.remove());
@@ -192,9 +183,7 @@ describe('how a post stands in its form, in Compose', () => {
       const headlineIs = (words) => page.waitForFunction((held) => [...document.querySelectorAll('input')].some((one) => one.value === held), words, { timeout: WITHIN });
 
       try {
-        await page.evaluate(([key, held]) => localStorage.setItem(key, held), [USER, signedIn]);
-        await page.reload();
-        await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+        await restoreSignIn(page, site, 'ebba');
         const live = await statusOnce(pubPath, (one) => one.status === 'live');
         const published = await siteOnce(live.address, (answered) => answered === 200);
         assert.match(published.text, new RegExp(title));

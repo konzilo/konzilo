@@ -56,7 +56,8 @@ describe('the editor\'s session helper', () => {
           document.getElementById('frame').style.height = '440px';
         });
         await page.frames().find((frame) => frame !== page.mainFrame()).waitForFunction(() => innerHeight === 440);
-        await page.waitForTimeout(300);
+        // The frame tells the trail of its new size a moment after it has it.
+        for (let waited = 0; waited < 5000 && !seen.trail.some(({ kind, size }) => kind === 'resized' && size === '640×440'); waited += 50) await page.waitForTimeout(50);
         await page.evaluate(() => document.getElementById('frame').contentWindow.postMessage('reject', '*'));
         for (let waited = 0; waited < 5000 && !(seen.errors.length > 0 && seen.details.some(({ kind }) => kind === 'rejection')); waited += 50) await page.waitForTimeout(50);
 

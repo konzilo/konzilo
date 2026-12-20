@@ -20,9 +20,9 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { totp } from '../src/totp.js';
-import { ENGINES, openEditor, reported, seeded, signIn, usedCode } from './lib/editor.js';
+import { ENGINES, reported } from './lib/editor.js';
 import { mailsTo as mailboxMailsTo } from './lib/mailbox.js';
-import { makeSite } from './lib/site.js';
+import { makeSite, openEditor, seeded, signIn, usedCode } from './lib/site.js';
 
 const ERIK = { login: 'erik', name: 'Erik Editor', email: 'erik@example.org' };
 const PASSWORD = 'A-new-colleague-chose-this-1';
@@ -119,6 +119,8 @@ describe('the Users page', () => {
       // click alone; the link's words are the editor's, marked as in its language.
       await goOn.waitFor({ timeout: 30_000 });
       assert.equal(await goOn.getAttribute('lang'), 'en-GB');
+      // A window that went on by itself would close a moment after the way on is shown, and
+      // nothing in it tells that it will not.
       await enrolling.waitForTimeout(2000);
       assert.equal(enrolling.isClosed(), false, 'the window waits for the click');
       await Promise.all([

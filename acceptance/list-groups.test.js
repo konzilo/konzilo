@@ -24,9 +24,8 @@ import { fileURLToPath } from 'node:url';
 
 import { cmsConfig } from '../src/cms/config.js';
 import { siteDescription } from '../src/site-description.js';
-import { openEditor, seeded, signIn } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
-import { makeSite } from './lib/site.js';
+import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const where = { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' };

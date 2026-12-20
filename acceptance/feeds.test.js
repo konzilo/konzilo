@@ -18,11 +18,9 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
-const USER = 'sveltia-cms.user';
 const RSS = 'http://feed-stand-in:8080/news.rss';
 const ATOM = 'http://feed-stand-in:8080/news.atom';
 const version = (key) => execFileSync(join(core, 'scripts/versions'), [key], { encoding: 'utf8' }).trim();
@@ -125,25 +123,25 @@ describe('incoming feeds', () => {
   };
   const serve = (name, text) => writeFileSync(join(standIn, 'feeds', name), text);
   const reads = () => (existsSync(join(standIn, 'asked.log')) ? readFileSync(join(standIn, 'asked.log'), 'utf8').split('\n').filter(Boolean).length : 0);
-  // The next read of each feed, once it has begun after this moment, and the build after it.
-  const nextRead = async () => {
-    const from = reads();
-    await until('the next read of the feeds', () => reads() >= from + 2);
-    // The read's commit, and the build it asks for, a moment after.
-    await new Promise((go) => setTimeout(go, 5000));
+  // The next read of the feed at `address`, one that began after this moment and has ended, with
+  // what it read saved: the reader keeps the moment a read began as the feed's `readAt` once it has
+  // saved what it read, or failed.
+  const nextRead = async (address = RSS) => {
+    const from = Date.now();
+    await until(`a read of ${address} after ${new Date(from).toISOString()}`, async () => {
+      const { readAt } = (await service('/_konzilo/feeds')).feeds.find((feed) => feed.address === address);
+      return readAt !== null && new Date(readAt).getTime() >= from;
+    });
   };
   const go = (page, hash) => page.evaluate((to) => {
     window.location.hash = to;
   }, hash);
   const pageOf = async (login) => {
-    const session = await openEditor('chromium', site);
+    const session = await sessionAs('chromium', site, login);
     session.page.on('dialog', (dialog) => {
       session.dialogs = [...(session.dialogs ?? []), dialog.message()];
       return dialog.accept();
     });
-    await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
-    await session.page.reload();
-    await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
     return session;
   };
 
@@ -173,14 +171,7 @@ describe('incoming feeds', () => {
     site.up('--build');
     token = site.state('instance-token');
     for (const login of ['anna', 'ebba']) {
-      const session = await openEditor('chromium', site);
-      try {
-        await signIn(session, site, seeded(site, login));
-        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-      } finally {
-        await session.browser.close();
-      }
+      sessions[login] = await keptSignIn(site, login);
     }
     anna = await pageOf('anna');
     ebba = await pageOf('ebba');
@@ -193,7 +184,11 @@ describe('incoming feeds', () => {
   });
 
   test('a site with no feeds reads none', async () => {
-    await new Promise((go) => setTimeout(go, 65_000));
+    // The reader looks at the start of each minute, so once a minute has begun since the service
+    // for editors started, it has looked at least once, and found nothing to read.
+    const started = new Date(execFileSync('docker', ['inspect', '--format', '{{.State.StartedAt}}', site.compose('ps', '--quiet', 'editors').trim()], { encoding: 'utf8' }).trim()).getTime();
+    const looked = (Math.floor(started / 60_000) + 1) * 60_000 + 10_000;
+    await new Promise((go) => setTimeout(go, Math.max(0, looked - Date.now())));
     assert.equal(reads(), 0);
     assert.deepEqual((await service('/_konzilo/status')).feeds, []);
   }, { timeout: 120_000 });
