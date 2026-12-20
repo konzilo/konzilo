@@ -252,3 +252,21 @@ test("times a run from GitHub's own times and its groups' phases: queue, setup, 
   // The plan's 12 s and the groups' 29 min 30 s and 20 min.
   assert.equal(timings.compute, 12_000 + minutes(49) + 30_000);
 });
+
+test("writes a result that names its plan, commit and run as they are, sanitises the rest, and stays within its bound", () => {
+  const reports = { 'failures/001.json': { verdict: 'test failed', failing: { step: 'test', test: 'signs in', error: { message: 'Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789 refused for anna@example.com', stack: ['    at signIn (acceptance/sign-in.test.js:40:9)'] } } } };
+  const written = resultOf({ plan, group: groupOf(C), identity, phases: [], disk: {}, run: { id: 4242, attempt: 1, commit: COMMIT }, events: [{ kind: 'file', file: C, result: 'red', ms: 1000, budget: 1_200_000, engines: ['webkit'], reports: ['failures/001.json'] }], reports });
+  assert.equal(written.plan, plan.hash);
+  assert.equal(written.commit, COMMIT);
+  assert.deepEqual(written.run, { id: 4242, attempt: 1, commit: COMMIT, workflowSha: null });
+  const [failure] = written.files[0].runs[0].failures;
+  assert.equal(failure.test, 'signs in');
+  assert.doesNotMatch(failure.message, /abcdefghijklmnop|anna@example\.com/);
+  assert.match(failure.at, /sign-in\.test\.js:40:9/);
+  // A result that would be over its bound keeps its files' states and drops their failures' words.
+  const many = Array.from({ length: 400 }, (_, at) => ({ kind: 'file', file: C, result: 'red', ms: 1000, budget: 1_200_000, reports: Array.from({ length: 5 }, (__, one) => `failures/${at}-${one}.json`) }));
+  const long = Object.fromEntries(many.flatMap(({ reports: paths }) => paths).map((path) => [path, { verdict: 'test failed', failing: { test: 'x'.repeat(300), error: { message: 'y'.repeat(400) } } }]));
+  const bounded = resultOf({ plan, group: groupOf(C), identity, phases: [], disk: {}, run: { id: 4242, attempt: 1, commit: COMMIT }, events: many, reports: long });
+  assert.ok(Buffer.byteLength(JSON.stringify(bounded)) <= 256 * 1024);
+  assert.equal(bounded.files[0].state, 'failed');
+});
