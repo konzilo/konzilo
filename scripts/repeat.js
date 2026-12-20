@@ -81,8 +81,12 @@ export async function repeatFile({ root, file, times = TIMES, work, env = proces
     }
     say(`\n=== ${file}, run ${at} of ${times}, alone, from a fresh clone of ${commit.slice(0, 8)}\n`);
     const clone = cloneInto(join(work, `run-${at}`));
-    // The first clone's install, copied by the file system's own clone where it has one.
-    if (existsSync(join(base, 'node_modules'))) spawnSync('cp', [process.platform === 'darwin' ? '-cR' : '-R', join(base, 'node_modules'), join(clone, 'node_modules')], { stdio });
+    // The first clone's install, copied by the file system's own clone where it has one: macOS's
+    // own cp, since a GNU cp first on the path has no -c.
+    if (existsSync(join(base, 'node_modules'))) {
+      const [program, ...flags] = process.platform === 'darwin' ? ['/bin/cp', '-cR'] : ['cp', '-R'];
+      if (spawnSync(program, [...flags, join(base, 'node_modules'), join(clone, 'node_modules')], { stdio }).status !== 0) throw new Error('the first clone\'s install could not be copied');
+    }
     const temporary = join(work, `tmp-${at}`);
     mkdirSync(temporary);
     const before = dockerHolds(docker);

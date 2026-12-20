@@ -16,8 +16,8 @@ import { repeatFile } from '../scripts/repeat.js';
 const repository = (notes) => {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-repeat-repo-'));
   const files = {
-    'package.json': '{ "name": "stand-in", "version": "1.0.0", "private": true, "type": "module" }\n',
-    'package-lock.json': '{ "name": "stand-in", "version": "1.0.0", "lockfileVersion": 3, "requires": true, "packages": { "": { "name": "stand-in", "version": "1.0.0" } } }\n',
+    'package.json': '{ "name": "stand-in", "version": "1.0.0", "private": true, "type": "module", "dependencies": { "helper": "file:helper" } }\n',
+    'helper/package.json': '{ "name": "helper", "version": "1.0.0" }\n',
     'scripts/acceptance.js': "import { spawnSync } from 'node:child_process';\nconst { NODE_TEST_CONTEXT, ...env } = process.env;\nprocess.exit(spawnSync(process.execPath, ['--test', ...process.argv.slice(2)], { stdio: 'inherit', env }).status ?? 1);\n",
     'acceptance/one.test.js': [
       "import { existsSync, readdirSync, writeFileSync } from 'node:fs';",
@@ -26,7 +26,7 @@ const repository = (notes) => {
       'test("runs from a fresh clone", () => {',
       '  const notes = process.env.REPEAT_NOTES;',
       '  const run = readdirSync(notes).length + 1;',
-      "  writeFileSync(join(notes, String(run)), JSON.stringify({ cwd: process.cwd(), tmp: process.env.TMPDIR, seen: existsSync('left-by-a-run') }));",
+      "  writeFileSync(join(notes, String(run)), JSON.stringify({ cwd: process.cwd(), tmp: process.env.TMPDIR, seen: existsSync('left-by-a-run'), installed: existsSync('node_modules/helper/package.json') }));",
       "  writeFileSync('left-by-a-run', '');",
       "  if (String(run) === process.env.REPEAT_FAIL_AT) throw new Error('red');",
       '});',
@@ -37,6 +37,8 @@ const repository = (notes) => {
     mkdirSync(join(folder, path, '..'), { recursive: true });
     writeFileSync(join(folder, path), text);
   }
+  // Its lock, of a dependency in the repository itself, which an install needs no network for.
+  execFileSync('npm', ['install', '--package-lock-only', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: folder });
   execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: folder });
   execFileSync('git', ['add', '--all'], { cwd: folder });
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '--message=stand-in'], { cwd: folder });
@@ -75,6 +77,8 @@ test('runs the file the times asked, each from a fresh clone of the commit with 
     assert.equal(new Set(runs.map(({ tmp }) => tmp)).size, 3);
     // What one run wrote in its clone, the next never sees.
     assert.deepEqual(runs.map(({ seen }) => seen), [false, false, false]);
+    // Each run has the first clone's install, copied.
+    assert.deepEqual(runs.map(({ installed }) => installed), [true, true, true]);
     assert.deepEqual(readdirSync(work).sort(), ['base']);
     assert.ok(!existsSync(join(root, 'left-by-a-run')));
   } finally {
