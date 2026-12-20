@@ -210,6 +210,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Publish status**: What a post shows its editor: *being published*, *live*, with any warning, *failed*, with each refusal, or, for a scheduled post, *scheduled*, with each *foreseen refusal*, what the check after each build found would refuse it at its moment, or as the site stands now where nothing tells its moment; or *held back*, whatever its own status, for a member its publishing set holds back, naming the member that holds it and why. A coming version has one under its own path, a post's but never *live*, since one that has gone out is its post, and two of its own: that it *waits for its post*, while its post is not published, and that it *has no post*. _Avoid_: build status.
 
+**Unconfirmed change**: A change only an Admin may make, to the settings, a menu, the redirects, the services or a legal page, whose save Forgejo's feed has not yet named the pusher of: the site keeps the version last accepted while the rest of its build goes live, its publish status says that it is being published once Forgejo has confirmed that an Admin saved it, and the builder takes it live once the feed names an Admin, and refuses it where the feed names anyone else, or where ten minutes pass with no name (ADR 0008). _Avoid_: pending change, unverified change.
+
 **Build log**: The file where each build adds one line of JSON as it ends. _Avoid_: build history.
 
 **Migration step**: A step, in Swedish *migreringssteg*, that brings a site's content from the shape the code before it read to the shape the code with it reads, and goes forward only. A site's own is a module, numbered, in `migrations/` of its repository: every copy runs each one it has not run yet at its first build with the new code, over every current source file, saved as one save by `migrator`, and records the step reached in its source's `migrations.json`. The core's own bring forward what a release of the core changes the shape of, such as the publisher's country: unnumbered and recorded nowhere, each tells by the file itself whether there is anything to do, and runs at every build before the site's, in the same save, and wherever the site's bring forward what comes in. _Avoid_: migration (alone, which also names Forgejo's and the service's own), upgrade, schema change.
@@ -488,6 +490,10 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Peer address**: Where one of a site's programs reaches another, or Forgejo, Typesense or a local copy's mailbox, inside the site's network: an origin, such as `http://forgejo:3000` in Compose, or, for the mailbox, which takes mail by SMTP, a host and a port, such as `mailbox:1025`; never where a browser reaches a host. _Avoid_: internal URL, service name.
 
+**Fixed folder**: A folder the core's code names by its path, which no setting moves, such as `/control` or `/public`: one folder for every program that takes it, which another arrangement provides as Compose mounts it, writable to the programs that write it and read-only to those that only read it (`compose/README.md`, *The fixed folders*). _Avoid_: mount point, volume (Compose's own).
+
+**Fixed port**: A port one of the core's programs listens on, which no setting moves, beside the ports of the web server's hosts: an arrangement that runs several programs in one container, on one loopback, keeps each free for the program that listens on it (`compose/README.md`, *The fixed ports*). _Avoid_: internal port, default port.
+
 **Test zone**: The DNS zone, on a domain of its own, where agents create and remove throwaway test sites. _Avoid_: sandbox.
 
 **Own server**: A site that its owner runs on a server of their own, by Compose and the same files as a local copy, with a settings file of the server's own, `server.env`, beside the site repository's `.env` and outside Git. _Avoid_: self-hosting, production server.
@@ -507,6 +513,10 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 **Budget**: A limit that a measure of the core's images or of a site on a server keeps within, and whose breach fails the run: each image's size, which the gate measures, and a site's start, idle memory, save to the public page and first byte of a page, which the server test measures on one server type, each set by measuring, held in `compose/budgets.json` and said in ADR 0005. _Avoid_: threshold, target, SLO.
 
 **Turn**: The one run at a time on a machine that may start Compose, a browser or an image build of the core, whichever clone or session it comes from: the gate, the acceptance suite or a file of it, a release's image builds and the server test's each take it first, wait while another run holds it, and give it back as they end, and a run one of them starts rides on its turn (ADR 0014). _Avoid_: slot, lock, mutex.
+
+**Progress log**: The file outside any clone that a job of an unattended run, an implementer's, a merger's or the orchestrator's, adds a line to at each step that matters, its moment and what, such as *red test written* or *holding the turn*, by which the watch tells a long job from a stalled one and the run's closing comment times its phases (`docs/agents/waves.md`, *Progress and silence*). _Avoid_: heartbeat (a gate report's), status file.
+
+**Lost observer**: What the watch, `scripts/watch.js`, calls an agent of a run that ended its turn before its report, or with a command of its own left in the background, so that nobody sees its job end: it is resumed by a message to it, or that command is stopped, and no second job is started (`docs/agents/waves.md`, *Progress and silence*). _Avoid_: dead agent, orphan.
 
 **Ceiling profile**: What a site of the acceptance suite runs under: `ceilings`, its own Compose files as the product ships them, or `free`, the same with the harness's own override after them, which lifts each container's ceiling on processors and nothing else, its memory and weight kept; a file says its own, and a test one for a site of its own (ADR 0104). _Avoid_: mode, unlimited, fast profile.
 
