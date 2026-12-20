@@ -2,23 +2,8 @@
 # files, with this override after them, which lifts each service's ceiling on processors, `cpus`,
 # so that Compose leaves it unset, as if the product named none. Each keeps the product's weight
 # while the processors are busy, `cpu_shares`, its memory and its processes. Nothing of the core's
-# changes: a site under the profile `ceilings` runs without it. tests/acceptance-profiles.test.js
-# holds it to every service compose/compose.yaml gives a ceiling.
+# changes: a site under the profile `ceilings` runs without it. The product names no ceiling on
+# the processor (ADR 0005), so it lifts none, and the two profiles run alike;
+# tests/acceptance-profiles.test.js holds it to every service compose/compose.yaml gives a ceiling.
 
-services:
-  forgejo-init: { cpus: !reset null }
-  forgejo: { cpus: !reset null }
-  web: { cpus: !reset null }
-  seed: { cpus: !reset null }
-  typesense: { cpus: !reset null }
-  builder: { cpus: !reset null }
-  editors: { cpus: !reset null }
-  visitors: { cpus: !reset null }
-  preview: { cpus: !reset null }
-  sources: { cpus: !reset null }
-  purge: { cpus: !reset null }
-  accounts: { cpus: !reset null }
-  mailbox: { cpus: !reset null }
-  code: { cpus: !reset null }
-  backup: { cpus: !reset null }
-  collect: { cpus: !reset null }
+services: {}

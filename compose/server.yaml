@@ -65,7 +65,6 @@ services:
     image: konzilo-builder:${KONZILO_SITE}
     network_mode: none
     restart: "no"
-    cpus: 0.25
     cpu_shares: 1024
     mem_limit: 128m
     command: ["node", "/konzilo/bin/konzilo-server-settings.js"]
@@ -258,7 +257,6 @@ services:
     networks: [sources, sources-way-out]
     restart: unless-stopped
     stop_grace_period: 1s
-    cpus: 0.25
     cpu_shares: 128
     mem_limit: 128m
     healthcheck:
