@@ -780,15 +780,15 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.match(said, new RegExp(`konzilo: the update to ${tried}, did not come up: .*\\. Konzilo ${dots(PATCH)}, at ${from.slice(0, 8)}, runs again, with the site as the backup taken before the update held it`));
     assert.doesNotMatch(said, /from now on/, 'the repository named is not the folder\'s');
     // The previous commit and release run again, the folder following no repository, each service
-    // on the image it ran before, with the service's data as it was, and the backup kept.
+    // on the image it ran before, with the service's data as the backup held it.
     assert.equal(await headOn(), from);
     assert.equal(await followed(), '', 'the folder follows no repository, as before the update');
     assert.equal(await inUse(), PATCH);
     assert.deepEqual(await imagesByService(), images);
     const versions = JSON.parse((await compose(live, site, 'run --rm --no-deps -T backup node /konzilo/bin/konzilo-data-versions.js', { quiet: true })).trim().split('\n').at(-1));
     assert.ok(versions.service < 999, JSON.stringify(versions));
-    // The import took Caddy's data with the rest, so the certificates come again.
-    await certificates(' after the restore');
+    // The backup taken in again took Caddy's data with the rest, so the certificates come again.
+    await certificates(' after the backup taken in again');
     const { address: post } = await savedPost('Published in chromium');
     await until(`${post} on the public site`, async () => (await ask({ name: names.site, path: post })).status === 200, 300_000, 3000);
     await adminSignsIn();
