@@ -102,7 +102,7 @@ function postListControls(initial, view, getPos, lists, reader, within) {
 
   const edit = async () => {
     if (!view.editable) return;
-    const answer = await editPostList({ settings: settingsOf(), lists, within, terms: (taxonomy) => reader.fresh(taxonomy), posts: reader.posts, language: reader.language });
+    const answer = await editPostList({ settings: settingsOf(), lists, within, terms: (taxonomy) => reader.fresh(taxonomy), names, posts: reader.posts, language: reader.language });
     if (view.isDestroyed) return;
     answered(view, getPos, node, answer, ({ settings }) => {
       const line = listLine(settings, lists);
