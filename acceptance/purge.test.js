@@ -14,10 +14,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
 import { clonedAnew } from './lib/cloned.js';
-import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { ENGINES } from './lib/editor.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
-const USER = 'sveltia-cms.user';
 // A purge waits for Forgejo to let go of what went, and an LFS object only a minute after it came.
 const PURGED_WITHIN = 600_000;
 
@@ -104,11 +103,8 @@ describe('an Admin\'s purge', () => {
   };
 
   const pageOf = async (engine, login) => {
-    const session = await openEditor(engine, site);
+    const session = await sessionAs(engine, site, login);
     session.page.on('dialog', (dialog) => dialog.accept());
-    await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
-    await session.page.reload();
-    await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
     return session;
   };
   const go = (page, hash) => page.evaluate((to) => {
@@ -154,14 +150,7 @@ describe('an Admin\'s purge', () => {
     const articles = (await api(`${repository()}/contents/articles`)).filter(({ name }) => name.endsWith('.md'));
     template = (await fileOf(articles[0].path)).text;
     for (const login of ['anna', 'ebba']) {
-      const session = await openEditor('chromium', site);
-      try {
-        await signIn(session, site, seeded(site, login));
-        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-      } finally {
-        await session.browser.close();
-      }
+      sessions[login] = await keptSignIn(site, login);
     }
   }, { timeout: 1_200_000 });
 

@@ -25,9 +25,9 @@ import { after, before, describe, test } from 'node:test';
 import { readCsv } from '../tests/lib/csv.js';
 import { pdfOf } from '../tests/lib/pdf.js';
 import { declared, FORM, POSTS, PUBLISHER, TERMS, TITLE, translated, writeTwoLanguages } from '../tests/lib/two-languages.js';
-import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
+import { ENGINES, openNew } from './lib/editor.js';
 import { saveSeen } from './lib/saved.js';
-import { makeSite } from './lib/site.js';
+import { makeSite, openEditor, signIn } from './lib/site.js';
 
 // What an editor writes in each language, by collection: a category, and a post of every type, the
 // article in that category.

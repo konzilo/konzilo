@@ -13,8 +13,8 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { DRAFT_PATH } from '../src/cms/preview/paths.js';
-import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { ENGINES } from './lib/editor.js';
+import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
 const ON_THE_PAGE = 60_000;
 const STARTS_WITHIN = 240_000;

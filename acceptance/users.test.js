@@ -20,9 +20,9 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { totp } from '../src/totp.js';
-import { ENGINES, openEditor, reported, seeded, signIn, usedCode } from './lib/editor.js';
+import { ENGINES, reported } from './lib/editor.js';
 import { mailsTo as mailboxMailsTo } from './lib/mailbox.js';
-import { makeSite } from './lib/site.js';
+import { makeSite, openEditor, seeded, signIn, usedCode } from './lib/site.js';
 
 const ERIK = { login: 'erik', name: 'Erik Editor', email: 'erik@example.org' };
 const PASSWORD = 'A-new-colleague-chose-this-1';

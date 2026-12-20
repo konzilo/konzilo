@@ -18,11 +18,9 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
-const USER = 'sveltia-cms.user';
 const RSS = 'http://feed-stand-in:8080/news.rss';
 const ATOM = 'http://feed-stand-in:8080/news.atom';
 const version = (key) => execFileSync(join(core, 'scripts/versions'), [key], { encoding: 'utf8' }).trim();
@@ -139,14 +137,11 @@ describe('incoming feeds', () => {
     window.location.hash = to;
   }, hash);
   const pageOf = async (login) => {
-    const session = await openEditor('chromium', site);
+    const session = await sessionAs('chromium', site, login);
     session.page.on('dialog', (dialog) => {
       session.dialogs = [...(session.dialogs ?? []), dialog.message()];
       return dialog.accept();
     });
-    await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
-    await session.page.reload();
-    await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
     return session;
   };
 
@@ -176,14 +171,7 @@ describe('incoming feeds', () => {
     site.up('--build');
     token = site.state('instance-token');
     for (const login of ['anna', 'ebba']) {
-      const session = await openEditor('chromium', site);
-      try {
-        await signIn(session, site, seeded(site, login));
-        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-      } finally {
-        await session.browser.close();
-      }
+      sessions[login] = await keptSignIn(site, login);
     }
     anna = await pageOf('anna');
     ebba = await pageOf('ebba');

@@ -18,9 +18,9 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { idOf } from '../src/demo-source.js';
-import { ENGINES, openEditor, seeded, signIn, throughForgejo } from './lib/editor.js';
+import { ENGINES } from './lib/editor.js';
 import { askedOfPage, readOfPage } from './lib/pane-page.js';
-import { makeSite } from './lib/site.js';
+import { makeSite, openEditor, seeded, signIn, throughForgejo } from './lib/site.js';
 
 const ON_THE_PAGE = 60_000;
 const STARTS_WITHIN = 240_000;

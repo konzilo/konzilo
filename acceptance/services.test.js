@@ -12,9 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { cmsConfig } from '../src/cms/config.js';
 import { declaredServices } from '../src/format/declared-services.js';
 import { siteDescription } from '../src/site-description.js';
-import { openEditor, signIn } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
-import { makeSite } from './lib/site.js';
+import { makeSite, openEditor, signIn } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const declared = () => JSON.parse(readFileSync(`${core}site-template/files/site-description.json`, 'utf8'));

@@ -12,15 +12,13 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
-import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { ENGINES } from './lib/editor.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
-const USER = 'sveltia-cms.user';
 
 describe('the Deleted page', () => {
   let site;
   let token;
-  const sessions = {};
   let articles;
 
   const get = async (url, init) => {
@@ -63,11 +61,8 @@ describe('the Deleted page', () => {
   };
 
   const pageOf = async (engine, login) => {
-    const session = await openEditor(engine, site);
+    const session = await sessionAs(engine, site, login);
     session.page.on('dialog', (dialog) => dialog.accept());
-    await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
-    await session.page.reload();
-    await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
     return session;
   };
   const go = (page, hash) => page.evaluate((to) => {
@@ -90,16 +85,7 @@ describe('the Deleted page', () => {
     site.up('--build');
     token = site.state('instance-token');
     articles = (await api(`${repository()}/contents/articles`)).filter(({ name }) => name.endsWith('.md')).map(({ name }) => name.replace(/\.md$/, ''));
-    for (const login of ['anna', 'ebba']) {
-      const session = await openEditor('chromium', site);
-      try {
-        await signIn(session, site, seeded(site, login));
-        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-      } finally {
-        await session.browser.close();
-      }
-    }
+    for (const login of ['anna', 'ebba']) await keptSignIn(site, login);
   }, { timeout: 1_200_000 });
 
   after(() => site?.remove());

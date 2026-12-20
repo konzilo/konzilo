@@ -19,9 +19,9 @@ import { sharp } from '../tests/lib/images.js';
 import { readCsv } from '../tests/lib/csv.js';
 import { DEMO_SET, OWN_DEMO, writeDemoSet, writeOwnDemoContent } from '../tests/lib/demo-content.js';
 import { namedImages, NOW, sourcePost } from '../tests/lib/intake.js';
-import { ENGINES, freshCode, openEditor, seeded, signIn } from './lib/editor.js';
+import { ENGINES } from './lib/editor.js';
 import { mailsTo } from './lib/mailbox.js';
-import { makeSite } from './lib/site.js';
+import { buildImages, freshCode, makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
 // Every file of the service's data, one after another, as `cat /service-data/*` gives them, read by
 // Node, since the service's image holds no shell (ADR 0005).
@@ -2429,7 +2429,7 @@ describe('a site whose demo content holds a publishing set, in Compose', () => {
 
   before(async () => {
     site = await makeSite({ name: `accept-set-${process.pid}` });
-    site.compose('build');
+    buildImages(site);
     const folder = join(site.directory, 'demo-content');
     await writeOwnDemoContent(folder);
     // At least two minutes ahead, which a start, its first build and the look in the editor take

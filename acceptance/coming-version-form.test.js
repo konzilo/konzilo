@@ -20,12 +20,11 @@ import { text } from '../src/catalogues.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { frontMatterOf } from '../src/cms/groups/source.js';
 import { twoLanguages } from '../tests/lib/two-languages.js';
-import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
+import { ENGINES } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
 import { saveSeen } from './lib/saved.js';
-import { makeSite } from './lib/site.js';
+import { keptSignIn, makeSite, openEditor, restoreSignIn } from './lib/site.js';
 
-const USER = 'sveltia-cms.user';
 const WITHIN = 30_000;
 // What the site says of a directive it does not have, which the editor's own check finds.
 const PROBLEM = 'the site has no directive :::nosuch; choose one it offers, or write the colons as \\:';
@@ -54,7 +53,6 @@ const groupsOf = (page) => page.getByRole('tree', { name: /^collection list$/i }
 describe('a coming version\'s form, in Compose', () => {
   let site;
   let token;
-  let signedIn;
   // The published post the coming versions are of, and a page an Admin chose as a legal page.
   let post;
   let legalPage;
@@ -147,14 +145,7 @@ describe('a coming version\'s form, in Compose', () => {
     await saveAs('anna', `pages-coming/${LEGAL_VERSION}.md`, withFields(await textOf(page.path), { versionOf: legalPage, title: 'The policy, as it will read', status: 'draft' }));
 
     // The Editor signs in once, as she would, and every other tab of hers finds the sign-in.
-    const session = await openEditor('chromium', site);
-    try {
-      await signIn(session, site, seeded(site, 'ebba'));
-      await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-      signedIn = await session.page.evaluate((key) => localStorage.getItem(key), USER);
-    } finally {
-      await session.browser.close();
-    }
+    await keptSignIn(site, 'ebba');
   }, { timeout: 1_200_000 });
 
   after(() => site?.remove());
@@ -204,9 +195,7 @@ describe('a coming version\'s form, in Compose', () => {
       };
 
       try {
-        await page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, signedIn]);
-        await page.reload();
-        await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+        await restoreSignIn(page, site, 'ebba');
 
         // The navigation shows no collection of coming versions: neither the list, nor the menu to
         // create, nor the search, which finds the post and not its coming version.

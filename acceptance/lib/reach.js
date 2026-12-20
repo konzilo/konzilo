@@ -10,6 +10,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { composeFileIn, envFilesOf } from './start-steps.js';
+
 const core = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '');
 const RECORDER = '/konzilo-reach/reach-recorder.mjs';
 const OUT = '/konzilo-reach/out';
@@ -36,22 +38,13 @@ export function reachOverride(config, { root = core, folder }) {
 
 // The COMPOSE_FILE the env files `names` give, COMPOSE_ENV_FILES's list, else the folder's `.env`,
 // in `directory`, the last word of the last file winning, as Compose reads them; null for none.
-const fromEnvFiles = (directory, names) => {
-  let value = null;
-  for (const name of (names || '.env').split(',').map((one) => one.trim()).filter(Boolean)) {
-    let text;
-    try {
-      text = readFileSync(isAbsolute(name) ? name : join(directory, name), 'utf8');
-    } catch {
-      continue;
-    }
-    for (const line of text.split('\n')) {
-      const said = /^\s*(?:export\s+)?COMPOSE_FILE\s*=\s*(.*?)\s*$/.exec(line);
-      if (said) value = said[1].replace(/^(['"])(.*)\1$/, '$2');
-    }
+const fromEnvFiles = (directory, names) => composeFileIn(envFilesOf(names).map((name) => {
+  try {
+    return readFileSync(isAbsolute(name) ? name : join(directory, name), 'utf8');
+  } catch {
+    return '';
   }
-  return value || null;
-};
+}));
 
 // The Compose files a command in `directory` takes, as Compose finds them by itself: `given`, the
 // shell's own, else those the env files name, else the site's own file and its override, where it

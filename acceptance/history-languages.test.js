@@ -8,8 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { openEditor, seeded, signIn } from './lib/editor.js';
-import { makeSite } from './lib/site.js';
+import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
 // British English the main language, and Swedish; one article in both, by one translation key, so
 // that the seed gives the two files one ID.
