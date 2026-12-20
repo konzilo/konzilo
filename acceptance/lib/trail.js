@@ -84,3 +84,23 @@ export function trailOf({ engine, origins = {}, now = () => new Date() } = {}) {
 
   return { entries, keep, before };
 }
+
+const LOCKS = '/_konzilo/locks';
+
+// What the trail keeps of an answer to a lock request (ADR 0073), with the answer's time, or null
+// for any other answer: its method, its operation, told by the method and the address's shape
+// alone, as `how`, and its status, with nothing of the tab, the credential or the form it names,
+// so that a 502 on a lock is seen beside the lock's answers before it.
+export function lockAnswer({ method, url, status }) {
+  let address;
+  try {
+    address = new URL(url);
+  } catch {
+    return null;
+  }
+  const { pathname, searchParams } = address;
+  if (pathname !== LOCKS && !pathname.startsWith(`${LOCKS}/`)) return null;
+  const one = pathname !== LOCKS;
+  const how = method === 'PUT' && one ? (searchParams.get('takeOver') === 'true' ? 'take over' : 'hold') : method === 'DELETE' ? (one ? 'release' : 'end') : method === 'GET' && !one ? 'watch' : 'other';
+  return { kind: 'lock', method, how, status };
+}

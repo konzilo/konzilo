@@ -7,7 +7,7 @@ import { takeTurn } from '../../scripts/turn.js';
 import { isLocalName } from '../../src/local-names.js';
 import { browserNote } from './failure-report.js';
 import { noteBrowser } from './failure-watch.js';
-import { BINDING, inEachFrame, trailOf } from './trail.js';
+import { BINDING, inEachFrame, lockAnswer, trailOf } from './trail.js';
 
 // Each engine as Playwright has it, but that a browser it launches waits for the machine's one
 // turn first, where the run has none (scripts/turn.js, ADR 0014).
@@ -106,6 +106,9 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone, sta
     // Forgejo's pages link a web app manifest, which WebKit alone asks for, and which
     // the proxy rightly leaves closed.
     page.on('response', (response) => {
+      // Each answer to a lock request, by its method, operation and status, with its time.
+      const lock = lockAnswer({ method: response.request().method(), url: response.url(), status: response.status() });
+      if (lock) trail.keep(lock);
       if (response.status() >= 400 && new URL(response.url()).pathname !== '/manifest.json') {
         into.errors.push(`${response.status()} ${response.url()}`);
         let frame = page.url();
