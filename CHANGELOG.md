@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- In the live preview, a page drawn again while its frame changed size, as when a note above the page came or went or the editor's window was resized, left an error that nothing handled in the browser's console, such as *Transition was aborted because of invalid state. Viewport size changed* in Chromium. The page is drawn without the fade, at the scroll it had, and nothing is reported.
+
 ## [0.41.0] – 2026-12-18
 
 ### Added
