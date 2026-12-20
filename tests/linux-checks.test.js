@@ -97,11 +97,17 @@ test("the workflow can only read, uses no secret, and takes only actions of GitH
   for (const step of used.filter((one) => one.uses.startsWith('actions/checkout@'))) assert.equal(step.with['persist-credentials'], false);
 });
 
+test('the workflow checks the commit out by the commit of GitHub\'s checkout action that versions.env pins', () => {
+  assert.deepEqual(steps().filter((step) => step.uses).map((step) => step.uses), [`actions/checkout@${pin('CHECKOUT_ACTION')}`]);
+  assert.match(pin('CHECKOUT_ACTION'), /^[0-9a-f]{40}$/);
+});
+
 const gate = (...args) => spawnSync(process.execPath, [join(core, 'scripts/gate.js'), ...args], { encoding: 'utf8' });
 
-test('the gate runs the Linux part where --linux asks, and refuses it beside a short check, which runs no checks', () => {
-  assert.match(gate('--no-such-option').stderr, /^gate: no option --no-such-option: .*--linux$/m);
-  const short = gate('--short', 'acceptance/field.test.js', '--linux');
-  assert.equal(short.status, 1);
-  assert.match(short.stderr, /^gate: --short runs no checks, so no --linux$/m);
+test('the gate refuses to leave the Linux part to the workflow beside a short check, which runs no checks, before it reads anything', () => {
+  assert.match(gate('--no-such-option').stderr, /^gate: no option --no-such-option: .*--linux-by-workflow$/m);
+  assert.equal(gate('--no-such-option').status, 2);
+  const short = gate('--short', 'acceptance/field.test.js', '--linux-by-workflow');
+  assert.equal(short.status, 2);
+  assert.match(short.stderr, /^gate: --short runs no checks, so no --linux-by-workflow$/m);
 });

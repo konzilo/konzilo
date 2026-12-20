@@ -2,8 +2,8 @@
 // The gate's Linux part, run where it stands: `npm ci`, the audit of known vulnerabilities, one
 // copy of the Markdown reader, and the unit suite. scripts/linux.sh runs it in the pinned Node's
 // image, as a user who is not root, for the workflow `.github/workflows/linux.yml` at every push
-// and for `npm run gate -- --linux` (ADR 0010). The audit and the reader's check read the lock
-// alone, which is the same on every system, so the Mac's gate leaves them to it.
+// and for `npm run gate` (ADR 0010). The audit and the reader's check read the lock alone, which is
+// the same on every system, so the gate's checks on the Mac itself leave them to this part.
 //
 //   node scripts/linux-checks.js
 

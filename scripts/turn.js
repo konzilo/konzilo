@@ -30,6 +30,8 @@ import { constants, homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { shownAt } from './moment.js';
+
 // The clone this file is in, as a run names its worktree.
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 
@@ -76,13 +78,6 @@ export const MACHINE = {
 const TICKET = /^ticket-(\d{9})-(.+)\.json$/;
 const CHOOSING = /^choosing-.+\.json$/;
 const RIDER = /^rider-.+\.json$/;
-
-// A moment as this machine's clock shows it, to the second.
-const shown = (iso) => {
-  const at = new Date(iso);
-  const two = (n) => String(n).padStart(2, '0');
-  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
-};
 
 // A time waited, in seconds, minutes, or hours and minutes.
 const lasted = (ms) => {
@@ -188,7 +183,7 @@ export function turnAt(folder, {
 
   const waitingLine = (runs, waited) => {
     const [holder] = runs;
-    const since = holder.since ? `since ${shown(holder.since)}` : `about to take it, waiting since ${shown(holder.queued)}`;
+    const since = holder.since ? `since ${shownAt(holder.since)}` : `about to take it, waiting since ${shownAt(holder.queued)}`;
     const gone = holder.gone ? `, which has ended, though ${holder.riding === 1 ? 'one process it started still runs' : `${holder.riding} processes it started still run`}` : '';
     const before = runs.length > 1 ? `; ${runs.length - 1 === 1 ? 'one more run waits' : `${runs.length - 1} more runs wait`} before this one` : '';
     const head = waited === null ? 'waiting: the turn on this machine is held by' : `still waiting after ${lasted(waited)}: the turn is held by`;
@@ -218,7 +213,7 @@ export function turnAt(folder, {
           const ahead = runsOf(names(), {
             before: (other) => other.name < ticket,
             released: (gone) => {
-              if (gone.since) say(`released the turn held by ${named(gone)} since ${shown(gone.since)}: its process ${gone.pid} is gone`);
+              if (gone.since) say(`released the turn held by ${named(gone)} since ${shownAt(gone.since)}: its process ${gone.pid} is gone`);
             },
           });
           if (ahead.length === 0) {
@@ -342,6 +337,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (command.length > 0) process.exit(await runInTurn(command));
   const { holder, waiting } = turnAt(folderOf()).state();
   const line = (run) => `${named(run)}, process ${run.pid}${run.gone ? `, which has ended, though ${run.riding === 1 ? 'one process it started still runs' : `${run.riding} processes it started still run`}` : ''}`;
-  console.log(holder ? `held since ${shown(holder.since)} by ${line(holder)}` : 'free');
-  for (const run of waiting) console.log(`waiting since ${shown(run.queued)}: ${line(run)}`);
+  console.log(holder ? `held since ${shownAt(holder.since)} by ${line(holder)}` : 'free');
+  for (const run of waiting) console.log(`waiting since ${shownAt(run.queued)}: ${line(run)}`);
 }

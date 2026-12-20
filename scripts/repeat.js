@@ -5,9 +5,10 @@
 // command. Each run gets a clone of its own, its node_modules copied from the first clone's
 // install, a temporary folder of its own, and the gate's profile and browsers; after each, what it
 // left in Docker or in its folder is named, and what is named after its own sites is removed. The
-// runs stop at the first red, which is the red come again where the file has one open, and the
-// result goes to the gate record, which tells whether a red gate is settled in part
-// (scripts/gate-record.js). Fewer than ten runs are a short check, which settles nothing.
+// runs stop at the first red, which ends the file's pass and is the red come again where the file
+// has one open, or opens one, and the result goes to the gate record, which tells whether a red
+// gate is settled in part (scripts/gate-record.js). Fewer than ten runs are a short check, which
+// settles nothing.
 //
 //   node scripts/repeat.js acceptance/<file>.test.js [--times <n>]   ten runs by default
 

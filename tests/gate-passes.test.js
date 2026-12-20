@@ -201,6 +201,23 @@ test('a red that comes again holds every gate red until it is explained and fixe
   assert.equal(outcomeOf(fixed, 'g3').outcome, 'passed');
 });
 
+test('a red in the runs alone of a file with a kept pass ends the pass and opens a red, the runs its evidence', () => {
+  const runs = (reds) => ({ kind: 'repeat', at: '2026-12-02T00:00:00Z', file: B, commit: 'commit-g1', times: 10, passed: 10 - reds * 7, reds, clean: true, profile: 'ceilings', browsers: machine.browsers, report: '/home/a/.konzilo/gate-reports/20261202T000000Z-repeat-backup.test.js-4242' });
+  const events = [...gate('g1', { results: allPassed, outcome: 'passed' }), runs(1)];
+  const history = historyOf(events);
+  assert.equal(history.files[B].pass, null);
+  assert.deepEqual(history.files[B].red, { gate: '20261202T000000Z-repeat-backup.test.js-4242', at: '2026-12-02T00:00:00Z', commit: 'commit-g1', again: false, settled: false, repeat: true });
+  const selection = selectFiles({ files: FILES, history, current: { parts: machine, own }, line: 'passed' });
+  assert.deepEqual(run(selection), [B]);
+  assert.equal(selection[1].why, 'it has an open red');
+  assert.deepEqual(outcomeOf(historyOf([...events, ...gate('g2', { results: { [A]: 'kept', [B]: 'passed', [C]: 'kept' } })]), 'g2').open, [B]);
+  // Clean runs alone change nothing; a red of the file in a gate after them is its red come again.
+  assert.equal(historyOf([...gate('g1', { results: allPassed, outcome: 'passed' }), runs(0)]).files[B].pass.gate, 'g1');
+  const again = historyOf([...events, ...gate('g2', { results: { [A]: 'kept', [B]: 'red', [C]: 'kept' } })]);
+  assert.equal(again.files[B].red.again, true);
+  assert.equal(outcomeOf(again, 'g2').outcome, 'red');
+});
+
 test('a change to one test file after a red gate runs that file and the red one, and a red in another file is a first', () => {
   // The first gate is red; the commit after it changes one test file alone; the gate on it runs
   // that file and the red one, keeps the third's pass, and the red is the red file's first.
@@ -326,8 +343,16 @@ test('a settled red stays open: no later green gate or clean runs alone close it
 test('the checks on the commit that merges are those on this machine, with the Linux part where the gate ran it', () => {
   // A gate on the commit that merges, whose phases ran as `phases`, each a name and whether it passed.
   const ran = (phases) => [{ kind: 'gate', gate: 'm', at: '2026-12-10T01:30:00Z', commit: 'c-m', mode: 'gate', identity: machine, own }, ...phases.map(([name, ok]) => ({ kind: 'phase', gate: 'm', at: '2026-12-10T01:31:00Z', name, ms: 1000, ok }))];
-  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', true]]) }))), []);
-  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', true], ['linux', true]]) }))), []);
+  // What the condition says of the Linux part: run here, or the workflow's.
+  const four = (events) => settle(events).conditions.find(({ rule }) => rule === 4).says;
+  const mac = [['clone', true], ['install', true], ['mac', true]];
+  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran(mac) }))), []);
+  assert.match(four(settling({ checks: false, extra: ran(mac) })), /^the checks passed on c-m, not in Linux here: that part rests on the workflow `Linux` green on c-m; /);
+  assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([...mac, ['linux', true]]) }))), []);
+  assert.match(four(settling({ checks: false, extra: ran([...mac, ['linux', true]]) })), /^the checks passed on c-m, in Linux here too; /);
+  // A run of the checks alone tells it by its phases as well.
+  assert.match(four(settling()), /not in Linux here: that part rests on the workflow `Linux`/);
+  assert.match(four(settling({ checks: false, extra: [{ kind: 'checks', at: '2026-12-10T01:00:00Z', commit: 'c-m', passed: true, linux: 'here', phases: [{ name: 'linux', ms: 1000, ok: true }] }] })), /in Linux here too/);
   assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', true], ['linux', false]]) }))), [4]);
   assert.deepEqual(unmet(settle(settling({ checks: false, extra: ran([['clone', true], ['install', true], ['mac', false]]) }))), [4]);
 });
