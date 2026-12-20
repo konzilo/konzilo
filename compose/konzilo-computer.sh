@@ -153,24 +153,30 @@ KONZILO_FILE
 // On a computer, the release's command runs on the computer's own Node, the one that runs this; on a
 // server, a site's folder that holds server.env, on Node from the release's image, and there the
 // release in use runs until `konzilo update` takes another (ADR 0013), the address asked only where
-// the site runs none yet.
+// the site runs none yet. A server has no Node or npm of its own: the command the install line
+// installs there runs this on Node from the image its release pins, and says so by
+// KONZILO_ON_SERVER=1, so that a release taken outside a site's folder, as for `konzilo new-site`,
+// installs and runs on Node and npm from the release's image too (compose/konzilo-install.sh).
 //
 // Settings, from the environment: KONZILO_RELEASE_ADDRESS, the release address, by default GitHub's
-// list of Konzilo's releases; KONZILO_STORE, the store, by default konzilo in
+// list of Konzilo's releases, and in a server's site, where the environment names none, the one its
+// server.env names, as the server's settings are; KONZILO_STORE, the store, by default konzilo in
 // `${XDG_DATA_HOME:-$HOME/.local/share}`; KONZILO_CHECKOUT, a checkout of the core to run in place of
 // any release, for the core's own development, from which Compose builds the images; and
 // KONZILO_SIGNING_PUBLIC_KEY, another public key than the core's maintainers', such as a test's.
 //
 // It hands the release's command, beside what it was given, KONZILO_RELEASE, the release it runs;
-// KONZILO_CORE, the folder of its Compose files, or the checkout; KONZILO_STORE; and, in a site's
-// folder, KONZILO_SITE_DIR, that folder. Every line it writes itself is on standard error, as
+// KONZILO_CORE, the folder of its Compose files, or the checkout; KONZILO_STORE;
+// KONZILO_RELEASE_ADDRESS, the address it asked; and, in a site's folder, KONZILO_SITE_DIR, that
+// folder. Every line it writes itself is on standard error, as
 // `konzilo: ` and a diagnostic, and what it will not do exits 1; else it exits as the release's
 // command did.
 
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
 
 import { AddressSilence, listedReleases, RELEASE_ADDRESS } from './address.js';
 import { majorOf, releaseToTake } from './pick.js';
@@ -219,12 +225,24 @@ function noneFor({ site, listed, inUse, address }) {
   return site ? `the release address, ${address}, lists no release of ${site.major}, which the site's ${site.folder}/package.json names as engines.konzilo` : `the release address, ${address}, lists no release`;
 }
 
+// The release address a server's site `site` names in its server.env, or undefined.
+export function serverAddressOf(site) {
+  if (!site?.server) return undefined;
+  try {
+    return parseEnv(readFileSync(join(site.folder, 'server.env'), 'utf8')).KONZILO_RELEASE_ADDRESS || undefined;
+  } catch {
+    // A server.env the account cannot read names nothing here; Compose says why where it reads it.
+    return undefined;
+  }
+}
+
 // The release the site `site`, null outside a site's folder, runs from the store `store`, taken from
-// the address `address` where it is to be, its files checked against the key `key`.
-export async function releaseToRun({ site, store, address, key, say }) {
+// the address `address` where it is to be, its files checked against the key `key`, on a server
+// where `server` says so, as a server's site always is.
+export async function releaseToRun({ site, store, address, key, say, server: onServer = false }) {
   const folder = site?.folder ?? null;
   const major = site?.major ?? null;
-  const server = site?.server ?? false;
+  const server = Boolean(site?.server || onServer);
   const inUse = siteRecord(store, folder)?.release ?? null;
   if (server && inUse && stored(store, inUse)) return inUse;
   let listed;
@@ -276,6 +294,7 @@ export function runCommand({ node, command, args, cwd, env }) {
 export async function launch({ args, cwd, env, say }) {
   const store = storeOf(env);
   const site = siteOf(cwd);
+  const server = Boolean(site?.server || env.KONZILO_ON_SERVER === '1');
   const given = { ...env, KONZILO_STORE: store };
   if (site) given.KONZILO_SITE_DIR = site.folder;
   if (env.KONZILO_CHECKOUT) {
@@ -291,14 +310,15 @@ export async function launch({ args, cwd, env, say }) {
     delete given.KONZILO_RELEASE;
     return { node: process.execPath, command, args, env: { ...given, KONZILO_CORE: checkout } };
   }
-  const address = env.KONZILO_RELEASE_ADDRESS || RELEASE_ADDRESS;
+  const address = env.KONZILO_RELEASE_ADDRESS || serverAddressOf(site) || RELEASE_ADDRESS;
+  given.KONZILO_RELEASE_ADDRESS = address;
   const key = readFileSync(keyFileOf(env), 'utf8');
-  const version = await releaseToRun({ site, store, address, key, say });
+  const version = await releaseToRun({ site, store, address, key, say, server });
   recordUse(store, site?.folder ?? null, version);
   removeUnused(store);
   const core = coreOf(store, version);
   let node = process.execPath;
-  if (site?.server) {
+  if (server) {
     node = nodeFromImage(store, core);
   } else {
     const needed = Number(pinOf(core, 'NODE_RELEASE').split('.')[0]);

@@ -47,7 +47,7 @@ export function makeRelease({ folder, version, key, node = '26.15.0', change }) 
   const command = [
     '#!/usr/bin/env node',
     `const said = { version: ${JSON.stringify(version)}, args: process.argv.slice(2), cwd: process.cwd(), node: process.execPath, env: {} };`,
-    'for (const name of ["KONZILO_RELEASE", "KONZILO_CORE", "KONZILO_STORE", "KONZILO_SITE_DIR", "KONZILO_SITE"]) said.env[name] = process.env[name] ?? null;',
+    'for (const name of ["KONZILO_RELEASE", "KONZILO_CORE", "KONZILO_STORE", "KONZILO_SITE_DIR", "KONZILO_SITE", "KONZILO_RELEASE_ADDRESS"]) said.env[name] = process.env[name] ?? null;',
     'process.stdout.write(process.argv.includes("--version") ? `${said.version}\\n` : `${JSON.stringify(said)}\\n`);',
     'const exit = process.argv.indexOf("--exit");',
     'process.exitCode = exit < 0 ? 0 : Number(process.argv[exit + 1]);',

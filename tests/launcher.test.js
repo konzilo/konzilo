@@ -95,6 +95,7 @@ describe('in a site\'s folder', () => {
       KONZILO_STORE: store,
       KONZILO_SITE_DIR: beacon,
       KONZILO_SITE: null,
+      KONZILO_RELEASE_ADDRESS: address.address,
     });
     assert.match(ran.stderr, /^konzilo: took Konzilo 0\.43\.1, the newest release of 0\.43, its files checked against their signatures$/m);
     assert.deepEqual(filesIn(beacon), before, 'nothing of the release is in the site\'s folder');
@@ -338,5 +339,41 @@ esac
     assert.equal(again.said.version, '0.43.1');
     assert.equal(again.stderr, '');
     assert.equal(address.asked.length, asking);
+  });
+
+  // The server's own Konzilo's command, as the install line installs it, says that it runs on a
+  // server, where there is no Node or npm of the machine's own, so that what it takes outside a
+  // site's folder, such as for `konzilo new-site`, installs and runs as in a server's site.
+  test('outside a site\'s folder on a server, takes the newest release on Node and npm from the release\'s image', async () => {
+    const store = join(folder, 'store-server-outside');
+    const within = join(folder, 'outside-on-server');
+    mkdirSync(within, { recursive: true });
+    const ranOnImage = () => readFileSync(asked, 'utf8').split('\n').filter((line) => line === 'Node from the image ran').length;
+    const before = ranOnImage();
+    const ran = await launch(['new-site', 'site'], { cwd: within, env: { PATH: `${docker}:${process.env.PATH}`, KONZILO_ON_SERVER: '1', KONZILO_RELEASE_ADDRESS: address.address, KONZILO_STORE: store } });
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.equal(ran.said.version, '0.44.0');
+    assert.equal(ran.said.env.KONZILO_SITE_DIR, null);
+    assert.ok(existsSync(join(store, 'node', '26.15.0-444444444444', 'node')), 'Node from the release\'s image');
+    assert.equal(ranOnImage(), before + 1, 'the release\'s command ran on the image\'s Node');
+  });
+
+  // A server's settings are server.env's, which the launcher reads where its environment names no
+  // release address, so that the account's shell, a timer and the install line take the same one.
+  test('in a server\'s site, takes the release address server.env names where the environment names none, and hands it on', async () => {
+    const live = site('live-address', { konzilo: '0.44' });
+    writeFileSync(join(live, 'server.env'), `KONZILO_PUBLIC_HOST=example.org\nKONZILO_RELEASE_ADDRESS="${address.address}" # the test's\n`);
+    const store = join(folder, 'store-server-address');
+    const ran = await launch(['start'], { cwd: live, env: { PATH: `${docker}:${process.env.PATH}`, KONZILO_STORE: store } });
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.equal(ran.said.version, '0.44.0');
+    assert.equal(ran.said.env.KONZILO_RELEASE_ADDRESS, address.address);
+    // The environment's goes before server.env's.
+    const silent = await silentAddress();
+    const other = site('live-other-address', { konzilo: '0.44' });
+    writeFileSync(join(other, 'server.env'), `KONZILO_RELEASE_ADDRESS=${address.address}\n`);
+    const refused = await launch(['start'], { cwd: other, env: { PATH: `${docker}:${process.env.PATH}`, KONZILO_STORE: join(folder, 'store-server-other'), KONZILO_RELEASE_ADDRESS: silent } });
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, new RegExp(`the release address, ${silent.replaceAll('.', '\\.').replaceAll('/', '\\/')}, did not answer`));
   });
 });
