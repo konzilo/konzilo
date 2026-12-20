@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { totp } from '../src/totp.js';
-import { ENGINES, openEditor, seeded, signIn, usedCode } from './lib/editor.js';
+import { ENGINES, openEditor, reported, seeded, signIn, usedCode } from './lib/editor.js';
 import { mailsTo as mailboxMailsTo } from './lib/mailbox.js';
 import { makeSite } from './lib/site.js';
 
@@ -195,7 +195,7 @@ describe('the Users page', () => {
         }, `mail to ${login} in the mailbox`);
         assert.match(mail.text, /\/user\/recover_account\?code=/, login);
       }
-      assert.deepEqual(anna.seen, { outside: [], refused: [], errors: [] });
+      assert.deepEqual(reported(anna.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await anna.browser.close();
     }
@@ -232,7 +232,7 @@ describe('the Users page', () => {
       await erikRow.waitFor();
       assert.match(await erikRow.textContent(), /Editor/);
       assert.match(await erikRow.textContent(), /Not yet/);
-      assert.deepEqual(anna.seen, { outside: [], refused: [], errors: [] });
+      assert.deepEqual(reported(anna.seen), { outside: [], refused: [], errors: [] });
 
       // One mail, in the local copy's mailbox, which the page links to, whose link leads straight to
       // choosing a password.
@@ -255,7 +255,7 @@ describe('the Users page', () => {
       // Forgejo's notice of the second factor just set up, in the mailbox too.
       const notice = await until(async () => (await mailsTo(ERIK.email)).find(({ subject, text }) => !text.includes('recover_account') && /\bTOTP\b|two-factor|\b2FA\b/i.test(subject)), 'notice of the second factor in the mailbox');
       assert.ok(notice.subject, 'a notice of its own');
-      assert.deepEqual(erik.seen, { outside: [], refused: [], errors: [] });
+      assert.deepEqual(reported(erik.seen), { outside: [], refused: [], errors: [] });
       const [article] = (await api(`/repos/${site.name}/source/contents/articles`)).filter(({ name }) => name.endsWith('.md')).map(({ name }) => name.replace(/\.md$/, ''));
       await erik.page.evaluate((to) => {
         window.location.hash = to;
@@ -389,7 +389,7 @@ describe('the Users page', () => {
       try {
         if (role === 'editor') {
           await them.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-          assert.deepEqual(them.seen, { outside: [], refused: [], errors: [] });
+          assert.deepEqual(reported(them.seen), { outside: [], refused: [], errors: [] });
         } else {
           await them.page.getByText(`This account reads the site’s live preview only, and can save nothing here. The preview is at ${site.origin.preview}.`).waitFor({ timeout: 60_000 });
           assert.deepEqual(them.seen.outside, []);

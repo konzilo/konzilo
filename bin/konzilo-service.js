@@ -38,7 +38,6 @@
 // gives, every address where it gives none (src/arrangement.js).
 
 import { existsSync, readFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { join } from 'node:path';
 
 import { arrangement } from '../src/arrangement.js';
@@ -47,6 +46,7 @@ import { savesHeldIn } from '../src/backup/marks.js';
 import { buildControl } from '../src/build/record.js';
 import { SHARE_REQUESTS } from '../src/build/shares.js';
 import { isLocalCopy } from '../src/local-names.js';
+import { proxiedServer } from '../src/proxied-server.js';
 import { hostsNamed } from '../src/public-addresses.js';
 import { purgeControl } from '../src/purge/control.js';
 import { sourceTokenFile } from '../src/people.js';
@@ -117,9 +117,9 @@ const BACKUP_CONTROL = '/backup-control';
 const { forgejo: FORGEJO, typesense: TYPESENSE, secrets, listen } = arrangement();
 
 // A request answered, or 500 where the service broke, which it says in its own log, with nothing
-// of the request.
+// of the request, by a server that keeps an idle connection longer than the web server does.
 const serve = (service, port, options = {}) => {
-  const server = createServer(options, (incoming, outgoing) => {
+  const server = proxiedServer(options, (incoming, outgoing) => {
     service.request(incoming, outgoing).catch((error) => {
       console.error(`The service broke: ${error.stack ?? error.message}`);
       if (!outgoing.headersSent) outgoing.writeHead(500, { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });

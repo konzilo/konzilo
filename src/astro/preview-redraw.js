@@ -19,6 +19,14 @@ export function previewRedraw() {
   asking.replaceSync('@view-transition { navigation: auto; }');
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, asking];
 
+  // A transition the browser skips only leaves the fade out, as where the frame changes size
+  // before the page that comes is drawn, which the pane's notes above it may do: the page is drawn
+  // all the same. So the page that comes holds the promise a skip rejects, which would otherwise
+  // be an error that nothing handled.
+  window.addEventListener('pagereveal', (event) => {
+    event.viewTransition?.ready.catch(() => {});
+  });
+
   // The page drawn again goes back to where the page it replaced was scrolled to. It may be
   // shorter when it is first drawn than when it is all there, so it goes there again until it is.
   // What was kept is read once, by the next page in the frame, which is the one that replaced it.
