@@ -13,7 +13,10 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
 import { ENGINES } from './lib/editor.js';
-import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
+import { keptSignIn, makeSite, runUnder, sessionAs } from './lib/site.js';
+
+// Free of the product's ceilings, which are not what this file proves (ADR 0014).
+runUnder('free');
 
 
 describe('a form\'s revisions', () => {

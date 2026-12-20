@@ -14,7 +14,10 @@ import { after, before, describe, test } from 'node:test';
 
 import { DRAFT_PATH } from '../src/cms/preview/paths.js';
 import { ENGINES } from './lib/editor.js';
-import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
+import { makeSite, openEditor, runUnder, seeded, signIn } from './lib/site.js';
+
+// Free of the product's ceilings, which are not what this file proves (ADR 0014).
+runUnder('free');
 
 const ON_THE_PAGE = 60_000;
 const STARTS_WITHIN = 240_000;

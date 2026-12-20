@@ -12,7 +12,10 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { writeOwnDemoContent } from '../tests/lib/demo-content.js';
-import { makeSite } from './lib/site.js';
+import { makeSite, runUnder } from './lib/site.js';
+
+// Free of the product's ceilings, which are not what this file proves (ADR 0014).
+runUnder('free');
 
 describe('demo content with coming versions, in Compose', () => {
   let site;

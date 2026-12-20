@@ -20,7 +20,10 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 
 import { clonedAnew } from './lib/cloned.js';
 import { ENGINES } from './lib/editor.js';
-import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
+import { keptSignIn, makeSite, runUnder, sessionAs } from './lib/site.js';
+
+// Free of the product's ceilings, which are not what this file proves (ADR 0014).
+runUnder('free');
 
 const WITHIN = 60_000;
 // A build reads a save within the minute, and the version writer saves straight after it.

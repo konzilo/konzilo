@@ -13,7 +13,10 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { sourcePost } from '../tests/lib/intake.js';
-import { makeSite, openEditor, signIn } from './lib/site.js';
+import { makeSite, openEditor, runUnder, signIn } from './lib/site.js';
+
+// Free of the product's ceilings, which are not what this file proves (ADR 0014).
+runUnder('free');
 
 const PAGE_ID = 'p0p0p0p0p0p0';
 const PAGE = `pages/${PAGE_ID}.md`;

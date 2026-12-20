@@ -10,13 +10,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { composeFileIn, envFilesOf } from './start-steps.js';
+import { composeFileIn, composeFilesFound, envFilesOf } from './start-steps.js';
 
 const core = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '');
 const RECORDER = '/konzilo-reach/reach-recorder.mjs';
 const OUT = '/konzilo-reach/out';
-const BASE = ['compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml'];
-const OVERRIDE = ['compose.override.yaml', 'compose.override.yml'];
 
 // The Compose file that has each service of `config`, as `docker compose config` gives it, whose
 // image the core at `root` builds, record its reach in `folder`.
@@ -53,9 +51,7 @@ const filesOf = (directory, given, envFiles) => {
   if (given) return given.split(':');
   const named = fromEnvFiles(directory, envFiles);
   if (named) return named.split(':');
-  const base = BASE.find((name) => existsSync(join(directory, name)));
-  const override = OVERRIDE.find((name) => existsSync(join(directory, name)));
-  return [base, override].filter(Boolean);
+  return composeFilesFound((name) => existsSync(join(directory, name)));
 };
 
 // Has `env`'s COMPOSE_FILE name the reach's Compose file, `file`, last, after the files Compose

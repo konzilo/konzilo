@@ -19,7 +19,10 @@ import { after, before, describe, test } from 'node:test';
 
 import { ENGINES, openNew } from './lib/editor.js';
 import { askedOfPage, readOfPage, showing } from './lib/pane-page.js';
-import { makeSite, openEditor, signIn } from './lib/site.js';
+import { makeSite, openEditor, runUnder, signIn } from './lib/site.js';
+
+// Free of the product's ceilings, which are not what this file proves (ADR 0014).
+runUnder('free');
 
 const ON_THE_PAGE = 60_000;
 const RED = 'rgb(197, 48, 48)';

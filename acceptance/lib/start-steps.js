@@ -35,28 +35,38 @@ export function composeFileIn(texts) {
   return named || null;
 }
 
+// The Compose files Compose finds by itself in a folder where nothing names any: its own file and
+// its override, where it has one, each by the first of Compose's names for it that `exists(name)`
+// says is there. The one reading of them, which the profile and the reach's file (reach.js) share.
+const BASE = ['compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml'];
+const OVERRIDE = ['compose.override.yaml', 'compose.override.yml'];
+export const composeFilesFound = (exists) => [BASE.find(exists), OVERRIDE.find(exists)].filter(Boolean);
+
 // The Compose files a site under `profile` runs, in its folder `directory`, as the shell's
 // `COMPOSE_FILE` names them: the files a test named there itself, `given`, else none, which
 // leaves Compose to the site's own and its env files', for `ceilings`; for `free`, those, else the
-// files its env files name, `named`, else the site's `compose.yaml`, with the override after
-// them, once, since the shell's go before the env files'.
-export function composeFilesOf(profile, { directory, given, named } = {}) {
+// files its env files name, `named`, else those Compose finds in the folder, `found`, an override a
+// test writes among them, else the site's `compose.yaml`, with the override after them, once,
+// since the shell's go before the env files'.
+export function composeFilesOf(profile, { directory, given, named, found = [] } = {}) {
   if (profileNamed(profile) === 'ceilings') return given || null;
-  const files = (given || named || `${directory}/compose.yaml`).split(':').filter(Boolean);
+  const own = found.length > 0 ? found.map((file) => `${directory}/${file}`).join(':') : `${directory}/compose.yaml`;
+  const files = (given || named || own).split(':').filter(Boolean);
   return [...files.filter((file) => file !== FREE), FREE].join(':');
 }
 
 // Sets the Compose files of a site under `profile` in its environment, `env`, so that every
 // command given it runs them, and gives what sets them again before each of the site's own
 // commands: after the files a test names in the shell's `COMPOSE_FILE`, else those the env files
-// Compose reads name, `COMPOSE_ENV_FILES` or the site's `.env`, each read by `read(file)`.
+// Compose reads name, `COMPOSE_ENV_FILES` or the site's `.env`, each read by `read(file)`, else
+// those Compose finds in the folder, each there where `exists(file)` says so.
 //
 // A `COMPOSE_FILE` that the harness keeps by an accessor, as the reach's file is kept (reach.js),
 // gives back what is set with its own file after it, and where nothing is set, the files Compose
 // finds by itself as each command runs. Under the ceilings nothing is added to that, so it is left
 // alone, lest a value it gave back, set again, fix the files it finds; free of them, the override
 // is set through it, and a test's own files are told by what it gives back changing.
-export function profiling(env, { profile, directory, read }) {
+export function profiling(env, { profile, directory, read, exists = () => false }) {
   const kept = typeof Object.getOwnPropertyDescriptor(env, 'COMPOSE_FILE')?.get === 'function';
   if (kept && profileNamed(profile) === 'ceilings') return () => {};
   let given;
@@ -64,7 +74,7 @@ export function profiling(env, { profile, directory, read }) {
   const again = () => {
     if (env.COMPOSE_FILE !== seen) given = env.COMPOSE_FILE;
     const named = profile === 'free' ? composeFileIn(envFilesOf(env.COMPOSE_ENV_FILES).map((file) => read(file))) : null;
-    const ours = composeFilesOf(profile, { directory, given, named });
+    const ours = composeFilesOf(profile, { directory, given, named, found: composeFilesFound(exists) });
     if (ours) env.COMPOSE_FILE = ours;
     else delete env.COMPOSE_FILE;
     seen = env.COMPOSE_FILE;
