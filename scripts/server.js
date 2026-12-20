@@ -19,7 +19,9 @@
 // release only where it ran whole with the production CA and 1,000 articles, every test and every
 // sample, on a clean commit (docs/agents/release.md).
 
+import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
+import { constants } from 'node:os';
 import { dirname, join } from 'node:path';
 import { run } from 'node:test';
 import { spec } from 'node:test/reporters';
@@ -60,13 +62,23 @@ say(`${focus ? `a focused check of ${focus}, which certifies no release` : 'ever
 
 const timer = timerOf({ file: 'images', run: record });
 let releases = null;
-// A signal stops the files, each of which removes what it made as it stops; the releases go once
-// they have.
+const name = `konzilo-server-test-${process.pid}`;
+// A signal stops the files, each of which removes what it made as it stops, and the releases go
+// once they have. Before the files, it ends the invocation, the releases' registries going by
+// their names; a place in the queue for the turn, or the turn, goes at the exit
+// (scripts/turn.js), which leaves this answer alone as long as it is there.
 const stop = new AbortController();
+let begun = false;
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.once(signal, () => {
-    say(`${signal}: stopping the files, each of which removes what it made first`);
-    stop.abort();
+  process.on(signal, () => {
+    if (begun) {
+      say(`${signal}: stopping the files, each of which removes what it made first`);
+      stop.abort();
+      return;
+    }
+    say(`${signal}: stopped before the files`);
+    for (const made of [`${name}-registry`, `${name}-stage`]) spawnSync('docker', ['rm', '--force', '--volumes', made], { stdio: 'ignore' });
+    process.exit(128 + constants.signals[signal]);
   });
 }
 
@@ -74,12 +86,12 @@ let summary = null;
 try {
   const wanted = wantedReleases({ focus, versions: VERSIONS, releaseBefore: RELEASE_BEFORE });
   say(`making ${wanted.length > 0 ? wanted.map(({ version, role, scan }) => `${version}, ${role === 'candidate' ? 'the candidate' : `the release ${role}`}${scan ? ', scanned' : ''}`).join('; ') : 'no release, the release before being published'}${focus ? '' : ', once for both files'}`);
-  releases = await makeReleases({ core, name: `konzilo-server-test-${process.pid}`, versions: wanted, say, timer });
-  if (stop.signal.aborted) throw new Error('stopped by a signal');
+  releases = await makeReleases({ core, name, versions: wanted, say, timer });
   process.env.KONZILO_SERVER_RELEASES = handOver(releases, { folder: dirname(releases.releases), input });
   Object.assign(process.env, record.env);
 
   const files = (focus ? SCENARIOS[focus].files : ['site', 'budgets']).map((file) => join(core, 'server', `${file}.test.js`));
+  begun = true;
   const stream = run({ files, concurrency: 1, timeout: 7_200_000, signal: stop.signal });
   stream.on('test:summary', (data) => {
     if (!data.file) summary = data;

@@ -70,6 +70,8 @@ export async function makeReleases({ core, name, versions, say = () => {}, timer
   const key = process.env.KONZILO_SIGNING_KEY;
   if (!key || !process.env.COSIGN_PASSWORD) throw new Error('KONZILO_SIGNING_KEY names the key the release\'s images are signed by, and COSIGN_PASSWORD holds its password');
   const publicKey = process.env.KONZILO_SIGNING_PUBLIC_KEY || join(core, 'compose/image-signing-key.pub');
+  const turn = await takeTurn();
+  // Made in the turn, so that a run that stops while it waits for it leaves nothing.
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-release-'));
   const stageName = `${name}-stage`;
   // Each registry by its name, which goes whether or not this run made it.
@@ -78,7 +80,6 @@ export async function makeReleases({ core, name, versions, say = () => {}, timer
     rmSync(folder, { recursive: true, force: true });
   };
   const timed = (version, steps) => (timer ? timedEach(steps, timer, { part: 'setup', of: version }) : steps);
-  const turn = await takeTurn();
   try {
     const { port, registry, network } = await (timer ? timer.time('setup', 'registry', () => localRegistry(`${name}-registry`)) : localRegistry(`${name}-registry`));
     const releases = join(folder, 'releases');
