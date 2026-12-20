@@ -202,6 +202,7 @@ A default of a component or a helper is part of the markup a design relies on, s
 | What | Detail |
 |---|---|
 | The core's package, `@kntnt/konzilo`, pinned by its release's file, and Astro at the version the core names, in a site's `package.json` | [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md), [A site that pins a release](../site-template/README.md#a-site-that-pins-a-release) |
+| The major a site's files are made for, `engines.konzilo` in its `package.json`: `"1"`, or below 1.0.0 the minor, `"0.43"`, of which the launcher runs the newest release, never a pre-release and never one older than the release in use | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 
 ### The settings Compose reads
 
@@ -248,6 +249,18 @@ What `konzilo` does in a site's folder, each subcommand with its options; `-h` o
 |---|---|---|
 | `konzilo-install.sh`, with the options its `--help` prints | Prepares a fresh Ubuntu server and installs a site on it | [Installing a site by one line](../compose/README.md#installing-a-site-by-one-line) |
 | `new-site`, with `--release` and the settings `KONZILO_RELEASES` and `KONZILO_SIGNING_PUBLIC_KEY` | Makes a site repository from the site template, pinned to a release | [The site template](../site-template/README.md), [new-site](../bin/new-site) |
+| `konzilo-computer.sh` | Checks a developer's computer for Docker, running, with Compose v2, Node, npm and Git, says how to install what is missing, installs none of them, and installs Konzilo's command, the launcher, for the person, without sudo | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer) |
+
+### The launcher's settings
+
+What a person sets in the environment of Konzilo's command, the launcher, which runs the release a site's folder takes by that release's own command, `konzilo` above.
+
+| Setting | What it sets | Detail |
+|---|---|---|
+| `KONZILO_RELEASE_ADDRESS` | The release address, by default GitHub's list of Konzilo's releases, and the form another answers in | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer), [address.js](../src/launcher/address.js) |
+| `KONZILO_STORE` | The release store, by default `${XDG_DATA_HOME:-$HOME/.local/share}/konzilo` | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer), [store.js](../src/launcher/store.js) |
+| `KONZILO_CHECKOUT` | A checkout of the core to run in place of any release, for the core's own development | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer) |
+| `KONZILO_SIGNING_PUBLIC_KEY` | Another public key than the core's maintainers', which a release's files are checked against | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer), [signatures.js](../src/launcher/signatures.js) |
 
 ### What the images give a site's own code
 

@@ -71,6 +71,11 @@ function composeSettings() {
   return [...new Set([...interpolated, ...template])].filter((name) => !pins.includes(name));
 }
 
+// What a person sets in the launcher's environment: every KONZILO_ setting its modules read from
+// `env`, the environment it is given.
+const launcherSettings = () => [...new Set(readdirSync(join(core, 'src/launcher')).filter((name) => name.endsWith('.js'))
+  .flatMap((name) => [...read(`src/launcher/${name}`).matchAll(/\benv\.(KONZILO_[A-Z0-9_]+)/g)].map(([, setting]) => setting)))];
+
 // Where the public API's parts that the code lists are read from, each by the heading its
 // entries stand under in the document.
 const SOURCES = [
@@ -86,6 +91,7 @@ const SOURCES = [
   { heading: 'The package\'s commands', what: 'command of the package', names: () => Object.keys(pkg.bin) },
   { heading: 'The settings Compose reads', what: 'setting Compose reads from `.env` or `server.env`', names: composeSettings },
   { heading: 'The konzilo command', what: '`konzilo` subcommand', names: () => subcommands().map((name) => `konzilo ${name}`) },
+  { heading: 'The launcher\'s settings', what: 'setting the launcher reads from its environment', names: launcherSettings },
   { heading: 'The groups of collections', what: 'group of the editor\'s list of collections', names: () => [...COLLECTION_GROUPS] },
   { heading: 'Konzilo\'s own pages', what: 'page of the editor\'s own', names: () => PAGE_GROUPS.flatMap(({ members }) => members) },
 ];

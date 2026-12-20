@@ -2,6 +2,8 @@
 
 `files/` holds what [`bin/new-site`](../bin/new-site) copies into a new site repository, and `demo-content/` the fictional content a local copy starts with, unless the site repository has its own.
 
+On a developer's computer, Konzilo's command, `konzilo`, comes by the computer's script, which checks Docker, Node, npm and Git, says how to install what is missing, and installs the command for you alone; the line that runs it is in the Compose guide at the release's tag ([`compose/`](../compose/README.md#konzilos-command-on-a-computer)).
+
 ```bash
 bin/new-site demo                   # a site repository that pins this checkout by its path
 bin/new-site --release vX.Y.Z demo  # one that pins the release vX.Y.Z, and installs and runs anywhere
