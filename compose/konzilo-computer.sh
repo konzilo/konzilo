@@ -13,21 +13,25 @@
 # installs Konzilo's command, `konzilo`, the launcher (src/launcher/), for the person alone, without
 # sudo, in a folder of theirs on their PATH; where no folder on the PATH is theirs to write, it says
 # which line to add, and exits 1, to be run again. The launcher goes into the release store, beside
-# the releases it takes, and the command into that folder, as a line that runs it on the computer's
-# own Node. It then runs the command once outside a site's folder, which takes the newest release,
-# so that a run again brings the command up to the newest release.
+# the releases it takes, whole, and never in place of a later release's, and the command into that
+# folder, as a line that runs it on the computer's own Node. It then runs the command once outside a
+# site's folder, which takes the newest release, so that a run again brings the command up to the
+# newest release.
 #
 # KONZILO_STORE names another store, and KONZILO_RELEASE_ADDRESS another release address, as the
 # command reads them. It uses nothing beyond POSIX's shell and tools, and the four it checks.
 
 set -eu
 
-# >>> Written by scripts/computer-script.js from versions.env, src/launcher/ and
+# >>> Written by scripts/computer-script.js from versions.env, package.json, src/launcher/ and
 # compose/image-signing-key.pub, which a test holds this part to: change those, and run it.
 
 # The major of Node the release pins, versions.env's NODE_RELEASE, which the computer's is checked
 # against.
 NODE_MAJOR=26
+
+# The release this script is of, package.json's version, which it records beside the launcher.
+RELEASE=0.41.1
 
 # Writes the launcher into the folder `$1`: src/launcher/, a package.json that makes its files
 # modules, and the core's maintainers' public key, which it checks each release's files against.
@@ -42,12 +46,13 @@ KONZILO_FILE
 // array of releases, each `{ tag_name, draft, prerelease, assets: [{ name, browser_download_url }] }`,
 // with the next page, where there is one, in a `Link` header's `rel="next"`, as GitHub pages it.
 //
-// GitHub answers a signed-out client 60 times an hour from one address, so the launcher on a
-// computer keeps the last answer in the store and asks again only once it is older than a while.
+// GitHub answers 60 requests an hour from one IP address signed out, so the launcher on a computer
+// keeps the last answer in the store and asks again only once it is older than a while.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { writeWhole } from './files.js';
 import { versionOf } from './pick.js';
 
 export const RELEASE_ADDRESS = 'https://api.github.com/repos/konzilo/konzilo/releases?per_page=100';
@@ -61,6 +66,10 @@ const PAGES = 10;
 
 // How long it waits for each answer.
 const WAIT = 20_000;
+
+// Why the fetch that failed with `error` failed, as Node's fetch says it: the code or the message of
+// its cause, else its own message.
+export const whyUnfetched = (error) => error.cause?.code ?? error.cause?.message ?? error.message;
 
 // The address did not answer, or answered with nothing it could read: `why` says how.
 export class AddressSilence extends Error {
@@ -118,7 +127,7 @@ export async function listedReleases({ address, store, maxAge = 0, fetch: get = 
       // type, application/vnd.github+json, has been answered 500 without a compressed answer asked.
       answer = await get(page, { headers: { accept: 'application/json', 'user-agent': 'konzilo' }, signal: AbortSignal.timeout(WAIT) });
     } catch (error) {
-      throw new AddressSilence(address, error.cause?.code ?? error.cause?.message ?? error.message);
+      throw new AddressSilence(address, whyUnfetched(error));
     }
     if (!answer.ok) throw new AddressSilence(address, `it answered ${answer.status}${answer.statusText ? ` ${answer.statusText}` : ''}`);
     try {
@@ -130,11 +139,23 @@ export async function listedReleases({ address, store, maxAge = 0, fetch: get = 
   }
   if (store) {
     mkdirSync(store, { recursive: true });
-    const file = keptFile(store);
-    writeFileSync(`${file}.new-${process.pid}`, `${JSON.stringify({ address, read: now, releases })}\n`);
-    renameSync(`${file}.new-${process.pid}`, file);
+    writeWhole(keptFile(store), `${JSON.stringify({ address, read: now, releases })}\n`);
   }
   return { releases, asked: true };
+}
+KONZILO_FILE
+	cat >"$1/files.js" <<'KONZILO_FILE'
+// How the launcher writes a file of its store (store.js, address.js): whole or not at all, written
+// beside it and renamed into place, so that a reader never meets half of one, however the run that
+// writes it ends.
+
+import { renameSync, writeFileSync } from 'node:fs';
+
+// `text` written to `file` whole or not at all.
+export function writeWhole(file, text) {
+  const beside = `${file}.new-${process.pid}`;
+  writeFileSync(beside, text);
+  renameSync(beside, file);
 }
 KONZILO_FILE
 	cat >"$1/main.js" <<'KONZILO_FILE'
@@ -431,6 +452,13 @@ export function compareVersions(a, b) {
   return 0;
 }
 
+// A major as a site's files name it, and as majorOf() gives it: a whole number from 1, or below
+// 1.0.0 the minor after `0.`, with no leading zero.
+export const MAJOR = new RegExp(`^(?:[1-9]\\d*|0\\.${NUMBER})$`);
+
+// Whether `text` is a major as a site's files name it, such as `1` or `0.43`.
+export const isMajor = (text) => typeof text === 'string' && MAJOR.test(text);
+
 // The major of the version `text` as a site's files name it: `1` for 1.4.2, and below 1.0.0 the
 // minor, `0.43` for 0.43.2.
 export function majorOf(text) {
@@ -516,11 +544,14 @@ KONZILO_FILE
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { isMajor } from './pick.js';
+
 // What the launcher will not do, said in plain words; it exits 1.
 export class LauncherRefusal extends Error {}
 
-// A major as a site's files name it.
-export const MAJOR = /^(?:[1-9]\d*|0\.(?:0|[1-9]\d*))$/;
+// A major as a site's files name it, as pick.js gives its form, for main.js and src/developer/.
+export { MAJOR } from './pick.js';
+
 const HOW = 'engines.konzilo names the major of Konzilo a site is made for, such as "1", or below 1.0.0 the minor, such as "0.43"';
 
 // The `package.json` in `folder`: { file, manifest }, `manifest` null where there is none, and
@@ -542,7 +573,7 @@ function majorNamed(folder, { file, manifest, error }) {
   if (manifest === null) throw new LauncherRefusal(`the site's folder, ${folder}, holds no package.json, whose ${HOW}`);
   const named = manifest?.engines?.konzilo;
   if (named === undefined) throw new LauncherRefusal(`the site's ${file} names no major of Konzilo: ${HOW}`);
-  if (typeof named !== 'string' || !MAJOR.test(named)) throw new LauncherRefusal(`the site's ${file} names engines.konzilo ${JSON.stringify(named)}, which is no major: ${HOW}`);
+  if (!isMajor(named)) throw new LauncherRefusal(`the site's ${file} names engines.konzilo ${JSON.stringify(named)}, which is no major: ${HOW}`);
   return named;
 }
 
@@ -572,9 +603,11 @@ KONZILO_FILE
 //     cli/node_modules/@kntnt/konzilo/   the package, its dependencies beside it by the release's lock
 //   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before }; the id
 //                                    the first 16 hex of its path's SHA-256, `outside` outside one
+//   <store>/holds/<pid>              the release a launcher still running runs, by its pid
 //   <store>/listed.json              the release address's last answer (address.js)
 //   <store>/node/<NODE_RELEASE>-<digest>/node   on a server, Node from the release's image
-//   <store>/command/                 the launcher, as the computer's script installs it
+//   <store>/command                  the launcher, as the computer's script installs it: a link
+//                                    to command.a or command.b, the other the launcher before
 //
 // A release is fetched into releases/.new-*, and renamed into place once whole, so that a release
 // that stopped half way is never taken for one.
@@ -585,7 +618,8 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 
-import { releaseFiles } from './address.js';
+import { releaseFiles, whyUnfetched } from './address.js';
+import { writeWhole } from './files.js';
 import { compareVersions, majorOf, versionOf } from './pick.js';
 import { LauncherRefusal } from './site.js';
 import { checkFile } from './signatures.js';
@@ -616,12 +650,6 @@ export function storedReleases(store) {
 // The file of what the site's folder `folder` runs, or of what runs outside a site's folder, null.
 const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 'outside' : createHash('sha256').update(folder).digest('hex').slice(0, 16)}.json`);
 
-// `text` written to `file` whole or not at all.
-function writeWhole(file, text) {
-  writeFileSync(`${file}.new-${process.pid}`, text);
-  renameSync(`${file}.new-${process.pid}`, file);
-}
-
 // What the site's folder `folder` runs, null outside one: { folder, release, before }, `release` the
 // release in use and `before` the one it ran before, or null where it has run none.
 export function siteRecord(store, folder) {
@@ -632,9 +660,25 @@ export function siteRecord(store, folder) {
   }
 }
 
+// The file of the hold of the process `pid` on the release it runs.
+const holdFile = (store, pid) => join(store, 'holds', String(pid));
+
+// Whether the process `pid` runs, on this machine; one of another account's runs too.
+function running(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
+
 // Records that the site's folder `folder`, null outside one, runs the release `version`, the one in
-// use before it becoming the one before.
+// use before it becoming the one before, and that this process runs it, so that removeUnused keeps
+// it while the process runs, however far the folder's record moves on meanwhile.
 export function recordUse(store, folder, version) {
+  mkdirSync(join(store, 'holds'), { recursive: true });
+  writeWhole(holdFile(store, process.pid), `${version}\n`);
   const record = siteRecord(store, folder);
   if (record?.release === version) return;
   mkdirSync(join(store, 'sites'), { recursive: true });
@@ -656,13 +700,34 @@ function nodeImage(core) {
   return { image: `node:${release}-bookworm-slim@sha256:${digest}`, kept: `${release}-${digest.slice(0, 12)}` };
 }
 
-// Removes each release no site's folder runs or ran before that is older than one of its major a
-// folder runs, or, where no folder runs one of its major, that was taken an hour ago or more, so
-// that one another run has just taken stays; a record of a site's folder that is gone; and on a
-// server, Node of a release removed.
+// The releases launchers still running run, by their holds, each hold of a process that has ended
+// removed.
+function heldReleases(store) {
+  const holds = join(store, 'holds');
+  const held = new Set();
+  for (const name of existsSync(holds) ? readdirSync(holds).filter((one) => /^\d+$/.test(one)) : []) {
+    if (!running(Number(name))) {
+      rmSync(join(holds, name), { force: true });
+      continue;
+    }
+    try {
+      const version = readFileSync(join(holds, name), 'utf8').trim();
+      if (versionOf(version)) held.add(version);
+    } catch {
+      // Removed meanwhile by another clean-up, its process having ended.
+    }
+  }
+  return held;
+}
+
+// Removes each release that no site's folder runs or ran before, and that no launcher still running
+// runs, that is older than one of its major a folder runs, or, where no folder runs one of its major,
+// that was taken an hour ago or more, so that one another run has just taken stays; a record of a
+// site's folder that is gone; the hold of a process that has ended; and on a server, Node of a
+// release removed.
 export function removeUnused(store) {
+  const staying = heldReleases(store);
   const sites = join(store, 'sites');
-  const named = new Set();
   const inUse = [];
   for (const name of existsSync(sites) ? readdirSync(sites).filter((one) => one.endsWith('.json')) : []) {
     let record;
@@ -675,7 +740,7 @@ export function removeUnused(store) {
       rmSync(join(sites, name), { force: true });
       continue;
     }
-    for (const version of [record?.release, record?.before]) if (versionOf(version)) named.add(version);
+    for (const version of [record?.release, record?.before]) if (versionOf(version)) staying.add(version);
     if (versionOf(record?.release)) inUse.push(record.release);
   }
   const folder = join(store, 'releases');
@@ -686,7 +751,7 @@ export function removeUnused(store) {
       if (Date.now() - statSync(at).mtimeMs > 86_400_000) rmSync(at, { recursive: true, force: true });
       continue;
     }
-    if (!versionOf(name) || named.has(name)) continue;
+    if (!versionOf(name) || staying.has(name)) continue;
     const ofMajor = inUse.filter((version) => majorOf(version) === majorOf(name));
     const taken = existsSync(join(at, 'ready')) ? statSync(join(at, 'ready')).mtimeMs : 0;
     if (ofMajor.length > 0 ? ofMajor.some((version) => compareVersions(name, version) < 0) : Date.now() - taken > 3_600_000) {
@@ -766,7 +831,7 @@ export async function fetchRelease({ store, release: { version, files }, key, se
       try {
         answer = await get(url, { headers: { 'user-agent': 'konzilo' }, signal: AbortSignal.timeout(300_000) });
       } catch (error) {
-        throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: ${error.cause?.code ?? error.cause?.message ?? error.message}`);
+        throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: ${whyUnfetched(error)}`);
       }
       if (!answer.ok) throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: it answered ${answer.status}`);
       writeFileSync(join(work, name), Buffer.from(await answer.arrayBuffer()));
@@ -849,17 +914,20 @@ major_of() { printf '%s\n' "${1#v}" | cut -d. -f1; }
 # Whether `text` is a whole number.
 whole() { case $1 in '' | *[!0-9]*) return 1 ;; esac; }
 
-# Docker, that it answers, and Compose v2.
+# Docker, that it answers, and Compose v2. Each line that gives a page ends with its URL, on no stop,
+# so that a terminal takes nothing after it into the link.
 if [ -n "$macos" ]; then
-	docker_page='Docker Desktop for Mac, by its makers'\'' page, https://docs.docker.com/desktop/setup/install/mac-install/'
+	docker_what='Docker Desktop for Mac'
+	docker_how='as its makers'\'' page says: https://docs.docker.com/desktop/setup/install/mac-install/'
 else
-	docker_page='Docker Engine with its Compose plugin, by its makers'\'' page for your distribution, https://docs.docker.com/engine/install/'
+	docker_what='Docker Engine with its Compose plugin'
+	docker_how='as its makers'\'' page for your distribution says: https://docs.docker.com/engine/install/'
 fi
 if ! command -v docker >/dev/null 2>&1; then
-	lacks "Docker is not installed. Install $docker_page, and start it."
+	lacks "Docker is not installed. Install $docker_what, and start it, $docker_how"
 elif ! answer=$(docker info 2>&1 >/dev/null); then
 	case $answer in
-	*'ermission denied'*) lacks "Docker does not let you in. Add yourself to the group docker, by sudo usermod -aG docker \"\$USER\", and sign in again, as Docker's page says, https://docs.docker.com/engine/install/linux-postinstall/; whoever is in that group can do on this computer what root does." ;;
+	*'ermission denied'*) lacks "Docker does not let you in. Add yourself to the group docker, by sudo usermod -aG docker \"\$USER\", and sign in again; whoever is in that group can do on this computer what root does, as Docker's page says: https://docs.docker.com/engine/install/linux-postinstall/" ;;
 	*) if [ -n "$macos" ]; then
 		lacks "Docker is installed but does not answer. Start Docker Desktop, and wait until it says it is running."
 	else
@@ -867,48 +935,50 @@ elif ! answer=$(docker info 2>&1 >/dev/null); then
 	fi ;;
 	esac
 elif ! compose=$(docker compose version --short 2>/dev/null) || ! whole "$(major_of "$compose")"; then
-	lacks "Docker's Compose v2, docker compose, is not installed. Install $docker_page."
+	lacks "Docker's Compose v2, docker compose, is not installed. Install $docker_what, $docker_how"
 elif [ "$(major_of "$compose")" -lt 2 ]; then
-	lacks "Docker's Compose is $compose, older than v2. Install a newer one, $docker_page."
+	lacks "Docker's Compose is $compose, older than v2. Install a newer one, $docker_what, $docker_how"
 fi
 
 # Node, at the major the release pins or later.
-if [ -n "$macos" ]; then
-	node_page="Node.js $NODE_MAJOR or later, by its makers' page, https://nodejs.org/en/download"
-	! command -v brew >/dev/null 2>&1 || node_page="$node_page, or by Homebrew, brew install node"
+node_url='https://nodejs.org/en/download'
+if [ -z "$macos" ]; then
+	node_page="Node.js $NODE_MAJOR or later, since your distribution's own may be older, by its makers' page: $node_url"
+elif command -v brew >/dev/null 2>&1; then
+	node_page="Node.js $NODE_MAJOR or later, by Homebrew, brew install node, or by its makers' page: $node_url"
 else
-	node_page="Node.js $NODE_MAJOR or later, by its makers' page, https://nodejs.org/en/download, since your distribution's own may be older"
+	node_page="Node.js $NODE_MAJOR or later, by its makers' page: $node_url"
 fi
 if ! command -v node >/dev/null 2>&1; then
-	lacks "Node.js is not installed. Install $node_page."
+	lacks "Node.js is not installed. Install $node_page"
 elif ! node_version=$(node --version 2>/dev/null) || ! whole "$(major_of "$node_version")"; then
-	lacks "Node.js does not say its version. Install $node_page."
+	lacks "Node.js does not say its version. Install $node_page"
 elif [ "$(major_of "$node_version")" -lt "$NODE_MAJOR" ]; then
-	lacks "Node.js is ${node_version#v}, older than Konzilo needs. Install $node_page."
+	lacks "Node.js is ${node_version#v}, older than Konzilo needs. Install $node_page"
 fi
 
 # npm, which comes with Node.
 if ! command -v npm >/dev/null 2>&1 || ! npm --version >/dev/null 2>&1; then
 	manager=$(by_package_manager npm)
 	if [ -n "$macos" ] || [ -z "$manager" ]; then
-		lacks "npm is not installed. It comes with Node.js by its makers' page, https://nodejs.org/en/download: install Node.js again from there."
+		lacks "npm is not installed. Install Node.js again with npm, by its makers' page: $node_url"
 	else
-		lacks "npm is not installed. It comes with Node.js by its makers' page, https://nodejs.org/en/download; where your system's packages hold Node.js without it, install it beside, by $manager."
+		lacks "npm is not installed. Install it beside your system's Node.js, by $manager, or Node.js again with npm, by its makers' page: $node_url"
 	fi
 fi
 
 # Git. On macOS, /usr/bin/git without Apple's command line tools only offers to install them.
 if [ -n "$macos" ]; then
-	git_page='Apple'\''s command line tools, which hold it, by xcode-select --install, or Git by its makers'\'' page, https://git-scm.com/downloads/mac'
+	git_page='Apple'\''s command line tools, which hold it, by xcode-select --install, or Git by its makers'\'' page: https://git-scm.com/downloads/mac'
 else
 	manager=$(by_package_manager git)
 	[ -n "$manager" ] || manager="your system's package manager"
-	git_page="it by $manager, or by its makers' page, https://git-scm.com/downloads/linux"
+	git_page="it by $manager, or by its makers' page: https://git-scm.com/downloads/linux"
 fi
 if ! command -v git >/dev/null 2>&1 ||
 	{ [ -n "$macos" ] && [ "$(command -v git)" = /usr/bin/git ] && ! xcode-select -p >/dev/null 2>&1; } ||
 	! git --version >/dev/null 2>&1; then
-	lacks "Git is not installed. Install $git_page."
+	lacks "Git is not installed. Install $git_page"
 fi
 
 if [ -n "$missing" ]; then
@@ -917,8 +987,10 @@ if [ -n "$missing" ]; then
 fi
 
 # The folder of the person's own on their PATH the command goes in: ~/.local/bin or ~/bin first,
-# else any other below their home, made where it is on the PATH and not yet there.
+# else any other below their home, made where it is on the PATH and not yet there. The PATH is split
+# at its colons with globbing off, so that a folder with `*` or `?` in its name is taken as it is.
 bin=''
+set -f
 for wanted in "$HOME/.local/bin" "$HOME/bin" ''; do
 	old_ifs=$IFS
 	IFS=:
@@ -931,6 +1003,7 @@ for wanted in "$HOME/.local/bin" "$HOME/bin" ''; do
 	done
 	IFS=$old_ifs
 done
+set +f
 if [ -z "$bin" ]; then
 	# The file and the line, as the person writes them, not as this shell would read them.
 	# shellcheck disable=SC2088,SC2016
@@ -951,24 +1024,49 @@ if [ -e "$command" ] && [ "$(head -n 2 "$command" | tail -n 1 | cut -d: -f1)" !=
 	fail "$command is there already, and is not Konzilo's command as this script installs it: move it away, and run this script again"
 fi
 
-# The launcher, into the store, whole or not at all.
+# The launcher, into the store, whole: written beside it, with `release`, the release this script
+# is of; then renamed into the one of the store's two folders for it, command.a and command.b, that
+# the link `command` does not name; and the link then turned to it by one rename, so that the
+# command finds a whole launcher at every moment, and the one before stays beside it. A launcher a
+# later release's script installed stays as it is, so that running an older script never takes the
+# command back to an older launcher.
 store=${KONZILO_STORE:-${XDG_DATA_HOME:-$HOME/.local/share}/konzilo}
 mkdir -p "$store"
 new=$store/command.new-$$
-trap 'rm -rf "$new" "$command.new-$$"' EXIT
-rm -rf "$new"
+link=$store/command.link-$$
+trap 'rm -rf "$new" "$link"' EXIT
 mkdir "$new"
 launcher_files "$new"
-rm -rf "$store/command"
-mv "$new" "$store/command"
+printf '%s\n' "$RELEASE" >"$new/release"
+installed=''
+[ ! -f "$store/command/release" ] || installed=$(cat "$store/command/release")
+# Whether the release `installed` is newer than this script's, by the launcher's own precedence of
+# releases, src/launcher/pick.js; one it cannot read is not.
+newer_installed() {
+	node --input-type=module -e 'import { pathToFileURL } from "node:url"; const [pick, installed, own] = process.argv.slice(1); const { compareVersions } = await import(pathToFileURL(pick)); if (compareVersions(own, installed) >= 0) process.exitCode = 1;' "$new/pick.js" "$installed" "$RELEASE" 2>/dev/null
+}
+if [ -n "$installed" ] && newer_installed; then
+	fail "the launcher in $store/command is of Konzilo $installed, newer than this script, which is of Konzilo $RELEASE, and stays as it is: run the script of Konzilo $installed or a later release instead"
+fi
+in_use=''
+[ ! -L "$store/command" ] || in_use=$(basename "$(cd "$store/command" 2>/dev/null && pwd -P)")
+if [ "$in_use" = command.a ]; then slot=command.b; else slot=command.a; fi
+rm -rf "${store:?}/$slot"
+mv "$new" "$store/$slot"
+ln -s "$slot" "$link"
+# By Node's rename, the computer's own Node, since mv puts a file into the folder a link names
+# rather than over the link.
+node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "$link" "$store/command"
+trap 'rm -f "$command.new-$$"' EXIT
 
-# The command, a line that runs the launcher on the computer's own Node, whichever is on the PATH.
-quoted=$(printf '%s\n' "$store/command/main.js" | sed "s/'/'\\\\''/g")
+# The command, a line that runs the launcher on the computer's own Node, whichever is on the PATH,
+# from the folder the link names as it starts, so that each of its files comes from the one folder.
+quoted=$(printf '%s\n' "$store/command" | sed "s/'/'\\\\''/g")
 cat >"$command.new-$$" <<COMMAND
 #!/bin/sh
 $marker: the launcher it put in the
 # release store, run on the computer's own Node (compose/README.md, Konzilo's command on a computer).
-exec node '$quoted' "\$@"
+launcher=\$(cd '$quoted' && pwd -P) && exec node "\$launcher/main.js" "\$@"
 COMMAND
 chmod 755 "$command.new-$$"
 mv "$command.new-$$" "$command"

@@ -132,8 +132,8 @@ Run it as yourself, never as root or by sudo, on macOS or Linux; on a Linux with
 
 1. **The checks.** Where one of the four is missing, too old, or Docker does not answer, the script names it and how to set it right, and exits 1, having installed nothing; install it, and run the line again.
 2. **The folder.** The command goes in `~/.local/bin`, else `~/bin`, else another folder below your home, whichever is on your PATH first, made where it is on the PATH and not yet there. Where your PATH has none, the script says which line to add to your shell's startup file, and exits 1; open a new terminal, and run the line again. It never writes over a `konzilo` there that is not its own.
-3. **The command.** The launcher goes into the release store, `~/.local/share/konzilo/command/`, with the core's maintainers' public key beside it, and `konzilo` is a line that runs it on the computer's own Node, the one on the PATH.
-4. **The newest release.** The script runs the command once outside a site's folder, which takes the newest release, and says which. Run again, the line of a later release brings the command up to it.
+3. **The command.** The launcher goes into the release store, `~/.local/share/konzilo/command/`, with the core's maintainers' public key beside it and the release it is of, and `konzilo` is a line that runs it on the computer's own Node, the one on the PATH. The launcher is written whole beside the one there and put in its place at once, so that the command never finds half of one.
+4. **The newest release.** The script runs the command once outside a site's folder, which takes the newest release, and says which. Run again, the line of a later release brings the command up to it. The script of an older release than the launcher there says so and exits 1, leaving the launcher as it is, so that the command never goes back to an older launcher.
 
 The command, in a site's folder, the first folder from where it runs upward that holds a site description, `site-description.json`, or a `package.json` that names `engines.konzilo`:
 
@@ -142,8 +142,8 @@ The command, in a site's folder, the first folder from where it runs upward that
 - fetches that release's package and its Compose files into the release store, `${XDG_DATA_HOME:-$HOME/.local/share}/konzilo`, outside the site's folder, and checks each against the bundle of its signature and the core's maintainers' public key before it reads anything of it, by Node's own crypto; a file that does not match is refused, naming it, and nothing of the release is kept or run;
 - installs the package's dependencies by the release's lock, each checked against the integrity the lock gives and none of their install scripts run, by the computer's own npm;
 - runs that release's own command on the computer's own Node, handing it what it was given, in the folder it runs in, with `KONZILO_RELEASE`, the release, `KONZILO_CORE`, the folder of its Compose files, `KONZILO_STORE` and `KONZILO_SITE_DIR`, the site's folder, and exits as it did;
-- keeps the release each site's folder runs and the one before it, and removes older ones;
-- asks the address at most once every ten minutes, since GitHub answers one address signed out 60 times an hour; where the address does not answer, it runs the release in use, and says that the address did not answer.
+- keeps the release each site's folder runs and the one before it, and the release each `konzilo` still running runs, however far its folder has moved on meanwhile; it removes any other release once a folder runs a later one of its major, or, where no folder runs one of its major, an hour after it was taken;
+- asks the address at most once every ten minutes, since GitHub answers 60 requests an hour from one IP address signed out; where the address does not answer, it runs the release in use, and says that the address did not answer.
 
 Outside a site's folder, it runs the newest release, as `konzilo new-site` needs, or for `konzilo new-site --major <major>` the newest of that major. In a site's folder on a server, one that holds `server.env`, the same command runs the release the site runs, on Node from that release's image, asking the address only where the site runs none yet, so that only `konzilo update` takes another ([Updating a site on a server](#updating-a-site-on-a-server)).
 

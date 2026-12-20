@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Writes the part of Konzilo's script for a developer's computer, compose/konzilo-computer.sh, that
 // it carries of the core: the major of Node versions.env pins, NODE_RELEASE's, which it checks the
-// computer's against; and launcher_files(), which writes the launcher, each module of src/launcher/
-// as it is, a package.json that makes them modules, and the core's maintainers' public key,
-// compose/image-signing-key.pub, into the folder it is given. The script is one file, which a person
+// computer's against; the release it is of, package.json's version, which it records beside the
+// launcher, so that a script of an older release never puts back an older launcher; and
+// launcher_files(), which writes the launcher, each module of src/launcher/ as it is, a package.json
+// that makes them modules, and the core's maintainers' public key, compose/image-signing-key.pub,
+// into the folder it is given. The script is one file, which a person
 // fetches and checks by its SHA-256 alone, so it carries them rather than reading them; a test
 // holds that part to what this writes (tests/computer-script.test.js).
 //
@@ -35,6 +37,9 @@ export function launcherFiles(root = ROOT) {
   return files;
 }
 
+// The release the tree at `root` is of, its package.json's version.
+const releaseOf = (root) => JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+
 // The major of Node versions.env pins, by scripts/versions.
 function nodeMajor(root) {
   const read = spawnSync('sh', [join(root, 'scripts', 'versions'), 'NODE_RELEASE'], { encoding: 'utf8' });
@@ -55,6 +60,9 @@ export function written(text, root = ROOT) {
     '# against.',
     `NODE_MAJOR=${nodeMajor(root)}`,
     '',
+    '# The release this script is of, package.json\'s version, which it records beside the launcher.',
+    `RELEASE=${releaseOf(root)}`,
+    '',
     '# Writes the launcher into the folder `$1`: src/launcher/, a package.json that makes its files',
     '# modules, and the core\'s maintainers\' public key, which it checks each release\'s files against.',
     'launcher_files() {',
@@ -69,7 +77,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const made = written(text);
   if (process.argv[2] === '--check') {
     if (made !== text) {
-      console.error('computer-script: compose/konzilo-computer.sh is not as src/launcher/, compose/image-signing-key.pub and versions.env write it: run node scripts/computer-script.js');
+      console.error('computer-script: compose/konzilo-computer.sh is not as src/launcher/, compose/image-signing-key.pub, versions.env and package.json write it: run node scripts/computer-script.js');
       process.exitCode = 1;
     }
   } else if (made !== text) {

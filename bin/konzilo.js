@@ -34,6 +34,7 @@ import { momentOf } from '../src/format/moment.js';
 import { markedRestore } from '../src/update/restore-mark.js';
 import { checkImages, serverOf, startSite, updateSite } from '../src/update/update.js';
 import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
+import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
 
 const log = (line) => process.stderr.write(`konzilo: ${line}\n`);
 const args = process.argv.slice(2);
@@ -57,6 +58,8 @@ if (command === undefined) {
 }
 
 try {
+  // A command is taken by the table alone (src/konzilo-commands.js), so that none is taken unlisted.
+  if (!KONZILO_COMMANDS.includes(command)) throw new UsageError(command.startsWith('-') ? `unknown option '${command}'` : `unknown command '${command}'`);
   if (command === 'export') {
     const request = exportRequest(rest);
     const warning = lockWarning(request);
@@ -112,11 +115,11 @@ try {
     };
     process.exitCode = await developerCommand(command, rest, { folder, site: process.env.KONZILO_SITE_DIR || folder, release: process.env.KONZILO_RELEASE || coreVersion(), env: process.env, log, say: (text) => process.stdout.write(text), gitConfig });
   } else {
-    throw new UsageError(command.startsWith('-') ? `unknown option '${command}'` : `unknown command '${command}'`);
+    throw new Error(`konzilo lists the command ${command}, and takes it nowhere`);
   }
 } catch (error) {
   if (error instanceof UsageError) {
-    const own = ['export', 'import', 'restore', 'start', 'update', 'first-password', ...DEVELOPER_COMMANDS].includes(command) ? ` ${command}` : '';
+    const own = KONZILO_COMMANDS.includes(command) ? ` ${command}` : '';
     process.stderr.write(`konzilo: ${error.message}\nTry 'konzilo${own} --help' for more information.\n`);
     process.exit(2);
   }

@@ -414,6 +414,9 @@ function checkPresentations(described, components) {
 // site's icons and manifest, and fails a site with a file of its own at any
 // of their addresses. It gives Astro Konzilo's image service.
 //
+// Its options are INTEGRATION_OPTIONS, which it reads alone, each described below:
+// Konzilo's public API lists them (docs/public-api.md), held to this list.
+//
 // `directives`: the site's own component for a directive the rule data
 // registers, by the directive's name, as a path from the site's
 // root (`{ form: './src/components/Form.astro' }`), or a package's by its
@@ -476,7 +479,9 @@ function checkPresentations(described, components) {
 // content's links as numbered notes (link-notes.js, ADR 0085), in its
 // published pages, the live preview and share links alike; on by default.
 // Off, no page holds them; a paged list's printed line is written either way.
-export default function konzilo({ directives = {}, presentations = {}, emptyList, formTexts = {}, texts = {}, searchPage, termPage, bodyStyles, bodyClass, tokens, images, linkNotes = true } = {}) {
+export const INTEGRATION_OPTIONS = Object.freeze(['directives', 'presentations', 'emptyList', 'formTexts', 'texts', 'searchPage', 'termPage', 'bodyStyles', 'bodyClass', 'tokens', 'images', 'linkNotes']);
+export default function konzilo(given = {}) {
+  const { directives = {}, presentations = {}, emptyList, formTexts = {}, texts = {}, searchPage, termPage, bodyStyles, bodyClass, tokens, images, linkNotes = true } = Object.fromEntries(INTEGRATION_OPTIONS.map((name) => [name, given?.[name]]));
   if (typeof linkNotes !== 'boolean') throw new Error('Konzilo: linkNotes must be true or false');
   const siteBodyStyles = bodyStylesOf({ bodyStyles, bodyClass });
   const contexts = imageContexts(images);

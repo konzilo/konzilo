@@ -80,12 +80,13 @@ KONZILO_FILE
 // array of releases, each `{ tag_name, draft, prerelease, assets: [{ name, browser_download_url }] }`,
 // with the next page, where there is one, in a `Link` header's `rel="next"`, as GitHub pages it.
 //
-// GitHub answers a signed-out client 60 times an hour from one address, so the launcher on a
-// computer keeps the last answer in the store and asks again only once it is older than a while.
+// GitHub answers 60 requests an hour from one IP address signed out, so the launcher on a computer
+// keeps the last answer in the store and asks again only once it is older than a while.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { writeWhole } from './files.js';
 import { versionOf } from './pick.js';
 
 export const RELEASE_ADDRESS = 'https://api.github.com/repos/konzilo/konzilo/releases?per_page=100';
@@ -99,6 +100,10 @@ const PAGES = 10;
 
 // How long it waits for each answer.
 const WAIT = 20_000;
+
+// Why the fetch that failed with `error` failed, as Node's fetch says it: the code or the message of
+// its cause, else its own message.
+export const whyUnfetched = (error) => error.cause?.code ?? error.cause?.message ?? error.message;
 
 // The address did not answer, or answered with nothing it could read: `why` says how.
 export class AddressSilence extends Error {
@@ -156,7 +161,7 @@ export async function listedReleases({ address, store, maxAge = 0, fetch: get = 
       // type, application/vnd.github+json, has been answered 500 without a compressed answer asked.
       answer = await get(page, { headers: { accept: 'application/json', 'user-agent': 'konzilo' }, signal: AbortSignal.timeout(WAIT) });
     } catch (error) {
-      throw new AddressSilence(address, error.cause?.code ?? error.cause?.message ?? error.message);
+      throw new AddressSilence(address, whyUnfetched(error));
     }
     if (!answer.ok) throw new AddressSilence(address, `it answered ${answer.status}${answer.statusText ? ` ${answer.statusText}` : ''}`);
     try {
@@ -168,11 +173,23 @@ export async function listedReleases({ address, store, maxAge = 0, fetch: get = 
   }
   if (store) {
     mkdirSync(store, { recursive: true });
-    const file = keptFile(store);
-    writeFileSync(`${file}.new-${process.pid}`, `${JSON.stringify({ address, read: now, releases })}\n`);
-    renameSync(`${file}.new-${process.pid}`, file);
+    writeWhole(keptFile(store), `${JSON.stringify({ address, read: now, releases })}\n`);
   }
   return { releases, asked: true };
+}
+KONZILO_FILE
+	cat >"$1/files.js" <<'KONZILO_FILE'
+// How the launcher writes a file of its store (store.js, address.js): whole or not at all, written
+// beside it and renamed into place, so that a reader never meets half of one, however the run that
+// writes it ends.
+
+import { renameSync, writeFileSync } from 'node:fs';
+
+// `text` written to `file` whole or not at all.
+export function writeWhole(file, text) {
+  const beside = `${file}.new-${process.pid}`;
+  writeFileSync(beside, text);
+  renameSync(beside, file);
 }
 KONZILO_FILE
 	cat >"$1/main.js" <<'KONZILO_FILE'
@@ -469,6 +486,13 @@ export function compareVersions(a, b) {
   return 0;
 }
 
+// A major as a site's files name it, and as majorOf() gives it: a whole number from 1, or below
+// 1.0.0 the minor after `0.`, with no leading zero.
+export const MAJOR = new RegExp(`^(?:[1-9]\\d*|0\\.${NUMBER})$`);
+
+// Whether `text` is a major as a site's files name it, such as `1` or `0.43`.
+export const isMajor = (text) => typeof text === 'string' && MAJOR.test(text);
+
 // The major of the version `text` as a site's files name it: `1` for 1.4.2, and below 1.0.0 the
 // minor, `0.43` for 0.43.2.
 export function majorOf(text) {
@@ -554,11 +578,14 @@ KONZILO_FILE
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { isMajor } from './pick.js';
+
 // What the launcher will not do, said in plain words; it exits 1.
 export class LauncherRefusal extends Error {}
 
-// A major as a site's files name it.
-export const MAJOR = /^(?:[1-9]\d*|0\.(?:0|[1-9]\d*))$/;
+// A major as a site's files name it, as pick.js gives its form, for main.js and src/developer/.
+export { MAJOR } from './pick.js';
+
 const HOW = 'engines.konzilo names the major of Konzilo a site is made for, such as "1", or below 1.0.0 the minor, such as "0.43"';
 
 // The `package.json` in `folder`: { file, manifest }, `manifest` null where there is none, and
@@ -580,7 +607,7 @@ function majorNamed(folder, { file, manifest, error }) {
   if (manifest === null) throw new LauncherRefusal(`the site's folder, ${folder}, holds no package.json, whose ${HOW}`);
   const named = manifest?.engines?.konzilo;
   if (named === undefined) throw new LauncherRefusal(`the site's ${file} names no major of Konzilo: ${HOW}`);
-  if (typeof named !== 'string' || !MAJOR.test(named)) throw new LauncherRefusal(`the site's ${file} names engines.konzilo ${JSON.stringify(named)}, which is no major: ${HOW}`);
+  if (!isMajor(named)) throw new LauncherRefusal(`the site's ${file} names engines.konzilo ${JSON.stringify(named)}, which is no major: ${HOW}`);
   return named;
 }
 
@@ -610,9 +637,11 @@ KONZILO_FILE
 //     cli/node_modules/@kntnt/konzilo/   the package, its dependencies beside it by the release's lock
 //   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before }; the id
 //                                    the first 16 hex of its path's SHA-256, `outside` outside one
+//   <store>/holds/<pid>              the release a launcher still running runs, by its pid
 //   <store>/listed.json              the release address's last answer (address.js)
 //   <store>/node/<NODE_RELEASE>-<digest>/node   on a server, Node from the release's image
-//   <store>/command/                 the launcher, as the computer's script installs it
+//   <store>/command                  the launcher, as the computer's script installs it: a link
+//                                    to command.a or command.b, the other the launcher before
 //
 // A release is fetched into releases/.new-*, and renamed into place once whole, so that a release
 // that stopped half way is never taken for one.
@@ -623,7 +652,8 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 
-import { releaseFiles } from './address.js';
+import { releaseFiles, whyUnfetched } from './address.js';
+import { writeWhole } from './files.js';
 import { compareVersions, majorOf, versionOf } from './pick.js';
 import { LauncherRefusal } from './site.js';
 import { checkFile } from './signatures.js';
@@ -654,12 +684,6 @@ export function storedReleases(store) {
 // The file of what the site's folder `folder` runs, or of what runs outside a site's folder, null.
 const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 'outside' : createHash('sha256').update(folder).digest('hex').slice(0, 16)}.json`);
 
-// `text` written to `file` whole or not at all.
-function writeWhole(file, text) {
-  writeFileSync(`${file}.new-${process.pid}`, text);
-  renameSync(`${file}.new-${process.pid}`, file);
-}
-
 // What the site's folder `folder` runs, null outside one: { folder, release, before }, `release` the
 // release in use and `before` the one it ran before, or null where it has run none.
 export function siteRecord(store, folder) {
@@ -670,9 +694,25 @@ export function siteRecord(store, folder) {
   }
 }
 
+// The file of the hold of the process `pid` on the release it runs.
+const holdFile = (store, pid) => join(store, 'holds', String(pid));
+
+// Whether the process `pid` runs, on this machine; one of another account's runs too.
+function running(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
+
 // Records that the site's folder `folder`, null outside one, runs the release `version`, the one in
-// use before it becoming the one before.
+// use before it becoming the one before, and that this process runs it, so that removeUnused keeps
+// it while the process runs, however far the folder's record moves on meanwhile.
 export function recordUse(store, folder, version) {
+  mkdirSync(join(store, 'holds'), { recursive: true });
+  writeWhole(holdFile(store, process.pid), `${version}\n`);
   const record = siteRecord(store, folder);
   if (record?.release === version) return;
   mkdirSync(join(store, 'sites'), { recursive: true });
@@ -694,13 +734,34 @@ function nodeImage(core) {
   return { image: `node:${release}-bookworm-slim@sha256:${digest}`, kept: `${release}-${digest.slice(0, 12)}` };
 }
 
-// Removes each release no site's folder runs or ran before that is older than one of its major a
-// folder runs, or, where no folder runs one of its major, that was taken an hour ago or more, so
-// that one another run has just taken stays; a record of a site's folder that is gone; and on a
-// server, Node of a release removed.
+// The releases launchers still running run, by their holds, each hold of a process that has ended
+// removed.
+function heldReleases(store) {
+  const holds = join(store, 'holds');
+  const held = new Set();
+  for (const name of existsSync(holds) ? readdirSync(holds).filter((one) => /^\d+$/.test(one)) : []) {
+    if (!running(Number(name))) {
+      rmSync(join(holds, name), { force: true });
+      continue;
+    }
+    try {
+      const version = readFileSync(join(holds, name), 'utf8').trim();
+      if (versionOf(version)) held.add(version);
+    } catch {
+      // Removed meanwhile by another clean-up, its process having ended.
+    }
+  }
+  return held;
+}
+
+// Removes each release that no site's folder runs or ran before, and that no launcher still running
+// runs, that is older than one of its major a folder runs, or, where no folder runs one of its major,
+// that was taken an hour ago or more, so that one another run has just taken stays; a record of a
+// site's folder that is gone; the hold of a process that has ended; and on a server, Node of a
+// release removed.
 export function removeUnused(store) {
+  const staying = heldReleases(store);
   const sites = join(store, 'sites');
-  const named = new Set();
   const inUse = [];
   for (const name of existsSync(sites) ? readdirSync(sites).filter((one) => one.endsWith('.json')) : []) {
     let record;
@@ -713,7 +774,7 @@ export function removeUnused(store) {
       rmSync(join(sites, name), { force: true });
       continue;
     }
-    for (const version of [record?.release, record?.before]) if (versionOf(version)) named.add(version);
+    for (const version of [record?.release, record?.before]) if (versionOf(version)) staying.add(version);
     if (versionOf(record?.release)) inUse.push(record.release);
   }
   const folder = join(store, 'releases');
@@ -724,7 +785,7 @@ export function removeUnused(store) {
       if (Date.now() - statSync(at).mtimeMs > 86_400_000) rmSync(at, { recursive: true, force: true });
       continue;
     }
-    if (!versionOf(name) || named.has(name)) continue;
+    if (!versionOf(name) || staying.has(name)) continue;
     const ofMajor = inUse.filter((version) => majorOf(version) === majorOf(name));
     const taken = existsSync(join(at, 'ready')) ? statSync(join(at, 'ready')).mtimeMs : 0;
     if (ofMajor.length > 0 ? ofMajor.some((version) => compareVersions(name, version) < 0) : Date.now() - taken > 3_600_000) {
@@ -804,7 +865,7 @@ export async function fetchRelease({ store, release: { version, files }, key, se
       try {
         answer = await get(url, { headers: { 'user-agent': 'konzilo' }, signal: AbortSignal.timeout(300_000) });
       } catch (error) {
-        throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: ${error.cause?.code ?? error.cause?.message ?? error.message}`);
+        throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: ${whyUnfetched(error)}`);
       }
       if (!answer.ok) throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: it answered ${answer.status}`);
       writeFileSync(join(work, name), Buffer.from(await answer.arrayBuffer()));

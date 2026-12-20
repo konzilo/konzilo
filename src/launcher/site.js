@@ -9,11 +9,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { isMajor } from './pick.js';
+
 // What the launcher will not do, said in plain words; it exits 1.
 export class LauncherRefusal extends Error {}
 
-// A major as a site's files name it.
-export const MAJOR = /^(?:[1-9]\d*|0\.(?:0|[1-9]\d*))$/;
+// A major as a site's files name it, as pick.js gives its form, for main.js and src/developer/.
+export { MAJOR } from './pick.js';
+
 const HOW = 'engines.konzilo names the major of Konzilo a site is made for, such as "1", or below 1.0.0 the minor, such as "0.43"';
 
 // The `package.json` in `folder`: { file, manifest }, `manifest` null where there is none, and
@@ -35,7 +38,7 @@ function majorNamed(folder, { file, manifest, error }) {
   if (manifest === null) throw new LauncherRefusal(`the site's folder, ${folder}, holds no package.json, whose ${HOW}`);
   const named = manifest?.engines?.konzilo;
   if (named === undefined) throw new LauncherRefusal(`the site's ${file} names no major of Konzilo: ${HOW}`);
-  if (typeof named !== 'string' || !MAJOR.test(named)) throw new LauncherRefusal(`the site's ${file} names engines.konzilo ${JSON.stringify(named)}, which is no major: ${HOW}`);
+  if (!isMajor(named)) throw new LauncherRefusal(`the site's ${file} names engines.konzilo ${JSON.stringify(named)}, which is no major: ${HOW}`);
   return named;
 }
 
