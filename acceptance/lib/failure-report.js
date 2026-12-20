@@ -141,8 +141,9 @@ export function browserNote({ kind, engine, error, text, method, url, status, fr
 // as its folder holds them, say: of each build that read any, when it ended, its outcome, the files
 // that waited for the feed and each push, `seen` when the builder first read it and `named` when it
 // found the feed to name who pushed it, or null where it had not (src/build/roles.js); and each
-// push still waited for. Lines it cannot read it passes by.
-export function pushesOf(log = '', waiting = null) {
+// push still waited for. Lines it cannot read it passes by, and every text goes through
+// scripts/sanitise.js, the site's own `secrets` first, which keeps a commit's first characters.
+export function pushesOf(log = '', waiting = null, { secrets = [] } = {}) {
   const builds = String(log ?? '').split('\n').flatMap((line) => {
     try {
       const { at, outcome, unconfirmed, pushes } = JSON.parse(line);
@@ -157,7 +158,7 @@ export function pushesOf(log = '', waiting = null) {
   } catch {
     held = {};
   }
-  return { builds: builds.slice(-10), waiting: Object.entries(held ?? {}).map(([commit, push]) => ({ commit, ...push })) };
+  return sanitisedValue({ builds: builds.slice(-10), waiting: Object.entries(held ?? {}).map(([commit, push]) => ({ commit, ...push })) }, { secrets });
 }
 
 const docker = (args, options = {}) => spawnSync('docker', args, { encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * MiB, ...options });
@@ -232,7 +233,7 @@ function collect(site, since) {
   const builder = services.find(({ service, state }) => service === 'builder' && state === 'running');
   const builds = builder ? docker(['exec', builder.container, 'tail', '-n', '30', '/control/build-log.jsonl'], { timeout: 20_000 }) : null;
   const waiting = builder ? docker(['exec', builder.container, 'cat', '/work/roles/pushes-waiting.json'], { timeout: 20_000 }) : null;
-  const pushes = builder ? pushesOf(builds?.status === 0 ? builds.stdout : '', waiting?.status === 0 ? waiting.stdout : null) : null;
+  const pushes = builder ? pushesOf(builds?.status === 0 ? builds.stdout : '', waiting?.status === 0 ? waiting.stdout : null, { secrets }) : null;
   return { secrets, answered, services, logs, ended, events: happened.slice(-200), builds: builds?.status === 0 ? linesOf(builds.stdout, secrets, 1000) : null, pushes };
 }
 

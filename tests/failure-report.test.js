@@ -161,13 +161,13 @@ test('keeps, of each build in the log\'s tail that read a push, when it read it 
     'not a line of the log',
     JSON.stringify({ at: '2026-12-20T12:00:42.000Z', site: 'a-site', outcome: 'live', failures: [], pushes: [{ commit: 'c2', seen: '2026-12-20T12:00:00.000Z', named: '2026-12-20T12:00:40.000Z', late: true }] }),
   ].join('\n');
-  const waiting = JSON.stringify({ c3: { seen: '2026-12-20T12:01:00.000Z' } });
+  const waiting = JSON.stringify({ '3cffd45f5e67093ea966f5ad988865275b4cb9eb': { seen: '2026-12-20T12:01:00.000Z' } });
   assert.deepEqual(pushesOf(log, waiting), {
     builds: [
       { at: '2026-12-20T12:00:16.000Z', outcome: 'live', unconfirmed: ['settings.json'], pushes: [{ commit: 'c2', seen: '2026-12-20T12:00:00.000Z', named: null, waiting: true }] },
       { at: '2026-12-20T12:00:42.000Z', outcome: 'live', pushes: [{ commit: 'c2', seen: '2026-12-20T12:00:00.000Z', named: '2026-12-20T12:00:40.000Z', late: true }] },
     ],
-    waiting: [{ commit: 'c3', seen: '2026-12-20T12:01:00.000Z' }],
-  });
+    waiting: [{ commit: '3cffd45f…', seen: '2026-12-20T12:01:00.000Z' }],
+  }, 'a commit kept to its first characters, as everywhere in a report');
   assert.deepEqual(pushesOf('', null), { builds: [], waiting: [] }, 'a builder that waits for none');
 });
