@@ -2387,7 +2387,9 @@ describe('a site with demo content of its own, in Compose', () => {
 // repository, each member's form names the other under *Published with*, the *Publishing* page
 // shows them waiting as one set, and both go out in one build at the report's moment. The images
 // are built first, so that the moments, a few minutes after the demo content is written, lie after
-// the first build.
+// the first build. Both moments are whole minutes from one base, two minutes apart, so that a look
+// at the site and the content repository lies strictly between them, after the clock has looked at
+// the earlier one and a build it asked for then would have ended.
 describe('a site whose demo content holds a publishing set, in Compose', () => {
   let site;
   let token;
@@ -2402,14 +2404,20 @@ describe('a site whose demo content holds a publishing set, in Compose', () => {
   const text = async (repository, path) => Buffer.from((await api(`/repos/${site.name}/${repository}/contents/${path}`)).content, 'base64').toString();
   const posts = async () => (await (await fetch(`${site.origin.admin}/_konzilo/status`, { headers: { authorization: `token ${token}` } })).json()).posts;
   const wait = (ms) => new Promise((go) => setTimeout(go, ms));
-  const at = (minutes) => new Date(Math.ceil((Date.now() + minutes * 60_000) / 60_000) * 60_000).toISOString().replace('.000', '');
+  const moment = (at) => new Date(at).toISOString().replace('.000', '');
+  // The look between the moments: 20 seconds before the later one, which leaves a build the clock
+  // asked for at the earlier one, at the start of its minute, 100 seconds to end.
+  const lookAt = () => new Date(moments.later).getTime() - 20_000;
 
   before(async () => {
     site = await makeSite({ name: `accept-set-${process.pid}` });
     site.compose('build');
     const folder = join(site.directory, 'demo-content');
     await writeOwnDemoContent(folder);
-    moments = { earlier: at(3), later: at(4) };
+    // At least two minutes ahead, which a start, its first build and the look in the editor take
+    // about a minute of.
+    const base = Math.ceil((Date.now() + 2 * 60_000) / 60_000) * 60_000;
+    moments = { earlier: moment(base), later: moment(base + 2 * 60_000) };
     writeDemoSet(folder, moments);
     site.up();
     token = site.state('instance-token');
@@ -2417,7 +2425,7 @@ describe('a site whose demo content holds a publishing set, in Compose', () => {
       const held = await text('source', place);
       for (const [name, { title }] of Object.entries(DEMO_SET)) if (held.includes(`title: "${title}"`)) ids[name] = /([0-9a-f]{12})\.md$/.exec(place)[1];
     }
-    assert.ok(Date.now() < new Date(moments.later).getTime() - 60_000, `the start took until ${new Date().toISOString()}, too close to the set's moment, ${moments.later}`);
+    assert.ok(Date.now() < lookAt() - 60_000, `the start took until ${new Date().toISOString()}, too close to the look between the set's moments, ${moments.earlier} and ${moments.later}`);
   }, { timeout: 900_000 });
 
   after(() => site?.remove());
@@ -2474,10 +2482,18 @@ describe('a site whose demo content holds a publishing set, in Compose', () => {
 
   test('goes out in one build at the moment the later member is due, the earlier one held until then', async () => {
     const address = ({ slug }) => `${site.origin.site}/${slug}/`;
-    // A minute after the earlier moment, which the clock looks at each minute, the release still waits.
-    await wait(Math.max(0, new Date(moments.earlier).getTime() + 70_000 - Date.now()));
-    if (Date.now() < new Date(moments.later).getTime()) assert.equal((await fetch(address(DEMO_SET.release))).status, 404, 'held until the report is due');
-    const deadline = new Date(moments.later).getTime() + 150_000;
+    const later = new Date(moments.later).getTime();
+    const inContent = async ({ slug }) => (await fetch(`${site.origin.git}/api/v1/repos/${site.name}/content/contents/articles/${slug}.md`, { headers: { authorization: `token ${token}` } })).status;
+    // Between the moments, neither has gone out: the release waits for the report, and the report
+    // for its own moment. A look that cannot come between them fails, since it would prove nothing.
+    assert.ok(Date.now() < lookAt(), `the look between the set's moments, at ${new Date(lookAt()).toISOString()}, was missed`);
+    await wait(lookAt() - Date.now());
+    for (const one of Object.values(DEMO_SET)) {
+      assert.equal((await fetch(address(one))).status, 404, `${one.title} is not on the site before the report is due`);
+      assert.equal(await inContent(one), 404, `${one.title} is not in the content repository before the report is due`);
+    }
+    assert.ok(Date.now() < later, `the look between the set's moments ended at ${new Date().toISOString()}, after the later one`);
+    const deadline = later + 150_000;
     let out = false;
     while (!out && Date.now() < deadline) {
       out = (await Promise.all(Object.values(DEMO_SET).map(async (one) => (await fetch(address(one))).status === 200))).every(Boolean);
@@ -2486,8 +2502,11 @@ describe('a site whose demo content holds a publishing set, in Compose', () => {
     assert.ok(out, 'both are on the site');
     for (const one of Object.values(DEMO_SET)) assert.match(await (await fetch(address(one))).text(), new RegExp(one.words));
     // One build is one commit of the content repository, which brought both.
-    const first = async (slug) => (await api(`/repos/${site.name}/content/commits?path=articles/${slug}.md&limit=50`)).at(-1).sha;
-    assert.equal(await first(DEMO_SET.release.slug), await first(DEMO_SET.report.slug));
+    const first = async (slug) => (await api(`/repos/${site.name}/content/commits?path=articles/${slug}.md&limit=50`)).at(-1);
+    const [release, report] = [await first(DEMO_SET.release.slug), await first(DEMO_SET.report.slug)];
+    assert.equal(release.sha, report.sha);
+    // Made by a build at the later moment or after, by the site's own clock, as the scheduler's is.
+    assert.ok(new Date(release.commit.committer.date).getTime() >= later, `the commit that brought both was made at ${release.commit.committer.date}, before ${moments.later}`);
     for (const one of Object.values(DEMO_SET)) assert.match(await text('content', `articles/${one.slug}.md`), new RegExp(`^date: ${moments.later}$`, 'm'));
   }, { timeout: 900_000 });
 });
