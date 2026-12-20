@@ -326,6 +326,8 @@ test('a red gate stays red without the checks and ten clean runs alone on the co
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 3, passed: 3, reds: 0, clean: true } }))), [4]);
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: false } }))), [4]);
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, profile: 'free' } }))), [4]);
+  // Ten runs of the tests a name picks out are not ten runs of the file.
+  assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, pattern: 'in chromium$' } }))), [4]);
   assert.deepEqual(unmet(settle(settling({ repeat: null }))), [4]);
 });
 
