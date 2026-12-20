@@ -11,7 +11,7 @@ const entries = (list) => Object.freeze(list.map((entry) => Object.freeze(entry)
 // another path, or at the folder a setting of src/arrangement.js names. Forgejo and Typesense are
 // the vendors' programs, named where they write or read a folder of the core's.
 export const FIXED_FOLDERS = entries([
-  { folder: '/site', writes: [], reads: ['seed', 'builder', 'editors', 'visitors', 'preview', 'sources', 'backup', 'collect'] },
+  { folder: '/site', writes: ['develop'], reads: ['seed', 'builder', 'editors', 'visitors', 'preview', 'sources', 'backup', 'collect'] },
   { folder: '/state', writes: ['seed'], reads: ['code', 'backup', 'collect'] },
   { folder: '/builder-secret', writes: ['seed'], reads: ['builder'], at: { builder: 'KONZILO_FOLDER_SECRET' } },
   { folder: '/preview-secret', writes: ['seed'], reads: ['preview'], at: { preview: 'KONZILO_FOLDER_SECRET' } },

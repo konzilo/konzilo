@@ -1,0 +1,1 @@
+A file a throwaway key signed, for the launcher's check of a cosign bundle.

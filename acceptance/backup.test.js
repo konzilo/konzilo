@@ -123,7 +123,7 @@ describe('a backup taken from within the project, and a restore that makes every
     const zone = JSON.parse(readFileSync(join(site.directory, 'site-description.json'), 'utf8')).timeZone ?? UTC;
     const minute = partsOf(Date.now() + 150_000, zone).minute;
     Object.assign(site.env, {
-      COMPOSE_FILE: 'compose.yaml:compose.backup.yaml',
+      COMPOSE_FILE: `${join(core, 'compose/compose.yaml')}:compose.backup.yaml`,
       KONZILO_BACKUP_1: '/destination/restic',
       KONZILO_BACKUP_1_LEVEL: 'custom',
       KONZILO_BACKUP_TIMES: `*:${minute}`,

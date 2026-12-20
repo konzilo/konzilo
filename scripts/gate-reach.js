@@ -63,7 +63,6 @@ export function gateCode(read) {
 // A program of the tree that is neither Node nor here, nor under what no measure reaches, cannot
 // be followed.
 export const PROGRAMS = {
-  'bin/new-site': { trees: ['site-template/files'], files: ['scripts/versions', 'versions.env', 'compose/image-signing-key.pub', 'src/core-signatures.js'] },
   'scripts/versions': { trees: [], files: ['versions.env'] },
 };
 

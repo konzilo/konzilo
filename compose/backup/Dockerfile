@@ -87,6 +87,9 @@ COPY package.json package-lock.json ./
 COPY --from=dependencies /konzilo/node_modules node_modules
 COPY bin bin
 COPY src src
+# The built-in templates' site description, which gives the time zone of a site with no templates of
+# its own (ADR 0011).
+COPY site-template/files/site-description.json site-template/files/site-description.json
 USER 1000:1000
 # Node's image starts each command through a shell script, which no shell here could run.
 ENTRYPOINT []

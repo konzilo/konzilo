@@ -34,3 +34,4 @@ Precedence over any conflicting skill, README, or other doc unless the user over
 - `TRADEMARKS.md` — read when writing how the name Konzilo may be used
 - `SITE-EXCEPTION.md` — read before moving code between the core and the site template, or giving a site a new way to hand the core a template, since both move the line between what the license covers and what a site may keep
 - `docs/site-design.md` — read when changing a class, a state or a custom property the core's markup has; the same change updates it
+- `docs/public-api.md` — read when a change adds, changes or removes what a site's own files rely on, what a site's code adds to the core or what an editor uses, or when numbering a release; the same change updates it

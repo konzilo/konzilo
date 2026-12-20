@@ -172,7 +172,7 @@ test("a file that starts a site keeps its pass across a change to a module none 
   const store = reachStore(join(work, 'gate-reach'));
   try {
     mkdirSync(join(folder, 'builder'), { recursive: true });
-    writeFileSync(join(folder, `${hostname()}-1-a.reach`), `# ["node","${FILE}"]\nf ${FILE}\nf acceptance/lib/site.js\nx bin/new-site\n`);
+    writeFileSync(join(folder, `${hostname()}-1-a.reach`), `# ["node","${FILE}"]\nf ${FILE}\nf acceptance/lib/site.js\nx bin/konzilo.js\n`);
     writeFileSync(join(folder, 'builder', 'b0b0-7-a.reach'), '# ["node","/konzilo/bin/konzilo-builder.js"]\nf bin/konzilo-builder.js\nf src/astro/tables.js\n');
     const env = {};
     const kept = keptRecords({ reach: folder, directory: '/sites/x', env, docker: dockerOf().docker });

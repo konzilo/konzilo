@@ -7,10 +7,8 @@
 // `.env`, as the server's own `docker compose` does.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { isLocalName } from '../local-names.js';
+import { siteCompose, siteComposeEnvironment } from '../site-compose.js';
 import { Refusal } from './refusal.js';
 
 // What the site's Compose project, or Docker, keeps the command from, said in plain words.
@@ -53,13 +51,12 @@ export function projectOf(config) {
 // A command's failure, with what it said.
 const failed = (what, { status, stderr }) => new Error(`${what} failed (${status}): ${String(stderr ?? '').trim()}`);
 
-// The environment `environment` Compose is run in from the site's folder `folder`: as it is, but
-// with COMPOSE_ENV_FILES naming the site's `.env` and then its `server.env`, where the folder holds
-// a server's settings and the environment names no files of its own, since Compose reads no second
-// file of settings by itself (compose/README.md, A site on a server of its own).
+// The environment `environment` Compose is run in from the site's folder `folder`: the release's
+// Compose file, the site's folder, and the site's `.env`, its `server.env` after it where the folder
+// holds a server's settings, and the release's pins, as every Compose command of a site has them
+// (src/site-compose.js, compose/README.md, A site on a server of its own).
 export function composeEnvironment(folder, environment = process.env) {
-  if (environment.COMPOSE_ENV_FILES || !existsSync(join(folder, 'server.env'))) return environment;
-  return { ...environment, COMPOSE_ENV_FILES: ['.env', 'server.env'].filter((file) => existsSync(join(folder, file))).join(',') };
+  return siteComposeEnvironment({ site: folder, env: environment });
 }
 
 // Docker, as the command uses it, from the site's folder `folder` with the environment `given`, a
@@ -67,8 +64,10 @@ export function composeEnvironment(folder, environment = process.env) {
 // containers.
 export function dockerOf({ folder, env: given = process.env }) {
   const env = composeEnvironment(folder, given);
+  // Docker's arguments, a Compose command's with the site's folder as its project's.
+  const full = (args) => (args[0] === 'compose' ? siteCompose(folder, args.slice(1)) : args);
   const sync = (args, { input } = {}) => {
-    const done = spawnSync('docker', args, { cwd: folder, env, input, maxBuffer: 1 << 28 });
+    const done = spawnSync('docker', full(args), { cwd: folder, env, input, maxBuffer: 1 << 28 });
     if (done.error?.code === 'ENOENT') throw new ProjectRefusal('Docker is not installed here, or not on the PATH: run the command on the machine whose Docker runs the site');
     if (done.error) throw done.error;
     return done;
@@ -79,7 +78,7 @@ export function dockerOf({ folder, env: given = process.env }) {
     return done.stdout.toString();
   };
   // The backup's program with `args` in a container of `service`'s own.
-  const programIn = (service, args) => spawn('docker', ['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args], { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const programIn = (service, args) => spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] });
   // The arguments of a throwaway container: removed when it ends, with no network, with each of
   // `volumes`, by its name in Docker, at its path.
   const throwaway = ({ image, volumes = {}, user, entrypoint, interactive = false, command }) => [

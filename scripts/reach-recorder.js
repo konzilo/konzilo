@@ -183,11 +183,14 @@ const pathOf = (value) => {
 
 // npm installing a site's dependencies copies the core into it, where the copy records what reads
 // it; npm itself reads every file it copies, which no run depends on. So does the builder's record
-// of what a site's dependencies were installed from, which tells only whether they have changed.
+// of what a site's dependencies were installed from, which tells only whether they have changed,
+// and what links the image's core and Astro into a site's copy, which reads only the commands their
+// package.json names, as the lock holds them too.
+const PREPARING = new Set(['compose/builder/installed-from.js', 'compose/builder/image-packages.js']);
 export const copying = (argv, cwd, roots) => {
   const script = String(argv[1] ?? '');
   if (/(?:^|[/\\])(?:npm-cli|npx-cli)\.js$|[/\\]bin[/\\]np[mx]$/.test(script)) return !treePathOf(resolve(cwd), roots);
-  return treePathOf(resolve(script), roots) === 'compose/builder/installed-from.js';
+  return PREPARING.has(treePathOf(resolve(script), roots));
 };
 
 // A package.json or a lock read by a dependency's own code, such as a resolver, is read for what
