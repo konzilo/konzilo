@@ -22,6 +22,9 @@
 //                   on the commit; without it, the gate runs that part in a container on this
 //                   machine, as the workflow runs it (scripts/linux.sh), which --linux says outright
 //
+// It exits 0 where the gate passed, 1 where it is red, incomplete or cannot run, 2 where it was used
+// wrongly, and 128 and the signal's number where a signal stopped it.
+//
 // Each acceptance file runs alone, timed by the gate, and keeps its pass from an earlier gate
 // while nothing it runs on has changed, which the gate record tells (scripts/gate-passes.js,
 // scripts/gate-record.js, ADR 0102). Each phase is timed too, and the summary names each file as
@@ -74,9 +77,10 @@ const run = async (command, args, cwd, env) => {
 
 const read = (command, args, cwd) => spawnSync(command, args, { cwd, encoding: 'utf8' });
 
-const stop = (message) => {
+// Ends the gate before it ran anything, 1 where it cannot run and 2 where it was used wrongly.
+const stop = (message, status = 1) => {
   console.error(`gate: ${message}`);
-  process.exit(1);
+  process.exit(status);
 };
 
 const install = async (cwd) => (await run('npm', ['ci', '--no-fund'], cwd)) || 'npm ci failed';
@@ -84,7 +88,7 @@ const install = async (cwd) => (await run('npm', ['ci', '--no-fund'], cwd)) || '
 const given = process.argv.slice(2);
 // `linux`: 'here', where the gate runs the Linux part itself, 'workflow', or null for a short check.
 const { short, linux, usage } = optionsOf(given);
-if (usage) stop(usage);
+if (usage) stop(usage, 2);
 
 if (read('git', ['status', '--porcelain'], root).stdout !== '') stop('commit first: the gate checks commits, not a working tree');
 if (!await run('docker', ['info', '--format', 'Docker {{.ServerVersion}}'], root)) stop('Docker is not running');
@@ -219,7 +223,7 @@ const chosen = selectFiles({ files: identity.files, history, current: { parts: i
 let selection = chosen;
 if (mode === 'short') {
   const missing = short.filter((file) => !identity.files.includes(file));
-  if (missing.length > 0) stop(`no acceptance file ${missing.join(', ')} in ${commit}`);
+  if (missing.length > 0) stop(`no acceptance file ${missing.join(', ')} in ${commit}`, 2);
   console.log(`gate --short: a gate now would run ${chosen.filter(({ run: runs }) => runs).length} of ${chosen.length} acceptance files`);
   selection = short.map((file) => ({ file, run: true, why: 'given to the short check' }));
 }

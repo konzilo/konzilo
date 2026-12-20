@@ -106,7 +106,8 @@ const gate = (...args) => spawnSync(process.execPath, [join(core, 'scripts/gate.
 
 test('the gate refuses to leave the Linux part to the workflow beside a short check, which runs no checks, before it reads anything', () => {
   assert.match(gate('--no-such-option').stderr, /^gate: no option --no-such-option: .*--linux-by-workflow$/m);
+  assert.equal(gate('--no-such-option').status, 2);
   const short = gate('--short', 'acceptance/field.test.js', '--linux-by-workflow');
-  assert.equal(short.status, 1);
+  assert.equal(short.status, 2);
   assert.match(short.stderr, /^gate: --short runs no checks, so no --linux-by-workflow$/m);
 });
