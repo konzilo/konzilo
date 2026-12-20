@@ -23,6 +23,7 @@ import { twoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES, openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
 import { routed } from './lib/routes.js';
+import { saveSeen } from './lib/saved.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 // The refusal at Save of a moment alone that has passed.
@@ -330,8 +331,7 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
     const set = (locale) => pane(locale).locator('section.field[data-key-path="group-set"]');
     await set('en_GB').getByRole('checkbox', { name: 'Publish the translations together' }).uncheck();
     assert.equal(await set('sv_SE').getByRole('checkbox').count(), 0, 'read-only in the other language');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await page.getByText('Entry saved.').first().waitFor();
+    await saveSeen(page);
     const id = await idShown();
     const english = frontMatterOf(await fileAt(`articles/en-GB/${id}.md`));
     const swedish = frontMatterOf(await fileAt(`articles/sv-SE/${id}.md`));
@@ -357,8 +357,7 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
       // The Swedish waits for the English programme, which waits for the English opening night: no
       // cycle, since each counts posts in its own language.
       await waitsFor('sv_SE', 'programme');
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await page.getByText('Entry saved.').first().waitFor();
+      await saveSeen(page);
       // The English waits for the English programme: a cycle in English, named by its language.
       await page.getByText('Entry saved.').first().waitFor({ state: 'detached' });
       await waitsFor('en_GB', 'programme');
@@ -388,8 +387,7 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
     await signedIn();
     try {
       await opened('reports', { en_GB: 'The lamp count', sv_SE: 'Lykträkningen' });
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await page.getByText('Entry saved.').first().waitFor();
+      await saveSeen(page);
       id = await idShown();
       const ticks = (locale) => pane(locale).locator('[data-triggers] [data-happened]');
       await ticks('en_GB').first().waitFor({ timeout: 30_000 });
