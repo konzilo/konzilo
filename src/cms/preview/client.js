@@ -199,7 +199,8 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       });
     },
 
-    // The frame has drawn its first page.
+    // The frame's first page is drawn and answers to a click, as the page says, whatever it still
+    // loads, or has loaded, where it says nothing.
     drawn() {
       if (state.drawn) return;
       stopWaiting();
