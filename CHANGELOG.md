@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- An Admin's change to the site's settings, a menu, the redirects, the services or a legal page is no longer refused as no Admin's where Forgejo names who pushed it late, as it does under load, and no longer has to be saved again. While Forgejo has not named who saved it, everything else in its build goes live at once, the change shows as being published, on the *Publishing* page under *Menus and settings* for a file that is no post, and visitors keep the last version an Admin left; once Forgejo names an Admin, the builder takes it live by itself, and refuses it where they are no Admin. A save Forgejo has not named in ten minutes is refused, saying that it could not be confirmed that an Admin saved it, and that saving it again applies it (ADR 0008).
+- A save made while a build was reading who pushed what is no longer lost to the role check, which then refused an Admin's change to the settings as no Admin's however soon Forgejo named who saved it.
+
 ## [0.41.1] – 2026-12-20
 
 ### Fixed
