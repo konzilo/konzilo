@@ -26,6 +26,7 @@ import { readCsv } from '../tests/lib/csv.js';
 import { pdfOf } from '../tests/lib/pdf.js';
 import { declared, FORM, POSTS, PUBLISHER, TERMS, TITLE, translated, writeTwoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
+import { saveSeen } from './lib/saved.js';
 import { makeSite } from './lib/site.js';
 
 // What an editor writes in each language, by collection: a category, and a post of every type, the
@@ -556,8 +557,7 @@ describe('a site in two languages, in Compose', () => {
 
     const written = 'Mira Lunds lyktor på kajen en vinterkväll';
     await alt.fill(written);
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await page.getByText('Entry saved.').first().waitFor();
+    await saveSeen(page);
     for (let tries = 0; tries < 60 && JSON.parse(await sourceText(`authors/sv-SE/${name}`)).image.alt !== written; tries += 1) await page.waitForTimeout(500);
     assert.deepEqual(JSON.parse(await sourceText(`authors/sv-SE/${name}`)).image, { ...english.image, alt: written });
     assert.deepEqual(JSON.parse(await sourceText(`authors/en-GB/${name}`)).image, english.image, 'the English as it was');
@@ -652,6 +652,9 @@ describe('a site in two languages, in Compose', () => {
     test('saves a page with a translation in each language, and shows each language\'s at its prefix, each the other\'s alternate', async () => {
       const { page } = session;
       const saved = page.getByText('Entry saved.');
+      // Sveltia shows one notice for five seconds after a save, so this save's comes once the
+      // notice of the one before has gone.
+      await saved.first().waitFor({ state: 'detached', timeout: 30_000 });
       await choose(POSTS.page.en_GB.title);
       await saved.first().waitFor();
       const id = JSON.parse(await sourceText('settings.json')).startPage?.page;
@@ -739,8 +742,7 @@ describe('a site in two languages, in Compose', () => {
     for (const locale of ['en_GB', 'sv_SE']) assert.equal(await at(`tradeRegister.${locale}`).locator('input, textarea').first().inputValue(), 'Bolagsverket', `the register given once, in ${locale}`);
     const swedishAuthority = 'Göteborgs hamnmyndighet';
     await at('supervisoryAuthority.sv_SE').locator('textarea').fill(swedishAuthority);
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await page.getByText('Entry saved.').first().waitFor();
+    await saveSeen(page);
     const after = JSON.parse(await sourceText('settings.json')).search.publisher;
     assert.deepEqual(after.supervisoryAuthority, { en_GB: PUBLISHER.en_GB.supervisoryAuthority, sv_SE: swedishAuthority });
     assert.deepEqual(after.tradeRegister, { en_GB: 'Bolagsverket', sv_SE: 'Bolagsverket' }, 'a register given once becomes each language\'s');
