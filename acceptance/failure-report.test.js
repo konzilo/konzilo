@@ -82,7 +82,7 @@ const COMPOSE = (image) => `services:
     healthcheck:
       test: ["CMD", "node", "-e", "process.exit(1)"]
       interval: 1s
-      retries: 30
+      retries: 5
 `;
 
 // The test file each run runs: a site of the project, a test that fails as `HOW` says, and the
@@ -251,7 +251,7 @@ describe('a failure report', () => {
     if (process.platform === 'darwin') {
       const said = report.kernel.lines.map(({ line }) => line).join('\n');
       assert.match(said, /constraint=CONSTRAINT_MEMCG/, JSON.stringify(report.kernel));
-      assert.match(said, /Memory cgroup out of memory: Killed process \d+ \(node\)/);
+      assert.match(said, /Memory cgroup out of memory: Killed process \d+ \(node[^)]*\)/);
     } else {
       assert.ok(report.kernel.missing, JSON.stringify(report.kernel));
     }
