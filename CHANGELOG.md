@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- A site's own files hold none of Konzilo, only the major they are made for: its `package.json` names it as `engines.konzilo`, such as `"1"`, and below 1.0.0 `"0.43"`, and lists neither the core nor Astro, which come from Konzilo's images at the newest release of that major. A site holds no `vendor/` and no Compose file of Konzilo's: Konzilo's command runs each Compose command on it with the release's Compose file and the site's own `.env`, and a site's own `compose.override.yaml` after it where it has one. A local copy's secrets are in `local-secrets/` of the site's folder, as before, now named by its path.
+- A site whose `package.json` lists the core or Astro is refused by every command and program, saying that they come from Konzilo's images and naming the line to remove, such as `package.json:9: "astro" comes from Konzilo's images, never from a site's own packages: remove "astro": "7.4.13" from "dependencies"`. A site that installed a listed core no longer runs.
+- `konzilo new-site <name>` makes a site on Konzilo's built-in templates, at the newest release, or of the major `--major` gives: a Git repository of one commit whose folder holds its `package.json` with the major, `.env` with ports of its own, taken from its name, and `KONZILO_PORT_DEV` among them, a local copy's secrets, `.gitignore` and a short README. `bin/new-site` is gone.
+- An archive's own `README.md` says to import it with Konzilo's command, which runs the newest release of the site's major, and an archive made by a later release than the one in use is refused, naming the release and the major to import it with.
+
+### Added
+
+- A site whose folder holds no Astro configuration runs Konzilo's built-in templates, the site template's Astro configuration, site description and `src/`, from the release in use, with their content model, so that a fix of them reaches it with the release. How they look is part of the public API: an intended change of their look is a major.
+- `konzilo eject` writes the built-in templates into the site's folder as its own, at the release in use; the site runs on them from then on, and no update changes them. Only the site template's files are written, and nothing of the core; what they import from the core keeps taking its fixes. Every post valid on the built-in templates stays valid, and a draft keeps its refusals. It refuses where the site has templates of its own, or holds a file it would write, and on a server it commits them.
+- A developer's commands, each in Konzilo's images with the site's folder mounted: `konzilo up`, the whole local copy, saying its addresses once its hosts answer; `konzilo down`; `konzilo code [<name>]`; `konzilo compose <command>`, any of Compose's own; `konzilo dev`, Astro's dev server at `KONZILO_PORT_DEV`, reloading on a save in the site's folder; `konzilo build`, the static site into `dist/`; and `konzilo run <script>`, a script of the site's own `package.json`, where the core resolves, what it writes given back to the site's folder. The template's `npm run dev` and `npm run build` call `konzilo dev` and `konzilo build`.
+
 ## [0.41.1] – 2026-12-20
 
 ### Fixed

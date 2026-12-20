@@ -301,10 +301,11 @@ test('refuses, before anything changes, what an import cannot take', () => {
 
 test('the instruction says what each part is, how to run and check the site, and what it leaves out', () => {
   const text = instructionOf(manifest());
-  for (const said of ['site.bundle', 'forgejo/forgejo.db', 'forgejo/lfs/<ID>', 'forgejo/keys/', 'state/', 'service/service.sqlite', 'release/', 'mkdir acme-archive && tar -x -f acme.konzilo -C acme-archive', 'git clone acme-archive/site.bundle acme', 'git clone --branch v0.32.0 https://github.com/konzilo/konzilo.git', 'npx konzilo import', 'docker compose up --wait', 'sign in', 'Send a form', 'static web host', 'a form says that it was not sent', 'What it leaves out', 'https://registry.npmjs.org/', 'belongs to whoever runs this machine', 'age --decrypt --identity', '--identity <file>', 'type the passphrase when it asks', '`sha256sum <part>` on Linux, or `shasum -a 256 <part>` on macOS', '- `forgejo/avatars/` and `forgejo/repo-avatars/`: ']) {
+  for (const said of ['site.bundle', 'forgejo/forgejo.db', 'forgejo/lfs/<ID>', 'forgejo/keys/', 'state/', 'service/service.sqlite', 'release/', 'mkdir acme-archive && tar -x -f acme.konzilo -C acme-archive', 'git clone acme-archive/site.bundle acme', '`konzilo import <this archive>`', '`konzilo up`', 'Konzilo 0.32.0', 'of the major 0.32', 'engines.konzilo', 'sign in', 'Send a form', 'static web host', 'a form says that it was not sent', 'What it leaves out', 'https://registry.npmjs.org/', 'belongs to whoever runs this machine', 'age --decrypt --identity', '--identity <file>', 'type the passphrase when it asks', '`sha256sum <part>` on Linux, or `shasum -a 256 <part>` on macOS', '- `forgejo/avatars/` and `forgejo/repo-avatars/`: ']) {
     assert.ok(text.includes(said), said);
   }
   assert.doesNotMatch(text, /^tar -x -f \S+$/m, 'unpacked into a folder of its own');
+  assert.doesNotMatch(text, /git clone --branch|KONZILO_CORE=|npm install|npx konzilo/, 'no checkout of the core, and nothing of it installed in the site');
   const alone = instructionOf(manifest({ kind: 'release', holds: ['release'] }));
   assert.match(alone, /cannot be imported/);
   assert.ok(!alone.includes('site.bundle'));

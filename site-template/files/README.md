@@ -14,7 +14,7 @@ npm run dev        # Astro's dev server alone, konzilo dev, reloading as the sit
 npm run build      # the static site, in dist/, konzilo build
 ```
 
-The first `npm run dev` or `npm run build` copies fictional demo content into `content/`, which Git ignores: the site's own, from `demo-content/`, if it has one, else Konzilo's.
+Where the site has no `content/`, `npm run dev` and `npm run build` run on fictional demo content: the site's own, from `demo-content/`, if it has one, else Konzilo's. Each runs in Konzilo's image with this folder mounted: the dev server follows a save here, and the build writes its pages into `dist/`, which Git ignores. `konzilo run <script>` runs a script of `package.json` the same way, where Konzilo resolves, and what it writes lands here.
 
 ## Its templates
 
