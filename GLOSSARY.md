@@ -196,6 +196,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Build**: The run that takes the source files through the intake, commits the content files and makes a new release. _Avoid_: deploy, rebuild.
 
+**Trial build**: The build of a site with a new core release beside the live site, from a copy of the build's own work files, which `konzilo update` must pass before it touches the live site; it passes when it is no worse than the live site's last build, and the live site then takes its pages over. _Avoid_: staging build, dry run, test build.
+
 **Build request**: The flag that starts a site's build; requests written during a build give one more build. _Avoid_: trigger, queue.
 
 **Publish status**: What a post shows its editor: *being published*, *live*, with any warning, *failed*, with each refusal, or, for a scheduled post, *scheduled*, with each *foreseen refusal*, what the check after each build found would refuse it at its moment, or as the site stands now where nothing tells its moment; or *held back*, whatever its own status, for a member its publishing set holds back, naming the member that holds it and why. A coming version has one under its own path, a post's but never *live*, since one that has gone out is its post, and two of its own: that it *waits for its post*, while its post is not published, and that it *has no post*. _Avoid_: build status.
@@ -506,4 +508,4 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Larger update**: An update that is no security fix; it waits for a person. _Avoid_: major update.
 
-**Update bot**: The site repository's workflow that raises its pins every night. _Avoid_: Dependabot.
+**Update timer**: The timer on a server, which the install line sets up, that asks the release address every five minutes for the newest core release of the major the site's files name, takes a patch at once and a minor in a night window, each through a trial build, never a new major, and mails the site's Admins what it did; its mode is *take*, *tell* or *off*. _Avoid_: update bot, auto-updater, cron job.
