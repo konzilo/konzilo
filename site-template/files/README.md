@@ -1,28 +1,31 @@
 # @NAME@
 
-A site built on Konzilo. This repository pins the core and holds what is the site's own; it never holds content, but fictional demo content of its own, if it has any.
+A site built on Konzilo. This repository holds what is the site's own, and never its content, but fictional demo content of its own, if it has any. Konzilo itself, the core, Astro, the editor and the rest, comes from Konzilo's images at the newest release of the major `package.json` names, `engines.konzilo`, which Konzilo's command takes.
 
-## Start it locally
+## Run it on this machine
 
-You need Node.
+You need Konzilo's command, which its script for a computer installs once it has found Docker, Node, npm and Git.
 
 ```bash
-npm install
-npm run dev
+konzilo up         # the whole local copy, with Forgejo and the editor; says its addresses
+konzilo code       # the account's current second-factor code, to sign in to the editor
+konzilo down       # stops it, and keeps what is saved
+npm run dev        # Astro's dev server alone, konzilo dev, reloading as the site's files change
+npm run build      # the static site, in dist/, konzilo build
 ```
 
-Astro's dev server answers at <http://localhost:4321> and reloads as you change the site's code or its content. `npm run build` writes the static site to `dist/`, for the public host `KONZILO_ORIGIN` names.
+Where the site has no `content/`, `npm run dev` and `npm run build` run on fictional demo content: the site's own, from `demo-content/`, if it has one, else Konzilo's. Each runs in Konzilo's image with this folder mounted: the dev server follows a save here, and the build writes its pages into `dist/`, which Git ignores. `konzilo run <script>` runs a script of `package.json` the same way, where Konzilo resolves, and what it writes lands here.
 
-The first run copies fictional demo content into `content/`, which Git ignores: the site's own, from `demo-content/`, if it has one, else Konzilo's. Change it, or replace it with the site's own files, as Konzilo's `content-format.md` describes them. A site that has a `content/` folder keeps it, and a build for a public host with none stops.
+## Its templates
 
-A site that shows itself with posts of its own keeps them in `demo-content/`, fictional, in the shape of Konzilo's `site-template/demo-content/`: published content files of this site's `site-description.json`, its images in `media/`. A local copy, by `npm run dev` or by Compose, starts from it in place of Konzilo's.
+Until the site has templates of its own, it runs Konzilo's built-in templates, from the release in use, so that a fix of them reaches it with the release. `konzilo eject` writes them into this folder as the site's own, to change freely: from then on the site runs on its own, and no update of Konzilo changes them. What they import of Konzilo, its components and helpers, keeps taking Konzilo's fixes. An Astro configuration, `astro.config.mjs`, is what marks the folder as holding templates of its own.
 
-## What is the site's own
+Once it has them:
 
-- `site-description.json` declares the content model: the post types with their addresses and fields, the taxonomies, the presentations of post lists, the menus, the settings, the forms and search. Its types are Konzilo's built-in `article`, `page` and `canvas`, whose fields are the core's; a type of the site's own goes beside them. An article brings the taxonomies `authors`, `category` and `topics`.
-- `src/` is the design: the layout, the pages, the components and the styles. `src/styles/body.css` styles body text; `src/styles/site.css` everything around it.
-- `astro.config.mjs` names the body styles, the presentations' components and the pages of search and terms to Konzilo's integration. A printed page gives the addresses of its main content's links as numbered notes, which `linkNotes: false` among its options turns off.
+- `site-description.json` declares the content model: the post types with their addresses and fields, the taxonomies, the presentations of post lists, the menus, the settings, the forms and search. Its types are Konzilo's built-in `article`, `page` and `canvas`, whose fields are the core's; a type of the site's own goes beside them.
+- `src/` holds the templates: the layout, the pages, the components and the styles. `src/styles/body.css` styles body text; `src/styles/site.css` everything around it.
+- `astro.config.mjs` names the body styles, the presentations' components and the pages of search and terms to Konzilo's integration.
+
+A package of the site's own goes in `package.json`, `npm install <package>`; Konzilo and Astro never do, since they come from Konzilo's images, and Konzilo's command refuses a site that lists either.
 
 The site's content and its look, which is the description, the templates and the styles, are outside Konzilo's license, the GNU Affero General Public License, and may be kept private or shared on any terms. Whatever changes what Konzilo does stays under that license, however it is done: an integration, a plugin or a script that adds function is no template. Konzilo's `SITE-EXCEPTION.md` says where the line runs.
-
-An address the site has nothing at shows its 404 page, `src/pages/404.astro`. An author, a category or a topic has a page of its own only when `site-description.json` gives its taxonomy an address, such as `"category": { "address": "/category/{slug}/" }`. A canvas is a blank page: `src/layouts/Site.astro` gives it neither header nor footer.

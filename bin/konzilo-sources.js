@@ -24,6 +24,7 @@ import { join } from 'node:path';
 
 import { arrangement } from '../src/arrangement.js';
 import { hostsNamed } from '../src/public-addresses.js';
+import { siteDescriptionFileOf } from '../src/built-in-templates.js';
 import { prepareSiteCode } from '../src/site-code.js';
 import { readSiteDescriptionWithoutTakenComponents, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 import { sourcesControl } from '../src/sources/control.js';
@@ -33,7 +34,8 @@ import { endLeftOver } from '../src/sources/run.js';
 
 const { work } = arrangement();
 const SITE_FOLDER = join(work, 'site');
-const DESCRIPTION = join('/site', SITE_DESCRIPTION_FILE);
+// The site's own, or the built-in templates' while it has no templates of its own (ADR 0011).
+const DESCRIPTION = () => siteDescriptionFileOf('/site');
 // What the health check looks for, in temporary space, which every start begins without.
 const READY = '/tmp/ready';
 // How often the site's description is looked at between runs.
@@ -49,8 +51,9 @@ process.on('SIGTERM', () => {
 // while Git replaces it.
 function described() {
   try {
-    const text = readFileSync(DESCRIPTION, 'utf8');
-    return { text, declares: Object.keys(readSiteDescriptionWithoutTakenComponents(DESCRIPTION).sources).length > 0 };
+    const file = DESCRIPTION();
+    const text = readFileSync(file, 'utf8');
+    return { text, declares: Object.keys(readSiteDescriptionWithoutTakenComponents(file).sources).length > 0 };
   } catch {
     return null;
   }

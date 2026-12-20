@@ -1,9 +1,9 @@
 // What a site's dependencies are installed from, as one hash, which prepare-site.sh keeps beside
 // an install that ended and compares at the next start: the site's package.json, its lock and
-// its .npmrc, each as it is or as absent; for each package the site pins by a path, a tarball's
-// bytes, such as a release's package in the site's vendor/, or what a folder's package ships,
-// such as a core's checkout: its package.json and what its `files` names, or, where it names
-// none, every file but its node_modules and what a dot hides; and the Node and the platform it
+// its .npmrc, each as it is or as absent; for each package of its own the site pins by a path, a
+// tarball's bytes, such as one in the site's vendor/, or what a folder's package ships: its
+// package.json and what its `files` names, or, where it names none, every file but its
+// node_modules and what a dot hides; and the Node and the platform it
 // was installed for. What a folder holds beside what its package ships, a test's or a build's
 // output, counts for nothing, and a file it ships that cannot be read is named.
 //

@@ -72,7 +72,7 @@ services:
     volumes:
       - ${KONZILO_SITE_DIR:-.}:/site:ro
       - <<: *as-it-is
-        source: ${KONZILO_SECRETS:-./local-secrets}
+        source: ${KONZILO_SECRETS:-${KONZILO_SITE_DIR}/local-secrets}
         target: /secrets
       - <<: *as-it-is
         source: ${KONZILO_FORGEJO_SMTP_PASSWORD_FILE:-${KONZILO_CORE}/compose/forgejo/no-password}
@@ -107,7 +107,7 @@ services:
       KONZILO_FIRST_ADMIN_NAME: ${KONZILO_FIRST_ADMIN_NAME:-}
       KONZILO_FIRST_ADMIN_EMAIL: ${KONZILO_FIRST_ADMIN_EMAIL:-}
       KONZILO_PORT_MAIL: ${KONZILO_PORT_MAIL:-}
-      KONZILO_SECRETS: ${KONZILO_SECRETS:-./local-secrets}
+      KONZILO_SECRETS: ${KONZILO_SECRETS:-${KONZILO_SITE_DIR}/local-secrets}
       # The backup's destinations, each with its level, and each file of secrets, where the
       # settings name one, by where the checker finds it; the file of known hosts, which holds no
       # secret, by whether it is given (ADR 0099).

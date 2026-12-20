@@ -50,7 +50,7 @@ import { totp } from '../src/totp.js';
 import { sourcePost } from '../tests/lib/intake.js';
 import { secretsInFile } from '../tests/lib/secrets.js';
 import { mailsTo } from './lib/mailbox.js';
-import { makeSite, openEditor, seeded, signIn, signInOf, siteIn, usedCode } from './lib/site.js';
+import { makeSite, newSiteIn, openEditor, seeded, signIn, signInOf, siteIn, usedCode } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const version = (key) => execFileSync(join(core, 'scripts/versions'), [key], { encoding: 'utf8' }).trim();
@@ -595,7 +595,7 @@ describe('the archive', () => {
     assert.match(refused.stderr, /holds the release in use alone/);
 
     const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-acceptance-')));
-    execFileSync(join(core, 'bin/new-site'), [first.name], { cwd: elsewhere, stdio: 'pipe' });
+    newSiteIn(elsewhere, first.name);
     other = await siteIn({ folder: elsewhere, directory: join(elsewhere, first.name), name: first.name, project: `${first.name}-c`, images: false });
     refused = konzilo(second, 'import', archive);
     assert.equal(refused.status, 1);

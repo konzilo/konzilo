@@ -10,22 +10,25 @@ import { statSync } from 'node:fs';
 
 import { readSiteDescriptionWithoutTakenComponents } from '../site-description.js';
 
-// `file`: the site description's path. `warn`: where it says that it goes on with the last one.
-// Gives a function that gives the description as checked.
+// `file`: the site description's path, or what gives it as it now is, as for a site that runs
+// Konzilo's built-in templates until it has its own (src/built-in-templates.js). `warn`: where it
+// says that it goes on with the last one. Gives a function that gives the description as checked.
 export function liveDescription(file, { warn = console.error } = {}) {
-  const described = () => readSiteDescriptionWithoutTakenComponents(file);
-  let held = { at: null, site: described() };
+  const pathOf = typeof file === 'function' ? file : () => file;
+  const described = (path) => readSiteDescriptionWithoutTakenComponents(path);
+  let held = { at: null, site: described(pathOf()) };
   return () => {
+    const path = pathOf();
     let at = null;
     try {
-      const { ino, mtimeMs, size } = statSync(file);
-      at = `${ino}:${mtimeMs}:${size}`;
+      const { ino, mtimeMs, size } = statSync(path);
+      at = `${path}:${ino}:${mtimeMs}:${size}`;
     } catch {
       return held.site;
     }
     if (at === held.at) return held.site;
     try {
-      held = { at, site: described() };
+      held = { at, site: described(path) };
     } catch (error) {
       warn(`The service goes on with the site description it read before: ${error.message}`);
       held = { ...held, at };

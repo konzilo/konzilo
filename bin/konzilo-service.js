@@ -70,11 +70,13 @@ import { thumbnails } from '../src/service/thumbnails.js';
 import { violationsDuty } from '../src/service/violations.js';
 import { visitorsService } from '../src/service/visitors.js';
 import { shareServerSettings } from '../src/share-settings.js';
-import { readSiteDescriptionWithoutTakenComponents, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
+import { siteDescriptionFileOf } from '../src/built-in-templates.js';
+import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
 import { SEARCH_FILE } from '../src/typesense.js';
 
-// In the site's folder, which Compose mounts whole, so that a description replaced is seen.
-const DESCRIPTION = `/site/${SITE_DESCRIPTION_FILE}`;
+// In the site's folder, which Compose mounts whole, so that a description replaced is seen, or the
+// built-in templates' while the site has no templates of its own (ADR 0011).
+const DESCRIPTION = () => siteDescriptionFileOf('/site');
 // The service's data, which both roles open: the role for visitors keeps the forms' submissions
 // the consent records and the policy's violations there, and the role for editors shows them.
 const SERVICE_DATA = '/service-data';
@@ -134,7 +136,7 @@ function editors(store) {
   const PORT = 4100;
   const { KONZILO_REPOSITORY: repository } = process.env;
 
-  const site = readSiteDescriptionWithoutTakenComponents(DESCRIPTION);
+  const site = readSiteDescriptionWithoutTakenComponents(DESCRIPTION());
   const collections = Object.values(site.types).map(({ collection }) => collection);
   const described = liveDescription(DESCRIPTION);
 

@@ -1,7 +1,7 @@
 // The core and Astro as the builder's image holds them, taken by a site's code from there (ADR 0011):
 // the core is the folder this file's core is in, and Astro the one the core's own imports find, so
-// that the core's `astro` and the site's are one and the same file. A site that lists the core among
-// its own packages installs both itself instead, as before.
+// that the core's `astro` and the site's are one and the same file. A site that lists either among
+// its own packages is refused, naming both (src/site-packages.js).
 //
 // In a site's work copy, `link` puts each of the two in its node_modules as a link to the image's,
 // with a link in node_modules/.bin for each command it names, as npm would, and makes the work
@@ -12,7 +12,7 @@
 // site's own packages, so that npm never meets a package its lock does not name. Each replaces only
 // what is the image's to hold there.
 //
-//   node image-packages.js form <the work copy>     `own` where the site lists the core, else `image`
+//   node image-packages.js check <the site's folder>   refuses a site that lists either, exiting 1
 //   node image-packages.js link <the work copy>
 //   node image-packages.js unlink <the work copy>
 
@@ -21,14 +21,10 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { packagesRefusal } from '../../src/site-packages.js';
+
 const CORE = '@kntnt/konzilo';
 const ASTRO = 'astro';
-
-// The fields of a package.json that name what a site installs as its own.
-const OWN = ['dependencies', 'devDependencies', 'optionalDependencies'];
-
-// Whether the site whose package.json is `manifest` lists the core among its own packages.
-export const listsCore = (manifest) => OWN.some((field) => Object.hasOwn(manifest?.[field] ?? {}, CORE));
 
 // The core's folder in the image, which holds this file in compose/builder/.
 export const imageCore = () => fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '');
@@ -88,12 +84,14 @@ export function unlinkImagePackages(site, packages = imagePackages()) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [command, folder] = process.argv.slice(2);
   try {
-    if (!folder) throw new Error('usage: image-packages.js form|link|unlink <the work copy>');
+    if (!folder) throw new Error('usage: image-packages.js check|link|unlink <a folder>');
     const site = resolve(folder);
-    if (command === 'form') process.stdout.write(`${listsCore(JSON.parse(readFileSync(join(site, 'package.json'), 'utf8'))) ? 'own' : 'image'}\n`);
-    else if (command === 'link') linkImagePackages(site);
+    if (command === 'check') {
+      const refused = packagesRefusal(readFileSync(join(site, 'package.json'), 'utf8'));
+      if (refused) throw new Error(refused);
+    } else if (command === 'link') linkImagePackages(site);
     else if (command === 'unlink') unlinkImagePackages(site);
-    else throw new Error(`no command ${command}: form, link or unlink`);
+    else throw new Error(`no command ${command}: check, link or unlink`);
   } catch (error) {
     console.error(`image-packages: ${error.message}`);
     process.exitCode = 1;

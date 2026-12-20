@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { composeFileIn, composeFilesOf, FREE, PROFILES, profileNamed, profiling, stepsOfStart } from '../acceptance/lib/start-steps.js';
+import { composeFileIn, composeFilesOf, CORE_COMPOSE, FREE, PROFILES, profileNamed, profiling, stepsOfStart } from '../acceptance/lib/start-steps.js';
 
 test('knows two profiles, and refuses any other, naming both', () => {
   assert.deepEqual(PROFILES, ['ceilings', 'free']);
@@ -37,13 +37,30 @@ test("keeps, free of the ceilings, the Compose files a site's env files name, as
   assert.equal(composeFilesOf('ceilings', { directory: '/sites/one', named: server }), null);
 });
 
+// A site's folder holds no Compose file of Konzilo's: Konzilo's command runs it on the core's, with
+// the site's own override after it where it has one (src/site-compose.js), and so does the suite.
+test("runs a site whose folder holds no Compose file on the core's, under either profile, with its override after it", () => {
+  const files = new Set();
+  const exists = (file) => files.has(file);
+  for (const [profile, after] of [['ceilings', []], ['free', [FREE]]]) {
+    files.clear();
+    const env = {};
+    const again = profiling(env, { profile, directory: '/sites/one', read: () => '', exists });
+    assert.equal(env.COMPOSE_FILE, [CORE_COMPOSE, ...after].join(':'), profile);
+    files.add('compose.override.yaml');
+    again();
+    assert.equal(env.COMPOSE_FILE, [CORE_COMPOSE, '/sites/one/compose.override.yaml', ...after].join(':'), profile);
+  }
+  assert.match(CORE_COMPOSE, /\/compose\/compose\.yaml$/);
+});
+
 test("keeps a site's environment naming the profile's files before each command, after a test's own and its env files'", () => {
   const server = 'compose.yaml:/core/compose/server.yaml:own-server.yaml';
   const texts = { '.env': 'KONZILO_SITE=one\n', 'server.env': `COMPOSE_FILE=${server}\n` };
   const read = (file) => texts[file] ?? '';
   const env = { KONZILO_SITE: 'one' };
   const again = profiling(env, { profile: 'free', directory: '/sites/one', read });
-  assert.equal(env.COMPOSE_FILE, `/sites/one/compose.yaml:${FREE}`);
+  assert.equal(env.COMPOSE_FILE, `${CORE_COMPOSE}:${FREE}`);
   // A server's settings, as an own server's test names them after the site is made.
   env.COMPOSE_ENV_FILES = '.env,server.env';
   again();

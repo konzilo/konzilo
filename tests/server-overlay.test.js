@@ -139,7 +139,8 @@ test('gives every program its origins as https:// and the settings\' names, and 
 test('publishes the web server on the ports 80 and 443, and 443 over UDP, on every address, and nothing else', () => {
   const { services } = server();
   assert.deepEqual(services.web.ports, ['80:80', '443:443', '443:443/udp']);
-  for (const [name, service] of Object.entries(services)) if (!['web', 'mailbox'].includes(name)) assert.equal(service.ports, undefined, name);
+  // The mailbox and a developer's dev server run only by a profile a server never names.
+  for (const [name, service] of Object.entries(services)) if (!['web', 'mailbox', 'develop'].includes(name)) assert.equal(service.ports, undefined, name);
 });
 
 test('addresses each host by its name, with a certificate from the CA the settings name, and answers for the site\'s names alone', () => {
