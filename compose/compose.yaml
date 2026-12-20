@@ -338,7 +338,6 @@ services:
       # Each open share link's build, which the role for editors serves (ADR 0032).
       - share-releases:/share-releases
       - ${KONZILO_SITE_DIR:-.}:/site:ro
-      - ${KONZILO_CORE}:${KONZILO_CORE}:ro
 
   # The service, in its role for editors (ADR 0044): Forgejo's webhook and the clock each ask
   # for a build, and the editor asks how publishing stands, and reads the forms' submissions from
@@ -500,7 +499,6 @@ services:
       - preview-work:/work
       - preview-secret:/secret:ro
       - ${KONZILO_SITE_DIR:-.}:/site:ro
-      - ${KONZILO_CORE}:${KONZILO_CORE}:ro
 
   # The data sources (ADR 0044): it runs the site's own modules that its description declares under
   # `sources`, one run at a time, as `editors` hands each in, in a folder only the two of them
@@ -537,6 +535,9 @@ services:
       - sources-work:/work
       - sources-control:/sources-control
       - ${KONZILO_SITE_DIR:-.}:/site:ro
+      # The core's files at their own path, from which a run of the core's acceptance suite loads
+      # what records the reach of the site's own modules (ADR 0103); a release's Compose file has
+      # no such mount.
       - ${KONZILO_CORE}:${KONZILO_CORE}:ro
 
   # The purge (ADR 0078): it sleeps until the service asks for an Admin's purge, in a folder only
@@ -663,7 +664,6 @@ services:
     volumes:
       - develop-work:/work
       - ${KONZILO_SITE_DIR:-.}:/site
-      - ${KONZILO_CORE}:${KONZILO_CORE}:ro
 
   # The backup (ADR 0099): it sleeps, and wakes at the times of each destination's level, which the
   # settings name, KONZILO_BACKUP_1 to KONZILO_BACKUP_3 (README.md, What a server sets), and backs
