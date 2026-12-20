@@ -14,7 +14,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { runChild } from './gate-files.js';
@@ -163,8 +163,9 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
   const turn = await takeTurn({ command: `${times} runs of ${file}, alone, each from a fresh clone`, worktree: root });
   const work = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), 'konzilo-repeat-')));
   process.prependListener('exit', () => removeByName({ folders: [work] }));
-  // The runs' own report, which their marks and failure reports go to (ADR 0101).
-  const report = openRun({ label: `repeat-${file}` });
+  // The runs' own report, which their marks and failure reports go to (ADR 0101), named apart from
+  // a run of the file by npm run acceptance, whose report takes the file's name.
+  const report = openRun({ label: `repeat-${basename(file)}` });
   const marker = join(work, 'base/scripts/gate-mark.js');
   const env = { ...process.env, ...report.env, NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${new URL(`file://${marker}`).href}`].filter(Boolean).join(' ') };
   if (times < TIMES) console.log(`repeat: a short check, ${times} runs; the rule for a red gate settled in part asks ${TIMES} in a row, and this earns no gate's green`);
