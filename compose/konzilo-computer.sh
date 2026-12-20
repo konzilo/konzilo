@@ -173,7 +173,7 @@ KONZILO_FILE
 // command did.
 
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
@@ -328,7 +328,8 @@ export async function launch({ args, cwd, env, say }) {
   return { node, command: commandOf(store, version), args, env: { ...given, KONZILO_RELEASE: version, KONZILO_CORE: core } };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Run as a program, whatever link its path goes through, since Node names a module by its real path.
+if (process.argv[1] && realpathSync(resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
   const say = (line) => process.stderr.write(`konzilo: ${line}\n`);
   try {
     const cwd = process.cwd();

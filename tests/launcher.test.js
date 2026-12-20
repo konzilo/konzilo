@@ -7,10 +7,10 @@
 // with a key of its own, and the address one it serves on the loopback (tests/lib/launcher-releases.js).
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -388,5 +388,16 @@ esac
     writeFileSync(join(bare, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
     assert.match((await launch(['start'], { cwd: bare, env: { PATH: `${docker}:${process.env.PATH}`, KONZILO_STORE: join(folder, 'store-server-none'), KONZILO_RELEASE_ADDRESS: address.address } })).stderr, /^konzilo: the site's folder, .*\/live-bare, holds no package\.json, whose engines\.konzilo names the major/);
     assert.equal(address.asked.length, asked);
+  });
+});
+
+describe('run from a folder a symbolic link leads to', () => {
+  test('runs all the same, as a machine whose folder of programs is a link has it', async () => {
+    const linked = join(folder, 'linked-launcher');
+    symlinkSync(dirname(LAUNCHER), linked);
+    const silent = await silentAddress();
+    const ran = spawnSync(process.execPath, [join(linked, 'main.js'), '--version'], { cwd: folder, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: join(folder, 'home-linked'), KONZILO_SIGNING_PUBLIC_KEY: keyFile, KONZILO_RELEASE_ADDRESS: silent } });
+    assert.equal(ran.status, 1, ran.stderr);
+    assert.match(ran.stderr, /^konzilo: the release address, .*, did not answer/);
   });
 });
