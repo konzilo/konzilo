@@ -205,7 +205,8 @@ function start(folder) {
     try {
       append(file, `${first ? `${header}\n` : ''}${line}\n`);
     } catch {
-      // A process that cannot write leaves its record short, and the gate finds it so.
+      // A process that cannot write leaves its record short, which nothing tells: the folder is
+      // made by the gate, or the harness, before the run, and kept until its records are read.
       writable = false;
     }
   };
