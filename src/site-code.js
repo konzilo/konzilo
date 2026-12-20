@@ -3,7 +3,6 @@
 // folder, with its dependencies installed only when what they are installed from has changed
 // (compose/builder/prepare-site.sh), and without what a site repository holds of a local copy's
 // content or its own demo content, which reach them as source instead.
-
 //
 // A site with no templates of its own runs Konzilo's built-in templates (ADR 0011): its copy has
 // them laid in, from the release in use, so that the copy is what a twin whose built-in templates
