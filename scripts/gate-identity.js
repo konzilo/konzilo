@@ -6,6 +6,7 @@
 //   shared    the rest of the tree, every other acceptance file apart
 //   resolved  the versions a site's install resolves now, by npm in a site new-site makes
 //   images    the digests of the five images a site builds, by their layers and configuration
+//   packages  the distribution's packages those images hold, by their package managers' records
 //   node, docker, browsers, system, profile
 //
 // The images and the versions are read from a site new-site makes in the clone, its images built
@@ -62,12 +63,59 @@ export function treeOf(clone) {
 }
 
 // The versions a lock names, each package by its place, version and integrity, as one value; a
-// package that a path names, such as the core in a site of its checkout, by its place and version,
-// since its bytes are the tree's.
+// package that a path names, such as the core in a site of its checkout, by its place alone, since
+// its bytes and its version are the tree's, which the files' reach compares (scripts/gate-reach.js).
 export function resolvedFrom(lock) {
   const entries = Object.entries(lock?.packages ?? {}).filter(([place]) => place !== '');
   if (entries.length === 0) return null;
-  return hash(entries.map(([place, { version, integrity, resolved }]) => `${place}@${version ?? ''}${String(resolved ?? '').startsWith('file:') ? '' : `@${integrity ?? ''}`}`).sort());
+  return hash(entries.map(([place, { version, integrity, resolved }]) => (String(resolved ?? '').startsWith('file:') ? place : `${place}@${version ?? ''}@${integrity ?? ''}`)).sort());
+}
+
+// Where an image keeps the record of its distribution's packages: Debian's, as dpkg writes it or
+// as an image with no package manager keeps it, and Alpine's.
+const PACKAGE_RECORDS = ['/var/lib/dpkg/status', '/var/lib/dpkg/status.d', '/lib/apk/db/installed'];
+
+// The regular files of a tar, each { name, bytes }, by its headers alone.
+export function tarFiles(bytes) {
+  const files = [];
+  let at = 0;
+  let longName = null;
+  while (at + 512 <= bytes.length) {
+    const header = bytes.subarray(at, at + 512);
+    if (header.every((byte) => byte === 0)) break;
+    const text = (from, to) => header.subarray(from, to).toString('utf8').replace(/\0.*$/s, '');
+    const size = Number.parseInt(text(124, 136).trim() || '0', 8);
+    const type = text(156, 157) || '0';
+    const prefix = text(345, 500);
+    const name = longName ?? (prefix ? `${prefix}/${text(0, 100)}` : text(0, 100));
+    const body = bytes.subarray(at + 512, at + 512 + size);
+    longName = null;
+    if (type === 'L') longName = body.toString('utf8').replace(/\0.*$/s, '');
+    else if (type === '0') files.push({ name, bytes: Buffer.from(body) });
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return files;
+}
+
+// The distribution's packages each of `images` holds, by the record its package manager keeps, as
+// one value, or null where an image could not be read: what a build of an image from a cache that
+// lost its layers changes, apart from the tree's files in it, which the files' reach compares.
+export function packagesOf(images) {
+  const records = [];
+  for (const [at, image] of images.entries()) {
+    const name = `${image.replace(/[^a-z0-9]+/gi, '-')}-packages-${process.pid}-${at}`;
+    if (spawnSync('docker', ['create', '--name', name, image, '/nonexistent'], { stdio: 'ignore' }).status !== 0) return null;
+    try {
+      for (const path of PACKAGE_RECORDS) {
+        const copied = spawnSync('docker', ['cp', `${name}:${path}`, '-'], { maxBuffer: 256 * 1024 * 1024 });
+        if (copied.status !== 0) continue;
+        for (const file of tarFiles(copied.stdout)) records.push(`${image.split(':')[0]} ${path} ${file.name} ${createHash('sha256').update(file.bytes).digest('hex')}`);
+      }
+    } finally {
+      removeByName({ containers: [name] });
+    }
+  }
+  return hash(records.sort());
 }
 
 // The browsers a clone's Playwright installs, by name, revision and version.
@@ -114,10 +162,11 @@ export function digestOf(inspected) {
   return JSON.stringify([inspected?.RootFS?.Layers ?? null, config]);
 }
 
-// The versions a site resolves now and its images' digests, from a site new-site makes in `clone`:
-// its install resolved by npm, with no install, and its five images built by Compose, as a site's
-// start builds them, read by their layers and configuration, which a build from Docker's cache
-// keeps, and removed by name. { resolved, images, ms }, each null where it could not be read.
+// The versions a site resolves now and its images' digests and packages, from a site new-site
+// makes in `clone`: its install resolved by npm, with no install, and its five images built by
+// Compose, as a site's start builds them, read by their layers and configuration, which a build
+// from Docker's cache keeps, and by their packages, and removed by name. { resolved, images,
+// packages, ms }, each null where it could not be read.
 export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n`) } = {}) {
   const began = Date.now();
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-gate-probe-')));
@@ -128,10 +177,11 @@ export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n
   const images = ROLES.map((role) => `konzilo-${role}:${name}`);
   let resolved = null;
   let built = null;
+  let packages = null;
   try {
     if (spawnSync(join(clone, 'bin/new-site'), [name], { cwd: folder, stdio: 'pipe', env }).status !== 0) {
       say('gate: new-site failed, so what a site resolves and builds cannot be told');
-      return { resolved: null, images: null, ms: Date.now() - began };
+      return { resolved: null, images: null, packages: null, ms: Date.now() - began };
     }
     if (spawnSync('npm', ['install', '--package-lock-only', '--install-links', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: directory, stdio: ['ignore', 'ignore', 'inherit'], env }).status === 0) {
       try {
@@ -150,9 +200,11 @@ export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n
         return inspected && digestOf(JSON.parse(inspected));
       });
       built = digests.every(Boolean) ? hash(digests.map((digest, at) => `${ROLES[at]} ${digest}`)) : null;
+      packages = packagesOf(images);
     }
     if (built === null) say("gate: the images' digests could not be read");
-    return { resolved, images: built, ms: Date.now() - began };
+    if (packages === null) say("gate: the images' packages could not be read");
+    return { resolved, images: built, packages, ms: Date.now() - began };
   } finally {
     removeByName({ images: existsSync(directory) ? images : [], folders: [folder] });
   }
@@ -163,7 +215,7 @@ export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n
 // the turn, else neither, which runs every file.
 export function identityOf(clone, { probe = true, say } = {}) {
   const tree = treeOf(clone);
-  const probed = probe ? probeOf(clone, { say }) : { resolved: null, images: null, ms: 0 };
+  const probed = probe ? probeOf(clone, { say }) : { resolved: null, images: null, packages: null, ms: 0 };
   return {
     files: tree?.files ?? [],
     own: tree?.own ?? {},
@@ -172,6 +224,7 @@ export function identityOf(clone, { probe = true, say } = {}) {
       shared: tree?.shared ?? null,
       resolved: probed.resolved,
       images: probed.images,
+      packages: probed.packages,
       node: process.version,
       docker: dockerOf(),
       browsers: browsersOf(clone),

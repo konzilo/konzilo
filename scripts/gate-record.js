@@ -13,8 +13,9 @@
 //   node scripts/gate-record.js close <file> --because <text>     a red explained and closed, or one
 //                                                                 that came again explained and fixed
 //   node scripts/gate-record.js settle [--gate <gate>] [--commit <commit>]
-//                                                                 whether a red gate is settled in part
-//                                                                 on a commit, by waves.md's rule
+//                                                                 whether a red gate is settled on a
+//                                                                 commit, passing with its reds filed
+//                                                                 open, by waves.md's rule
 
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
@@ -152,14 +153,11 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
     const gate = option('gate') ?? gates.filter((one) => one.outcome === 'red' && line.onLine(one.commit)).at(-1)?.id;
     if (!gate) fail(`no red gate on the line of ${commit.slice(0, 8)} in the record`);
     if (lineOf(history, line) === 'settled') console.log(`gate-record: the latest gate on this line is settled in part already`);
-    // This machine's present Node and Docker, as the gate's checks on the commit read them.
-    const checks = history.checks.filter((one) => one.commit === commit && one.passed).at(-1);
-    const now = { node: checks?.node ?? null, docker: checks?.docker ?? null };
-    const result = settlementOf({ history, gate, commit, changedSince: (from) => changedBetween(cwd, from, commit), now });
+    const result = settlementOf({ history, gate, commit, changedSince: (from) => changedBetween(cwd, from, commit) });
     console.log(`${gate}, red, on ${history.gates.get(gate).commit.slice(0, 8)}, for ${commit.slice(0, 8)}:`);
     for (const { rule, met, says } of result.conditions) console.log(`  ${rule}. ${met ? 'met' : 'NOT met'}: ${says}`);
     if (!result.settled) {
-      console.log('the gate stays red: fix what is not met, or run a whole gate');
+      console.log('the gate stays red: fix what is not met, or gate the commit again, which runs the red files and what changed since reaches');
       process.exit(1);
     }
     record.append({ kind: 'settled', gate, commit, files: result.files });

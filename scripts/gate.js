@@ -7,8 +7,9 @@
 //
 //   gate            check the current commit; the working tree must be clean
 //   gate --whole    the same, keeping no pass
-//   gate --release  a release's gate, which runs whole, as a gate does on a commit whose
-//                   message begins `Release X.Y.Z`
+//   gate --release  a release's gate, as a gate is on a commit whose message begins
+//                   `Release X.Y.Z`, which runs what the release's changes reach and keeps
+//                   the other passes of the gate before it
 //   gate --checks   the checks alone, on this machine and in Linux, with no acceptance file,
 //                   which earns no gate's green: what the rule for a red gate settled in part
 //                   asks of the commit that merges
@@ -20,12 +21,13 @@
 //
 // Each acceptance file runs alone, timed by the gate, and keeps its pass from an earlier gate
 // while nothing it runs on has changed, which the gate record tells (scripts/gate-passes.js,
-// scripts/gate-record.js, ADR 0102). Each phase is timed too, and the summary names each file as
-// ran or kept. Docker is required: a gate that skipped a step when a tool was missing would
+// scripts/gate-record.js, ADR 0102): among it, what its last run reached of the tree, which every
+// Node of the run records (scripts/gate-reach.js, ADR 0103). Each phase is timed too, and the
+// summary names each file as ran, with why, or kept. Docker is required: a gate that skipped a step when a tool was missing would
 // report a pass it never earned.
 
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +35,7 @@ import { fileURLToPath } from 'node:url';
 import { runChild, runFiles } from './gate-files.js';
 import { dockerOf, identityOf, treeOf } from './gate-identity.js';
 import { lineOf, outcomeOf, selectFiles, summaryOf, took } from './gate-passes.js';
+import { collectReach, reachEnv, reachInputs, reachStore, storePath } from './gate-reach.js';
 import { lineIn, readOnly, recordAt, recordPath } from './gate-record.js';
 import { startSampler } from './gate-sampler.js';
 import { removeByName } from './teardown.js';
@@ -115,7 +118,7 @@ await takeTurn({ command: ['npm run gate', ...given].join(' '), worktree: root }
 
 const full = read('git', ['rev-parse', 'HEAD'], root).stdout.trim();
 const commit = read('git', ['rev-parse', '--short', 'HEAD'], root).stdout.trim();
-// A release's commit keeps no pass, until the gate can tell what its changes reach.
+// A release's commit runs what its changes reach, as any commit does, and is named so.
 const release = given.includes('--release') || /^Release \d+\.\d+\.\d+/.test(read('git', ['log', '-1', '--format=%s'], root).stdout);
 const mode = short ? 'short' : given.includes('--checks') ? 'checks' : release ? 'release' : given.includes('--whole') ? 'whole' : 'gate';
 // The machine before the gate's first clone, and samples of it until its end, in its report (ADR 0101).
@@ -240,7 +243,10 @@ for (const [name, work] of [
 }
 const history = record.history();
 const line = lineOf(history, lineIn(root, full));
-const chosen = selectFiles({ files: identity.files, history, current: { parts: identity.parts, own: identity.own }, mode: mode === 'short' ? 'gate' : mode, line });
+// What each file reached when it passed, and what changed since (ADR 0103).
+const store = reachStore(storePath(recordPath()));
+const { changes, reaches } = reachInputs({ history, files: identity.files, cwd: root, head: full, store });
+const chosen = selectFiles({ files: identity.files, history, current: { parts: identity.parts, own: identity.own }, mode: mode === 'short' ? 'gate' : mode, line, changes, reaches });
 // A short check runs the files given, and says what a gate now would run.
 let selection = chosen;
 if (mode === 'short') {
@@ -258,7 +264,16 @@ for (const { file, run: runs, why, from } of selection) console.log(`  ${file}: 
 // Each file that is to run, alone and timed; a red or a file lost to the machine is the file's,
 // in the record, and the phase itself has run.
 await phase('acceptance', async () => {
-  await runFiles({ selection, clone: first, env: { ...process.env, ...sampler.env }, record, gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running });
+  // Each file's run records what it reaches, in a folder of its own, which a short check leaves out.
+  const reachOf = (file) => join(folder, 'reach', file.replace(/[^a-z0-9.-]+/gi, '-'));
+  const reach = mode === 'short' ? null : {
+    env: (file) => {
+      mkdirSync(reachOf(file), { recursive: true });
+      return reachEnv({ folder: reachOf(file), clone: first });
+    },
+    collect: (file) => collectReach({ folder: reachOf(file), clone: first, store }),
+  };
+  await runFiles({ selection, clone: first, env: { ...process.env, ...sampler.env }, record, gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running, reach });
   return true;
 });
 end();
