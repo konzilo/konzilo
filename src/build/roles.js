@@ -37,8 +37,9 @@ const BRANCHES = new Set(['main', 'refs/heads/main']);
 // a new commit to show in the feed, which Forgejo writes a moment after the push. `carried()`: who
 // pushed each save a purge rewrote, as the record of purges carried it over, { [sha]: { login } or
 // null }, which goes before the feed, where the purge's own push names the instance's account
-// (ADR 0078). `now()`: the clock, and `every`: how often the feed is asked again between builds.
-export function forgejoRoles({ forgejo, repository, token, instance, folder, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), settled = 15_000, step = 500, get = fetch, carried = async () => ({}), now = () => new Date(), every = AGAIN_EVERY }) {
+// (ADR 0078). `purgedAt()`: when the last purge was done, or null before a first. `now()`: the
+// clock, and `every`: how often the feed is asked again between builds.
+export function forgejoRoles({ forgejo, repository, token, instance, folder, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), settled = 15_000, step = 500, get = fetch, carried = async () => ({}), purgedAt = () => null, now = () => new Date(), every = AGAIN_EVERY }) {
   const asked = async (path) => {
     const answer = await get(`${forgejo}/api/v1${path}`, { headers: { authorization: `token ${token}` } });
     if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} to ${path}`);
@@ -57,13 +58,15 @@ export function forgejoRoles({ forgejo, repository, token, instance, folder, sle
 
   // A push of the branch the checkout follows whose commit the checkout does not hold yet, as one
   // made after the build fetched it, which is read once the checkout holds it, since the commits it
-  // brought cannot be told before: none made longer ago than a push is waited for, which history
-  // since has left behind.
+  // brought cannot be told before: none made longer ago than a push is waited for, nor before the
+  // last purge was done, which history since has left behind, a purge's rewrite among it, whose
+  // saves the record of purges names.
   const unread = async (event, source) => {
     const head = headOf(event);
     if (head === null || !source.holds || (event.ref_name !== undefined && !BRANCHES.has(event.ref_name))) return false;
     const made = Date.parse(event.created ?? '');
     if (!(now() - made < UNCONFIRMED_FOR)) return false;
+    if (made < Date.parse(await purgedAt() ?? '')) return false;
     return !await source.holds(head);
   };
 
