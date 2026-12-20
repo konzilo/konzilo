@@ -28,7 +28,7 @@ import { identityOf } from './gate-identity.js';
 import { collectReach, reachEnv, reachStore } from './gate-reach.js';
 import { recordAt } from './gate-record.js';
 import { startSampler } from './gate-sampler.js';
-import { linesOf, resultOf } from './hosted-check.js';
+import { failedIn, linesOf, resultOf } from './hosted-check.js';
 import { removeByName } from './teardown.js';
 import { takeTurn } from './turn.js';
 
@@ -172,22 +172,35 @@ const reach = {
 };
 const env = { ...process.env, ...sampler.env, ...candidate.env() };
 delete env.HOSTED_PROGRESS_FD;
-// `record`, telling the progress of each file as its result is added.
+// What each file's run writes, to the job's own output, its end kept for the tests it failed.
+let tail = '';
+const to = {
+  write(chunk) {
+    tail = (tail + chunk).slice(-64 * 1024);
+    return process.stdout.write(chunk);
+  },
+};
+// `record`, telling the progress of each file as its result is added, with the tests its run
+// failed, as the spec reporter lists them at its end, which a result keeps where a file has no
+// failure report.
 const tellingOf = (record) => ({
   append: (event) => {
-    if (event.kind === 'file') progress(`${event.file}: ${event.result} in ${seconds(event.ms ?? 0)}${event.engines?.length ? `, in ${event.engines.join(', ')}` : ''}`);
-    return record.append(event);
+    if (event.kind !== 'file') return record.append(event);
+    const failed = failedIn(tail);
+    tail = '';
+    progress(`${event.file}: ${event.result} in ${seconds(event.ms ?? 0)}${event.engines?.length ? `, in ${event.engines.join(', ')}` : ''}`);
+    return record.append({ ...event, ...(failed.length > 0 ? { failed } : {}) });
   },
 });
 await phase('acceptance', async () => {
-  await runFiles({ selection, clone: root, env, record: tellingOf(withBudgets(record, budgets)), gate: id, report: sampler.run.path, reach });
+  await runFiles({ selection, clone: root, env, record: tellingOf(withBudgets(record, budgets)), gate: id, report: sampler.run.path, reach, to });
   return true;
 });
 const overruns = overrunsOf(record.history(), id);
 if (overruns.length > 0) {
   await phase('overruns', async () => {
     const again = overruns.map((file) => ({ file, run: true, why: 'it took longer than its time budget, and runs once more' }));
-    await runFiles({ selection: again, clone: root, env, record: tellingOf(withBudgets(record, budgets, { second: true })), gate: id, report: sampler.run.path, reach });
+    await runFiles({ selection: again, clone: root, env, record: tellingOf(withBudgets(record, budgets, { second: true })), gate: id, report: sampler.run.path, reach, to });
     return true;
   });
 }

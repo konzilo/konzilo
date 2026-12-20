@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { combinedOf, resultOf, retryOf, timingsOf, verdictOf } from '../scripts/hosted-check.js';
+import { combinedOf, failedIn, resultOf, retryOf, timingsOf, verdictOf } from '../scripts/hosted-check.js';
 import { planOf } from '../scripts/hosted-plan.js';
 
 const A = 'acceptance/archive.test.js';
@@ -269,4 +269,23 @@ test("writes a result that names its plan, commit and run as they are, sanitises
   const bounded = resultOf({ plan, group: groupOf(C), identity, phases: [], disk: {}, run: { id: 4242, attempt: 1, commit: COMMIT }, events: many, reports: long });
   assert.ok(Buffer.byteLength(JSON.stringify(bounded)) <= 256 * 1024);
   assert.equal(bounded.files[0].state, 'failed');
+});
+
+test("reads the tests a run failed from the end its spec reporter writes, each name and its error's first line", () => {
+  const output = [
+    '✔ passes (12ms)',
+    '✖ fails (40ms)',
+    'ℹ tests 2',
+    'ℹ fail 1',
+    '',
+    '✖ failing tests:',
+    '',
+    'test at acceptance/field.test.js:200:5',
+    '✖ the body field, alone > keeps a paste in chromium (40.1ms)',
+    '  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:',
+    '  + actual - expected',
+    '',
+  ].join('\n');
+  assert.deepEqual(failedIn(output), ['✖ the body field, alone > keeps a paste in chromium (40.1ms)', '  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:']);
+  assert.deepEqual(failedIn('✔ passes\nℹ fail 0\n'), []);
 });

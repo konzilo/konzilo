@@ -28,6 +28,21 @@ export function stateOf(entry) {
   return { state: 'passed', why: state === 'over once' ? 'over its time budget once, within it when run once more' : state === 'unbudgeted' ? 'with no time budget' : 'within its time budget' };
 }
 
+// The tests a run of node --test failed, as its spec reporter lists them after `✖ failing tests:`
+// at the end of `output`: each test's name and the first line of its error, at most `most` lines.
+export function failedIn(output, most = 20) {
+  const at = String(output ?? '').lastIndexOf('✖ failing tests:');
+  if (at === -1) return [];
+  const lines = String(output).slice(at).split('\n').slice(1).map((line) => line.trimEnd());
+  const kept = [];
+  for (const [index, line] of lines.entries()) {
+    if (/^✖ /.test(line)) kept.push(short(line, 300));
+    else if (/^ {2}\S/.test(line) && /^✖ /.test(lines[index - 1] ?? '')) kept.push(short(line, 300));
+    if (kept.length >= most) break;
+  }
+  return kept;
+}
+
 // What a failure report says in a few words (acceptance/lib/failure-report.js): its verdict, the
 // test, its error's message and where it was thrown.
 export const failureOf = (report) => ({
@@ -51,7 +66,7 @@ export function resultOf({ plan, group, events, identity, phases, disk, run, too
     entry.runs.push({
       result: event.result, ms: event.ms ?? null, second: Boolean(event.second), code: event.code ?? null, tests: event.tests ?? null,
       engines: event.engines ?? null, sites: event.sites ?? null, profiles: event.profiles ?? null, reach: event.reach ?? null,
-      unmeasured: (event.unmeasured ?? []).slice(0, 3).map((line) => short(line, 200)), failures: (event.reports ?? []).slice(0, 5).map((path) => failureOf(reports[path])),
+      unmeasured: (event.unmeasured ?? []).slice(0, 3).map((line) => short(line, 200)), failures: (event.reports ?? []).slice(0, 5).map((path) => failureOf(reports[path])), failed: (event.failed ?? []).slice(0, 20),
     });
     byFile.set(event.file, entry);
   }
@@ -63,7 +78,14 @@ export function resultOf({ plan, group, events, identity, phases, disk, run, too
   const named = { kind: KIND, version: 1, plan: plan.hash, commit: plan.commit, group, run: { id: run?.id ?? null, attempt: run?.attempt ?? null, commit: run?.commit ?? null, workflowSha: run?.workflowSha ?? null } };
   const result = { ...named, ...sanitisedValue({ workflow: run?.workflow ?? null, runner: run?.runner ?? null, identity: identity ? { parts: identity.parts, own: identity.own } : null, tools, phases, disk, files }) };
   // Within its bound, by its failures' texts first.
-  if (Buffer.byteLength(JSON.stringify(result)) > LIMIT) for (const entry of result.files) for (const one of entry.runs) one.failures = [];
+  if (Buffer.byteLength(JSON.stringify(result)) > LIMIT) {
+    for (const entry of result.files) {
+      for (const one of entry.runs) {
+        one.failures = [];
+        one.failed = [];
+      }
+    }
+  }
   return result;
 }
 
@@ -76,7 +98,11 @@ export function linesOf(result) {
   const lines = [`hosted-job: group ${result.group} of plan ${String(result.plan).slice(0, 12)} on ${String(result.commit).slice(0, 12)}`];
   lines.push(`  phases: ${(result.phases ?? []).map(({ name, ms, ok }) => `${name} ${took(ms)}${ok ? '' : ' (failed)'}`).join(', ')}`);
   lines.push(`  free disk: ${Object.entries(result.disk ?? {}).map(([at, kib]) => `${at} ${gib(kib)}`).join(', ')}`);
-  for (const { file, state, why, runs } of result.files ?? []) lines.push(`  ${file}: ${state}, ${why}, ${runs.map(({ ms, engines }) => `${took(ms)}${engines?.length ? ` in ${engines.join(', ')}` : ''}`).join(' then ')}`);
+  for (const { file, state, why, runs } of result.files ?? []) {
+    lines.push(`  ${file}: ${state}, ${why}, ${runs.map(({ ms, engines }) => `${took(ms)}${engines?.length ? ` in ${engines.join(', ')}` : ''}`).join(' then ')}`);
+    // What its result keeps of the tests it failed, already sanitised, a few lines.
+    if (state !== 'passed') for (const line of runs.flatMap((one) => one.failed ?? []).slice(0, 6)) lines.push(`      ${line.trim()}`);
+  }
   return lines;
 }
 
