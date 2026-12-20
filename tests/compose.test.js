@@ -509,24 +509,31 @@ test('mounts Docker\'s socket nowhere', () => {
   assert.doesNotMatch(compose, /docker\.sock/);
 });
 
-// Every container is held to a ceiling on the processor beside its memory and its processes, and
-// weighs what it does while the processors are busy (ADR 0005): each service of `compose.yaml`, and
-// each the server overlay adds, states the four, none more processors than the smallest server has,
-// two, since Docker refuses to start a container given more than the machine has. A ceiling
-// reserves nothing, so what works in the background weighs an eighth of the rest, and under
+// A site takes what the server it runs on has (ADR 0005): no container is held to a ceiling on the
+// processor, by any of the ways Compose has to set one, so that a larger server alone makes the
+// work faster, with no setting changed, and Docker never refuses to start a container on a machine
+// with fewer processors than a ceiling names. Each service of `compose.yaml`, and each the server
+// overlay adds, weighs what it does while the processors are busy, and is held to its memory and
+// its processes. What works in the background weighs an eighth of the rest, so that under
 // contention the public site, `visitors`, Forgejo, which editors wait on, Typesense and `editors`
 // come before the builds, the live preview, the data sources and their proxy, the purge, the
-// backup and an export's collection.
-test('limits every container\'s processor, memory and processes, none to more than two processors, and weighs the background below the site', () => {
+// backup and an export's collection, and a build takes what they leave free.
+test('holds no container to a ceiling on the processor, weighs the background below the site, and limits every container\'s memory and processes', () => {
   const services = (path) => parse(read(path), { merge: true, customTags: [{ tag: '!override', collection: 'seq', resolve: (seq) => seq }] }).services;
   const core = services('compose/compose.yaml');
-  const added = Object.fromEntries(Object.entries(services('compose/server.yaml')).filter(([name]) => !Object.hasOwn(core, name)));
+  const overlay = services('compose/server.yaml');
+  const added = Object.fromEntries(Object.entries(overlay).filter(([name]) => !Object.hasOwn(core, name)));
   assert.ok(Object.keys(added).length > 0, 'the server overlay adds its settings\' checker');
   const all = { ...core, ...added };
+  const CEILINGS = ['cpus', 'cpu_quota', 'cpu_period', 'cpu_count', 'cpu_percent', 'cpuset'];
+  for (const [name, service] of [...Object.entries(core), ...Object.entries(overlay)]) {
+    for (const key of CEILINGS) assert.ok(!Object.hasOwn(service, key), `${name} is held to no ceiling on the processor, but states ${key}:`);
+    assert.equal(service.deploy?.resources?.limits?.cpus, undefined, `${name} is held to no ceiling on the processor, but states deploy.resources.limits.cpus`);
+  }
+  assert.doesNotMatch(read('compose/compose.yaml'), /^\s+(cpus|cpu_quota|cpuset):/m);
+  assert.doesNotMatch(read('compose/server.yaml'), /^\s+(cpus|cpu_quota|cpuset):/m);
   for (const [name, service] of Object.entries(all)) {
-    assert.equal(typeof service.cpus, 'number', `${name} states cpus: beside mem_limit:`);
-    assert.ok(service.cpus > 0 && service.cpus <= 2, `${name}: cpus ${service.cpus}`);
-    assert.ok(Number.isInteger(service.cpu_shares), `${name} states cpu_shares: beside cpus:`);
+    assert.ok(Number.isInteger(service.cpu_shares), `${name} states cpu_shares: beside mem_limit:`);
     assert.ok(service.mem_limit, `${name} states mem_limit:`);
     assert.ok(Number.isInteger(service.pids_limit), `${name} has pids_limit:`);
   }
