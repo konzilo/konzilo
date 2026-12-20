@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { givenRun } from '../../scripts/gate-report.js';
 import { removeByName } from '../../scripts/teardown.js';
 import { takeTurn } from '../../scripts/turn.js';
+import { candidateOf, takenFrom } from './candidate-images.js';
 import { freshCode, openEditor, seeded, signIn as signInThrough, throughForgejo, usedCode } from './editor.js';
 import { PROFILE, watchSite } from './failure-watch.js';
 import { withReach } from './reach.js';
@@ -74,12 +75,27 @@ const timed = (site, name, work, more = {}) => {
 };
 
 // The steps of `site`, said in a line of its own, as a run's log keeps them.
-const stepsSaid = (site) => `steps of ${site.project}, ${site.profile}: ${site.steps.map(({ step, login, ms }) => `${step}${login ? ` ${login}` : ''} ${(ms / 1000).toFixed(1)} s`).join(', ')}`;
+const stepsSaid = (site) => `steps of ${site.project}, ${site.profile}: ${site.steps.map(({ step, login, taken, ms }) => `${step}${login ? ` ${login}` : ''}${taken ? `, taken from the ${taken}` : ''} ${(ms / 1000).toFixed(1)} s`).join(', ')}`;
+
+// What Compose reads of `site`'s files, its services and how each is built, or null where it cannot.
+const configOf = (site) => {
+  try {
+    return JSON.parse(site.compose('config', '--format', 'json'));
+  } catch {
+    return null;
+  }
+};
 
 // The images of `site`, built by Compose from the site's own files, as its start would build them:
-// the one place a site's images are made.
-export function buildImages(site) {
-  timed(site, 'image build', () => site.compose('build', '--quiet'));
+// the one place a site's images are made. Where the run names a candidate whose five images the
+// site's files build alike, the site takes them under its own names in place of a build, and it
+// builds its own where it cannot (candidate-images.js, ADR 0105).
+export function buildImages(site, { candidate = candidateOf() } = {}) {
+  const from = Date.now();
+  const tag = (id, image) => spawnSync('docker', ['tag', id, image], { stdio: 'ignore' }).status === 0;
+  const taken = candidate !== null && takenFrom(candidate, configOf(site), { tag });
+  if (!taken) site.compose('build', '--quiet');
+  note(site, { step: 'image build', ms: Date.now() - from, from, to: Date.now(), ...(taken ? { taken: 'candidate' } : {}) });
   site.built = true;
 }
 

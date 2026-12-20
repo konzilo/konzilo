@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { candidateOf, sharedWith } from '../acceptance/lib/candidate-images.js';
+import { candidateOf, sharedWith, takenFrom } from '../acceptance/lib/candidate-images.js';
 import { candidateImages } from '../scripts/candidate-images.js';
 
 // A site's Compose configuration, as `docker compose config --format json` gives it, for the site
@@ -111,3 +111,28 @@ test('reads no candidate where the run names none, or its file cannot be read', 
   assert.equal(candidateOf({}), null);
   assert.equal(candidateOf({ KONZILO_CANDIDATE_IMAGES: '/no/such/file.json' }), null);
 });
+
+test('takes each of the candidate\'s images under the site\'s own name, and none where the site builds otherwise', () => kept((folder) => {
+  const candidate = candidateImages({ folder, docker: dockerOf('gate-probe-1').docker, name: 'candidate-7' });
+  candidate.keep({ directory: '/probe' });
+  const given = candidateOf(candidate.env());
+  const tagged = [];
+  const tag = (id, image) => {
+    tagged.push(`${id} ${image}`);
+    return true;
+  };
+  assert.equal(takenFrom(given, configOf('accept-coming-9'), { tag }), true);
+  assert.deepEqual(tagged, [
+    'sha256:1 konzilo-web:accept-coming-9',
+    'sha256:2 konzilo-builder:accept-coming-9',
+    'sha256:3 konzilo-service:accept-coming-9',
+    'sha256:4 konzilo-typesense:accept-coming-9',
+    'sha256:5 konzilo-backup:accept-coming-9',
+  ]);
+  tagged.length = 0;
+  assert.equal(takenFrom(given, configOf('accept-1', { core: '/another-core' }), { tag }), false, 'built from another core');
+  assert.equal(takenFrom(null, configOf('accept-1'), { tag }), false, 'no candidate named');
+  assert.equal(takenFrom(given, null, { tag }), false, 'files Compose could not read');
+  assert.deepEqual(tagged, [], 'and no name made for any of them');
+  assert.equal(takenFrom(given, configOf('accept-2'), { tag: (id, image) => !image.startsWith('konzilo-service:') }), false, 'a name that could not be made');
+}));
