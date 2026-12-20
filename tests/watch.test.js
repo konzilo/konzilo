@@ -53,14 +53,14 @@ test('calls a run that waits for the turn queued, says who holds it and how many
     at: at('12:18:00'),
     progress: [{ at: at('12:01:21'), what: 'focused check queued for the turn' }],
     queue: { place: 'waiting', ahead: 3, holder: { command: 'npm run acceptance -- acceptance/compose.test.js', worktree: '/work/350-358', since: at('12:06:13'), gone: false } },
-    blocks: ['#358', '#359'],
+    blocks: ['the release', 'the demo'],
   });
   assert.equal(verdict.state, 'queued');
   assert.equal(verdict.alert, false);
   assert.match(verdict.what, /npm run acceptance -- acceptance\/compose\.test\.js/);
   assert.match(verdict.what, /3 runs before it/);
   assert.match(verdict.next, /takes the turn by itself/);
-  assert.deepEqual(verdict.blocked, ['#358', '#359']);
+  assert.deepEqual(verdict.blocked, ['the release', 'the demo']);
 });
 
 test('says of a queue whose holder has ended that the next run that looks releases it', () => {
@@ -82,7 +82,7 @@ test('calls an agent with a tool call open for 15 minutes and nothing after it a
       background: [],
       ended: null,
     },
-    blocks: ['#332', '#346'],
+    blocks: ['the merge', 'the gate'],
   });
   assert.equal(verdict.state, 'awaiting input');
   assert.equal(verdict.alert, true);
@@ -91,7 +91,7 @@ test('calls an agent with a tool call open for 15 minutes and nothing after it a
   assert.match(verdict.next, /only the person at the session can answer it/);
   assert.match(verdict.next, /never answer it for them/);
   assert.match(verdict.next, /a wildcard/);
-  assert.deepEqual(verdict.blocked, ['#332', '#346']);
+  assert.deepEqual(verdict.blocked, ['the merge', 'the gate']);
 });
 
 test('keeps an agent that waits on its own subagent running, not awaiting input', () => {
@@ -124,7 +124,7 @@ test('calls an agent that ended its turn with a command of its own still in the 
       last: at('07:57:27'),
       open: [],
       background: [{ id: 'toolu_3', task: 'b77hr7fh4', command: 'until grep -q "^exit" /scratch/t258/test2.log; do sleep 20; done', since: at('07:56:32') }],
-      ended: { at: at('07:57:27'), text: 'Ticket #258 is built on branch ticket-258.' },
+      ended: { at: at('07:57:27'), text: 'The ticket is built on its branch.' },
     },
   });
   assert.equal(verdict.state, 'lost observer');
@@ -137,7 +137,7 @@ test('calls an agent that ended its turn after its report, with nothing of its o
   const verdict = verdictOf({
     at: at('10:00:00'),
     progress: [{ at: at('09:01:00'), what: 'reporting' }],
-    agent: { id: 'a46', last: at('09:02:12'), open: [], background: [], ended: { at: at('09:02:12'), text: 'The report for #323 is built and committed.' } },
+    agent: { id: 'a46', last: at('09:02:12'), open: [], background: [], ended: { at: at('09:02:12'), text: 'The report is built and committed.' } },
   });
   assert.equal(verdict.state, 'done');
   assert.equal(verdict.alert, false);
@@ -164,7 +164,7 @@ test('calls a job whose process is gone with no end in its records failed, lost 
 });
 
 test('calls a job that ended well done, and leaves nothing blocked', () => {
-  const verdict = verdictOf({ at: at('17:30:00'), job: { pid: 4242, alive: false, exit: 0 }, blocks: ['#359'] });
+  const verdict = verdictOf({ at: at('17:30:00'), job: { pid: 4242, alive: false, exit: 0 }, blocks: ['the release'] });
   assert.equal(verdict.state, 'done');
   assert.deepEqual(verdict.blocked, []);
 });
@@ -225,12 +225,12 @@ test('reads a command moved to the background as running until its notification 
     assistant(at('07:53:32'), [call('toolu_3', 'until grep -q "^exit" /scratch/t258/test2.log; do sleep 20; done')]),
     user(at('07:56:32'), [result('toolu_3', 'Command was moved to the background (ID: b77hr7fh4) after running for 180s. You will be notified when it completes.')]),
     assistant(at('07:57:16'), [{ type: 'thinking', thinking: '' }], 'end_turn'),
-    assistant(at('07:57:27'), [{ type: 'text', text: 'Ticket #258 is built.' }], 'end_turn'),
+    assistant(at('07:57:27'), [{ type: 'text', text: 'The ticket is built.' }], 'end_turn'),
     user(at('13:53:59'), '<task-notification>\n<task-id>b77hr7fh4</task-id>\n<status>failed</status>\n</task-notification>'),
   ];
   const left = agentAt(records, at('08:30:00'));
   assert.deepEqual(left.background, [{ id: 'toolu_3', task: 'b77hr7fh4', command: 'until grep -q "^exit" /scratch/t258/test2.log; do sleep 20; done', since: at('07:53:32') }]);
-  assert.deepEqual(left.ended, { at: at('07:57:27'), text: 'Ticket #258 is built.' });
+  assert.deepEqual(left.ended, { at: at('07:57:27'), text: 'The ticket is built.' });
   assert.equal(left.last, at('07:57:27'));
   const told = agentAt([...records.slice(0, 2), { type: 'attachment', timestamp: new Date(at('07:57:00')).toISOString(), attachment: { type: 'queued_command', prompt: '<task-notification>\n<task-id>b77hr7fh4</task-id>\n<status>completed</status>\n</task-notification>' } }], at('08:30:00'));
   assert.deepEqual(told.background, [], 'an attachment tells the end too');
