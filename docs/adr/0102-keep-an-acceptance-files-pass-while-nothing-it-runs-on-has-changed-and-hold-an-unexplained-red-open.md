@@ -10,7 +10,7 @@
   - *the file itself*, its text and that of any acceptance file it imports;
   - *the rest of the tree*, every path but the other acceptance test files, by git's listing of the commit;
   - *the versions a site resolves*, by npm resolving a site `new-site` makes, with no install, each package by its place, version and integrity;
-  - *the images' digests*, the five a site builds, built by Compose in that site as a start builds them and read by their layers and their configuration, then removed by name;
+  - *the images' digests*, the five a site builds, built by Compose in that site as a start builds them and read by their layers and their configuration, without the labels Compose gives them, which name the project that built them, then removed by name;
   - *Node*, *Docker* (its engine, Desktop, Compose, its machine's system, kernel, processors and memory), *the browsers* (Playwright's, by name, revision and version), *the system* (its version, build and processor) and *the profile* the harness makes its sites in.
 
   Where any part cannot be read, the file runs. A red ends a pass. The commit is checked in both clones.
