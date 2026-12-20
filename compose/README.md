@@ -166,7 +166,7 @@ The server test, `npm run server`, makes a release of the core as a release is m
 On a fresh Ubuntu 26.04 LTS server with two processors at least, as root, the line each release carries installs a site ([ADR 0002](../docs/adr/0002-let-the-core-know-one-site-and-run-it-everywhere-with-docker-compose.md)). This guide, as the release's tag holds it, `https://github.com/konzilo/konzilo/blob/vX.Y.Z/compose/README.md`, gives the line with that release in place of `vX.Y.Z` and the SHA-256 of its `konzilo-install.sh` in place of `<its SHA-256>`, written at the release's commit, so that the sum the line checks comes from the repository, never from the release's page beside the file:
 
 ```bash
-curl -fsSLO https://github.com/konzilo/konzilo/releases/download/v0.41.0/konzilo-install.sh &&
+curl -fsSLO https://github.com/konzilo/konzilo/releases/download/v0.41.1/konzilo-install.sh &&
   echo '806c0a649f8523b0d2f96e9e5d639efbff4cb76b34052b64fd44365d5d8428e2  konzilo-install.sh' | sha256sum -c - && sudo bash konzilo-install.sh
 ```
 

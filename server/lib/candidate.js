@@ -19,11 +19,11 @@ const core = fileURLToPath(new URL('../../', import.meta.url));
 
 // The release this checkout is, and the release before it, whose site the site test installs and
 // `konzilo update` takes to this one. No release before 0.41.0, the first that carries the core's
-// images, has any, so until 0.42.0 the test makes a stand-in for it from this checkout, under a
+// images, has any, so at 0.41.0 the test made a stand-in for it from this checkout, under a
 // version before this one's, its images labelled with that version so that their digests differ.
-// From 0.42.0 on, this names the last release, 'v0.41.0' first, and the test takes its files from
-// GitHub's release and its images from GitHub's registry, as a site that pins it does.
-export const RELEASE_BEFORE = null;
+// From the release after it on, this names the last release, 'v0.41.0' first, and the test takes
+// its files from GitHub's release and its images from GitHub's registry, as a site that pins it does.
+export const RELEASE_BEFORE = 'v0.41.0';
 export const THIS = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version;
 export const BEFORE = RELEASE_BEFORE ? RELEASE_BEFORE.slice(1) : `${THIS}-rc.1`;
 // A version after this one that does not come up, made from this checkout too, its images labelled

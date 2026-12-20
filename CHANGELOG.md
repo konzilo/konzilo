@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.41.1] – 2026-12-20
+
 ### Fixed
 
 - An editor's hold or release of a form's lock, a draft sent to the live preview, a visitor's form and a consent record are no longer answered `502` now and then without reaching the site. A proxy put in front of the service or the live preview's gate in place of the web server must close a connection that has carried no request within three minutes, as the web server does after two (`compose/README.md`).
