@@ -15,7 +15,8 @@ import { afterEach, beforeEach } from 'node:test';
 import { givenRun } from '../../scripts/gate-report.js';
 import { takeReport } from './failure-report.js';
 
-// The profile a site runs under: the product's limits on processors and memory as it ships them.
+// The profile a site runs under where neither its file nor its test names one: the product's
+// limits on processors and memory as it ships them (acceptance/lib/site.js, ADR 0104).
 export const PROFILE = 'ceilings';
 // Reports a site gives for its failed tests, after which a failed test is only listed.
 const REPORTS = 3;
@@ -118,7 +119,7 @@ export function watchSite(site) {
   live.add(one);
   listen();
   const run = givenRun();
-  run?.mark({ mark: 'site', step: 'made', project: site.project, profile: PROFILE });
+  run?.mark({ mark: 'site', step: 'made', project: site.project, profile: site.profile ?? PROFILE });
   return {
     // A start of the site failed, with `error`: within a test, its report waits for the test's
     // outcome; outside one, for the site's removal, which comes before anything else of it.
