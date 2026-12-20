@@ -26,12 +26,12 @@ const tree = (files) => {
 };
 
 // The lines every process of a run of `script` in `root` recorded, each process's apart.
-const recorded = (root, script, { cwd = root, roots = root } = {}) => {
+const recorded = (root, script, { cwd = root, roots = root, headers = false } = {}) => {
   const folder = join(root, '..', `${root.split('/').at(-1)}-records`);
   mkdirSync(folder, { recursive: true });
   const env = { ...process.env, KONZILO_REACH: folder, KONZILO_REACH_ROOTS: roots, NODE_OPTIONS: `--import=${pathToFileURL(recorder).href}` };
   execFileSync(process.execPath, [script], { cwd, env, stdio: 'pipe' });
-  const records = readdirSync(folder).map((name) => readFileSync(join(folder, name), 'utf8').split('\n').filter((line) => line && !line.startsWith('#')));
+  const records = readdirSync(folder).map((name) => readFileSync(join(folder, name), 'utf8').split('\n').filter((line) => line && (headers || !line.startsWith('#'))));
   rmSync(folder, { recursive: true, force: true });
   return records;
 };
@@ -103,13 +103,14 @@ test('a manifest read only by a dependency, as a resolver reads it, is not recor
   }
 });
 
-test('a child Node records itself, and a program started with no record of its reach, or a container, cannot be followed', () => {
+test('a child Node records itself, given its record where its environment was made without it, and a container cannot be followed', () => {
   const root = tree({
     'package.json': JSON.stringify({ type: 'module' }),
     'src/main.js': [
       "import { spawnSync } from 'node:child_process';",
       "spawnSync(process.execPath, [new URL('./child.js', import.meta.url).pathname], { stdio: 'inherit' });",
-      "spawnSync(process.execPath, ['-e', '1'], { env: { PATH: process.env.PATH } });",
+      "spawnSync(process.execPath, [new URL('./scrubbed.js', import.meta.url).pathname], { env: { PATH: process.env.PATH } });",
+      "spawnSync(process.execPath, ['-e', '1']);",
       "spawnSync('sh', [new URL('./tool.sh', import.meta.url).pathname]);",
       "spawnSync(new URL('./docker', import.meta.url).pathname, ['run', '--rm', 'konzilo-builder:x', 'node']);",
       "spawnSync(new URL('./docker', import.meta.url).pathname, ['compose', 'up', '--wait'], { env: { PATH: process.env.PATH } });",
@@ -117,18 +118,22 @@ test('a child Node records itself, and a program started with no record of its r
     ].join('\n'),
     'src/child.js': "import './c.js';\n",
     'src/c.js': '',
+    'src/scrubbed.js': "import './d.js';\n",
+    'src/d.js': '',
     'src/tool.sh': 'exit 0\n',
     'src/docker': '#!/bin/sh\nexit 0\n',
   });
   chmodSync(join(root, 'src/docker'), 0o755);
   try {
-    const records = recorded(root, 'src/main.js');
+    const records = recorded(root, 'src/main.js', { headers: true });
     const all = records.flat();
     assert.ok(records.some((lines) => lines.includes('f src/c.js') && lines.includes('f src/child.js')), 'the child records itself');
+    assert.ok(records.some((lines) => lines.includes('f src/d.js') && lines.includes('f src/scrubbed.js')), 'a child started with an environment of its own records itself');
+    // A process that reached nothing of the tree, as a container's health check, writes no record.
+    assert.equal(records.length, 3, records.map((lines) => lines[0]).join('\n'));
     assert.ok(all.includes('x src/tool.sh'));
     const cannot = all.filter((line) => line.startsWith('u '));
-    assert.equal(cannot.length, 3, cannot.join('\n'));
-    assert.ok(cannot.some((line) => /Node started with no record/.test(line)));
+    assert.equal(cannot.length, 2, cannot.join('\n'));
     assert.ok(cannot.some((line) => /docker run/.test(line)));
     assert.ok(cannot.some((line) => /docker compose up without/.test(line)));
   } finally {

@@ -156,17 +156,20 @@ function start(folder) {
   const file = join(folder, `${hostname()}-${process.pid}-${process.hrtime.bigint().toString(36)}.reach`);
   const seen = new Set();
   let writable = true;
+  // The record names its process first, and is written once the process reaches anything: a
+  // health check that reaches nothing of the tree leaves none.
+  const header = `# ${oneLine(JSON.stringify(process.argv.slice(0, 4)))}`;
   const write = (line) => {
     if (seen.has(line) || !writable) return;
+    const first = seen.size === 0;
     seen.add(line);
     try {
-      append(file, `${line}\n`);
+      append(file, `${first ? `${header}\n` : ''}${line}\n`);
     } catch {
       // A process that cannot write leaves its record short, and the gate finds it so.
       writable = false;
     }
   };
-  write(`# ${oneLine(JSON.stringify(process.argv.slice(0, 4)))}`);
   if (copying(process.argv, process.cwd(), roots)) return;
   const here = fileURLToPath(import.meta.url);
 
@@ -249,7 +252,29 @@ function start(folder) {
   for (const name of ['cp', 'watch']) wrap(fs.promises, name, 't');
   wrap(fs.promises, 'glob', 't', globbed);
 
-  // The programs the process starts.
+  // The programs the process starts. One started with an environment made without the record,
+  // as a builder starts its steps with only what each needs, is given the record's three
+  // variables, so that what it starts records itself as well.
+  const own = {
+    NODE_OPTIONS: `--import=${import.meta.url}`,
+    KONZILO_REACH: process.env.KONZILO_REACH,
+    KONZILO_REACH_ROOTS: process.env.KONZILO_REACH_ROOTS ?? '',
+  };
+  const carried = (env) => {
+    if (!env || typeof env !== 'object') return env;
+    const options = String(env.NODE_OPTIONS ?? '');
+    if (options.includes('reach-recorder') && env.KONZILO_REACH) return env;
+    return { ...env, ...own, NODE_OPTIONS: options.includes('reach-recorder') ? options : `${options} ${own.NODE_OPTIONS}`.trim() };
+  };
+  // The arguments of a call with its options' environment carried, where it has one of its own.
+  const carry = (args, at) => {
+    const options = args[at];
+    if (!options || typeof options !== 'object' || Array.isArray(options) || !options.env) return args;
+    const copy = [...args];
+    copy[at] = { ...options, env: carried(options.env) };
+    return copy;
+  };
+  const optionsAt = { file: (args) => (Array.isArray(args[1]) ? 2 : 1), line: () => 1, fork: (args) => (Array.isArray(args[1]) ? 2 : 1) };
   const objectAt = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
   const shapes = {
     file: (args) => {
@@ -267,8 +292,10 @@ function start(folder) {
   };
   for (const [name, shape] of [['spawn', 'file'], ['spawnSync', 'file'], ['execFile', 'file'], ['execFileSync', 'file'], ['exec', 'line'], ['execSync', 'line'], ['fork', 'fork']]) {
     const call = childProcess[name];
-    const wrapped = function starting(...args) {
+    const wrapped = function starting(...given) {
+      let args = given;
       try {
+        args = carry(given, optionsAt[shape](given));
         for (const line of spawnedLines(shapes[shape](args), roots)) write(line);
       } catch {
         // As above.
