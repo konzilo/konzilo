@@ -11,9 +11,11 @@ const MIB = 1024 * 1024;
 
 // What a build's own thread holds while workers draw its pages, and what each worker holds beside
 // it: a build of a thousand articles held about 1.1 GiB drawing its pages in its own thread, and
-// some 150 MiB more for each worker, so that each is given more than twice that.
+// from 126 to 150 MiB more for each worker, from three to thirteen, so that each is given half as
+// much again and more. In a builder's 3 GB, that makes six at most, in which a Mac of fourteen
+// processors drew a thousand articles' pages in 4.8 s, against 3.4 s in ten and 25 s in none.
 const RENDER_MAIN = 1536 * MIB;
-const RENDER_EACH = 384 * MIB;
+const RENDER_EACH = 256 * MIB;
 
 // The processors this process may use.
 export const processors = () => availableParallelism();

@@ -35,7 +35,8 @@ test('draws a build\'s pages in a worker for each processor but one, as Astro do
   assert.equal(renderWorkers({ processors: 2, memory: 3 * GIB }), null);
   assert.equal(renderWorkers({ processors: 3, memory: 3 * GIB }), 2);
   assert.equal(renderWorkers({ processors: 4, memory: 3 * GIB }), 3);
-  assert.equal(renderWorkers({ processors: 4, memory: 2 * GIB }), null);
-  assert.equal(renderWorkers({ processors: 48, memory: 3 * GIB }), 4);
-  assert.equal(renderWorkers({ processors: 48, memory: 6 * GIB }), 12);
+  assert.equal(renderWorkers({ processors: 4, memory: 2 * GIB }), 2);
+  assert.equal(renderWorkers({ processors: 4, memory: 1792 * MIB }), null);
+  assert.equal(renderWorkers({ processors: 48, memory: 3 * GIB }), 6);
+  assert.equal(renderWorkers({ processors: 48, memory: 6 * GIB }), 18);
 });
