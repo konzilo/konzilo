@@ -125,7 +125,7 @@ describe('in a site\'s folder', () => {
     const ran = await launch(['build'], { cwd: beacon, env: { KONZILO_RELEASE_ADDRESS: silent, KONZILO_STORE: store } });
     assert.equal(ran.status, 0, ran.stderr);
     assert.equal(ran.said.version, '0.43.1');
-    assert.match(ran.stderr, new RegExp(`^konzilo: the release address, ${silent.replaceAll('.', '\\.').replaceAll('/', '\\/')}, did not answer: [^\n]+: running Konzilo 0\\.43\\.1, the release in use$`, 'm'));
+    assert.match(ran.stderr, new RegExp(`^konzilo: the release address ${silent.replaceAll('.', '\\.').replaceAll('/', '\\/')} did not answer: [^\n]+: running Konzilo 0\\.43\\.1, the release in use$`, 'm'));
   });
 
   test('with the address silent and no release of the site\'s major kept, refuses, saying so', async () => {
@@ -133,7 +133,7 @@ describe('in a site\'s folder', () => {
     const ran = await launch(['build'], { cwd: beacon, env: { KONZILO_RELEASE_ADDRESS: silent, KONZILO_STORE: join(folder, 'store-empty') } });
     assert.equal(ran.status, 1);
     assert.equal(ran.said, null);
-    assert.match(ran.stderr, /^konzilo: the release address, .+, did not answer: .+, and no release of 0\.43 is kept here to run in its place$/m);
+    assert.match(ran.stderr, /^konzilo: the release address \S+ did not answer: .+, and no release of 0\.43 is kept here to run in its place$/m);
   });
 
   test('takes a later patch once the address lists it, keeping the release in use and the one before it, and removing older ones of its major', async () => {
@@ -222,7 +222,7 @@ describe('a site\'s files', () => {
   test('naming a major with no release are refused, naming it', async () => {
     const ran = await launch(['dev'], { cwd: site('unreleased', { konzilo: '0.99' }), env: env('store-files') });
     assert.equal(ran.status, 1);
-    assert.match(ran.stderr, /^konzilo: the release address, .+, lists no release of 0\.99, which the site's .+\/unreleased\/package\.json names as engines\.konzilo$/m);
+    assert.match(ran.stderr, /^konzilo: the release address \S+ lists no release of 0\.99, which the site's .+\/unreleased\/package\.json names as engines\.konzilo$/m);
   });
 
   test('naming a newer major take it, and naming an older one than the release in use are refused', async () => {
@@ -246,13 +246,13 @@ describe('a site\'s files', () => {
       const ran = await launch([], { cwd: lighthouse, env: { ...store, KONZILO_RELEASE_ADDRESS: later.address } });
       assert.equal(ran.status, 0, ran.stderr);
       assert.equal(ran.said.version, '0.43.1');
-      assert.match(ran.stderr, /^konzilo: the release address, http:\S+, lists no release of 0\.43 as new as Konzilo 0\.43\.1, the release in use: running Konzilo 0\.43\.1, which the store holds$/m);
+      assert.match(ran.stderr, /^konzilo: the release address http:\S+ lists no release of 0\.43 as new as Konzilo 0\.43\.1, the release in use: running Konzilo 0\.43\.1, which the store holds$/m);
       assert.doesNotMatch(ran.stderr, /older/);
       // Where the store holds it no more, it is refused, saying so, and still not as older.
       rmSync(join(folder, 'store-withdrawn', 'releases', '0.43.1'), { recursive: true });
       const gone = await launch([], { cwd: lighthouse, env: { ...store, KONZILO_RELEASE_ADDRESS: later.address } });
       assert.equal(gone.status, 1);
-      assert.match(gone.stderr, /^konzilo: the release address, http:\S+, lists no release of 0\.43 as new as Konzilo 0\.43\.1, which the site's folder runs, and the store holds it no more$/m);
+      assert.match(gone.stderr, /^konzilo: the release address http:\S+ lists no release of 0\.43 as new as Konzilo 0\.43\.1, which the site's folder runs, and the store holds it no more$/m);
     } finally {
       await first.close();
       await later.close();
@@ -282,7 +282,7 @@ describe('a site\'s files', () => {
     }
     const none = await launch(['new-site', '--major', '0.99', 'beacon'], { cwd: other, env: env('store-outside-major') });
     assert.equal(none.status, 1);
-    assert.match(none.stderr, /^konzilo: the release address, .+, lists no release of 0\.99, which konzilo new-site --major names$/m);
+    assert.match(none.stderr, /^konzilo: the release address \S+ lists no release of 0\.99, which konzilo new-site --major names$/m);
     // Another command, and a major that is none, are the release's to take: the newest runs.
     assert.equal((await launch(['import', '--major', '0.43'], { cwd: other, env: env('store-outside-major') })).said.version, '1.0.0');
     assert.equal((await launch(['new-site', '--major', '^0.43', 'beacon'], { cwd: other, env: env('store-outside-major') })).said.version, '1.0.0');
@@ -465,7 +465,7 @@ esac
     writeFileSync(join(other, 'server.env'), `KONZILO_RELEASE_ADDRESS=${address.address}\n`);
     const refused = await launch(['start'], { cwd: other, env: { PATH: `${docker}:${process.env.PATH}`, KONZILO_STORE: join(folder, 'store-server-other'), KONZILO_RELEASE_ADDRESS: silent } });
     assert.equal(refused.status, 1);
-    assert.match(refused.stderr, new RegExp(`the release address, ${silent.replaceAll('.', '\\.').replaceAll('/', '\\/')}, did not answer`));
+    assert.match(refused.stderr, new RegExp(`the release address ${silent.replaceAll('.', '\\.').replaceAll('/', '\\/')} did not answer`));
   });
   test('refuses a server\'s site whose package.json names no major, or that has none, as a site\'s folder, since it holds server.env, and asks the address nothing', async () => {
     const asked = address.asked.length;
@@ -489,7 +489,7 @@ describe('run from a folder a symbolic link leads to', () => {
     const silent = await silentAddress();
     const ran = spawnSync(process.execPath, [join(linked, 'main.js'), '--version'], { cwd: folder, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: join(folder, 'home-linked'), KONZILO_SIGNING_PUBLIC_KEY: keyFile, KONZILO_RELEASE_ADDRESS: silent } });
     assert.equal(ran.status, 1, ran.stderr);
-    assert.match(ran.stderr, /^konzilo: the release address, .*, did not answer/);
+    assert.match(ran.stderr, /^konzilo: the release address \S+ did not answer/);
   });
 
   test('runs all the same through a link to the launcher itself, as a command named konzilo that leads to it', async () => {
@@ -498,6 +498,6 @@ describe('run from a folder a symbolic link leads to', () => {
     const silent = await silentAddress();
     const ran = spawnSync(process.execPath, [command, '--version'], { cwd: folder, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: join(folder, 'home-linked'), KONZILO_SIGNING_PUBLIC_KEY: keyFile, KONZILO_RELEASE_ADDRESS: silent } });
     assert.equal(ran.status, 1, ran.stderr);
-    assert.match(ran.stderr, /^konzilo: the release address, .*, did not answer/);
+    assert.match(ran.stderr, /^konzilo: the release address \S+ did not answer/);
   });
 });

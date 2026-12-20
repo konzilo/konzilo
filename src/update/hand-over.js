@@ -64,7 +64,7 @@ export async function releaseForFiles({ store, folder, address, key, major, serv
     if (error instanceof AddressSilence || error instanceof FetchFailure || error instanceof SignatureRefusal || error instanceof LauncherRefusal) throw new HandOverRefusal(`${error.message}, so nothing is taken`);
     throw error;
   }
-  if (version === null) throw new HandOverRefusal(`the release address, ${address} lists no release of ${major}, which the archive's site files name as engines.konzilo in package.json, so nothing is taken`);
+  if (version === null) throw new HandOverRefusal(`the release address ${address} lists no release of ${major}, which the archive's site files name as engines.konzilo in package.json, so nothing is taken`);
   forgetUse(store, folder);
   return version;
 }

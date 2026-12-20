@@ -40,6 +40,8 @@ test('counts what each focused check obtains, the stages up to its own, or the b
   assert.deepEqual(of('install'), { obtained: 5, names: 5, mostOfOne: 1 });
   assert.deepEqual(of('update'), { obtained: 5, names: 5, mostOfOne: 1 }, 'an update keeps the web server\'s data');
   assert.deepEqual(of('rollback'), { obtained: 10, names: 5, mostOfOne: 2 });
+  assert.deepEqual(of('restore'), { obtained: 15, names: 5, mostOfOne: 3 });
+  assert.deepEqual(of('majors'), { obtained: 15, names: 5, mostOfOne: 3 }, 'an update on the second server keeps its web server\'s data');
   assert.deepEqual(of('site'), { obtained: 15, names: 5, mostOfOne: 3 });
   assert.deepEqual(of('budgets'), { obtained: 5, names: 5, mostOfOne: 1 });
 });
@@ -48,7 +50,7 @@ test('derives each making of a web server\'s data from the scenarios, each marki
   assert.deepEqual(OBTAINED.map(({ file, stage, site, server }) => [file, stage, site, server]), [
     ['site', 'install', 'site', 'first'],
     ['site', 'rollback', 'site', 'first'],
-    ['site', 'rest', 'site', 'second'],
+    ['site', 'restore', 'site', 'second'],
     ['budgets', null, 'budgets', 'budgets'],
   ]);
   for (const [name, { freshWebServers }] of Object.entries(SCENARIOS)) assert.ok(Array.isArray(freshWebServers), `${name} says which web servers it starts with no data of Caddy's`);

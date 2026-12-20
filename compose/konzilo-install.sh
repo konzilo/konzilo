@@ -108,7 +108,7 @@ export const whyUnfetched = (error) => error.cause?.code ?? error.cause?.message
 // The address did not answer, or answered with nothing it could read: `why` says how.
 export class AddressSilence extends Error {
   constructor(address, why) {
-    super(`the release address, ${address}, did not answer: ${why}`);
+    super(`the release address ${address} did not answer: ${why}`);
     this.address = address;
     this.why = why;
   }
@@ -288,10 +288,10 @@ function noneFor({ site, asked, listed, inUse, address }) {
     return `the site's ${site.folder}/package.json names ${site.major}, older than Konzilo ${inUse}, which the site's folder runs: a site never goes back to an older release`;
   }
   if (site && inUse && listed.some((release) => majorOf(release.version) === site.major)) {
-    return `the release address, ${address}, lists no release of ${site.major} as new as Konzilo ${inUse}, which the site's folder runs, and the store holds it no more`;
+    return `the release address ${address} lists no release of ${site.major} as new as Konzilo ${inUse}, which the site's folder runs, and the store holds it no more`;
   }
-  if (site) return `the release address, ${address}, lists no release of ${site.major}, which the site's ${site.folder}/package.json names as engines.konzilo`;
-  return asked ? `the release address, ${address}, lists no release of ${asked}, which konzilo new-site --major names` : `the release address, ${address}, lists no release`;
+  if (site) return `the release address ${address} lists no release of ${site.major}, which the site's ${site.folder}/package.json names as engines.konzilo`;
+  return asked ? `the release address ${address} lists no release of ${asked}, which konzilo new-site --major names` : `the release address ${address} lists no release`;
 }
 
 // The major `konzilo new-site` is asked for by `args`, `--major <major>` or `--major=<major>`, or
@@ -338,13 +338,13 @@ export async function releaseToRun({ site, asked = null, store, address, key, sa
   // The release in use, withdrawn from the address, which lists only older ones of its major: run
   // as the store holds it, as where the address is silent.
   if (version === null && inUse && stored(store, inUse) && (major === null || majorOf(inUse) === major)) {
-    say(`the release address, ${address}, lists no release of ${ofMajor(major)} as new as Konzilo ${inUse}, the release in use: running Konzilo ${inUse}, which the store holds`);
+    say(`the release address ${address} lists no release of ${ofMajor(major)} as new as Konzilo ${inUse}, the release in use: running Konzilo ${inUse}, which the store holds`);
     return inUse;
   }
   if (version === null) throw new LauncherRefusal(noneFor({ site, asked, listed, inUse, address }));
   if (stored(store, version)) return version;
   const release = listed.find((one) => one.version === version);
-  if (!release) throw new LauncherRefusal(`the release address, ${address}, no longer lists Konzilo ${version}, which the site's folder runs, and the store holds it no more`);
+  if (!release) throw new LauncherRefusal(`the release address ${address} no longer lists Konzilo ${version}, which the site's folder runs, and the store holds it no more`);
   try {
     await fetchRelease({ store, release, key, server });
   } catch (error) {
@@ -490,6 +490,9 @@ export function compareVersions(a, b) {
 // 1.0.0 the minor after `0.`, with no leading zero.
 export const MAJOR = new RegExp(`^(?:[1-9]\\d*|0\\.${NUMBER})$`);
 
+// How a major is named, as a refusal or a usage says it.
+export const MAJOR_FORM = 'such as "1", or below 1.0.0 the minor, such as "0.43"';
+
 // Whether `text` is a major as a site's files name it, such as `1` or `0.43`.
 export const isMajor = (text) => typeof text === 'string' && MAJOR.test(text);
 
@@ -578,7 +581,7 @@ KONZILO_FILE
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { isMajor } from './pick.js';
+import { isMajor, MAJOR_FORM } from './pick.js';
 
 // What the launcher will not do, said in plain words; it exits 1.
 export class LauncherRefusal extends Error {}
@@ -586,7 +589,7 @@ export class LauncherRefusal extends Error {}
 // A major as a site's files name it, as pick.js gives its form, for main.js and src/developer/.
 export { MAJOR } from './pick.js';
 
-const HOW = 'engines.konzilo names the major of Konzilo a site is made for, such as "1", or below 1.0.0 the minor, such as "0.43"';
+const HOW = `engines.konzilo names the major of Konzilo a site is made for, ${MAJOR_FORM}`;
 
 // The `package.json` in `folder`: { file, manifest }, `manifest` null where there is none, and
 // `error` where it is no JSON, which refuses only a site's.
@@ -717,6 +720,13 @@ export function recordUse(store, folder, version) {
   if (record?.release === version) return;
   mkdirSync(join(store, 'sites'), { recursive: true });
   writeWhole(recordFile(store, folder), `${JSON.stringify({ folder, release: version, before: record?.release ?? null })}\n`);
+}
+
+// Forgets what the site's folder `folder` runs, so that Konzilo's command takes the newest release
+// of the major its files name, as for a folder that has run none: for a server's site whose files
+// were taken in place of the ones that release ran (src/update/hand-over.js).
+export function forgetUse(store, folder) {
+  rmSync(recordFile(store, folder), { force: true });
 }
 
 // The pin `name` of the release's Compose files in `core`, by their own scripts/versions.
@@ -951,7 +961,7 @@ backup_times='' backup_keep='' settings_given='' restore=''
 # and `\n` in what it gives where the help goes on below: the answers, each asked at a terminal
 # where it is not given, then those given where they are needed.
 readonly ANSWERS=(
-	"--repository|<address>|repository|the site repository, as git clones it; by\nSSH, the key the line makes for the account\nkonzilo, which it shows, is to be added to\nthe repository as a read-only deploy key;\nwith none, the site is the server's own, on\nKonzilo's built-in templates"
+	"--repository|<address>|repository|the site repository, as git clones it, with\nno password in it; by SSH, the key the line\nmakes for the account konzilo, which it\nshows, is to be added to the repository as a\nread-only deploy key; with none, or none\ngiven, the site is the server's own, on\nKonzilo's built-in templates"
 	"--public-host|<name>|public_host|the public site's name, such as example.org"
 	"--admin-host|<name>|admin_host|the editor's, such as cms.example.org, with\nForgejo at git. and the live preview at\npreview. before it"
 	"--certificate-email|<address>|certificate_email|the address the certificates' CA may write to"
@@ -1245,6 +1255,23 @@ gather() {
 	check_answers
 }
 
+# Whether the repository `address` holds a password, or over HTTP or HTTPS a name, which Git would
+# keep in the folder's settings, which other accounts on the server read; a name alone over SSH,
+# such as git@, is how a repository is reached by SSH (src/update/update.js, holdsCredentials).
+holds_credentials() {
+	[[ $1 =~ ^[A-Za-z][A-Za-z0-9+.-]*://([^/@]*)@ ]] || return 1
+	[[ ${BASH_REMATCH[1]} == *:* || ${1,,} == http://* || ${1,,} == https://* ]]
+}
+
+# Whether the repository `address` is reached by SSH, as Git reads one: neither a URL of another
+# scheme nor a folder, by the rule konzilo update reads it by (src/update/update.js, bySsh).
+by_ssh() {
+	case $1 in
+	http://* | https://* | file://* | git://* | /*) return 1 ;;
+	*) return 0 ;;
+	esac
+}
+
 # Refuses an answer the site would refuse, naming its option, before anything is changed.
 check_answers() {
 	local name='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$'
@@ -1258,6 +1285,8 @@ check_answers() {
 	done
 	case $smtp_protocol in '' | smtps | smtp+starttls | smtp) ;; *) fail "--smtp-protocol takes smtps, smtp+starttls or smtp, not $smtp_protocol" 2 ;; esac
 	case $backup in none | sftp:*@*:* | s3:* | azure:* | gs:* | swift:* | rest:https://* | rclone:*:* | /*) ;; *) fail "--backup is a restic repository, such as sftp:<user>@<host>:<path>, or none, not $backup" 2 ;; esac
+	[ "$repository" != none ] || repository=''
+	if holds_credentials "$repository"; then fail "--repository holds a password, or over HTTPS a name, which Git would keep in the site's folder, where other accounts on the server read it: give the address without it, and let the server in by a deploy key over SSH, or by a credential helper" 2; fi
 	[ "$backup" != none ] || backup_level=''
 	local file
 	for file in smtp_password_file backup_access backup_ssh_key backup_known_hosts backup_key certificate_roots; do
@@ -1460,7 +1489,10 @@ accepted_keys() {
 }
 
 # The setting `key` the answers give by --setting, empty where they give none.
-given_setting() { awk -v key="$1=" 'index($0, key) == 1 { value = substr($0, length(key) + 1) } END { print value }' <<<"$settings_given"; }
+given_setting() { setting_in "$1" "$settings_given"; }
+
+# The last value of the setting `key` in `text`, KEY=value lines, empty where it names none.
+setting_in() { awk -v key="$1=" 'index($0, key) == 1 { value = substr($0, length(key) + 1) } END { print value }' <<<"$2"; }
 
 # The site's folder, a Git repository either way: the site repository, cloned, where one is named;
 # else a site of the server's own, made by `konzilo new-site` on Konzilo's built-in templates, whose
@@ -1485,9 +1517,7 @@ site_folder() {
 site_repository() {
 	if [ -d "$SITE_FOLDER/.git" ]; then return 0; fi
 	local known=$HOME_FOLDER/.ssh/known_hosts before=''
-	case $repository in
-	http://* | https://* | file://* | /*) ;;
-	*)
+	if by_ssh "$repository"; then
 		if [ ! -f "$HOME_FOLDER/.ssh/id_ed25519" ]; then
 			folder "$HOME_FOLDER/.ssh" 0700 "$OWNER:$OWNER"
 			as_owner ssh-keygen -q -t ed25519 -N '' -C "$OWNER@$(hostname)" -f "$HOME_FOLDER/.ssh/id_ed25519"
@@ -1495,8 +1525,7 @@ site_repository() {
 		fi
 		as_owner git config --global core.sshCommand 'ssh -o StrictHostKeyChecking=accept-new'
 		before=$(host_keys "$known")
-		;;
-	esac
+	fi
 	say "cloning $repository into $SITE_FOLDER"
 	if ! as_owner git clone --quiet "$repository" "$SITE_FOLDER"; then
 		accepted_keys "$known" "$before"
@@ -1512,10 +1541,18 @@ site_repository() {
 
 # The release the site runs, which Konzilo's command takes the first time it runs in the site's
 # folder: the newest of the major the site's files name, refusing files that name none, or a major
-# with no release, before anything starts.
+# with no release, before anything starts. A site repository's files that it refuses are its
+# developer's to put right there, so the repository's branch is taken again, while the site runs
+# no release yet, and the release with it, where they name one now.
 site_release() {
 	local version
-	version=$(cd "$SITE_FOLDER" && as_owner "$COMMAND" --version) || fail "the site in $SITE_FOLDER runs no release of Konzilo, as said above, so nothing is started; once that is put right, run the line again"
+	if ! version=$(cd "$SITE_FOLDER" && as_owner "$COMMAND" --version); then
+		[ -n "$(as_owner git -C "$SITE_FOLDER" remote)" ] || fail "the site in $SITE_FOLDER runs no release of Konzilo, as said above, so nothing is started; run the line again once the release address lists a release of the major its files name"
+		say "taking the site repository's branch again, since the site runs no release yet"
+		if ! as_owner git -C "$SITE_FOLDER" pull --ff-only --quiet || ! version=$(cd "$SITE_FOLDER" && as_owner "$COMMAND" --version); then
+			fail "the site in $SITE_FOLDER runs no release of Konzilo, as said above, so nothing is started; once the site repository's files name a major of Konzilo that has a release, run the line again, which takes the repository's branch again"
+		fi
+	fi
 	say "the site runs Konzilo $version"
 }
 
@@ -1775,7 +1812,7 @@ read_settings() {
 }
 
 # The value of the setting `key`, as read_settings() read it, empty where it is not set.
-setting() { awk -v key="$1=" 'index($0, key) == 1 { value = substr($0, length(key) + 1) } END { print value }' <<<"$settings_read"; }
+setting() { setting_in "$1" "$settings_read"; }
 
 # Whether the setting `key` is set, empty or not.
 setting_set() { grep -q "^$1=" <<<"$settings_read"; }

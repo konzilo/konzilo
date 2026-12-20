@@ -15,9 +15,11 @@
 // options, prints the usage, the command's own after one, and exits 0, as --version prints the
 // core's version; a request it cannot take is named, with a hint that names the command's own
 // help, and exits 2, a bare `konzilo` among them; what it will not do is said in plain words and
-// exits 1; and any other failure, a fault of its own, keeps its stack. Every line it writes on
-// standard error is a diagnostic as GNU writes one, its progress among them: the command's name,
-// then the message from a lowercase start, its sentences as they are, with no full stop at the end.
+// exits 1; an update that did not come up exits 3 where the previous version runs again, and 4
+// where bringing it back failed too; and any other failure, a fault of its own, keeps its stack.
+// Every line it writes on standard error is a diagnostic as GNU writes one, its progress among
+// them: the command's name, then the message from a lowercase start, its sentences as they are,
+// with no full stop at the end.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -37,7 +39,7 @@ import { LauncherRefusal, siteOf } from '../src/launcher/site.js';
 import { recordUse, storeOf } from '../src/launcher/store.js';
 import { handedArgs, handOver, HandOverRefusal, newerOfMajor, releaseForFiles } from '../src/update/hand-over.js';
 import { markedRestore } from '../src/update/restore-mark.js';
-import { checkImages, serverOf, startSite, updateSite } from '../src/update/update.js';
+import { checkImages, forgetUnfinishedUpdate, serverOf, startSite, UpdateFailure, updateSite } from '../src/update/update.js';
 import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
 import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
 
@@ -62,7 +64,15 @@ const releases = () => {
 };
 // Hands `handed`, the command's arguments, to the release `version`, and ends as it ended.
 const handTo = async (version, handed) => {
-  const { status, signal } = await handOver({ store: storeOf(process.env), version, args: handed, cwd: folder, env: process.env });
+  let ended;
+  try {
+    ended = await handOver({ store: storeOf(process.env), version, args: handed, cwd: folder, env: process.env });
+  } catch (error) {
+    if (!(error instanceof LauncherRefusal)) throw error;
+    log(`${error.message}: run konzilo ${handed.join(' ')} again, which Konzilo's command runs by Konzilo ${version}`);
+    process.exit(1);
+  }
+  const { status, signal } = ended;
   if (signal) process.kill(process.pid, signal);
   process.exit(status ?? 1);
 };
@@ -87,9 +97,11 @@ const newestFirst = async () => {
 };
 // What takes the newest release of the major the archive's files name, for the import.
 const releaseOf = (major) => releaseForFiles({ ...releases(), folder, major });
-// Records the release that ran the command as the one in use.
+// Records the release that ran the command as the one in use, and forgets an update begun on the
+// server that did not finish, since the site is now what the archive or the backup held.
 const recordRelease = () => {
   if (released) recordUse(storeOf(process.env), folder, coreVersion());
+  if (onServer) forgetUnfinishedUpdate(folder);
 };
 
 const options = optionsOf(args);
@@ -151,7 +163,8 @@ try {
     log('the site is started');
   } else if (command === 'update') {
     const { key, releaseOnly, major, repository } = serverRequest(command, rest);
-    await updateSite(serverOf({ folder, key }), { log, releaseOnly, major, repository });
+    const { updated } = await updateSite(serverOf({ folder, key }), { log, releaseOnly, major, repository });
+    process.stdout.write(`${updated ? 'updated' : 'up to date'}\n`);
   } else if (command === 'first-password') {
     const { name } = firstPasswordRequest(rest);
     const given = await firstPassword({ folder, name });
@@ -182,6 +195,12 @@ try {
     await handTo(error.version, handedArgs(args));
   }
   if (error instanceof PassphraseRefusal && error.interrupted) process.exit(130);
+  // An update that did not come up, or was stopped half way, after the previous version came back,
+  // 3, or not, 4, as its help says, for a timer to tell from a refusal, which changed nothing.
+  if (error instanceof UpdateFailure) {
+    log(error.message);
+    process.exit(error.broughtBack ? 3 : 4);
+  }
   if (error instanceof Refusal) {
     log(error.message);
     process.exit(1);

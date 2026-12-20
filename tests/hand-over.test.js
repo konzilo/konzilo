@@ -57,7 +57,7 @@ test('runs the release in use where the release address does not answer, saying 
   const { store } = place();
   const said = [];
   assert.equal(await newerOfMajor({ store, address: await silentAddress(), key: key.publicKey, server: false, major: '0.42', running: '0.42.1', say: (line) => said.push(line) }), null);
-  assert.match(said.join('\n'), /^the release address, http:\/\/127\.0\.0\.1:\d+\/releases, did not answer: .*: running Konzilo 0\.42\.1, the release in use$/);
+  assert.match(said.join('\n'), /^the release address http:\/\/127\.0\.0\.1:\d+\/releases did not answer: .*: running Konzilo 0\.42\.1, the release in use$/);
 });
 
 test('takes the newest release of the major an archive\'s files name, older than the one the folder ran, and forgets that one, which ran no site of those files', async () => {
@@ -70,7 +70,7 @@ test('takes the newest release of the major an archive\'s files name, older than
 test('refuses, the folder\'s release kept, where the release address lists no release of the archive\'s major, or does not answer', async () => {
   const { store, site } = place({ inUse: '0.43.0' });
   const given = { store, folder: site, key: key.publicKey, server: false };
-  await assert.rejects(releaseForFiles({ ...given, address: address.address, major: '0.41' }), (error) => error instanceof HandOverRefusal && /^the release address, http:\/\/127\.0\.0\.1:\d+\/releases lists no release of 0\.41, which the archive's site files name as engines\.konzilo in package\.json, so nothing is taken$/.test(error.message));
+  await assert.rejects(releaseForFiles({ ...given, address: address.address, major: '0.41' }), (error) => error instanceof HandOverRefusal && /^the release address http:\/\/127\.0\.0\.1:\d+\/releases lists no release of 0\.41, which the archive's site files name as engines\.konzilo in package\.json, so nothing is taken$/.test(error.message));
   await assert.rejects(releaseForFiles({ ...given, address: await silentAddress(), major: '0.42' }), (error) => error instanceof HandOverRefusal && /did not answer: .*, so nothing is taken$/.test(error.message));
   assert.equal(siteRecord(store, site).release, '0.43.0');
 });

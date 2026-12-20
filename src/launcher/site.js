@@ -9,7 +9,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { isMajor } from './pick.js';
+import { isMajor, MAJOR_FORM } from './pick.js';
 
 // What the launcher will not do, said in plain words; it exits 1.
 export class LauncherRefusal extends Error {}
@@ -17,7 +17,7 @@ export class LauncherRefusal extends Error {}
 // A major as a site's files name it, as pick.js gives its form, for main.js and src/developer/.
 export { MAJOR } from './pick.js';
 
-const HOW = 'engines.konzilo names the major of Konzilo a site is made for, such as "1", or below 1.0.0 the minor, such as "0.43"';
+const HOW = `engines.konzilo names the major of Konzilo a site is made for, ${MAJOR_FORM}`;
 
 // The `package.json` in `folder`: { file, manifest }, `manifest` null where there is none, and
 // `error` where it is no JSON, which refuses only a site's.

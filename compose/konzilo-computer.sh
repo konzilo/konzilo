@@ -74,7 +74,7 @@ export const whyUnfetched = (error) => error.cause?.code ?? error.cause?.message
 // The address did not answer, or answered with nothing it could read: `why` says how.
 export class AddressSilence extends Error {
   constructor(address, why) {
-    super(`the release address, ${address}, did not answer: ${why}`);
+    super(`the release address ${address} did not answer: ${why}`);
     this.address = address;
     this.why = why;
   }
@@ -254,10 +254,10 @@ function noneFor({ site, asked, listed, inUse, address }) {
     return `the site's ${site.folder}/package.json names ${site.major}, older than Konzilo ${inUse}, which the site's folder runs: a site never goes back to an older release`;
   }
   if (site && inUse && listed.some((release) => majorOf(release.version) === site.major)) {
-    return `the release address, ${address}, lists no release of ${site.major} as new as Konzilo ${inUse}, which the site's folder runs, and the store holds it no more`;
+    return `the release address ${address} lists no release of ${site.major} as new as Konzilo ${inUse}, which the site's folder runs, and the store holds it no more`;
   }
-  if (site) return `the release address, ${address}, lists no release of ${site.major}, which the site's ${site.folder}/package.json names as engines.konzilo`;
-  return asked ? `the release address, ${address}, lists no release of ${asked}, which konzilo new-site --major names` : `the release address, ${address}, lists no release`;
+  if (site) return `the release address ${address} lists no release of ${site.major}, which the site's ${site.folder}/package.json names as engines.konzilo`;
+  return asked ? `the release address ${address} lists no release of ${asked}, which konzilo new-site --major names` : `the release address ${address} lists no release`;
 }
 
 // The major `konzilo new-site` is asked for by `args`, `--major <major>` or `--major=<major>`, or
@@ -304,13 +304,13 @@ export async function releaseToRun({ site, asked = null, store, address, key, sa
   // The release in use, withdrawn from the address, which lists only older ones of its major: run
   // as the store holds it, as where the address is silent.
   if (version === null && inUse && stored(store, inUse) && (major === null || majorOf(inUse) === major)) {
-    say(`the release address, ${address}, lists no release of ${ofMajor(major)} as new as Konzilo ${inUse}, the release in use: running Konzilo ${inUse}, which the store holds`);
+    say(`the release address ${address} lists no release of ${ofMajor(major)} as new as Konzilo ${inUse}, the release in use: running Konzilo ${inUse}, which the store holds`);
     return inUse;
   }
   if (version === null) throw new LauncherRefusal(noneFor({ site, asked, listed, inUse, address }));
   if (stored(store, version)) return version;
   const release = listed.find((one) => one.version === version);
-  if (!release) throw new LauncherRefusal(`the release address, ${address}, no longer lists Konzilo ${version}, which the site's folder runs, and the store holds it no more`);
+  if (!release) throw new LauncherRefusal(`the release address ${address} no longer lists Konzilo ${version}, which the site's folder runs, and the store holds it no more`);
   try {
     await fetchRelease({ store, release, key, server });
   } catch (error) {
@@ -456,6 +456,9 @@ export function compareVersions(a, b) {
 // 1.0.0 the minor after `0.`, with no leading zero.
 export const MAJOR = new RegExp(`^(?:[1-9]\\d*|0\\.${NUMBER})$`);
 
+// How a major is named, as a refusal or a usage says it.
+export const MAJOR_FORM = 'such as "1", or below 1.0.0 the minor, such as "0.43"';
+
 // Whether `text` is a major as a site's files name it, such as `1` or `0.43`.
 export const isMajor = (text) => typeof text === 'string' && MAJOR.test(text);
 
@@ -544,7 +547,7 @@ KONZILO_FILE
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { isMajor } from './pick.js';
+import { isMajor, MAJOR_FORM } from './pick.js';
 
 // What the launcher will not do, said in plain words; it exits 1.
 export class LauncherRefusal extends Error {}
@@ -552,7 +555,7 @@ export class LauncherRefusal extends Error {}
 // A major as a site's files name it, as pick.js gives its form, for main.js and src/developer/.
 export { MAJOR } from './pick.js';
 
-const HOW = 'engines.konzilo names the major of Konzilo a site is made for, such as "1", or below 1.0.0 the minor, such as "0.43"';
+const HOW = `engines.konzilo names the major of Konzilo a site is made for, ${MAJOR_FORM}`;
 
 // The `package.json` in `folder`: { file, manifest }, `manifest` null where there is none, and
 // `error` where it is no JSON, which refuses only a site's.
@@ -683,6 +686,13 @@ export function recordUse(store, folder, version) {
   if (record?.release === version) return;
   mkdirSync(join(store, 'sites'), { recursive: true });
   writeWhole(recordFile(store, folder), `${JSON.stringify({ folder, release: version, before: record?.release ?? null })}\n`);
+}
+
+// Forgets what the site's folder `folder` runs, so that Konzilo's command takes the newest release
+// of the major its files name, as for a folder that has run none: for a server's site whose files
+// were taken in place of the ones that release ran (src/update/hand-over.js).
+export function forgetUse(store, folder) {
+  rmSync(recordFile(store, folder), { force: true });
 }
 
 // The pin `name` of the release's Compose files in `core`, by their own scripts/versions.
