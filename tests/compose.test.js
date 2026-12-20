@@ -130,7 +130,10 @@ test('says that the service\'s data holds the data sources, their settings, secr
 // default, so that a variable with a default no one is told of cannot slip in, the server
 // overlay's among them, which a server's settings are. One that only another arrangement sets is
 // in that table instead. An empty default is said in words, since a code span cannot be empty, and
-// a default within a default is written as a plain `${NAME}`.
+// a default within a default is written as a plain `${NAME}`. The table names too the settings of
+// `server.env` that Konzilo's command reads of it, which Compose has no default for, each by the
+// module that reads it.
+const COMMAND_READS = Object.freeze({ KONZILO_RELEASE_ADDRESS: 'src/launcher/main.js', COMPOSE_FILE: 'src/site-compose.js' });
 test('names every variable it or the server overlay has a default for in the guide, with that default', () => {
   const defaultsIn = (text) => Object.fromEntries([...text.matchAll(/\$\{([A-Z_]+):?-((?:[^${}]|\$\{[A-Z_]+(?::-)?\})*)\}/g)].map(([, name, value]) => [name, value === '' ? null : value.replaceAll(':-}', '}')]));
   const local = defaultsIn(compose);
@@ -140,7 +143,13 @@ test('names every variable it or the server overlay has a default for in the gui
   assert.ok(Object.hasOwn(defaults, 'KONZILO_FORGEJO_MAIL'));
   assert.ok(Object.hasOwn(defaults, 'KONZILO_PUBLIC_HOST'));
   const arranged = tableOf('What another arrangement sets');
-  assert.deepEqual(tableOf('What a server sets'), Object.fromEntries(Object.entries(defaults).filter(([name]) => !Object.hasOwn(arranged, name))));
+  const server = tableOf('What a server sets');
+  for (const [name, module] of Object.entries(COMMAND_READS)) {
+    assert.ok(!Object.hasOwn(defaults, name), `${name} has no default of Compose's`);
+    assert.ok(Object.hasOwn(server, name), `${name} in the guide`);
+    assert.match(read(module), new RegExp(`'server\\.env'\\)[^\\n]*\\.${name}\\b`), `${module} reads ${name} of server.env`);
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(server).filter(([name]) => !Object.hasOwn(COMMAND_READS, name))), Object.fromEntries(Object.entries(defaults).filter(([name]) => !Object.hasOwn(arranged, name))));
   for (const [name, value] of Object.entries(defaults)) if (Object.hasOwn(arranged, name)) assert.equal(arranged[name], value, name);
 });
 
