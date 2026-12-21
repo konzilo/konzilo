@@ -37,8 +37,8 @@
 // tries again. A person runs it; its exit status says how it ended, as its help says.
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { constants, homedir } from 'node:os';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { constants, homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { dockerOf } from '../archive/compose-project.js';
@@ -98,7 +98,8 @@ const hadPassed = (state, inUse) => inUse === state.version && state.version !==
 // Ends the update begun on the server in the site's folder `folder` that has not finished, where
 // there is one, as an import or a restore by the release `running` has made the site anew after it:
 // puts the previous files back, where the folder is still at the update's and it had not passed,
-// since they were made for the version it was to start; lets the repository it named go; has
+// since they were made for the version it was to start, or, where they were changed by hand, says
+// so and how a person does; lets the repository it named go; has
 // `failed(version)` record the release it took as one that did not come up on the site; and takes its
 // mark away.
 export function endUnfinishedUpdate(folder, { running, log = () => {}, failed = () => {}, git = gitOf(folder) }) {
@@ -107,9 +108,20 @@ export function endUnfinishedUpdate(folder, { running, log = () => {}, failed = 
   if (hadPassed(state, running)) {
     if (state.repository) git.follow();
   } else {
-    if (state.moved && state.to !== state.from && git.head() === state.to && git.changes().length === 0) {
-      git.reset(state.from);
-      log(`brought the site's files back to ${state.from.slice(0, 8)}, as they were before the update to Konzilo ${state.version}, which did not finish`);
+    if (state.moved && state.to !== state.from && git.head() === state.to) {
+      const changes = git.changes().map((line) => line.slice(3));
+      if (changes.length === 0) {
+        git.reset(state.from);
+        log(`brought the site's files back to ${state.from.slice(0, 8)}, as they were before the update to Konzilo ${state.version}, which did not finish`);
+      } else {
+        log([
+          `the site's files stay as the update to Konzilo ${state.version}, which did not finish, left them, at ${state.to.slice(0, 8)}, since these were changed by hand: ${changes.join(', ')}. The site runs Konzilo ${running}. To go back to the files it ran before the update, with those changes kept aside, run:`,
+          '  git stash',
+          `  git reset --hard ${state.from}`,
+          '  konzilo start',
+          'The changes come back by git stash pop',
+        ].join('\n'));
+      }
     }
     if (state.repository) git.unname();
     if (![state.inUse, running].includes(state.version)) failed(state.version);
@@ -153,12 +165,13 @@ const NAMED = UPDATE_REMOTE;
 // Git in the site's folder `folder`, as the account `home` is the home of, whose SSH key reaches a
 // repository named by SSH.
 export function gitOf(folder, { home = homedir() } = {}) {
-  const run = (...args) => {
-    const done = spawnSync('git', args, { cwd: folder, encoding: 'utf8' });
+  const runWith = (options, ...args) => {
+    const done = spawnSync('git', args, { cwd: folder, encoding: 'utf8', ...options });
     if (done.error) throw done.error;
     if (done.status !== 0) throw new Error(`git ${args[0]} failed (${done.status}): ${done.stderr.trim()}`);
     return done.stdout;
   };
+  const run = (...args) => runWith({}, ...args);
   const quiet = (...args) => spawnSync('git', args, { cwd: folder, encoding: 'utf8' });
   const branch = () => run('symbolic-ref', '--short', 'HEAD').trim();
   return {
@@ -212,18 +225,28 @@ export function gitOf(folder, { home = homedir() } = {}) {
     forward: (commit) => run('merge', '--ff-only', '--quiet', commit),
     // Brings the folder, its branch and its files, to `commit`, whatever history it is of.
     reset: (commit) => run('reset', '--hard', '--quiet', commit),
-    // Writes `major` as engines.konzilo in the site's package.json, and commits it: the commit.
+    // Makes a commit on the folder's own that names `major` as engines.konzilo in the site's
+    // package.json, and gives it, the folder's branch and files as they were until it is taken, so
+    // that an update marks it as its own before it is there.
     writeMajor: (major) => {
-      const file = join(folder, 'package.json');
-      const manifest = JSON.parse(readFileSync(file, 'utf8'));
+      const manifest = JSON.parse(run('show', 'HEAD:package.json'));
       manifest.engines = { ...manifest.engines, konzilo: major };
-      writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
-      run('add', 'package.json');
+      const written = runWith({ input: `${JSON.stringify(manifest, null, 2)}\n` }, 'hash-object', '-w', '--stdin').trim();
+      // The files' tree with that one in it, by an index of its own.
+      const work = mkdtempSync(join(tmpdir(), 'konzilo-update-index-'));
+      let tree;
+      try {
+        const env = { ...process.env, GIT_INDEX_FILE: join(work, 'index') };
+        runWith({ env }, 'read-tree', 'HEAD');
+        runWith({ env }, 'update-index', '--cacheinfo', `100644,${written},package.json`);
+        tree = runWith({ env }, 'write-tree').trim();
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
       // By the account's own name in Git, where it has one.
       const own = (key) => quiet('config', key).stdout?.trim();
       const who = [['user.name', 'konzilo update'], ['user.email', 'update@konzilo.invalid']].flatMap(([key, value]) => (own(key) ? [] : ['-c', `${key}=${value}`]));
-      run(...who, 'commit', '--quiet', `--message=Name Konzilo ${major}, the major the site runs, by konzilo update --major`);
-      return run('rev-parse', 'HEAD').trim();
+      return run(...who, 'commit-tree', '-p', 'HEAD', '-m', `Name Konzilo ${major}, the major the site runs, by konzilo update --major`, tree).trim();
     },
     // The public half of the account's SSH key, made where there is none, for a repository named by SSH.
     publicKey: () => {
@@ -962,7 +985,16 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
   // From here until it has passed, or the previous version is back, the update is marked, so that
   // one that is stopped is brought back at the next start or update.
   const asked = [...(releaseOnly ? ['--release-only'] : []), ...(major ? ['--major', major] : []), ...(repository ? ['--repository', repository] : [])];
-  const state = { at, from, to, inUse, version, data: before.data, hosts: before.hosts, backup, moved: writing || to !== from, repository: Boolean(repository), asked };
+  if (writing) {
+    try {
+      to = git.writeMajor(major);
+    } catch (error) {
+      putBack();
+      server.forget(backup);
+      throw new UpdateRefusal(`the site's package.json could not name ${major}, so the site runs as it was, Konzilo ${inUse} at ${from.slice(0, 8)}: ${lastWords(error)}`);
+    }
+  }
+  const state = { at, from, to, inUse, version, data: before.data, hosts: before.hosts, backup, moved: to !== from, repository: Boolean(repository), asked };
   server.markUpdate(state);
   // Puts the folder back as it was before the update took anything, and lets the backup go.
   const undo = () => {
@@ -972,19 +1004,14 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
     server.forget(backup);
   };
   try {
-    if (writing) {
-      to = git.writeMajor(major);
-      state.to = to;
-      server.markUpdate(state);
-      log(`the site's package.json names ${major} in a commit of its own, ${to.slice(0, 8)}`);
-    } else if (to !== from) {
-      log(`taking the site's files at ${to.slice(0, 8)}`);
+    if (to !== from) {
+      log(writing ? `the site's package.json names ${major} in a commit of its own, ${to.slice(0, 8)}` : `taking the site's files at ${to.slice(0, 8)}`);
       if (switching) git.reset(to);
       else git.forward(to);
     }
   } catch (error) {
     undo();
-    throw new UpdateRefusal(`${writing ? `the site's package.json could not name ${major}` : `the site's files at ${to.slice(0, 8)} could not be taken`}, so the site runs as it was, Konzilo ${inUse} at ${from.slice(0, 8)}: ${lastWords(error)}`);
+    throw new UpdateRefusal(`the site's files at ${to.slice(0, 8)} could not be taken, so the site runs as it was, Konzilo ${inUse} at ${from.slice(0, 8)}: ${lastWords(error)}`);
   }
   const { moved } = state;
   log(`pulling the images of Konzilo ${version}`);

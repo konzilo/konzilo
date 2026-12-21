@@ -294,7 +294,6 @@ function standIn(script = {}) {
         },
         writeMajor: (major) => {
           step('write');
-          head = WRITTEN;
           majors[WRITTEN] = major;
           return WRITTEN;
         },
@@ -490,7 +489,7 @@ test('takes a built-in site to a newer major by its owner\'s command, its files 
   const { said, done } = await updated(server, { major: '0.44' });
   assert.deepEqual(done, { from: AT, to: WRITTEN, release: '0.44.0', updated: true });
   // Marked again with the commit it wrote, which an update stopped after it names.
-  assert.deepEqual(steps, ['releases', 'take 0.44.0', 'verify', 'data', 'answering', 'backup', 'mark', 'write', 'mark', 'pull', 'up', 'untilAnswering', 'record 0.44.0', 'unmark', 'forget']);
+  assert.deepEqual(steps, ['releases', 'take 0.44.0', 'verify', 'data', 'answering', 'backup', 'write', 'mark', 'forward', 'pull', 'up', 'untilAnswering', 'record 0.44.0', 'unmark', 'forget']);
   assert.deepEqual(ups, [{ release: '0.44.0', recreate: true }]);
   assert.ok(said.includes('the site\'s package.json names 0.44 in a commit of its own, cccccccc'), said.join('\n'));
   // Where a built-in site's major is out of date, its update says how to take the newer one.
@@ -574,9 +573,9 @@ test('puts the commit and the folder\'s repository back where the site\'s files 
   const { server, steps } = standIn({ forward: new Error('git merge failed (128): fatal: unable to write new index file') });
   refused((await updated(server)).error, /^the site's files at bbbbbbbb could not be taken, so the site runs as it was, Konzilo 0\.43\.0 at aaaaaaaa: fatal: unable to write new index file$/);
   assert.deepEqual(steps.slice(-4), ['forward', 'reset', 'unmark', 'forget']);
-  const writing = standIn({ remote: null, upstream: null, write: new Error('git commit failed (1): error: unable to write the commit') });
+  const writing = standIn({ remote: null, upstream: null, write: new Error('git commit-tree failed (1): error: unable to write the commit') });
   refused((await updated(writing.server, { major: '0.44' })).error, /^the site's package\.json could not name 0\.44, so the site runs as it was, Konzilo 0\.43\.0 at aaaaaaaa: error: unable to write the commit$/);
-  assert.deepEqual(writing.steps.slice(-4), ['write', 'reset', 'unmark', 'forget']);
+  assert.deepEqual(writing.steps.slice(-3), ['backup', 'write', 'forget'], 'nothing of the site was moved');
 });
 
 const TAKEN = '2026-12-17T12:00:00Z';
@@ -1142,6 +1141,10 @@ test('takes a site\'s files from a repository named later, of another history, w
       // Written by no one Git knows, where the account names no one.
       const written = git.writeMajor('0.44');
       assert.notEqual(written, first);
+      assert.deepEqual([git.head(), git.changes()], [first, []], 'not taken yet, so that it is marked as the update\'s own before it is');
+      git.forward(written);
+      assert.deepEqual([git.head(), git.changes()], [written, []]);
+      assert.equal(JSON.parse(readFileSync(join(site, 'package.json'), 'utf8')).engines.konzilo, '0.44');
       assert.equal(JSON.parse(git.show(written, 'package.json')).engines.konzilo, '0.44');
       assert.equal(gitIn(site, 'log', '-1', '--format=%an <%ae>'), 'konzilo update <update@konzilo.invalid>');
       git.reset(first);
@@ -1174,6 +1177,7 @@ test('puts the files an update that did not finish had taken back once an import
       const git = gitOf(site, { home: folder });
       const from = git.head();
       const to = git.writeMajor('0.44');
+      git.forward(to);
       const mark = join(folder, 'update-unfinished');
       const state = { ...UPDATING, from, to, version: '0.44.0', repository: true };
       const said = [];
@@ -1188,8 +1192,22 @@ test('puts the files an update that did not finish had taken back once an import
       assert.deepEqual(said, [`brought the site's files back to ${from.slice(0, 8)}, as they were before the update to Konzilo 0.44.0, which did not finish`]);
       // Files moved since, such as to the archive's own, are left.
       const own = git.writeMajor('0.45');
+      git.forward(own);
       end('0.43.0');
       assert.deepEqual([git.head(), said.length], [own, 1]);
+      // Files changed by hand on the update's own stay too, and are named, with what brings the
+      // others back.
+      git.reset(to);
+      writeFileSync(join(site, 'package.json'), '{}\n');
+      end('0.43.0');
+      assert.equal(git.head(), to);
+      assert.equal(said.at(-1), [
+        `the site's files stay as the update to Konzilo 0.44.0, which did not finish, left them, at ${to.slice(0, 8)}, since these were changed by hand: package.json. The site runs Konzilo 0.43.0. To go back to the files it ran before the update, with those changes kept aside, run:`,
+        '  git stash',
+        `  git reset --hard ${from}`,
+        '  konzilo start',
+        'The changes come back by git stash pop',
+      ].join('\n'));
       // One that had passed before it stopped keeps what it took.
       git.reset(to);
       state.repository = false;
