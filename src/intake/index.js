@@ -38,7 +38,7 @@ import { readSource, sha256 } from './source.js';
 import { heldChange, heldReason, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, withSourceAccounts } from './source-accounts.js';
 import { nameIn, readTerms, termFiles, termSourceIn } from './terms.js';
 import { facesOf, reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
-import { notAnAdmin, unconfirmedApart } from './unconfirmed.js';
+import { notAnAdmin, notTheirs, unconfirmedApart } from './unconfirmed.js';
 import { fieldValued, named, say } from './words.js';
 
 // A post's own statuses, of which it is a draft where it names none of them.
@@ -306,9 +306,10 @@ function heldPost(post, run) {
 // A post made from a feed is the feed reader's alone (ADR 0079): a change to its source file by
 // anyone else, which is not back at what was last accepted, is held as a Reviewer's is, whether the
 // file says it is a feed's or its last accepted version did, so that taking away what marks it
-// takes nothing from the feed. One the feed reader released since, by taking away what marks it,
-// is a post like any other, whoever changed it after. A path no one is known to have changed, as
-// in a developer's own checkout, is held to no one.
+// takes nothing from the feed. One whose pusher Forgejo has not named yet waits (unconfirmed.js).
+// One the feed reader released since, by taking away what marks it, is a post like any other,
+// whoever changed it after. A path no one is known to have changed, as in a developer's own
+// checkout, is held to no one.
 const feedReaderLets = (change) => change.feedReader === true || change.released === true;
 
 function feedPostTaken(post, run) {
@@ -387,7 +388,7 @@ function ownStateOf(post, run) {
     post.on = true;
     post.held = true;
     post.notFound = run.chosen.notFound === post.id;
-    refuse(run, post, { reason: say(post.gone ? 'refusal.feed-post-gone' : 'refusal.feed-post', { by: taker.by ?? say('about.someone') }) });
+    refuse(run, post, notTheirs(taker, post.gone ? 'refusal.feed-post-gone' : 'refusal.feed-post', { from: { feed: true } }));
     return;
   }
   // Nor does anything anyone but its source's account changed in a post made from a source, nor
@@ -397,7 +398,7 @@ function ownStateOf(post, run) {
     post.on = true;
     post.held = true;
     post.notFound = run.chosen.notFound === post.id;
-    refuse(run, post, { reason: sourced });
+    refuse(run, post, sourced);
     return;
   }
   if (post.unreadable) {
