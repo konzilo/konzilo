@@ -185,8 +185,8 @@ test('refuses, before taking any turn, a run with no acceptance file or no numbe
 });
 
 // A checkout with the core's own scripts, but for its acceptance runner, a stand-in's, with one
-// acceptance file that passes, and a stand-in for the browsers' package, whose list the gate reads:
-// its folder and its commit.
+// acceptance file that passes, and a stand-in for the browsers' package, whose list the gate reads;
+// gives its commit.
 const checkoutIn = (folder) => {
   const core = fileURLToPath(new URL('../', import.meta.url));
   for (const path of ['scripts', 'src/site-compose.js', 'src/node-exit.js', 'versions.env']) cpSync(join(core, path), join(folder, path), { recursive: true });
