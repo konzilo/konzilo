@@ -121,6 +121,15 @@ export function shortWords(status) {
   return { tone, words: say((tone === 'bad' && WARNED[status.status]) || SHORT[status.status] || SHORT['being-published']) };
 }
 
+// What a file that waits for Forgejo's feed to name who pushed it says: that it goes live once it is
+// confirmed to come from whom it may come from, an Admin, or, by `from`, the feed or the data source
+// that made the post (ADR 0008).
+function waitsWords({ from, stillShown }) {
+  if (from?.source) return wordsShown({ name: stillShown ? 'publishing.unconfirmedSourceShown' : 'publishing.unconfirmedSource', values: { source: from.source } });
+  if (from?.feed) return say(stillShown ? 'publishing.unconfirmedFeedShown' : 'publishing.unconfirmedFeed');
+  return say(stillShown ? 'publishing.unconfirmedShown' : 'publishing.unconfirmed');
+}
+
 // What a status says: its `tone`, `good`, `busy`, `bad` or `quiet`, its `words`, and any `details`;
 // for a post that waits for its triggers, `rows`, each trigger on each row in `words`, and whether
 // it has `happened` (ADR 0076), each moment among them by `inWords`, as a refusal names one. A
@@ -177,7 +186,7 @@ export function statusWords(status, moment = (at) => new Date(at).toLocaleString
       return { tone: 'quiet', words: say(status.stillShown ? 'publishing.draftShown' : 'publishing.draft'), details: [] };
     default:
       // One that waits for Forgejo's feed to name who pushed it waits longer than a build (ADR 0008).
-      if (status.waitsForFeed) return { tone: 'busy', words: say(status.stillShown ? 'publishing.unconfirmedShown' : 'publishing.unconfirmed'), details: [] };
+      if (status.waitsForFeed) return { tone: 'busy', words: waitsWords(status), details: [] };
       return { tone: 'busy', words: say(status.stillShown ? 'publishing.beingShown' : 'publishing.being'), details: [] };
   }
 }

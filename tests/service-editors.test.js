@@ -120,10 +120,10 @@ describe('the service, for editors', () => {
       release: { held: {} },
       refusals: [],
       warnings: [],
-      unconfirmed: [{ file: 'settings.json', commit: 'c2' }, { file: 'pages/aaaaaaaaaaaa.md', commit: 'c2', post: true }],
+      unconfirmed: [{ file: 'settings.json', commit: 'c2' }, { file: 'pages/aaaaaaaaaaaa.md', commit: 'c2', post: true }, { file: 'datasets/share-price.csv', commit: 'c2', dataset: { name: 'share-price', label: 'Share price' }, from: { source: { field: 'Stock exchange' } } }],
     });
     const { others } = await (await fetch(`${origin}/_konzilo/status`, { headers: { authorization: 'token may-write' } })).json();
-    assert.deepEqual(others.unconfirmed, [{ file: 'settings.json' }]);
+    assert.deepEqual(others.unconfirmed, [{ file: 'settings.json' }, { file: 'datasets/share-price.csv', dataset: { name: 'share-price', label: 'Share price' }, from: { source: { field: 'Stock exchange' } } }]);
     assert.deepEqual(others.refusals, []);
   }));
 

@@ -1,9 +1,11 @@
-// A change only an Admin may make, by an account the role check does not know as an Admin
-// (ADR 0008). Where Forgejo's feed named who pushed it, it is refused naming them. Where it did
-// not, the change is refused in words of its own, that it could not be confirmed that an Admin
-// saved it; and while the builder still waits for the feed to name the push, which the change
-// then carries as `unconfirmed`, the commit, it is held as a refusal holds it, at the version last
-// accepted, and reported apart from the refusals, so that nothing says it failed.
+// A change only an Admin may make, by an account the role check does not know as an Admin, and one
+// only the feed reader or a data source may make, by an account that is not theirs (ADR 0008).
+// Where Forgejo's feed named who pushed it, it is refused naming them. Where it did not, the change
+// is refused in words of its own, that it could not be confirmed that an Admin saved it, or that it
+// comes from the feed or the source; and while the builder still waits for the feed to name the
+// push, which the change then carries as `unconfirmed`, the commit, it is held as a refusal holds
+// it, at the version last accepted, and reported apart from the refusals, so that nothing says it
+// failed.
 
 import { say } from './words.js';
 
@@ -15,10 +17,22 @@ export function notAnAdmin(change, known, { values = {}, unnamed = 'refusal.push
   return { reason: say(unnamed), ...(change.unconfirmed ? { unconfirmed: change.unconfirmed } : {}) };
 }
 
+// Why a change only the feed reader's or a data source's account may make is refused, as
+// notAnAdmin() gives an Admin's: `known`, the refusal that names who pushed it, `{by}`, with
+// `values`, whose name with `-unconfirmed` after it is the refusal for a push no one is known to
+// have made. A change still waited for says whose it is to be, `from`, { feed: true } or
+// { source }, the source as a refusal names it.
+export function notTheirs(change, known, { values = {}, from }) {
+  if (typeof change.by === 'string') return { reason: say(known, { by: change.by, ...values }) };
+  return { reason: say(`${known}-unconfirmed`, values), ...(change.unconfirmed ? { unconfirmed: change.unconfirmed, from } : {}) };
+}
+
 // The intake's report with each refusal of a change still waited for taken out of its refusals,
-// into `unconfirmed`, each { file, commit }, and `post` for a post's or a coming version's; a post
-// or a coming version that nothing else refuses is then `unconfirmed`, which its publish status
-// tells as being published (build/status.js).
+// into `unconfirmed`, each { file, commit }, with `post` for a post's or a coming version's,
+// `dataset`, { name, label }, for a dataset's, and `from` where it waits for the feed reader or a
+// data source to be named, as notTheirs() gives it, and not an Admin; a post or a coming version
+// that nothing else refuses is then `unconfirmed`, which its publish status tells as being published
+// (build/status.js).
 export function unconfirmedApart(report) {
   const waiting = report.refusals.filter((refusal) => refusal.unconfirmed);
   if (waiting.length === 0) return { ...report, unconfirmed: [] };
@@ -29,6 +43,6 @@ export function unconfirmedApart(report) {
     ...report,
     refusals,
     posts: report.posts.map((post) => (post.state === 'refused' && waits.has(post.file) && !refused.has(post.file) ? { ...post, state: 'unconfirmed' } : post)),
-    unconfirmed: waiting.map(({ file, post, unconfirmed }) => ({ file, commit: unconfirmed, ...(post ? { post: true } : {}) })),
+    unconfirmed: waiting.map(({ file, post, dataset, from, unconfirmed }) => ({ file, commit: unconfirmed, ...(post ? { post: true } : {}), ...(dataset ? { dataset } : {}), ...(from ? { from } : {}) })),
   };
 }

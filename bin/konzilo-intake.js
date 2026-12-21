@@ -10,9 +10,10 @@
 // --pushers   a JSON object giving, by each commit, the account that pushed it, as the host
 //             recorded it, since what a commit says of its author anyone can write
 // --unconfirmed a JSON list of the commits whose pusher the host has not named yet, which the
-//             builder still waits for: a change only an Admin may make, last made by one of them,
-//             is held at the version last accepted, as a refusal holds it, and reported apart
-//             from the refusals, as `unconfirmed`, never let through (ADR 0008)
+//             builder still waits for: a change only an Admin, the feed reader or a data source
+//             may make, last made by one of them, is held at the version last accepted, as a
+//             refusal holds it, and reported apart from the refusals, as `unconfirmed`, never
+//             let through (ADR 0008)
 // --no-roles  hold nothing to a role, as in a developer's own checkout: said out loud,
 //             so that a build that forgets the list stops rather than lets everyone through
 // --site      the site repository, whose site-description.json it reads; here by default
@@ -50,7 +51,8 @@
 //
 // It prints what the build reports, as JSON: { refusals, warnings, unconfirmed, posts, termPages,
 // written, removed, next, granted }, `unconfirmed` each change still waited for, { file, commit },
-// with `post` for a post's, and `granted` what of --granted this build removes, in its shape; with --foresee, { foreseen }, each waiting post's foreseen refusals by its
+// with `post` for a post's, `dataset` for a dataset's and `from` for the feed reader's or a data
+// source's (src/intake/unconfirmed.js), and `granted` what of --granted this build removes, in its shape; with --foresee, { foreseen }, each waiting post's foreseen refusals by its
 // source file (src/intake/foresee.js); when the guard stops it, { stopped, refusals, warnings, posts,
 // next }, `stopped` what would go and the deletion's code (src/intake/guard.js).
 // A refusal is data, and exits 0, with other posts published. It exits 3 when the guard

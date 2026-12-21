@@ -22,7 +22,8 @@ const wholeOf = (value) => {
 };
 
 // The refusals of a post made from a feed that are no failure of the feed's: a change someone else
-// pushed, which the build holds to the feed reader (ADR 0079).
+// is known to have pushed, which the build holds to the feed reader (ADR 0079). One no one is known
+// to have pushed is told, since it is the feed's own but for Forgejo's word (ADR 0008).
 const HELD_TO_THE_FEED = new Set(['refusal.feed-post', 'refusal.feed-post-gone']);
 
 // The posts made from each feed that the last build refused as the feed reader wrote them, as at a
