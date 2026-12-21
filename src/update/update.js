@@ -56,7 +56,7 @@ import { SERVER_KEY } from '../launcher/main.js';
 import { compareMajors, compareVersions, MAJOR_FORM, majorOf, releaseToTake } from '../launcher/pick.js';
 import { LauncherRefusal, MAJOR } from '../launcher/site.js';
 import { SignatureRefusal } from '../launcher/signatures.js';
-import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, holdRelease, recordFailed, recordUp, recordUse, siteRecord, storeOf, updateMarkOf } from '../launcher/store.js';
+import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, holdRelease, recordFailed, recordUp, recordUse, siteRecord, stored, storeOf, updateMarkOf } from '../launcher/store.js';
 import { restoreChoice } from './choice.js';
 import { markedRestore, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
@@ -382,6 +382,22 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
       }
       return storedCore(store, release.version);
     },
+    // Whether the store holds the release `version`, taken into it again, as take() takes one, where
+    // it does not, as where the launcher of an earlier release removed it; not where the address
+    // lists it no more. An UpdateRefusal, which says only why, where it cannot be taken.
+    async holds(version) {
+      if (stored(store, version)) return true;
+      try {
+        const release = (await listedReleases({ address, store, maxAge: 0, fetch })).releases.find((one) => one.version === version);
+        if (!release) return false;
+        holdRelease(store, version);
+        await fetchRelease({ store, release, key: keyText(), server: true, fetch });
+        return true;
+      } catch (error) {
+        if ([AddressSilence, FetchFailure, SignatureRefusal, LauncherRefusal].some((kind) => error instanceof kind)) throw new UpdateRefusal(error.message);
+        throw error;
+      }
+    },
     // The release's Compose files, in the folder `at` of its own.
     composeFiles: (at) => RELEASE_COMPOSE_FILES.map((path) => (at && existsSync(join(at, path)) ? readFileSync(join(at, path), 'utf8') : '')),
     // Checks the signatures of `references` and the lists of their contents against the key, by the
@@ -426,7 +442,6 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     // What of the release in `at` is not up, as up.js gives it, nothing where the site runs on it:
     // where `since` is given, the moment the site's files moved, with the programs that read them.
     async notUp(at, { since = null } = {}) {
-      if (!existsSync(join(at, RELEASE_COMPOSE_FILES[0]))) return [{ said: 'the release store no longer holds it', again: false }];
       const project = projectAt(at);
       const config = JSON.parse(project.compose('config', '--format', 'json'));
       return untilUp(() => containersIn(project.compose('ps', '--all', '--format', 'json')), { config, reading: readingSite(config), since });
@@ -582,9 +597,20 @@ const partsSaid = (moved) => moved.map((part) => (part === 'forgejo' ? 'Forgejo\
 // it failed there, or bringing the previous version back has begun, which nothing finishes. Where
 // all that is down is what Docker does not start again by itself, the builder, as a restart of the
 // server leaves it, the new version is started again first, since only its own build tells whether
-// it builds, which `log` says.
-async function whatIsDown(server, state, { log }) {
+// it builds, which `log` says. Its files are taken again first where the store no longer holds them,
+// and where they cannot be, `opening` what is said of the update, `command` refuses, but where
+// `replace` says that what was saved since may be lost.
+async function whatIsDown(server, state, { log, opening, command, replace }) {
   if (state.failed || state.backIn) return null;
+  let held;
+  try {
+    held = await server.holds(state.version);
+  } catch (error) {
+    if (!(error instanceof UpdateRefusal)) throw error;
+    if (replace) return [error.message];
+    throw new UpdateRefusal(`${opening}. Whether that version is up cannot be told without its files, which the release store no longer holds, and they could not be taken again: ${error.message.replace(/\.$/, '')}. Nothing is changed. Once that is put right, run ${command} again`);
+  }
+  if (!held) return ['neither the release store nor the release address holds its files any longer'];
   const at = server.coreOf(state.version);
   const look = () => server.notUp(at, { since: state.moved ? state.at : null });
   let down = await look();
@@ -658,7 +684,8 @@ async function resumeUpdate(server, { log, command, replace }) {
   if (!state) return null;
   const tried = `Konzilo ${state.version}, at ${state.to.slice(0, 8)}`;
   const passed = hadPassed(state, server.inUse());
-  const down = passed ? [] : await whatIsDown(server, state, { log });
+  const opening = state.failed ? `${tried}, did not come up on this server, and bringing the previous version back did not finish` : `an update to ${tried}, begun on this server, did not finish`;
+  const down = passed ? [] : await whatIsDown(server, state, { log, opening, command, replace });
   if (down?.length === 0) {
     if (!passed && state.version !== state.inUse) server.record(state.version);
     if (state.repository) server.git.follow();
@@ -671,7 +698,6 @@ async function resumeUpdate(server, { log, command, replace }) {
     log(`an update to ${tried}, begun on this server, was stopped before it had passed, but came up: every container of it is up${state.hosts?.length === 0 ? '' : ', and each host that answered before the update answers again'}. The update is finished, and the site stays on it, with everything saved since`);
     return { finished: true, state };
   }
-  const opening = state.failed ? `${tried}, did not come up on this server, and bringing the previous version back did not finish` : `an update to ${tried}, begun on this server, did not finish`;
   const files = filesToBringBack(server, state, { opening, command });
   await checkImages(server, { log });
   if (!replace) lossRefused(server, state, { opening: down ? `${opening}, and is not up: ${down.join('; ').replace(/\.$/, '')}` : opening, command, down });

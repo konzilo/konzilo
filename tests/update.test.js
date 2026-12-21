@@ -344,6 +344,12 @@ function standIn(script = {}) {
         if (tries === 1 && script.upAgain instanceof Error) throw script.upAgain;
       },
       failing: () => step('failing', script.failing ?? []),
+      // Whether the store holds an update's release, taken again where it does not.
+      holds: async (version) => {
+        if (script.gone) steps.push(`take ${version} again`);
+        if (script.gone instanceof Error) throw script.gone;
+        return script.gone !== 'unlisted';
+      },
       // What of an update's new version is not up, asked of its containers: nothing where it is.
       // `script.resting` is what is down at the first look and may be started again.
       notUp: (core, { since }) => {
@@ -803,6 +809,25 @@ test('tries again at the next start to bring the previous version back, from the
   await assert.rejects(startSite(standIn({ updating: { ...half, backIn: { moved: ['service'], done: true } }, unfinished: '/srv/konzilo/restore-unfinished' }).server), UpdateRefusal);
 });
 
+// A launcher of an earlier release, which the install line alone renews, removes a release of a major
+// no site runs an hour after it was taken, whatever an update's mark says.
+test('takes the release of a stopped update again where the store no longer holds it, before it asks whether it is up, and changes nothing where its address does not answer', async () => {
+  const held = standIn({ updating: UPDATING, gone: true, down: [], after: { forgejo: FORGEJO, service: 24 } });
+  assert.deepEqual((await started(held.server)).done, { release: '0.43.1' });
+  assert.deepEqual(held.steps.slice(0, 2), ['take 0.43.1 again', `look at 0.43.1 since ${TAKEN}`]);
+  const silent = standIn({ updating: UPDATING, gone: new UpdateRefusal('the release address http://127.0.0.1:9/releases did not answer: connect ECONNREFUSED 127.0.0.1:9') });
+  const { error } = await started(silent.server);
+  assert.ok(error instanceof UpdateRefusal, error?.stack);
+  assert.equal(error.message, 'an update to Konzilo 0.43.1, at bbbbbbbb, begun on this server, did not finish. Whether that version is up cannot be told without its files, which the release store no longer holds, and they could not be taken again: the release address http://127.0.0.1:9/releases did not answer: connect ECONNREFUSED 127.0.0.1:9. Nothing is changed. Once that is put right, run konzilo start again');
+  assert.deepEqual([silent.steps, silent.marked], [['take 0.43.1 again'], UPDATING]);
+  // A person who lets go of what was saved since needs no answer of it; and one the address lists no
+  // more cannot be stayed on.
+  assert.deepEqual((await started(standIn({ updating: UPDATING, gone: new UpdateRefusal('no answer') }).server, { replace: true })).done, { release: '0.43.0' });
+  const unlisted = standIn({ updating: UPDATING, gone: 'unlisted', after: { forgejo: FORGEJO, service: 24 } });
+  assert.match((await started(unlisted.server)).error.message, /neither the release store nor the release address holds its files any longer/);
+  assert.deepEqual(unlisted.steps, ['take 0.43.1 again', 'verify', 'data']);
+});
+
 // Such as where the backup's destination did not answer, before the restore changed anything, and a
 // person got the site up again meanwhile, by konzilo compose start.
 test('refuses to take a backup it had begun to take in again over a site that runs since, asking nothing of its data, which may be half replaced', async () => {
@@ -931,7 +956,7 @@ test('marks an update beside the site\'s folder, in a file only the account read
   }
 });
 
-test('asks the containers of a release whether it is up, by its own Compose files, and says where the store no longer holds it', async () => {
+test('asks the containers of a release whether it is up, by its own Compose files', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-up-'));
   try {
     const site = join(folder, 'site');
@@ -951,7 +976,6 @@ test('asks the containers of a release whether it is up, by its own Compose file
     web = { ...web, State: 'exited', Health: '' };
     assert.deepEqual(await server.notUp(core), [{ said: 'web stopped with status 0', again: false }]);
     assert.equal(server.runs(), false);
-    assert.deepEqual(await server.notUp(server.coreOf('0.43.2')), [{ said: 'the release store no longer holds it', again: false }]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

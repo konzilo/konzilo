@@ -435,6 +435,21 @@ test('runs the restore a failed roll-back asks for at the release in use, and re
   assert.deepEqual(marks.filter((mark) => existsSync(mark)), []);
 });
 
+test('takes the release of an update that did not finish into the store again where it is gone from there, and changes nothing where the release address does not answer', async () => {
+  const { store, site, archive, publicKey, run, runIn } = await serverSite({ listed: [failed, later] });
+  const mark = join(site, '..', 'update-unfinished');
+  const head = git(site, 'rev-parse', 'HEAD');
+  const text = JSON.stringify({ from: head, to: head, inUse, version: failed, data: {}, backup: { file: archive }, moved: false, repository: false });
+  writeFileSync(mark, text);
+  rmSync(join(store, 'releases', failed), { recursive: true });
+  const silent = await runIn({ KONZILO_RELEASE_ADDRESS: await silentAddress() }, 'start', '--key', publicKey);
+  assert.equal(silent.status, 1);
+  assert.match(silent.stderr, new RegExp(`^konzilo: an update to Konzilo ${failed.replaceAll('.', '\\.')}, at ${head.slice(0, 8)}, begun on this server, did not finish\\. Whether that version is up cannot be told without its files, .*did not answer: .*Nothing is changed`, 'm'));
+  assert.deepEqual([stored(store, failed), readFileSync(mark, 'utf8')], [false, text]);
+  const answered = await run('start', '--key', publicKey);
+  assert.equal(stored(store, failed), true, answered.stderr);
+});
+
 test('runs an import at the release in use while an update begun on the server has not finished, and takes the update\'s mark away once it has', async () => {
   const { store, site, archive, listing, run } = await serverSite({ listed: [failed, later] });
   const mark = join(site, '..', 'update-unfinished');
