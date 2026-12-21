@@ -507,6 +507,37 @@ describe('a change whose pusher the feed names late', () => {
       assert.match(site.shown(ITEM_SHOWN), /says an Editor/);
     });
 
+    test('an Admin\'s own save or deletion of a post stands once the feed has not named who released or deleted it in time, and anyone else\'s is refused', async () => {
+      const sites = {
+        released: { file: ITEM, shows: ITEM_SHOWN, text: itemPost, login: FEED, lost: releasedFile(itemPost('At dawn.')), refusal: 'refusal.feed-post-release-unconfirmed', others: 'refusal.feed-post-release-unconfirmed' },
+        withdrawn: { file: ITEM, shows: ITEM_SHOWN, text: itemPost, login: FEED, lost: null, refusal: 'refusal.feed-post-gone-unconfirmed', others: 'refusal.feed-post' },
+        'withdrawn by a data source': { file: RELEASE, shows: RELEASE_SHOWN, text: releasePost, login: EXCHANGE, lost: null, refusal: 'refusal.source-post-gone-unconfirmed', others: 'refusal.source-post' },
+      };
+      for (const [what, { file, shows, text, login, lost, refusal, others }] of Object.entries(sites)) {
+        const site = newSite(machines);
+        const last = lost ?? text('At dawn.');
+        const after = (body) => last.replaceAll('At dawn.', body);
+        await pushedLate(site, { [file]: lost }, { before: { [file]: text('At dawn.') }, login });
+        let ms = UNCONFIRMED_FOR + 30_000;
+        const saved = async (changes, by) => {
+          site.commit(changes, by);
+          site.control.request();
+          await site.until((ms += 15_000));
+        };
+        await site.until(ms);
+        assert.deepEqual(refused(site), [{ file, name: refusal }], what);
+        await saved({ [file]: after('At noon, says an Editor.') }, 'edith');
+        assert.deepEqual(refused(site).map(({ name }) => name), [others], what);
+        assert.match(site.shown(shows), /At dawn\./, what);
+        await saved({ [file]: after('At noon, says an Admin.') }, 'ada');
+        assert.deepEqual(refused(site), [], what);
+        assert.match(site.shown(shows), /At noon, says an Admin\./, what);
+        await saved({ [file]: null }, 'ada');
+        assert.deepEqual(refused(site), [], what);
+        assert.throws(() => site.shown(shows), { code: 'ENOENT' }, what);
+      }
+    });
+
     test('a data source\'s new post with a document goes live once the feed names the source, and the source may correct the document later', async () => {
       const site = newSite(machines);
       const pdf = Buffer.from('%PDF-1.7\nthe report\n%%EOF\n');

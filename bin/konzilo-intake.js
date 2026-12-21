@@ -69,6 +69,7 @@ import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { FEED_READER, isFeedPost } from '../src/format/feed-post.js';
+import { sourceAccount } from '../src/format/source-post.js';
 import { keyOfPath, POST_IDS_FILE } from '../src/format/write.js';
 import { MEDIA_FOLDER } from '../src/format/masters.js';
 import { datasetFiles, postFiles, sourceFilesIn, walk, writeContent } from '../src/intake/content-folder.js';
@@ -155,7 +156,10 @@ const content = resolve(parsed.values.content ?? process.env.KONZILO_CONTENT ?? 
 // pushed names its commit, `commit`, and one of `unconfirmed`, whose pusher the host has not named
 // yet, as `unconfirmed` too. A feed's post, as `ledger` has it, changed after a release from its feed
 // that no one is known to have pushed names the release, `release`, { commit, waits }, `waits`
-// whether the host may still name who did.
+// whether the host may still name who did. One an Admin changed after such a release, or after a
+// deletion of a feed's or a data source's post that no one is known to have pushed, which the host
+// can no longer be waited for to name, is `letGo`: the feed or the source writes the post no more,
+// and would else hold it for good (ADR 0008).
 function lastChanges(admins, reviewers, pushers, { unconfirmed = new Set(), ledger = null } = {}) {
   const shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: checkout, encoding: 'utf8' }).trim();
   if (shallow !== 'false') throw new Error('a shallow clone cannot say who last changed a file; give the intake the whole history');
@@ -165,10 +169,16 @@ function lastChanges(admins, reviewers, pushers, { unconfirmed = new Set(), ledg
   const migrated = new Set();
   // The feed reader's newest commit of each path someone else changed after it.
   const feedReaders = {};
-  // The commits no one is known to have pushed of each feed's post someone else changed after them,
-  // and the feed reader did not, newest first.
+  // The commits no one is known to have pushed of each feed's or data source's post someone else
+  // changed after them, and the account whose the post is did not, newest first; and the paths that
+  // account's own newest commit has been passed of.
   const unnamedBefore = {};
-  const ofFeed = (path) => path.endsWith('.md') && ledger?.posts?.[keyOfPath(path)]?.fromFeed === true;
+  const own = new Set();
+  const holderOf = (path) => {
+    const accepted = path.endsWith('.md') ? ledger?.posts?.[keyOfPath(path)] : undefined;
+    if (accepted?.fromFeed === true) return FEED_READER;
+    return typeof accepted?.fromSource === 'string' ? sourceAccount(accepted.fromSource) : null;
+  };
   // The version writer's commit of each path it was the last to change.
   const brought = {};
   const changeBy = (by, hash = null) => {
@@ -186,7 +196,9 @@ function lastChanges(admins, reviewers, pushers, { unconfirmed = new Set(), ledg
         continue;
       }
       if (Object.hasOwn(changes, path)) {
-        if (by === null && !changes[path].feedReader && !Object.hasOwn(feedReaders, path) && ofFeed(path)) (unnamedBefore[path] ??= []).push(hash);
+        const holder = holderOf(path);
+        if (holder !== null && (by === holder || changes[path].by === holder)) own.add(path);
+        if (by === null && holder !== null && !own.has(path)) (unnamedBefore[path] ??= []).push(hash);
         if (by === FEED_READER && !changes[path].feedReader && !Object.hasOwn(feedReaders, path)) feedReaders[path] = hash;
         continue;
       }
@@ -203,8 +215,9 @@ function lastChanges(admins, reviewers, pushers, { unconfirmed = new Set(), ledg
     if (path.endsWith('.md') && releasedAt(hash, path)) changes[path].released = true;
   }
   for (const [path, hashes] of Object.entries(unnamedBefore)) {
-    const commit = hashes.find((hash) => releasedAt(hash, path) && feedPostAt(`${hash}~1`, path));
+    const commit = hashes.find((hash) => releasedBy(hash, path));
     if (commit) changes[path].release = { commit, waits: unconfirmed.has(commit) };
+    if (changes[path].admin && hashes.some((hash) => !unconfirmed.has(hash) && (releasedBy(hash, path) || deletedBy(hash, path)))) changes[path].letGo = true;
   }
   for (const path of migrated) changes[path] ??= migrators;
   return changes;
@@ -236,6 +249,21 @@ function feedPostAt(hash, path) {
 
 // Whether the commit `hash` left the post at `path` without what marks it as a feed's.
 const releasedAt = (hash, path) => feedPostAt(hash, path) === false;
+
+// Whether the commit `hash` is the one that took away what marks the post at `path` as a feed's, or
+// its file.
+const releasedBy = (hash, path) => releasedAt(hash, path) && feedPostAt(`${hash}~1`, path) === true;
+const deletedBy = (hash, path) => !holds(hash, path) && holds(`${hash}~1`, path);
+
+// Whether the commit `hash` holds a file at `path`.
+function holds(hash, path) {
+  try {
+    execFileSync('git', ['cat-file', '-e', `${hash}:${path}`], { cwd: checkout, stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 

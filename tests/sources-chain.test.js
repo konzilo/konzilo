@@ -405,6 +405,21 @@ describe('a removal made while an earlier one has not reached the site', () => {
     await confirmed(site, { rows: 0, posts: 0 });
   }));
 
+  test('of a post Forgejo never names the push of is refused, saying what an Admin can do, which takes the post off the site', () => settled(async (site) => {
+    const { path } = site.records.items('exchange').get('r1');
+    site.naming.late = true;
+    await small(site, withdrawing('r1'));
+    site.naming.over = true;
+    const refused = await site.build();
+    assert.deepEqual(refused.refusals.map(({ file, name, gone }) => ({ file, name, gone })), [{ file: path, name: 'refusal.source-post-gone-unconfirmed', gone: true }]);
+    assert.match(refused.refusals[0].message, /an Admin can purge it for good on the Deleted page$/);
+    assert.equal(site.published().length, 6);
+    await site.purge(path);
+    const purged = await site.build();
+    assert.deepEqual([purged.outcome, purged.refusals], ['live', []]);
+    assert.equal(site.published().length, 5);
+  }));
+
   test('of posts, of which an Editor deleted some before the source withdrew them, takes all an Admin was asked about off the site, and spends the yes', () => settled(async (site) => {
     const fileOf = (key) => site.records.items('exchange').get(key).path;
     site.save(Object.fromEntries(['r1', 'r2', 'r3'].map((key) => [fileOf(key), null])), 'edith');

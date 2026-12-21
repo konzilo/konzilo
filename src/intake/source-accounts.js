@@ -5,7 +5,7 @@
 // - A post made from a source, whose source file marks it as the source's, or whose last accepted
 //   version did, is changed, made or deleted by that source's account alone. A change by anyone
 //   else, which is not back at what was last accepted, is held, and visitors still see the version
-//   the source last left.
+//   the source last left; but an Admin's stands after a deletion no one was named for in time.
 // - A dataset whose declaration names a source is changed by that source's account alone, and one
 //   changed by anyone else keeps its last file.
 // - A document its source attaches to its posts: the account adds documents, and changes or
@@ -60,11 +60,13 @@ export const heldReason = (change, path) => (change.oversteps === true
 const sourceNamed = (site, name) => ({ field: site.sources[name].label });
 
 // Why the change to a post's source file is refused by who made it, as a refusal's details, or
-// null; one whose pusher the feed has not named yet waits (unconfirmed.js). `post`: as the intake
+// null; one whose pusher the feed has not named yet waits (unconfirmed.js), and an Admin's stands
+// where the source's deletion of the post before it is one no one was ever named for, `letGo`, since
+// the source writes such a post no more. `post`: as the intake
 // reads it, { path, key, fields, hash, type, gone }. `ledger`: the ledger before, normalised.
 export function sourcePostProblem(post, { changes, ledger, site }) {
   const change = changes?.[post.path];
-  if (!change) return null;
+  if (!change || change.letGo) return null;
   const accepted = ledger.posts[post.key];
   if (!post.gone && post.hash === accepted?.source) return null;
   const by = sourceOfAccount(change.by);

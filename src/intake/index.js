@@ -40,7 +40,7 @@ import { keptOfSources } from './kept-of-sources.js';
 import { heldChange, heldReason, NO_PUSHES, ownersNamed, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, sourcesBehind, withSourceAccounts } from './source-accounts.js';
 import { nameIn, readTerms, termFiles, termSourceIn } from './terms.js';
 import { facesOf, reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
-import { notAnAdmin, notTheirs, unconfirmedApart } from './unconfirmed.js';
+import { notAnAdmin, notTheirs, RELEASE_UNCONFIRMED, unconfirmedApart } from './unconfirmed.js';
 import { fieldValued, named, say } from './words.js';
 
 // A post's own statuses, of which it is a draft where it names none of them.
@@ -49,9 +49,10 @@ const STATUSES = new Set(POST_STATUSES);
 // `files`: the source files, each { path, contents }. `site`: the site description, as
 // declared or as checked. `now`: a Date or a function that gives one. `ledger`: the
 // previous `.post-ids.json`, parsed, or null. `changes`: who last changed what, by a
-// source file's path, { by, admin, reviewer, feedReader, released, versionFile }, `released` where the feed
-// reader released a post made from a feed by a change since, which the last change came after, and
-// `versionFile` the coming version's file that the version writer's save brought into a post's file,
+// source file's path, { by, admin, reviewer, feedReader, released, letGo, versionFile }, `released`
+// where the feed reader released a post made from a feed by a change since, which the last change
+// came after, `letGo` where an Admin changed a feed's or a data source's post after a release or a
+// deletion of it that no one was named for in time, and `versionFile` the coming version's file that the version writer's save brought into a post's file,
 // while the file is as that save wrote it (ADR 0098); a
 // path it does not name is not held to a role. A change by a data source's account, `source-<name>`,
 // is held to what its source writes (source-accounts.js).
@@ -315,9 +316,10 @@ function heldPost(post, run) {
 // file says it is a feed's or its last accepted version did, so that taking away what marks it
 // takes nothing from the feed. One whose pusher Forgejo has not named yet waits (unconfirmed.js).
 // One the feed reader released since, by taking away what marks it, is a post like any other,
-// whoever changed it after. A path no one is known to have changed, as in a developer's own
+// whoever changed it after, and one whose release or deletion no one is ever named for is an
+// Admin's to change, `letGo`. A path no one is known to have changed, as in a developer's own
 // checkout, is held to no one.
-const feedReaderLets = (change) => change.feedReader === true || change.released === true;
+const feedReaderLets = (change) => change.feedReader === true || change.released === true || change.letGo === true;
 
 function feedPostTaken(post, run) {
   const change = run.changes?.[post.path];
@@ -399,7 +401,8 @@ function ownStateOf(post, run) {
     post.on = true;
     post.held = true;
     post.notFound = run.chosen.notFound === post.id;
-    refuse(run, post, notTheirs(taker, post.gone ? 'refusal.feed-post-gone' : 'refusal.feed-post', { from: { feed: true } }));
+    const released = !post.gone && !isFeedPost(post.fields);
+    refuse(run, post, notTheirs(taker, post.gone ? 'refusal.feed-post-gone' : 'refusal.feed-post', { from: { feed: true }, ...(released ? { unnamed: RELEASE_UNCONFIRMED } : {}) }));
     return;
   }
   // Nor does anything anyone but its source's account changed in a post made from a source, nor
