@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // A developer's `konzilo dev`, `konzilo build` and `konzilo run <script>` in Konzilo's image, as
 // Compose's one-off service `develop` runs them, with the site's folder mounted at /site (ADR 0011):
-// in a copy of the site's code, content included, in the service's own work volume, that takes the
-// core and Astro from the image and, where the site has no templates of its own, Konzilo's built-in
-// templates (src/site-code.js). `dev` is Astro's dev server at KONZILO_PORT_DEV, the copy following
-// the site's folder, so that a save there reloads its pages, and the copy made again where the
-// site's packages or its Astro configuration change; `build` Astro's build, its pages given back to
-// the site's dist/; `run` the site's own script, what it wrote given back to the site's folder.
+// in a copy of the site's code, content included, in the service's own work volume, in the folder
+// there of whom it runs as (src/developer/person.js), that takes the core and Astro from the image
+// and, where the site has no templates of its own, Konzilo's built-in templates (src/site-code.js).
+// `dev` is Astro's dev server at KONZILO_PORT_DEV, the copy following the site's folder, so that a
+// save there reloads its pages, and the copy made again where the site's packages or its Astro
+// configuration change; `build` Astro's build, its pages given back to the site's dist/; `run` the
+// site's own script, what it wrote given back to the site's folder.
 //
 //   node konzilo-develop.js dev [<option of astro dev>...]
 //   node konzilo-develop.js build [<option of astro build>...]
@@ -22,10 +23,11 @@ import { holdsOwnTemplates, templateEntries } from '../src/built-in-templates.js
 import { filesOf, followSite, writeBack } from '../src/developer/follow.js';
 import { astroIn, scriptIn } from '../src/developer/in-image.js';
 import { DEV_PORT, runRequest } from '../src/developer/develop.js';
+import { workFolderOf } from '../src/developer/person.js';
 import { prepareSiteCode } from '../src/site-code.js';
 
 const SITE = '/site';
-const WORK = '/work';
+const WORK = workFolderOf(process.getuid());
 const COPY = join(WORK, 'site');
 const DEMO_CONTENT = fileURLToPath(new URL('./konzilo-demo-content.js', import.meta.url));
 // Of the site's files, those whose change makes the copy again: what it installs, and what says

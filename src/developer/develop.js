@@ -12,6 +12,7 @@ import { UsageError } from '../archive/command.js';
 import { siteComposeEnvironment } from '../site-compose.js';
 import { astroIn, scriptIn, takesThisCore } from './in-image.js';
 import { checkedSite, composeOn, LocalCopyRefusal, settingsOf } from './local-copy.js';
+import { makingWorkFolder, thisPerson, userFor } from './person.js';
 
 // Astro's dev server's port in a copy with no KONZILO_PORT_DEV, as compose/compose.yaml has it.
 export const DEV_PORT = '4321';
@@ -26,9 +27,20 @@ export function runRequest(args, folder) {
   return { script, rest: rest[0] === '--' ? rest.slice(1) : rest };
 }
 
+// Runs `develop` on the site at `site` with `args`, and Compose's `options`, for `person`
+// (person.js): its exit status.
+function inImage(site, options, args, env, person) {
+  const user = userFor(person, env);
+  if (user !== null) {
+    const made = composeOn(site, makingWorkFolder(user.uid), env);
+    if (made !== 0) return made;
+  }
+  return composeOn(site, ['run', '--rm', ...(user === null ? [] : ['--user', `${user.uid}:${user.gid}`]), ...options, 'develop', ...args], env);
+}
+
 // Runs `command` with `args` in the working folder `folder`, of the site at `site`, in the
-// environment `env`; `say(text)` writes the command's own output. Gives its exit status.
-export function develop(command, args, { folder, site, env, say }) {
+// environment `env`, for `person`; `say(text)` writes the command's own output. Gives its exit status.
+export function develop(command, args, { folder, site, env, say, person = thisPerson() }) {
   if (takesThisCore(folder)) {
     if (command !== 'run') return astroIn(folder, command, args, env);
     const { script, rest } = runRequest(args, folder);
@@ -39,11 +51,11 @@ export function develop(command, args, { folder, site, env, say }) {
     const { script, rest } = runRequest(args, site);
     const scripts = scriptsOf(site);
     if (!scripts.includes(script)) throw new LocalCopyRefusal(`the site's package.json has no script ${script}: ${scripts.length > 0 ? `its scripts are ${scripts.join(', ')}` : 'it has none'}`);
-    return composeOn(site, ['run', '--rm', 'develop', 'run', script, ...rest], env);
+    return inImage(site, [], ['run', script, ...rest], env, person);
   }
   if (command === 'dev') {
     const settings = settingsOf(site, siteComposeEnvironment({ site, env }));
     say(`The dev server: http://${settings.KONZILO_LOCAL_HOST || 'localhost'}:${settings.KONZILO_PORT_DEV || DEV_PORT}, reloading as the site's files change\n`);
   }
-  return composeOn(site, ['run', '--rm', ...(command === 'dev' ? ['--service-ports'] : []), 'develop', command, ...args], env);
+  return inImage(site, command === 'dev' ? ['--service-ports'] : [], [command, ...args], env, person);
 }
