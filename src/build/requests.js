@@ -5,8 +5,8 @@
 // Between public builds it builds each share link's build that is due, one at a time, a public
 // build that waits always first (ADR 0032); and after them, the check of the waiting posts, which
 // gives way to a public build asked for while it runs (ADR 0031). Last of all, once nothing else is
-// due, it asks the feed again about the pushes a change only an Admin may make waits on, which asks
-// for a build where the feed has named one (ADR 0008).
+// due, it asks the feed again about the pushes a change waits on that only an Admin, the feed reader
+// or a data source may make, which asks for a build where the feed has named one (ADR 0008).
 //
 // `shares`: { due(), build(share) }, `due()` the share whose build is due, or null, and
 // `build(share)` that build, as shares.js gives them; none where omitted. `check`: { due(), run() },

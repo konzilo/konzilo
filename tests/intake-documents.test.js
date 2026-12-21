@@ -154,6 +154,17 @@ describe('a document a data source\'s account changed', () => {
     assert.ok(result.ledger.entries[ANNUAL], 'the ledger still knows the entry as the Editor\'s');
   });
 
+  // ADR 0008: Forgejo may name who pushed a change after a build has read it.
+  test('is still an Editor\'s where a build read the account\'s change to it, or its deletion, before anyone was named for it', () => {
+    const editors = [{ [THE_POST]: report({ file: ANNUAL }) }, pushed('ebba', THE_POST, ENTRY, ORIGINAL)];
+    for (const change of [library({ [ANNUAL]: entry({ title: 'Taken over' }) }), { [ENTRY]: undefined }]) {
+      const files = { [THE_POST]: report({ file: ANNUAL }), ...change };
+      const [first, , named] = history(withSource, editors, [files, pushed(null, ENTRY)], [files, pushed('source-exchange', ENTRY)]);
+      assert.deepEqual(named.refusals.find((one) => one.name === 'refusal.source-account')?.values, { by: 'source-exchange', file: ENTRY });
+      assert.deepEqual(named.ledger.entries[ANNUAL], first.ledger.entries[ANNUAL]);
+    }
+  });
+
   test('is none the site takes where the account of a source taken out added it', () => {
     const [result] = history(site, [{ [THE_POST]: report({ file: ANNUAL }) }, { ...pushed('ebba', THE_POST), ...pushed('source-exchange', ENTRY, ORIGINAL) }]);
     const found = result.refusals.find((one) => one.name === 'refusal.source-account');

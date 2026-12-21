@@ -52,8 +52,12 @@ import { lineOf, outcomeOf, selectFiles, summaryOf, took } from './gate-passes.j
 import { collectReach, reachEnv, reachInputs, reachStore, storePath } from './gate-reach.js';
 import { lineIn, readOnly, recordAt, recordPath } from './gate-record.js';
 import { startSampler } from './gate-sampler.js';
+import { onPinnedNode } from './pinned-node.js';
 import { removeByName } from './teardown.js';
 import { takeTurn } from './turn.js';
+
+// The Node the gate runs on, and everything it starts (ADR 0012).
+const node = await onPinnedNode();
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -128,7 +132,7 @@ process.prependListener('exit', () => removeByName({ images: candidate.tags() })
 const record = mode === 'short' ? readOnly(recordAt(recordPath())) : recordAt(recordPath());
 const gate = basename(sampler.run.path);
 const began = Date.now();
-if (mode !== 'checks') record.append({ kind: 'gate', gate, commit: full, mode, linux });
+if (mode !== 'checks') record.append({ kind: 'gate', gate, commit: full, mode, linux, node });
 const phases = [];
 // Runs the phase `name` by `work`, which gives true or why it failed; timed by the gate, marked in
 // its report, and added to the record.

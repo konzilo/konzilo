@@ -47,21 +47,20 @@ export function countsOf(tail) {
 // Whether Docker answers within half a minute.
 const dockerAnswers = () => spawnSync('docker', ['info', '--format', '{{.ServerVersion}}'], { stdio: 'ignore', timeout: 30_000 }).status === 0;
 
-// What the run's marks say of `file`'s last run: the sites it made, the profiles they ran under,
-// the engines it launched its browsers in, and its failure reports.
+// What the run's marks say of `file`'s last run: the sites it made, the engines it launched its
+// browsers in, and its failure reports.
 const marksOf = (report, file) => {
   let lines = [];
   try {
     lines = readFileSync(join(report, 'marks.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
   } catch {
-    return { sites: 0, profiles: [], engines: [], reports: [] };
+    return { sites: 0, engines: [], reports: [] };
   }
   const start = lines.findLastIndex((mark) => mark.mark === 'file' && mark.step === 'start' && mark.file === file);
   const since = start === -1 ? [] : lines.slice(start);
   const made = since.filter((mark) => mark.mark === 'site' && mark.step === 'made');
   return {
     sites: made.length,
-    profiles: [...new Set(made.map((mark) => mark.profile).filter(Boolean))],
     engines: [...new Set(since.filter((mark) => mark.mark === 'browser' && mark.file === file).map((mark) => mark.engine))].sort(),
     reports: since.filter((mark) => mark.mark === 'failure' && mark.file === file && mark.report).map((mark) => mark.report),
   };

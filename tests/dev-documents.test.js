@@ -3,7 +3,7 @@
 // in its place while it is sent.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -31,8 +31,15 @@ function responseOf() {
   return { response, headers, body };
 }
 
-test('gives the file it opened, whole and at the length it said, though another takes its place at once', async () => {
+// A content folder of the test `t`'s own, which goes with it.
+const contentOf = (t) => {
   const content = mkdtempSync(join(tmpdir(), 'konzilo-dev-documents-'));
+  t.after(() => rmSync(content, { recursive: true, force: true }));
+  return content;
+};
+
+test('gives the file it opened, whole and at the length it said, though another takes its place at once', async (t) => {
+  const content = contentOf(t);
   mkdirSync(join(content, 'documents'));
   const before = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(256 * 1024, 'a')]);
   const after = Buffer.from('%PDF-1.7\nshort\n');
@@ -50,8 +57,8 @@ test('gives the file it opened, whole and at the length it said, though another 
   assert.ok(sent.equals(before));
 });
 
-test('gives an image document with its own type, and nothing at an address of another type', async () => {
-  const content = mkdtempSync(join(tmpdir(), 'konzilo-dev-documents-'));
+test('gives an image document with its own type, and nothing at an address of another type', async (t) => {
+  const content = contentOf(t);
   mkdirSync(join(content, 'documents'));
   const bytes = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.from('a chart')]);
   writeFileSync(join(content, 'documents/chart.png'), bytes);

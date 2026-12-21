@@ -170,7 +170,9 @@ test('runs only the tests a name picks out, where one is given, and says which i
 test('refuses, before taking any turn, a run with no acceptance file or no number of runs', async () => {
   const { spawnSync } = await import('node:child_process');
   const script = new URL('../scripts/repeat.js', import.meta.url).pathname;
-  const { KONZILO_TURN, ...env } = process.env;
+  const { KONZILO_TURN, ...given } = process.env;
+  // On the Node the tests run on, so that none is looked for or fetched.
+  const env = { ...given, KONZILO_NODE: process.execPath };
   for (const args of [[], ['README.md'], ['acceptance/no-such-file.test.js'], ['acceptance/compose.test.js', '--times', '0'], ['acceptance/compose.test.js', '--test-name-pattern'], ['acceptance/compose.test.js', '--no-such-option'], ['--no-reach'], ['acceptance/compose.test.js', '--no-record']]) {
     const run = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env });
     assert.equal(run.status, 2, args.join(' '));

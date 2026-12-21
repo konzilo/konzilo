@@ -3,7 +3,7 @@
 // machine's one turn, taken once around them all so that no other run comes between (ADR 0102):
 // the ten runs in a row that the rule for a red gate settled in part asks of each red file, by one
 // command. Each run gets a clone of its own, its node_modules copied from the first clone's
-// install, a temporary folder of its own, and the gate's profile and browsers; after each, what it
+// install, a temporary folder of its own, and the gate's browsers; after each, what it
 // left in Docker or in its folder is named, and what is named after its own sites is removed. The
 // runs stop at the first red, which ends the file's pass and is the red come again where the file
 // has one open, or opens one, and the result goes to the gate record, which tells whether a red
@@ -26,11 +26,12 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { runChild } from './gate-files.js';
-import { ACCEPTANCE_FILE, browsersOf, profileOf } from './gate-identity.js';
+import { ACCEPTANCE_FILE, browsersOf } from './gate-identity.js';
 import { TIMES, took } from './gate-passes.js';
 import { reachEnv } from './gate-reach.js';
 import { recordAt, recordPath } from './gate-record.js';
 import { openRun } from './gate-report.js';
+import { onPinnedNode } from './pinned-node.js';
 import { removeByName } from './teardown.js';
 import { takeTurn } from './turn.js';
 
@@ -70,7 +71,7 @@ const RECORD = ['KONZILO_REACH', 'KONZILO_REACH_ROOTS', 'KONZILO_REACH_CARRIED']
 
 // Runs `file` of the repository at `root`, at its commit, `times` times in a row alone, each from a
 // fresh clone in `work`: { commit, pattern, runs: [{ ms, code, passed, left }], passed, reds,
-// clean, interrupted, profile, browsers, reach }; only the tests whose name `pattern` matches,
+// clean, interrupted, browsers, reach }; only the tests whose name `pattern` matches,
 // where it is given. `docker` runs Docker's command, `env` is given each run,
 // `stopped()` says whether the runs were told to stop, `say` gets what is said, and `quiet` keeps
 // what the commands write. `reach`, true by default, has each run record what it reaches, as a
@@ -89,7 +90,7 @@ export async function repeatFile({ root, file, times = TIMES, pattern = null, wo
   const base = cloneInto(join(work, 'base'));
   if (spawnSync('npm', ['ci', '--no-fund', '--no-audit', '--loglevel=error'], { cwd: base, stdio, env }).status !== 0) throw new Error('npm ci failed');
   if (existsSync(join(base, 'node_modules/playwright-core')) && spawnSync('npx', ['playwright-core', 'install', 'chromium', 'firefox', 'webkit'], { cwd: base, stdio, env }).status !== 0) throw new Error('the browsers did not install');
-  const result = { commit, pattern, runs: [], passed: 0, reds: 0, clean: true, interrupted: false, profile: profileOf(base), browsers: browsersOf(base), reach };
+  const result = { commit, pattern, runs: [], passed: 0, reds: 0, clean: true, interrupted: false, browsers: browsersOf(base), reach };
   for (let at = 1; at <= times; at += 1) {
     if (stopped()) {
       result.interrupted = true;
@@ -160,6 +161,7 @@ export async function repeatFile({ root, file, times = TIMES, pattern = null, wo
 const here = fileURLToPath(import.meta.url);
 
 if (process.argv[1] && resolve(process.argv[1]) === here) {
+  const node = await onPinnedNode();
   const root = fileURLToPath(new URL('../', import.meta.url));
   const usage = 'usage: node scripts/repeat.js acceptance/<file>.test.js [--times <n>] [--test-name-pattern <pattern>] [--no-reach]';
   const fail = (message) => {
@@ -211,10 +213,10 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
   }
   turn.release();
   const record = recordAt(recordPath());
-  record.append({ kind: 'repeat', file, times, ...result, report: report.path });
+  record.append({ kind: 'repeat', file, times, node, ...result, report: report.path });
   const ran = result.runs.length;
   const words = result.interrupted ? `stopped after ${ran} of ${times} runs` : result.reds > 0 ? `went red in run ${ran} of ${times}, after ${result.passed} in a row` : `passed ${result.passed} of ${times} runs in a row`;
-  console.log(`\nrepeat: ${file}${pattern === null ? '' : `, the tests named by ${pattern},`} ${words}, alone, each from a fresh clone of ${result.commit.slice(0, 8)}${result.reach ? '' : ', without the reach recorded'}, under the profile ${result.profile ?? '?'}, ${result.clean ? 'leaving nothing behind' : 'leaving something behind'}, in ${took(Date.now() - began)}`);
+  console.log(`\nrepeat: ${file}${pattern === null ? '' : `, the tests named by ${pattern},`} ${words}, alone, each from a fresh clone of ${result.commit.slice(0, 8)}${result.reach ? '' : ', without the reach recorded'}, ${result.clean ? 'leaving nothing behind' : 'leaving something behind'}, in ${took(Date.now() - began)}`);
   console.log(`  each run: ${result.runs.map(({ ms, passed }) => `${took(ms)}${passed ? '' : ' (red)'}`).join(', ')}`);
   console.log(`  in the gate record, ${record.path}; its report, ${report.path}`);
   process.exit(stoppedBy ? 128 + constants.signals[stoppedBy] : result.passed === times && result.clean ? 0 : 1);

@@ -126,8 +126,9 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
       return saved.account ? say('publishing.savedBy', { moment: momentShown(saved.moment), account: saved.account.name }) : momentShown(saved.moment);
     };
     // A file whose change waits for Forgejo to name who saved it is on its way, which comes first
-    // (ADR 0008); then what was refused of the rest, and warned of.
-    const others = [...(status.others.unconfirmed ?? []).map(({ file }) => ({ file, name: 'publishing.otherBeing', values: {} })), ...status.others.refusals, ...status.others.warnings];
+    // (ADR 0008), a dataset a data source writes among them, named with its source; then what was
+    // refused of the rest, and warned of.
+    const others = [...(status.others.unconfirmed ?? []).map(({ file, dataset, from }) => ({ file, dataset, ...(from?.source ? { name: 'publishing.otherBeingSource', values: { source: from.source } } : { name: 'publishing.otherBeing', values: {} }) })), ...status.others.refusals, ...status.others.warnings];
     // Each incoming feed that could not be read, until a read succeeds, and each post made from one
     // that the build refused as the feed reader wrote it, by its item (ADR 0079).
     const failing = status.feeds ?? [];

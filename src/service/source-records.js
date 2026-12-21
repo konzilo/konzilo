@@ -148,8 +148,9 @@ export function stale(record, { staleAfter }, now, since = now) {
   return now.getTime() - from > staleAfter * 60_000;
 }
 
-// The refusals of what a source wrote that are no failure of the source's: a change someone else
-// made, which the build holds to the source's account (source-accounts.js).
+// The refusals of what a source wrote that are no failure of the source's: a change someone else is
+// known to have made, which the build holds to the source's account (source-accounts.js). One no one
+// is known to have made is told, since it is the source's own but for Forgejo's word (ADR 0008).
 const HELD_TO_THE_SOURCE = new Set(['refusal.source-post', 'refusal.source-post-gone', 'refusal.source-dataset']);
 
 // What the last build refused of what each source wrote, as the source wrote it: by the source's
