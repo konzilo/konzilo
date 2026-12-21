@@ -16,8 +16,9 @@
 // stopped and the restore fails, naming the step; where the import refuses before, or a signal
 // stops the restore before, the purge's program runs again as it did. The start is left to
 // `docker compose up --wait`. A project that holds data is refused unless told to replace it,
-// before anything is read, as the import refuses it. On a server, a site's folder that follows no
-// repository takes the snapshot's files, as the import says (import.js).
+// before anything is read, as the import refuses it. On a server, a site's folder that holds
+// nothing but what `konzilo new-site` made takes the snapshot's files, as the import says
+// (import.js).
 
 import { createWriteStream } from 'node:fs';
 import { join } from 'node:path';
@@ -84,10 +85,11 @@ export function snapshotChosen(snapshots, chosen) {
 // line for whoever runs the command. `changing()`: what runs as the restore begins to change the
 // project, as the import begins to replace its data, once all is read, or, where it holds none
 // yet, at once (src/update/restore-mark.js). `importArchive`: what takes the archive
-// in, as importSite(), and `releaseOf`, what it is handed for a server's site whose folder takes
-// the snapshot's files, as importSite() takes it. `signals` and `exit`: what tells of a signal that
+// in, as importSite(), and `files`, { releaseOf, takingFiles }, what it is handed for a server's site
+// whose folder takes the snapshot's files, as importSite() takes each. `server`: whether the site is
+// a server's, which Konzilo's command starts. `signals` and `exit`: what tells of a signal that
 // stops the command, and what ends it then, as own-folder.js takes them.
-export async function restoreSite({ folder, destination = 1, snapshot, replace = false, docker = dockerOf({ folder }), log = () => {}, changing = () => {}, importArchive = importSite, releaseOf, signals = process, exit = (status) => process.exit(status) }) {
+export async function restoreSite({ folder, destination = 1, snapshot, replace = false, docker = dockerOf({ folder }), log = () => {}, changing = () => {}, importArchive = importSite, files = {}, server = false, signals = process, exit = (status) => process.exit(status) }) {
   const project = docker.project();
   // What the project holds before the backup's program, in containers of its own, makes the
   // volumes it mounts, empty, which the import then replaces.
@@ -108,7 +110,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     try {
       docker.compose('start', 'purge');
     } catch (error) {
-      log(`the purge's program could not be started again: ${String(error.message ?? error).trim()}; start it with: docker compose up --wait`);
+      log(`the purge's program could not be started again: ${String(error.message ?? error).trim()}; start it with: ${server ? 'konzilo start' : 'docker compose up --wait'}`);
     }
   };
   const purgesLetGo = () => {
@@ -137,7 +139,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     await backupSays(docker.backup(['dump', String(destination), chosen.id]), { output: createWriteStream(file, { mode: 0o600 }) });
     let manifest;
     try {
-      manifest = await importArchive({ folder, file, replace: true, keep: ['purges-made'], ...(releaseOf ? { releaseOf } : {}), changing: () => {
+      manifest = await importArchive({ folder, file, replace: true, keep: ['purges-made'], ...files, changing: () => {
         purgesLetGo();
         changing();
       }, docker, log });

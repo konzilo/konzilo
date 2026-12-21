@@ -22,14 +22,17 @@
 //      folder's repository and the previous release back together, takes the backup in again
 //      where Forgejo or the service had already moved their data forward (choice.js), starts the
 //      previous version again, and says what failed, and where a step of that fails in turn,
-//      which, and the commands that finish it by hand.
+//      which, and the commands that finish it by hand. The release is recorded as one that did not
+//      come up on the site, which an import or a restore passes over (hand-over.js), and an update
+//      tries again, saying so.
 //
 // Only once it has passed is the new release recorded as the one the site runs, which Konzilo's
 // command runs from then on, and a repository named becomes the one the folder follows. From
 // before the files are taken until then, or until the previous version is back, the update is
 // marked beside the site's folder, with what bringing it back needs, so that the next start or
 // update of an update that was stopped half way brings the previous version back, or finishes one
-// that had passed. A person runs it; its exit status says how it ended, as its help says.
+// that had passed; the mark stays where bringing it back fails, so that the next tries again. A
+// person runs it; its exit status says how it ended, as its help says.
 
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -41,15 +44,17 @@ import { exportSite } from '../archive/export.js';
 import { importSite } from '../archive/import.js';
 import { Refusal } from '../archive/refusal.js';
 import { restoreSite } from '../archive/restore.js';
+import { UPDATE_REMOTE } from '../archive/site-repository.js';
 import { ARCHIVE_WITHOUT_RELEASE, BACKUP_REFUSED, BACKUP_SAYS } from '../backup/diagnostics.js';
 import { NUMBERS } from '../backup/destinations.js';
 import { holdsOwnTemplates } from '../built-in-templates.js';
+import { momentOf } from '../format/moment.js';
 import { AddressSilence, listedReleases, RELEASE_ADDRESS } from '../launcher/address.js';
 import { SERVER_KEY } from '../launcher/main.js';
 import { compareMajors, MAJOR_FORM, majorOf, releaseToTake } from '../launcher/pick.js';
 import { LauncherRefusal, MAJOR } from '../launcher/site.js';
 import { SignatureRefusal } from '../launcher/signatures.js';
-import { coreOf as storedCore, FetchFailure, fetchRelease, recordUse, siteRecord, storeOf } from '../launcher/store.js';
+import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, recordFailed, recordUse, siteRecord, storeOf } from '../launcher/store.js';
 import { restoreChoice } from './choice.js';
 import { markedRestore, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
@@ -94,9 +99,31 @@ export function unfinishedUpdate(folder) {
   }
 }
 
-// Forgets the update begun on the server in the site's folder `folder`, as one that made the site
-// anew after it, an import or a restore, does.
-export const forgetUnfinishedUpdate = (folder) => rmSync(updateMarkOf(folder), { force: true });
+const forgetUnfinishedUpdate = (folder) => rmSync(updateMarkOf(folder), { force: true });
+
+// Whether the update `state`, as markUpdate() marked it, had passed before it stopped, on a site
+// that runs the release `inUse`: the release it took is the one in use.
+const hadPassed = (state, inUse) => inUse === state.version && state.version !== state.inUse;
+
+// Ends the update begun on the server in the site's folder `folder` that has not finished, where
+// there is one, as an import or a restore by the release `running` has made the site anew after it:
+// puts the previous files back, where the folder is still at the update's and it had not passed,
+// since they were made for the version it was to start; lets the repository it named go; and takes
+// its mark away.
+export function endUnfinishedUpdate(folder, { running, log = () => {}, git = gitOf(folder) }) {
+  const state = unfinishedUpdate(folder);
+  if (!state) return;
+  if (hadPassed(state, running)) {
+    if (state.repository) git.follow();
+  } else {
+    if (state.moved && state.to !== state.from && git.head() === state.to && git.changes().length === 0) {
+      git.reset(state.from);
+      log(`brought the site's files back to ${state.from.slice(0, 8)}, as they were before the update to Konzilo ${state.version}, which did not finish`);
+    }
+    if (state.repository) git.unname();
+  }
+  forgetUnfinishedUpdate(folder);
+}
 
 // The settings of the site in `folder`, KEY to value, as Compose reads its `.env` and then its
 // `server.env`, by Compose itself, `docker` as dockerOf() gives it, so that quotes, comments and
@@ -136,12 +163,13 @@ export const holdsCredentials = (address) => {
   return userinfo !== undefined && (userinfo.includes(':') || /^https?:/i.test(address));
 };
 
-// The address `address` as an update shows it: a password in it, set by hand, left out.
-const shownAddress = (address) => address.replace(/^([a-z][a-z0-9+.-]*:\/\/[^/:@]*):[^/@]*@/i, '$1@');
+// The address `address` as an update shows it: a password in it, set by hand, left out, and over
+// HTTP or HTTPS the name too, which may be a token.
+const shownAddress = (address) => address.replace(/^(https?:\/\/)[^/]*@/i, '$1').replace(/^([a-z][a-z0-9+.-]*:\/\/[^/:@]*):[^/]*@/i, '$1@');
 
 // The remote a repository named by --repository is fetched as, beside the folder's own, until the
 // update has passed.
-const NAMED = 'konzilo-update';
+const NAMED = UPDATE_REMOTE;
 
 // Git in the site's folder `folder`, as the account `home` is the home of, whose SSH key reaches a
 // repository named by SSH.
@@ -369,6 +397,9 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     },
     // Records `version` as the release the site runs, the one before it kept beside it.
     record: (version) => recordUse(store, folder, version),
+    // Records that `version` did not come up on the site, and the releases that did not.
+    recordFailed: (version) => recordFailed(store, folder, version),
+    failedReleases: () => failedReleases(store, folder),
     // Starts the release in `at`, and starts again, where `recreate` asks, each program that reads
     // the site's files, which it reads as it starts.
     up(at, { recreate = false } = {}) {
@@ -407,11 +438,13 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     // snapshot's restore marked until it has finished (restore-mark.js).
     restore: (backup, log) => (backup.file
       ? importSite({ folder, file: backup.file, replace: true, docker: current, log })
-      : markedRestore(folder, (changing) => restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker: current, log, changing }))),
+      : markedRestore(folder, (changing) => restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker: current, log, changing, server: true }))),
     // The mark of a restore on the server that has not finished, or null.
     restoreUnfinished: () => restoreUnfinished(folder),
     // The update begun on the server that has not finished, as markUpdate() marked it, or null.
     unfinishedUpdate: () => unfinishedUpdate(folder),
+    // The file of its mark.
+    updateMark: updateMarkOf(folder),
     // Marks an update begun, `state` what bringing the previous version back needs, beside the
     // site's folder, in a file only the account reads, written whole.
     markUpdate: (state) => {
@@ -435,7 +468,6 @@ const shownBackup = (backup) => (backup.file ? `the archive ${backup.file}` : `t
 
 // The last line of what a failed command said, without the words that name the command.
 const lastWords = (error) => error.message.trim().split('\n').at(-1).replace(/^(docker|git) \S+ failed \(\d+\): /, '');
-
 
 // The major the site's files at `commit` name, as engines.konzilo in their package.json, by
 // `server`'s Git, or a refusal that says why none is.
@@ -473,16 +505,21 @@ export async function checkImages(server, { log = () => {} } = {}) {
   return checkedImages(server, server.core, { log, what: releaseOf(files[0]) ? `Konzilo ${releaseOf(files[0])}` : 'the core' });
 }
 
+// The mark of a restore on the server of `server` that has not finished, or null: but for one the
+// bringing back of the previous version left, taking the update's backup in, which the update's
+// mark, `begun`, says, and which bringing it back takes in again.
+const restoreLeft = (server, begun) => (begun?.backIn && !begun.backIn.done ? null : server.restoreUnfinished());
+
 // Starts the site of `server`, as serverOf() gives it, once the signatures of the images of the
 // release in use check: { release }. Where an update begun on the server did not finish, it brings
 // the previous version back first, which starts it, or finishes one that had passed.
 export async function startSite(server, { log = () => {} } = {}) {
-  const unfinished = server.restoreUnfinished();
+  const unfinished = restoreLeft(server, server.unfinishedUpdate());
   if (unfinished) throw new UpdateRefusal(unfinishedSaid('the site is not started', unfinished));
   const resumed = await resumeUpdate(server, { log });
   const files = await checkImages(server, { log });
   if (resumed?.broughtBack) {
-    await bringBack(server, resumed.state, { log, opening: resumed.opening, closing: (text) => log(text) });
+    await bringBack(server, resumed.state, { log, resumed: true, opening: resumed.opening, closing: (text) => log(text) });
     return { release: releaseOf(files[0]) };
   }
   log('starting the site, which waits until every container is up');
@@ -496,20 +533,21 @@ export async function startSite(server, { log = () => {} } = {}) {
 }
 
 // The update begun on the server of `server` that did not finish, where there is one: one that had
-// passed, the release it took recorded, is finished, and its mark taken away, null given; else
-// { broughtBack: true, state, opening }, the mark's state, which bringBack() brings back from, and
-// what its words open with.
+// passed, the release it took recorded, is finished, its backup let go and its mark taken away, null
+// given; else { broughtBack: true, state, opening }, the mark's state, which bringBack() brings back
+// from, and what its words open with.
 async function resumeUpdate(server, { log }) {
   const state = server.unfinishedUpdate();
   if (!state) return null;
   const tried = `Konzilo ${state.version}, at ${state.to.slice(0, 8)}`;
-  if (server.inUse() === state.version && state.version !== state.inUse) {
+  if (hadPassed(state, server.inUse())) {
     if (state.repository) server.git.follow();
     server.unmarkUpdate();
-    log(`an update to ${tried}, begun on this server had passed before it stopped: the site runs it`);
+    server.forget(state.backup);
+    log(`an update to ${tried}, begun on this server, had passed before it stopped: the site runs it`);
     return null;
   }
-  const opening = `an update to ${tried}, begun on this server did not finish`;
+  const opening = state.failed ? `${tried}, did not come up on this server, and bringing the previous version back did not finish` : `an update to ${tried}, begun on this server, did not finish`;
   log(`${opening}: bringing Konzilo ${state.inUse}, at ${state.from.slice(0, 8)}, back`);
   return { broughtBack: true, state, opening };
 }
@@ -522,16 +560,21 @@ function filesToTake(server, { releaseOnly, major, repository, log }) {
   const from = git.head();
   if (repository) {
     const known = git.hostKeys();
+    // Each host key the fetch took at the first connection, to be checked, as the install line
+    // shows the keys its clone took; where the fetch failed too, as the first does before the
+    // repository lets the account's key in, since the next finds the host's known.
+    const showTaken = () => {
+      for (const taken of git.hostKeys().filter((one) => !known.includes(one))) log(`the site repository's server has the key ${taken}, the only key ${shownAccount(server.owner())} now trusts for it: check it against what its provider says`);
+    };
     try {
       git.fetch(NAMED);
     } catch (error) {
+      showTaken();
       const key = bySsh(repository) ? git.publicKey?.() : null;
       if (key) log(`the account reaches the repository by SSH with its own key, which the repository is to let in, as a read-only deploy key: ${key}`);
       throw new UpdateRefusal(`cannot fetch the site's files from the repository --repository names, so nothing is updated: ${lastWords(error)}`);
     }
-    // Each host key the fetch took at the first connection, to be checked, as the install line
-    // shows the keys its clone took.
-    for (const taken of git.hostKeys().filter((one) => !known.includes(one))) log(`the site repository's server has the key ${taken}, which ${shownAccount(server.owner())} now trusts alone for it: check it against what its provider says`);
+    showTaken();
     const to = git.remoteHead(NAMED);
     log(`fetched the site's files, at ${to.slice(0, 8)}, from ${shownAddress(repository)}`);
     return { to, switching: true };
@@ -545,34 +588,37 @@ function filesToTake(server, { releaseOnly, major, repository, log }) {
 }
 
 // Brings the previous version back, as the update `state`, as markUpdate() marked it, left the
-// site, `opening` what a failure's words open with: stops the new version, by the release in
-// `state.next`, puts the previous commit back, and the folder's repository, reads how far forward
-// Forgejo's and the service's data moved since `state.data`, takes the backup in again where they
-// had, starts the previous version, and takes the mark away; then gives `closing` what is said of
-// the version that runs again. A step that fails takes the mark away too, and throws an
-// UpdateFailure that says which, and the commands that finish it by hand.
-async function bringBack(server, state, { log, opening, closing }) {
+// site, `opening` what a failure's words open with: stops the new version, by the Compose files of
+// the release in `next`, the previous one's where it is not given; puts the previous commit back,
+// and the folder's repository; reads how far forward Forgejo's and the service's data moved since
+// `state.data`; takes the backup in again where they had, marked in `state.backIn`, { moved, done },
+// the parts that moved and whether it is all in, since a project it is half taken into says nothing
+// of its data; starts the previous version, and takes the mark away; then gives `closing` what is
+// said of the version that runs again. A step that fails leaves the mark, so that the next start or
+// update tries again, `resumed` where this one does, and throws an UpdateFailure that says which,
+// and the commands that finish it by hand.
+async function bringBack(server, state, { log, opening, closing, next = server.core, resumed = false }) {
   const { git } = server;
   const { from, inUse, backup, moved, data } = state;
   const previous = server.core;
-  const next = state.next ?? previous;
   const was = `Konzilo ${inUse}, at ${from.slice(0, 8)}`;
   // Each step of bringing it back, which where it fails says so, and the commands, from its own on,
   // that finish it by hand, by Konzilo's command, which runs the release in use, the previous one;
-  // the backup taken in again where it is not known whether the data moved.
+  // the backup taken in again where it is not known whether the data moved, which takes the mark
+  // away too.
   const byHand = {
     stop: 'konzilo compose stop',
     back: `git reset --hard ${from}`,
     restore: backup.file ? `konzilo import --replace ${backup.file}` : `konzilo restore --replace --destination ${backup.destination} ${backup.snapshot}`,
     up: 'konzilo start',
   };
-  const finishBy = (steps) => `Finish it by hand, as ${shownAccount(server.owner())} in the site's folder: ${steps.map((step) => byHand[step]).join(', then ')}`;
+  const account = shownAccount(server.owner());
+  const again = `tries again from the mark the update left, ${server.updateMark}`;
   const stepBack = async (doing, run, left) => {
     try {
       return await run();
     } catch (error) {
-      server.unmarkUpdate();
-      throw new UpdateFailure(`${opening}; and bringing ${was}, back failed as it ${doing}: ${lastWords(error)}. ${finishBy(left)}`, { broughtBack: false });
+      throw new UpdateFailure(`${opening}; and bringing ${was}, back failed as it ${doing}: ${lastWords(error).replace(/\.$/, '')}. Once that is put right, konzilo start ${again}. Or finish it by hand, as ${account} in the site's folder: ${left.map((step) => byHand[step]).join(', then ')}`, { broughtBack: false });
     }
   };
   await stepBack('stopped the new version', () => server.stop(next), ['stop', 'back', 'restore', 'up']);
@@ -580,22 +626,31 @@ async function bringBack(server, state, { log, opening, closing }) {
     if (moved) git.reset(from);
     if (state.repository) git.unname();
   }, ['back', 'restore', 'up']);
-  const after = await stepBack('read how far forward Forgejo\'s and the service\'s data had moved', () => server.dataVersions(previous), ['restore', 'up']);
-  const choice = restoreChoice({ before: data, after });
-  const parts = choice.moved.map((part) => (part === 'forgejo' ? 'Forgejo\'s' : 'the service\'s')).join(' and ');
-  if (choice.restore) {
-    log(`taking the backup in again, ${shownBackup(backup)}, since ${parts} data had moved forward, which Konzilo ${inUse} cannot read`);
-    await stepBack('took the backup in again', () => server.restore(backup, log), ['restore', 'up']);
+  let { backIn = null } = state;
+  if (!backIn) {
+    const after = await stepBack('read how far forward Forgejo\'s and the service\'s data had moved', () => server.dataVersions(previous), ['restore', 'up']);
+    const choice = restoreChoice({ before: data, after });
+    if (choice.restore) backIn = { moved: choice.moved, done: false };
+  }
+  const parts = backIn?.moved.map((part) => (part === 'forgejo' ? 'Forgejo\'s' : 'the service\'s')).join(' and ');
+  // What a site that ran on meanwhile loses, where this is a later start or update.
+  const lost = resumed && state.at ? `what was saved after it was taken, at ${state.at},` : null;
+  if (backIn && !backIn.done) {
+    log(`taking the backup in again, ${shownBackup(backup)}, since ${parts} data had moved forward, which Konzilo ${inUse} cannot read${lost ? `: ${lost} is lost` : ''}`);
+    await stepBack('took the backup in again', async () => {
+      server.markUpdate({ ...state, backIn });
+      await server.restore(backup, log);
+      server.markUpdate({ ...state, backIn: { ...backIn, done: true } });
+    }, ['restore', 'up']);
   }
   try {
     server.up(previous, { recreate: moved });
   } catch (error) {
-    server.unmarkUpdate();
     const still = server.failing(previous).map(({ said }) => said);
-    throw new UpdateFailure(`${opening}, and Konzilo ${inUse} did not come up again either: ${(still.length > 0 ? still : [lastWords(error)]).join('; ')}. The backup taken before the update is ${shownBackup(backup)}. Once that is put right, start it by hand, as ${shownAccount(server.owner())} in the site's folder: ${byHand.up}`, { broughtBack: false });
+    throw new UpdateFailure(`${opening}, and Konzilo ${inUse} did not come up again either: ${(still.length > 0 ? still : [lastWords(error)]).join('; ').replace(/\.$/, '')}. The backup taken before the update is ${shownBackup(backup)}. Once that is put right, run ${byHand.up}, as ${account} in the site's folder, which ${again}`, { broughtBack: false });
   }
   server.unmarkUpdate();
-  return closing(`${was}, runs again${choice.restore ? `, with the site as the backup taken before the update held it, since ${parts} data had moved forward${backup.withoutRelease ? ', but with no release in use, which the backup left out, so that the site answers only once a build has made one' : ''}` : ', with its data as it was, which had not moved forward'}; the backup taken before the update is ${shownBackup(backup)}`);
+  return closing(`${was}, runs again${backIn ? `, with the site as the backup taken before the update held it, since ${parts} data had moved forward${lost ? `, so that ${lost} is gone` : ''}${backup.withoutRelease ? ', but with no release in use, which the backup left out, so that the site answers only once a build has made one' : ''}` : ', with its data as it was, which had not moved forward'}; the backup taken before the update is ${shownBackup(backup)}`);
 }
 
 // The release to take of the major `named`, of `listed`, the address's releases, for a site that
@@ -619,14 +674,15 @@ function releaseFor({ named, listed, inUse, older, none }) {
 export async function updateSite(server, { log = () => {}, releaseOnly = false, major = null, repository = null } = {}) {
   if (!server.server) throw new UpdateRefusal('this folder holds no server.env: konzilo update runs on a server, in the site\'s folder');
   if (!server.owned()) throw new UpdateRefusal(`run it as the account that owns the site's folder, ${shownAccount(server.owner())}, such as: sudo -u ${sudoAccount(server.owner())} -i sh -c 'cd site && konzilo update'`);
-  const unfinished = server.restoreUnfinished();
+  const unfinished = restoreLeft(server, server.unfinishedUpdate());
   if (unfinished) throw new UpdateRefusal(unfinishedSaid('nothing is updated', unfinished));
-  if (repository && holdsCredentials(repository)) throw new UpdateRefusal('the repository\'s address holds a password, or over HTTPS a name, which Git would keep in the site\'s folder, where other accounts on the server read it, and which the update would show: give the address without it, and let the server in by a deploy key over SSH, or by a credential helper, so nothing is updated');
+  if (repository && holdsCredentials(repository)) throw new UpdateRefusal('the repository\'s address holds a password, or over HTTP or HTTPS a name, which Git would keep in the site\'s folder, where other accounts on the server read it, and which the update would show: give the address without it, and let the server in by a deploy key over SSH, or by a credential helper, so nothing is updated');
   const resumed = await resumeUpdate(server, { log });
   if (resumed?.broughtBack) {
     await checkImages(server, { log });
-    await bringBack(server, resumed.state, { log, opening: resumed.opening, closing: (text) => {
-      throw new UpdateFailure(`${resumed.opening}. ${text}. Update again to take the update`, { broughtBack: true });
+    const { version, failed } = resumed.state;
+    await bringBack(server, resumed.state, { log, resumed: true, opening: resumed.opening, closing: (text) => {
+      throw new UpdateFailure(`${resumed.opening}. ${text}. ${failed ? `konzilo update tries Konzilo ${version} again, unless a newer release of its major is out by then` : `Run konzilo update again to take Konzilo ${version}`}`, { broughtBack: true });
     } });
   }
   const changes = server.git.changes();
@@ -687,6 +743,9 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
     return { from, to, release: inUse, updated: false };
   }
 
+  // One known not to have come up here is the newest all the same, and an update a person's word.
+  if (version !== inUse && server.failedReleases().includes(version)) log(`Konzilo ${version} did not come up on this site before: trying it again, as konzilo update asks`);
+
   // The release, taken into the store, and its images' signatures checked, before anything runs.
   const previous = server.core;
   let next = previous;
@@ -705,6 +764,7 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
   if (before.hosts.length === 0) log('no host of the site answered over HTTPS before the update, such as where its names do not lead to this server yet, so none is checked after it: the update goes by the containers\' health checks alone');
   else if (silent.length > 0) log(`${LIST.format(silent)} did not answer over HTTPS before the update, so ${silent.length === 1 ? 'it is' : 'they are'} not checked after it`);
   log('taking a backup first');
+  const at = momentOf(new Date());
   let backup;
   try {
     backup = await server.backup(log);
@@ -719,7 +779,7 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
 
   // From here until it has passed, or the previous version is back, the update is marked, so that
   // one that is stopped is brought back at the next start or update.
-  const state = { from, to, inUse, version, data: before.data, backup, moved: writing || to !== from, repository: Boolean(repository) };
+  const state = { at, from, to, inUse, version, data: before.data, backup, moved: writing || to !== from, repository: Boolean(repository) };
   server.markUpdate(state);
   // Puts the folder back as it was before the update took anything, and lets the backup go.
   const undo = () => {
@@ -774,10 +834,13 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
   }
 
   const tried = `Konzilo ${version}, at ${to.slice(0, 8)}`;
-  log(`${tried} did not come up: ${failed.join('; ')}`);
+  log(`${tried}, did not come up: ${failed.join('; ')}`);
   log(`bringing Konzilo ${inUse}, at ${from.slice(0, 8)}, back`);
-  const opening = `the update to ${tried}, did not come up: ${failed.join('; ')}`;
-  return bringBack(server, { ...state, next }, { log, opening, closing: (text) => {
+  if (version !== inUse) server.recordFailed(version);
+  state.failed = true;
+  server.markUpdate(state);
+  const opening = `${tried}, did not come up: ${failed.join('; ')}`;
+  return bringBack(server, state, { log, opening, next, closing: (text) => {
     throw new UpdateFailure(`${opening}. ${text}`, { broughtBack: true });
   } });
 }

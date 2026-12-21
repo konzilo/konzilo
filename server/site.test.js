@@ -775,9 +775,9 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     const tried = `Konzilo ${dots(AFTER)}, at ${to.slice(0, 8)}`;
     assert.ok(at(new RegExp(`^konzilo: fetched the site's files, at ${to.slice(0, 8)}, from ${dots(repository.address)}$`)) >= 0, said);
     assert.ok(at(new RegExp(`^konzilo: checking the signatures of the \\d+ images of Konzilo ${dots(AFTER)}, the newest release of ${dots(NEXT_MAJOR)}, which the site's files at ${to.slice(0, 8)} name$`)) >= 0, said);
-    assert.match(said, new RegExp(`konzilo: ${tried} did not come up: editors stopped with status 1: a version that moved the service's data forward, and does not start`));
+    assert.match(said, new RegExp(`konzilo: ${tried}, did not come up: editors stopped with status 1: a version that moved the service's data forward, and does not start`));
     assert.match(said, new RegExp(`konzilo: taking the backup in again, the snapshot [0-9a-f]{8} of backup destination 1, since the service's data had moved forward, which Konzilo ${dots(PATCH)} cannot read`));
-    assert.match(said, new RegExp(`konzilo: the update to ${tried}, did not come up: .*\\. Konzilo ${dots(PATCH)}, at ${from.slice(0, 8)}, runs again, with the site as the backup taken before the update held it`));
+    assert.match(said, new RegExp(`konzilo: ${tried}, did not come up: .*\\. Konzilo ${dots(PATCH)}, at ${from.slice(0, 8)}, runs again, with the site as the backup taken before the update held it`));
     assert.doesNotMatch(said, /from now on/, 'the repository named is not the folder\'s');
     // The previous commit and release run again, the folder following no repository, each service
     // on the image it ran before, with the service's data as the backup held it.
@@ -848,8 +848,8 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     // The second server, prepared by the line with the same answers and the backup's key, which it
     // was shown, and no repository, as the site was installed, which brings the site back from the
     // newest backup before its first start: the line makes the site's folder for the newest
-    // release, of the newer major, which is out now, and the restore takes the backup's files,
-    // which name the major of the patch, and hands itself to the patch.
+    // release, of the newer major, which is out now, and the restore hands itself to the patch, the
+    // newest of the major the backup's files name, which takes them in place of the folder's.
     address.publish(`v${NEXT}`);
     second.tunnelBack = await ready(second.remote);
     await second.remote.write(`${PLACES.test}/backup-key`, `${backupKey}\n`, '0600');
@@ -859,7 +859,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.equal(restored.status, 0, restored.said);
     assert.match(restored.said, new RegExp(`konzilo-install: the site runs Konzilo ${dots(NEXT)}\n`), 'the folder made for the newest release');
     assert.match(restored.said, new RegExp(`konzilo: taking the site's files from the archive, at ${backedUp.slice(0, 8)}, in place of this folder's, which follows no repository\n`));
-    assert.match(restored.said, new RegExp(`konzilo: the site's files name ${dots(MAJOR)}, which Konzilo ${dots(PATCH)} is the newest release of: Konzilo ${dots(PATCH)} takes the restore from here\n`));
+    assert.match(restored.said, new RegExp(`konzilo: the archive's site files name ${dots(MAJOR)}, another major than that of Konzilo ${dots(NEXT)}: Konzilo ${dots(PATCH)} takes the restore from here\n`));
     assert.match(restored.said, new RegExp(`konzilo: restored the site ${SITE} from the snapshot ${snapshot.slice(0, 8)} of destination 1, taken `));
     assert.match(restored.said, /konzilo: made again the purge of a passage, asked for by /);
     assert.doesNotMatch(restored.said, new RegExp(PASSAGE), 'the passage is never said');

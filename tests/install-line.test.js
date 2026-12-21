@@ -13,7 +13,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { written } from '../scripts/install-script.js';
-import { bySsh } from '../src/update/update.js';
+import { bySsh, holdsCredentials } from '../src/update/update.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const LINE = join(core, 'compose/konzilo-install.sh');
@@ -149,11 +149,11 @@ test('refuses an answer the site would refuse, naming its flag', () => {
   assert.equal(line([...FLAGS, '--colour']).status, 2);
   assert.match(refused([...FLAGS, '--restore=yes']), /--restore takes no value/);
   assert.match(refused([...FLAGS, '--setting', 'lower=case']), /--setting takes KEY=value: lower=case$/);
-  // A repository's address with a password in it, or over HTTPS a name, which Git would keep where
+  // A repository's address with a password in it, or over HTTP or HTTPS a name, which Git would keep where
   // other accounts read it, never shown.
-  for (const address of ['https://owner:s3cret@git.example.org/site.git', 'https://owner@git.example.org/site.git', 'ssh://git:s3cret@git.example.org/site.git']) {
+  for (const address of ['https://owner:s3cret@git.example.org/site.git', 'https://owner@git.example.org/site.git', 'http://owner@git.example.org/site.git', 'ssh://git:s3cret@git.example.org/site.git']) {
     const said = refused(['--repository', address, ...FLAGS.slice(2)]);
-    assert.match(said, /--repository holds a password, or over HTTPS a name, which Git would keep in the site's folder, where other accounts on the server read it: give the address without it, and let the server in by a deploy key over SSH, or by a credential helper$/);
+    assert.match(said, /--repository holds a password, or over HTTP or HTTPS a name, which Git would keep in the site's folder, where other accounts on the server read it: give the address without it, and let the server in by a deploy key over SSH, or by a credential helper$/);
     assert.doesNotMatch(said, /s3cret/);
   }
   for (const address of ['git@github.com:acme/site.git', 'ssh://git@git.example.org/acme/site.git', 'https://git.example.org/site.git']) assert.equal(line(['--repository', address, ...FLAGS.slice(2)], 'gather').status, 0, address);
@@ -163,6 +163,13 @@ test('reaches by SSH the same repositories as konzilo update does, by the same r
   for (const address of ['git@github.com:acme/site.git', 'ssh://git@git.example.org/acme/site.git', 'git.example.org:site.git', 'https://git.example.org/site.git', 'http://git.example.org/site.git', 'file:///srv/site.git', 'git://git.example.org/site.git', '/srv/site.git']) {
     const { out } = line([], `if by_ssh '${address}'; then echo ssh; else echo other; fi`);
     assert.equal(out.trim(), bySsh(address) ? 'ssh' : 'other', address);
+  }
+});
+
+test('refuses the same repositories\' addresses as konzilo update does for what they hold, by the same rule', () => {
+  for (const address of ['https://owner:s3cret@git.example.org/site.git', 'https://t0ken@git.example.org/site.git', 'HTTPS://owner@git.example.org/site.git', 'http://owner@git.example.org/site.git', 'http://:s3cret@git.example.org/site.git', 'ssh://git:s3cret@git.example.org/site.git', 'git://owner:s3cret@git.example.org/site.git', 'https://git.example.org/@acme/site.git', 'https://git.example.org:8443/site.git', 'ssh://git@git.example.org:2222/acme/site.git', 'git@github.com:acme/site.git', 'file:///srv/site.git', '/srv/a:b@c/site.git', '']) {
+    const { out } = line([], `if holds_credentials '${address}'; then echo held; else echo none; fi`);
+    assert.equal(out.trim(), holdsCredentials(address) ? 'held' : 'none', address);
   }
 });
 
@@ -227,6 +234,28 @@ test('restores the site where --restore asks and the project holds nothing, and 
   assert.equal(restoring(['--restore'], 'HELD=1;').out, `ran ${command} restore --replace\nchanged=1\n`);
   assert.equal(existsSync(mark), false);
   assert.equal(restoring(['--restore']).out, `ran ${command} restore\nchanged=1\n`);
+}));
+
+// An update that was stopped half way leaves its mark, and the containers may all be up, on the new
+// version: `konzilo start` brings the previous one back, or finishes the update where it had passed.
+test('starts a site an update left unfinished by konzilo start, though its containers all run, and leaves alone one that runs with no mark', () => inFolder((root) => {
+  const mark = join(root, 'srv/konzilo/update-unfinished');
+  const restoreMark = join(root, 'srv/konzilo/restore-unfinished');
+  mkdirSync(join(root, 'srv/konzilo'), { recursive: true });
+  const starting = (args = [], before = '') => line(args, `settings_read=KONZILO_SITE=site; cd() { :; }; docker() { :; }; site_runs() { :; }; as_owner() { echo "ran $*"; }; ${before} restore_site; start_site; echo "changed=$changed"`, { root });
+  const command = join(root, 'usr/local/bin/konzilo');
+  assert.equal(starting().out, 'changed=0\n');
+  writeFileSync(mark, `${JSON.stringify({ backIn: { moved: ['service'], done: false } })}\n`);
+  const marked = starting();
+  assert.equal(marked.out, `ran ${command} start\nchanged=1\n`);
+  assert.match(marked.err, /^konzilo-install: an update begun on this server did not finish: bringing the previous version back, or finishing the update where it had passed, by konzilo start, once its images' signatures are checked$/m);
+  // A restore of the update's own, which it left as it took its backup in again, is taken again by
+  // konzilo start; any other refuses the start.
+  writeFileSync(restoreMark, '');
+  assert.equal(starting().out, `ran ${command} start\nchanged=1\n`);
+  writeFileSync(mark, `${JSON.stringify({ backIn: { moved: ['service'], done: true } })}\n`);
+  assert.equal(starting().status, 1);
+  assert.match(starting().err, /a restore begun on this server did not finish, so the site is not started/);
 }));
 
 test('holds the core\'s maintainers\' public key, as compose/ does, once, and carries the launcher and its release\'s pins as scripts/install-script.js writes them', () => {
@@ -453,7 +482,7 @@ test('trusts the SFTP server\'s host key only once it has read one, and shows it
   const read = line([], `${SERVER}; ssh-keyscan() { echo "backup.example.net ${host}"; }; read_settings; secrets`, { root });
   assert.equal(read.status, 0, read.err);
   // In the form the site repository's server's is shown in.
-  assert.ok(read.err.includes(`the SFTP server backup.example.net has the key below, which the backup now trusts alone for it; check it against what its provider says:\n  ${fingerprint} (ED25519)\n`), read.err);
+  assert.ok(read.err.includes(`the SFTP server backup.example.net has the key below, the only key the backup now trusts for it; check it against what its provider says:\n  ${fingerprint} (ED25519)\n`), read.err);
 }));
 
 test('shows the fingerprint of the site repository\'s host key that the clone took, as it shows the SFTP server\'s', () => inFolder((root) => {
@@ -463,7 +492,7 @@ test('shows the fingerprint of the site repository\'s host key that the clone to
   const fingerprint = execFileSync('ssh-keygen', ['-l', '-f', join(root, 'github.pub')], { encoding: 'utf8' }).split(' ')[1];
   const shown = line(['--repository', 'git@github.com:acme/site.git'], `before=$(host_keys "${known}"); echo "github.com ${taken}" >>"${known}"; accepted_keys "${known}" "$before"`);
   assert.equal(shown.status, 0, shown.err);
-  assert.equal(shown.err, `konzilo-install: the site repository's server github.com has the key below, which konzilo now trusts alone for it; check it against what its provider says:\n  ${fingerprint} (ED25519)\n`);
+  assert.equal(shown.err, `konzilo-install: the site repository's server github.com has the key below, the only key konzilo now trusts for it; check it against what its provider says:\n  ${fingerprint} (ED25519)\n`);
   assert.equal(line([], `accepted_keys "${known}" "$(host_keys "${known}")"`).err, '', 'nothing where the clone took none');
 }));
 

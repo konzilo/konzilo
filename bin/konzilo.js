@@ -22,7 +22,7 @@
 // with no full stop at the end.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
@@ -34,12 +34,9 @@ import { Refusal } from '../src/archive/refusal.js';
 import { restoreSaid, restoreSite, snapshotsOf } from '../src/archive/restore.js';
 import { coreVersion } from '../src/archive/version.js';
 import { momentOf } from '../src/format/moment.js';
-import { keyFileOf } from '../src/launcher/main.js';
-import { LauncherRefusal, siteOf } from '../src/launcher/site.js';
-import { recordUse, storeOf } from '../src/launcher/store.js';
-import { handedArgs, handOver, HandOverRefusal, newerOfMajor, releaseForFiles } from '../src/update/hand-over.js';
+import { commandHandOver } from '../src/update/hand-over.js';
 import { markedRestore } from '../src/update/restore-mark.js';
-import { checkImages, forgetUnfinishedUpdate, serverOf, startSite, UpdateFailure, updateSite } from '../src/update/update.js';
+import { checkImages, serverOf, startSite, UpdateFailure, updateSite } from '../src/update/update.js';
 import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
 import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
 
@@ -48,60 +45,17 @@ const args = process.argv.slice(2);
 const [command, ...rest] = args;
 const folder = process.cwd();
 
-// On a server, a release Konzilo's command runs, rather than a checkout, runs `import` and
-// `restore` at the newest release of the major the site's files name, handing them to it where it
-// is newer, and records the one that ran them as the release in use once they have passed
-// (src/update/hand-over.js); where the site's folder takes the archive's files, of another major,
-// they are handed to the newest release of theirs.
 const onServer = existsSync(join(folder, 'server.env'));
-const released = onServer && Boolean(process.env.KONZILO_RELEASE);
-const releases = () => {
-  try {
-    return { store: storeOf(process.env), address: process.env.KONZILO_RELEASE_ADDRESS, key: readFileSync(keyFileOf(process.env), 'utf8') };
-  } catch (error) {
-    throw error instanceof LauncherRefusal ? new HandOverRefusal(error.message) : error;
-  }
-};
-// Hands `handed`, the command's arguments, to the release `version`, and ends as it ended.
-const handTo = async (version, handed) => {
-  let ended;
-  try {
-    ended = await handOver({ store: storeOf(process.env), version, args: handed, cwd: folder, env: process.env });
-  } catch (error) {
-    if (!(error instanceof LauncherRefusal)) throw error;
-    log(`${error.message}: run konzilo ${handed.join(' ')} again, which Konzilo's command runs by Konzilo ${version}`);
-    process.exit(1);
-  }
-  const { status, signal } = ended;
+// On a server, `import` and `restore` are handed to the release that is to run them, which records
+// itself as the one in use (src/update/hand-over.js), and end as it ended.
+const handing = commandHandOver({ folder, args, log });
+const endAs = ({ status, signal }) => {
   if (signal) process.kill(process.pid, signal);
   process.exit(status ?? 1);
 };
-// Hands the command to a newer release of the site's major, where there is one; where it cannot be
-// asked, the release that runs it says why, and goes on.
-const newestFirst = async () => {
-  if (!released) return;
-  let major;
-  let given;
-  try {
-    ({ major } = siteOf(folder));
-    given = releases();
-  } catch (error) {
-    if (!(error instanceof LauncherRefusal || error instanceof HandOverRefusal)) throw error;
-    log(`${error.message}: running Konzilo ${coreVersion()}, the release in use`);
-    return;
-  }
-  const newer = await newerOfMajor({ ...given, major, running: coreVersion(), say: log });
-  if (newer === null) return;
-  log(`Konzilo ${newer}, the newest release of ${major}, takes the ${command} from here`);
-  await handTo(newer, args);
-};
-// What takes the newest release of the major the archive's files name, for the import.
-const releaseOf = (major) => releaseForFiles({ ...releases(), folder, major });
-// Records the release that ran the command as the one in use, and forgets an update begun on the
-// server that did not finish, since the site is now what the archive or the backup held.
-const recordRelease = () => {
-  if (released) recordUse(storeOf(process.env), folder, coreVersion());
-  if (onServer) forgetUnfinishedUpdate(folder);
+const toNewest = async () => {
+  const ended = await handing.toNewest();
+  if (ended) endAs(ended);
 };
 
 const options = optionsOf(args);
@@ -133,16 +87,16 @@ try {
     process.stdout.write(`${made.file}\n`);
   } else if (command === 'import') {
     const { file, replace, identities } = importRequest(rest);
-    await newestFirst();
+    await toNewest();
     const unlock = await unlockFor(file, identities);
-    const manifest = await importSite({ folder, file, unlock, replace, log, ...(released ? { releaseOf } : {}) });
-    recordRelease();
+    const manifest = await importSite({ folder, file, unlock, replace, log, ...handing.files });
+    handing.done();
     log(`imported the site ${manifest.site}, as made ${manifest.made}. Start it with: ${onServer ? 'konzilo start' : 'docker compose up --wait'}`);
     if (manifest.visitorsLeftOnServer) log('the archive held no visitors\' data, no form\'s submission and no consent record: the export left it on the server. Changes made here go back to the live site as code, through the site repository, never as an archive');
     if (manifest.kind === 'scrubbed') log('the archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
   } else if (command === 'restore') {
     const request = restoreRequest(rest);
-    if (!request.list) await newestFirst();
+    if (!request.list) await toNewest();
     // On a server, the core's images the site pins are checked before the backup's runs, and the
     // restore is marked until it has finished, so that nothing starts a site it left half made.
     if (onServer) await checkImages(serverOf({ folder, key: request.key }), { log });
@@ -151,9 +105,9 @@ try {
       log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? ', oldest first, each by its ID and when it was taken' : ''}`);
       for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${momentOf(time)}\n`);
     } else {
-      const restore = (changing) => restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing, ...(released ? { releaseOf } : {}) });
+      const restore = (changing) => restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing, files: handing.files, server: onServer });
       const restored = await (onServer ? markedRestore(folder, restore) : restore());
-      recordRelease();
+      handing.done();
       for (const line of restoreSaid(restored, request.destination, { server: onServer })) log(line);
       process.stdout.write(`${restored.snapshot.id}\n`);
     }
@@ -190,10 +144,7 @@ try {
     process.stderr.write(`konzilo: ${error.message}\nTry 'konzilo${own} --help' for more information.\n`);
     process.exit(2);
   }
-  if (error instanceof OtherMajor && released) {
-    log(`${error.message}: Konzilo ${error.version} takes the ${command} from here`);
-    await handTo(error.version, handedArgs(args));
-  }
+  if (error instanceof OtherMajor) endAs(await handing.toMajor(error));
   if (error instanceof PassphraseRefusal && error.interrupted) process.exit(130);
   // An update that did not come up, or was stopped half way, after the previous version came back,
   // 3, or not, 4, as its help says, for a timer to tell from a refusal, which changed nothing.

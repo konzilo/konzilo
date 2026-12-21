@@ -1,8 +1,8 @@
 // The site repository in an archive (ADR 0006): its tracked changes named, since a bundle holds
 // only what is committed; a bundle of every ref, which a clone checks out; a folder told to be
 // the archive's site by its commit, at or after the bundle's, and another site's told apart; and
-// on a server, a site's folder that follows no repository given the archive's files, their major
-// read before they are taken.
+// on a server, a site's folder that holds nothing but what `konzilo new-site` made given the
+// archive's files, their major read before they are taken.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -11,7 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { archiveFiles, bundleHead, bundleSite, followsRepository, holdsCommit, takeArchiveFiles, trackedChanges } from '../src/archive/site-repository.js';
+import { archiveFiles, bundleHead, bundleSite, holdsCommit, holdsNewSiteAlone, takeArchiveFiles, trackedChanges, UPDATE_REMOTE } from '../src/archive/site-repository.js';
+import { newSite } from '../src/developer/new-site.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-site-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -64,13 +65,32 @@ test('bundles every ref, which a clone checks out, and tells the archive\'s site
   assert.equal(await holdsCommit(site('other'), commit), false, 'another site, which never had the commit');
 });
 
-// A site's folder on a server that follows no repository, as the install line makes one with none:
-// its files are the server's own, so a backup's or an archive's are taken in their place.
-test('tells a folder that follows a repository from one that follows none', async () => {
-  const own = site('own');
-  assert.equal(await followsRepository(own), false);
+// A site's folder on a server as the install line makes one with no repository, by new-site, whose
+// files a backup's or an archive's are taken in place of, and one that holds anyone's work.
+test('tells a folder that holds nothing but what new-site made from one that holds any work, or follows a repository', async () => {
+  const made = (name) => newSite({ name, within: folder, release: '0.42.0', author: { name: 'A', email: 'a@example.com' } }).folder;
+  const own = made('own');
+  writeFileSync(join(own, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+  assert.equal(await holdsNewSiteAlone(own), true, 'with a server\'s settings, which Git does not track');
+  git(own, 'remote', 'add', UPDATE_REMOTE, 'https://example.org/later.git');
+  assert.equal(await holdsNewSiteAlone(own), true, 'a repository an update named and did not pass with');
   git(own, 'remote', 'add', 'origin', 'https://example.org/own.git');
-  assert.equal(await followsRepository(own), true);
+  assert.equal(await holdsNewSiteAlone(own), false, 'a repository of its own');
+  const changed = made('changed');
+  writeFileSync(join(changed, 'package.json'), '{}\n');
+  assert.equal(await holdsNewSiteAlone(changed), false, 'a change no commit holds');
+  git(changed, 'commit', '-q', '-a', '--allow-empty-message', '-m', '');
+  assert.equal(await holdsNewSiteAlone(changed), false, 'a commit of its own, its message empty');
+  const stashed = made('stashed');
+  git(stashed, 'branch', 'work');
+  assert.equal(await holdsNewSiteAlone(stashed), true, 'another branch at the same commit');
+  git(stashed, 'switch', '-q', 'work');
+  writeFileSync(join(stashed, 'README.md'), 'Ours\n');
+  git(stashed, 'commit', '-q', '-a', '-m', 'Ours');
+  git(stashed, 'switch', '-q', 'main');
+  assert.equal(await holdsNewSiteAlone(stashed), false, 'a commit on another branch');
+  assert.equal(await holdsNewSiteAlone(site('another-way')), false, 'a commit new-site did not make');
+  assert.equal(await holdsNewSiteAlone(folder), false, 'no repository');
 });
 
 test('reads the major the archive\'s files name before it takes them, and then moves the folder\'s branch to them, leaving what Git does not track', async () => {

@@ -2,7 +2,7 @@
 // of every ref, never a copy of `.git`, made from the site's folder, which holds no change Git
 // tracks, since a bundle holds only what is committed; at an import, the site's folder told apart
 // from another site's by its commit against the bundle's; and on a server, a site's folder that
-// follows no repository, whose files are the server's own, given the archive's in their place.
+// holds nothing but what `konzilo new-site` made given the archive's files in their place.
 
 import { isMajor } from '../launcher/pick.js';
 import { git } from './git.js';
@@ -47,12 +47,31 @@ export async function holdsCommit(folder, commit) {
   }
 }
 
-// Whether the site's folder `folder` follows a repository, a remote of its own, which its files
-// come from: a site's folder on a server that follows none holds the server's own files alone, such
-// as the install line makes where no repository is named.
-export async function followsRepository(folder) {
-  const { stdout } = await git(folder, ['remote']);
-  return stdout.trim() !== '';
+// The remote a repository `konzilo update --repository` names is fetched as, beside the folder's
+// own, until the update has passed (src/update/update.js).
+export const UPDATE_REMOTE = 'konzilo-update';
+
+// The message of the one commit `konzilo new-site` makes of the site `name`.
+export const newSiteMessage = (name) => `Make the site ${name} with konzilo new-site`;
+const NEW_SITE_MESSAGE = new RegExp(`^${newSiteMessage('\\S+')}$`);
+
+// Whether the site's folder `folder` holds nothing but what `konzilo new-site` made, as the install
+// line makes one where no repository is named, so that taking an archive's files in their place
+// replaces no one's work: it follows no repository, but one an update named and did not pass with,
+// holds that command's commit alone, whatever its refs, and has no change since that Git tracks.
+export async function holdsNewSiteAlone(folder) {
+  let remotes;
+  let messages;
+  try {
+    ({ stdout: remotes } = await git(folder, ['remote']));
+    ({ stdout: messages } = await git(folder, ['log', '--format=%s', '--max-count=2', 'HEAD', `--exclude=refs/remotes/${UPDATE_REMOTE}/*`, '--all']));
+  } catch {
+    // No repository, or one of no commit: nothing that command made.
+    return false;
+  }
+  if (remotes.split('\n').some((remote) => remote !== '' && remote !== UPDATE_REMOTE)) return false;
+  const [only, ...others] = messages.split('\n').slice(0, -1);
+  return others.length === 0 && NEW_SITE_MESSAGE.test(only ?? '') && (await trackedChanges(folder)).length === 0;
 }
 
 // The commit HEAD names in the bundle `file`, fetched into the site's folder `folder` with its

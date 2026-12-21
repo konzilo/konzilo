@@ -88,8 +88,10 @@ const USAGES = {
          images, starts them, and waits until each host that answered before answers again.
          Where the new version does not come up, it brings the previous files and release back
          together, with the backup where Forgejo's or the service's data had moved forward, and
-         says what failed; and where an update was stopped before it had passed, the next start or
-         update does so, saying so. It exits 0 where it updated the site or found it up to date,
+         says what failed; and where an update was stopped before it had passed, or bringing the
+         previous version back failed, the next start or update does so, saying so. An update
+         tries a release that did not come up on the site again, saying so, and an import or a
+         restore passes over it. It exits 0 where it updated the site or found it up to date,
          which its standard output tells apart, updated or up to date, 1 where it refused, having
          changed nothing, 2 where it was asked wrongly, 3 where the new version did not come up
          and the previous one runs again, and 4 where bringing the previous one back failed too.`,

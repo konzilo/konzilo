@@ -44,8 +44,9 @@ readonly FIREWALL=$root/usr/local/sbin/konzilo-firewall
 # What the line made and has not yet shown, a file each, which the run that reaches its end shows.
 readonly UNSHOWN=$root/var/lib/konzilo-install/unshown
 # The mark `konzilo restore` leaves beside the site's folder while a restore has not finished
-# (restore_site).
+# (restore_site), and the one `konzilo update` leaves while an update has not (start_site).
 readonly RESTORE_MARK=$HOME_FOLDER/restore-unfinished
+readonly UPDATE_MARK=$HOME_FOLDER/update-unfinished
 
 # The public half of the key the core's maintainers sign each release's images by, the same as
 # compose/image-signing-key.pub, which a test holds it to.
@@ -638,8 +639,9 @@ KONZILO_FILE
 //                                    each as fetched, beside the bundle of its signature, checked
 //     core/                          the Compose files unpacked, which KONZILO_CORE names
 //     cli/node_modules/@kntnt/konzilo/   the package, its dependencies beside it by the release's lock
-//   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before }; the id
-//                                    the first 16 hex of its path's SHA-256, `outside` outside one
+//   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before, failed },
+//                                    `failed` there where a release did not come up on the site; the
+//                                    id the first 16 hex of its path's SHA-256, `outside` outside one
 //   <store>/holds/<pid>              the release a launcher still running runs, by its pid
 //   <store>/listed.json              the release address's last answer (address.js)
 //   <store>/node/<NODE_RELEASE>-<digest>/node   on a server, Node from the release's image
@@ -687,8 +689,9 @@ export function storedReleases(store) {
 // The file of what the site's folder `folder` runs, or of what runs outside a site's folder, null.
 const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 'outside' : createHash('sha256').update(folder).digest('hex').slice(0, 16)}.json`);
 
-// What the site's folder `folder` runs, null outside one: { folder, release, before }, `release` the
-// release in use and `before` the one it ran before, or null where it has run none.
+// What the site's folder `folder` runs, null outside one: { folder, release, before, failed },
+// `release` the release in use, `before` the one it ran before, or null, and `failed`, where there
+// are any, the releases that did not come up on the site; or null where it has run none.
 export function siteRecord(store, folder) {
   try {
     return JSON.parse(readFileSync(recordFile(store, folder), 'utf8'));
@@ -712,21 +715,30 @@ function running(pid) {
 
 // Records that the site's folder `folder`, null outside one, runs the release `version`, the one in
 // use before it becoming the one before, and that this process runs it, so that removeUnused keeps
-// it while the process runs, however far the folder's record moves on meanwhile.
+// it while the process runs, however far the folder's record moves on meanwhile. The releases that
+// did not come up on the site stay recorded, but `version`, which has now.
 export function recordUse(store, folder, version) {
   mkdirSync(join(store, 'holds'), { recursive: true });
   writeWhole(holdFile(store, process.pid), `${version}\n`);
   const record = siteRecord(store, folder);
   if (record?.release === version) return;
-  mkdirSync(join(store, 'sites'), { recursive: true });
-  writeWhole(recordFile(store, folder), `${JSON.stringify({ folder, release: version, before: record?.release ?? null })}\n`);
+  writeRecord(store, { folder, release: version, before: record?.release ?? null, failed: failedReleases(store, folder).filter((one) => one !== version) });
 }
 
-// Forgets what the site's folder `folder` runs, so that Konzilo's command takes the newest release
-// of the major its files name, as for a folder that has run none: for a server's site whose files
-// were taken in place of the ones that release ran (src/update/hand-over.js).
-export function forgetUse(store, folder) {
-  rmSync(recordFile(store, folder), { force: true });
+// The releases that did not come up on the site in the folder `folder`, as recordFailed() recorded
+// each, which no command takes the site to by itself (src/update/hand-over.js).
+export const failedReleases = (store, folder) => siteRecord(store, folder)?.failed ?? [];
+
+// Records that the release `version` did not come up on the site in the folder `folder`, which runs
+// the release it did.
+export function recordFailed(store, folder, version) {
+  const record = siteRecord(store, folder);
+  writeRecord(store, { folder, release: record?.release ?? null, before: record?.before ?? null, failed: [...new Set([...failedReleases(store, folder), version])] });
+}
+
+function writeRecord(store, { failed, ...record }) {
+  mkdirSync(join(store, 'sites'), { recursive: true });
+  writeWhole(recordFile(store, record.folder), `${JSON.stringify({ ...record, ...(failed.length > 0 ? { failed } : {}) })}\n`);
 }
 
 // The pin `name` of the release's Compose files in `core`, by their own scripts/versions.
@@ -1286,7 +1298,7 @@ check_answers() {
 	case $smtp_protocol in '' | smtps | smtp+starttls | smtp) ;; *) fail "--smtp-protocol takes smtps, smtp+starttls or smtp, not $smtp_protocol" 2 ;; esac
 	case $backup in none | sftp:*@*:* | s3:* | azure:* | gs:* | swift:* | rest:https://* | rclone:*:* | /*) ;; *) fail "--backup is a restic repository, such as sftp:<user>@<host>:<path>, or none, not $backup" 2 ;; esac
 	[ "$repository" != none ] || repository=''
-	if holds_credentials "$repository"; then fail "--repository holds a password, or over HTTPS a name, which Git would keep in the site's folder, where other accounts on the server read it: give the address without it, and let the server in by a deploy key over SSH, or by a credential helper" 2; fi
+	if holds_credentials "$repository"; then fail "--repository holds a password, or over HTTP or HTTPS a name, which Git would keep in the site's folder, where other accounts on the server read it: give the address without it, and let the server in by a deploy key over SSH, or by a credential helper" 2; fi
 	[ "$backup" != none ] || backup_level=''
 	local file
 	for file in smtp_password_file backup_access backup_ssh_key backup_known_hosts backup_key certificate_roots; do
@@ -1472,9 +1484,9 @@ host_keys() {
 }
 
 # Says that `server` has the host keys whose fingerprints are `fingerprints`, a line each, as
-# host_keys() gives them, which `who` now trusts alone for it, to be checked.
+# host_keys() gives them, the only ones `who` now trusts for it, to be checked.
 trusted_keys() {
-	say "$1 has the key below, which $2 now trusts alone for it; check it against what its provider says:"
+	say "$1 has the key below, the only key $2 now trusts for it; check it against what its provider says:"
 	printf '  %s\n' "${3//$'\n'/$'\n'  }" >&2
 }
 
@@ -1919,9 +1931,10 @@ secrets() {
 # finished, RESTORE_MARK, since one that failed leaves the site stopped, and half made where the
 # purges made since the backup could not all be made again, so that it may hold what they took
 # (ADR 0099): while the mark is there, no run of the line starts the site, nor `konzilo start` or
-# `konzilo update`, and a run with --restore restores it again, over what the restore left.
+# `konzilo update`, and a run with --restore restores it again, over what the restore left. One an
+# update left as it took its backup in again is left to start_site().
 restore_site() {
-	if [ -f "$RESTORE_MARK" ]; then
+	if [ -f "$RESTORE_MARK" ] && { [ "$restore" = 1 ] || ! update_takes_backup_in; }; then
 		[ "$restore" = 1 ] || fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by konzilo import, remove $RESTORE_MARK and run the line again"
 		let_in_first
 		say "bringing the site back from its newest backup again, over what the restore begun before left, once its images' signatures are checked"
@@ -1965,11 +1978,24 @@ site_runs() {
 	done <<<"$containers"
 }
 
-# The site, where it does not run, its images' signatures checked against the core's maintainers'
-# key first, by `konzilo start`.
+# Whether an update on the server was stopped, or failed, as it took its backup in again to bring
+# the previous version back, as its mark says, which `konzilo start` then takes in again whole
+# (src/update/update.js).
+update_takes_backup_in() {
+	[ -f "$UPDATE_MARK" ] && grep -q '"done":false' "$UPDATE_MARK"
+}
+
+# The site, where it does not run, or where an update begun on the server has not finished, as its
+# mark says, UPDATE_MARK, though every container may be up, on the new version: its images'
+# signatures checked against the core's maintainers' key first, by `konzilo start`, which brings
+# the previous version back then, or finishes an update that had passed.
 start_site() {
-	if site_runs; then return 0; fi
-	say "starting the site, once its images' signatures are checked"
+	if [ -f "$UPDATE_MARK" ]; then
+		say "an update begun on this server did not finish: bringing the previous version back, or finishing the update where it had passed, by konzilo start, once its images' signatures are checked"
+	else
+		if site_runs; then return 0; fi
+		say "starting the site, once its images' signatures are checked"
+	fi
 	(cd "$SITE_FOLDER" && as_owner "$COMMAND" start) || fail "the site did not start, as said above; once it is fixed, run the line again"
 	changed=1
 }

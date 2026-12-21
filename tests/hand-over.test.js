@@ -1,19 +1,29 @@
 // On a server, `konzilo import` and `konzilo restore` run at the newest release of the major the
-// site's files name (src/update/hand-over.js): a newer one of it than the release that runs the
-// command is taken into the release store and the command handed to it; and where a site's folder
-// that follows no repository takes an archive's files of another major, the newest release of
-// theirs is taken first, the store forgetting the release the folder ran, and the command handed
-// to it. The releases are stand-ins a test makes and signs, at an address it serves on the loopback
-// (tests/lib/launcher-releases.js), each printing what it was given.
+// site's files name that is not known to have failed to come up on the site
+// (src/update/hand-over.js): a newer one of it than the release that runs the command is taken into
+// the release store and the command handed to it; and where a site's folder that holds nothing but
+// what `konzilo new-site` made takes an archive's files of another major, the command is handed to
+// the newest release of theirs before anything is changed. The releases are stand-ins a test makes
+// and signs, at an address it serves on the loopback (tests/lib/launcher-releases.js), each printing
+// what it was given; the command itself, bin/konzilo.js, runs as Konzilo's command runs it, with a
+// stand-in for Docker, so that what the store then records for the site is the command's own.
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
-import { recordUse, siteRecord, stored } from '../src/launcher/store.js';
+import { writeArchive } from '../src/archive/index.js';
+import { coreVersion } from '../src/archive/version.js';
+import { listedReleases } from '../src/launcher/address.js';
+import { majorOf, versionOf } from '../src/launcher/pick.js';
+import { fetchRelease, recordFailed, recordUse, siteRecord, stored } from '../src/launcher/store.js';
 import { handedArgs, handOver, HandOverRefusal, newerOfMajor, releaseForFiles } from '../src/update/hand-over.js';
 import { makeRelease, releaseAddress, signingKey, silentAddress } from './lib/launcher-releases.js';
 
@@ -27,8 +37,10 @@ before(async () => {
   for (const version of ['0.42.1', '0.42.3', '0.43.0']) makeRelease({ folder: releases, version, key });
   address = await releaseAddress({ folder: releases, published: ['v0.42.1', 'v0.42.3', 'v0.43.0'] });
 });
+// The addresses the cases with the real command serve.
+const listings = [];
 after(async () => {
-  await address.close();
+  for (const one of [address, ...listings]) await one.close();
   rmSync(folder, { recursive: true, force: true });
 });
 
@@ -37,7 +49,7 @@ let made = 0;
 const place = ({ inUse } = {}) => {
   made += 1;
   const store = join(folder, `store-${made}`);
-  const site = join(folder, `site-${made}`);
+  const site = join(folder, `server-${made}`, 'site');
   mkdirSync(site, { recursive: true });
   writeFileSync(join(site, 'server.env'), '');
   if (inUse) recordUse(store, site, inUse);
@@ -51,6 +63,10 @@ test('takes a newer release of the site\'s major than the one that runs the comm
   assert.ok(stored(store, '0.42.3'), 'taken into the store, its files checked against their signatures');
   assert.equal(await newerOfMajor({ ...given, major: '0.42', running: '0.42.3' }), null);
   assert.equal(await newerOfMajor({ ...given, major: '0.43', running: '0.43.0' }), null);
+  // One that did not come up on the site is passed over, for the newest that is not known to have.
+  const said = [];
+  assert.equal(await newerOfMajor({ ...given, major: '0.42', running: '0.42.0', failed: ['0.42.3'], say: (line) => said.push(line) }), '0.42.1');
+  assert.deepEqual(said, ['passing over Konzilo 0.42.3, which did not come up on this site']);
 });
 
 test('runs the release in use where the release address does not answer, saying so', async () => {
@@ -60,16 +76,22 @@ test('runs the release in use where the release address does not answer, saying 
   assert.match(said.join('\n'), /^the release address http:\/\/127\.0\.0\.1:\d+\/releases did not answer: .*: running Konzilo 0\.42\.1, the release in use$/);
 });
 
-test('takes the newest release of the major an archive\'s files name, older than the one the folder ran, and forgets that one, which ran no site of those files', async () => {
+test('takes the newest release of the major an archive\'s files name, older than the one the folder ran, passing over one that did not come up on the site, the folder\'s record as it was', async () => {
   const { store, site } = place({ inUse: '0.43.0' });
-  assert.equal(await releaseForFiles({ store, folder: site, address: address.address, key: key.publicKey, server: false, major: '0.42' }), '0.42.3');
+  const said = [];
+  const given = { store, address: address.address, key: key.publicKey, server: false, major: '0.42', say: (line) => said.push(line) };
+  assert.equal(await releaseForFiles(given), '0.42.3');
   assert.ok(stored(store, '0.42.3'));
-  assert.equal(siteRecord(store, site), null, 'so that Konzilo\'s command takes the newest release of the files\' major');
+  assert.deepEqual(said, []);
+  assert.equal(await releaseForFiles({ ...given, failed: ['0.42.3'] }), '0.42.1');
+  assert.deepEqual(said, ['passing over Konzilo 0.42.3, which did not come up on this site']);
+  await assert.rejects(releaseForFiles({ ...given, failed: ['0.42.1', '0.42.3'] }), (error) => error instanceof HandOverRefusal && /lists no release of 0\.42 but 0\.42\.1 and 0\.42\.3, which did not come up on this site, which the archive's site files name/.test(error.message));
+  assert.equal(siteRecord(store, site).release, '0.43.0', 'nothing changed before the command is handed over');
 });
 
 test('refuses, the folder\'s release kept, where the release address lists no release of the archive\'s major, or does not answer', async () => {
   const { store, site } = place({ inUse: '0.43.0' });
-  const given = { store, folder: site, key: key.publicKey, server: false };
+  const given = { store, key: key.publicKey, server: false };
   await assert.rejects(releaseForFiles({ ...given, address: address.address, major: '0.41' }), (error) => error instanceof HandOverRefusal && /^the release address http:\/\/127\.0\.0\.1:\d+\/releases lists no release of 0\.41, which the archive's site files name as engines\.konzilo in package\.json, so nothing is taken$/.test(error.message));
   await assert.rejects(releaseForFiles({ ...given, address: await silentAddress(), major: '0.42' }), (error) => error instanceof HandOverRefusal && /did not answer: .*, so nothing is taken$/.test(error.message));
   assert.equal(siteRecord(store, site).release, '0.43.0');
@@ -97,4 +119,250 @@ test('hands a command whose run before may have made the project\'s volumes, emp
   assert.deepEqual(handedArgs(['restore']), ['restore', '--replace']);
   assert.deepEqual(handedArgs(['restore', '--replace', 'a1b2c3d4']), ['restore', '--replace', 'a1b2c3d4']);
   assert.deepEqual(handedArgs(['import', '--identity', 'key.txt', 'site.konzilo']), ['import', '--replace', '--identity', 'key.txt', 'site.konzilo']);
+});
+
+// The real command, bin/konzilo.js, as the release in use, `inUse`, this checkout's own version,
+// runs it on a server; `failed`, its next patch, and `later`, the one after, are stand-ins the
+// address may list.
+const CHECKOUT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
+const inUse = coreVersion();
+const patch = (by) => {
+  const { major, minor, patch: at } = versionOf(inUse);
+  return `${major}.${minor}.${at + by}`;
+};
+const [failed, later] = [patch(1), patch(2)];
+const major = majorOf(inUse);
+const SNAPSHOT = 'f'.repeat(64);
+
+// The core's image the release in use's Compose files name, an index of a platform's image each, at
+// a registry the suite serves on the loopback, and what cosign prints of a list of each one's
+// contents: the check of the images before a restore runs any of them asks for both.
+const PLATFORMS = ['amd64', 'arm64'].map((architecture, at) => ({ digest: `sha256:${String(at + 1).repeat(64)}`, platform: { os: 'linux', architecture } }));
+const INDEX = JSON.stringify({ schemaVersion: 2, manifests: PLATFORMS });
+const ATTESTED = PLATFORMS.map(({ digest }) => JSON.stringify({ payload: Buffer.from(JSON.stringify({ predicateType: 'https://spdx.dev/Document', subject: [{ digest: { sha256: digest.slice('sha256:'.length) } }] })).toString('base64') })).join('\n');
+let core;
+before(async () => {
+  const registry = createServer((request, response) => response.end(INDEX));
+  await new Promise((done) => registry.listen(0, '127.0.0.1', done));
+  listings.push({ close: () => new Promise((done) => {
+    registry.closeAllConnections();
+    registry.close(done);
+  }) });
+  core = join(folder, 'core');
+  for (const at of ['compose', 'scripts']) mkdirSync(join(core, at), { recursive: true });
+  for (const file of ['versions.env', 'scripts/versions']) copyFileSync(join(CHECKOUT, file), join(core, file));
+  const image = `127.0.0.1:${registry.address().port}/konzilo/konzilo-web:${inUse}@sha256:${createHash('sha256').update(INDEX).digest('hex')}`;
+  writeFileSync(join(core, 'compose/compose.yaml'), `# The Compose file of Konzilo ${inUse}'s release: a stand-in.\nservices:\n  web:\n    image: ${image}\n`);
+  writeFileSync(join(core, 'compose/server.yaml'), '# The server overlay: a stand-in.\nservices: {}\n');
+});
+
+const git = (at, ...args) => {
+  const done = spawnSync('git', ['-c', 'user.name=Developer', '-c', 'user.email=developer@example.org', ...args], { cwd: at, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
+  assert.equal(done.status, 0, done.stderr);
+  return done.stdout.trim();
+};
+
+// A site's folder in `at`, one commit of `message`, its package.json naming `named`.
+function siteIn(at, named, message = 'Make the site acme with konzilo new-site') {
+  mkdirSync(at, { recursive: true });
+  git(at, 'init', '--quiet', '--initial-branch=main');
+  writeFileSync(join(at, 'package.json'), `${JSON.stringify({ name: 'acme', engines: { konzilo: named } }, null, 2)}\n`);
+  git(at, 'add', 'package.json');
+  git(at, 'commit', '--quiet', `--message=${message}`);
+}
+
+// A whole archive of the site in the folder `at`, made of its commit, by the release in use.
+async function archiveOf(at, file) {
+  const work = mkdtempSync(join(folder, 'archive-'));
+  const database = new DatabaseSync(join(work, 'forgejo.db'));
+  database.exec('CREATE TABLE user (name TEXT, lower_name TEXT, type INTEGER); CREATE TABLE repository (owner_name TEXT, lower_name TEXT, default_branch TEXT)');
+  database.close();
+  git(at, 'bundle', 'create', '--quiet', join(work, 'site.bundle'), '--all');
+  await writeArchive(file, {
+    kind: 'whole', holds: ['site'], visitorsLeftOnServer: false, site: 'acme', core: inUse, forgejo: '17.0.2', hosts: ['example.org'], instruction: '# Acme\n',
+    parts: [
+      { path: 'site.bundle', file: join(work, 'site.bundle') },
+      { path: 'forgejo/forgejo.db', file: join(work, 'forgejo.db') },
+      { path: 'service/service.sqlite', bytes: Buffer.from('the service') },
+      { path: 'state/instance-token', bytes: Buffer.from('token') },
+    ],
+  });
+  return file;
+}
+
+// A server's site as place() makes one, which runs the release in use, its files naming its major,
+// with an archive of it, and an address of its own that lists `listed`, stand-ins the store holds
+// already, and Node from their image, so that nothing asks Docker for either; and in `bin` a
+// stand-in for Docker, which says how Compose resolves the project, what cosign attests and what the
+// backup holds, the archive its one snapshot, and otherwise takes what it is handed:
+// { store, site, archive, listing, publicKey, run(...args), runIn(env, ...args) }, `publicKey` the
+// file of the key the releases and the images check against, `run` the command's run,
+// { status, stdout, stderr, took }, `took` the stand-in that ran it, as it says of itself, or null,
+// and `runIn` the same with `env` beside its environment.
+async function serverSite({ listed = [failed], named = major } = {}) {
+  const { store, site } = place({ inUse });
+  siteIn(site, named);
+  const at = join(store, '..', `address-${made}`);
+  for (const version of [failed, later]) makeRelease({ folder: at, version, key });
+  makeRelease({ folder: at, version: '0.1.0', key });
+  const listing = await releaseAddress({ folder: at, published: [`v${failed}`, `v${later}`, 'v0.1.0'] });
+  listings.push(listing);
+  const { releases } = await listedReleases({ address: listing.address, store, maxAge: 0 });
+  for (const release of releases) await fetchRelease({ store, release, key: key.publicKey });
+  for (const version of [failed, later, '0.1.0']) if (!listed.includes(version)) listing.withdraw(`v${version}`);
+  mkdirSync(join(store, 'node/26.15.0-444444444444'), { recursive: true });
+  symlinkSync(process.execPath, join(store, 'node/26.15.0-444444444444/node'));
+  const bin = join(store, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'password'), 'instance password\n');
+  writeFileSync(join(bin, 'signing.pub'), key.publicKey);
+  writeFileSync(join(bin, 'config.json'), JSON.stringify({
+    name: 'acme',
+    services: { builder: { image: 'builder', environment: { KONZILO_SITE_ORIGIN: 'https://example.org' } }, forgejo: { image: 'forgejo:17.0.3' }, seed: { environment: { KONZILO_SITE: 'acme' } } },
+    volumes: { state: {}, 'forgejo-data': {}, 'service-data': {}, 'site-public': {} },
+    secrets: { 'instance-password': { file: join(bin, 'password') } },
+  }));
+  const archive = await archiveOf(site, join(bin, 'site.konzilo'));
+  const says = {
+    ' config ': 'config.json',
+    ' verify-attestation ': 'attested',
+    ' /konzilo/bin/konzilo-backup.js snapshots ': 'snapshots',
+    ' /konzilo/bin/konzilo-backup.js purges ': 'purges',
+    ' /konzilo/bin/konzilo-backup.js dump ': 'site.konzilo',
+  };
+  writeFileSync(join(bin, 'attested'), `${ATTESTED}\n`);
+  writeFileSync(join(bin, 'snapshots'), JSON.stringify({ destination: 'sftp:backup@example.net:/site', snapshots: [{ id: SNAPSHOT, short: SNAPSHOT.slice(0, 8), time: '2026-12-17T03:00:01Z' }] }));
+  writeFileSync(join(bin, 'purges'), JSON.stringify({ purges: [] }));
+  writeFileSync(join(bin, 'docker'), ['#!/bin/sh', 'case " $* " in', ...Object.entries(says).map(([asked, file]) => `  *"${asked}"*) cat '${join(bin, file)}' ;;`), '  *) cat >/dev/null ;;', 'esac', ''].join('\n'));
+  chmodSync(join(bin, 'docker'), 0o755);
+  const runIn = (env, ...args) => new Promise((done, fail) => {
+    const child = spawn(process.execPath, [join(CHECKOUT, 'bin/konzilo.js'), ...args], { cwd: site, env: {
+      PATH: `${bin}:${process.env.PATH}`, HOME: bin, GIT_CONFIG_NOSYSTEM: '1', KONZILO_ON_SERVER: '1', KONZILO_STORE: store, KONZILO_RELEASE: inUse, KONZILO_CORE: core, KONZILO_RELEASE_ADDRESS: listing.address, KONZILO_SIGNING_PUBLIC_KEY: join(bin, 'signing.pub'),
+      ...env,
+    } });
+    const said = { stdout: '', stderr: '' };
+    for (const stream of ['stdout', 'stderr']) child[stream].on('data', (chunk) => (said[stream] += chunk));
+    child.on('error', fail);
+    child.on('close', (status) => {
+      const took = said.stdout.startsWith('{') ? JSON.parse(said.stdout) : null;
+      done({ status, ...said, took });
+    });
+    child.stdin.end();
+  });
+  return { store, site, archive, listing, publicKey: join(bin, 'signing.pub'), runIn, run: (...args) => runIn({}, ...args) };
+}
+
+test('runs an import at the release in use, and records it, where the newest of the major did not come up on the site, and takes a later one', async () => {
+  const { store, site, archive, listing, run } = await serverSite();
+  recordFailed(store, site, failed);
+  const imported = await run('import', '--replace', archive);
+  assert.equal(imported.took, null, 'no other release ran it');
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.match(imported.stderr, new RegExp(`^konzilo: passing over Konzilo ${failed}, which did not come up on this site: running Konzilo ${inUse}, the release in use$`, 'm'));
+  assert.match(imported.stderr, /^konzilo: imported the site acme/m);
+  assert.deepEqual(siteRecord(store, site), { folder: site, release: inUse, before: null, failed: [failed] }, 'the release in use as it was, and the failed one still known');
+  listing.publish(`v${later}`);
+  const newer = await run('import', '--replace', archive);
+  assert.equal(newer.took?.version, later, newer.stderr);
+  assert.deepEqual(newer.took.args, ['import', '--replace', archive]);
+  assert.match(newer.stderr, new RegExp(`^konzilo: Konzilo ${later}, the newest release of ${major}, takes the import from here$`, 'm'));
+});
+
+test('runs the restore a failed roll-back asks for at the release in use, and records it, where the release that did not come up is still the newest of the major, and takes a later one', async () => {
+  const { store, site, listing, publicKey, run } = await serverSite();
+  recordFailed(store, site, failed);
+  // As `konzilo update` leaves it, stopped half way through taking the backup in again.
+  const head = git(site, 'rev-parse', 'HEAD');
+  const marks = ['update-unfinished', 'restore-unfinished'].map((name) => join(site, '..', name));
+  writeFileSync(marks[0], JSON.stringify({ from: head, to: head, inUse, version: failed, data: {}, backup: { destination: 1, snapshot: SNAPSHOT }, moved: false, repository: false, failed: true, backIn: { moved: ['service'], done: false } }));
+  writeFileSync(marks[1], '');
+  const restored = await run('restore', '--key', publicKey, '--replace', '--destination', '1', SNAPSHOT);
+  assert.equal(restored.took, null, 'no other release ran it');
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.match(restored.stderr, new RegExp(`^konzilo: checking the signatures of the .* of Konzilo ${inUse}$`, 'm'));
+  assert.match(restored.stderr, /^konzilo: restored the site acme from the snapshot ffffffff of destination 1/m);
+  assert.deepEqual(siteRecord(store, site), { folder: site, release: inUse, before: null, failed: [failed] });
+  assert.deepEqual(marks.filter((mark) => existsSync(mark)), []);
+  // With no update left to finish, the one that did not come up is passed over all the same.
+  const again = await run('restore', '--key', publicKey, '--replace');
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stderr, new RegExp(`^konzilo: passing over Konzilo ${failed}, which did not come up on this site: running Konzilo ${inUse}, the release in use$`, 'm'));
+  assert.equal(siteRecord(store, site).release, inUse);
+  listing.publish(`v${later}`);
+  assert.equal((await run('restore', '--key', publicKey, '--replace')).took?.version, later);
+});
+
+test('runs an import at the release in use while an update begun on the server has not finished, and takes the update\'s mark away once it has', async () => {
+  const { store, site, archive, listing, run } = await serverSite({ listed: [failed, later] });
+  const mark = join(site, '..', 'update-unfinished');
+  const head = git(site, 'rev-parse', 'HEAD');
+  writeFileSync(mark, JSON.stringify({ from: head, to: head, inUse, version: failed, data: {}, backup: { file: archive }, moved: false, repository: false }));
+  const imported = await run('import', '--replace', archive);
+  assert.equal(imported.took, null, imported.stderr);
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.match(imported.stderr, new RegExp(`^konzilo: the update to Konzilo ${failed} begun on this server has not finished: running Konzilo ${inUse}, the release in use$`, 'm'));
+  assert.equal(siteRecord(store, site).release, inUse);
+  assert.equal(existsSync(mark), false);
+});
+
+// The archive of a site of another folder's, its files naming the major `named`, one commit of its
+// own.
+async function anotherArchive(named) {
+  const at = join(folder, `other-${(made += 1)}`);
+  siteIn(at, named, 'The developer\'s own');
+  return { archive: await archiveOf(at, join(folder, `other-${made}.konzilo`)), commit: git(at, 'rev-parse', 'HEAD') };
+}
+
+test('hands an import whose files name another major to the newest release of theirs before anything is changed, on a server\'s site new-site alone has made', async () => {
+  const { store, site, run } = await serverSite({ listed: ['0.1.0'] });
+  const head = git(site, 'rev-parse', 'HEAD');
+  const { archive } = await anotherArchive('0.1');
+  const handed = await run('import', archive);
+  assert.equal(handed.took?.version, '0.1.0', handed.stderr);
+  assert.deepEqual(handed.took.args, ['import', '--replace', archive]);
+  assert.match(handed.stderr, new RegExp(`^konzilo: the archive's site files name 0\\.1, another major than that of Konzilo ${inUse}: Konzilo 0\\.1\\.0 takes the import from here$`, 'm'));
+  assert.equal(git(site, 'rev-parse', 'HEAD'), head, 'the files as they were, which the release it is handed to takes');
+  assert.deepEqual(siteRecord(store, site), { folder: site, release: inUse, before: null });
+});
+
+test('takes an archive\'s files, and records the release that takes them, on a server\'s site new-site alone has made, whatever newer release of the major the address lists where it was handed on', async () => {
+  const { store, site, runIn } = await serverSite({ named: '0.1' });
+  // As a release of another major was in use before the command was handed to this one.
+  recordUse(store, site, '0.1.0');
+  const { archive, commit } = await anotherArchive(major);
+  const imported = await runIn({ KONZILO_HANDED_ON: '1' }, 'import', '--replace', archive);
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.equal(imported.took, null);
+  assert.match(imported.stderr, new RegExp(`^konzilo: taking the site's files from the archive, at ${commit.slice(0, 8)}, in place of this folder's, which follows no repository$`, 'm'));
+  assert.equal(git(site, 'rev-parse', 'HEAD'), commit);
+  assert.deepEqual(siteRecord(store, site), { folder: site, release: inUse, before: '0.1.0' });
+});
+
+test('refuses another site\'s archive where the server\'s site holds work of its own, with --replace too, the folder as it was', async () => {
+  const { store, site, run } = await serverSite({ listed: [] });
+  const { archive } = await anotherArchive(major);
+  const refused = async (why) => {
+    const head = git(site, 'rev-parse', 'HEAD');
+    const done = await run('import', '--replace', archive);
+    assert.equal(done.status, 1, why);
+    assert.match(done.stderr, /this folder's site repository is not the one the archive was made of/, why);
+    assert.equal(git(site, 'rev-parse', 'HEAD'), head, why);
+    assert.equal(siteRecord(store, site).release, inUse, why);
+  };
+  writeFileSync(join(site, 'package.json'), `${JSON.stringify({ name: 'acme', engines: { konzilo: major }, private: true })}\n`);
+  await refused('a change no commit holds');
+  git(site, 'checkout', '--quiet', 'package.json');
+  writeFileSync(join(site, 'astro.config.mjs'), 'export default {};\n');
+  await refused('templates of its own, in no commit yet');
+  git(site, 'add', 'astro.config.mjs');
+  git(site, 'commit', '--quiet', '--message=Our templates');
+  await refused('a commit of its own');
+  git(site, 'branch', 'ours');
+  git(site, 'reset', '--quiet', '--hard', 'HEAD~1');
+  await refused('a commit of its own on another branch');
+  git(site, 'branch', '--quiet', '-D', 'ours');
+  git(site, 'remote', 'add', 'origin', '/srv/site.git');
+  await refused('a repository it follows');
+  git(site, 'remote', 'rename', 'origin', 'konzilo-update');
+  assert.equal((await run('import', '--replace', archive)).status, 0, 'one an update that did not pass named is not followed');
 });

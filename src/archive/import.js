@@ -4,12 +4,12 @@
 // take before it changes anything: an archive it cannot read or open (index.js, lock.js), one of
 // the release alone, one of another site, told by the folder's commit against the archive's, a
 // whole archive of a local copy on a host that is not one, and a project that holds data, unless
-// told to replace it. On a server, a site's folder that follows no repository holds the server's
-// own files alone, so where it lacks the archive's commit it takes the archive's files in their
-// place, as a site the install line made with no repository is brought back onto a new server
-// (ADR 0099); where they name another major than this release's, it takes them, and hands the
-// import to the newest release of their major (src/update/hand-over.js). A site renamed on the move
-// takes its new name, which its organisation in Forgejo takes too. Then each volume is filled by a
+// told to replace it. On a server, a site's folder that holds nothing but what `konzilo new-site`
+// made, as the install line makes one with no repository, and lacks the archive's commit, takes the
+// archive's files in their place, which replaces no one's work, as a site is brought back onto a
+// new server (ADR 0099); where they name another major than this release's, the import is handed to
+// the newest release of theirs before anything is changed (src/update/hand-over.js). A site renamed
+// on the move takes its new name, which its organisation in Forgejo takes too. Then each volume is filled by a
 // step of its own, through a throwaway container with no network:
 //
 //   Forgejo's data   its database, each repository made bare from its bundle, its LFS objects,
@@ -30,6 +30,7 @@ import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
+import { holdsOwnTemplates } from '../built-in-templates.js';
 import { SCRUBBED_IMPORT } from '../imported-people.js';
 import { majorOf } from '../launcher/pick.js';
 import { isLocalName } from '../local-names.js';
@@ -39,18 +40,18 @@ import { forgejoVolume, IMPORT_FOLDER } from './forgejo-data.js';
 import { readArchive } from './index.js';
 import { ownFolder } from './own-folder.js';
 import { Refusal } from './refusal.js';
-import { archiveFiles, bundleHead, followsRepository, holdsCommit, takeArchiveFiles } from './site-repository.js';
+import { archiveFiles, bundleHead, holdsCommit, holdsNewSiteAlone, takeArchiveFiles } from './site-repository.js';
 import { coreVersion } from './version.js';
 
 // What an import will not do, said in plain words.
 export class ImportRefusal extends Refusal {}
 
-// An import that took the archive's files into a site's folder on a server, which name `major`, of
-// which this release is not, and hands the import to `version`, the newest release of it, which the
-// release store holds, having changed nothing else.
+// An import that is to take the archive's files into a site's folder on a server, which name
+// `major`, of which this release is not, and hands itself to `version`, the newest release of it to
+// take, which the release store holds, nothing changed.
 export class OtherMajor extends Error {
   constructor({ major, version }) {
-    super(`the site's files name ${major}, which Konzilo ${version} is the newest release of`);
+    super(`the archive's site files name ${major}, another major than that of Konzilo ${coreVersion()}`);
     this.major = major;
     this.version = version;
   }
@@ -129,7 +130,7 @@ export const steps = {
 
 // What refuses `manifest`, as read, for `project`, the importing folder's, or null. `bundled`:
 // whether the folder holds the commit the archive's site repository is at, which tells the site
-// the archive was made of from another, whatever either is named, or takes the archive's files.
+// the archive was made of from another, whatever either is named, or may take the archive's files.
 // An archive that names no host is no local copy's.
 export function refusalOf(manifest, project, { bundled }) {
   if (!manifest.holds.includes('site')) return 'this archive holds the release in use alone, the site\'s published pages, and cannot be imported. Put release/pages on any static web host, as its README.md says';
@@ -143,7 +144,7 @@ export function refusalOf(manifest, project, { bundled }) {
 // The release of the major `major` the import is handed to, where a server's site takes files of
 // another major: none here, so the import is refused, having changed nothing.
 const noRelease = async (major) => {
-  throw new ImportRefusal(`the archive's site files name ${major}, of which this is no release, and nothing here takes the newest release of it: run konzilo import by Konzilo's command, konzilo, which does`);
+  throw new ImportRefusal(`the archive's site files name ${major}, of which this, Konzilo ${coreVersion()}, is no release, and nothing here takes the newest release of it: run this by Konzilo's command, konzilo, which does`);
 };
 
 // Imports the archive `file` into the Compose project of the site's folder `folder`, and gives its
@@ -152,12 +153,13 @@ const noRelease = async (major) => {
 // by their names in the project, that a replace leaves as they are, as a restore keeps the purges
 // handed to the backup and not yet sent. `changing()`: what runs as it begins to change the
 // project, once the archive is read and checked, as a restore marks itself unfinished.
-// `releaseOf(major)`: on a server, where a site's folder that follows no repository takes the
-// archive's files, which name another major than this release's, what takes the newest release of
-// it into the release store before they are taken, and gives its version, or refuses, so that the
-// import is handed to it, by an OtherMajor. Throws an ImportBroke where it broke once it had begun
+// `releaseOf(major)`: on a server, where the site's folder is to take the archive's files, and they
+// name another major than this release's, what takes the newest release of it into the release
+// store, and gives its version, or refuses, so that the import is handed to it, by an OtherMajor,
+// before anything is changed. `takingFiles()`: what runs as the folder is about to take the
+// archive's files, of this release's major, as a server records the release that runs them. Throws an ImportBroke where it broke once it had begun
 // to change the project.
-export async function importSite({ folder, file, unlock, replace = false, keep = [], changing = () => {}, releaseOf = noRelease, docker = dockerOf({ folder }), log = () => {} }) {
+export async function importSite({ folder, file, unlock, replace = false, keep = [], changing = () => {}, releaseOf = noRelease, takingFiles = () => {}, docker = dockerOf({ folder }), log = () => {} }) {
   const project = docker.project();
   // The archive unlocked, every secret in it, which only its owner reads and nothing leaves behind.
   const own = await ownFolder('konzilo-import-');
@@ -169,8 +171,8 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
     const bundle = join(unpacked, 'site.bundle');
     const site = manifest.holds.includes('site');
     const bundled = site && await holdsCommit(folder, await bundleHead(bundle, work));
-    // A server's site whose folder follows no repository, whose files the archive's then replace.
-    const takesFiles = site && !bundled && existsSync(join(folder, 'server.env')) && !(await followsRepository(folder));
+    // A server's site whose folder holds no one's work yet, whose files the archive's then replace.
+    const takesFiles = site && !bundled && existsSync(join(folder, 'server.env')) && !holdsOwnTemplates(folder) && await holdsNewSiteAlone(folder);
     const refusal = refusalOf(manifest, project, { bundled: bundled || takesFiles });
     if (refusal) throw new ImportRefusal(refusal);
     const volumes = Object.values(project.volumes);
@@ -186,22 +188,24 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
     await mkdir(join(forgejo, IMPORT_FOLDER), { recursive: true });
     await writeFile(join(forgejo, IMPORT_FOLDER, 'instance-password'), instancePassword);
 
+    let archived = null;
     if (takesFiles) {
-      const { commit, major } = await archiveFiles(folder, bundle);
+      archived = await archiveFiles(folder, bundle);
+      const { major } = archived;
       if (major === null) throw new ImportRefusal('the archive\'s site files name no major of Konzilo, as engines.konzilo in package.json, so this folder, which follows no repository, cannot take them');
-      const own = majorOf(coreVersion());
-      // Taken, before the files, where they name another major, which runs the rest.
-      const version = major === own ? null : await releaseOf(major);
-      log(`taking the site's files from the archive, at ${commit.slice(0, 8)}, in place of this folder's, which follows no repository`);
-      await takeArchiveFiles(folder, commit);
-      if (version) throw new OtherMajor({ major, version });
+      if (major !== majorOf(coreVersion())) throw new OtherMajor({ major, version: await releaseOf(major) });
     }
 
-    // Nothing of the project is changed before this point.
+    // Nothing of the project, or of the site's folder, is changed before this point.
     changing();
     let step;
     const doing = (what) => log(step = what);
     try {
+      if (archived) {
+        takingFiles();
+        doing(`taking the site's files from the archive, at ${archived.commit.slice(0, 8)}, in place of this folder's, which follows no repository`);
+        await takeArchiveFiles(folder, archived.commit);
+      }
       if (existing.length > 0) {
         const kept = new Set(keep.map((name) => project.volumes[name]).filter(Boolean));
         doing(`stopping ${project.name} and removing its data${kept.size > 0 ? ` but ${[...kept].join(', ')}` : ''}`);

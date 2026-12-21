@@ -604,8 +604,9 @@ KONZILO_FILE
 //                                    each as fetched, beside the bundle of its signature, checked
 //     core/                          the Compose files unpacked, which KONZILO_CORE names
 //     cli/node_modules/@kntnt/konzilo/   the package, its dependencies beside it by the release's lock
-//   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before }; the id
-//                                    the first 16 hex of its path's SHA-256, `outside` outside one
+//   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before, failed },
+//                                    `failed` there where a release did not come up on the site; the
+//                                    id the first 16 hex of its path's SHA-256, `outside` outside one
 //   <store>/holds/<pid>              the release a launcher still running runs, by its pid
 //   <store>/listed.json              the release address's last answer (address.js)
 //   <store>/node/<NODE_RELEASE>-<digest>/node   on a server, Node from the release's image
@@ -653,8 +654,9 @@ export function storedReleases(store) {
 // The file of what the site's folder `folder` runs, or of what runs outside a site's folder, null.
 const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 'outside' : createHash('sha256').update(folder).digest('hex').slice(0, 16)}.json`);
 
-// What the site's folder `folder` runs, null outside one: { folder, release, before }, `release` the
-// release in use and `before` the one it ran before, or null where it has run none.
+// What the site's folder `folder` runs, null outside one: { folder, release, before, failed },
+// `release` the release in use, `before` the one it ran before, or null, and `failed`, where there
+// are any, the releases that did not come up on the site; or null where it has run none.
 export function siteRecord(store, folder) {
   try {
     return JSON.parse(readFileSync(recordFile(store, folder), 'utf8'));
@@ -678,21 +680,30 @@ function running(pid) {
 
 // Records that the site's folder `folder`, null outside one, runs the release `version`, the one in
 // use before it becoming the one before, and that this process runs it, so that removeUnused keeps
-// it while the process runs, however far the folder's record moves on meanwhile.
+// it while the process runs, however far the folder's record moves on meanwhile. The releases that
+// did not come up on the site stay recorded, but `version`, which has now.
 export function recordUse(store, folder, version) {
   mkdirSync(join(store, 'holds'), { recursive: true });
   writeWhole(holdFile(store, process.pid), `${version}\n`);
   const record = siteRecord(store, folder);
   if (record?.release === version) return;
-  mkdirSync(join(store, 'sites'), { recursive: true });
-  writeWhole(recordFile(store, folder), `${JSON.stringify({ folder, release: version, before: record?.release ?? null })}\n`);
+  writeRecord(store, { folder, release: version, before: record?.release ?? null, failed: failedReleases(store, folder).filter((one) => one !== version) });
 }
 
-// Forgets what the site's folder `folder` runs, so that Konzilo's command takes the newest release
-// of the major its files name, as for a folder that has run none: for a server's site whose files
-// were taken in place of the ones that release ran (src/update/hand-over.js).
-export function forgetUse(store, folder) {
-  rmSync(recordFile(store, folder), { force: true });
+// The releases that did not come up on the site in the folder `folder`, as recordFailed() recorded
+// each, which no command takes the site to by itself (src/update/hand-over.js).
+export const failedReleases = (store, folder) => siteRecord(store, folder)?.failed ?? [];
+
+// Records that the release `version` did not come up on the site in the folder `folder`, which runs
+// the release it did.
+export function recordFailed(store, folder, version) {
+  const record = siteRecord(store, folder);
+  writeRecord(store, { folder, release: record?.release ?? null, before: record?.before ?? null, failed: [...new Set([...failedReleases(store, folder), version])] });
+}
+
+function writeRecord(store, { failed, ...record }) {
+  mkdirSync(join(store, 'sites'), { recursive: true });
+  writeWhole(recordFile(store, record.folder), `${JSON.stringify({ ...record, ...(failed.length > 0 ? { failed } : {}) })}\n`);
 }
 
 // The pin `name` of the release's Compose files in `core`, by their own scripts/versions.

@@ -251,18 +251,30 @@ test('starts the purge\'s program again where the import refuses before it chang
   assert.ok(!order(stopped.calls).includes('compose start purge'), 'one that was not running stays so');
 });
 
-// A site's folder on a server that follows no repository takes the snapshot's files, and where they
-// name another major, the import is handed to that major's newest release, the project as it was.
-test('hands the import what takes the release of another major, and starts the purge\'s program again where the import hands itself to it', async () => {
+// A server's site that holds nothing but what new-site made takes the snapshot's files, and where
+// they name another major, the import is handed to that major's newest release, the project as it was.
+test('hands the import what takes the release of another major and records it, and starts the purge\'s program again where the import hands itself to it', async () => {
   const docker = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }) });
-  const releaseOf = async () => '0.42.3';
+  const files = { releaseOf: async () => '0.42.3', takingFiles: () => {} };
   let given;
-  await assert.rejects(restoreSite({ folder: '/srv/acme', replace: true, docker, releaseOf, importArchive: async (options) => {
+  await assert.rejects(restoreSite({ folder: '/srv/acme', replace: true, docker, files, importArchive: async (options) => {
     given = options;
     throw new OtherMajor({ major: '0.42', version: '0.42.3' });
   } }), (error) => error instanceof OtherMajor && error.version === '0.42.3');
-  assert.equal(given.releaseOf, releaseOf);
+  assert.deepEqual([given.releaseOf, given.takingFiles], [files.releaseOf, files.takingFiles]);
   assert.equal(order(docker.calls).filter((call) => IN_ORDER.test(call)).at(-1), 'compose start purge', 'nothing of the project changed, so its purge\'s program runs again');
+});
+
+test('says how to start the site where the purge\'s program does not start again, on a server by Konzilo\'s command, whose folder holds no Compose file', async () => {
+  for (const [server, start] of [[true, 'konzilo start'], [false, 'docker compose up --wait']]) {
+    const docker = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }) });
+    const stubborn = { ...docker, compose: (...args) => (args[0] === 'start' ? assert.fail('no such container') : docker.compose(...args)) };
+    const said = [];
+    await assert.rejects(restoreSite({ folder: '/srv/acme', replace: true, docker: stubborn, server, log: (line) => said.push(line), importArchive: async () => {
+      throw new ImportRefusal('another site\'s');
+    } }), ImportRefusal);
+    assert.equal(said.at(-1), `the purge's program could not be started again: no such container; start it with: ${start}`);
+  }
 });
 
 test('starts the purge\'s program again where a signal stops the restore before it changes anything, and leaves it stopped once it has begun to', async () => {

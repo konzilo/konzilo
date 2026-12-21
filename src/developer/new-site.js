@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { dirname, join } from 'node:path';
 
 import { Refusal } from '../archive/refusal.js';
+import { newSiteMessage } from '../archive/site-repository.js';
 import { BUILT_IN_TEMPLATES, SITE_OWN_FILES } from '../built-in-templates.js';
 import { majorOf } from '../launcher/pick.js';
 
@@ -69,7 +70,7 @@ export function newSite({ name, within, release, major, author, from = BUILT_IN_
     const git = (...args) => execFileSync('git', ['-C', folder, ...args], { stdio: 'pipe' });
     git('init', '--quiet', '--initial-branch=main');
     git('add', '--all');
-    git('-c', `user.name=${author.name}`, '-c', `user.email=${author.email}`, 'commit', '--quiet', `--message=Make the site ${name} with konzilo new-site`);
+    git('-c', `user.name=${author.name}`, '-c', `user.email=${author.email}`, 'commit', '--quiet', `--message=${newSiteMessage(name)}`);
   } catch (error) {
     rmSync(folder, { recursive: true, force: true });
     if (error.code === 'ENOENT') throw new NewSiteRefusal('Git is needed to make a site, which is a Git repository, and is not on the PATH');
