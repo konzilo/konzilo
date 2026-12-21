@@ -75,6 +75,21 @@ export function sourceRepository({ remote, folder, access, command = run }) {
         return false;
       }
     },
+    // The newest commit of the checkout's history at which the file at `path` was what `hash` is the
+    // SHA-256 of, the commits `first` looked at before the rest, or null where none is.
+    async commitWith(path, hash, first = []) {
+      const heldAt = async (commit) => {
+        try {
+          return createHash('sha256').update(await git('show', `${commit}:${path}`)).digest('hex') === hash;
+        } catch {
+          return false;
+        }
+      };
+      for (const commit of new Set(first.filter((one) => typeof one === 'string'))) if (await this.holds(commit) && await heldAt(commit)) return commit;
+      const changed = (await git('log', '--format=%H', 'HEAD', '--', path).catch(() => '')).split('\n').filter(Boolean);
+      for (const commit of changed) if (await heldAt(commit)) return commit;
+      return null;
+    },
     // The commits a push brought, of those this checkout has: none of another branch's.
     async commitsOf(after, before) {
       try {

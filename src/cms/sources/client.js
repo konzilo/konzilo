@@ -90,6 +90,17 @@ export function countShown(names, count, values = {}) {
   return wordsShown({ name, values: { ...values, number: { number: count } } });
 }
 
+// What a held run's count holds that went before that run and the site still shows, as while Forgejo
+// has not named who pushed an earlier one, so that the Admin is told of both.
+export const earlierPostsShown = (earlier) => countShown({ one: 'sources.heldEarlierPosts.one', other: 'sources.heldEarlierPosts.other' }, earlier);
+const earlierRowsShown = (earlier) => countShown({ one: 'sources.heldEarlierRows.one', other: 'sources.heldEarlierRows.other' }, earlier);
+
+// The rows of a dataset a held run would take off the site, { label, count, total, earlier }.
+export function heldRowsShown({ label, count, total, earlier = 0 }) {
+  const rows = countShown({ one: 'sources.heldRows.one', other: 'sources.heldRows.other' }, total, { count: { number: count }, dataset: labelShown(label) });
+  return earlier > 0 ? `${rows} ${earlierRowsShown(earlier)}` : rows;
+}
+
 // Why a run failed, by its kind as the service keeps it (src/sources/failures.js).
 const FAILURES = {
   [SOURCE_FAILURES.THREW]: 'sources.failureThrew',
