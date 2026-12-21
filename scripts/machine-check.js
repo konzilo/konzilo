@@ -27,7 +27,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { swapOf } from './gate-host.js';
-import { chosenNode, heldNode, MAKERS, NAMED, nodesFolder, sumOf, updaterOf } from './pinned-node.js';
+import { chosenSaid, installedNode, MAKERS, nodesFolder, runNode, sumOf, updaterOf } from './pinned-node.js';
 import { pinsNow } from './pins.js';
 
 const GiB = 1024 ** 3;
@@ -82,16 +82,16 @@ export function readinessOf(facts, { purpose = 'gate' } = {}) {
   } else if (!path) {
     stops.push({ what: 'Node', found: 'no node on the PATH, and none of the pin installed apart', next: `${unfetched}: look at the network; ${BY_HAND}` });
   } else if (pin && major(path.version) !== major(pin)) {
-    stops.push({ what: 'Node', found: `${path.version} ${run ? run.from : 'on the PATH'}, of another major than the pin, ${pin} (scripts/versions NODE_RELEASE)`, next: run?.from === NAMED ? 'name none by KONZILO_NODE, or try the tests on that one outside the gate, by npm test and npm run acceptance' : `${unfetched}: look at the network; ${BY_HAND}` });
+    stops.push({ what: 'Node', found: `${path.version} ${run ? chosenSaid(run) : 'on the PATH'}, of another major than the pin, ${pin} (scripts/versions NODE_RELEASE)`, next: run?.chosen === 'setting' ? 'name none by KONZILO_NODE, or try the tests on that one outside the gate, by npm test and npm run acceptance' : `${unfetched}: look at the network; ${BY_HAND}` });
   } else {
     if (!run && node.running && node.running !== path.version) {
       warnings.push({ what: 'Node', found: `this check runs on ${node.running}, while the node on the PATH, which a run's processes take, is ${path.version}`, next: 'start the run from the node on the PATH, as npm run does' });
     }
     const updater = updaterOf(path.real ?? path.path);
     if (updater) {
-      warnings.push({ what: 'Node', found: `${path.version} is ${updater}'s, ${path.real}, which its updater may replace while a run goes on`, next: run?.from === NAMED ? 'KONZILO_NODE names it, so the run goes on, and a change during it is told at its end' : 'no Node of the pin is installed apart from it, and none could be fetched, so the run goes on, and a change during it is told at its end' });
+      warnings.push({ what: 'Node', found: `${path.version} is ${updater}'s, ${path.real}, which its updater may replace while a run goes on`, next: run?.chosen === 'setting' ? 'KONZILO_NODE names it, so the run goes on, and a change during it is told at its end' : 'no Node of the pin is installed apart from it, and none could be fetched, so the run goes on, and a change during it is told at its end' });
     }
-    if (run && !run.why && node.onPath?.real !== run.path) notes.push(`a run takes Node ${run.version} ${run.from}, ${run.path}, with everything it starts, whichever Node is on the PATH`);
+    if (run && !run.why && node.onPath?.real !== run.path) notes.push(`a run takes Node ${run.version} ${chosenSaid(run)}, ${run.path}, with everything it starts, whichever Node is on the PATH`);
     if (pin && path.version !== `v${pin}`) notes.push(`Node ${path.version} on this machine, the pin ${pin}: the Linux part runs the pin, and the gate record keeps each pass with the Node it ran on`);
   }
 
@@ -203,12 +203,12 @@ export async function readMachine({ purpose = 'gate' } = {}) {
   }
   const pin = pins.NODE_RELEASE;
   // As a run chooses it, which has chosen where this reads for one under way.
-  let run = heldNode();
+  let run = runNode();
   let fetched = null;
   let refused = null;
   if (!run && !pinsRefused) {
     try {
-      run = chosenNode({ pin });
+      run = installedNode({ pin });
       if (!run && sumOf(pins)) fetched = nodesFolder();
     } catch (error) {
       refused = error.message;

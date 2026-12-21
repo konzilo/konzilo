@@ -29,9 +29,18 @@ import { fileURLToPath } from 'node:url';
 import { alive } from './alive.js';
 import { pinsNow } from './pins.js';
 
-// Node's makers, and how a choice says that the setting made it.
+// Where Node's makers keep its releases.
 export const MAKERS = 'https://nodejs.org/dist';
-export const NAMED = 'named by KONZILO_NODE';
+// How a run's Node was chosen, its `chosen`, each with the words a person reads of it.
+const CHOSEN = {
+  setting: 'named by KONZILO_NODE',
+  path: 'on the PATH',
+  manager: "a version manager's",
+  own: "in Konzilo's own folder",
+  fetched: "in Konzilo's own folder, fetched now",
+  started: 'which started it',
+};
+export const chosenSaid = ({ chosen }) => CHOSEN[chosen];
 const HELD = 'KONZILO_RUN_NODE';
 // How many times a fetch that the network cuts short is made, and how long one may stand still.
 const TRIES = 3;
@@ -85,31 +94,32 @@ function answerOf(program, env) {
 }
 
 // The program a shell with `env` finds by `name`, a path or a name on the PATH, or null.
-const found = (name, env) => {
+const programOf = (name, env) => {
   const { status, stdout } = spawnSync('/bin/sh', ['-c', 'command -v -- "$0"', name], { env, encoding: 'utf8' });
   return status === 0 ? stdout.trim() : null;
 };
 
-// The Node a run takes of those installed: { path, version, from }, or null where none is the
-// pin's. An error where KONZILO_NODE names no Node.
-export function chosenNode({ pin, env = process.env, home = homedir() }) {
+// The Node a run takes of those installed: { path, version, chosen }, `chosen` as CHOSEN names it,
+// or null where none is the pin's. An error where KONZILO_NODE names no Node.
+export function installedNode({ pin, env = process.env, home = homedir() }) {
   if (env.KONZILO_NODE) {
-    const named = answerOf(found(env.KONZILO_NODE, env), env);
+    const named = answerOf(programOf(env.KONZILO_NODE, env), env);
     if (!named) throw new Error(`KONZILO_NODE names ${env.KONZILO_NODE}, which is no Node that runs`);
-    return { ...named, from: NAMED };
+    return { ...named, chosen: 'setting' };
   }
   const isPin = (node) => node?.version === `v${pin}`;
-  const onPath = answerOf(found('node', env), env);
-  if (isPin(onPath) && !updaterOf(onPath.path)) return { ...onPath, from: 'on the PATH' };
-  for (const [programs, from] of [[stableNodes(pin, { home }), "a version manager's"], [[ownNode(nodesFolder({ env, home }), pin)], "in Konzilo's own folder"]]) {
+  const onPath = answerOf(programOf('node', env), env);
+  if (isPin(onPath) && !updaterOf(onPath.path)) return { ...onPath, chosen: 'path' };
+  for (const [programs, chosen] of [[stableNodes(pin, { home }), 'manager'], [[ownNode(nodesFolder({ env, home }), pin)], 'own']]) {
     const node = programs.filter((path) => existsSync(path)).map((path) => answerOf(path, env)).find(isPin);
-    if (node) return { ...node, from };
+    if (node) return { ...node, chosen };
   }
   return null;
 }
 
-// The Node this run took as it started, by the command that started it or by this one, or null.
-export function heldNode(env = process.env) {
+// The Node this run took as it started, in this command or in the one that started it, as
+// KONZILO_RUN_NODE tells it, or null before it has taken one.
+export function runNode(env = process.env) {
   try {
     return JSON.parse(env[HELD] ?? 'null');
   } catch {
@@ -197,13 +207,13 @@ export async function fetchNode({ pin, sum, folder, from = MAKERS }) {
   }
 }
 
-// The Node this run takes, fetched where none is installed, or, where it cannot be, the one that
-// started the command, with why.
-async function takenNode({ pins, from }) {
+// The Node a run takes as it starts: one installed, else one fetched `from` Node's makers, or, where
+// it cannot be, the one that started the command, with why.
+async function installedOrFetched({ pins, from }) {
   const pin = pins.NODE_RELEASE;
-  const installed = chosenNode({ pin });
+  const installed = installedNode({ pin });
   if (installed) return installed;
-  const started = { path: process.execPath, version: process.version, from: 'which started it' };
+  const started = { path: process.execPath, version: process.version, chosen: 'started' };
   const sum = sumOf(pins);
   if (!sum) return { ...started, why: `versions.env holds no checksum of its archive for ${process.platform}-${process.arch}` };
   const folder = nodesFolder();
@@ -211,7 +221,7 @@ async function takenNode({ pins, from }) {
   writeSync(1, `node: fetching v${pin}, which versions.env pins, once, from ${from} into ${folder}\n`);
   try {
     const fetched = answerOf(await fetchNode({ pin, sum, folder, from }), process.env);
-    return fetched ? { ...fetched, from: "in Konzilo's own folder, fetched now" } : { ...started, why: 'the one fetched does not run here' };
+    return fetched ? { ...fetched, chosen: 'fetched' } : { ...started, why: 'the one fetched does not run here' };
   } catch (error) {
     if (error.refused) throw error;
     return { ...started, why: `one could not be fetched (${error.message})` };
@@ -219,18 +229,19 @@ async function takenNode({ pins, from }) {
 }
 
 // What a run says of its Node, in one line, `pin` being the version looked for.
-export function lineOf({ path, version, from, why }, pin) {
+export function lineOf({ path, version, chosen, why }, pin) {
   const updater = updaterOf(path);
-  if (why) return `node: this run is on ${version} at ${path}, ${from}, since no Node of the pin, ${pin}, is installed apart from an updater, and ${why}${updater ? `; ${updater} may replace it while the run goes on` : ''}`;
-  return `node: this run is on ${version}${version === `v${pin}` ? ', the pin,' : ', not the pin,'} ${from}: ${path}`;
+  const said = chosenSaid({ chosen });
+  if (why) return `node: this run is on ${version} at ${path}, ${said}, since no Node of the pin, ${pin}, is installed apart from an updater, and ${why}${updater ? `; ${updater} may replace it while the run goes on` : ''}`;
+  return `node: this run is on ${version}${version === `v${pin}` ? ', the pin,' : ', not the pin,'} ${said}: ${path}`;
 }
 
 // Puts `node` in the environment of this process, for everything it starts: first on the PATH,
 // where the `node` there is another, with the npm beside it; in the names npm gives its own to a
 // script's; and as the run's.
-function take(node) {
+function setRunNode(node) {
   const { env } = process;
-  const first = found('node', env);
+  const first = programOf('node', env);
   if (!node.why && (!first || realpathSync(first) !== node.path)) env.PATH = [dirname(node.path), env.PATH].filter(Boolean).join(delimiter);
   if (env.NODE && env.NODE === env.npm_node_execpath) env.NODE = node.path;
   if (env.npm_node_execpath) env.npm_node_execpath = node.path;
@@ -263,21 +274,22 @@ function handOver(path) {
 
 // Has the command that calls it, before anything else it does, run on the Node the tests run on,
 // with everything it starts, and says which that is in the run's first line. It gives that Node,
-// { path, version, from, why }, `why` where it is not the one looked for. It ends the command where
+// { path, version, chosen, why }, `why` where it is not the one looked for. It ends the command where
 // KONZILO_NODE names no Node or scripts/versions refuses versions.env, 2, and where the archive
-// fetched is not the one pinned, 1. `from` and `pins` are Node's makers and versions.env, unless a test gives its own.
+// fetched is not the one pinned, 1. `from` and `pins` are Node's makers and versions.env, unless a
+// test gives its own.
 export async function onPinnedNode({ from = MAKERS, pins } = {}) {
-  let held = heldNode();
+  let held = runNode();
   if (!held) {
     try {
       const known = pins ?? pinsNow();
       if (!known.NODE_RELEASE) throw new Error('versions.env pins no NODE_RELEASE');
-      held = { ...await takenNode({ pins: known, from }), pin: known.NODE_RELEASE, said: false };
+      held = { ...await installedOrFetched({ pins: known, from }), pin: known.NODE_RELEASE, said: false };
     } catch (error) {
       console.error(`node: ${error.message}`);
       process.exit(error.refused ? 1 : 2);
     }
-    take(held);
+    setRunNode(held);
   }
   // A run that went on with an updater's Node may find it gone, and then goes on as it can.
   if (held.path !== process.execPath && existsSync(held.path)) await handOver(held.path);
@@ -286,8 +298,8 @@ export async function onPinnedNode({ from = MAKERS, pins } = {}) {
     held.said = true;
     process.env[HELD] = JSON.stringify(held);
   }
-  const { path, version, from: source, why } = held;
-  return { path, version, from: source, ...(why ? { why } : {}) };
+  const { path, version, chosen, why } = held;
+  return { path, version, chosen, ...(why ? { why } : {}) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

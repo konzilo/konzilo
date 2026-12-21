@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { chosenNode, fetchNode, stableNodes, sumOf, updaterOf } from '../scripts/pinned-node.js';
+import { fetchNode, installedNode, stableNodes, sumOf, updaterOf } from '../scripts/pinned-node.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const VERSION = process.versions.node;
@@ -128,15 +128,15 @@ test('chooses the Node on the PATH where it is the pin and no updater\'s, then a
   symlinkSync(brewed, join(home, 'homebrew-bin/node'));
   const newer = standIn(join(home, 'newer/bin/node'), { version: '26.16.0' });
   const broken = standIn(join(home, 'broken/bin/node'), { version: '26.15.0', exit: 134 });
-  const chosen = (first, env = {}) => chosenNode({ pin: '26.15.0', home, env: { PATH: `${dirname(first)}:/usr/bin:/bin`, ...env } });
-  assert.deepEqual(chosen(onPath), { path: onPath, version: 'v26.15.0', from: 'on the PATH' });
-  for (const passedOver of [brewed, newer, broken]) assert.deepEqual(chosen(passedOver), { path: managed, version: 'v26.15.0', from: "a version manager's" }, passedOver);
+  const chosen = (first, env = {}) => installedNode({ pin: '26.15.0', home, env: { PATH: `${dirname(first)}:/usr/bin:/bin`, ...env } });
+  assert.deepEqual(chosen(onPath), { path: onPath, version: 'v26.15.0', chosen: 'path' });
+  for (const passedOver of [brewed, newer, broken]) assert.deepEqual(chosen(passedOver), { path: managed, version: 'v26.15.0', chosen: 'manager' }, passedOver);
   rmSync(managed);
-  assert.deepEqual(chosen(newer), { path: own, version: 'v26.15.0', from: "in Konzilo's own folder" });
+  assert.deepEqual(chosen(newer), { path: own, version: 'v26.15.0', chosen: 'own' });
   assert.equal(chosen(newer, { KONZILO_NODE_FOLDER: join(home, 'elsewhere') }), null);
   // The setting goes before them all, whatever its version, by a path or by a name on the PATH.
-  assert.deepEqual(chosen(onPath, { KONZILO_NODE: newer }), { path: newer, version: 'v26.16.0', from: 'named by KONZILO_NODE' });
-  assert.deepEqual(chosen(newer, { KONZILO_NODE: 'node' }), { path: newer, version: 'v26.16.0', from: 'named by KONZILO_NODE' });
+  assert.deepEqual(chosen(onPath, { KONZILO_NODE: newer }), { path: newer, version: 'v26.16.0', chosen: 'setting' });
+  assert.deepEqual(chosen(newer, { KONZILO_NODE: 'node' }), { path: newer, version: 'v26.16.0', chosen: 'setting' });
   assert.throws(() => chosen(onPath, { KONZILO_NODE: broken }), /KONZILO_NODE names .*broken\/bin\/node, which is no Node that runs/);
 }));
 
@@ -208,7 +208,7 @@ test('makes a fetch cut short again, at once or at the next run, and takes nothi
   // One cut short by a run that was killed: what it left is under another name, and goes.
   const gone = spawnSync(process.execPath, ['-p', 'process.pid'], { encoding: 'utf8' }).stdout.trim();
   standIn(join(own, `fetching-${gone}-x`, `node-v26.15.0-${HERE}`, 'bin/node'), { version: '26.15.0', log: makers.log });
-  assert.equal(chosenNode({ pin: '26.15.0', home: own, env: { PATH: '/usr/bin:/bin', KONZILO_NODE_FOLDER: own } }), null);
+  assert.equal(installedNode({ pin: '26.15.0', home: own, env: { PATH: '/usr/bin:/bin', KONZILO_NODE_FOLDER: own } }), null);
   // One cut short by the network.
   const fetched = await fetchNode({ pin: '26.15.0', sum: makers.sum, folder: own, from: makers.from });
   assert.deepEqual(makers.asked, [makers.path, makers.path]);
@@ -222,7 +222,7 @@ test('gives up a fetch cut short time after time, leaving nothing, and puts a wh
   assert.deepEqual(readdirSync(own), []);
   standIn(join(own, `v26.15.0-${HERE}`, 'bin/node'), { version: '26.15.0', exit: 134 });
   await fetchNode({ pin: '26.15.0', sum: makers.sum, folder: own, from: makers.from });
-  assert.equal(chosenNode({ pin: '26.15.0', home: own, env: { PATH: '/usr/bin:/bin', KONZILO_NODE_FOLDER: own } }).from, "in Konzilo's own folder");
+  assert.equal(installedNode({ pin: '26.15.0', home: own, env: { PATH: '/usr/bin:/bin', KONZILO_NODE_FOLDER: own } }).chosen, 'own');
 }));
 
 // A command as the core's own are, which takes its Node in one line at its start, from the

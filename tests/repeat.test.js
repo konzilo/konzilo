@@ -219,7 +219,7 @@ test('ten clean runs alone settle a red gate, by the entry the command itself wr
     // Docker, as a stand-in that holds nothing.
     mkdirSync(join(folder, 'bin'));
     writeFileSync(join(folder, 'bin/docker'), '#!/bin/sh\n', { mode: 0o755 });
-    const { KONZILO_TURN, KONZILO_GATE_RUN, ...given } = process.env;
+    const { KONZILO_TURN, KONZILO_GATE_RUN, KONZILO_RUN_NODE, ...given } = process.env;
     const env = { ...given, KONZILO_NODE: process.execPath, PATH: `${join(folder, 'bin')}:${process.env.PATH}`, KONZILO_TURN_FOLDER: join(folder, 'turn'), KONZILO_GATE_REPORTS: join(folder, 'reports'), KONZILO_GATE_RECORD: join(folder, 'record.jsonl') };
     const command = (...args) => {
       const { status, stdout, stderr } = spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8' });
@@ -241,6 +241,9 @@ test('ten clean runs alone settle a red gate, by the entry the command itself wr
 
     const runs = command('scripts/repeat.js', file);
     assert.equal(runs.status, 0, runs.said);
+    // The entry's Node is the version the gate reads, its program beside it.
+    const { node, nodeProgram } = record.events().at(-1);
+    assert.deepEqual([node, nodeProgram], [parts.node, { path: process.execPath, chosen: 'setting' }]);
     const after = command('scripts/gate-record.js', 'settle');
     assert.equal(after.status, 0, after.said);
     assert.match(after.said, /4\. met: .*; acceptance\/one\.test\.js: 10 of 10 alone, clean/);

@@ -131,9 +131,9 @@ export function packagesOf(images, { docker = onThisMachine } = {}) {
 // gate read and in runs of a file alone, so that the two can be compared (scripts/gate-passes.js).
 export const nodeOf = () => process.version;
 
-// What an entry of the record says of its Node: that version, and beside it, for a person to read
-// and compared with nothing, the program and how it was chosen, `taken` being what onPinnedNode()
-// gave (scripts/pinned-node.js).
+// What an entry of the record says of its Node, by what onPinnedNode() gave: that version, and
+// beside it, for a person to read and compared with nothing, its program and how it was chosen
+// (scripts/pinned-node.js).
 export const nodeEntry = ({ path, chosen, why }) => ({ node: nodeOf(), nodeProgram: { path, chosen, why } });
 
 // The browsers a clone's Playwright installs, by name, revision and version.
