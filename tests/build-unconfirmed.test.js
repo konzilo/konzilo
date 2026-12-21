@@ -558,6 +558,29 @@ describe('a change whose pusher the feed names late', () => {
       }
     });
 
+    test('an Admin\'s change to a post its feed or its source withdrew and then brought back is refused, since the post is still theirs, where neither push is ever named, or the return may be yet', async () => {
+      const posts = [
+        { what: 'a feed\'s', file: ITEM, shows: ITEM_SHOWN, text: itemPost, login: FEED, held: 'refusal.feed-post' },
+        { what: 'a data source\'s', file: RELEASE, shows: RELEASE_SHOWN, text: releasePost, login: EXCHANGE, held: 'refusal.source-post' },
+      ];
+      for (const { what, file, shows, text, login, held } of posts) {
+        for (const waited of [false, true]) {
+          const site = newSite(machines);
+          await pushedLate(site, { [file]: null }, { before: { [file]: text('At dawn.') }, login });
+          let ms = UNCONFIRMED_FOR + 30_000;
+          await site.until(ms);
+          site.commit({ [file]: text('Back at noon.') });
+          site.control.request();
+          await site.until((ms += waited ? 15_000 : UNCONFIRMED_FOR + 30_000));
+          site.commit({ [file]: text('At night, says an Admin.') }, 'ada');
+          site.control.request();
+          await site.until(ms + 15_000);
+          assert.deepEqual(refused(site), [{ file, name: held, by: 'ada' }], `${what}, ${waited ? 'waited for' : 'never named'}`);
+          assert.match(site.shown(shows), /At dawn\./);
+        }
+      }
+    });
+
     test('a data source\'s new post with a document goes live once the feed names the source, and the source may correct the document later', async () => {
       const site = newSite(machines);
       const pdf = Buffer.from('%PDF-1.7\nthe report\n%%EOF\n');
