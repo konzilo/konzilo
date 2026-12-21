@@ -60,7 +60,9 @@
 // the rest as renewals, of which each of this file's names takes 3 of the 5 a week a name may have.
 // What it does on the server is in the log it names as it starts, KONZILO_TEST_LOG where that is
 // given. It times each step of its setup and cleanup, and counts the certificates its sites
-// obtained, into the run's record (server/lib/record.js).
+// obtained, into the run's record (server/lib/record.js). It finds its hosts' addresses from the
+// zone's own name servers, and records each lookup that fails, with what every one asked said
+// (server/lib/lookups.js).
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -85,11 +87,12 @@ import { releaseAddress } from '../tests/lib/launcher-releases.js';
 import { handedReleases, inputOf, VERSIONS } from './lib/candidate.js';
 import { siteNames } from './lib/certificates.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
+import { lookupsLine, lookupsOf } from './lib/lookups.js';
 import { asOwner, compose, COMPOSE, install, PLACES, reached, start } from './lib/prepare.js';
 import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/record.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
-import { asking, certificateAuthority, forgejoApi, removedOnce, until } from './lib/run.js';
+import { asking, certificateAuthority, forgejoApi, refused, removedOnce, until } from './lib/run.js';
 import { focusFrom, outside, SITE_TESTS, wantedReleases } from './lib/scenarios.js';
 import { siteRepository } from './lib/site-repository.js';
 import { standing } from './lib/standing.js';
@@ -125,9 +128,6 @@ const GO_ON = 'I have kept my single-use recovery key – go to the editor';
 const PRIVATE_HOST = 'source-stand-in';
 // A tag manager in the site settings, whose instance a launched release's policy names (ADR 0050).
 const TAG_MANAGER = { manager: 'Matomo Tag Manager', address: 'https://matomo.example.com/', container: 'aBcD1234' };
-
-// An answer of `name` at `path`, over HTTPS with its certificate checked against the CA's roots.
-const ask = asking(TRUSTED);
 
 describe('a site on a server of its own', { skip: outside(focus, 'site', 'install') }, () => {
   const keys = mkdtempSync(join(tmpdir(), 'konzilo-server-test-'));
@@ -174,6 +174,14 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   const setup = (step, work) => timer.time('setup', step, work);
   const cleanup = (step, work) => timer.time('cleanup', step, work);
 
+  // The addresses of the site's hosts, from the zone's own servers, each lookup that fails told in
+  // the log and the run's record; and an answer of `name` at `path`, over HTTPS with its certificate
+  // checked against the CA's roots.
+  const lookups = lookupsOf({ file: 'site', zoneName: () => lab.names.zone, note: (mark, line) => {
+    run?.mark(mark);
+    say(line);
+  } });
+  const ask = asking(TRUSTED, { find: lookups.find });
   const api = (method, path, body) => forgejoApi(ask, { name: names.git, token }, method, path, body);
   // The source file of the post titled `title`, { path, text, address }, or null.
   const savedPost = async (title) => {
@@ -367,7 +375,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
         for (const name of [lab.label, `${lab.label}-b`]) await lab.servers.remove({ name });
         left = await leftOf(lab);
       }
-      for (const line of summaryOf(timer.marks)) say(line);
+      for (const line of [...summaryOf(timer.marks), lookupsLine(lookups.failed)].filter(Boolean)) say(line);
       if (failed) throw failed;
       assert.deepEqual(left, [], 'nothing of the run left in the lab');
       say('removed the server and its names');
@@ -521,7 +529,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.deepEqual([overHttps.status, overHttps.body], [421, '']);
     const overHttp = await ask({ name: names.site, host: 'elsewhere.example.org', secure: false });
     assert.deepEqual([overHttp.status, overHttp.body], [421, '']);
-    await assert.rejects(ask({ name: names.site, servername: 'elsewhere.example.org', host: 'elsewhere.example.org' }), 'and no certificate for a name that is none of the site\'s');
+    await refused(ask({ name: names.site, servername: 'elsewhere.example.org', host: 'elsewhere.example.org' }), 'and no certificate for a name that is none of the site\'s');
   });
 
   test('leads the public site\'s admin path to the admin host\'s https:// origin', at('the admin path'), async () => {

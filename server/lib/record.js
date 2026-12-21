@@ -65,11 +65,11 @@ export function timedEach(steps, timer, { part, of }) {
   }]));
 }
 
-const duration = (ms) => (ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${(ms / 60_000).toFixed(1)} min`);
+export const duration = (ms) => (ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${(ms / 60_000).toFixed(1)} min`);
 const sum = (marks) => marks.reduce((total, { ms }) => total + ms, 0);
 // The time `marks` took together: where each says when it began, the time any of them ran, steps
 // run beside each other counted once; else their sum.
-const span = (marks) => {
+export const span = (marks) => {
   if (!marks.every(({ begun }) => typeof begun === 'number')) return sum(marks);
   let total = 0;
   let reached = -Infinity;
@@ -84,7 +84,7 @@ const overlap = (a, b) => typeof a.begun === 'number' && typeof b.begun === 'num
 const listed = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 // Groups `marks` by `key`, each group in the order its first came.
-const grouped = (marks, key) => {
+export const grouped = (marks, key) => {
   const groups = new Map();
   for (const mark of marks) {
     const name = key(mark);

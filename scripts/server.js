@@ -15,12 +15,13 @@
 // with the environment server/site.test.js says. The run's record is a report of its own, as the
 // gate's are (scripts/gate-report.js), named as the run starts: each step of each file's setup and
 // cleanup timed, the images' step by step, each measure of the budgets with what each container's
-// cgroup says of it, the certificates the sites obtained, what reached each file's server, and
-// what is left in the lab; and, at the end, a line for each, the certificates' saying, where the
-// run passed, whether they were what server/lib/certificates.js counts for it, and what the run
-// certifies, a release only where it ran whole with the production CA and 1,000 articles, every
-// test and every sample, on a clean commit (docs/agents/release.md). A run with the production CA
-// whose site file did not pass whole ends there, before the budgets' server is made
+// cgroup says of it, the certificates the sites obtained, what reached each file's server, each
+// name lookup that failed on this machine (server/lib/lookups.js), and what is left in the lab;
+// and, at the end, a line for each, the certificates' saying, where the run passed, whether they
+// were what server/lib/certificates.js counts for it, the lookups' only where one failed, and what
+// the run certifies, a release only where it ran whole with the production CA and 1,000 articles,
+// every test and every sample, on a clean commit (docs/agents/release.md). A run with the
+// production CA whose site file did not pass whole ends there, before the budgets' server is made
 // (server/lib/files.js), and a run that failed says at which test first.
 
 import { spawnSync } from 'node:child_process';
@@ -33,6 +34,7 @@ import { handOver, inputOf, ROLES, THIS, unlikeMade, VERSIONS } from '../server/
 import { certificatesOf, countedLine } from '../server/lib/certificates.js';
 import { runFiles } from '../server/lib/files.js';
 import { labFrom, leftOf } from '../server/lib/lab.js';
+import { lookupsLine } from '../server/lib/lookups.js';
 import { certificatesLine, summaryOf, timerOf, verdictOf } from '../server/lib/record.js';
 import { makeReleases } from '../server/lib/release.js';
 import { focusFrom, SCENARIOS, wantedReleases } from '../server/lib/scenarios.js';
@@ -122,6 +124,8 @@ const candidate = releases?.made?.[THIS];
 if (candidate) lines.push(`the candidate, ${THIS}${candidate.scanned ? ', scanned' : ', not scanned'}: its package's SHA-256 ${candidate.package.sha256}, ${Object.keys(candidate.images).length} images by digest`);
 const unlike = releases ? unlikeMade({ made: releases.made }, of('reached')) : [];
 if (of('reached').length > 0) lines.push(unlike.length === 0 ? `each file's server took what was made: ${[...new Set(of('reached').map(({ file }) => file))].join(' and ')}` : `not what was made: ${unlike.join('; ')}`);
+const unfound = lookupsLine(marks);
+if (unfound) lines.push(unfound);
 let left = [];
 const labels = [...new Set(of('lab').map(({ label }) => label))];
 try {
@@ -136,7 +140,7 @@ const measures = of('measure').filter(({ samples, wanted }) => samples === wante
 const passed = Boolean(ran?.success) && unlike.length === 0 && left.length === 0;
 const verdict = verdictOf({ focus, production, articles, clean: input.clean, version: THIS, commit: input.commit?.slice(0, 12), passed, skipped: ran?.counts.skipped ?? 0, measures, first: ran?.first ?? null });
 lines.push(`${ran ? `${ran.counts.passed} passed, ${ran.counts.failed} failed, ${ran.counts.skipped} skipped${ran.held ? ', and the budgets not run' : ''}` : 'no test ran'}: ${verdict.text}`);
-record.write('server.json', { focus, verdict, counts: ran?.counts ?? null, first: ran?.first ?? null, held: ran?.held ?? null, steps: summaryOf(marks), certificates, candidate: candidate ? { version: THIS, scanned: candidate.scanned, package: candidate.package.sha256, images: Object.values(candidate.images).map(({ reference }) => reference) } : null, unlike, left });
+record.write('server.json', { focus, verdict, counts: ran?.counts ?? null, first: ran?.first ?? null, held: ran?.held ?? null, steps: summaryOf(marks), lookups: of('lookup'), certificates, candidate: candidate ? { version: THIS, scanned: candidate.scanned, package: candidate.package.sha256, images: Object.values(candidate.images).map(({ reference }) => reference) } : null, unlike, left });
 record.write('run.json', { ...record.read('run.json'), ended: new Date().toISOString(), outcome: passed ? 'passed' : 'red', certifies: verdict.certifies });
 for (const line of lines) say(line);
 process.exit(passed ? 0 : 1);
