@@ -87,7 +87,7 @@ test('ACKNOWLEDGEMENTS.md names every package the core depends on directly', () 
 
 test('ACKNOWLEDGEMENTS.md names every program and list that versions.env pins', () => {
   const pins = spawnSync('sh', [fileURLToPath(new URL('../scripts/versions', import.meta.url))], { encoding: 'utf8' }).stdout;
-  const names = new Set(pins.split('\n').filter(Boolean).map((line) => line.split('=')[0].replace(/_(DIGEST|RELEASE|[A-Z0-9]+_SHA256)$/, '').replaceAll('_', ' ').toLowerCase()));
+  const names = new Set(pins.split('\n').filter(Boolean).map((line) => line.split('=')[0].replace(/_(DIGEST|RELEASE|((DARWIN|LINUX)_)?[A-Z0-9]+_SHA256)$/, '').replaceAll('_', ' ').toLowerCase()));
   assert.ok(names.has('forgejo'));
   const acknowledgements = text('ACKNOWLEDGEMENTS.md').toLowerCase();
   assert.deepEqual([...names].filter((name) => !acknowledgements.includes(name)), []);

@@ -1,5 +1,6 @@
-// Whether the machine is ready for expensive work (scripts/machine-check.js): Node of the pin's
-// major, read through scripts/versions, and whether an unattended updater may replace it; Docker
+// Whether the machine is ready for expensive work (scripts/machine-check.js): the Node a run takes,
+// of the pin's major, read through scripts/versions, and whether an unattended updater may replace
+// it; Docker
 // answering; free disk; memory pressure; the network names the work needs; and what changed of
 // the toolchain while a run went on. It reads the machine and changes nothing: it stops a run only
 // where a verdict could not hold, reports the machine's resources as the gate's report does, and
@@ -8,14 +9,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { driftOf, NAMES, readinessOf, stableNodes } from '../scripts/machine-check.js';
+import { driftOf, NAMES, readinessOf } from '../scripts/machine-check.js';
 
 const GiB = 1024 ** 3;
 
 const facts = (change = {}) => ({
   node: { running: 'v26.15.1', onPath: { version: 'v26.15.1', path: '/usr/local/bin/node', real: '/usr/local/bin/node' } },
   pin: '26.15.0',
-  stable: [],
   docker: { server: '29.9.3', compose: '5.8.1', processors: 8, memoryBytes: 8 * GiB },
   disk: { homeFreeBytes: 400 * GiB, temporaryFreeBytes: 400 * GiB },
   memory: { pressure: 'normal', swapUsedMiB: 0, swapTotalMiB: 0 },
@@ -42,24 +42,59 @@ test('stops where Docker does not answer, and leaves starting it to a person', (
   assert.match(ready.stops[0].next, /starts, restarts and cleans nothing/);
 });
 
-test('stops on a Node of another major than the pin, or none on the PATH, and names a Node of the pin installed apart', () => {
-  const other = readinessOf(facts({ node: { running: 'v27.0.0', onPath: { version: 'v27.0.0', path: '/usr/local/bin/node', real: '/usr/local/bin/node' } }, stable: ['/home/me/.nvm/versions/node/v26.15.0/bin/node'] }), { purpose: 'gate' });
+const BREWED = { version: 'v26.15.1', path: '/opt/homebrew/bin/node', real: '/opt/homebrew/Cellar/node/26.15.1_1/bin/node' };
+const OWN = { version: 'v26.15.0', path: '/home/me/.konzilo/node/v26.15.0-linux-x64/bin/node', from: "in Konzilo's own folder" };
+
+test('finds no fault in a computer whose own Node is an updater\'s or of another major, where a run takes the pin, and says which that is', () => {
+  for (const onPath of [BREWED, { version: 'v27.0.0', path: '/usr/local/bin/node', real: '/usr/local/bin/node' }, null]) {
+    const ready = readinessOf(facts({ node: { running: 'v26.15.1', onPath, run: OWN } }), { purpose: 'gate' });
+    assert.deepEqual([ready.stops, ready.warnings], [[], []], onPath?.path);
+    assert.equal(ready.notes.length, 1);
+    assert.match(ready.notes[0], /a run takes Node v26\.15\.0 in Konzilo's own folder, \/home\/me\/\.konzilo\/node\/v26\.15\.0-linux-x64\/bin\/node/);
+  }
+  // Within the run, which has it first on its PATH, there is nothing to say.
+  const within = readinessOf(facts({ node: { running: 'v26.15.0', onPath: { version: 'v26.15.0', path: OWN.path, real: OWN.path }, run: OWN } }), { purpose: 'gate' });
+  assert.deepEqual([within.stops, within.warnings, within.notes], [[], [], []]);
+});
+
+test('says that a run fetches the pin where none is installed, and fetches nothing itself', () => {
+  const ready = readinessOf(facts({ node: { running: 'v26.15.1', onPath: BREWED, run: null, fetched: '/home/me/.konzilo/node' }, names: { ...facts().names, 'nodejs.org': true } }), { purpose: 'gate' });
+  assert.deepEqual([ready.stops, ready.warnings], [[], []]);
+  assert.match(ready.notes[0], /a run fetches it first, once, from nodejs\.org into \/home\/me\/\.konzilo\/node/);
+});
+
+test('stops on a Node of another major than the pin, or none, where the pin is neither installed nor to be fetched', () => {
+  const names = { ...facts().names, 'nodejs.org': false };
+  const other = readinessOf(facts({ node: { running: 'v27.0.0', onPath: { version: 'v27.0.0', path: '/usr/local/bin/node', real: '/usr/local/bin/node' }, run: null, fetched: '/home/me/.konzilo/node' }, names }), { purpose: 'gate' });
   assert.equal(other.ready, false);
   assert.deepEqual(whats(other.stops), ['Node']);
   assert.match(other.stops[0].found, /v27\.0\.0/);
-  assert.match(other.stops[0].next, /\/home\/me\/\.nvm\/versions\/node\/v26\.15\.0\/bin/);
-  const none = readinessOf(facts({ node: { running: 'v26.15.0', onPath: null } }), { purpose: 'gate' });
+  assert.match(other.stops[0].next, /a run fetches the pin, 26\.15\.0, by itself where nodejs\.org answers/);
+  const none = readinessOf(facts({ node: { running: 'v26.15.0', onPath: null, run: null }, names }), { purpose: 'gate' });
   assert.deepEqual(whats(none.stops), ['Node']);
 });
 
-test('warns of a Node an unattended updater may replace during the run, and of a run whose own Node is not the one on the PATH', () => {
-  const brew = readinessOf(facts({ node: { running: 'v26.15.1', onPath: { version: 'v26.15.1', path: '/opt/homebrew/bin/node', real: '/opt/homebrew/Cellar/node/26.15.1_1/bin/node' } } }), { purpose: 'gate' });
-  assert.equal(brew.ready, true);
-  assert.deepEqual(whats(brew.warnings), ['Node']);
-  assert.match(brew.warnings[0].found, /Homebrew/);
-  assert.match(brew.warnings[0].next, /no Node of the pin is installed apart/);
-  const apart = readinessOf(facts({ node: { running: 'v26.15.1', onPath: { version: 'v26.15.1', path: '/opt/homebrew/bin/node', real: '/opt/homebrew/Cellar/node/26.15.1_1/bin/node' } }, stable: ['/home/me/.volta/tools/image/node/26.15.0/bin/node'] }), { purpose: 'gate' });
-  assert.match(apart.warnings[0].next, /PATH=\/home\/me\/\.volta\/tools\/image\/node\/26\.15\.0\/bin:/);
+test('stops a gate on a Node of another major that KONZILO_NODE names, or one that does not run, and runs one of the pin\'s major', () => {
+  const named = (version) => readinessOf(facts({ node: { running: version, onPath: BREWED, run: { version, path: '/home/me/other/bin/node', from: 'named by KONZILO_NODE' } } }), { purpose: 'gate' });
+  assert.deepEqual(whats(named('v27.0.0').stops), ['Node']);
+  assert.match(named('v27.0.0').stops[0].next, /npm test and npm run acceptance/);
+  assert.deepEqual([named('v26.16.0').stops, named('v26.16.0').warnings], [[], []]);
+  const refused = readinessOf(facts({ node: { running: 'v26.15.1', onPath: BREWED, run: null, refused: 'KONZILO_NODE names nothing, which is no Node that runs' } }), { purpose: 'gate' });
+  assert.match(refused.stops[0].found, /KONZILO_NODE names nothing/);
+});
+
+test('warns of a Node an unattended updater may replace, where the run goes on with it, and of a run whose own Node is not the one on the PATH', () => {
+  const names = { ...facts().names, 'nodejs.org': false };
+  for (const node of [
+    { running: 'v26.15.1', onPath: BREWED, run: null, fetched: '/home/me/.konzilo/node' },
+    { running: 'v26.15.1', onPath: BREWED, run: { version: 'v26.15.1', path: BREWED.real, from: 'which started it', why: 'one could not be fetched (ENOTFOUND)' } },
+  ]) {
+    const brew = readinessOf(facts({ node, names }), { purpose: 'gate' });
+    assert.equal(brew.ready, true);
+    assert.deepEqual(whats(brew.warnings), ['Node']);
+    assert.match(brew.warnings[0].found, /Homebrew/);
+    assert.match(brew.warnings[0].next, /no Node of the pin is installed apart from it, and none could be fetched/);
+  }
   const two = readinessOf(facts({ node: { running: 'v26.14.0', onPath: { version: 'v26.15.1', path: '/usr/local/bin/node', real: '/usr/local/bin/node' } } }), { purpose: 'gate' });
   assert.deepEqual(whats(two.warnings), ['Node']);
   assert.match(two.warnings[0].found, /v26\.14\.0.*v26\.15\.1/);
@@ -101,12 +136,6 @@ test('warns of a Docker machine smaller than a gate needs', () => {
   const small = readinessOf(facts({ docker: { server: '29.9.3', compose: '5.8.1', processors: 2, memoryBytes: 4 * GiB } }), { purpose: 'gate' });
   assert.equal(small.ready, true);
   assert.deepEqual(whats(small.warnings), ['Docker']);
-});
-
-test('finds a Node of the pin installed apart from any updater, by the version managers\' own folders', () => {
-  const there = new Set(['/home/me/.nvm/versions/node/v26.15.0/bin/node', '/home/me/.local/share/fnm/node-versions/v26.15.0/installation/bin/node']);
-  assert.deepEqual(stableNodes('26.15.0', { home: '/home/me', exists: (path) => there.has(path) }), [...there]);
-  assert.deepEqual(stableNodes(null, { home: '/home/me', exists: () => true }), []);
 });
 
 test('says what of the toolchain changed while a run went on, and what that means for its proof', () => {

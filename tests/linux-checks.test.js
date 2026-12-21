@@ -102,7 +102,8 @@ test('the workflow checks the commit out by the commit of GitHub\'s checkout act
   assert.match(pin('CHECKOUT_ACTION'), /^[0-9a-f]{40}$/);
 });
 
-const gate = (...args) => spawnSync(process.execPath, [join(core, 'scripts/gate.js'), ...args], { encoding: 'utf8' });
+// On the Node the tests run on, so that none is looked for or fetched.
+const gate = (...args) => spawnSync(process.execPath, [join(core, 'scripts/gate.js'), ...args], { encoding: 'utf8', env: { ...process.env, KONZILO_NODE: process.execPath } });
 
 test('the gate refuses to leave the Linux part to the workflow beside a short check, which runs no checks, before it reads anything', () => {
   assert.match(gate('--no-such-option').stderr, /^gate: no option --no-such-option: .*--linux-by-workflow$/m);
