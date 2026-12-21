@@ -95,9 +95,11 @@ describe('a coming version in demo content, a draft and a scheduled one', () => 
     assert.equal(scheduled.body, 'The lamp room is open every day from nine to six.');
   });
 
-  test('leaves each post as it is seeded without one, published, and writes no file of the version among the posts', () => {
+  test('leaves each post as it is seeded without one, published, and writes no file of the version among the posts', (t) => {
     const source = seeded();
-    const without = demoSource(description, join(demoWith({ [HOURS]: hours(), [ABOUT]: about() }), 'demo-content'), { now: BEFORE });
+    const other = demoWith({ [HOURS]: hours(), [ABOUT]: about() });
+    t.after(() => rmSync(other, { recursive: true, force: true }));
+    const without = demoSource(description, join(other, 'demo-content'), { now: BEFORE });
     for (const path of [`pages/${pageId('opening-hours')}.md`, `pages/${pageId('about-the-guild')}.md`]) {
       assert.equal(source.find((one) => one.path === path).content, without.find((one) => one.path === path).content, path);
     }

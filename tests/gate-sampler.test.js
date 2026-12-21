@@ -227,7 +227,9 @@ test('has each test worker the gate starts mark every browser it launches, by it
     '});',
     '',
   ].join('\n'));
-  const env = { ...process.env, ...run.env, NODE_OPTIONS: `--import=${new URL('../scripts/gate-mark.js', import.meta.url).href}` };
+  // Playwright leaves the folders of a browser that never started in the temporary folder.
+  mkdirSync(join(folder, 'temporary'));
+  const env = { ...process.env, ...run.env, TMPDIR: join(folder, 'temporary'), NODE_OPTIONS: `--import=${new URL('../scripts/gate-mark.js', import.meta.url).href}` };
   delete env.NODE_TEST_CONTEXT;
   const ran = spawnSync(process.execPath, ['--test', 'acceptance/browsers.test.js'], { cwd: folder, env, encoding: 'utf8' });
   assert.equal(ran.status, 0, ran.stderr);
