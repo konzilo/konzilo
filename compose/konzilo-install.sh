@@ -2025,15 +2025,19 @@ let_in_first() {
 }
 
 # Whether the site runs: a container of each of its services, each running, and healthy where it
-# has a check, or done.
+# has a check, or, where it has none, done. The builder has one, and runs on, though Docker does not
+# start it again by itself, so that a site whose builder a restart of the server left stopped, with
+# 0, does not run (src/update/up.js).
 site_runs() {
-	local services containers state
+	local services checked containers state
 	services=$(site_compose config --services 2>/dev/null | sort) || return 1
+	checked=" $(site_compose config 2>/dev/null | awk '/^[^ ]/ { of = $1 } of == "services:" && /^  [^ ]/ { sub(/:$/, "", $1); name = $1 } of == "services:" && /^    healthcheck:/ { print name }' | tr '\n' ' ')" || return 1
 	containers=$(site_compose ps --all --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' 2>/dev/null) || return 1
 	[ -n "$services" ] && [ "$services" = "$(printf '%s\n' "$containers" | awk '{ print $1 }' | sort)" ] || return 1
 	while read -r state; do
 		case $state in
-		*' running 0 healthy' | *' running 0 ' | *' running 0' | *' exited 0'*) ;;
+		*' running 0 healthy' | *' running 0 ' | *' running 0') ;;
+		*' exited 0'*) case $checked in *" ${state%% *} "*) return 1 ;; esac ;;
 		*) return 1 ;;
 		esac
 	done <<<"$containers"

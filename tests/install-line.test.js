@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { written } from '../scripts/install-script.js';
 import { siteLockOf } from '../src/update/site-lock.js';
 import { bySsh, holdsCredentials } from '../src/update/update.js';
+import { shellWords } from '../acceptance/lib/own-server.js';
 import { flockIn } from './lib/flock.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -237,6 +238,18 @@ test('restores the site where --restore asks and the project holds nothing, and 
   assert.equal(existsSync(mark), false);
   assert.equal(restoring(['--restore']).out, `ran ${command} restore\nchanged=1\n`);
 }));
+
+// The builder runs on, though Docker never starts it again by itself, so that one a restart of the
+// server left stopped is no site that runs.
+test('takes a site for one that runs only where each program that runs on does, the builder too, and each that runs once is done', () => {
+  const config = ['name: site', 'services:', '  builder:', '    healthcheck:', '      test:', '        - CMD', '    restart: "no"', '  seed:', '    restart: "no"', '  web:', '    healthcheck:', '      test:', '        - CMD', '    restart: unless-stopped', 'volumes:', '  state:', '    name: site_state', ''].join('\n');
+  const runs = (...containers) => line([], `site_compose() { case "$*" in 'config --services') printf 'web\\nseed\\nbuilder\\n' ;; config) printf '%s' ${shellWords([config])} ;; ps*) printf '%s\\n' ${shellWords(containers)} ;; esac; }; if site_runs; then echo runs; else echo down; fi`).out;
+  assert.equal(runs('builder running 0 healthy', 'seed exited 0 ', 'web running 0 healthy'), 'runs\n');
+  assert.equal(runs('builder exited 0 ', 'seed exited 0 ', 'web running 0 healthy'), 'down\n', 'a builder that ended with 0');
+  assert.equal(runs('builder running 0 healthy', 'seed exited 1 ', 'web running 0 healthy'), 'down\n');
+  assert.equal(runs('builder running 0 starting', 'seed exited 0 ', 'web running 0 healthy'), 'down\n');
+  assert.equal(runs('seed exited 0 ', 'web running 0 healthy'), 'down\n');
+});
 
 // An update that was stopped half way leaves its mark: `konzilo start` finishes it where its new
 // version came up, and else brings the previous version back. A site that runs is one people may

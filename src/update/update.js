@@ -31,7 +31,7 @@
 // before the files are taken until then, or until the previous version is back, the update is
 // marked beside the site's folder, with what bringing it back needs, so that the next start or
 // update of an update that was stopped half way finishes it, where its new version came up all the
-// same (standing.js), and else brings the previous version back, but refuses where that would put
+// same (up.js), and else brings the previous version back, but refuses where that would put
 // the backup taken before it in place of what people have saved since, unless told that it may go,
 // or lose files changed by hand; the mark stays where bringing it back fails, so that the next
 // tries again. A person runs it; its exit status says how it ended, as its help says.
@@ -60,7 +60,7 @@ import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, holdR
 import { restoreChoice } from './choice.js';
 import { markedRestore, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
-import { containersIn, untilStanding } from './standing.js';
+import { containersIn, untilUp } from './up.js';
 import { coreImagesIn, cosignImage, onLoopback, pinsFrom, verifyImages } from '../core-signatures.js';
 
 // The release's Compose files, in the folder of the release's own, which name the core's images.
@@ -423,13 +423,13 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     pull: (at) => projectAt(at).compose('pull', '--quiet'),
     stop: (at) => projectAt(at).compose('stop'),
     failing: (at = core) => failingOf(projectAt(at)),
-    // What of the release in `at` does not stand, a phrase each, nothing where the site runs on it:
+    // What of the release in `at` is not up, as up.js gives it, nothing where the site runs on it:
     // where `since` is given, the moment the site's files moved, with the programs that read them.
-    async notStanding(at, { since = null } = {}) {
-      if (!existsSync(join(at, RELEASE_COMPOSE_FILES[0]))) return ['the release store no longer holds it'];
+    async notUp(at, { since = null } = {}) {
+      if (!existsSync(join(at, RELEASE_COMPOSE_FILES[0]))) return [{ said: 'the release store no longer holds it', again: false }];
       const project = projectAt(at);
       const config = JSON.parse(project.compose('config', '--format', 'json'));
-      return untilStanding(() => containersIn(project.compose('ps', '--all', '--format', 'json')), { config, reading: readingSite(config), since });
+      return untilUp(() => containersIn(project.compose('ps', '--all', '--format', 'json')), { config, reading: readingSite(config), since });
     },
     // Whether any container of the project runs, whatever release it is of.
     runs: () => containersIn(current.compose('ps', '--all', '--format', 'json')).some(({ State }) => State === 'running' || State === 'restarting'),
@@ -577,13 +577,28 @@ export async function startSite(server, { log = () => {}, replace = false } = {}
 // Forgejo's and the service's data, those of `moved` that moved forward, said.
 const partsSaid = (moved) => moved.map((part) => (part === 'forgejo' ? 'Forgejo\'s' : 'the service\'s')).join(' and ');
 
-// What of the new version of the update `state`, as markUpdate() marked it, is not up on the server
-// of `server`, asked as an update asks it, a phrase each, nothing where all of it is; or null where
-// it failed there, or bringing the previous version back has begun, which nothing finishes.
-async function notUp(server, state) {
+// What of the new version of the update `state`, as markUpdate() marked it, is down on the server of
+// `server`, asked as an update asks it, a phrase each, nothing where all of it is up; or null where
+// it failed there, or bringing the previous version back has begun, which nothing finishes. Where
+// all that is down is what Docker does not start again by itself, the builder, as a restart of the
+// server leaves it, the new version is started again first, since only its own build tells whether
+// it builds, which `log` says.
+async function whatIsDown(server, state, { log }) {
   if (state.failed || state.backIn) return null;
-  const standing = await server.notStanding(server.coreOf(state.version), { since: state.moved ? state.at : null });
-  return standing.length > 0 ? standing : server.untilAnswering(state.hosts ?? server.hosts());
+  const at = server.coreOf(state.version);
+  const look = () => server.notUp(at, { since: state.moved ? state.at : null });
+  let down = await look();
+  if (down.length > 0 && down.every(({ again }) => again)) {
+    log(`${down.map(({ said }) => said).join('; ')}, which Docker starts no more by itself once the server has restarted: starting Konzilo ${state.version}, at ${state.to.slice(0, 8)}, again, which waits until every container is up`);
+    try {
+      server.up(at);
+      down = await look();
+    } catch (error) {
+      const failing = server.failing(at);
+      down = failing.length > 0 ? failing : [{ said: lastWords(error) }];
+    }
+  }
+  return down.length > 0 ? down.map(({ said }) => said) : server.untilAnswering(state.hosts ?? server.hosts());
 }
 
 // Refuses, for `command`, to bring the site's files back to those before the update `state`, which
@@ -639,7 +654,7 @@ async function resumeUpdate(server, { log, command, replace }) {
   if (!state) return null;
   const tried = `Konzilo ${state.version}, at ${state.to.slice(0, 8)}`;
   const passed = hadPassed(state, server.inUse());
-  const down = passed ? [] : await notUp(server, state);
+  const down = passed ? [] : await whatIsDown(server, state, { log });
   if (down?.length === 0) {
     if (!passed && state.version !== state.inUse) server.record(state.version);
     if (state.repository) server.git.follow();
