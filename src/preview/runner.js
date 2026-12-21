@@ -41,8 +41,8 @@ const KEPT = 15 * 60 * 1000;
 const JUST_UPLOADED = 0;
 const NAMED_IMAGE = /\/media\/([^\s)"'>?#\\]+)/g;
 // How many masters are made at once: one for each processor the container has, as many as its
-// memory holds, so that the first run of a site with many images is a matter of seconds, and
-// sooner on a larger server (ADR 0005).
+// memory holds beside the preview itself, so that the first run of a site with many images is a
+// matter of seconds, and sooner on a larger server (ADR 0005).
 const MASTERS_AT_ONCE = mastersAtOnce();
 // How many runs with a source file asked for as its post are kept, the latest used: a few, since
 // each is of one form's pane or one page chosen in a tab, and a run let go is made again.

@@ -232,7 +232,7 @@ Compose's own `--project-directory`, `COMPOSE_FILE` and `COMPOSE_ENV_FILES`, whi
 
 ### The konzilo command
 
-What `konzilo` does in a site's folder, and `new-site` where the site's folder goes, each subcommand with its options; `-h` or `--help` prints a usage, and `--version` the core's version. Its exit status is 0 where it did what was asked, 1 where it says in plain words why it will not, and 2 for a request it cannot take; `konzilo update` exits 3 where the new version did not come up and the previous one runs again, and 4 where bringing it back failed too, and says on its standard output, where it exits 0, `updated` or `up to date` ([konzilo.js](../bin/konzilo.js), [Updating a site on a server](../compose/README.md#updating-a-site-on-a-server)).
+What `konzilo` does in a site's folder, and `new-site` where the site's folder goes, each subcommand with its options; `-h` or `--help` prints a usage, and `--version` the core's version. Its exit status is 0 where it did what was asked, 1 where it says in plain words why it will not, and 2 for a request it cannot take; `konzilo update` exits 3 where the new version did not come up and the previous one runs again, and 4 where bringing it back failed too, and says on its standard output, where it exits 0, `updated` or `up to date`; `konzilo start`, which brings the previous version back where an update was stopped before it had passed, exits 4 where that failed ([konzilo.js](../bin/konzilo.js), [Updating a site on a server](../compose/README.md#updating-a-site-on-a-server)).
 
 | Command | Options | What it does | Detail |
 |---|---|---|---|

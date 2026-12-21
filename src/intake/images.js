@@ -101,10 +101,17 @@ export function namedOriginals(originals, files) {
 // on it.
 const MASTER_BYTES = 128 * 1024 * 1024;
 
+// What the program that makes them holds beside them: the live preview, the smaller of the two that
+// make a site's, held 465 MiB at rest on a server of two processors and 662 on one of four, with a
+// thousand articles (ADR 0005), and is given a third more than the larger. In its 1.5 GB that makes
+// five masters at most, and in the builder's 3 GB seventeen.
+const PROGRAM_BYTES = 896 * 1024 * 1024;
+
 // How many masters a program makes at once: one for each processor its container has, as many as
-// its memory holds (ADR 0005), so that a larger server makes a site's masters sooner.
+// its memory holds beside the program itself (ADR 0005), so that a larger server makes a site's
+// masters sooner.
 // `given`: { processors, memory }, as src/processors.js reads them by default.
-export const mastersAtOnce = (given) => atOnce(MASTER_BYTES, given);
+export const mastersAtOnce = (given) => atOnce({ own: PROGRAM_BYTES, each: MASTER_BYTES }, given);
 
 // The seam for a set of originals, each { path, contents }: a function of a path below
 // `media/`. `masters`, the content folder's, name to its bytes, so that a master already

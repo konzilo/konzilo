@@ -13,8 +13,8 @@
 # `preview`, `sources`, `purge`, `backup` and `collect`, and on a server the data sources' proxy,
 # weighs 128, and every other container Docker's default, 1024, so that while the processors are
 # busy each of the others, the web server, `visitors`, Forgejo, which editors wait on, Typesense
-# and `editors` among them, gets about eight times the time of each of those, and a build takes
-# what they leave free.
+# and `editors` among them, gets several times the time of each of those, about five by the
+# weights Docker's runc makes of the two (ADR 0005), and a build takes what they leave free.
 
 name: ${KONZILO_SITE}
 
