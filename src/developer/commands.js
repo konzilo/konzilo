@@ -39,8 +39,9 @@ const USAGES = {
   },
   down: {
     lines: ['konzilo down [<option of docker compose down>...]'],
-    text: `down     stops the local copy and keeps what is saved in it, as docker compose down does. A
-         konzilo dev that runs in another terminal goes on, and it says so.`,
+    text: `down     stops the local copy and keeps what is saved in it, as docker compose down does, and
+         takes that too with --volumes. A konzilo dev that runs in another terminal goes on, and
+         it says so.`,
   },
   code: {
     lines: ['konzilo code [<name>]'],
