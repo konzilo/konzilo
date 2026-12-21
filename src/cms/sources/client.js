@@ -99,6 +99,12 @@ const FAILURES = {
 };
 const OTHER_FAILURE = 'sources.failureOther';
 
+// What the last build refused of what a source wrote, a post by its title and a dataset by its
+// label, and one whose last change no one was named for, which may be another's than the source's,
+// as that.
+export const refusedPostShown = ({ title, unconfirmed = false }) => say(unconfirmed ? 'sources.unconfirmedPost' : 'sources.refusedPost', { title });
+export const refusedDatasetShown = ({ label, unconfirmed = false }) => say(unconfirmed ? 'sources.unconfirmedDataset' : 'sources.refusedDataset', { dataset: labelShown(label) });
+
 // Why a run failed, { kind, message, reasons }, in the interface language: its kind's text, with the
 // time a run may take where it took longer, the module's message where it threw, and each reason
 // where its answer was refused: where in the answer it lies and why for one of no shape the core

@@ -22,19 +22,20 @@ const wholeOf = (value) => {
 };
 
 // The refusals of a post made from a feed that are no failure of the feed's: a change someone else
-// is known to have pushed, which the build holds to the feed reader (ADR 0079). One no one is known
-// to have pushed is told, since it is the feed's own but for Forgejo's word (ADR 0008).
-const HELD_TO_THE_FEED = new Set(['refusal.feed-post', 'refusal.feed-post-gone']);
+// is known to have pushed, which the build holds to the feed reader (ADR 0079).
+const HELD_TO_THE_FEED = new Set(['refusal.feed-post', 'refusal.feed-post-gone', 'refusal.feed-post-release-unconfirmed']);
+// The refusal of one no one is known to have pushed, which may be the feed's or anyone's (ADR 0008).
+const UNCONFIRMED = 'refusal.feed-post-unconfirmed';
 
 // The posts made from each feed that the last build refused as the feed reader wrote them, as at a
 // search page's address or one another type's post holds, by the feed's number: each { title },
-// its item's. `record`: the last build's, as record.js reads it, or null.
+// its item's, with `unconfirmed` where it could not be confirmed who pushed the change. `record`: the last build's, as record.js reads it, or null.
 export function refusedPosts({ store, record }) {
   const refused = new Map();
   for (const { feed, path } of store.feedPosts()) {
     const post = record?.posts?.[path];
     if (post?.state !== 'refused' || (post.refusals ?? []).some(({ name }) => HELD_TO_THE_FEED.has(name))) continue;
-    refused.set(feed, [...(refused.get(feed) ?? []), { title: post.title ?? path }]);
+    refused.set(feed, [...(refused.get(feed) ?? []), { title: post.title ?? path, ...(post.refusals.some(({ name }) => name === UNCONFIRMED) ? { unconfirmed: true } : {}) }]);
   }
   return refused;
 }

@@ -121,13 +121,21 @@ export function shortWords(status) {
   return { tone, words: say((tone === 'bad' && WARNED[status.status]) || SHORT[status.status] || SHORT['being-published']) };
 }
 
-// What a file that waits for Forgejo's feed to name who pushed it says: that it goes live once it is
-// confirmed to come from whom it may come from, an Admin, or, by `from`, the feed or the data source
-// that made the post (ADR 0008).
-function waitsWords({ from, stillShown }) {
-  if (from?.source) return wordsShown({ name: stillShown ? 'publishing.unconfirmedSourceShown' : 'publishing.unconfirmedSource', values: { source: from.source } });
-  if (from?.feed) return say(stillShown ? 'publishing.unconfirmedFeedShown' : 'publishing.unconfirmedFeed');
-  return say(stillShown ? 'publishing.unconfirmedShown' : 'publishing.unconfirmed');
+// What an unconfirmed change (src/intake/unconfirmed.js) says, by what it does and whose it is to be
+// confirmed as: one that goes live, on a page visitors see nothing of yet, `new`, or an earlier
+// version of, `shown`; a post's deletion, `gone`; and one to a file that is no post's, `file`.
+const WAITING = {
+  new: { admin: 'publishing.unconfirmed', feed: 'publishing.unconfirmedFeed', source: 'publishing.unconfirmedSource', released: 'publishing.unconfirmedReleased', document: 'publishing.unconfirmedDocument' },
+  shown: { admin: 'publishing.unconfirmedShown', feed: 'publishing.unconfirmedFeedShown', source: 'publishing.unconfirmedSourceShown', released: 'publishing.unconfirmedReleasedShown', document: 'publishing.unconfirmedDocumentShown' },
+  gone: { admin: 'publishing.goneUnconfirmed', feed: 'publishing.goneUnconfirmedFeed', source: 'publishing.goneUnconfirmedSource', released: 'publishing.goneUnconfirmedReleased' },
+  file: { admin: 'publishing.otherBeing', source: 'publishing.otherBeingSource' },
+};
+
+// Its words, as { name, values }: `form`, one of WAITING's, and `from`, whose the change is to be
+// confirmed as where that is no Admin, as the service says it.
+export function waitingWords(form, from) {
+  const whose = ['released', 'document', 'source', 'feed'].find((one) => from?.[one]) ?? 'admin';
+  return { name: WAITING[form][whose], values: from?.source ? { source: from.source } : {} };
 }
 
 // What a status says: its `tone`, `good`, `busy`, `bad` or `quiet`, its `words`, and any `details`;
@@ -186,7 +194,7 @@ export function statusWords(status, moment = (at) => new Date(at).toLocaleString
       return { tone: 'quiet', words: say(status.stillShown ? 'publishing.draftShown' : 'publishing.draft'), details: [] };
     default:
       // One that waits for Forgejo's feed to name who pushed it waits longer than a build (ADR 0008).
-      if (status.waitsForFeed) return { tone: 'busy', words: waitsWords(status), details: [] };
+      if (status.waitsForFeed) return { tone: 'busy', words: wordsShown(waitingWords(status.stillShown ? 'shown' : 'new', status.from)), details: [] };
       return { tone: 'busy', words: say(status.stillShown ? 'publishing.beingShown' : 'publishing.being'), details: [] };
   }
 }

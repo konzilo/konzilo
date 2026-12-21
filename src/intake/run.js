@@ -35,8 +35,9 @@ export const stateOf = ({ refused, live, heldBack, waits }) => (refused ? 'refus
 // A post read from its coming version is named as the version, by the version's own ID (ADR 0098).
 export const aboutPost = (post) => ({ id: (post.version ?? post).id, type: post.type.name, title: post.title ?? post.id });
 
-// A refusal or a warning of a post, which names a field, given by its name, by its label too.
-export const ofPost = (post, details) => named({ post: aboutPost(post), file: post.path, ...details, ...(typeof details.field === 'string' ? { field: fieldNamed(post.type, details.field) } : {}) });
+// A refusal or a warning of a post, which names a field, given by its name, by its label too, and
+// says with `gone` that the post's file was taken away.
+export const ofPost = (post, details) => named({ post: aboutPost(post), file: post.path, ...(post.gone ? { gone: true } : {}), ...details, ...(typeof details.field === 'string' ? { field: fieldNamed(post.type, details.field) } : {}) });
 
 export function refuse(run, post, details) {
   const list = run.refused.get(post.key) ?? [];

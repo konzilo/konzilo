@@ -48,6 +48,10 @@ const PROBLEMS = {
 // The service's problems, by the setting's name, each as the page shows it beside its field.
 export const feedProblemsShown = (problems) => Object.fromEntries(Object.entries(problems).map(([field, problem]) => [field, say(PROBLEMS[problem] ?? PROBLEMS.malformed)]));
 
+// What the last build refused of a post made from a feed, by its item's title, and one whose last
+// change no one was named for, which may be another's than the feed's, as that.
+export const refusedShown = ({ title, unconfirmed = false }) => say(unconfirmed ? 'feeds.unconfirmed' : 'feeds.refused', { title });
+
 // Why a feed could not be read, by its kind as the service keeps it (src/feeds/failures.js).
 const FAILURES = {
   [FEED_FAILURES.UNREACHABLE]: 'feeds.failureUnreachable',

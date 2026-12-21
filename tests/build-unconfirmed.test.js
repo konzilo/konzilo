@@ -451,6 +451,62 @@ describe('a change whose pusher the feed names late', () => {
       assert.deepEqual(refused(released), []);
     });
 
+    test('an Editor\'s save of a post, or its deletion, waits while its release from the feed does, and is taken by itself once the feed names the release', async () => {
+      for (const save of [releasedFile(itemPost('At noon, says an Editor.')), null]) {
+        const site = newSite(machines);
+        const release = await pushedLate(site, { [ITEM]: releasedFile(itemPost('At dawn.')) }, { before: { [ITEM]: itemPost('At dawn.') }, login: FEED });
+        site.commit({ [ITEM]: save }, 'edith');
+        site.control.request();
+        await site.until(30_000);
+        assert.deepEqual(refused(site), [], 'nothing says it failed');
+        assert.deepEqual(site.control.record().unconfirmed.map(({ file, commit, from }) => ({ file, commit, from })), [{ file: ITEM, commit: release, from: { feed: true, released: true } }]);
+        assert.match(site.shown(ITEM_SHOWN), /At dawn\./);
+        site.clock.now = START + 40_000;
+        site.name(release, FEED);
+        assert.equal(await site.until(60_000), 1, 'one build once the feed names the release');
+        if (save === null) assert.throws(() => site.shown(ITEM_SHOWN), { code: 'ENOENT' });
+        else assert.match(site.shown(ITEM_SHOWN), /says an Editor/);
+      }
+      // One whose release turns out to be someone else's is refused, naming who saved it last.
+      const site = newSite(machines);
+      const taken = await pushedLate(site, { [ITEM]: releasedFile(itemPost('At dawn.')) }, { before: { [ITEM]: itemPost('At dawn.') }, login: FEED });
+      site.commit({ [ITEM]: releasedFile(itemPost('At noon, says an Editor.')) }, 'edith');
+      site.control.request();
+      await site.until(30_000);
+      site.clock.now = START + 40_000;
+      site.name(taken, 'someone');
+      assert.equal(await site.until(60_000), 1);
+      assert.deepEqual(refused(site), [{ file: ITEM, name: 'refusal.feed-post', by: 'edith' }]);
+    });
+
+    test('a deletion that waits is told on its own, by the post it takes, and one the feed never names is told as refused', async () => {
+      const site = newSite(machines);
+      const late = await pushedLate(site, { [ITEM]: null }, { before: { [ITEM]: itemPost('At dawn.') }, login: FEED });
+      const [told] = site.control.record().unconfirmed;
+      assert.deepEqual({ ...told, gone: { ...told.gone, title: undefined } }, { file: ITEM, commit: late, post: true, gone: { id: 'f00d00000001', type: 'story', title: undefined }, from: { feed: true } });
+      assert.equal(typeof told.gone.title, 'string');
+      assert.deepEqual(site.control.record().refusals, []);
+      await site.until(UNCONFIRMED_FOR + 30_000);
+      assert.deepEqual(site.control.record().unconfirmed, []);
+      assert.deepEqual(site.control.record().refusals.map(({ file, name, gone }) => ({ file, name, gone })), [{ file: ITEM, name: 'refusal.feed-post-gone-unconfirmed', gone: true }]);
+      assert.match(site.shown(ITEM_SHOWN), /At dawn\./);
+    });
+
+    test('an Editor\'s save after a release the feed never names is told that the release could not be confirmed', async () => {
+      const site = newSite(machines);
+      const release = await pushedLate(site, { [ITEM]: releasedFile(itemPost('At dawn.')) }, { before: { [ITEM]: itemPost('At dawn.') }, login: FEED });
+      site.commit({ [ITEM]: releasedFile(itemPost('At noon, says an Editor.')) }, 'edith');
+      site.control.request();
+      await site.until(UNCONFIRMED_FOR + 30_000);
+      assert.deepEqual(refused(site), [{ file: ITEM, name: 'refusal.feed-post-release-unconfirmed' }]);
+      site.name(release, FEED);
+      site.commit({ [POST]: article('Another save.') }, 'edith');
+      site.control.request();
+      await site.until(UNCONFIRMED_FOR + 60_000);
+      assert.deepEqual(refused(site), []);
+      assert.match(site.shown(ITEM_SHOWN), /says an Editor/);
+    });
+
     test('a data source\'s new post with a document goes live once the feed names the source, and the source may correct the document later', async () => {
       const site = newSite(machines);
       const pdf = Buffer.from('%PDF-1.7\nthe report\n%%EOF\n');
@@ -524,6 +580,87 @@ describe('a change whose pusher the feed names late', () => {
       for (const { shows } of gone) assert.throws(() => site.shown(shows), { code: 'ENOENT' });
       assert.equal(site.shown(PRICES), prices('1'));
       assert.deepEqual(site.control.grants(), [], 'and the yes is spent');
+    });
+
+    // A site with three days' prices, and an Admin's yes to the run that takes the last two away,
+    // pushed at a time the feed does not name it.
+    const withYes = async () => {
+      const site = newSite(machines);
+      site.commit({ [PRICES]: prices('1', '2', '3') }, EXCHANGE);
+      site.control.request();
+      assert.equal(await site.until(0), 1);
+      const yes = site.control.grant('exchange', { posts: [], rows: { 'share-price': ['2026-12-02', '2026-12-03'].map((day) => rowKey(checked.datasets['share-price'], { day })) } });
+      const run = site.commit({ [PRICES]: prices('1') });
+      site.control.grantCommitted('exchange', yes, run);
+      return { site, run };
+    };
+
+    test('an Admin\'s yes covers the one removal it was given for, and is no yes to a later one of the same rows, where the feed never names its push', async () => {
+      const { site } = await withYes();
+      site.control.request();
+      await site.until(15_000);
+      assert.equal(site.control.grants().length, 1, 'the removal waits, and its yes with it');
+      // The source's next run, named, holds the removal too, which its build makes by the yes.
+      site.commit({ [PRICES]: prices('1.5') }, EXCHANGE);
+      site.control.request();
+      await site.until(30_000);
+      assert.equal(site.control.record().stopped, null);
+      assert.equal(site.shown(PRICES), prices('1.5'));
+      assert.deepEqual(site.control.grants(), [], 'the removal is made, and the yes spent');
+      site.commit({ [PRICES]: prices('1.5', '2', '3') }, EXCHANGE);
+      site.control.request();
+      await site.until(45_000);
+      site.commit({ [PRICES]: prices('1.5') }, EXCHANGE);
+      site.control.request();
+      await site.until(60_000);
+      assert.equal(site.control.record().stopped?.datasets[0].count, 2, 'the same rows removed again are asked about');
+    });
+
+    test('an Admin\'s yes ends where the rows it names are back before its removal was made', async () => {
+      const { site } = await withYes();
+      site.control.request();
+      await site.until(15_000);
+      site.commit({ [PRICES]: prices('1', '2', '3.5') }, EXCHANGE);
+      site.control.request();
+      await site.until(30_000);
+      assert.deepEqual(site.control.grants(), []);
+      site.commit({ [PRICES]: prices('1') }, EXCHANGE);
+      site.control.request();
+      await site.until(45_000);
+      assert.equal(site.control.record().stopped?.datasets[0].count, 2);
+    });
+
+    test('an Admin\'s yes names only what is left of its removal, once a run after it has put one of its rows back', async () => {
+      const { site, run } = await withYes();
+      site.control.request();
+      await site.until(15_000);
+      const later = site.commit({ [PRICES]: prices('1', '2.5') });
+      site.control.request();
+      await site.until(30_000);
+      assert.deepEqual(site.control.grants().map(({ commit, rows }) => ({ commit, rows })), [{ commit: run, rows: { 'share-price': [rowKey(checked.datasets['share-price'], { day: '2026-12-03' })] } }]);
+      site.clock.now = START + 40_000;
+      site.name(later, EXCHANGE);
+      await site.until(60_000);
+      assert.equal(site.shown(PRICES), prices('1', '2.5'));
+      assert.deepEqual(site.control.grants(), []);
+    });
+
+    test('an Admin\'s yes holds while a later change to its dataset waits past ten minutes, and the removal is made once the feed names it', async () => {
+      const { site, run } = await withYes();
+      site.name(run, EXCHANGE);
+      const late = site.commit({ [PRICES]: prices('1.5') });
+      site.control.request();
+      await site.until(15_000);
+      await site.until(UNCONFIRMED_FOR + 30_000);
+      assert.deepEqual(refused(site), [{ file: PRICES, name: 'refusal.source-dataset-unconfirmed' }]);
+      assert.equal(site.control.grants().length, 1);
+      site.name(late, EXCHANGE);
+      site.commit({ [POST]: article('Another save.') }, 'edith');
+      site.control.request();
+      await site.until(UNCONFIRMED_FOR + 60_000);
+      assert.equal(site.control.record().stopped, null, 'an Editor\'s save is not stopped by it');
+      assert.equal(site.shown(PRICES), prices('1.5'));
+      assert.deepEqual(site.control.grants(), []);
     });
 
     // When a run succeeded, as the service tells the build once the run is pushed.
