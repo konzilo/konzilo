@@ -2055,7 +2055,8 @@ update_takes_backup_in() {
 # mark says, UPDATE_MARK, finishes it where its new version came up, and else brings the previous
 # version back, refusing where that would lose what was saved since. Where the site runs with that
 # mark there, it is left as it is, for a person to run that, and said; but one stopped as it took
-# its backup in again is half replaced, and started whatever runs.
+# its backup in again may be half replaced, so whether it runs or not that is `konzilo start`'s to
+# say, which refuses where it runs.
 start_site() {
 	if ! update_takes_backup_in && site_runs; then
 		[ ! -f "$UPDATE_MARK" ] || say "an update begun on this server did not finish, and the site runs, so it is left as it is: konzilo start, run as $OWNER in the site's folder, finishes the update where the new version came up, and else brings the previous version back, or refuses, saying why, where that would lose what was saved since"

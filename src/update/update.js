@@ -621,12 +621,16 @@ function filesToBringBack(server, state, { opening, command }) {
 // Refuses, for `command`, to bring the previous version back from the update `state`, `opening`
 // what is said of it and `down` what of its new version is not up, or null where it failed, where
 // that would take the backup in again over what people may have saved since: where the data had
-// moved forward, on a site that has run since. Not where the backup is taken in already, or half,
-// nor where nothing has run since the new version was stopped, since nothing is saved then.
+// moved forward, or where taking the backup in had begun, and not finished, on a site that has run
+// since. Not where the backup is taken in already, whole, nor where nothing has run since the new
+// version was stopped, since nothing is saved then.
 function lossRefused(server, state, { opening, command, down }) {
-  if (state.backIn || (state.stopped && !server.runs())) return;
+  const { backIn = null, stopped = false } = state;
+  if (backIn?.done || ((stopped || backIn) && !server.runs())) return;
   const back = `Bringing Konzilo ${state.inUse}, at ${state.from.slice(0, 8)}, back`;
   const letGo = `run ${command} --replace, which brings the previous version back`;
+  // A site a restore left half replaced says nothing by its data.
+  if (backIn) throw new UpdateRefusal(`${opening}. It had begun to take the backup in again, which did not finish, and the site runs, so it may have been saved on since: what was cannot be told. Taking the backup in, taken before the update at ${state.at}, replaces it all, so nothing is changed. To keep what was saved since, back the site up as it stands first. To let it go, ${letGo}`);
   let after;
   try {
     after = server.dataVersions();

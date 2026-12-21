@@ -784,8 +784,8 @@ test('leaves the mark where a step of bringing the previous version back fails, 
 test('tries again at the next start to bring the previous version back, from the step that failed, a backup half taken in taken in whole, whatever the data then says', async () => {
   const opening = 'Konzilo 0.43.1, at bbbbbbbb, did not come up on this server, and bringing the previous version back did not finish';
   const half = { ...UPDATING, failed: true, stopped: true, backIn: { moved: ['service'], done: false } };
-  // The restore it left, marked as unfinished too, is this one's.
-  const { server, steps } = standIn({ updating: half, unfinished: '/srv/konzilo/restore-unfinished', after: { forgejo: null, service: null } });
+  // The restore it left, marked as unfinished too, is this one's; it left the site stopped.
+  const { server, steps } = standIn({ updating: half, runs: false, unfinished: '/srv/konzilo/restore-unfinished', after: { forgejo: null, service: null } });
   const said = [];
   assert.deepEqual(await startSite(server, { log: (line) => said.push(line) }), { release: '0.43.0' });
   assert.deepEqual(steps, ['verify', 'failed 0.43.1', 'stop', 'reset', 'mark', 'restore', 'mark', 'up', 'unmark']);
@@ -795,12 +795,30 @@ test('tries again at the next start to bring the previous version back, from the
   assert.deepEqual(await startSite(whole.server), { release: '0.43.0' });
   assert.deepEqual(whole.steps, ['verify', 'failed 0.43.1', 'stop', 'reset', 'up', 'unmark']);
   // An update brings it back too, and says that the version did not come up, not to take it again.
-  const { error } = await updated(standIn({ updating: half }).server);
+  const { error } = await updated(standIn({ updating: half, runs: false }).server);
   assert.ok(error instanceof UpdateFailure && error.broughtBack, error?.stack);
   assert.ok(error.message.startsWith(`${opening}. Konzilo 0.43.0, at aaaaaaaa, runs again, `), error.message);
   assert.match(error.message, /\. konzilo update tries Konzilo 0\.43\.1 again, unless a newer release of its major is out by then$/);
   // A restore begun by hand after it that did not finish refuses the start, as any does.
   await assert.rejects(startSite(standIn({ updating: { ...half, backIn: { moved: ['service'], done: true } }, unfinished: '/srv/konzilo/restore-unfinished' }).server), UpdateRefusal);
+});
+
+// Such as where the backup's destination did not answer, before the restore changed anything, and a
+// person got the site up again meanwhile, by konzilo compose start.
+test('refuses to take a backup it had begun to take in again over a site that runs since, asking nothing of its data, which may be half replaced', async () => {
+  const half = { ...UPDATING, failed: true, stopped: true, backIn: { moved: ['service'], done: false } };
+  const running = standIn({ updating: half, unfinished: '/srv/konzilo/restore-unfinished' });
+  const { error } = await started(running.server);
+  assert.ok(error instanceof UpdateRefusal, error?.stack);
+  assert.match(error.message, /had begun to take the backup in again, which did not finish, and the site runs, so it may have been saved on since: what was cannot be told/);
+  assert.match(error.message, /[Nn]othing is changed/);
+  assert.match(error.message, /konzilo start --replace/);
+  assert.deepEqual(running.steps, ['verify']);
+  assert.equal(running.marked, half);
+  // A person's word takes it in, whole.
+  const told = standIn({ updating: half, unfinished: '/srv/konzilo/restore-unfinished' });
+  assert.deepEqual((await started(told.server, { replace: true })).done, { release: '0.43.0' });
+  assert.ok(told.steps.includes('restore'), told.steps.join(' '));
 });
 
 test('records a release that did not come up, which an update tries again, saying so, and not one whose files alone were new', async () => {
