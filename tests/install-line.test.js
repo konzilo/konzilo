@@ -13,7 +13,10 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { written } from '../scripts/install-script.js';
-import { bySsh, holdsCredentials } from '../src/update/update.js';
+import { siteHoldOf } from '../src/update/site-hold.js';
+import { bySsh, holdsCredentials } from '../src/update/site-git.js';
+import { shellWords } from '../acceptance/lib/own-server.js';
+import { flockIn } from './lib/flock.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const LINE = join(core, 'compose/konzilo-install.sh');
@@ -221,7 +224,7 @@ test('restores the site where --restore asks and the project holds nothing, and 
   assert.equal(restoring([]).out, 'changed=0\n');
   const held = restoring(['--restore'], 'HELD=1;');
   assert.equal(held.out, 'changed=0\n', 'a project that holds data is left as it is');
-  assert.equal(held.err, `konzilo-install: the site's Forgejo volume, site_forgejo-data, is there already, so --restore brings nothing back, and the site starts with what it holds. To bring it back from its newest backup over that, run konzilo restore --replace in ${join(root, 'srv/konzilo/site')}, as konzilo, which removes what the site holds first\n`);
+  assert.equal(held.err, `konzilo-install: the site's Forgejo volume, site_forgejo-data, is there already, so --restore brings nothing back, and the site starts with what it holds. To bring it back from its newest backup over that, which removes what the site holds first, run: sudo -u konzilo -i sh -c 'cd site && konzilo restore --replace'\n`);
   const failed = restoring(['--restore'], 'FAILS=1;');
   assert.equal(failed.status, 1);
   assert.equal(failed.out, `ran ${command} restore\n`);
@@ -230,33 +233,52 @@ test('restores the site where --restore asks and the project holds nothing, and 
   const without = restoring([], 'HELD=1;');
   assert.equal(without.status, 1);
   assert.equal(without.out, '');
-  assert.equal(without.err, `konzilo-install: a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by konzilo import, remove ${mark} and run the line again\n`);
+  assert.equal(without.err, `konzilo-install: a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by hand, remove ${mark} and run the line again\n`);
   assert.equal(restoring(['--restore'], 'HELD=1;').out, `ran ${command} restore --replace\nchanged=1\n`);
+  // An import's names the import, by its own arguments.
+  writeFileSync(mark, '2026-12-17T12:00:00Z\nkonzilo import --replace /srv/konzilo/site.konzilo\n');
+  const importing = restoring([], 'HELD=1;');
+  assert.equal(importing.status, 1);
+  assert.equal(importing.err, 'konzilo-install: an import begun on this server did not finish, so the site is not started, since it holds neither what it held nor the archive\'s site whole. To import it again, over what that one left, run this, and then the line again: sudo -u konzilo -i sh -c \'cd site && konzilo import --replace /srv/konzilo/site.konzilo\'\n');
+  rmSync(mark);
   assert.equal(existsSync(mark), false);
   assert.equal(restoring(['--restore']).out, `ran ${command} restore\nchanged=1\n`);
 }));
 
-// An update that was stopped half way leaves its mark: `konzilo start` brings the previous version
-// back, or finishes the update where it had passed. Where the containers are all up, on the new
-// version, people may have saved since, which bringing the previous one back may take away, so the
-// line leaves that to a person's own word, and says so.
+// The builder runs on, though Docker never starts it again by itself, so that one a restart of the
+// server left stopped is no site that runs.
+test('takes a site for one that runs only where each program that runs on does, the builder too, and each that runs once is done', () => {
+  const config = ['name: site', 'services:', '  builder:', '    healthcheck:', '      test:', '        - CMD', '    restart: "no"', '  seed:', '    restart: "no"', '  web:', '    healthcheck:', '      test:', '        - CMD', '    restart: unless-stopped', 'volumes:', '  state:', '    name: site_state', ''].join('\n');
+  const runs = (...containers) => line([], `site_compose() { case "$*" in 'config --services') printf 'web\\nseed\\nbuilder\\n' ;; config) printf '%s' ${shellWords([config])} ;; ps*) printf '%s\\n' ${shellWords(containers)} ;; esac; }; if site_runs; then echo runs; else echo down; fi`).out;
+  assert.equal(runs('builder running 0 healthy', 'seed exited 0 ', 'web running 0 healthy'), 'runs\n');
+  assert.equal(runs('builder exited 0 ', 'seed exited 0 ', 'web running 0 healthy'), 'down\n', 'a builder that ended with 0');
+  assert.equal(runs('builder running 0 healthy', 'seed exited 1 ', 'web running 0 healthy'), 'down\n');
+  assert.equal(runs('builder running 0 starting', 'seed exited 0 ', 'web running 0 healthy'), 'down\n');
+  assert.equal(runs('seed exited 0 ', 'web running 0 healthy'), 'down\n');
+});
+
+// An update that was stopped half way leaves its mark: `konzilo start` finishes it where its new
+// version came up, and else brings the previous version back. A site that runs is one people may
+// have saved on since, so the line leaves that to a person's own word, and says so.
 test('starts a site an update left unfinished by konzilo start, but leaves alone one that runs, saying what is left', () => inFolder((root) => {
   const mark = join(root, 'srv/konzilo/update-unfinished');
   const restoreMark = join(root, 'srv/konzilo/restore-unfinished');
   mkdirSync(join(root, 'srv/konzilo'), { recursive: true });
-  const starting = ({ runs = true } = {}) => line([], `settings_read=KONZILO_SITE=site; cd() { :; }; docker() { :; }; site_runs() { ${runs ? ':' : 'false'}; }; as_owner() { echo "ran $*"; }; restore_site; start_site; echo "changed=$changed"`, { root });
+  const starting = ({ runs = true, starts = true } = {}) => line([], `settings_read=KONZILO_SITE=site; cd() { :; }; docker() { :; }; site_runs() { ${runs ? ':' : 'false'}; }; as_owner() { echo "ran $*"; ${starts ? ':' : 'false'}; }; restore_site; start_site; echo "changed=$changed"`, { root });
   const command = join(root, 'usr/local/bin/konzilo');
   assert.equal(starting().out, 'changed=0\n');
   writeFileSync(mark, `${JSON.stringify({ version: '0.42.1' })}\n`);
   const running = starting();
   assert.equal(running.out, 'changed=0\n');
-  assert.match(running.err, /^konzilo-install: an update begun on this server did not finish, and the site runs, so it is left as it is: konzilo start, run as konzilo in the site's folder, brings the previous version back, or finishes the update where it had passed; where the new version had moved the site's data forward, what was saved since the update began is lost then$/m);
+  assert.match(running.err, /^konzilo-install: an update begun on this server did not finish, and the site runs, so it is left as it is\. To finish the update where the new version came up, or else bring the previous version back, or be told why not where that would lose what was saved since, run: sudo -u konzilo -i sh -c 'cd site && konzilo start'$/m);
   assert.equal(starting({ runs: false }).out, `ran ${command} start\nchanged=1\n`);
+  // What it refused with names its commands as the site's own account runs them, and root reads it.
+  assert.match(starting({ runs: false, starts: false }).err, /^konzilo-install: the site did not start, as said above; once it is fixed, run the line again\. Each konzilo command given above runs as konzilo, such as: sudo -u konzilo -i sh -c 'cd site && konzilo start --replace'$/m);
   // Stopped as it took its backup in again, the site is half replaced, whatever runs.
   writeFileSync(mark, `${JSON.stringify({ backIn: { moved: ['service'], done: false } })}\n`);
   const marked = starting();
   assert.equal(marked.out, `ran ${command} start\nchanged=1\n`);
-  assert.match(marked.err, /^konzilo-install: an update begun on this server did not finish: bringing the previous version back, or finishing the update where it had passed, by konzilo start, once its images' signatures are checked$/m);
+  assert.match(marked.err, /^konzilo-install: an update begun on this server did not finish: finishing it where the new version came up, or else bringing the previous version back, by konzilo start, once its images' signatures are checked$/m);
   // A restore of the update's own, which it left as it took its backup in again, is taken again by
   // konzilo start; any other refuses the start.
   writeFileSync(restoreMark, '');
@@ -687,3 +709,35 @@ test('is given in the guide with the release it is of and its SHA-256, which the
     assert.match(sum, /^[0-9a-f]{64}$/);
   }
 });
+
+// One command at a time changes a server's site (src/update/site-hold.js), the line among them: it
+// holds the site as Konzilo's commands do, from before it changes anything, by the same file.
+const owner = 'as_owner() { "$@"; }; id() { return 0; }';
+test('holds the site while it runs, and refuses, changing nothing, while a command that changes the site does', () => inFolder((root) => {
+  mkdirSync(join(root, 'srv/konzilo/site'), { recursive: true });
+  const file = siteHoldOf(join(root, 'srv/konzilo/site'));
+  const env = { PATH: `${flockIn(join(root, 'bin'))}:${process.env.PATH}` };
+  // A second run while the first goes on, and a command that asks for the site as Konzilo's do.
+  const both = line([], `${owner}; hold_site; hold_site; echo "held=$KONZILO_HOLDS_SITE"; exec 8<"$SITE_HOLD"; flock -n 8 || echo refused; KONZILO_INSTALL_SOURCED=1 bash -c 'source "$0"; ${owner}; hold_site; echo changed' "$0"`, { root, env });
+  assert.equal(both.out, 'held=9\nrefused\n');
+  const [command, since] = readFileSync(file, 'utf8').split('\n');
+  assert.equal(command, 'the install line');
+  assert.match(since, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+  assert.equal(both.err, `konzilo-install: the install line, begun at ${since}, still runs on this site, so the line changes nothing meanwhile: run it again once that has ended\n`);
+  assert.equal(both.status, 1);
+  // Words older than the holder, whose process has ended, are not shown as its own, while what a
+  // command that was stopped started is said to be that.
+  const refused = (words) => line([], `${owner}; exec 8<>"$SITE_HOLD"; flock -n 8; printf '%s' '${words}' >"$SITE_HOLD"; KONZILO_INSTALL_SOURCED=1 bash -c 'source "$0"; ${owner}; hold_site' "$0"`, { root, env }).err;
+  assert.equal(refused(''), 'konzilo-install: another command still runs on this site, so the line changes nothing meanwhile: run it again once that has ended\n');
+  assert.equal(refused('konzilo update\n2026-12-17T12:00:00Z\n99999999\n'), 'konzilo-install: konzilo update, begun at 2026-12-17T12:00:00Z, was stopped, but what it started still runs on this site, so the line changes nothing meanwhile: run it again once that has ended\n');
+  // Its words left there hold nothing, once it has ended.
+  assert.equal(line([], `${owner}; hold_site; echo goes on`, { root, env }).out, 'goes on\n');
+}));
+
+test('holds the site before it asks or changes anything, and on a new server as soon as it has the account that owns it', () => inFolder((root) => {
+  const steps = ['check_system', 'restore_key', 'kept_files', 'gather', 'system_packages', 'owner_account', 'docker_engine', 'firewall', 'konzilo_command', 'site_folder', 'server_settings', 'site_release', 'read_settings', 'secrets', 'restore_site', 'start_site', 'tell'];
+  const ran = (there) => line([], `for one in ${steps.join(' ')}; do eval "$one() { echo $one; }"; done; as_owner() { :; }; id() { ${there ? ':' : 'false'}; }; take_hold() { echo hold; }; main`, { root }).out.split('\n').filter(Boolean);
+  mkdirSync(join(root, 'srv/konzilo'), { recursive: true });
+  assert.deepEqual(ran(true), ['check_system', 'hold', ...steps.slice(1)]);
+  assert.deepEqual(ran(false), [...steps.slice(0, 6), 'hold', ...steps.slice(6)]);
+}));

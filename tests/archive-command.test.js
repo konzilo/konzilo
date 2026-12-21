@@ -249,6 +249,7 @@ test('reads the project as Compose resolves it, under a project name of its own'
     site: 'acme',
     volumes: { 'forgejo-data': 'acme-copy_forgejo-data', state: 'acme-copy_state' },
     images: { core: 'konzilo-builder:acme', forgejo: CONFIG.services.forgejo.image },
+    builds: false,
     forgejo: '17.0.2',
     hosts: ['localhost'],
     local: true,
@@ -258,6 +259,8 @@ test('reads the project as Compose resolves it, under a project name of its own'
   for (const [name, host] of [['KONZILO_SITE_ORIGIN', 'acme.example'], ['KONZILO_ADMIN_ORIGIN', 'admin.acme.example'], ['KONZILO_FORGEJO_ORIGIN', 'git.acme.example'], ['KONZILO_PREVIEW_ORIGIN', 'preview.acme.example']]) server.services.builder.environment[name] = `https://${host}`;
   assert.deepEqual(projectOf(server).hosts, ['acme.example', 'admin.acme.example', 'git.acme.example', 'preview.acme.example']);
   assert.equal(projectOf(server).local, false);
+  // A checkout's Compose file builds the core's image, and a release's names it.
+  assert.equal(projectOf({ ...CONFIG, services: { ...CONFIG.services, seed: { ...CONFIG.services.seed, build: { context: '/checkout' } } } }).builds, true);
   assert.throws(() => projectOf({ name: 'x', services: {} }), { name: 'ProjectRefusal', message: /not a Konzilo site/ });
 });
 
@@ -292,6 +295,7 @@ test('refuses, before anything changes, what an import cannot take', () => {
   assert.equal(refusalOf(manifest({ site: 'harbour' }), local, { bundled: true }), null, 'a site renamed on the move, told by its commit');
   assert.match(refusalOf(manifest(), local, { bundled: false }), /lacks the commit/);
   assert.match(refusalOf(manifest({ site: 'other' }), local, { bundled: false }), /lacks the commit/, 'another site, whatever its name');
+  assert.equal(refusalOf(manifest(), server, { bundled: false, changed: ['.env', 'package.json'] }), 'this folder\'s site repository is not the one the archive was made of. The archive\'s files would take the place of this folder\'s, which konzilo new-site made, but these have been changed by hand since: .env, package.json. Nothing is changed. Set those changes aside by git stash, which git stash pop brings back, and run it again');
   assert.match(refusalOf(manifest(), server, { bundled: true }), /whole archive is of a local copy.* Export the local copy scrubbed/);
   assert.equal(refusalOf(manifest({ hosts: [] }), server, { bundled: true }), null, 'an archive that names no host is no local copy\'s');
   assert.equal(refusalOf(manifest({ hosts: ['acme.example'] }), server, { bundled: true }), null, 'a live site\'s whole archive');

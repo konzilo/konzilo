@@ -7,7 +7,7 @@
 // with a key of its own, and the address one it serves on the loopback (tests/lib/launcher-releases.js).
 
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -500,4 +500,22 @@ describe('run from a folder a symbolic link leads to', () => {
     assert.equal(ran.status, 1, ran.stderr);
     assert.match(ran.stderr, /^konzilo: the release address \S+ did not answer/);
   });
+});
+
+test('hands the open file by which the install line holds the site on to the release\'s command, as the one that command knows it by', async (t) => {
+  const at = site('held', { konzilo: '0.43' });
+  const listed = await releaseAddress({ folder: releases, published: ['v0.43.0'] });
+  t.after(() => listed.close());
+  const store = join(folder, 'store-held');
+  const handed = join(folder, 'handed');
+  writeFileSync(handed, 'the site\'s hold\n');
+  // What the release's command would be handed, as a shell the launcher runs under holds it.
+  const run = (holds, redirect = '') => new Promise((done) => execFile('sh', ['-c', `exec '${process.execPath}' '${LAUNCHER}' code ${redirect}`], { cwd: at, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: join(folder, 'home'), KONZILO_STORE: store, KONZILO_SIGNING_PUBLIC_KEY: keyFile, KONZILO_RELEASE_ADDRESS: listed.address, STAND_IN_READS: '3', KONZILO_HOLDS_SITE: holds } }, (error, stdout, stderr) => done({ status: error?.code ?? 0, stdout, stderr })));
+  const held = await run('9', `9<'${handed}'`);
+  assert.equal(held.status, 0, held.stderr);
+  assert.deepEqual([JSON.parse(held.stdout).holds, JSON.parse(held.stdout).read], ['3', 'the site\'s hold\n']);
+  // Named, but not open, as where a program between the two closed it, it is not handed on.
+  const closed = await run('9');
+  assert.equal(closed.status, 0, closed.stderr);
+  assert.deepEqual([JSON.parse(closed.stdout).holds, JSON.parse(closed.stdout).read], ['9', null]);
 });

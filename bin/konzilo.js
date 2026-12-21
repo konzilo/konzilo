@@ -28,15 +28,21 @@ import { join } from 'node:path';
 import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
 import { firstPassword } from '../src/archive/first-password.js';
-import { importSite, OtherMajor } from '../src/archive/import.js';
+import { ImportBroke, importSite, LaterRelease, OtherMajor } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
 import { Refusal } from '../src/archive/refusal.js';
 import { restoreSaid, restoreSite, snapshotsOf } from '../src/archive/restore.js';
 import { coreVersion } from '../src/archive/version.js';
 import { momentOf } from '../src/format/moment.js';
-import { commandHandOver } from '../src/update/hand-over.js';
-import { markedRestore } from '../src/update/restore-mark.js';
-import { checkImages, serverOf, startSite, UpdateFailure, updateSite } from '../src/update/update.js';
+import { commandHandOver, handedArgs } from '../src/update/hand-over.js';
+import { markedWhile } from '../src/update/restore-mark.js';
+import { shellWord } from '../src/update/shell-word.js';
+import { mustOwn } from '../src/update/site-account.js';
+import { holdSite } from '../src/update/site-hold.js';
+import { UpdateFailure } from '../src/update/refusals.js';
+import { checkImages } from '../src/update/release-images.js';
+import { holdsCredentials } from '../src/update/site-git.js';
+import { serverOf, startSite, updateSite } from '../src/update/update.js';
 import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
 import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
 
@@ -46,15 +52,27 @@ const [command, ...rest] = args;
 const folder = process.cwd();
 
 const onServer = existsSync(join(folder, 'server.env'));
-// On a server, `import` and `restore` are handed to the release that is to run them, which records
-// itself as the one in use (src/update/hand-over.js), and end as it ended.
-const handing = commandHandOver({ folder, args, log });
+// On a server, `import` and `restore` run at the release in use, or are handed to the one what they
+// bring back needs, which records itself as the one in use (src/update/hand-over.js), and end as it
+// ended.
+let held = null;
+const handing = commandHandOver({ folder, args, log, held: () => held });
+// On a server, a command runs as the account that owns the site's folder (src/update/site-account.js),
+// once what it was asked is one it can take. An address that holds a password is not said again.
+const own = () => {
+  if (onServer) mustOwn(folder, args.some(holdsCredentials) ? [command] : args);
+};
+// On a server, a command that changes the site holds it against any other until it ends
+// (src/update/site-hold.js); one handed on runs by another release than the site's.
+const hold = async () => {
+  if (onServer) held = await holdSite(folder, `konzilo ${command}`, { log, release: process.env.KONZILO_HANDED_ON ? undefined : process.env.KONZILO_RELEASE });
+};
 const endAs = ({ status, signal }) => {
   if (signal) process.kill(process.pid, signal);
   process.exit(status ?? 1);
 };
-const toNewest = async () => {
-  const ended = await handing.toNewest();
+const atFitting = async () => {
+  const ended = await handing.toFitting();
   if (ended) endAs(ended);
 };
 
@@ -87,16 +105,25 @@ try {
     process.stdout.write(`${made.file}\n`);
   } else if (command === 'import') {
     const { file, replace, identities } = importRequest(rest);
-    await toNewest();
+    own();
+    await hold();
+    await atFitting();
     const unlock = await unlockFor(file, identities);
-    const manifest = await importSite({ folder, file, unlock, replace, log, ...handing.files });
-    handing.done();
+    // On a server, marked while it has begun to replace the site's data and not finished, as a
+    // restore is.
+    const bring = (changing) => importSite({ folder, file, unlock, replace, log, changing, ...handing.files });
+    const manifest = await (onServer ? markedWhile(folder, bring, handedArgs(args)) : bring());
+    handing.done(manifest, handedArgs(args));
     log(`imported the site ${manifest.site}, as made ${manifest.made}. Start it with: ${onServer ? 'konzilo start' : 'docker compose up --wait'}`);
     if (manifest.visitorsLeftOnServer) log('the archive held no visitors\' data, no form\'s submission and no consent record: the export left it on the server. Changes made here go back to the live site as code, through the site repository, never as an archive');
     if (manifest.kind === 'scrubbed') log('the archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
   } else if (command === 'restore') {
     const request = restoreRequest(rest);
-    if (!request.list) await toNewest();
+    own();
+    if (!request.list) {
+      await hold();
+      await atFitting();
+    }
     // On a server, the core's images the site pins are checked before the backup's runs, and the
     // restore is marked until it has finished, so that nothing starts a site it left half made.
     if (onServer) await checkImages(serverOf({ folder, key: request.key }), { log });
@@ -106,18 +133,22 @@ try {
       for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${momentOf(time)}\n`);
     } else {
       const restore = (changing) => restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing, files: handing.files, server: onServer });
-      const restored = await (onServer ? markedRestore(folder, restore) : restore());
-      handing.done();
+      const restored = await (onServer ? markedWhile(folder, restore) : restore());
+      handing.done(restored.manifest, ['restore', '--replace', ...(request.destination === 1 ? [] : ['--destination', String(request.destination)]), ...(request.key ? ['--key', request.key] : []), restored.snapshot.short ?? restored.snapshot.id.slice(0, 8)]);
       for (const line of restoreSaid(restored, request.destination, { server: onServer })) log(line);
       process.stdout.write(`${restored.snapshot.id}\n`);
     }
   } else if (command === 'start') {
-    const { key } = serverRequest(command, rest);
-    await startSite(serverOf({ folder, key }), { log });
+    const { key, replace } = serverRequest(command, rest);
+    own();
+    await hold();
+    await startSite(serverOf({ folder, key }), { log, replace });
     log('the site is started');
   } else if (command === 'update') {
-    const { key, releaseOnly, major, repository } = serverRequest(command, rest);
-    const { updated } = await updateSite(serverOf({ folder, key }), { log, releaseOnly, major, repository });
+    const { key, replace, releaseOnly, major, repository } = serverRequest(command, rest);
+    own();
+    await hold();
+    const { updated } = await updateSite(serverOf({ folder, key }), { log, replace, releaseOnly, major, repository });
     process.stdout.write(`${updated ? 'updated' : 'up to date'}\n`);
   } else if (command === 'first-password') {
     const { name } = firstPasswordRequest(rest);
@@ -127,6 +158,7 @@ try {
   } else if (DEVELOPER_COMMANDS.includes(command)) {
     // A site's folder as Konzilo's command names it (src/launcher), else the working folder; the
     // release in use as it names it, else this one's.
+    if (command === 'eject') await hold();
     const gitConfig = (key) => {
       try {
         return execFileSync('git', ['config', key], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -144,13 +176,17 @@ try {
     process.stderr.write(`konzilo: ${error.message}\nTry 'konzilo${own} --help' for more information.\n`);
     process.exit(2);
   }
-  if (error instanceof OtherMajor) endAs(await handing.toMajor(error));
+  if (error instanceof OtherMajor || error instanceof LaterRelease) endAs(await handing.toRelease(error));
   if (error instanceof PassphraseRefusal && error.interrupted) process.exit(130);
   // An update that did not come up, or was stopped half way, after the previous version came back,
   // 3, or not, 4, as its help says, for a timer to tell from a refusal, which changed nothing.
   if (error instanceof UpdateFailure) {
     log(error.message);
     process.exit(error.broughtBack ? 3 : 4);
+  }
+  if (error instanceof ImportBroke) {
+    log(`the import broke while ${error.step}: ${error.message.replace(/\.$/, '')}. The site holds neither what it held nor the archive's site whole, so it is not to be started. Once that is put right, run:\n  ${['konzilo', ...handedArgs(args)].map(shellWord).join(' ')}\n  ${onServer ? 'konzilo start' : 'docker compose up --wait'}`);
+    process.exit(1);
   }
   if (error instanceof Refusal) {
     log(error.message);

@@ -1,86 +1,145 @@
-// On a server, `konzilo import` and `konzilo restore` run at the newest release of the major the
-// site's files name (ADR 0006, ADR 0013), never an older one than the release in use: where the
-// release address lists a newer one of it than the release that runs the command, it is taken into
-// the release store, each file checked against its signature, and the command handed to it, which
-// records it as the one in use once it has passed. A release that did not come up on the site, as
-// `konzilo update` recorded it, is passed over, since a command that takes a site's data in is no
-// word to try it again; and while an update begun on the server has not finished, the command runs
-// at the release in use, which the previous version is brought back by.
+// On a server, `konzilo import` and `konzilo restore` run at the release in use (ADR 0006, ADR
+// 0013), whatever newer one is out, since a site is brought back most often when it is down, and by
+// the release it is known to come up on; `konzilo update` takes a newer one afterwards. The command
+// is handed to another release only where what it brings back, or the site, needs it, saying which
+// and why, nothing changed before:
 //
-// Where a site's folder takes an archive's files, which name another major (src/archive/import.js),
-// the command is handed to the newest release of theirs before anything is changed; that release
-// takes the files, and is recorded as the one in use as it does. The release a command is handed to
-// runs as Konzilo's command runs it (src/launcher/main.js): its own command, on Node from its image
-// on a server, with its Compose files; and it hands the command on to no newer one of its major,
-// having been chosen as the newest.
+//   - the site's files name another, newer major than the release in use: to the newest of theirs;
+//   - a site's folder takes an archive's files, which name another major (src/archive/import.js): to
+//     the newest release of theirs;
+//   - a later release than the one in use made what is brought back, whose data the one in use
+//     cannot read: to the first release that reads it, which is the one that made it where the
+//     address still lists that, of the major the site's files name, or its own where the folder takes
+//     its files;
+//   - the release in use did not come up on the site, as `konzilo start` recorded it after it was
+//     taken so: to the one before it, else to the newest other of its major.
+//
+// Each is taken into the release store from the release address, each file checked against its
+// signature, and records itself as the one in use once the command has passed. A release that did not
+// come up on the site, as `konzilo update` or `konzilo start` recorded it, is passed over, since a
+// command that takes a site's data in is no word to try it again; and while an update begun on the
+// server has not finished, the command runs at the release in use, which the previous version is
+// brought back by. The release a command is handed to runs as Konzilo's command runs it
+// (src/launcher/main.js): its own command, on Node from its image on a server, with its Compose
+// files; and it hands the command on only where what is brought back turns out to need another.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { AddressSilence, listedReleases } from '../launcher/address.js';
-import { keyFileOf, runCommand } from '../launcher/main.js';
-import { compareVersions, majorOf, releaseToTake } from '../launcher/pick.js';
+import { HANDED, HOLDS_SITE, keyFileOf, runCommand } from '../launcher/main.js';
+import { compareMajors, compareVersions, majorOf, releaseToTake, versionOf } from '../launcher/pick.js';
 import { SignatureRefusal } from '../launcher/signatures.js';
 import { LauncherRefusal, siteOf } from '../launcher/site.js';
-import { commandOf, coreOf, failedReleases, FetchFailure, fetchRelease, nodeFromImage, recordUse, storeOf } from '../launcher/store.js';
+import { commandOf, coreOf, failedReleases, FetchFailure, fetchRelease, nodeFromImage, holdRelease, recordFailed, recordUse, siteRecord, stored, storeOf } from '../launcher/store.js';
 import { Refusal } from '../archive/refusal.js';
 import { coreVersion } from '../archive/version.js';
-import { endUnfinishedUpdate, unfinishedUpdate } from './update.js';
+import { holdsOwnTemplates } from '../built-in-templates.js';
+import { shellWord } from './shell-word.js';
+import { gitOf } from './site-git.js';
+import { endUnfinishedUpdate } from './stopped-update.js';
+import { unfinishedUpdate } from './update-mark.js';
 
 // What keeps a command from the release it is to be handed to, said in plain words, nothing of the
 // site's changed.
 export class HandOverRefusal extends Refusal {}
 
-// Whether `error` is why a release could not be taken, which its words say: the address silent, a
-// file that did not come or does not check, or a release that is not what it says.
-const untaken = (error) => [AddressSilence, FetchFailure, SignatureRefusal, LauncherRefusal].some((kind) => error instanceof kind);
-
-// The newest release of `major` the address `address` lists but those of `failed`, no older than
-// `notBefore` where it is given, taken into the store `store`, each file checked against the key
-// `key`, in PEM, for a server where `server` is set: { version, passed }, `version` null where the
-// address lists none, and `passed` those of `failed` that are newer, or all it lists of the major.
-async function newest({ store, address, key, major, notBefore = null, failed = [], server, fetch }) {
+// The release of `major` the address `address` lists that `pick(versions)` gives of its releases but
+// those of `failed`, no older than `notBefore` where it is given, taken into the store `store`,
+// each file checked against the key `key`, in PEM, for a server where `server` is set: { version,
+// passed }, `version` null where the address lists none, and `passed` those of `failed`, of the major
+// and no older either, that `pick` would have given before it, or all of them where it gave none.
+async function taken({ store, address, key, major, notBefore = null, failed = [], server = true, fetch }, pick) {
   const { releases } = await listedReleases({ address, store, maxAge: 0, fetch });
-  const listed = releases.map((one) => one.version);
-  const version = releaseToTake({ releases: listed.filter((one) => !failed.includes(one)), major, inUse: notBefore });
-  const passed = listed.filter((one) => failed.includes(one) && majorOf(one) === major && (version === null || compareVersions(one, version) > 0)).sort(compareVersions);
-  if (version !== null && version !== notBefore) await fetchRelease({ store, release: releases.find((one) => one.version === version), key, server, fetch });
+  const listed = releases.map((one) => one.version).filter((one) => majorOf(one) === major && versionOf(one).pre.length === 0 && (notBefore === null || compareVersions(one, notBefore) >= 0));
+  const version = pick(listed.filter((one) => !failed.includes(one)));
+  const passed = listed.filter((one) => failed.includes(one) && (version === null || pick([one, version]) === one)).sort(compareVersions);
+  // Held from before it is there, so that another command's launcher does not remove it meanwhile.
+  if (version !== null) {
+    holdRelease(store, version);
+    await fetchRelease({ store, release: releases.find((one) => one.version === version), key, server, fetch });
+  }
   return { version, passed };
 }
+
+// Of the versions `listed`, of one major and none a pre-release, the newest, and the oldest, or null.
+const newest = (listed) => releaseToTake({ releases: listed, major: null, inUse: null });
+const oldest = (listed) => [...listed].sort(compareVersions)[0] ?? null;
 
 // What is said of the releases `passed` as each is passed over.
 const passedSaid = (passed) => `passing over ${passed.map((version) => `Konzilo ${version}`).join(' and ')}, which did not come up on this site`;
 
-// A newer release of the site's major `major` than `running`, the release that runs the command,
-// that is none of `failed`, those that did not come up on the site, taken into the store: its
-// version, or null where there is none, or it cannot be taken, which `say` says, so that the release
-// in use runs.
-export async function newerOfMajor({ store, address, key, major, running, failed = [], server = true, say = () => {}, fetch }) {
+// taken(), or, where the release cannot be taken for a reason its words say, what `refused(error)`
+// gives.
+async function takenOr(given, pick, refused) {
   try {
-    const { version, passed } = await newest({ store, address, key, major, notBefore: running, failed, server, fetch });
-    const newer = version === running ? null : version;
-    if (passed.length > 0) say(`${passedSaid(passed)}${newer === null ? `: running Konzilo ${running}, the release in use` : ''}`);
-    return newer;
+    return await taken(given, pick);
   } catch (error) {
-    if (!untaken(error)) throw error;
-    say(`${error.message}: running Konzilo ${running}, the release in use`);
-    return null;
+    if ([AddressSilence, FetchFailure, SignatureRefusal, LauncherRefusal].some((kind) => error instanceof kind)) return refused(error);
+    throw error;
   }
 }
 
-// The newest release of `major`, the major an archive's files name, which a server's site takes in
-// place of its own, that is none of `failed`, taken into the store: its version, what is passed over
-// said by `say`; a HandOverRefusal where there is none, or it cannot be taken.
-export async function releaseForFiles({ store, address, key, major, failed = [], server = true, say = () => {}, fetch }) {
-  let found;
-  try {
-    found = await newest({ store, address, key, major, failed, server, fetch });
-  } catch (error) {
-    if (untaken(error)) throw new HandOverRefusal(`${error.message}, so nothing is taken`);
-    throw error;
-  }
+// Each of these takes `given`: { store, address, key, failed, server, say, fetch }, the release
+// store, the address, the key a release's files are checked against, in PEM, the releases that did
+// not come up on the site, whether it is a server's, and what says a line.
+
+// The newest release of `major`, the major the site's files name, no older than `running`, the
+// release that runs the command, and none that did not come up, taken into the store: its version,
+// or null where there is none but `running`, or it cannot be taken, which is said, so that the
+// release in use runs.
+export async function newerOfMajor({ major, running, say = () => {}, ...given }) {
+  const found = await takenOr({ ...given, major, notBefore: running }, newest, (error) => {
+    say(`${error.message}: running Konzilo ${running}, the release in use`);
+    return null;
+  });
+  if (found === null) return null;
   const { version, passed } = found;
-  if (version === null) throw new HandOverRefusal(`the release address ${address} lists no release of ${major}${passed.length > 0 ? ` but ${passed.join(' and ')}, which did not come up on this site` : ''}, which the archive's site files name as engines.konzilo in package.json, so nothing is taken`);
+  const newer = version === running ? null : version;
+  if (passed.length > 0) say(`${passedSaid(passed)}${newer === null ? `: running Konzilo ${running}, the release in use` : ''}`);
+  return newer;
+}
+
+// The release a site is brought back at in place of `running`, the release in use, which did not
+// come up on it: `before`, the one it ran before, where it is of the major `major` the site's files
+// name and did come up, else the newest other of the major, taken into the store: { version, what,
+// passed }, `what` it is, said, and `passed` the others that did not come up either, passed over;
+// `version` null where there is none, and `unknown` why where that cannot be told, or it cannot be
+// taken.
+export async function releaseInstead({ store, major, running, before = null, failed = [], ...given }) {
+  const other = { ...given, store, major, failed: [...failed, running] };
+  const unknown = (error) => ({ version: null, unknown: error.message });
+  if (before && majorOf(before) === major && !other.failed.includes(before)) {
+    if (stored(store, before)) return { version: before, what: 'the one before it', passed: [] };
+    const found = await takenOr(other, (listed) => (listed.includes(before) ? before : null), unknown);
+    if (found.version || found.unknown) return { ...found, what: 'the one before it', passed: [] };
+  }
+  const { version, passed = [], unknown: why } = await takenOr(other, newest, unknown);
+  return { version, what: `the newest other release of ${major}`, passed: passed.filter((one) => one !== running), ...(why ? { unknown: why } : {}) };
+}
+
+// The newest release of `major`, the major an archive's files name, which a server's site takes in
+// place of its own, that is none that did not come up, taken into the store: its version, what is
+// passed over said; a HandOverRefusal where there is none, or it cannot be taken.
+export async function releaseForFiles({ major, what = 'archive', say = () => {}, ...given }) {
+  const { version, passed } = await takenOr({ ...given, major }, newest, (error) => {
+    throw new HandOverRefusal(`${error.message}, so nothing is taken`);
+  });
+  if (version === null) throw new HandOverRefusal(`the release address ${given.address} lists no release of ${major}${passed.length > 0 ? ` but ${passed.join(' and ')}, which did not come up on this site` : ''}, which the ${what}'s site files name as engines.konzilo in package.json, so nothing is taken`);
+  if (passed.length > 0) say(passedSaid(passed));
+  return version;
+}
+
+// The first release of `major` that reads the data the release `core` made, which `why` says that
+// the release in use cannot read: `core` itself where the address lists it, else the one after it,
+// that is none that did not come up, taken into the store: its version, what is passed over said; a
+// HandOverRefusal, which opens with `why`, where there is none, or it cannot be taken. `what` is
+// what is brought back, a backup or an archive.
+export async function releaseForData({ major, core, why, what, say = () => {}, ...given }) {
+  const { version, passed } = await takenOr({ ...given, major, notBefore: core }, oldest, (error) => {
+    throw new HandOverRefusal(`${why}, and ${error.message}, so nothing is changed`);
+  });
+  if (version === null) throw new HandOverRefusal(`${why}, and the release address ${given.address} lists no release of ${major} from Konzilo ${core} on${passed.length > 0 ? ` but ${passed.join(' and ')}, which did not come up on this site` : ''}, so nothing is changed: bring back ${what} an earlier release made, or run it again once a later release is out`);
   if (passed.length > 0) say(passedSaid(passed));
   return version;
 }
@@ -93,43 +152,61 @@ export const handedArgs = ([command, ...rest]) => [command, ...(rest.includes('-
 // Runs the command `args` by the release `version` the store `store` holds, in `cwd`, with `env`
 // and the release's own settings, KONZILO_RELEASE and KONZILO_CORE, and KONZILO_HANDED_ON, by which
 // it hands the command on to no newer one, on Node from its image where `server` is set, by `run`,
-// as runCommand() runs one: how it ended, { status, signal }.
-export function handOver({ store, version, args, cwd, env, server = true, run = runCommand }) {
+// as runCommand() runs one, held in the store while it runs, with `held`, the open file that holds
+// the site, where this process has it, so that the release holds the site too (site-hold.js): how
+// it ended, { status, signal }.
+export function handOver({ store, version, args, cwd, env, server = true, held = null, run = runCommand }) {
   const core = coreOf(store, version);
-  return run({ node: server ? nodeFromImage(store, core) : process.execPath, command: commandOf(store, version), args, cwd, env: { ...env, KONZILO_RELEASE: version, KONZILO_CORE: core, KONZILO_HANDED_ON: '1' } });
+  holdRelease(store, version);
+  return run({ node: server ? nodeFromImage(store, core) : process.execPath, command: commandOf(store, version), args, cwd, env: { ...env, KONZILO_RELEASE: version, KONZILO_CORE: core, KONZILO_HANDED_ON: '1', ...(held === null ? {} : { [HOLDS_SITE]: String(HANDED) }) }, held });
 }
 
 // The hand-over of one run of the command `args`, an import or a restore, in the site's folder
-// `folder` with `env`, by the release `running`, each step said by `log`; on a server, by a release
-// Konzilo's command runs, rather than a checkout, and nothing of it elsewhere:
+// `folder` with `env`, by the release `running`, each step said by `log`, `held()` the open file by
+// which this process holds the site, or null; on a server, by a release Konzilo's command runs,
+// rather than a checkout, and nothing of it elsewhere:
 //
-//   toNewest()        hands the command to a newer release of the site's major, where one is to be
-//                     taken: how it ended there, or null where this release goes on
-//   files             what importSite() takes the archive's files by: releaseOf(major) and
-//                     takingFiles()
-//   toMajor(other)    hands the command to the release `other`, an OtherMajor, names, nothing
-//                     changed yet: how it ended there
-//   done()            records this release as the one in use, once the command has passed, and ends
-//                     an update begun on the server that has not finished, since the site is now
-//                     what the archive or the backup held
-export function commandHandOver({ folder, args, env = process.env, running = coreVersion(), log = () => {}, run = runCommand }) {
+//   toFitting()       before anything is read, hands the command to another release than the one in
+//                     use where the site's files name a newer major, or the one in use did not come
+//                     up on the site: how it ended there, or null where this release goes on
+//   files             what importSite() takes another release by: releaseOf(major), laterOf({ core,
+//                     takesFiles }) and takingFiles()
+//   toRelease(other)  hands the command to the release `other`, an OtherMajor or a LaterRelease,
+//                     names, nothing changed yet: how it ended there
+//   done(manifest, again)  records this release as the one in use, once the command has passed, and
+//                     what it brought back, by its manifest and the arguments `again` that bring it
+//                     back again, and ends an update begun on the server that
+//                     has not finished, since the site is now what the archive or the backup held
+export function commandHandOver({ folder, args, env = process.env, running = coreVersion(), log = () => {}, held = () => null, run = runCommand }) {
   const [command] = args;
+  // What each brings back.
+  const what = command === 'restore' ? 'backup' : 'archive';
   const onServer = existsSync(join(folder, 'server.env'));
   const released = onServer && Boolean(env.KONZILO_RELEASE);
   const store = storeOf(env);
+  // Handed to this release, it holds itself too, should the one that handed it be ended.
+  if (released && env.KONZILO_HANDED_ON) holdRelease(store, running);
   const taking = () => ({ store, address: env.KONZILO_RELEASE_ADDRESS, key: readFileSync(keyFileOf(env), 'utf8'), failed: failedReleases(store, folder), say: log });
+  // What `take()` gives, a release that could not be taken for a reason of the launcher's own a
+  // refusal of the hand-over's.
+  const orRefused = async (take) => {
+    try {
+      return await take();
+    } catch (error) {
+      throw error instanceof LauncherRefusal ? new HandOverRefusal(`${error.message}, so nothing is taken`) : error;
+    }
+  };
   const to = async (version, handed) => {
     try {
-      return await handOver({ store, version, args: handed, cwd: folder, env, run });
+      return await handOver({ store, version, args: handed, cwd: folder, env, held: held(), run });
     } catch (error) {
       if (!(error instanceof LauncherRefusal)) throw error;
-      log(`${error.message}, so Konzilo ${version} cannot take the ${command}: run konzilo ${handed.join(' ')} again once that is put right`);
+      log(`${error.message}, so Konzilo ${version} cannot take the ${command}. Once that is put right, run:\n  ${['konzilo', ...handed].map(shellWord).join(' ')}`);
       return { status: 1, signal: null };
     }
   };
-  const recordRunning = () => recordUse(store, folder, running);
   return {
-    async toNewest() {
+    async toFitting() {
       if (!released || env.KONZILO_HANDED_ON) return null;
       const begun = unfinishedUpdate(folder);
       if (begun) {
@@ -146,28 +223,51 @@ export function commandHandOver({ folder, args, env = process.env, running = cor
         log(`${error.message}: running Konzilo ${running}, the release in use`);
         return null;
       }
-      const newer = await newerOfMajor({ ...given, major, running });
-      if (newer === null) return null;
-      log(`Konzilo ${newer}, the newest release of ${major}, takes the ${command} from here`);
-      return to(newer, args);
+      if (compareMajors(major, majorOf(running)) > 0) {
+        const newer = await newerOfMajor({ ...given, major, running });
+        if (newer === null) return null;
+        log(`the site's files name ${major}, another major than that of Konzilo ${running}, the release in use: Konzilo ${newer}, the newest release of ${major}, takes the ${command} from here`);
+        return to(newer, args);
+      }
+      if (!given.failed.includes(running)) return null;
+      const down = `Konzilo ${running}, the release in use, did not come up on this site`;
+      const instead = await releaseInstead({ ...given, major, running, before: siteRecord(store, folder)?.before });
+      if (instead.version === null) {
+        const others = instead.passed.length > 0 ? ` but ${instead.passed.join(' and ')}, which did not come up on it either` : ' to take in its place';
+        log(instead.unknown ? `${down}, and whether there is another release of ${major} to take in its place is not known: ${instead.unknown}: running it` : `${down}, and the release address lists no other release of ${major}${others}: running it`);
+        return null;
+      }
+      if (instead.passed.length > 0) log(passedSaid(instead.passed));
+      log(`${down}: Konzilo ${instead.version}, ${instead.what}, takes the ${command} from here`);
+      return to(instead.version, args);
     },
     files: released ? {
-      async releaseOf(major) {
-        try {
-          return await releaseForFiles({ ...taking(), major });
-        } catch (error) {
-          throw error instanceof LauncherRefusal ? new HandOverRefusal(`${error.message}, so nothing is taken`) : error;
+      releaseOf: (major) => orRefused(() => releaseForFiles({ ...taking(), major, what })),
+      async laterOf({ core, takesFiles }) {
+        const why = `the ${what} was made by Konzilo ${core}, whose data Konzilo ${running}, the release in use, cannot read`;
+        const { major: named } = await orRefused(() => siteOf(folder));
+        const major = majorOf(core);
+        if (!takesFiles && major !== named) {
+          const repository = gitOf(folder).remote() !== null;
+          const developers = repository || holdsOwnTemplates(folder);
+          throw new HandOverRefusal([
+            `${why}, and the site's files name ${named}, another major than that of Konzilo ${core}, ${major}, so nothing is changed. ${developers ? `Once the site's developer has named ${major}${repository ? ' in its repository' : ''}, as engines.konzilo in package.json, run:` : `To take the site to ${major} first, run:`}`,
+            `  konzilo update${developers ? '' : ` --major ${major}`}`,
+            `  ${['konzilo', ...args].map(shellWord).join(' ')}`,
+          ].join('\n'));
         }
+        return { version: await orRefused(() => releaseForData({ ...taking(), major, core, why, what: `${what === 'backup' ? 'a' : 'an'} ${what}` })), why };
       },
-      takingFiles: recordRunning,
+      // It has yet to come up on the site.
+      takingFiles: () => recordUse(store, folder, running, { untried: true }),
     } : {},
-    async toMajor(other) {
+    async toRelease(other) {
       log(`${other.message}: Konzilo ${other.version} takes the ${command} from here`);
       return to(other.version, handedArgs(args));
     },
-    done() {
-      if (released) recordRunning();
-      if (onServer) endUnfinishedUpdate(folder, { running, log });
+    done(manifest, again) {
+      if (released) recordUse(store, folder, running, { untried: true, brought: { by: command, core: manifest.core, again } });
+      if (onServer) endUnfinishedUpdate(folder, { running, log, failed: (version) => recordFailed(store, folder, version) });
     },
   };
 }

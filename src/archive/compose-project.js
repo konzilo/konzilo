@@ -8,6 +8,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { isLocalName } from '../local-names.js';
+import { heldSite } from '../update/site-hold.js';
 import { siteCompose, siteComposeEnvironment } from '../site-compose.js';
 import { Refusal } from './refusal.js';
 
@@ -24,9 +25,9 @@ const ORIGINS = ['KONZILO_SITE_ORIGIN', 'KONZILO_ADMIN_ORIGIN', 'KONZILO_FORGEJO
 
 // What the resolved configuration `config`, as `docker compose config --format json` gives it,
 // says of the project: its name, the site's, each volume's name in Docker by its name in the
-// project, but one it did not make, the core's image and Forgejo's, the version of Forgejo it pins, the hosts the site
-// answers on and whether they are a local copy's (ADR 0002), and the file the instance's password
-// is read from.
+// project, but one it did not make, the core's image and Forgejo's, whether its Compose files build
+// the core's, the version of Forgejo it pins, the hosts the site answers on and whether they are a
+// local copy's (ADR 0002), and the file the instance's password is read from.
 export function projectOf(config) {
   const { builder, forgejo, seed } = config.services ?? {};
   if (!builder || !forgejo || !seed) throw new ProjectRefusal('this folder\'s Compose project is not a Konzilo site: it has no builder, Forgejo or seed. Run the command in the site\'s folder');
@@ -41,6 +42,7 @@ export function projectOf(config) {
     site: seed.environment?.KONZILO_SITE ?? config.name,
     volumes,
     images: { core: builder.image, forgejo: forgejo.image },
+    builds: Boolean(seed.build),
     forgejo: forgejoVersion,
     hosts,
     local: hosts.length > 0 && hosts.every(isLocalName),
@@ -66,8 +68,11 @@ export function dockerOf({ folder, env: given = process.env }) {
   const env = composeEnvironment(folder, given);
   // Docker's arguments, a Compose command's with the site's folder as its project's.
   const full = (args) => (args[0] === 'compose' ? siteCompose(folder, args.slice(1)) : args);
+  // Its standard streams, with the open file by which this process holds the site, where it does, so
+  // that the site is held until Docker has done what it was asked, though this process is killed.
+  const stdio = () => ['pipe', 'pipe', 'pipe', ...(heldSite() === null ? [] : [heldSite()])];
   const sync = (args, { input } = {}) => {
-    const done = spawnSync('docker', full(args), { cwd: folder, env, input, maxBuffer: 1 << 28 });
+    const done = spawnSync('docker', full(args), { cwd: folder, env, input, maxBuffer: 1 << 28, stdio: stdio() });
     if (done.error?.code === 'ENOENT') throw new ProjectRefusal('Docker is not installed here, or not on the PATH: run the command on the machine whose Docker runs the site');
     if (done.error) throw done.error;
     return done;
@@ -78,7 +83,7 @@ export function dockerOf({ folder, env: given = process.env }) {
     return done.stdout.toString();
   };
   // The backup's program with `args` in a container of `service`'s own.
-  const programIn = (service, args) => spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const programIn = (service, args) => spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env, stdio: stdio() });
   // The arguments of a throwaway container: removed when it ends, with no network, with each of
   // `volumes`, by its name in Docker, at its path.
   const throwaway = ({ image, volumes = {}, user, entrypoint, interactive = false, command }) => [
@@ -114,7 +119,7 @@ export function dockerOf({ folder, env: given = process.env }) {
     // Runs a throwaway container to its end, `input` its standard input, and gives what it wrote.
     run: (options) => must(throwaway({ ...options, interactive: options.input !== undefined }), { input: options.input }),
     // Starts a throwaway container, and gives the child process, its streams piped.
-    start: (options) => spawn('docker', throwaway({ ...options, interactive: true }), { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] }),
+    start: (options) => spawn('docker', throwaway({ ...options, interactive: true }), { cwd: folder, env, stdio: stdio() }),
     // Starts the backup's program with `args` in a container of the `collect` service's own, which
     // mounts what the backup mounts, with neither its secrets nor its way out, and gives the child
     // process, its streams piped. Compose says nothing of its own, not even as it builds the image

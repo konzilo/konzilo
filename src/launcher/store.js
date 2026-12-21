@@ -8,9 +8,9 @@
 //                                    each as fetched, beside the bundle of its signature, checked
 //     core/                          the Compose files unpacked, which KONZILO_CORE names
 //     cli/node_modules/@kntnt/konzilo/   the package, its dependencies beside it by the release's lock
-//   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before, failed },
-//                                    `failed` there where a release did not come up on the site; the
-//                                    id the first 16 hex of its path's SHA-256, `outside` outside one
+//   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before, failed,
+//                                    untried, brought }, as siteRecord() gives it; the id the first
+//                                    16 hex of its path's SHA-256, `outside` outside one
 //   <store>/holds/<pid>              the release a launcher still running runs, by its pid
 //   <store>/listed.json              the release address's last answer (address.js)
 //   <store>/node/<NODE_RELEASE>-<digest>/node   on a server, Node from the release's image
@@ -24,7 +24,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { releaseFiles, whyUnfetched } from './address.js';
 import { writeWhole } from './files.js';
@@ -58,9 +58,13 @@ export function storedReleases(store) {
 // The file of what the site's folder `folder` runs, or of what runs outside a site's folder, null.
 const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 'outside' : createHash('sha256').update(folder).digest('hex').slice(0, 16)}.json`);
 
-// What the site's folder `folder` runs, null outside one: { folder, release, before, failed },
-// `release` the release in use, `before` the one it ran before, or null, and `failed`, where there
-// are any, the releases that did not come up on the site; or null where it has run none.
+// What the site's folder `folder` runs, null outside one: { folder, release, before, failed,
+// untried, brought }, `release` the release in use, `before` the one it ran before, or null, and,
+// each where there is something to say, `failed` the releases that did not come up on the site,
+// `untried` whether the release in use has not come up on it yet, on a server, and `brought` what
+// brought the site back since it last came up, { by, core, again }, `import` or `restore`, the
+// release that made what it was brought back from, and the command's arguments, by which it is
+// brought back again; or null where it has run none.
 export function siteRecord(store, folder) {
   try {
     return JSON.parse(readFileSync(recordFile(store, folder), 'utf8'));
@@ -82,16 +86,33 @@ function running(pid) {
   }
 }
 
+// Holds the release `version` for this process, so that removeUnused keeps it while the process
+// runs, as an update holds the one it takes before the site runs it.
+export function holdRelease(store, version) {
+  mkdirSync(join(store, 'holds'), { recursive: true });
+  writeWhole(holdFile(store, process.pid), `${version}\n`);
+}
+
 // Records that the site's folder `folder`, null outside one, runs the release `version`, the one in
 // use before it becoming the one before, and that this process runs it, so that removeUnused keeps
 // it while the process runs, however far the folder's record moves on meanwhile. The releases that
-// did not come up on the site stay recorded, but `version`, which has now.
-export function recordUse(store, folder, version) {
-  mkdirSync(join(store, 'holds'), { recursive: true });
-  writeWhole(holdFile(store, process.pid), `${version}\n`);
+// did not come up on the site stay recorded, but `version`, which has now, or is to. `untried`:
+// whether, where it is another than the one in use, it has yet to come up on the site, as an update
+// that passed has seen it do; `brought`: what brought the site back by it, where something did, as
+// siteRecord() gives it.
+export function recordUse(store, folder, version, { untried = false, brought = null } = {}) {
+  holdRelease(store, version);
   const record = siteRecord(store, folder);
-  if (record?.release === version) return;
-  writeRecord(store, { folder, release: version, before: record?.release ?? null, failed: failedReleases(store, folder).filter((one) => one !== version) });
+  const same = record?.release === version;
+  if (same && !brought) return;
+  writeRecord(store, { folder, release: version, before: (same ? record.before : record?.release) ?? null, failed: failedReleases(store, folder).filter((one) => one !== version), untried: same ? record.untried : untried, brought });
+}
+
+// Records that the release in use has come up on the site in the folder `folder`, whatever brought
+// it there.
+export function recordUp(store, folder) {
+  const record = siteRecord(store, folder);
+  if (record?.untried || record?.brought || record?.failed?.includes(record.release)) writeRecord(store, { folder, release: record.release, before: record.before, failed: failedReleases(store, folder).filter((one) => one !== record.release) });
 }
 
 // The releases that did not come up on the site in the folder `folder`, as recordFailed() recorded
@@ -102,12 +123,25 @@ export const failedReleases = (store, folder) => siteRecord(store, folder)?.fail
 // the release it did.
 export function recordFailed(store, folder, version) {
   const record = siteRecord(store, folder);
-  writeRecord(store, { folder, release: record?.release ?? null, before: record?.before ?? null, failed: [...new Set([...failedReleases(store, folder), version])] });
+  writeRecord(store, { folder, release: null, before: null, ...record, failed: [...new Set([...failedReleases(store, folder), version])] });
 }
 
-function writeRecord(store, { failed, ...record }) {
+// The file of the mark an update begun on a server leaves beside the site's folder `folder`, until
+// it has passed or the version before it runs again (src/update/update.js).
+export const updateMarkOf = (folder) => join(dirname(folder), 'update-unfinished');
+
+// The release an update begun on the site in the folder `folder` that has not finished took, or null.
+function unfinishedRelease(folder) {
+  try {
+    return JSON.parse(readFileSync(updateMarkOf(folder), 'utf8')).version ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeRecord(store, { folder, release, before, failed, untried, brought }) {
   mkdirSync(join(store, 'sites'), { recursive: true });
-  writeWhole(recordFile(store, record.folder), `${JSON.stringify({ ...record, ...(failed.length > 0 ? { failed } : {}) })}\n`);
+  writeWhole(recordFile(store, folder), `${JSON.stringify({ folder, release, before, ...(failed.length > 0 ? { failed } : {}), ...(untried ? { untried } : {}), ...(brought ? { brought } : {}) })}\n`);
 }
 
 // The pin `name` of the release's Compose files in `core`, by their own scripts/versions.
@@ -145,11 +179,11 @@ function heldReleases(store) {
   return held;
 }
 
-// Removes each release that no site's folder runs or ran before, and that no launcher still running
-// runs, that is older than one of its major a folder runs, or, where no folder runs one of its major,
-// that was taken an hour ago or more, so that one another run has just taken stays; a record of a
-// site's folder that is gone; the hold of a process that has ended; and on a server, Node of a
-// release removed.
+// Removes each release that no site's folder runs or ran before, nor an update of it that has not
+// finished took, and that no launcher or update still running holds, that is older than one of its
+// major a folder runs, or, where no folder runs one of its major, that was taken an hour ago or
+// more, so that one another run has just taken stays; a record of a site's folder that is gone; the
+// hold of a process that has ended; and on a server, Node of a release removed.
 export function removeUnused(store) {
   const staying = heldReleases(store);
   const sites = join(store, 'sites');
@@ -165,7 +199,8 @@ export function removeUnused(store) {
       rmSync(join(sites, name), { force: true });
       continue;
     }
-    for (const version of [record?.release, record?.before]) if (versionOf(version)) staying.add(version);
+    const begun = typeof record?.folder === 'string' ? unfinishedRelease(record.folder) : null;
+    for (const version of [record?.release, record?.before, begun]) if (versionOf(version)) staying.add(version);
     if (versionOf(record?.release)) inUse.push(record.release);
   }
   const folder = join(store, 'releases');

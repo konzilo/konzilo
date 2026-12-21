@@ -47,6 +47,9 @@ readonly UNSHOWN=$root/var/lib/konzilo-install/unshown
 # (restore_site), and the one `konzilo update` leaves while an update has not (start_site).
 readonly RESTORE_MARK=$HOME_FOLDER/restore-unfinished
 readonly UPDATE_MARK=$HOME_FOLDER/update-unfinished
+# The file one command at a time holds as it changes the site, the line among them (hold_site), as
+# src/update/site-hold.js holds it.
+readonly SITE_HOLD=$HOME_FOLDER/site-hold
 
 # The public half of the key the core's maintainers sign each release's images by, the same as
 # compose/image-signing-key.pub, which a test holds it to.
@@ -230,7 +233,7 @@ KONZILO_FILE
 // command did.
 
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, fstatSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
@@ -356,12 +359,31 @@ export async function releaseToRun({ site, asked = null, store, address, key, sa
   return version;
 }
 
-// Runs `command` by `node` with `args` in `cwd` and `env`, its standard streams this one's: how it
-// ended, { status, signal }. A signal to end, given to this one, is handed on; an interrupt from the
+// What names the open file by which a server's site is held for the command run here
+// (src/update/site-hold.js), a descriptor of this program's, and the descriptor a release's command
+// is handed it as.
+export const HOLDS_SITE = 'KONZILO_HOLDS_SITE';
+export const HANDED = 3;
+
+// That open file's descriptor, by which the install line holds the site, where `env` names it and
+// it reached this program; else null.
+function heldBy(env) {
+  const fd = Number(env[HOLDS_SITE]);
+  if (!Number.isInteger(fd) || fd < HANDED) return null;
+  try {
+    return fstatSync(fd).isFile() ? fd : null;
+  } catch {
+    return null;
+  }
+}
+
+// Runs `command` by `node` with `args` in `cwd` and `env`, its standard streams this one's, and
+// `held`, an open file of this one's, where it is given, its descriptor 3: how it ended, { status,
+// signal }. A signal to end, given to this one, is handed on; an interrupt from the
 // terminal reaches it by itself.
-export function runCommand({ node, command, args, cwd, env }) {
+export function runCommand({ node, command, args, cwd, env, held = null }) {
   return new Promise((done, fail) => {
-    const child = spawn(node, [command, ...args], { cwd, env, stdio: 'inherit' });
+    const child = spawn(node, [command, ...args], { cwd, env, stdio: ['inherit', 'inherit', 'inherit', ...(held === null ? [] : [held])] });
     const handOn = (signal) => () => child.kill(signal);
     const handlers = { SIGINT: () => {}, SIGTERM: handOn('SIGTERM'), SIGHUP: handOn('SIGHUP') };
     for (const [signal, handler] of Object.entries(handlers)) process.on(signal, handler);
@@ -403,7 +425,7 @@ export async function launch({ args, cwd, env, say }) {
   given.KONZILO_RELEASE_ADDRESS = address;
   const key = readFileSync(keyFileOf(env), 'utf8');
   const version = await releaseToRun({ site, asked: site ? null : majorAsked(args), store, address, key, say, server });
-  recordUse(store, site?.folder ?? null, version);
+  recordUse(store, site?.folder ?? null, version, { untried: Boolean(site?.server) });
   removeUnused(store);
   const core = coreOf(store, version);
   let node = process.execPath;
@@ -424,7 +446,8 @@ if (process.argv[1] && realpathSync(resolve(process.argv[1])) === fileURLToPath(
     const cwd = process.cwd();
     const args = process.argv.slice(2);
     const run = await launch({ args, cwd, env: process.env, say });
-    const { status, signal } = await runCommand({ ...run, cwd });
+    const held = heldBy(process.env);
+    const { status, signal } = await runCommand({ ...run, cwd, held, env: held === null ? run.env : { ...run.env, [HOLDS_SITE]: String(HANDED) } });
     if (signal) process.kill(process.pid, signal);
     process.exitCode = status ?? 1;
   } catch (error) {
@@ -639,9 +662,9 @@ KONZILO_FILE
 //                                    each as fetched, beside the bundle of its signature, checked
 //     core/                          the Compose files unpacked, which KONZILO_CORE names
 //     cli/node_modules/@kntnt/konzilo/   the package, its dependencies beside it by the release's lock
-//   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before, failed },
-//                                    `failed` there where a release did not come up on the site; the
-//                                    id the first 16 hex of its path's SHA-256, `outside` outside one
+//   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before, failed,
+//                                    untried, brought }, as siteRecord() gives it; the id the first
+//                                    16 hex of its path's SHA-256, `outside` outside one
 //   <store>/holds/<pid>              the release a launcher still running runs, by its pid
 //   <store>/listed.json              the release address's last answer (address.js)
 //   <store>/node/<NODE_RELEASE>-<digest>/node   on a server, Node from the release's image
@@ -655,7 +678,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { releaseFiles, whyUnfetched } from './address.js';
 import { writeWhole } from './files.js';
@@ -689,9 +712,13 @@ export function storedReleases(store) {
 // The file of what the site's folder `folder` runs, or of what runs outside a site's folder, null.
 const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 'outside' : createHash('sha256').update(folder).digest('hex').slice(0, 16)}.json`);
 
-// What the site's folder `folder` runs, null outside one: { folder, release, before, failed },
-// `release` the release in use, `before` the one it ran before, or null, and `failed`, where there
-// are any, the releases that did not come up on the site; or null where it has run none.
+// What the site's folder `folder` runs, null outside one: { folder, release, before, failed,
+// untried, brought }, `release` the release in use, `before` the one it ran before, or null, and,
+// each where there is something to say, `failed` the releases that did not come up on the site,
+// `untried` whether the release in use has not come up on it yet, on a server, and `brought` what
+// brought the site back since it last came up, { by, core, again }, `import` or `restore`, the
+// release that made what it was brought back from, and the command's arguments, by which it is
+// brought back again; or null where it has run none.
 export function siteRecord(store, folder) {
   try {
     return JSON.parse(readFileSync(recordFile(store, folder), 'utf8'));
@@ -713,16 +740,33 @@ function running(pid) {
   }
 }
 
+// Holds the release `version` for this process, so that removeUnused keeps it while the process
+// runs, as an update holds the one it takes before the site runs it.
+export function holdRelease(store, version) {
+  mkdirSync(join(store, 'holds'), { recursive: true });
+  writeWhole(holdFile(store, process.pid), `${version}\n`);
+}
+
 // Records that the site's folder `folder`, null outside one, runs the release `version`, the one in
 // use before it becoming the one before, and that this process runs it, so that removeUnused keeps
 // it while the process runs, however far the folder's record moves on meanwhile. The releases that
-// did not come up on the site stay recorded, but `version`, which has now.
-export function recordUse(store, folder, version) {
-  mkdirSync(join(store, 'holds'), { recursive: true });
-  writeWhole(holdFile(store, process.pid), `${version}\n`);
+// did not come up on the site stay recorded, but `version`, which has now, or is to. `untried`:
+// whether, where it is another than the one in use, it has yet to come up on the site, as an update
+// that passed has seen it do; `brought`: what brought the site back by it, where something did, as
+// siteRecord() gives it.
+export function recordUse(store, folder, version, { untried = false, brought = null } = {}) {
+  holdRelease(store, version);
   const record = siteRecord(store, folder);
-  if (record?.release === version) return;
-  writeRecord(store, { folder, release: version, before: record?.release ?? null, failed: failedReleases(store, folder).filter((one) => one !== version) });
+  const same = record?.release === version;
+  if (same && !brought) return;
+  writeRecord(store, { folder, release: version, before: (same ? record.before : record?.release) ?? null, failed: failedReleases(store, folder).filter((one) => one !== version), untried: same ? record.untried : untried, brought });
+}
+
+// Records that the release in use has come up on the site in the folder `folder`, whatever brought
+// it there.
+export function recordUp(store, folder) {
+  const record = siteRecord(store, folder);
+  if (record?.untried || record?.brought || record?.failed?.includes(record.release)) writeRecord(store, { folder, release: record.release, before: record.before, failed: failedReleases(store, folder).filter((one) => one !== record.release) });
 }
 
 // The releases that did not come up on the site in the folder `folder`, as recordFailed() recorded
@@ -733,12 +777,25 @@ export const failedReleases = (store, folder) => siteRecord(store, folder)?.fail
 // the release it did.
 export function recordFailed(store, folder, version) {
   const record = siteRecord(store, folder);
-  writeRecord(store, { folder, release: record?.release ?? null, before: record?.before ?? null, failed: [...new Set([...failedReleases(store, folder), version])] });
+  writeRecord(store, { folder, release: null, before: null, ...record, failed: [...new Set([...failedReleases(store, folder), version])] });
 }
 
-function writeRecord(store, { failed, ...record }) {
+// The file of the mark an update begun on a server leaves beside the site's folder `folder`, until
+// it has passed or the version before it runs again (src/update/update.js).
+export const updateMarkOf = (folder) => join(dirname(folder), 'update-unfinished');
+
+// The release an update begun on the site in the folder `folder` that has not finished took, or null.
+function unfinishedRelease(folder) {
+  try {
+    return JSON.parse(readFileSync(updateMarkOf(folder), 'utf8')).version ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeRecord(store, { folder, release, before, failed, untried, brought }) {
   mkdirSync(join(store, 'sites'), { recursive: true });
-  writeWhole(recordFile(store, record.folder), `${JSON.stringify({ ...record, ...(failed.length > 0 ? { failed } : {}) })}\n`);
+  writeWhole(recordFile(store, folder), `${JSON.stringify({ folder, release, before, ...(failed.length > 0 ? { failed } : {}), ...(untried ? { untried } : {}), ...(brought ? { brought } : {}) })}\n`);
 }
 
 // The pin `name` of the release's Compose files in `core`, by their own scripts/versions.
@@ -776,11 +833,11 @@ function heldReleases(store) {
   return held;
 }
 
-// Removes each release that no site's folder runs or ran before, and that no launcher still running
-// runs, that is older than one of its major a folder runs, or, where no folder runs one of its major,
-// that was taken an hour ago or more, so that one another run has just taken stays; a record of a
-// site's folder that is gone; the hold of a process that has ended; and on a server, Node of a
-// release removed.
+// Removes each release that no site's folder runs or ran before, nor an update of it that has not
+// finished took, and that no launcher or update still running holds, that is older than one of its
+// major a folder runs, or, where no folder runs one of its major, that was taken an hour ago or
+// more, so that one another run has just taken stays; a record of a site's folder that is gone; the
+// hold of a process that has ended; and on a server, Node of a release removed.
 export function removeUnused(store) {
   const staying = heldReleases(store);
   const sites = join(store, 'sites');
@@ -796,7 +853,8 @@ export function removeUnused(store) {
       rmSync(join(sites, name), { force: true });
       continue;
     }
-    for (const version of [record?.release, record?.before]) if (versionOf(version)) staying.add(version);
+    const begun = typeof record?.folder === 'string' ? unfinishedRelease(record.folder) : null;
+    for (const version of [record?.release, record?.before, begun]) if (versionOf(version)) staying.add(version);
     if (versionOf(record?.release)) inUse.push(record.release);
   }
   const folder = join(store, 'releases');
@@ -1269,14 +1327,14 @@ gather() {
 
 # Whether the repository `address` holds a password, or over HTTP or HTTPS a name, which Git would
 # keep in the folder's settings, which other accounts on the server read; a name alone over SSH,
-# such as git@, is how a repository is reached by SSH (src/update/update.js, holdsCredentials).
+# such as git@, is how a repository is reached by SSH (src/update/site-git.js, holdsCredentials).
 holds_credentials() {
 	[[ $1 =~ ^[A-Za-z][A-Za-z0-9+.-]*://([^/@]*)@ ]] || return 1
 	[[ ${BASH_REMATCH[1]} == *:* || ${1,,} == http://* || ${1,,} == https://* ]]
 }
 
 # Whether the repository `address` is reached by SSH, as Git reads one: neither a URL of another
-# scheme nor a folder, by the rule konzilo update reads it by (src/update/update.js, bySsh).
+# scheme nor a folder, by the rule konzilo update reads it by (src/update/site-git.js, bySsh).
 by_ssh() {
 	case $1 in
 	http://* | https://* | file://* | git://* | /*) return 1 ;;
@@ -1464,6 +1522,50 @@ owner_account() {
 }
 
 as_owner() { runuser -u "$OWNER" -- env HOME="$HOME_FOLDER" "$@"; }
+
+# Holds the site against any other command that changes it, until the line ends, by the hold the
+# kernel keeps on SITE_HOLD, open as this shell's descriptor 9, and refuses while one runs, saying
+# which, and since when, as src/update/site-hold.js does. The commands the line runs are told by
+# KONZILO_HOLDS_SITE that the site is held for them, by that open file, which they have too. A run
+# that was killed leaves none, once what it asked of Docker has ended.
+hold_site() {
+	[ -z "${site_held:-}" ] || return 0
+	take_hold
+	site_held=1
+	export KONZILO_HOLDS_SITE=9
+}
+take_hold() {
+	local held tries=20
+	as_owner touch "$SITE_HOLD"
+	exec 9<"$SITE_HOLD"
+	if ! flock -n 9; then
+		# The command that has just taken it writes its words once it has it, so those of a command
+		# whose process has ended are waited over.
+		until held=$(holder_said) || [ "$tries" = 0 ]; do
+			tries=$((tries - 1))
+			sleep 0.1
+		done
+		fail "$held still runs on this site, so the line changes nothing meanwhile: run it again once that has ended"
+	fi
+	printf 'the install line\n%s\n%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$$" | as_owner tee "$SITE_HOLD" >/dev/null
+}
+
+# What holds the site, by the words in SITE_HOLD: the command, where its process runs; else, with a
+# status of 1, what a command that was stopped started, or, where there are no words, another
+# command.
+holder_said() {
+	local other='' since='' pid=''
+	{ read -r other && read -r since && read -r pid; } <"$SITE_HOLD" || true
+	if [ -z "$pid" ]; then
+		printf 'another command'
+		return 1
+	fi
+	printf '%s, begun at %s,' "$other" "$since"
+	kill -0 "$pid" 2>/dev/null || {
+		printf ' was stopped, but what it started'
+		return 1
+	}
+}
 
 # Compose in the site's folder, as the account that owns it, by Konzilo's command, which names the
 # release's Compose files and the site's settings, the server's after the site's, since the site's
@@ -1925,17 +2027,25 @@ secrets() {
 	fi
 }
 
+# `konzilo $1` as root types it, since whoever runs the line is root, and every command that changes
+# the site runs as the account that owns it (src/update/site-account.js).
+as_typed() {
+	local quote="'"
+	printf "sudo -u %s -i sh -c 'cd site && konzilo %s'" "$OWNER" "${1//$quote/$quote\\$quote$quote}"
+}
+
 # The site, brought back from the newest backup at its destination, where --restore asks for it and
 # the project holds nothing yet, by `konzilo restore`, which checks the signatures of the core's
 # images the site pins before it runs any of them, and marks a restore on a server until it has
 # finished, RESTORE_MARK, since one that failed leaves the site stopped, and half made where the
 # purges made since the backup could not all be made again, so that it may hold what they took
 # (ADR 0099): while the mark is there, no run of the line starts the site, nor `konzilo start` or
-# `konzilo update`, and a run with --restore restores it again, over what the restore left. One an
-# update left as it took its backup in again is left to start_site().
+# `konzilo update`, and a run with --restore restores it again, over what the restore left. So it is
+# with an import that has not finished, which leaves the same mark. One an update left as it took
+# its backup in again is left to start_site().
 restore_site() {
 	if [ -f "$RESTORE_MARK" ] && { [ "$restore" = 1 ] || ! update_takes_backup_in; }; then
-		[ "$restore" = 1 ] || fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by konzilo import, remove $RESTORE_MARK and run the line again"
+		[ "$restore" = 1 ] || restore_left
 		let_in_first
 		say "bringing the site back from its newest backup again, over what the restore begun before left, once its images' signatures are checked"
 		(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore --replace) || fail "the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore"
@@ -1944,7 +2054,7 @@ restore_site() {
 		local volume
 		volume="$(setting KONZILO_SITE)_forgejo-data"
 		if docker volume inspect "$volume" >/dev/null 2>&1; then
-			say "the site's Forgejo volume, $volume, is there already, so --restore brings nothing back, and the site starts with what it holds. To bring it back from its newest backup over that, run konzilo restore --replace in $SITE_FOLDER, as $OWNER, which removes what the site holds first"
+			say "the site's Forgejo volume, $volume, is there already, so --restore brings nothing back, and the site starts with what it holds. To bring it back from its newest backup over that, which removes what the site holds first, run: $(as_typed 'restore --replace')"
 			return 0
 		fi
 		let_in_first
@@ -1952,6 +2062,17 @@ restore_site() {
 		(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore) || fail "the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore"
 	fi
 	changed=1
+}
+
+# Refuses over the mark of a restore or an import that has not finished, whose second line is the
+# command that brings the site back over what that one left (src/update/restore-mark.js).
+restore_left() {
+	local again
+	again=$(sed -n '2s/^konzilo //p' "$RESTORE_MARK")
+	case $again in
+	import\ *) fail "an import begun on this server did not finish, so the site is not started, since it holds neither what it held nor the archive's site whole. To import it again, over what that one left, run this, and then the line again: $(as_typed "$again")" ;;
+	*) fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by hand, remove $RESTORE_MARK and run the line again" ;;
+	esac
 }
 
 # The public half of the SSH key the line made for an SFTP destination, where it has not shown it,
@@ -1964,15 +2085,19 @@ let_in_first() {
 }
 
 # Whether the site runs: a container of each of its services, each running, and healthy where it
-# has a check, or done.
+# has a check, or, where it has none, done. The builder has one, and runs on, though Docker does not
+# start it again by itself, so that a site whose builder a restart of the server left stopped, with
+# 0, does not run (src/update/up.js).
 site_runs() {
-	local services containers state
+	local services checked containers state
 	services=$(site_compose config --services 2>/dev/null | sort) || return 1
+	checked=" $(site_compose config 2>/dev/null | awk '/^[^ ]/ { of = $1 } of == "services:" && /^  [^ ]/ { sub(/:$/, "", $1); name = $1 } of == "services:" && /^    healthcheck:/ { print name }' | tr '\n' ' ')" || return 1
 	containers=$(site_compose ps --all --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' 2>/dev/null) || return 1
 	[ -n "$services" ] && [ "$services" = "$(printf '%s\n' "$containers" | awk '{ print $1 }' | sort)" ] || return 1
 	while read -r state; do
 		case $state in
-		*' running 0 healthy' | *' running 0 ' | *' running 0' | *' exited 0'*) ;;
+		*' running 0 healthy' | *' running 0 ' | *' running 0') ;;
+		*' exited 0'*) case $checked in *" ${state%% *} "*) return 1 ;; esac ;;
 		*) return 1 ;;
 		esac
 	done <<<"$containers"
@@ -1987,21 +2112,22 @@ update_takes_backup_in() {
 
 # The site, where it does not run, its images' signatures checked against the core's maintainers'
 # key first, by `konzilo start`, which where an update begun on the server has not finished, as its
-# mark says, UPDATE_MARK, brings the previous version back, or finishes one that had passed. Where
-# the site runs with that mark there, on the new version, bringing the previous one back may take
-# away what was saved since, so that is left to a person's own word, and said; but one stopped as
-# it took its backup in again is half replaced, and started whatever runs.
+# mark says, UPDATE_MARK, finishes it where its new version came up, and else brings the previous
+# version back, refusing where that would lose what was saved since. Where the site runs with that
+# mark there, it is left as it is, for a person to run that, and said; but one stopped as it took
+# its backup in again may be half replaced, so whether it runs or not that is `konzilo start`'s to
+# say, which refuses where it runs.
 start_site() {
 	if ! update_takes_backup_in && site_runs; then
-		[ ! -f "$UPDATE_MARK" ] || say "an update begun on this server did not finish, and the site runs, so it is left as it is: konzilo start, run as $OWNER in the site's folder, brings the previous version back, or finishes the update where it had passed; where the new version had moved the site's data forward, what was saved since the update began is lost then"
+		[ ! -f "$UPDATE_MARK" ] || say "an update begun on this server did not finish, and the site runs, so it is left as it is. To finish the update where the new version came up, or else bring the previous version back, or be told why not where that would lose what was saved since, run: $(as_typed start)"
 		return 0
 	fi
 	if [ -f "$UPDATE_MARK" ]; then
-		say "an update begun on this server did not finish: bringing the previous version back, or finishing the update where it had passed, by konzilo start, once its images' signatures are checked"
+		say "an update begun on this server did not finish: finishing it where the new version came up, or else bringing the previous version back, by konzilo start, once its images' signatures are checked"
 	else
 		say "starting the site, once its images' signatures are checked"
 	fi
-	(cd "$SITE_FOLDER" && as_owner "$COMMAND" start) || fail "the site did not start, as said above; once it is fixed, run the line again"
+	(cd "$SITE_FOLDER" && as_owner "$COMMAND" start) || fail "the site did not start, as said above; once it is fixed, run the line again. Each konzilo command given above runs as $OWNER, such as: $(as_typed 'start --replace')"
 	changed=1
 }
 
@@ -2042,13 +2168,15 @@ tell() {
 		rm -f "$UNSHOWN/backup-key"
 	fi
 	if [ -f "$UNSHOWN/backup-ssh-key" ]; then show_ssh_key; fi
-	printf '\nThe first Admin gets a link by mail to choose a password. If none comes, run in %s, as %s:\n  konzilo first-password %s\n' "$SITE_FOLDER" "$OWNER" "$(setting KONZILO_FIRST_ADMIN_USERNAME)"
-	printf 'Update the site with: sudo -u %s -i sh -c '"'"'cd site && konzilo update'"'"'\n' "$OWNER"
+	printf '\nThe first Admin gets a link by mail to choose a password. If none comes, run:\n  %s\n' "$(as_typed "first-password $(setting KONZILO_FIRST_ADMIN_USERNAME)")"
+	printf 'Update the site with: %s\n' "$(as_typed update)"
 }
 
 main() {
 	read_options "$@"
 	check_system
+	# On a server that has the account already, before anything is asked or changed.
+	if id "$OWNER" >/dev/null 2>&1 && [ -d "$HOME_FOLDER" ]; then hold_site; fi
 	restore_key
 	kept_files
 	if [ -f "$SETTINGS" ]; then
@@ -2058,6 +2186,7 @@ main() {
 	fi
 	system_packages
 	owner_account
+	hold_site
 	docker_engine
 	firewall
 	konzilo_command

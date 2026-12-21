@@ -81,7 +81,8 @@ export async function writeArchive(file, { kind, holds, visitorsLeftOnServer, si
   if (fault) throw new TypeError(`An archive cannot be written so: ${fault}`);
 
   const mtime = given ?? Math.floor(Date.parse(manifest.made) / 1000);
-  const handle = await open(file, 'wx');
+  // For the account alone to read, since a whole archive left unlocked holds every secret.
+  const handle = await open(file, 'wx', 0o600);
   let sink = null;
   try {
     sink = lock ? await lockedWriter(handle, lock) : { write: (bytes) => handle.write(bytes), end: async () => {}, abort: async () => {} };

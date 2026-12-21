@@ -7,14 +7,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { PassThrough, Readable } from 'node:stream';
 import { after, test } from 'node:test';
 
 import { ExportRefusal, exportSite } from '../src/archive/export.js';
 import { folderTar } from '../src/archive/files.js';
+import { coreVersion } from '../src/archive/version.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-export-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -92,4 +94,40 @@ test('refuses an archive of the release alone where the collection left it out, 
   const target = mkdtempSync(join(folder, 'target-'));
   await assert.rejects(exportSite({ folder: site, file: target, holds: ['release'], kind: 'release', docker: dockerHanding({}, 0, LEFT_OUT) }), (error) => error instanceof ExportRefusal && error.message === 'the release in use is not exported: it was built before the purge done at 2026-12-17T04:00:00Z, and may hold what the purge took; the site\'s next build makes it anew. Export it once that build is done');
   assert.deepEqual(readdirSync(target), []);
+});
+
+// The bytes of a database whose schema is at the version `at`, with the tables `sql` makes.
+function databaseAt(at, sql = '') {
+  const file = join(mkdtempSync(join(folder, 'database-')), 'data.sqlite');
+  const database = new DatabaseSync(file);
+  database.exec(`${sql};PRAGMA user_version = ${at}`);
+  database.close();
+  return readFileSync(file);
+}
+
+test('names, as what made its data, the release an update that did not finish had moved the data to, so that none that cannot read it takes it', async () => {
+  const server = join(folder, 'server', 'site');
+  mkdirSync(join(folder, 'server'));
+  git(folder, 'clone', '-q', site, server);
+  const forgejo = (version) => databaseAt(0, `CREATE TABLE version (id INTEGER, version INTEGER);INSERT INTO version VALUES (1, ${version})`);
+  const mark = (state) => writeFileSync(join(folder, 'server', 'update-unfinished'), `${JSON.stringify({ at: '2026-12-17T12:00:00Z', from: 'a'.repeat(40), to: 'b'.repeat(40), inUse: coreVersion(), version: '98.7.6', moved: true, repository: false, hosts: [], backup: { destination: 1, snapshot: 'c'.repeat(64) }, data: { forgejo: { version: 305 }, service: 23 }, ...state })}\n`);
+  const madeBy = async (parts, holds = ['site']) => {
+    const { manifest } = await exportSite({ folder: server, file: mkdtempSync(join(folder, 'target-')), holds, kind: holds.includes('site') ? 'whole' : 'release', docker: dockerHanding(parts) });
+    return manifest.core;
+  };
+  const parts = (moved = {}) => ({ 'site.bundle': 'bundle', 'state/instance-token': 'token', 'forgejo/forgejo.db': forgejo(moved.forgejo ?? 305), 'service/service.sqlite': databaseAt(moved.service ?? 23) });
+  assert.equal(await madeBy(parts({ service: 24 })), coreVersion(), 'with no update');
+  mark();
+  assert.equal(await madeBy(parts()), coreVersion(), 'where nothing moved');
+  assert.equal(await madeBy(parts({ service: 24 })), '98.7.6');
+  assert.equal(await madeBy(parts({ forgejo: 306 })), '98.7.6');
+  // Data whose version cannot be read may have moved.
+  const { 'release/pages/index.html': page, ...unread } = WHOLE;
+  assert.equal(await madeBy(unread), '98.7.6');
+  assert.equal(await madeBy({ 'release/pages/index.html': page }, ['release']), coreVersion(), 'the release alone holds no data');
+});
+
+test('writes an archive for the account alone to read, since a whole one left unlocked holds every secret', async () => {
+  const { file } = await exportSite({ folder: site, file: mkdtempSync(join(folder, 'target-')), holds: ['site', 'release'], kind: 'whole', docker: dockerHanding(WHOLE) });
+  assert.equal(statSync(file).mode & 0o777, 0o600);
 });
