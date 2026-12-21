@@ -41,7 +41,7 @@ import { mustOwn } from '../src/update/site-account.js';
 import { holdSite } from '../src/update/site-hold.js';
 import { UpdateFailure } from '../src/update/refusals.js';
 import { checkImages } from '../src/update/release-images.js';
-import { holdsCredentials } from '../src/update/site-git.js';
+import { shownArgument } from '../src/update/site-git.js';
 import { serverOf, startSite, updateSite } from '../src/update/update.js';
 import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
 import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
@@ -58,9 +58,10 @@ const onServer = existsSync(join(folder, 'server.env'));
 let held = null;
 const handing = commandHandOver({ folder, args, log, held: () => held });
 // On a server, a command runs as the account that owns the site's folder (src/update/site-account.js),
-// once what it was asked is one it can take. An address that holds a password is not said again.
+// once what it was asked is one it can take. An address that holds a password is said without it, as
+// an update takes one.
 const own = () => {
-  if (onServer) mustOwn(folder, args.some(holdsCredentials) ? [command] : args);
+  if (onServer) mustOwn(folder, args.map(shownArgument));
 };
 // On a server, a command that changes the site holds it against any other until it ends
 // (src/update/site-hold.js); one handed on runs by another release than the site's.

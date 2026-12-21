@@ -311,6 +311,13 @@ test('refuses each command that changes the site by another account than the one
     assert.equal(refused.status, 1, refused.stderr);
     assert.equal(refused.stderr, `konzilo: konzilo ${args[0]} runs as the account that owns the site's folder, ${userInfo().username}, so nothing is changed: run it so:\n  sudo -u ${userInfo().username} -i sh -c 'cd ${site} && konzilo ${args.join(' ')}'\n`);
   }
+  // An address that holds a password is given without it, as the update takes one, however it is written.
+  for (const given of [['--repository', 'https://git.example.org/site.git'], ['--repository=ssh://git@git.example.org/site.git']]) {
+    const refused = await runIn({ NODE_OPTIONS: '--import=data:text/javascript,process.getuid=()=>4242' }, 'update', ...given.map((one) => one.replace('//git.', '//anna:hemligt@git.').replace('//git@', '//git:hemligt@')));
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.ok(refused.stderr.endsWith(`&& konzilo update ${given.join(' ')}'\n`), refused.stderr);
+    assert.doesNotMatch(refused.stderr, /hemligt|anna/);
+  }
   assert.equal(existsSync(join(bin, 'log')), false, 'Docker was asked nothing');
   assert.equal(existsSync(join(site, '..', 'site-hold')), false);
 });
