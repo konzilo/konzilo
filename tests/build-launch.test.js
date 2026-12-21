@@ -43,5 +43,9 @@ test('hands a build no launch where the server says none, and no tag manager loa
 
 test('the builder hands each build its launch beside its origin', () => {
   const builder = readFileSync(new URL('../bin/konzilo-builder.js', import.meta.url), 'utf8');
-  assert.match(builder, /^const environment = \{ PATH: process\.env\.PATH, HOME, ASTRO_TELEMETRY_DISABLED: '1', KONZILO_ORIGIN: origin, \.\.\.launchedOf\(process\.env\) \};$/m);
+  // Its origin and its launch, beside what the builder gives every build of its own: the thread
+  // pool and the page workers its processors allow (src/processors.js), the launch last.
+  const [line] = builder.match(/^const environment = \{.*\};$/m) ?? [''];
+  assert.match(line, /^const environment = \{ PATH: process\.env\.PATH, HOME, ASTRO_TELEMETRY_DISABLED: '1', KONZILO_ORIGIN: origin, /);
+  assert.match(line, /, \.\.\.launchedOf\(process\.env\) \};$/);
 });
