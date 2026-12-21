@@ -875,6 +875,7 @@
   "publishing.heldMoment": "Hålls tillbaka: publiceras {at} med sin publiceringsgrupp, när {holder} ska publiceras.",
   "publishing.heldDraft": "Hålls tillbaka: väntar på sin publiceringsgrupp, eftersom {holder} fortfarande är ett utkast.",
   "publishing.heldRefused": "Hålls tillbaka: väntar på sin publiceringsgrupp, eftersom {holder} inte kan publiceras.",
+  "publishing.heldUnconfirmed": "Hålls tillbaka: väntar på sin publiceringsgrupp, tills Forgejo har bekräftat vem som sparade {holder}.",
   "publishing.heldTriggers": "Hålls tillbaka: väntar på sin publiceringsgrupp, eftersom {holder} väntar på sina utlösare.",
   "publishing.heldPost": "Hålls tillbaka: väntar på sin publiceringsgrupp, eftersom {holder} väntar på att dess inlägg ska publiceras.",
   "publishing.holder": "\"{title}\"",

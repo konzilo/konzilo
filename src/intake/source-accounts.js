@@ -104,6 +104,21 @@ export function sourceHolding(post, { ledger, site }) {
   return [marked, ledger.posts[post.key]?.fromSource ?? null].find((name) => name && Object.hasOwn(site.sources, name)) ?? null;
 }
 
+// The declared sources whose last run the site does not show, by name, in order (ADR 0079): one a
+// post or a dataset of which no one is yet known to have pushed, since a run is one push, and one a
+// dataset of which the source itself left as no build takes it, so that its rows are an earlier
+// run's. A post refused for what it holds is one of its source's posts, and says nothing of the
+// rest. `run`: the intake's, once it is over; `datasets`: what became of each, as readDatasets()
+// gives them.
+export function sourcesBehind(run, datasets) {
+  const { changes, refused, site, source } = run;
+  const unnamed = new Set(['refusal.source-post-unconfirmed', 'refusal.source-post-gone-unconfirmed']);
+  const posts = source.posts.filter((post) => refused.get(post.key)?.some(({ name }) => unnamed.has(name))).map((post) => sourceHolding(post, run));
+  const own = (file, writer) => typeof changes?.[file]?.by !== 'string' || sourceOfAccount(changes[file].by) === writer;
+  const rows = datasets.filter(({ state }) => state === 'refused').map(({ name, file }) => ({ file, writer: site.datasets[name].source })).filter(({ file, writer }) => writer !== null && own(file, writer)).map(({ writer }) => writer);
+  return [...new Set([...posts, ...rows])].sort();
+}
+
 // Whether the entry `id` of the document library is the source `by`'s to change: its version last
 // accepted was its own, or, an entry the ledger does not know, which the account adds, its source
 // is still declared.

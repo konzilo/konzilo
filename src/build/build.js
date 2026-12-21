@@ -16,7 +16,7 @@ import { stopReason, STOPPED_BY_GUARD } from '../intake/guard.js';
 import { failure } from '../intake/words.js';
 import { commandWithin, TookTooLong } from './command.js';
 import { SHARE_PATH } from '../share-builds.js';
-import { SOURCE_SUCCESSES } from '../source-successes.js';
+import { SOURCE_SUCCESSES, successesShown } from '../source-successes.js';
 import { FOR_THE_WEB_SERVER } from './release.js';
 import { markdownMarks, releaseDocuments, releaseHeaders, webRules } from './web-server.js';
 
@@ -255,9 +255,9 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
       forgetShares();
     }
 
-    // When each data source last succeeded, which the site's build is told, so that a template can
-    // say how new a source's data is, and a build for which it changed makes the release anew.
-    const successes = control.successes();
+    // When each data source last succeeded, read before the source is, so that whatever a success
+    // told here wrote is in the source this build reads.
+    const succeeded = control.successes();
 
     let head;
     try {
@@ -333,6 +333,10 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
       warn(`The check broke: ${error.message}`);
       return finish({ source: head, reason: CHECK_BROKE, versions });
     }
+
+    // What the site's build is told of it, so that a template can say how new a source's data is: the
+    // last success the site shows. A build for which it changed makes the release anew.
+    const successes = successesShown(succeeded, { before: previous?.release?.fingerprint?.sources, behind: report.sourcesBehind });
 
     let fingerprint;
     try {

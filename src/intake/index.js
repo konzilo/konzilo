@@ -35,7 +35,7 @@ import { aboutPost, groupBy, inBody, ofPost, ownOf, refuse, stateOf } from './ru
 import { chosenIn } from './settings.js';
 import { consentFile, menuFiles, notFoundFiles, redirectsFile, settingsFiles } from './site-files.js';
 import { readSource, sha256 } from './source.js';
-import { heldChange, heldReason, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, withSourceAccounts } from './source-accounts.js';
+import { heldChange, heldReason, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, withSourceAccounts, sourcesBehind } from './source-accounts.js';
 import { nameIn, readTerms, termFiles, termSourceIn } from './terms.js';
 import { facesOf, reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
 import { notAnAdmin, notTheirs, unconfirmedApart } from './unconfirmed.js';
@@ -792,6 +792,8 @@ function assemble(run, datasets) {
     })), ...versionReports(run)],
     // What became of each declared dataset, and the moments its rows wait for (datasets.js).
     datasets: datasets.datasets,
+    // The data sources whose last run the site does not show (source-accounts.js).
+    sourcesBehind: sourcesBehind(run, datasets.datasets),
     termPages: [...(run.termPages ?? [])].map(([key, { term, tag, address }]) => ({ file: termSourceIn(term, tag), title: tag ? nameIn(term, tag) || term.label : term.label, address, ...(run.termOld?.get(key) ? { oldAddresses: [...run.termOld.get(key)].sort() } : {}) })),
     next,
   };

@@ -875,6 +875,7 @@
   "publishing.heldMoment": "Held back: goes live {at} with its publishing set, when {holder} is due.",
   "publishing.heldDraft": "Held back: waits for its publishing set, since {holder} is still a draft.",
   "publishing.heldRefused": "Held back: waits for its publishing set, since {holder} cannot be published.",
+  "publishing.heldUnconfirmed": "Held back: waits for its publishing set, until Forgejo has confirmed who saved {holder}.",
   "publishing.heldTriggers": "Held back: waits for its publishing set, since {holder} waits for its triggers.",
   "publishing.heldPost": "Held back: waits for its publishing set, since {holder} waits for its post to be published.",
   "publishing.holder": "‘{title}’",
