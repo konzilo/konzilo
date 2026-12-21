@@ -41,7 +41,7 @@ import { mustOwn } from '../src/update/site-account.js';
 import { holdSite } from '../src/update/site-hold.js';
 import { UpdateFailure } from '../src/update/refusals.js';
 import { checkImages } from '../src/update/release-images.js';
-import { holdsCredentials } from '../src/update/site-git.js';
+import { shownArgument } from '../src/update/site-git.js';
 import { serverOf, startSite, updateSite } from '../src/update/update.js';
 import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
 import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
@@ -58,9 +58,10 @@ const onServer = existsSync(join(folder, 'server.env'));
 let held = null;
 const handing = commandHandOver({ folder, args, log, held: () => held });
 // On a server, a command runs as the account that owns the site's folder (src/update/site-account.js),
-// once what it was asked is one it can take. An address that holds a password is not said again.
+// once what it was asked is one it can take. An address that holds a password is said without it, as
+// an update takes one.
 const own = () => {
-  if (onServer) mustOwn(folder, args.some(holdsCredentials) ? [command] : args);
+  if (onServer) mustOwn(folder, args.map(shownArgument));
 };
 // On a server, a command that changes the site holds it against any other until it ends
 // (src/update/site-hold.js); one handed on runs by another release than the site's.
@@ -109,11 +110,14 @@ try {
     await hold();
     await atFitting();
     const unlock = await unlockFor(file, identities);
-    // On a server, marked while it has begun to replace the site's data and not finished, as a
-    // restore is.
-    const bring = (changing) => importSite({ folder, file, unlock, replace, log, changing, ...handing.files });
+    // On a server, marked while it has begun to replace the site's data and not finished, the release
+    // that is to run it recorded, as a restore is.
+    const bring = async (changing) => {
+      const imported = await importSite({ folder, file, unlock, replace, log, changing, ...handing.files });
+      handing.done(imported, handedArgs(args));
+      return imported;
+    };
     const manifest = await (onServer ? markedWhile(folder, bring, handedArgs(args)) : bring());
-    handing.done(manifest, handedArgs(args));
     log(`imported the site ${manifest.site}, as made ${manifest.made}. Start it with: ${onServer ? 'konzilo start' : 'docker compose up --wait'}`);
     if (manifest.visitorsLeftOnServer) log('the archive held no visitors\' data, no form\'s submission and no consent record: the export left it on the server. Changes made here go back to the live site as code, through the site repository, never as an archive');
     if (manifest.kind === 'scrubbed') log('the archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
@@ -132,9 +136,12 @@ try {
       log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? ', oldest first, each by its ID and when it was taken' : ''}`);
       for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${momentOf(time)}\n`);
     } else {
-      const restore = (changing) => restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing, files: handing.files, server: onServer });
-      const restored = await (onServer ? markedWhile(folder, restore) : restore());
-      handing.done(restored.manifest, ['restore', '--replace', ...(request.destination === 1 ? [] : ['--destination', String(request.destination)]), ...(request.key ? ['--key', request.key] : []), restored.snapshot.short ?? restored.snapshot.id.slice(0, 8)]);
+      const restore = async (changing) => {
+        const brought = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing, files: handing.files, server: onServer });
+        handing.done(brought.manifest, ['restore', '--replace', ...(request.destination === 1 ? [] : ['--destination', String(request.destination)]), ...(request.key ? ['--key', request.key] : []), brought.snapshot.short ?? brought.snapshot.id.slice(0, 8)]);
+        return brought;
+      };
+      const restored = await (onServer ? markedWhile(folder, restore, handedArgs(args)) : restore());
       for (const line of restoreSaid(restored, request.destination, { server: onServer })) log(line);
       process.stdout.write(`${restored.snapshot.id}\n`);
     }

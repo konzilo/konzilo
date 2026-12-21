@@ -177,6 +177,9 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     docker: current,
     server: settings !== null,
     address,
+    // The file of the key the release's files and images are checked against, where it is another
+    // than the server's own, or null.
+    ownKey: key === SERVER_KEY ? null : key,
     // The account that owns the site's folder: { uid, name }.
     owner: () => ownerOf(folder),
     inUse: () => inUse,
@@ -293,11 +296,11 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
       }
       return backupTaken(current.composeDone('exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now'));
     },
-    // Takes `backup` in again, over the data the project holds, by the release in use, a
-    // snapshot's restore marked until it has finished (restore-mark.js).
+    // Takes `backup` in again, over the data the project holds, by the release in use, marked until
+    // it has finished (restore-mark.js), which takes the mark of any that broke before it away.
     restore: (backup, log) => (backup.file
-      ? importSite({ folder, file: backup.file, replace: true, docker: current, log })
-      : markedWhile(folder, (changing) => restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker: current, log, changing, server: true }))),
+      ? markedWhile(folder, (changing) => importSite({ folder, file: backup.file, replace: true, docker: current, log, changing }), ['import', '--replace', backup.file])
+      : markedWhile(folder, (changing) => restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker: current, log, changing, server: true }), ['restore', '--replace', '--destination', String(backup.destination), backup.snapshot])),
     // The mark of a restore on the server that has not finished, or null.
     restoreUnfinished: () => restoreUnfinished(folder),
     // The update begun on the server that has not finished, as markUpdate() marked it, or null.

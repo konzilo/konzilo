@@ -24,6 +24,13 @@ export const holdsCredentials = (address) => {
 // HTTP or HTTPS the name too, which may be a token.
 export const shownAddress = (address) => address.replace(/^(https?:\/\/)[^/]*@/i, '$1').replace(/^([a-z][a-z0-9+.-]*:\/\/[^/:@]*):[^/]*@/i, '$1@');
 
+// The argument `argument` of a command as it is said again: an address, on its own or after an
+// option and `=`, as shownAddress() shows it.
+export const shownArgument = (argument) => {
+  const [option] = /^--[a-z-]+=/.exec(argument) ?? [''];
+  return `${option}${shownAddress(argument.slice(option.length))}`;
+};
+
 // The remote a repository named by --repository is fetched as, beside the folder's own, until the
 // update has passed.
 export const NAMED = UPDATE_REMOTE;
@@ -93,7 +100,10 @@ export function gitOf(folder, { home = homedir() } = {}) {
     reset: (commit) => run('reset', '--hard', '--quiet', commit),
     // Makes a commit on the folder's own that names `major` as engines.konzilo in the site's
     // package.json, and gives it, the folder's branch and files as they were until it is taken, so
-    // that an update marks it as its own before it is there.
+    // that an update marks it as its own before it is there. It is the same commit each time it is
+    // made on the same one, whoever makes it and when, so that an archive made at it is still of
+    // this site once the update has been brought back and made again: by Konzilo's own name, of the
+    // moment of the commit it stands on, and in UTF-8. A release that writes another breaks that.
     writeMajor: (major) => {
       const manifest = JSON.parse(run('show', 'HEAD:package.json'));
       manifest.engines = { ...manifest.engines, konzilo: major };
@@ -109,10 +119,10 @@ export function gitOf(folder, { home = homedir() } = {}) {
       } finally {
         rmSync(work, { recursive: true, force: true });
       }
-      // By the account's own name in Git, where it has one.
-      const own = (key) => quiet('config', key).stdout?.trim();
-      const who = [['user.name', 'konzilo update'], ['user.email', 'update@konzilo.invalid']].flatMap(([key, value]) => (own(key) ? [] : ['-c', `${key}=${value}`]));
-      return run(...who, 'commit-tree', '-p', 'HEAD', '-m', `Name Konzilo ${major}, the major the site runs, by konzilo update --major`, tree).trim();
+      const date = run('show', '--no-show-signature', '--no-patch', '--format=%cI', 'HEAD').trim();
+      const env = { ...process.env };
+      for (const who of ['AUTHOR', 'COMMITTER']) Object.assign(env, { [`GIT_${who}_NAME`]: 'konzilo update', [`GIT_${who}_EMAIL`]: 'update@konzilo.invalid', [`GIT_${who}_DATE`]: date });
+      return runWith({ env }, '-c', 'i18n.commitEncoding=UTF-8', 'commit-tree', '-p', 'HEAD', '-m', `Name Konzilo ${major}, the major the site runs, by konzilo update --major`, tree).trim();
     },
     // The public half of the account's SSH key, made where there is none, for a repository named by SSH.
     publicKey: () => {

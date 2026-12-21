@@ -1001,6 +1001,9 @@ usage_error() { fail "$1"$'\n'"Try 'bash konzilo-install.sh --help' for more inf
 # Whether anything on the server was changed by this run.
 changed=0
 
+# The release the site runs, once site_release() has asked.
+in_use=''
+
 # The temporary files and folders of this run, a line each, which go when it ends, however it ends.
 temporary=''
 remove_temporary() {
@@ -1505,8 +1508,7 @@ UPDATES
 }
 
 # The account that owns the site and runs it, with a name in Git, where it has none, which the
-# commits it makes in the site's folder are by, such as `konzilo eject`'s and `konzilo update
-# --major`'s.
+# commits it makes in the site's folder are by, such as `konzilo eject`'s.
 owner_account() {
 	if ! id "$OWNER" >/dev/null 2>&1; then
 		say "making the account $OWNER, which owns the site"
@@ -1667,6 +1669,7 @@ site_release() {
 			fail "the site in $SITE_FOLDER runs no release of Konzilo, as said above, so nothing is started; once the site repository's files name a major of Konzilo that has a release, run the line again, which takes the repository's branch again"
 		fi
 	fi
+	in_use=$version
 	say "the site runs Konzilo $version"
 }
 
@@ -2027,11 +2030,12 @@ secrets() {
 	fi
 }
 
-# `konzilo $1` as root types it, since whoever runs the line is root, and every command that changes
-# the site runs as the account that owns it (src/update/site-account.js).
+# `konzilo $1`, after the commands `$2` where they are given, as root types it, since whoever runs
+# the line is root, and every command that changes the site runs as the account that owns it
+# (src/update/site-account.js).
 as_typed() {
 	local quote="'"
-	printf "sudo -u %s -i sh -c 'cd site && konzilo %s'" "$OWNER" "${1//$quote/$quote\\$quote$quote}"
+	printf "sudo -u %s -i sh -c 'cd site && %skonzilo %s'" "$OWNER" "${2:-}" "${1//$quote/$quote\\$quote$quote}"
 }
 
 # The site, brought back from the newest backup at its destination, where --restore asks for it and
@@ -2071,7 +2075,8 @@ restore_left() {
 	again=$(sed -n '2s/^konzilo //p' "$RESTORE_MARK")
 	case $again in
 	import\ *) fail "an import begun on this server did not finish, so the site is not started, since it holds neither what it held nor the archive's site whole. To import it again, over what that one left, run this, and then the line again: $(as_typed "$again")" ;;
-	*) fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by hand, remove $RESTORE_MARK and run the line again" ;;
+	'' | 'restore --replace') fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by hand, remove $RESTORE_MARK and run the line again" ;;
+	*) fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. To restore it again, over what that one left, run this, and then the line again: $(as_typed "$again"). Where the site was brought back otherwise since, such as by hand, remove $RESTORE_MARK and run the line again" ;;
 	esac
 }
 
@@ -2110,14 +2115,53 @@ update_takes_backup_in() {
 	[ -f "$UPDATE_MARK" ] && grep -q '"done":false' "$UPDATE_MARK"
 }
 
+# Whether `konzilo start`, by the release the site runs, may lose what was saved on the site since an
+# update begun on the server that has not finished, and ask nothing: an earlier release's, which takes
+# no --replace, finishes no update, and takes the backup in where the data has moved. One that had
+# passed, whose release the site runs, it only lets go of.
+loses_unasked() {
+	local help
+	if [ ! -f "$UPDATE_MARK" ] || grep -q "\"version\":\"$in_use\"" "$UPDATE_MARK"; then return 1; fi
+	help=$(cd "$SITE_FOLDER" && as_owner "$COMMAND" start --help 2>/dev/null) || true
+	[[ $help != *--replace* ]]
+}
+
+# What is said there: what that release's `konzilo start` does, and the way to keep what was saved,
+# each command as root types it, and one that release takes. Its archive names that release as what
+# made its data, which it did not where that has moved, and is one any account reads but for umask.
+kept_first() {
+	local at file
+	at=$(sed -n '1s/^{"at":"\([0-9TZ:-]*\)".*/\1/p' "$UPDATE_MARK")
+	file=$HOME_FOLDER/kept-${at//[-:]/}.konzilo
+	printf '%s\n' \
+		"Konzilo $in_use, which the site goes back to, finishes no update and asks nothing: its konzilo start brings the version before back, and where the new version has moved the site's data forward, puts the backup taken before the update, at $at, in place of everything saved on the site after it." \
+		'To keep what was saved, run in turn:' \
+		"  $(as_typed "export --whole --unlocked $file" 'umask 077 && ')" \
+		"  $(as_typed start)" \
+		"  $(as_typed update)  # with the options the update was given, such as --major <major>; where it does not come up, again once a later release is out" \
+		"  $(as_typed "import --replace $file")  # once that update has come up, and not before: Konzilo $in_use takes the file, but cannot read data that has moved" \
+		"  $(as_typed start)" \
+		"The import takes the place of what is saved on the site meanwhile. Then remove $file, which holds every secret of the site." \
+		'To let go of what was saved, run konzilo start alone, the second of these.'
+}
+
 # The site, where it does not run, its images' signatures checked against the core's maintainers'
 # key first, by `konzilo start`, which where an update begun on the server has not finished, as its
 # mark says, UPDATE_MARK, finishes it where its new version came up, and else brings the previous
 # version back, refusing where that would lose what was saved since. Where the site runs with that
 # mark there, it is left as it is, for a person to run that, and said; but one stopped as it took
 # its backup in again may be half replaced, so whether it runs or not that is `konzilo start`'s to
-# say, which refuses where it runs.
+# say, which refuses where it runs. Where the release the site runs would lose what was saved unasked,
+# nothing is started, but on a site that does not run since that backup was being taken in, where
+# there is nothing left to keep.
 start_site() {
+	if loses_unasked; then
+		if site_runs; then
+			say "an update begun on this server did not finish, and the site runs, so it is left as it is. $(kept_first)"
+			return 0
+		fi
+		update_takes_backup_in || fail "an update begun on this server did not finish, and the site does not run, but is not started, since that may lose what was saved on it since. $(kept_first)"$'\n''Then run the line again'
+	fi
 	if ! update_takes_backup_in && site_runs; then
 		[ ! -f "$UPDATE_MARK" ] || say "an update begun on this server did not finish, and the site runs, so it is left as it is. To finish the update where the new version came up, or else bring the previous version back, or be told why not where that would lose what was saved since, run: $(as_typed start)"
 		return 0
@@ -2127,7 +2171,7 @@ start_site() {
 	else
 		say "starting the site, once its images' signatures are checked"
 	fi
-	(cd "$SITE_FOLDER" && as_owner "$COMMAND" start) || fail "the site did not start, as said above; once it is fixed, run the line again. Each konzilo command given above runs as $OWNER, such as: $(as_typed 'start --replace')"
+	(cd "$SITE_FOLDER" && as_owner "$COMMAND" start) || fail "the site did not start, as said above; once it is fixed, run the line again. Each konzilo command given above runs as $OWNER, such as: $(as_typed start)"
 	changed=1
 }
 

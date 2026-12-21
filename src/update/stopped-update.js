@@ -8,6 +8,7 @@
 
 import { dirname, join } from 'node:path';
 
+import { compareVersions } from '../launcher/pick.js';
 import { restoreChoice } from './choice.js';
 import { lastWords, UpdateFailure, UpdateRefusal } from './refusals.js';
 import { checkImages } from './release-images.js';
@@ -19,16 +20,16 @@ import { forgetUnfinishedUpdate, unfinishedUpdate } from './update-mark.js';
 import { way } from './way.js';
 
 // Whether the update `state`, as markUpdate() marked it, had passed before it stopped, on a site
-// that runs the release `inUse`: the release it took is the one in use.
-const hadPassed = (state, inUse) => inUse === state.version && state.version !== state.inUse;
+// that runs the release `inUse`: the release it took is the one in use, or an import or a restore
+// has taken a later one since, which runs the files the update took as well.
+const hadPassed = (state, inUse) => state.version !== state.inUse && compareVersions(inUse, state.version) >= 0;
 
 // Ends the update begun on the server in the site's folder `folder` that has not finished, where
 // there is one, as an import or a restore by the release `running` has made the site anew after it:
 // puts the previous files back, where the folder is still at the update's and it had not passed,
 // since they were made for the version it was to start, or, where they were changed by hand, says
-// so and how a person does; lets the repository it named go; has
-// `failed(version)` record the release it took as one that did not come up on the site; and takes its
-// mark away.
+// so and how a person does; lets the repository it named go; has `failed(version)` record the
+// release it took as one that did not come up on the site; and takes its mark away.
 export function endUnfinishedUpdate(folder, { running, log = () => {}, failed = () => {}, git = gitOf(folder) }) {
   const state = unfinishedUpdate(folder);
   if (!state) return;
@@ -51,8 +52,8 @@ export function endUnfinishedUpdate(folder, { running, log = () => {}, failed = 
       }
     }
     if (state.repository) git.unname();
-    if (![state.inUse, running].includes(state.version)) failed(state.version);
   }
+  if (![state.inUse, running].includes(state.version)) failed(state.version);
   forgetUnfinishedUpdate(folder);
 }
 
@@ -74,16 +75,24 @@ export function untilAnswered(server, hosts, log) {
   return server.untilAnswering(hosts);
 }
 
+// `command` as it is typed on the server of `server`, with the key it checks releases by, where that
+// is another than the server's own.
+const keyed = (server, command) => (server.ownKey ? `${command} --key ${shellWord(server.ownKey)}` : command);
+
+// What whatIsDown() gives of a new version whose files are nowhere to be had, which nothing finishes.
+const NO_FILES = ['neither the release store nor the release address holds its files any longer'];
+
 // What of the new version of the update `state`, as markUpdate() marked it, is down on the server of
 // `server`, asked as an update asks it, a phrase each, nothing where all of it is up; or null where
-// it failed there, or bringing the previous version back has begun, which nothing finishes. Where
+// it failed there, or bringing the previous version back has come as far as the site's files or its
+// data, which nothing finishes, though a person started the new version's containers again. Where
 // all that is down is what Docker does not start again by itself, the builder, as a restart of the
 // server leaves it, the new version is started again first, since only its own build tells whether
 // it builds, which `log` says. Its files are taken again first where the store no longer holds them,
 // and where they cannot be, `opening` what is said of the update, `command` refuses, but where
 // `replace` says that what was saved since may be lost.
 async function whatIsDown(server, state, { log, opening, command, replace }) {
-  if (state.failed || state.backIn) return null;
+  if (state.failed || state.backIn || (state.stopped && !server.git.contains(state.to, server.git.head()))) return null;
   let held;
   try {
     held = await server.holds(state.version);
@@ -92,7 +101,7 @@ async function whatIsDown(server, state, { log, opening, command, replace }) {
     if (replace) return [error.message];
     throw new UpdateRefusal(`${opening}. Whether that version is up cannot be told without its files, which the release store no longer holds, and they could not be taken again: ${error.message.replace(/\.$/, '')}. Nothing is changed. Once that is put right, run ${command} again`);
   }
-  if (!held) return ['neither the release store nor the release address holds its files any longer'];
+  if (!held) return NO_FILES;
   log(`${opening}: looking whether that version is up all the same, once no container of it is still starting, for ${STARTING / 60_000} minutes at most`);
   const at = server.coreOf(state.version);
   const look = () => server.notUp(at, { since: state.moved ? state.at : null });
@@ -132,15 +141,16 @@ function filesGoBack(server, state, { opening, command }) {
 // had moved forward, or where taking the backup in had begun, and not finished, on a site that has
 // run since. Not where the backup is taken in already, whole, nor where nothing has run since the
 // new version was stopped, since nothing is saved then. `opening` is what is said of the update,
-// `down` what of its new version is not up, or null where it failed, which nothing finishes. It
-// says each way on, with the commands of each as they are typed.
+// `down` what of its new version is not up, or null where it failed, which nothing finishes, as
+// nothing does one whose files are nowhere to be had. It says each way on, with the commands of each
+// as they are typed.
 function lossRefused(server, state, { opening, command, down }) {
   const { backIn = null, stopped = false, at, inUse, version } = state;
   if (backIn?.done || ((stopped || backIn) && !server.runs())) return;
   const refused = (why, ...first) => new UpdateRefusal([
     `${opening}. Nothing is changed. ${why}`,
     ...first,
-    ...(down ? [['To finish the update, and keep everything, put right what is not up, such as by konzilo compose start where a container has only stopped, and run:', command]] : []),
+    ...(down && down !== NO_FILES ? [['To finish the update, and keep everything, put right what is not up, such as by konzilo compose start where a container has only stopped, and run:', command]] : []),
     [`To bring Konzilo ${inUse} back, and let go of what was saved, run:`, `${command} --replace`],
     keptWay(server, state),
   ].map((part) => (Array.isArray(part) ? way(...part) : part)).join('\n\n'));
@@ -161,19 +171,20 @@ function lossRefused(server, state, { opening, command, down }) {
 // The way to keep what was saved on the site of `server` since the update `state` moved its data,
 // where that update cannot be finished: an archive of the site as it stands, whose data only a
 // release from the update's on reads (export.js), the version before brought back, a later release
-// taken once it is out, as the update was asked, and that archive.
+// taken once it is out, as the update was asked, and that archive, which is to go then.
 function keptWay(server, { at, inUse, version, asked = [] }) {
+  const start = keyed(server, 'konzilo start');
   const file = shellWord(join(dirname(server.folder), `kept-${at.replaceAll(/[-:]/g, '')}.konzilo`));
   return [
     way(
       `To bring Konzilo ${inUse} back, and keep what was saved for a later release, run in turn:`,
       `konzilo export --whole --unlocked ${file}`,
-      'konzilo start --replace',
-      `${['konzilo update', ...asked.map(shellWord)].join(' ')}  # once a release after Konzilo ${version} is out`,
+      `${start} --replace`,
+      `${[keyed(server, 'konzilo update'), ...asked.map(shellWord)].join(' ')}  # once a release after Konzilo ${version} is out`,
       `konzilo import --replace ${file}`,
-      'konzilo start',
+      start,
     ),
-    'The import then takes the place of what is saved on the site meanwhile.',
+    `The import then takes the place of what is saved on the site meanwhile. Then remove ${file}, which holds every secret of the site.`,
   ].join('\n');
 }
 
@@ -183,13 +194,13 @@ function keptWay(server, { at, inUse, version, asked = [] }) {
 // before it had passed, but came up, its release recorded: { finished: true, state }, the mark's
 // state, the site running it as it is. Else { finished: false, state, opening, resetsFiles }, which
 // bringBack() is to bring the previous version back from, what its words open with, and whether it
-// brings the files back; or
-// a refusal, nothing changed, where that would lose what was saved or changed since, what was saved
-// lost only where `replace` says that it may be. The release of one to be brought back is recorded
-// as one that did not come up on the site, whatever stopped it.
-export async function resumeUpdate(server, { log, command, replace }) {
+// brings the files back; or a refusal, nothing changed, where that would lose what was saved or
+// changed since, what was saved lost only where `replace` says that it may be. The release of one to
+// be brought back is recorded as one that did not come up on the site, whatever stopped it.
+export async function resumeUpdate(server, { log, command: name, replace }) {
   const state = server.unfinishedUpdate();
   if (!state) return null;
+  const command = keyed(server, name);
   const tried = `Konzilo ${state.version}, at ${state.to.slice(0, 8)}`;
   const passed = hadPassed(state, server.inUse());
   const opening = state.failed ? `${tried}, did not come up on this server, and bringing the previous version back did not finish` : `an update to ${tried}, begun on this server, did not finish`;
@@ -235,10 +246,10 @@ export const noteFailed = (server, version, log) => noteDown(() => server.record
 // the update had moved the site's files, and the folder's repository; reads how far forward
 // Forgejo's and the service's data moved since `state.data`; takes the backup in again where they
 // had, marked in `state.backIn`, { moved, done }, the parts that moved and whether it is all in,
-// since a project it is half taken into says nothing of its data; starts the previous version, and takes the mark away; then gives `closing` what is
-// said of the version that runs again. A step that fails leaves the mark, so that the next start or
-// update tries again, `resumed` where this one does, and throws an UpdateFailure that says which,
-// and the commands that finish it by hand.
+// since a project it is half taken into says nothing of its data; starts the previous version, and
+// takes the mark away; then gives `closing` what is said of the version that runs again. A step that
+// fails leaves the mark, so that the next start or update tries again, `resumed` where this one
+// does, and throws an UpdateFailure that says which, and the commands that finish it by hand.
 export async function bringBack(server, state, { log, opening, closing, next = server.core, resetsFiles = state.moved, resumed = false }) {
   const { git } = server;
   const { from, inUse, backup, moved, data } = state;

@@ -311,6 +311,13 @@ test('refuses each command that changes the site by another account than the one
     assert.equal(refused.status, 1, refused.stderr);
     assert.equal(refused.stderr, `konzilo: konzilo ${args[0]} runs as the account that owns the site's folder, ${userInfo().username}, so nothing is changed: run it so:\n  sudo -u ${userInfo().username} -i sh -c 'cd ${site} && konzilo ${args.join(' ')}'\n`);
   }
+  // An address that holds a password is given without it, as the update takes one, however it is written.
+  for (const given of [['--repository', 'https://git.example.org/site.git'], ['--repository=ssh://git@git.example.org/site.git']]) {
+    const refused = await runIn({ NODE_OPTIONS: '--import=data:text/javascript,process.getuid=()=>4242' }, 'update', ...given.map((one) => one.replace('//git.', '//anna:hemligt@git.').replace('//git@', '//git:hemligt@')));
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.ok(refused.stderr.endsWith(`&& konzilo update ${given.join(' ')}'\n`), refused.stderr);
+    assert.doesNotMatch(refused.stderr, /hemligt|anna/);
+  }
   assert.equal(existsSync(join(bin, 'log')), false, 'Docker was asked nothing');
   assert.equal(existsSync(join(site, '..', 'site-hold')), false);
 });
@@ -358,6 +365,41 @@ test('starts no site an import left half replaced, naming the import to run agai
   // One refused before it changed anything leaves no mark.
   assert.equal((await run('import', archive.replace('site.konzilo', 'none.konzilo'))).status !== 0, true);
   assert.equal(existsSync(mark), false);
+});
+
+test('names a restore that did not finish as it was asked, its destination and its snapshot with it', async () => {
+  const { bin, publicKey, run } = await serverSite({ listed: [] });
+  writeFileSync(join(bin, 'fails'), 'service-data:/service-data');
+  const broke = await run('restore', '--key', publicKey, '--destination', '2', SNAPSHOT.slice(0, 8));
+  assert.notEqual(broke.status, 0);
+  rmSync(join(bin, 'fails'));
+  const refused = await run('start', '--key', publicKey);
+  assert.equal(refused.status, 1);
+  assert.ok(refused.stderr.includes(`\n  konzilo restore --replace --key ${publicKey} --destination 2 ${SNAPSHOT.slice(0, 8)}\n  konzilo start\n`), refused.stderr);
+});
+
+// The release that is to run what was brought back is the store's to say, so an import or a restore
+// whose release is on no record has not finished, though the data is in.
+test('starts no site whose release an import or a restore could not record, naming the command to run again', async () => {
+  if (process.getuid() === 0) return;
+  const { store, site, archive, publicKey, run } = await serverSite({ listed: [] });
+  const mark = join(site, '..', 'restore-unfinished');
+  for (const args of [['import', '--replace', archive], ['restore', '--key', publicKey, '--replace']]) {
+    chmodSync(join(store, 'sites'), 0o555);
+    try {
+      const { status, stderr } = await run(...args);
+      assert.notEqual(status, 0);
+      assert.match(stderr, /EACCES/);
+    } finally {
+      chmodSync(join(store, 'sites'), 0o755);
+    }
+    assert.equal(existsSync(mark), true, args[0]);
+    assert.match((await run('start', '--key', publicKey)).stderr, new RegExp(`^konzilo: an? ${args[0]} begun on this server did not finish, so the site is not started`));
+    const whole = await run(...args);
+    assert.equal(whole.status, 0, whole.stderr);
+    assert.equal(existsSync(mark), false);
+    assert.equal(siteRecord(store, site).brought.by, args[0]);
+  }
 });
 
 test('says that it builds the core\'s image as it brings a site back only where the Compose files build one, as a release\'s do not', async () => {

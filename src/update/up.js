@@ -55,8 +55,8 @@ export function notUp({ config, containers, reading = [], since = null }) {
 export const STARTING = 900_000;
 
 // Waits until none of the containers `look()` gives is still starting, as after a restart of the
-// server, for `within` ms at most, and gives what of the
-// release then is not up, as notUp() gives it of `release`, its other arguments.
+// server, for `within` ms at most, and gives what of the release then is not up, as notUp() gives it
+// of `release`, its other arguments.
 export async function untilUp(look, release, { within = STARTING, every = 5000 } = {}) {
   const deadline = Date.now() + within;
   for (;;) {

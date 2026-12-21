@@ -38,11 +38,26 @@ export async function bundleHead(file, cwd) {
 }
 
 // Whether the site's folder `folder` is at `commit`, or after it: the site the archive was made of.
+// So it is at one of the same files on the same commit, as `konzilo update --major` makes anew once
+// it has been brought back, which an earlier release made another commit each time.
 export async function holdsCommit(folder, commit) {
   try {
     await git(folder, ['merge-base', '--is-ancestor', commit, 'HEAD']);
     return true;
   } catch {
+    return madeAnew(folder, commit);
+  }
+}
+
+// Whether the folder's history holds a commit of the files and the parents of `commit`, which Git
+// has kept there though no branch holds it any longer.
+async function madeAnew(folder, commit) {
+  const made = async (...revisions) => (await git(folder, ['log', '--no-show-signature', '--format=%T %P', ...revisions])).stdout.split('\n').filter(Boolean);
+  try {
+    const [own] = await made('--max-count=1', commit);
+    return / \S/.test(own) && (await made('HEAD')).includes(own);
+  } catch {
+    // Another site, which never had it.
     return false;
   }
 }
