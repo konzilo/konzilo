@@ -68,8 +68,9 @@ function escapes() {
 // that sends an escape sequence, such as an arrow key, adds nothing. A character typed in more
 // than one byte is read whole, its bytes arriving in reads of their own or not.
 function typedLine({ input, output }, prompt) {
-  output.write(prompt);
+  // Before it asks, since a passphrase typed or pasted at once would be shown by the terminal.
   input.setRawMode?.(true);
+  output.write(prompt);
   return new Promise((resolve, reject) => {
     const decoder = new StringDecoder('utf8');
     const sequence = escapes();

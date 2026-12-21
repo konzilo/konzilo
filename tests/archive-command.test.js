@@ -444,6 +444,18 @@ test('reads the lock an export asks for, and what opens an archive at an import'
   }
 });
 
+test('hides what is typed before it asks, so that a passphrase typed or pasted at once is never shown', async () => {
+  const typed = terminal(['harbour lantern\r', 'harbour lantern\r']);
+  const write = typed.output.write.bind(typed.output);
+  const hidden = [];
+  typed.output.write = (text) => {
+    if (text.endsWith(': ')) hidden.push(typed.modes.at(-1) ?? false);
+    return write(text);
+  };
+  assert.equal(await askPassphrase({ confirm: true, terminal: typed }), 'harbour lantern');
+  assert.deepEqual(hidden, [true, true]);
+});
+
 // `script`, which gives a command a terminal of its own, where this machine has it.
 const script = spawnSync('sh', ['-c', 'command -v script'], { encoding: 'utf8' }).status === 0;
 

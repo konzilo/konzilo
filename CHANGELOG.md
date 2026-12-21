@@ -59,6 +59,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
+- A passphrase typed or pasted as soon as `konzilo export` or `konzilo import` asks for it is no longer shown on the screen. The question was written a moment before the terminal hid what is typed. (ADR 0006)
 - An archive `konzilo export` writes is a file only the account that made it reads. By an ordinary umask, every other account of the computer or the server could read it, and one made with `--whole --unlocked` holds every secret of the site. Archives made before stay as they are: `chmod 600 <file>` closes one. (ADR 0006)
 
 ## [0.42.0] – 2026-12-21
