@@ -159,12 +159,13 @@ function entryOwn(id, by, { ledger, site }) {
 
 // Why a source's account may not change the file at `file`, which the entry `id` holds or names:
 // that it is not its source's, or, where no one was named for a change of the entry, that it could
-// not be confirmed to be, and then as one that waits where the builder still does (words.js). The
-// newest of those changes is waited for, since Forgejo names the pushes in their order.
+// not be confirmed to be, naming the entry, which an Admin can delete, and then as one that waits
+// where the builder still does (words.js). The newest of those changes is waited for, since Forgejo
+// names the pushes in their order.
 function notItsEntry(id, { by, file }, { ledger, pushes = NO_PUSHES }) {
   const accepted = ledger.entries?.[id];
   if (!isUnnamed(accepted)) return say('refusal.source-account', { by, file });
-  const reason = say('refusal.source-document-unconfirmed', { by, file });
+  const reason = say('refusal.source-document-unconfirmed', { by, file, entry: `${DOCUMENT_LIBRARY_FOLDER}/${id}.json` });
   const commit = accepted.unnamed.at(-1);
   return pushes.waits(commit) ? { ...reason, waits: { unconfirmed: commit, from: { document: true } } } : reason;
 }

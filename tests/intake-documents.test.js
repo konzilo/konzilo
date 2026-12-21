@@ -177,7 +177,8 @@ describe('a document a data source\'s account changed', () => {
       const changes = pushed('source-exchange', ENTRY);
       const [first, meanwhile, named] = history(withSource, editors, [files, changes], [files, changes, undefined, known({ p1: 'ebba' })]);
       assert.deepEqual(first.refusals, [], 'the Editor\'s own document goes live at once');
-      assert.deepEqual(meanwhile.refusals.map(({ name, values }) => ({ name, values })), [{ name: 'refusal.source-document-unconfirmed', values: { by: 'source-exchange', file: ENTRY } }]);
+      assert.deepEqual(meanwhile.refusals.map(({ name, values }) => ({ name, values })), [{ name: 'refusal.source-document-unconfirmed', values: { by: 'source-exchange', file: ENTRY, entry: ENTRY } }]);
+      assert.match(meanwhile.refusals[0].message, /an Admin can delete document-library\/[^ ]+\.json and the post’s source file in the site’s Forgejo, and the data source writes both again$/);
       assert.deepEqual(meanwhile.ledger.entries, first.ledger.entries, 'whose it is stays unknown');
       assert.deepEqual(named.refusals.map(({ name, values }) => ({ name, values })), [{ name: 'refusal.source-account', values: { by: 'source-exchange', file: ENTRY } }]);
       assert.equal(named.ledger.entries[ANNUAL].fromSource, undefined);

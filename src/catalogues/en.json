@@ -2136,7 +2136,7 @@
   "refusal.source-dataset": "the data source {source} writes this dataset, and only that source changes it; {by} changed {file}, so that change is not published",
   "refusal.source-dataset-unconfirmed": "it could not be confirmed that the change to {file} comes from the data source {source}, so it is not published; once Forgejo confirms it, the next save on the site publishes it",
   "refusal.source-account": "{by} is the account of a data source, which changes only what its source wrote: its posts, its datasets and the documents it added; so nothing of the change to {file} is published",
-  "refusal.source-document-unconfirmed": "{by} is the account of a data source, and it could not be confirmed that the data source wrote {file}, so nothing of the change is published; once Forgejo confirms it, the next save on the site publishes it",
+  "refusal.source-document-unconfirmed": "{by} is the account of a data source, and it could not be confirmed that the data source wrote {file}, so nothing of the change is published; once Forgejo confirms it, the next save on the site publishes it, or an Admin can delete {entry} and the post’s source file in the site’s Forgejo, and the data source writes both again",
   "refusal.original-address": "the address of the original, ‘{address}’, is not a whole web address; write one starting with https:// or http://, or leave it out",
   "refusal.title-empty": "the site cannot publish a post without a title; give it one",
   "refusal.title-markup": "the site cannot publish a title holding HTML; write it as plain text",

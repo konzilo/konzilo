@@ -2136,7 +2136,7 @@
   "refusal.source-dataset": "datakällan {source} skriver den här datamängden, och bara den datakällan ändrar den; {by} ändrade {file}, så den ändringen publiceras inte",
   "refusal.source-dataset-unconfirmed": "det gick inte att bekräfta att ändringen av {file} kommer från datakällan {source}, så den publiceras inte; när Forgejo har bekräftat det publiceras den nästa gång någon sparar på webbplatsen",
   "refusal.source-account": "{by} är en datakällas konto, som bara ändrar det dess datakälla har skrivit: dess inlägg, dess datamängder och de dokument den har lagt till; så inget av ändringen i {file} publiceras",
-  "refusal.source-document-unconfirmed": "{by} är en datakällas konto, och det gick inte att bekräfta att datakällan har skrivit {file}, så inget av ändringen publiceras; när Forgejo har bekräftat det publiceras den nästa gång någon sparar på webbplatsen",
+  "refusal.source-document-unconfirmed": "{by} är en datakällas konto, och det gick inte att bekräfta att datakällan har skrivit {file}, så inget av ändringen publiceras; när Forgejo har bekräftat det publiceras den nästa gång någon sparar något på webbplatsen, och en Admin kan också radera {entry} och inläggets källfil i webbplatsens Forgejo, så skriver datakällan båda på nytt",
   "refusal.original-address": "originalets adress, ”{address}”, är inte en hel webbadress; skriv en som börjar med https:// eller http://, eller utelämna den",
   "refusal.title-empty": "webbplatsen kan inte publicera ett inlägg utan titel; ge det en",
   "refusal.title-markup": "webbplatsen kan inte publicera en titel som innehåller HTML; skriv den som vanlig text",
