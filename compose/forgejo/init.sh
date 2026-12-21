@@ -20,6 +20,12 @@ sed -i "s|@KONZILO_ADMIN_ORIGIN@|$KONZILO_ADMIN_ORIGIN|" /var/lib/gitea/custom/t
 
 forgejo migrate >/dev/null
 if ! forgejo admin user list --admin | awk '{print $2}' | grep -qx konzilo; then
+	# Read before the account is made: one made with no password is one the seed never signs in as.
+	password=$(cat /run/secrets/instance-password) || password=
+	if [ -z "$password" ]; then
+		echo "the password of Forgejo's administrator cannot be read from /run/secrets/instance-password, or is empty: it is the file instance-password in the folder KONZILO_SECRETS names, else in the site's local-secrets/" >&2
+		exit 1
+	fi
 	forgejo admin user create --admin --username konzilo --email konzilo@localhost.invalid \
-		--password "$(cat /run/secrets/instance-password)" --must-change-password=false
+		--password "$password" --must-change-password=false
 fi
