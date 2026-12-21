@@ -1327,14 +1327,14 @@ gather() {
 
 # Whether the repository `address` holds a password, or over HTTP or HTTPS a name, which Git would
 # keep in the folder's settings, which other accounts on the server read; a name alone over SSH,
-# such as git@, is how a repository is reached by SSH (src/update/update.js, holdsCredentials).
+# such as git@, is how a repository is reached by SSH (src/update/site-git.js, holdsCredentials).
 holds_credentials() {
 	[[ $1 =~ ^[A-Za-z][A-Za-z0-9+.-]*://([^/@]*)@ ]] || return 1
 	[[ ${BASH_REMATCH[1]} == *:* || ${1,,} == http://* || ${1,,} == https://* ]]
 }
 
 # Whether the repository `address` is reached by SSH, as Git reads one: neither a URL of another
-# scheme nor a folder, by the rule konzilo update reads it by (src/update/update.js, bySsh).
+# scheme nor a folder, by the rule konzilo update reads it by (src/update/site-git.js, bySsh).
 by_ssh() {
 	case $1 in
 	http://* | https://* | file://* | git://* | /*) return 1 ;;

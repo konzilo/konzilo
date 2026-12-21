@@ -36,7 +36,8 @@ import { Refusal } from '../archive/refusal.js';
 import { coreVersion } from '../archive/version.js';
 import { holdsOwnTemplates } from '../built-in-templates.js';
 import { shellWord } from './shell-word.js';
-import { endUnfinishedUpdate, gitOf } from './update.js';
+import { gitOf } from './site-git.js';
+import { endUnfinishedUpdate } from './stopped-update.js';
 import { unfinishedUpdate } from './update-mark.js';
 
 // What keeps a command from the release it is to be handed to, said in plain words, nothing of the

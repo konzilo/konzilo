@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 import { written } from '../scripts/install-script.js';
 import { siteHoldOf } from '../src/update/site-hold.js';
-import { bySsh, holdsCredentials } from '../src/update/update.js';
+import { bySsh, holdsCredentials } from '../src/update/site-git.js';
 import { shellWords } from '../acceptance/lib/own-server.js';
 import { flockIn } from './lib/flock.js';
 

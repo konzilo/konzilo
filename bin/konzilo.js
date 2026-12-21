@@ -39,7 +39,10 @@ import { markedWhile } from '../src/update/restore-mark.js';
 import { shellWord } from '../src/update/shell-word.js';
 import { mustOwn } from '../src/update/site-account.js';
 import { holdSite } from '../src/update/site-hold.js';
-import { checkImages, holdsCredentials, serverOf, startSite, UpdateFailure, updateSite } from '../src/update/update.js';
+import { UpdateFailure } from '../src/update/refusals.js';
+import { checkImages } from '../src/update/release-images.js';
+import { holdsCredentials } from '../src/update/site-git.js';
+import { serverOf, startSite, updateSite } from '../src/update/update.js';
 import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
 import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
 

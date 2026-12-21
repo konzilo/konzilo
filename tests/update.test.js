@@ -20,7 +20,11 @@ import { markedWhile, restoreUnfinished } from '../src/update/restore-mark.js';
 import { dataVersions } from '../src/update/data-versions.js';
 import { hostChecks, untilAnswering } from '../src/update/hosts.js';
 import { failedReleases, holdRelease, recordFailed, recordUse, removeUnused, siteRecord, storedReleases } from '../src/launcher/store.js';
-import { backupTaken, bySsh, endUnfinishedUpdate, gitOf, holdsCredentials, imagesIn, readingSite, releaseOf, serverOf, serverSettings, startSite, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
+import { UpdateFailure, UpdateRefusal } from '../src/update/refusals.js';
+import { imagesIn, releaseOf } from '../src/update/release-images.js';
+import { bySsh, gitOf, holdsCredentials } from '../src/update/site-git.js';
+import { endUnfinishedUpdate } from '../src/update/stopped-update.js';
+import { backupTaken, readingSite, serverOf, serverSettings, startSite, updateSite } from '../src/update/update.js';
 import { unfinishedUpdate, UpdateMarkDamaged } from '../src/update/update-mark.js';
 import { flockIn } from './lib/flock.js';
 

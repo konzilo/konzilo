@@ -1,0 +1,128 @@
+// Git in a server's site's folder, as `konzilo update` takes its files by it, and the addresses it
+// takes them from (ADR 0013).
+
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+import { UPDATE_REMOTE } from '../archive/site-repository.js';
+
+// Whether the repository `address` is reached by SSH, as Git reads one: neither a URL of another
+// scheme nor a folder, as the install line reads it too (compose/konzilo-install.sh).
+export const bySsh = (address) => !/^(?:https?|file|git):\/\//.test(address) && !address.startsWith('/');
+
+// Whether the repository `address` holds a password, or over HTTP or HTTPS a name, which Git would
+// keep in the folder's settings, which other accounts on a server read, and an update would show;
+// a name alone over SSH, such as git@, is how a repository is reached by SSH.
+export const holdsCredentials = (address) => {
+  const userinfo = /^[a-z][a-z0-9+.-]*:\/\/([^/@]*)@/i.exec(address)?.[1];
+  return userinfo !== undefined && (userinfo.includes(':') || /^https?:/i.test(address));
+};
+
+// The address `address` as an update shows it: a password in it, set by hand, left out, and over
+// HTTP or HTTPS the name too, which may be a token.
+export const shownAddress = (address) => address.replace(/^(https?:\/\/)[^/]*@/i, '$1').replace(/^([a-z][a-z0-9+.-]*:\/\/[^/:@]*):[^/]*@/i, '$1@');
+
+// The remote a repository named by --repository is fetched as, beside the folder's own, until the
+// update has passed.
+export const NAMED = UPDATE_REMOTE;
+
+// Git in the site's folder `folder`, as the account `home` is the home of, whose SSH key reaches a
+// repository named by SSH.
+export function gitOf(folder, { home = homedir() } = {}) {
+  const runWith = (options, ...args) => {
+    const done = spawnSync('git', args, { cwd: folder, encoding: 'utf8', ...options });
+    if (done.error) throw done.error;
+    if (done.status !== 0) throw new Error(`git ${args[0]} failed (${done.status}): ${done.stderr.trim()}`);
+    return done.stdout;
+  };
+  const run = (...args) => runWith({}, ...args);
+  const quiet = (...args) => spawnSync('git', args, { cwd: folder, encoding: 'utf8' });
+  const branch = () => run('symbolic-ref', '--short', 'HEAD').trim();
+  return {
+    changes: () => run('status', '--porcelain', '--untracked-files=no').split('\n').filter(Boolean),
+    // The address of the repository the site's files come from, `origin`, or null.
+    remote: () => {
+      const done = quiet('remote', 'get-url', 'origin');
+      return done.status === 0 ? done.stdout.trim() : null;
+    },
+    // Names `address` as the repository an update takes the site's files from, beside the folder's
+    // own, which stays as it was until follow() or unname(); one an update that was stopped left is
+    // named again.
+    name: (address) => {
+      quiet('remote', 'remove', NAMED);
+      run('remote', 'add', NAMED, address);
+      // By SSH, the host's key taken at the first connection, as the install line takes it.
+      if (bySsh(address) && quiet('config', 'core.sshCommand').status !== 0) run('config', 'core.sshCommand', 'ssh -o StrictHostKeyChecking=accept-new');
+    },
+    // Makes the repository named the one the site's files come from, in place of the folder's own,
+    // its branch the one the folder's follows; nothing where none is named.
+    follow: () => {
+      if (quiet('remote', 'get-url', NAMED).status !== 0) return;
+      quiet('remote', 'remove', 'origin');
+      run('remote', 'rename', NAMED, 'origin');
+      run('branch', `--set-upstream-to=${run('symbolic-ref', '--short', 'refs/remotes/origin/HEAD').trim()}`);
+    },
+    // Lets the repository named go, and what was fetched of it, the folder's own as it was.
+    unname: () => {
+      quiet('remote', 'remove', NAMED);
+    },
+    // The fingerprints of the host keys the account trusts, each as `<fingerprint> (<type>)`.
+    hostKeys: () => {
+      const known = join(home, '.ssh', 'known_hosts');
+      if (!existsSync(known)) return [];
+      const done = spawnSync('ssh-keygen', ['-l', '-f', known], { encoding: 'utf8' });
+      return done.status === 0 ? done.stdout.split('\n').filter(Boolean).map((line) => line.split(/\s+/)).map((words) => `${words[1]} ${words.at(-1)}`) : [];
+    },
+    fetch: (remote = 'origin') => run('fetch', '--quiet', '--prune', remote),
+    head: () => run('rev-parse', 'HEAD').trim(),
+    upstream: () => {
+      const done = quiet('rev-parse', '--verify', '--quiet', '@{upstream}');
+      return done.status === 0 ? done.stdout.trim() : null;
+    },
+    // The commit of the branch the own HEAD of the repository `remote` names.
+    remoteHead: (remote = 'origin') => {
+      run('remote', 'set-head', remote, '--auto');
+      return run('rev-parse', run('symbolic-ref', '--short', `refs/remotes/${remote}/HEAD`).trim()).trim();
+    },
+    contains: (ancestor, commit) => quiet('merge-base', '--is-ancestor', ancestor, commit).status === 0,
+    show: (commit, path) => run('show', `${commit}:${path}`),
+    forward: (commit) => run('merge', '--ff-only', '--quiet', commit),
+    // Brings the folder, its branch and its files, to `commit`, whatever history it is of.
+    reset: (commit) => run('reset', '--hard', '--quiet', commit),
+    // Makes a commit on the folder's own that names `major` as engines.konzilo in the site's
+    // package.json, and gives it, the folder's branch and files as they were until it is taken, so
+    // that an update marks it as its own before it is there.
+    writeMajor: (major) => {
+      const manifest = JSON.parse(run('show', 'HEAD:package.json'));
+      manifest.engines = { ...manifest.engines, konzilo: major };
+      const written = runWith({ input: `${JSON.stringify(manifest, null, 2)}\n` }, 'hash-object', '-w', '--stdin').trim();
+      // The files' tree with that one in it, by an index of its own.
+      const work = mkdtempSync(join(tmpdir(), 'konzilo-update-index-'));
+      let tree;
+      try {
+        const env = { ...process.env, GIT_INDEX_FILE: join(work, 'index') };
+        runWith({ env }, 'read-tree', 'HEAD');
+        runWith({ env }, 'update-index', '--cacheinfo', `100644,${written},package.json`);
+        tree = runWith({ env }, 'write-tree').trim();
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+      // By the account's own name in Git, where it has one.
+      const own = (key) => quiet('config', key).stdout?.trim();
+      const who = [['user.name', 'konzilo update'], ['user.email', 'update@konzilo.invalid']].flatMap(([key, value]) => (own(key) ? [] : ['-c', `${key}=${value}`]));
+      return run(...who, 'commit-tree', '-p', 'HEAD', '-m', `Name Konzilo ${major}, the major the site runs, by konzilo update --major`, tree).trim();
+    },
+    // The public half of the account's SSH key, made where there is none, for a repository named by SSH.
+    publicKey: () => {
+      const key = join(home, '.ssh', 'id_ed25519');
+      if (!existsSync(key)) {
+        mkdirSync(dirname(key), { recursive: true, mode: 0o700 });
+        const made = spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', key], { encoding: 'utf8' });
+        if (made.status !== 0) return null;
+      }
+      return readFileSync(`${key}.pub`, 'utf8').trim();
+    },
+  };
+}
