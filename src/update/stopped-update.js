@@ -142,8 +142,8 @@ function filesGoBack(server, state, { opening, command }) {
 // run since. Not where the backup is taken in already, whole, nor where nothing has run since the
 // new version was stopped, since nothing is saved then. `opening` is what is said of the update,
 // `down` what of its new version is not up, or null where it failed, which nothing finishes, as
-// nothing does one whose files are nowhere to be had. It
-// says each way on, with the commands of each as they are typed.
+// nothing does one whose files are nowhere to be had. It says each way on, with the commands of each
+// as they are typed.
 function lossRefused(server, state, { opening, command, down }) {
   const { backIn = null, stopped = false, at, inUse, version } = state;
   if (backIn?.done || ((stopped || backIn) && !server.runs())) return;
