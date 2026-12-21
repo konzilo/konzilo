@@ -15,7 +15,7 @@ import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
 import { momentShown } from '../submissions/client.js';
 import { browserTimeZone, zoneNote } from '../time-zone.js';
-import { confirmSource, countShown, labelShown, readSources, refusedDatasetShown, refusedPostShown, runSource, saveSource, sourceFailureShown, sourceProblemsShown } from './client.js';
+import { confirmSource, countShown, earlierPostsShown, heldRowsShown, labelShown, readSources, refusedDatasetShown, refusedPostShown, runSource, saveSource, sourceFailureShown, sourceProblemsShown } from './client.js';
 
 const SECTION = { border: '1px solid rgba(128, 128, 128, 0.3)', borderRadius: 6, margin: '0 0 16px', padding: 12, display: 'grid', gap: 10, maxWidth: '40em' };
 const HEADING = { margin: 0, font: '600 15px/1.3 system-ui, sans-serif' };
@@ -117,7 +117,8 @@ function Held({ source, prefix, onShown }) {
     h('p', { style: PROBLEM }, say('sources.heldAt', { at: momentShown(held.at) })),
     held.posts.count > 0 ? h('p', { style: PLAIN }, countShown({ one: 'sources.heldPosts.one', other: 'sources.heldPosts.other' }, held.posts.total, { count: { number: held.posts.count } })) : null,
     held.posts.count > 0 ? h('ul', { style: LIST }, (held.posts.titles ?? []).map((title, at) => h('li', { key: at }, title))) : null,
-    held.datasets.length > 0 ? h('ul', { style: LIST }, held.datasets.map(({ name, label, count, total }) => h('li', { key: name }, countShown({ one: 'sources.heldRows.one', other: 'sources.heldRows.other' }, total, { count: { number: count }, dataset: labelShown(label) })))) : null,
+    held.posts.earlier > 0 ? h('p', { style: PLAIN }, earlierPostsShown(held.posts.earlier)) : null,
+    held.datasets.length > 0 ? h('ul', { style: LIST }, held.datasets.map((dataset) => h('li', { key: dataset.name }, heldRowsShown(dataset)))) : null,
     h('div', { style: WAYS },
       h('button', { type: 'button', disabled: confirming, onClick: confirm }, say('sources.confirm')),
       said?.replaced ? h('button', { type: 'button', onClick: () => onShown(null) }, say('sources.lookAgain')) : null),

@@ -5,7 +5,7 @@
 
 import { createHash } from 'node:crypto';
 
-import { compareRows, rowKey, sourceRows, sourceText } from '../format/datasets.js';
+import { compareRows, rowKey, rowsOfFile, sourceRows, sourceText } from '../format/datasets.js';
 import { momentOf } from '../format/moment.js';
 import { SOURCE_ITEM } from '../format/source-post.js';
 
@@ -68,11 +68,13 @@ function rowValues(row, dataset, languages) {
 }
 
 // The key of each row a dataset's source file, `text`, holds, each as rowKey() gives it, on a site in
-// `languages`: none where there is no file, and null where it holds what sourceRows() refuses.
+// `languages`: none where there is no file. One that holds what sourceRows() refuses, as where the
+// dataset is declared otherwise since the site took the file, is read as the build's deletion guard
+// reads the rows the site shows (intake/guard.js), so that both count the same.
 export function rowKeysIn(text, dataset, languages) {
   if (text === null) return [];
   const read = sourceRows(text, dataset, languages);
-  return read.problems ? null : read.rows.map((row) => rowKey(dataset, row.values));
+  return read.problems ? rowsOfFile(text, dataset.key).map(({ key }) => key) : read.rows.map((row) => rowKey(dataset, row.values));
 }
 
 // A dataset's source file, `text`, or null where there is none, with `change`, { put, remove }, as

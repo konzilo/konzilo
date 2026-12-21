@@ -14,8 +14,8 @@ const settingsShown = (declared, kept) => declared.settings.map(({ name, label, 
   ? { name, label, secret, set: typeof kept[name] === 'string' && kept[name] !== '' }
   : { name, label, secret, value: typeof kept[name] === 'string' ? kept[name] : '' }));
 
-// A run held back as the page is shown it, without the answer it holds: { at, posts: { count,
-// total, titles }, datasets }, or null.
+// A run held back as the page is shown it, without the answer it holds: { at, posts, datasets }, as
+// source-records.js keeps them, or null.
 const heldShown = (held) => (held === null ? null : { at: held.at, posts: held.posts, datasets: held.datasets });
 
 // What the page is shown: each source the site declares, in the order declared, { name, label,
