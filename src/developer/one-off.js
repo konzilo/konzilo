@@ -22,9 +22,10 @@ const PATIENCE = 5000;
 const pause = (ms) => new Promise((go) => setTimeout(go, ms));
 
 // Runs `develop` on the site at `site` in a container of its own, with Compose's `options` and the
-// container's `args`, in the environment `env`, its streams this process's: its exit status. Where
-// a signal ends this, the container is removed first, and this process then ends by that signal.
-export async function oneOff(site, options, args, env) {
+// container's `args`, in the environment `env`, its streams this process's, but its standard input
+// where `input` is 'ignore', which gives it none: its exit status. Where a signal ends this, the
+// container is removed first, and this process then ends by that signal.
+export async function oneOff(site, options, args, env, { input = 'inherit' } = {}) {
   const composeEnv = siteComposeEnvironment({ site, env });
   // As Compose names one by itself.
   const container = `${projectOf(site, env)}-develop-run-${randomBytes(6).toString('hex')}`;
@@ -33,7 +34,7 @@ export async function oneOff(site, options, args, env) {
     run(['rm', '--force', container], { stdio: 'ignore', timeout: PATIENCE }).on('error', done).on('close', done);
   });
 
-  const compose = run(siteCompose(site, ['run', '--rm', '--name', container, ...options, 'develop', ...args]), { stdio: 'inherit' });
+  const compose = run(siteCompose(site, ['run', '--rm', '--name', container, ...options, 'develop', ...args]), { stdio: [input, 'inherit', 'inherit'] });
   let ended = null;
   const ending = new Promise((done, fail) => {
     compose.on('error', (error) => fail(error.code === 'ENOENT' ? noDocker() : error));
