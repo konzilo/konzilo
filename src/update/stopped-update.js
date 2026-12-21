@@ -26,9 +26,8 @@ const hadPassed = (state, inUse) => inUse === state.version && state.version !==
 // there is one, as an import or a restore by the release `running` has made the site anew after it:
 // puts the previous files back, where the folder is still at the update's and it had not passed,
 // since they were made for the version it was to start, or, where they were changed by hand, says
-// so and how a person does; lets the repository it named go; has
-// `failed(version)` record the release it took as one that did not come up on the site; and takes its
-// mark away.
+// so and how a person does; lets the repository it named go; has `failed(version)` record the
+// release it took as one that did not come up on the site; and takes its mark away.
 export function endUnfinishedUpdate(folder, { running, log = () => {}, failed = () => {}, git = gitOf(folder) }) {
   const state = unfinishedUpdate(folder);
   if (!state) return;
@@ -187,10 +186,9 @@ function keptWay(server, { at, inUse, version, asked = [] }) {
 // before it had passed, but came up, its release recorded: { finished: true, state }, the mark's
 // state, the site running it as it is. Else { finished: false, state, opening, resetsFiles }, which
 // bringBack() is to bring the previous version back from, what its words open with, and whether it
-// brings the files back; or
-// a refusal, nothing changed, where that would lose what was saved or changed since, what was saved
-// lost only where `replace` says that it may be. The release of one to be brought back is recorded
-// as one that did not come up on the site, whatever stopped it.
+// brings the files back; or a refusal, nothing changed, where that would lose what was saved or
+// changed since, what was saved lost only where `replace` says that it may be. The release of one to
+// be brought back is recorded as one that did not come up on the site, whatever stopped it.
 export async function resumeUpdate(server, { log, command, replace }) {
   const state = server.unfinishedUpdate();
   if (!state) return null;
@@ -239,10 +237,10 @@ export const noteFailed = (server, version, log) => noteDown(() => server.record
 // the update had moved the site's files, and the folder's repository; reads how far forward
 // Forgejo's and the service's data moved since `state.data`; takes the backup in again where they
 // had, marked in `state.backIn`, { moved, done }, the parts that moved and whether it is all in,
-// since a project it is half taken into says nothing of its data; starts the previous version, and takes the mark away; then gives `closing` what is
-// said of the version that runs again. A step that fails leaves the mark, so that the next start or
-// update tries again, `resumed` where this one does, and throws an UpdateFailure that says which,
-// and the commands that finish it by hand.
+// since a project it is half taken into says nothing of its data; starts the previous version, and
+// takes the mark away; then gives `closing` what is said of the version that runs again. A step that
+// fails leaves the mark, so that the next start or update tries again, `resumed` where this one
+// does, and throws an UpdateFailure that says which, and the commands that finish it by hand.
 export async function bringBack(server, state, { log, opening, closing, next = server.core, resetsFiles = state.moved, resumed = false }) {
   const { git } = server;
   const { from, inUse, backup, moved, data } = state;
