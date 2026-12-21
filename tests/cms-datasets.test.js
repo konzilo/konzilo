@@ -11,6 +11,7 @@ import { cmsConfig } from '../src/cms/config.js';
 import { readDatasetFile, saveDataset } from '../src/cms/datasets/client.js';
 import { AT_ONCE, formOf, importOf, pageOf, rowsFound, rowsWithForm, rowsWithout, shownCells } from '../src/cms/datasets/rows.js';
 import { interfaceLanguage, useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { wordsShown } from '../src/cms/refusals.js';
 import { zoneNote } from '../src/cms/time-zone.js';
 import { siteDescription } from '../src/site-description.js';
 import { pause, rulesForgejo, SIGNED_IN, SOURCE } from './lib/rules-forgejo.js';
@@ -285,6 +286,62 @@ describe('the dataset\'s source file, through Forgejo with the editor\'s credent
     const again = await readDatasetFile({ ...SOURCE, get: inAnyway.ask, dataset, languages: one.languages });
     assert.deepEqual(await saving(inAnyway, again, []), { saved: true });
     assert.equal(inAnyway.commits.length, 1);
+  });
+});
+
+// A dataset holds at most 100,000 rows and 10,000,000 bytes, and Forgejo's contents API gives a file
+// of more than 10,485,760 bytes as empty, with its size.
+describe('a dataset larger than one may be', () => {
+  const dataset = one.datasets['share-price'];
+  const PATH = 'datasets/share-price.csv';
+  const HEAD = 'date,share,close,halted,_status,_date';
+  const wide = (count, bytes) => csv(HEAD, ...Array.from({ length: count }, (_, at) => `2026-11-02,${String(at).padStart(2, '0')}${'x'.repeat(bytes - 2)},1,,published,`));
+  const long = (count) => csv(HEAD, ...Array.from({ length: count }, (_, at) => `2026-11-02,${String(at).padStart(6, '0')},1,,published,`));
+  const at = (text, more = {}) => rulesForgejo({ text, path: PATH, ...more });
+  const read = (forgejo) => readDatasetFile({ ...SOURCE, get: forgejo.ask, dataset, languages: one.languages });
+  const saved = (forgejo, sha, rows) => saveDataset({ ...SOURCE, ask: forgejo.ask, pause, dataset, languages: one.languages, sha, rows, message: 'Change the rows', latestSave: async () => null });
+  const adding = { form: { cells: { date: '2026-11-03', share: 'New', close: '1', halted: '' }, status: 'draft', date: '' }, was: null };
+
+  test('is read whole where Forgejo gives its file as empty with a size, and never taken for one with no rows', async () => {
+    const forgejo = at(wide(12, 1_000_000));
+    const given = await read(forgejo);
+    assert.deepEqual([given.sha, given.rows.length, given.problems, given.past], ['sha-1', 12, [], { name: 'refusal.dataset-bytes', values: { bytes: { number: 12_000_204 }, most: { number: 10_000_000 } } }]);
+    await assert.rejects(read(at(wide(12, 1_000_000), { raw: false })), /Forgejo answered 500/);
+    assert.deepEqual((await read(at(''))).rows, [], 'a file that is empty is one with no rows');
+  });
+
+  test('is not saved past either limit, whoever asks for it, nothing written, and the refusal says which, how large and what to do', async () => {
+    const full = at(long(100_000));
+    const { sha, rows } = await read(full);
+    const made = rowsWithForm(rows, adding, dataset, one.languages, 'UTC');
+    const rowsPast = { name: 'datasets.pastRows', values: { rows: { number: 100_001 }, most: { number: 100_000 } } };
+    assert.deepEqual(made.problem.reason, rowsPast);
+    assert.deepEqual(importOf(new TextEncoder().encode(csv('date,share,close,halted', '2026-11-03,New,1,')), rows, dataset, one.languages, { mode: 'add', state: null }), { refusal: rowsPast });
+    assert.deepEqual(await saved(full, sha, [...rows, { ...rows[0], values: { ...rows[0].values, share: 'New' } }]), { past: rowsPast });
+    assert.equal(full.commits.length, 0);
+
+    const heavy = at(wide(9, 1_100_000));
+    const held = await read(heavy);
+    const more = importOf(new TextEncoder().encode(wide(1, 1_100_000)), held.rows.slice(1), dataset, one.languages, { mode: 'add', state: null });
+    assert.equal(more.rows.length, 9, 'one that fits is taken in');
+    const past = importOf(new TextEncoder().encode(wide(10, 1_100_000)), held.rows, dataset, one.languages, { mode: 'replace', state: null });
+    assert.equal(past.refusal.name, 'datasets.pastBytes');
+    assert.deepEqual(past.refusal.values, { bytes: { number: 11_000_174 }, most: { number: 10_000_000 } });
+    assert.match(wordsShown(past.refusal), /would take 11,000,174 bytes, and a dataset takes at most 10,000,000; remove other rows to make room, or take in a CSV file that replaces the rows with fewer$/);
+    const { rows: ten } = sourceRows(wide(10, 1_100_000), dataset, one.languages, { anySize: true });
+    assert.equal((await saved(heavy, held.sha, ten)).past.name, 'datasets.pastBytes');
+    assert.equal(heavy.commits.length, 0);
+  });
+
+  test('is made smaller, and saved once it fits', async () => {
+    const forgejo = at(wide(12, 1_000_000));
+    const { sha, rows } = await read(forgejo);
+    assert.equal((await saved(forgejo, sha, rows.slice(1))).past.name, 'datasets.pastBytes', 'one row fewer is still too many');
+    assert.equal(forgejo.commits.length, 0);
+    assert.deepEqual(await saved(forgejo, sha, rows.slice(3)), { saved: true });
+    assert.deepEqual(forgejo.commits[0].files.map(({ operation, path, sha: over }) => [operation, path, over]), [['update', PATH, 'sha-1']]);
+    const now = await read(forgejo);
+    assert.deepEqual([now.rows.length, now.past], [9, undefined]);
   });
 });
 

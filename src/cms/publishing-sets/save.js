@@ -10,7 +10,7 @@
 import { saveAgain } from '../../forgejo-saves.js';
 import { changedSets, PUBLISHING_SETS_FILE, readSets, setsFile } from '../../format/publishing-sets.js';
 import { base64 } from '../base64.js';
-import { contentsPath, decodedContent } from '../source.js';
+import { contentsPath, decodedContent, fileText } from '../source.js';
 
 // The sets a file holds, as text, or none for no file or one the site cannot read.
 export function setsIn(text) {
@@ -46,7 +46,7 @@ async function fileOf({ api, repository, branch, credential, ask }) {
   const root = await get(`${api}/repos/${repository}/contents?ref=${encodeURIComponent(branch)}`);
   const there = Array.isArray(root) && root.some(({ name, type }) => name === PUBLISHING_SETS_FILE && type === 'file');
   const file = there ? await get(`${api}/repos/${repository}${contentsPath(PUBLISHING_SETS_FILE, branch)}`) : null;
-  return { file, sets: setsIn(file === null ? null : decodedContent(file.content)) };
+  return { file, sets: setsIn(file === null ? null : fileText(file)) };
 }
 
 /**

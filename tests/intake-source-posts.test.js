@@ -121,6 +121,23 @@ describe('a post made from a source that anyone else changed', () => {
     assert.ok(result.keep.includes('releases/year-end-report.md'));
   });
 
+  // An Admin has then said that the post goes, whoever took its file away before its source did.
+  test('goes off the site where an Admin said yes to its going, whoever deleted its file, once no push of it is waited for', () => {
+    const yes = { granted: { posts: ['f00d00000001'], rows: {} } };
+    const [{ ledger }] = builds([{ [PATH]: release() }, pushedBy('source-exchange', PATH)]);
+    const gone = (change, more = {}) => run({}, declared, { ledger, changes: { [PATH]: change }, ...more });
+    const nobody = { by: null, admin: false, reviewer: false, feedReader: false, commit: 'c1' };
+    for (const change of [by('ebba'), { ...by('rut'), reviewer: true }, by('source-wire'), nobody]) {
+      assert.equal(gone(change).refusals.length, 1);
+      const result = gone(change, yes);
+      assert.deepEqual([result.refusals, result.keep], [[], []]);
+      assert.equal(result.ledger.posts.f00d00000001.path, null);
+    }
+    const waits = gone({ ...nobody, unconfirmed: 'c1' }, yes);
+    assert.deepEqual([waits.unconfirmed.length, waits.keep], [1, ['releases/year-end-report.md']], 'one still waited for goes with the rest of its run');
+    assert.equal(gone(by('ebba'), { granted: { posts: ['f00d00000002'], rows: {} } }).refusals.length, 1, 'a yes to another post says nothing of this one');
+  });
+
   test('is refused where an Editor made a post that says it is a source\'s', () => {
     const [result] = builds([{ [PATH]: release() }, pushedBy('ebba', PATH)]);
     assert.equal(stateOf(result, PATH), 'refused');

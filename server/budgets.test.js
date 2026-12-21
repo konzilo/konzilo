@@ -25,8 +25,8 @@
 // held it back and for how long, its memory peak and any memory killed, and the server's swap
 // (server/lib/readings.js), into the run's record, so that a ceiling can be judged by how much it
 // held a container back, which a measure's time does not say. A sample of the save taken while this
-// machine failed to look a host up says so too (server/lib/lookups.js), since it is then not the
-// site's time alone. The type is never another: where no location has room for it, the test waits
+// machine failed to look a host up, or was slow to, says so too (server/lib/lookups.js), since it
+// is then not the site's time alone. The type is never another: where no location has room for it, the test waits
 // and asks again, half an hour at most, and then fails (server/lib/lab.js); and where
 // KONZILO_TEST_SERVERS names another adapter than the one that makes it, or none, it measures
 // nothing and says why, so that the server test passes with any adapter (ADR 0003). It removes the
@@ -151,11 +151,11 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
   // What each container's cgroup and the server say now, outside any measure's time.
   const reading = async () => readingsOf(await remote.run(READ(SITE), { quiet: true }));
   // The sample `sample` of the measure `measure`, `value`, with what each container took of it from
-  // the reading `before` to one now, and the name lookups that failed while it was taken, `failed`:
-  // into the run's record and the log, and a line of it said.
-  const sampled = async (measure, sample, value, before, failed = []) => {
+  // the reading `before` to one now, and the marks of the name lookups that failed or were slow
+  // while it was taken, `lookedUp`: into the run's record and the log, and a line of it said.
+  const sampled = async (measure, sample, value, before, lookedUp = []) => {
     const change = changeOf(before, await reading());
-    const held = heldBy(failed);
+    const held = heldBy(lookedUp);
     run?.mark({ mark: 'sample', measure, sample, value, change, ...held.mark });
     appendFileSync(log, `\n# what the containers took of ${measure} ${sample}: ${JSON.stringify(change)}\n`);
     say(`${measure} ${sample}: ${heldBack(change)}${held.said}`);
@@ -316,7 +316,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       const failed = await cleanup('removal', () => removeAll()).then(() => null, (error) => error);
       // A server of the run's name that is left all the same goes by that name.
       const left = lab ? await lab.servers.remove({ name: lab.label }).then(() => leftOf(lab)) : [];
-      for (const line of [...summaryOf(timer.marks), lookupsLine(lookups.failed)].filter(Boolean)) say(line);
+      for (const line of [...summaryOf(timer.marks), lookupsLine(lookups.marks)].filter(Boolean)) say(line);
       if (failed) throw failed;
       assert.deepEqual(left, [], 'nothing of the run left in the lab');
       say('removed the server and its names');
@@ -330,13 +330,13 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       const { sha, content } = await api('GET', `/repos/${SITE}/source/contents/${saved.path}?ref=main`);
       const text = `${Buffer.from(content, 'base64').toString('utf8').trimEnd()}\n\n${marker}\n`;
       const before = await reading();
-      const failedBefore = lookups.failed.length;
+      const lookedUpBefore = lookups.marks.length;
       const begun = performance.now();
       const { commit } = await api('POST', `/repos/${SITE}/source/contents`, { branch: 'main', message: `Save ${n} of the budgets' measure`, files: [{ operation: 'update', path: saved.path, sha, content: Buffer.from(text).toString('base64') }] });
       await until(`save ${n} on the public site`, async () => (await ask({ name: names.site, path: saved.address })).body.includes(marker), 900_000, 500);
       times.push((performance.now() - begun) / 1000);
       say(`save ${n} was on the public page after ${times.at(-1).toFixed(1)} s`);
-      await sampled('the save to the public page', n, times.at(-1), before, lookups.failed.slice(failedBefore));
+      await sampled('the save to the public page', n, times.at(-1), before, lookups.marks.slice(lookedUpBefore));
       // Its build recorded, before the next save.
       await built(commit.sha);
     }

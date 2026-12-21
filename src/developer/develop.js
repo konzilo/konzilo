@@ -33,8 +33,9 @@ export function runRequest(args, folder) {
 async function inImage(site, options, args, env, person) {
   const user = userFor(person, env);
   if (user === null) return oneOff(site, options, args, env);
+  // What is piped into the command is its own container's, which starts next.
   const { options: asImage, args: making } = makingWorkFolder(user.uid);
-  const made = await oneOff(site, asImage, making, env);
+  const made = await oneOff(site, asImage, making, env, { input: 'ignore' });
   if (made !== 0) return made;
   return oneOff(site, ['--user', `${user.uid}:${user.gid}`, ...options], args, env);
 }

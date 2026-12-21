@@ -5,7 +5,7 @@
 // - A post made from a source, whose source file marks it as the source's, or whose last accepted
 //   version did, is changed, made or deleted by that source's account alone. A change by anyone
 //   else, which is not back at what was last accepted, is held, and visitors still see the version
-//   the source last left.
+//   the source last left; but an Admin's stands after a deletion no one was named for in time.
 // - A dataset whose declaration names a source is changed by that source's account alone, and one
 //   changed by anyone else keeps its last file.
 // - A document its source attaches to its posts: the account adds documents, and changes or
@@ -60,11 +60,13 @@ export const heldReason = (change, path) => (change.oversteps === true
 const sourceNamed = (site, name) => ({ field: site.sources[name].label });
 
 // Why the change to a post's source file is refused by who made it, as a refusal's details, or
-// null; one whose pusher the feed has not named yet waits (unconfirmed.js). `post`: as the intake
+// null; one whose pusher the feed has not named yet waits (unconfirmed.js), and an Admin's stands
+// where the source's deletion of the post before it is one no one was ever named for, `letGo`, since
+// the source writes such a post no more. `post`: as the intake
 // reads it, { path, key, fields, hash, type, gone }. `ledger`: the ledger before, normalised.
 export function sourcePostProblem(post, { changes, ledger, site }) {
   const change = changes?.[post.path];
-  if (!change) return null;
+  if (!change || change.letGo) return null;
   const accepted = ledger.posts[post.key];
   if (!post.gone && post.hash === accepted?.source) return null;
   const by = sourceOfAccount(change.by);
@@ -106,15 +108,15 @@ export function sourceHolding(post, { ledger, site }) {
 }
 
 // The declared sources whose last run the site does not show, by name, in order (ADR 0079): one a
-// post or a dataset of which no one is yet known to have pushed, since a run is one push, and one a
-// dataset of which the source itself left as no build takes it, so that its rows are an earlier
-// run's. A post refused for what it holds is one of its source's posts, and says nothing of the
-// rest. `run`: the intake's, once it is over; `datasets`: what became of each, as readDatasets()
-// gives them.
+// post of which waits for Forgejo to name who pushed it, since a run is one push, and one a dataset
+// of which no one is yet known to have pushed, or the source itself left as no build takes it, so
+// that its rows are an earlier run's. A post refused, for what it holds or since no one was named for
+// it in time, is one of its source's posts, and says nothing of the rest, which a later run may have
+// changed since. `run`: the intake's, once it is over; `datasets`: what became of each, as
+// readDatasets() gives them.
 export function sourcesBehind(run, datasets) {
   const { changes, refused, site, source } = run;
-  const unnamed = new Set(['refusal.source-post-unconfirmed', 'refusal.source-post-gone-unconfirmed']);
-  const posts = source.posts.filter((post) => refused.get(post.key)?.some(({ name }) => unnamed.has(name))).map((post) => sourceHolding(post, run));
+  const posts = source.posts.filter((post) => refused.get(post.key)?.some(({ unconfirmed, from }) => unconfirmed && from?.source)).map((post) => sourceHolding(post, run));
   const own = (file, writer) => typeof changes?.[file]?.by !== 'string' || sourceOfAccount(changes[file].by) === writer;
   const rows = datasets.filter(({ state }) => state === 'refused').map(({ name, file }) => ({ file, writer: site.datasets[name].source })).filter(({ file, writer }) => writer !== null && own(file, writer)).map(({ writer }) => writer);
   return [...new Set([...posts, ...rows])].sort();
@@ -157,12 +159,13 @@ function entryOwn(id, by, { ledger, site }) {
 
 // Why a source's account may not change the file at `file`, which the entry `id` holds or names:
 // that it is not its source's, or, where no one was named for a change of the entry, that it could
-// not be confirmed to be, and then as one that waits where the builder still does (words.js). The
-// newest of those changes is waited for, since Forgejo names the pushes in their order.
+// not be confirmed to be, naming the entry, which an Admin can delete, and then as one that waits
+// where the builder still does (words.js). The newest of those changes is waited for, since Forgejo
+// names the pushes in their order.
 function notItsEntry(id, { by, file }, { ledger, pushes = NO_PUSHES }) {
   const accepted = ledger.entries?.[id];
   if (!isUnnamed(accepted)) return say('refusal.source-account', { by, file });
-  const reason = say('refusal.source-document-unconfirmed', { by, file });
+  const reason = say('refusal.source-document-unconfirmed', { by, file, entry: `${DOCUMENT_LIBRARY_FOLDER}/${id}.json` });
   const commit = accepted.unnamed.at(-1);
   return pushes.waits(commit) ? { ...reason, waits: { unconfirmed: commit, from: { document: true } } } : reason;
 }

@@ -9,10 +9,11 @@
 // went in all the same is done. It holds no React.
 
 import { saveAgain } from '../../forgejo-saves.js';
-import { datasetFile, sourceRows, sourceText } from '../../format/datasets.js';
+import { datasetFile, pastLimitOf, sourceRows, sourceText } from '../../format/datasets.js';
 import { base64 } from '../base64.js';
 import { momentValue } from '../refusals.js';
-import { contentsPath, decodedContent } from '../source.js';
+import { contentsPath, decodedContent, rawPath } from '../source.js';
+import { pastMost } from './rows.js';
 
 // A request to Forgejo's API, below the repository, with what `credential()` gives.
 const forgejoOf = ({ api, repository, credential, ask }) => async (path, init = {}) => {
@@ -21,29 +22,49 @@ const forgejoOf = ({ api, repository, credential, ask }) => async (path, init = 
   return ask(`${api}/repos/${repository}${path}`, { ...init, headers: { ...init.headers, authorization: signedIn }, cache: 'no-store' });
 };
 
-// The dataset's source file on `branch`: { sha, text }, or null where there is none. Throws where
-// Forgejo answers otherwise.
+// The dataset's source file on `branch`: { sha, text() }, or null where there is none; `text()` the
+// whole of it, asked for on its own where it is larger than Forgejo gives with the rest, which then
+// gives its size and an empty content. Throws where Forgejo answers otherwise.
 async function fileOf(forgejo, path, branch) {
-  const answer = await forgejo(contentsPath(path, branch));
+  const answered = async (address) => {
+    const answer = await forgejo(address);
+    if (!answer.ok && answer.status !== 404) throw Object.assign(new Error(`Forgejo answered ${answer.status} for ${path}`), { status: answer.status });
+    return answer;
+  };
+  const answer = await answered(contentsPath(path, branch));
   if (answer.status === 404) return null;
-  if (!answer.ok) throw Object.assign(new Error(`Forgejo answered ${answer.status} for ${path}`), { status: answer.status });
-  const file = await answer.json();
-  return { sha: file.sha, text: decodedContent(file.content) };
+  const { sha, content, size } = await answer.json();
+  return {
+    sha,
+    text: async () => {
+      if (content || !(size > 0)) return decodedContent(content);
+      const whole = await answered(rawPath(path, branch));
+      if (!whole.ok) throw Object.assign(new Error(`Forgejo answered ${whole.status} for the whole of ${path}`), { status: whole.status });
+      return whole.text();
+    },
+  };
 }
 
 /**
  * The source file of `dataset`, on a site in `languages`, as the branch holds it now: { sha, rows,
- * problems }, `sha` the version it is at, null where there is no file, which holds no rows; `rows`
- * as the intake reads them, each with its state, none where the file has `problems`, each { reason,
- * line, row, column } as the intake names it. `api`, `repository`, `branch`: the source, as
- * sourceOf() names it. `credential()`: what Sveltia signed in with. Throws where Forgejo cannot be
- * asked or nobody is signed in.
+ * problems, past }, `sha` the version it is at, null where there is no file, which holds no rows;
+ * `rows` as the intake reads them, each with its state, none where the file has `problems`, each {
+ * reason, line, row, column } as the intake names it; and `past`, only where they are more than a
+ * dataset holds, the intake's refusal of it, by its name and values. `api`, `repository`, `branch`:
+ * the source, as sourceOf() names it. `credential()`: what Sveltia signed in with. Throws where
+ * Forgejo cannot be asked or nobody is signed in.
  */
 export async function readDatasetFile({ api, repository, branch, credential, get = (...args) => globalThis.fetch(...args), dataset, languages }) {
   const file = await fileOf(forgejoOf({ api, repository, credential, ask: get }), datasetFile(dataset.name), branch);
   if (file === null) return { sha: null, rows: [], problems: [] };
-  const read = sourceRows(file.text, dataset, languages);
-  return { sha: file.sha, rows: read.rows ?? [], problems: read.problems ?? [] };
+  const read = sourceRows(await file.text(), dataset, languages, { anySize: true });
+  const past = read.rows ? pastLimitOf(read.rows, dataset, languages) : null;
+  return {
+    sha: file.sha,
+    rows: read.rows ?? [],
+    problems: read.problems ?? [],
+    ...(past === null ? {} : { past: { name: `refusal.dataset-${past.limit}`, values: { [past.limit]: { number: past.size }, most: { number: past.most } } } }),
+  };
 }
 
 // The refusal of a save after another, by the account that pushed it and its moment, as the
@@ -59,11 +80,14 @@ function refusalOf(latest) {
  * over the version `sha` the page read, null for no file. `latestSave(path)`: the account and moment
  * of the file's latest save, as its history has them, or null, which a refusal names. `forward(path,
  * text)`: the file's text in the shape of the code in use, { text }, or { refusal } where it cannot
- * be brought there (ADR 0091). Gives { saved: true }, or { refusal }, by its name and values, where
- * the branch holds another version, or the text cannot be brought forward; throws where Forgejo
- * cannot be asked or answers otherwise.
+ * be brought there (ADR 0091). Gives { saved: true }; { past }, why the rows are more than a dataset
+ * holds, by its name and values, and nothing is then asked or written; or { refusal }, the same way,
+ * where the branch holds another version, or the text cannot be brought forward. Throws where
+ * Forgejo cannot be asked or answers otherwise.
  */
 export async function saveDataset({ api, repository, branch, credential, ask = (...args) => globalThis.fetch(...args), pause = (ms) => new Promise((go) => setTimeout(go, ms)), dataset, languages, sha, rows, message, latestSave, forward = async (_, given) => ({ text: given }) }) {
+  const past = pastMost(rows, dataset, languages);
+  if (past !== null) return { past };
   const forgejo = forgejoOf({ api, repository, credential, ask });
   const path = datasetFile(dataset.name);
   const brought = await forward(path, sourceText(dataset, languages, rows));
@@ -72,7 +96,7 @@ export async function saveDataset({ api, repository, branch, credential, ask = (
   for (let tried = 1; ; tried += 1) {
     const file = await fileOf(forgejo, path, branch);
     if ((file?.sha ?? null) !== sha) {
-      if (tried > 1 && file?.text === text) return { saved: true };
+      if (tried > 1 && file !== null && await file.text() === text) return { saved: true };
       return { refusal: refusalOf(await latestSave(path)) };
     }
     const answer = await forgejo('/contents', {

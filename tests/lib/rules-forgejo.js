@@ -5,7 +5,10 @@
 // saves nothing. `between(file)` runs before each read after the first, and may give the file
 // another's commit made meanwhile, as { text }. `tree`: the paths of the branch's other files, as
 // its recursive tree lists them, or null for a tree Forgejo will not give. The root folder's
-// listing holds the file where there is one. `asked` notes each request and its answer's status.
+// listing holds the file where there is one. `most`: the bytes a file may take for the contents API to
+// give what it holds, as Forgejo's own; of a larger one it gives the size and an empty content, and
+// the whole at `/raw/`, or none where `raw` is false. `asked` notes each request and its answer's
+// status.
 
 import assert from 'node:assert/strict';
 
@@ -18,7 +21,7 @@ const toBase64 = (text) => Buffer.from(text).toString('base64');
 
 export const pause = async () => {};
 
-export function rulesForgejo({ text = null, answers = [], between = () => null, path = 'redirects.json', tree = null } = {}) {
+export function rulesForgejo({ text = null, answers = [], between = () => null, path = 'redirects.json', tree = null, most = 10_485_760, raw = true } = {}) {
   const asked = [];
   const commits = [];
   let file = text === null ? null : { text, sha: 'sha-1' };
@@ -41,7 +44,14 @@ export function rulesForgejo({ text = null, answers = [], between = () => null, 
         const meanwhile = between(file);
         if (meanwhile) file = { text: meanwhile.text, sha: `sha-other-${reads}` };
       }
-      return file === null ? json({}, 404) : json({ content: toBase64(file.text), sha: file.sha, encoding: 'base64' });
+      if (file === null) return json({}, 404);
+      const size = Buffer.byteLength(file.text);
+      return json({ content: size > most ? '' : toBase64(file.text), size, sha: file.sha, encoding: 'base64' });
+    }
+    if (url.pathname === `/api/v1/repos/org/source/raw/${path}`) {
+      assert.equal(url.searchParams.get('ref'), 'main');
+      request.status = raw ? 200 : 500;
+      return { ok: raw, status: request.status, text: async () => file.text };
     }
     if (url.pathname === '/api/v1/repos/org/source/git/trees/main' && tree !== null) {
       const paths = [...tree, ...(file === null ? [] : [path])];

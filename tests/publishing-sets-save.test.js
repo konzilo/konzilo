@@ -32,6 +32,12 @@ describe('a save of a post\'s publishing set', () => {
     assert.equal(source.file().text, fileOf(['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], ['cccccccccccc', 'dddddddddddd'], ['eeeeeeeeeeee', 'ffffffffffff']));
   });
 
+  test('is not made where Forgejo gives nothing of a file too large for its answer, so that no set is lost', async () => {
+    const source = rulesForgejo({ path: PATH, text: fileOf(['cccccccccccc', 'dddddddddddd']), most: 10 });
+    await assert.rejects(saveSets({ ...SOURCE, change: picking('aaaaaaaaaaaa', { added: ['bbbbbbbbbbbb'] }), message: 'm', ask: source.ask, pause }), /Forgejo gave nothing of a file of \d+ bytes/);
+    assert.equal(source.commits.length, 0);
+  });
+
   test('keeps a member the service knows not yet, such as a post created since the last build, while its source file is there', async () => {
     const source = rulesForgejo({ path: PATH, text: fileOf(['nnnnnnnnnnnn', 'rrrrrrrrrrrr']), tree: ['articles/aaaaaaaaaaaa.md', 'articles/bbbbbbbbbbbb.md', 'pages/nnnnnnnnnnnn.md', 'articles/rrrrrrrrrrrr.md'] });
     await saveSetOf({ ...SOURCE, id: 'aaaaaaaaaaaa', added: ['bbbbbbbbbbbb'], known: ['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'rrrrrrrrrrrr'], message: 'm', ask: source.ask, pause });

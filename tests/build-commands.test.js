@@ -17,9 +17,12 @@ import { searchDocumentsCommand } from '../src/build/search-index.js';
 
 // Says whether V8's baseline compiler worked on a thread of its own in this Node, from V8's own
 // trace of it, written to a file so that standard output stays this program's: `baseline`, that
-// it compiled at all, and `concurrent`, that it did so beside the main thread. It writes that to
-// `report.json` beside itself, or prints it with `--print`, as the intake prints its report. V8
-// holds the trace's file name in 128 bytes, so it is named from the folder the probe is in.
+// it compiled at all, and `concurrent`, that it began to do so beside the main thread once the
+// trace was on. What it began before does not count: every Node starts a few such compilations
+// before any module can say otherwise, and on a busy computer their functions are installed, which
+// the trace tells too, after the flag and the trace are set. It writes that to `report.json` beside
+// itself, or prints it with `--print`, as the intake prints its report. V8 holds the trace's file
+// name in 128 bytes, so it is named from the folder the probe is in.
 const PROBE = `import { setFlagsFromString } from 'node:v8';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +38,7 @@ for (let k = 0; k < 200; k += 1) {
   for (let j = 0; j < 2000; j += 1) sum += add(10);
 }
 const traced = readFileSync(trace, 'utf8');
-const report = JSON.stringify({ baseline: sum > 0 && traced.length > 0, concurrent: traced.includes('[Concurrent Sparkplug') });
+const report = JSON.stringify({ baseline: sum > 0 && traced.length > 0, concurrent: traced.includes('[Concurrent Sparkplug] compiling ') });
 if (process.argv.includes('--print')) process.stdout.write(report);
 else writeFileSync('report.json', report);
 `;

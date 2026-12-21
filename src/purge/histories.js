@@ -11,6 +11,7 @@
 // It works on two clones it is handed, each a bare repository whose `origin` is Forgejo's.
 
 import { IDENTITY } from '../build/repositories.js';
+import { POST_IDS_FILE } from '../format/write.js';
 import { PURGES_BRANCH, PURGES_FILE, purgeRecord, recordFile } from './record.js';
 import { rewriteHistory } from './rewrite.js';
 
@@ -69,6 +70,27 @@ const publishedIn = (commits) => (message) => {
   return prefix === undefined ? null : commits.find((commit) => commit.startsWith(prefix)) ?? null;
 };
 
+// The content's ledger, `bytes`, with each commit no one was named for of a document library entry,
+// its `unnamed`, by which a build may still learn whose the entry is (intake/source-accounts.js), by
+// its new identity, and without one that went: its new text, or null where none changes. `renamed`:
+// each source commit whose identity changed, by its new one, or null where it went.
+function unnamedCarriedOver(bytes, renamed) {
+  let ledger;
+  try {
+    ledger = JSON.parse(Buffer.from(bytes).toString('utf8'));
+  } catch {
+    return null;
+  }
+  const changes = (commit) => Object.hasOwn(renamed, commit);
+  const moved = Object.entries(ledger?.entries ?? {}).filter(([, entry]) => Array.isArray(entry?.unnamed) && entry.unnamed.some(changes));
+  if (moved.length === 0) return null;
+  for (const [id, { unnamed, ...entry }] of moved) {
+    const now = unnamed.map((commit) => (changes(commit) ? renamed[commit] : commit)).filter((commit) => commit !== null);
+    ledger.entries[id] = { ...entry, ...(now.length > 0 ? { unnamed: now } : {}) };
+  }
+  return `${JSON.stringify(ledger, null, 2)}\n`;
+}
+
 // One attempt, from what the clones hold: the rewrites made in the clones, and what the pushes
 // need.
 async function attempt({ source, content, by, at, pushedBy, plan }) {
@@ -102,7 +124,7 @@ async function attempt({ source, content, by, at, pushedBy, plan }) {
   const noteCommit = (await gitText(source.git, [...IDENTITY, 'commit-tree', tree, ...(before.record ? ['-p', before.record] : []), '-m', `Purge by ${by.login}`])).trim();
 
   // The content repository, by its own rules, each commit naming the source commit it publishes
-  // by its new identity.
+  // by its new identity, and its ledger those of the entries no one was named for.
   let contentHead = null;
   if (before.content !== null) {
     const rules = planned.content({ published: publishedIn(oldCommits) });
@@ -110,6 +132,11 @@ async function attempt({ source, content, by, at, pushedBy, plan }) {
       git: content.git,
       branch: BRANCH,
       ...rules,
+      reads: (path, blob) => path === POST_IDS_FILE || (rules.reads?.(path, blob) ?? true),
+      change: async (path, bytes) => {
+        const made = await rules.change(path, bytes);
+        return path === POST_IDS_FILE ? unnamedCarriedOver(made ?? bytes, renamed) ?? made : made;
+      },
       message: async (said) => {
         const named = said.replace(/^Publish ([0-9a-f]{12})\b/, (whole, prefix) => (shortly.get(prefix) ? `Publish ${shortly.get(prefix)}` : whole));
         const made = rules.message ? await rules.message(named) : null;

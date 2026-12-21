@@ -50,6 +50,12 @@ test('throws where Forgejo fails or nobody is signed in, and asks nothing then',
   assert.equal(stand.asked.length, before);
 });
 
+test('never takes a file Forgejo gives as empty with its size for an empty one', async () => {
+  const given = (body) => sourceReader({ ...sourceOf(config), credential: () => 'token mine', get: async () => ({ ok: true, status: 200, json: async () => body }) }).text('redirects.json');
+  await assert.rejects(given({ content: '', size: 10_485_761 }), /Forgejo gave nothing of a file of 10485761 bytes/);
+  assert.equal(await given({ content: '', size: 0 }), '');
+});
+
 test('decodes what Forgejo gives as base64, in lines or not', () => {
   assert.equal(decodedContent(encoded('Smörgås')), 'Smörgås');
   assert.equal(decodedContent(`${encoded('a'.repeat(50))}`.replace(/(.{20})/g, '$1\n')), 'a'.repeat(50));

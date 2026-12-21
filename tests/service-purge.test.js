@@ -132,6 +132,8 @@ describe('an Admin\'s purge', () => {
     };
     // What the service shares with the purge's program, which the tests stand in for.
     const control = purgeControl(join(folder, `purge-control-${(count += 1)}`));
+    // What it shares with the builder.
+    const builds = buildControl(join(folder, `control-${count}`));
     if (ended) control.writePurgeState(ended);
     if (progress) control.writeProgress(progress);
     let notFoundShown = null;
@@ -157,7 +159,7 @@ describe('an Admin\'s purge', () => {
       token: 'read-token',
       rolesToken: 'roles-token',
       pushesToken: 'pushes-token',
-      control: buildControl(join(folder, `control-${count}`)),
+      control: builds,
       purgeControl: control,
       store,
       get,
@@ -183,6 +185,7 @@ describe('an Admin\'s purge', () => {
     return {
       service,
       control,
+      builds,
       clock,
       store,
       // The open share links the builder is told of, by their IDs.
@@ -487,6 +490,22 @@ describe('an Admin\'s purge', () => {
       await after.close();
     }
   });
+
+  test('carries an Admin\'s yes to a data source\'s run over to the new identity a purge gave its commit, and takes back one whose commit went', withService({}, async ({ purge, control, builds, step }) => {
+    const row = { posts: [], rows: { 'share-price': ['k'] } };
+    const yesFor = (commit) => {
+      const id = builds.grant('exchange', row);
+      if (commit !== null) builds.grantCommitted('exchange', id, commit);
+      return id;
+    };
+    const [moved, went, stays, unknown] = [O2, O3, C1, null].map(yesFor);
+    await purge('anna', { path: ARTICLE, course: 'anyway' });
+    control.writePurgeState({ id: control.purgeRequest().id, state: 'done', renamed: { [O2]: C2, [O3]: null }, at: '2026-11-26T10:00:30Z' });
+    await step();
+    const held = Object.fromEntries(builds.grants().map(({ id, commit, posts, rows }) => [id, { commit, posts, rows }]));
+    assert.deepEqual(held, { [moved]: { commit: C2, ...row }, [stays]: { commit: C1, ...row }, [unknown]: { commit: null, ...row } });
+    assert.ok(!Object.hasOwn(held, went));
+  }));
 
   // The purge's program, as it answers the next search the service asks it for.
   const program = (control, answer) => (async () => {

@@ -18,11 +18,13 @@ import { intakeCommand, siteBuild } from '../src/build/build.js';
 import { buildControl } from '../src/build/record.js';
 import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
+import { purgeEntry } from '../src/purge/entry.js';
 import { sourceRecords } from '../src/service/source-records.js';
 import { sourceDuty } from '../src/service/sources.js';
 import { openStore } from '../src/service/store.js';
 import { siteDescription } from '../src/site-description.js';
 import { ENDS_WITHIN } from './lib/astro.js';
+import { cloneOf } from './lib/repositories.js';
 
 const run = promisify(execFile);
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -139,6 +141,8 @@ const newSite = () => {
   };
   const contentRepo = contentRepository({ remote: `file://${content}`, folder: join(siteFolder, 'content'), access, command: noLfs });
   let built = 0;
+  // Whether a purge was made since the last build that took one in.
+  let purged = false;
   // What is done once a build has read the source, before its release is made and recorded.
   const under = { way: async () => {} };
   const build = siteBuild({
@@ -149,6 +153,7 @@ const newSite = () => {
     content: contentRepo,
     roles,
     control,
+    purges: { take: async () => purged, done: () => { purged = false; } },
     live: releases(join(root, 'public')),
     astro: async () => {
       built += 1;
@@ -222,6 +227,28 @@ const newSite = () => {
       }
       return commit('A save', by);
     },
+    // An Admin purges the deleted post at `path`: both histories are rewritten, who pushed each save
+    // carried over, and what the service keeps for the build by a save with it.
+    purge: async (path) => {
+      const renamed = {};
+      await purgeEntry({
+        source: cloneOf(remote),
+        content: cloneOf(content),
+        entry: { path, kind: 'post', collection: path.split('/')[0] },
+        by: { login: 'anna', name: 'Anna Admin' },
+        at: '2026-12-01T12:00:00Z',
+        pushedBy: async () => ({}),
+        noted: async (step, more) => Object.assign(renamed, step === 'planned' ? more.renamed : {}),
+      });
+      for (const [before, now] of Object.entries(renamed)) {
+        if (now !== null) pushers.set(now, pushers.get(before));
+        pushers.delete(before);
+      }
+      git(writing, 'fetch', '--quiet', 'origin', 'main');
+      git(writing, 'reset', '--quiet', '--hard', 'FETCH_HEAD');
+      purged = true;
+      control.grantsRenamed(renamed);
+    },
     // Forgejo names who pushed every commit made so far.
     nameAll: () => {
       for (const push of pushers.values()) push.named = true;
@@ -294,10 +321,11 @@ describe('a removal made while an earlier one has not reached the site', () => {
     }
   };
   const small = async (site, answer) => assert.deepEqual(await site.run(answer), { held: null, wrote: true, failure: null }, 'a removal under the share asks no one');
+  const confirmedOnly = async (site) => assert.deepEqual(await site.confirm(), { written: true });
   // What the site ends with once an Admin has confirmed the run held and Forgejo has named every
   // push: no build is stopped, and the yes is spent.
   const confirmed = async (site, { rows, posts }) => {
-    assert.deepEqual(await site.confirm(), { written: true });
+    await confirmedOnly(site);
     await site.build();
     site.nameAll();
     const record = await site.build();
@@ -317,6 +345,28 @@ describe('a removal made while an earlier one has not reached the site', () => {
     assert.equal(wrote, false);
     assert.deepEqual(held.datasets, rowsHeld(4, 2));
     await confirmed(site, { rows: 2, posts: 6 });
+  }));
+
+  test('of rows an Admin said yes to is made, and its yes spent, where a purge gave its commit a new identity meanwhile', () => settled(async (site) => {
+    const NOTE = 'releases/0dd000000001.md';
+    site.save({ [NOTE]: '---\ntitle: A note\nslug: a-note\nstatus: draft\n---\nText.\n' }, 'edith');
+    site.save({ [NOTE]: null }, 'edith');
+    site.naming.late = true;
+    assert.equal((await site.run(removing(1, 2, 3, 4))).wrote, false);
+    await confirmedOnly(site);
+    await site.build();
+    assert.equal(site.control.grants().length, 1, 'the removal waits, and its yes with it');
+    await site.purge(NOTE);
+    site.nameAll();
+    const made = await site.build();
+    assert.equal(made.stopped, null);
+    assert.deepEqual([site.shownRows().length, site.control.grants()], [2, []]);
+    // The same rows, given back and removed again, are asked about.
+    await small(site, putting(1, 2, 3, 4));
+    await site.build();
+    const { held, wrote } = await site.run(removing(1, 2, 3, 4));
+    assert.equal(wrote, false);
+    assert.deepEqual(held.datasets, rowsHeld(4));
   }));
 
   test('of posts, while the first waits for its push to be named, is counted with it', () => settled(async (site) => {
@@ -339,6 +389,47 @@ describe('a removal made while an earlier one has not reached the site', () => {
     assert.equal(wrote, false);
     assert.deepEqual(held, { posts: postsHeld(['r1', 'r2', 'r3', 'r4'], 2), datasets: rowsHeld(4, 2) });
     await confirmed(site, { rows: 2, posts: 2 });
+  }));
+
+  test('of what an Admin said yes to, while that waits, asks again about a run that removes most of what is left, by what is left', () => settled(async (site) => {
+    site.naming.late = true;
+    assert.equal((await site.run({ ...removing(1, 2, 3), ...withdrawing('r1', 'r2') })).wrote, true);
+    assert.equal((await site.run({ ...removing(4), ...withdrawing('r3', 'r4') })).wrote, false);
+    await confirmedOnly(site);
+    await site.build();
+    assert.deepEqual([site.shownRows().length, site.published().length, site.control.grants().length], [6, 6, 1], 'what the Admin said yes to waits');
+    const { held, wrote } = await site.run({ ...removing(5, 6), ...withdrawing('r5', 'r6') });
+    assert.equal(wrote, false);
+    const [posts, [rows]] = [postsHeld(['r5', 'r6']), rowsHeld(2)];
+    assert.deepEqual(held, { posts: { ...posts, total: 2 }, datasets: [{ ...rows, total: 2 }] });
+    await confirmed(site, { rows: 0, posts: 0 });
+  }));
+
+  test('of a post Forgejo never names the push of is refused, saying what an Admin can do, which takes the post off the site', () => settled(async (site) => {
+    const { path } = site.records.items('exchange').get('r1');
+    site.naming.late = true;
+    await small(site, withdrawing('r1'));
+    site.naming.over = true;
+    const refused = await site.build();
+    assert.deepEqual(refused.refusals.map(({ file, name, gone }) => ({ file, name, gone })), [{ file: path, name: 'refusal.source-post-gone-unconfirmed', gone: true }]);
+    assert.match(refused.refusals[0].message, /an Admin can purge it for good on the Deleted page$/);
+    assert.equal(site.published().length, 6);
+    await site.purge(path);
+    const purged = await site.build();
+    assert.deepEqual([purged.outcome, purged.refusals], ['live', []]);
+    assert.equal(site.published().length, 5);
+  }));
+
+  test('of posts, of which an Editor deleted some before the source withdrew them, takes all an Admin was asked about off the site, and spends the yes', () => settled(async (site) => {
+    const fileOf = (key) => site.records.items('exchange').get(key).path;
+    site.save(Object.fromEntries(['r1', 'r2', 'r3'].map((key) => [fileOf(key), null])), 'edith');
+    const refused = await site.build();
+    assert.deepEqual(refused.refusals.map(({ name }) => name), ['r1', 'r2', 'r3'].map(() => 'refusal.source-post-gone'));
+    assert.equal(site.published().length, 6);
+    const { held, wrote } = await site.run(withdrawing('r1', 'r2', 'r3', 'r4'));
+    assert.equal(wrote, false);
+    assert.deepEqual(held.posts, postsHeld(['r1', 'r2', 'r3', 'r4']));
+    await confirmed(site, { rows: 6, posts: 2 });
   }));
 
   test('of rows, while the dataset is refused as an Editor changed it, is counted with the rows the Editor took', () => settled(async (site) => {
@@ -393,7 +484,7 @@ describe('a removal made while an earlier one has not reached the site', () => {
     const days = [1, 2, 3, 4].map((at) => ({ date: day(at), close: at }));
     await small(site, { rows: { turnover: { put: days } } });
     await site.build();
-    assert.equal(site.control.record().release.kept.datasets.turnover, null);
+    assert.equal(site.control.record().release.keptOfSources.datasets.turnover, null);
     await small(site, { rows: { turnover: { remove: days.slice(0, 3).map(({ date }) => ({ date })) } } });
   }));
 
@@ -401,17 +492,17 @@ describe('a removal made while an earlier one has not reached the site', () => {
     site.naming.late = true;
     const first = site.control.record().release.source;
     await small(site, { ...removing(1, 2), ...withdrawing('r1', 'r2') });
-    const { release: { kept, ...release }, ...record } = await site.build();
+    const { release: { keptOfSources: kept, ...release }, ...record } = await site.build();
     assert.equal(kept.datasets['share-price'], first);
     assert.deepEqual(Object.values(kept.posts).sort((one, other) => one.title.localeCompare(other.title)), ['r1', 'r2'].map((key) => ({ source: 'exchange', title: `Release ${key}` })));
     site.control.writeRecord({ ...record, release });
     await small(site, putting(7));
     await site.build();
-    assert.deepEqual(site.control.record().release.kept, kept);
+    assert.deepEqual(site.control.record().release.keptOfSources, kept);
     // One whose commit the history holds no longer, as after a purge, is found again too.
-    site.control.writeRecord({ ...record, release: { ...release, kept: { ...kept, datasets: { 'share-price': '0'.repeat(40) } } } });
+    site.control.writeRecord({ ...record, release: { ...release, keptOfSources: { ...kept, datasets: { 'share-price': '0'.repeat(40) } } } });
     await site.build();
-    assert.deepEqual(site.control.record().release.kept, kept);
+    assert.deepEqual(site.control.record().release.keptOfSources, kept);
     assert.deepEqual((await site.run(removing(3, 4))).held.datasets, rowsHeld(4, 2));
   }));
 

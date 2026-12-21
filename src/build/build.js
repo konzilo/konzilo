@@ -38,7 +38,7 @@ export const TOOK_TOO_LONG = failure('failure.took-too-long');
 // of a body says of a setting and of what would put it right is left out: the status tells a
 // saved version in one sentence, and holds no body to change.
 function postsFrom(report, versions) {
-  const about = (list, file) => list.filter((one) => one.file === file).map(({ field = null, block = null, line = null, name, values, texts, reason, message }) => ({ field, block, line, ...(name ? { name, values } : {}), ...(texts ? { texts } : {}), reason, message }));
+  const about = (list, file) => list.filter((one) => one.file === file).map(({ field = null, block = null, line = null, name, values, texts, pusher, reason, message }) => ({ field, block, line, ...(name ? { name, values } : {}), ...(texts ? { texts } : {}), ...(pusher ? { pusher } : {}), reason, message }));
   return Object.fromEntries((report?.posts ?? []).map((post) => [post.file, {
     id: post.id,
     type: post.type,
@@ -353,13 +353,13 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
         if (grantsAny(left)) control.grantLeft(name, id, commit, left);
         else control.ungrant(name, id);
       }
-      const kept = await keptInRelease(report.keptOfSources, { source, previous: previous?.release });
-      shown = { held: heldBy(postsFrom(report, versions)), ...(kept ? { kept } : {}) };
+      const keptOfSources = await keptInRelease(report.keptOfSources, { source, previous: previous?.release });
+      shown = { held: heldBy(postsFrom(report, versions)), ...(keptOfSources ? { keptOfSources } : {}) };
       const same = !purged && previous?.release && live.current() === previous.release.name && JSON.stringify(previous.release.fingerprint) === JSON.stringify(fingerprint);
       if (same) {
         const unindexed = indexed ? false : await indexing();
         await pushing();
-        const { kept: _before, ...release } = previous.release;
+        const { keptOfSources: _before, ...release } = previous.release;
         const record = finish({ source: head, report, versions, release: { ...release, source: head, ...shown }, unindexed });
         await bringingIn({ report, versions, pushers: held.pushers });
         return record;

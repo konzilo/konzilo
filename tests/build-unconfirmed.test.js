@@ -28,6 +28,7 @@ import { forgejoRoles, UNCONFIRMED_FOR } from '../src/build/roles.js';
 import { publishStatus } from '../src/build/status.js';
 import { feedPostFile, releasedFile } from '../src/feeds/post.js';
 import { rowKey } from '../src/format/datasets.js';
+import { refusedOf } from '../src/service/source-records.js';
 import { sourcePostFile } from '../src/service/source-writes.js';
 import { siteDescription } from '../src/site-description.js';
 import { SOURCE_SUCCESSES } from '../src/source-successes.js';
@@ -507,6 +508,56 @@ describe('a change whose pusher the feed names late', () => {
       assert.match(site.shown(ITEM_SHOWN), /says an Editor/);
     });
 
+    test('what the build refuses of a source\'s is told by who changed it: the source, someone else, or no one known', async () => {
+      const site = newSite(machines);
+      const told = () => refusedOf({ record: site.control.record(), site: checked }).get('exchange') ?? null;
+      const build = async (ms, changes, by) => {
+        site.commit(changes, by);
+        site.control.request();
+        await site.until(ms);
+      };
+      await build(0, { [RELEASE]: releasePost('Net sales rose.'), [PRICES]: prices('118.25') }, EXCHANGE);
+      await build(15_000, { [RELEASE]: releasePost('Net sales fell.'), [PRICES]: prices('99.5') }, 'edith');
+      assert.deepEqual(refused(site).map(({ name }) => name).sort(), ['refusal.source-dataset', 'refusal.source-post']);
+      assert.equal(told(), null, 'an Editor\'s change is no failure of the source\'s');
+      await build(UNCONFIRMED_FOR + 60_000, { [RELEASE]: releasePost('Net sales sank.'), [PRICES]: prices('98.5') });
+      const unconfirmed = { unconfirmed: true };
+      assert.deepEqual(told(), { posts: [{ path: RELEASE, title: 'Year-end report', ...unconfirmed }], datasets: [{ name: 'share-price', label: checked.datasets['share-price'].label, ...unconfirmed }] });
+      await build(UNCONFIRMED_FOR + 75_000, { [PRICES]: 'day,close\n2026-12-01,much\n', [RELEASE]: releasePost('Net sales rose.') }, EXCHANGE);
+      assert.deepEqual(told(), { posts: [], datasets: [{ name: 'share-price', label: checked.datasets['share-price'].label }] });
+    });
+
+    test('an Admin\'s own save or deletion of a post stands once the feed has not named who released or deleted it in time, and anyone else\'s is refused', async () => {
+      const sites = {
+        released: { file: ITEM, shows: ITEM_SHOWN, text: itemPost, login: FEED, lost: releasedFile(itemPost('At dawn.')), refusal: 'refusal.feed-post-release-unconfirmed', others: 'refusal.feed-post-release-unconfirmed' },
+        withdrawn: { file: ITEM, shows: ITEM_SHOWN, text: itemPost, login: FEED, lost: null, refusal: 'refusal.feed-post-gone-unconfirmed', others: 'refusal.feed-post' },
+        'withdrawn by a data source': { file: RELEASE, shows: RELEASE_SHOWN, text: releasePost, login: EXCHANGE, lost: null, refusal: 'refusal.source-post-gone-unconfirmed', others: 'refusal.source-post' },
+      };
+      for (const [what, { file, shows, text, login, lost, refusal, others }] of Object.entries(sites)) {
+        const site = newSite(machines);
+        const last = lost ?? text('At dawn.');
+        const after = (body) => last.replaceAll('At dawn.', body);
+        await pushedLate(site, { [file]: lost }, { before: { [file]: text('At dawn.') }, login });
+        let ms = UNCONFIRMED_FOR + 30_000;
+        const saved = async (changes, by) => {
+          site.commit(changes, by);
+          site.control.request();
+          await site.until((ms += 15_000));
+        };
+        await site.until(ms);
+        assert.deepEqual(refused(site), [{ file, name: refusal }], what);
+        await saved({ [file]: after('At noon, says an Editor.') }, 'edith');
+        assert.deepEqual(refused(site).map(({ name }) => name), [others], what);
+        assert.match(site.shown(shows), /At dawn\./, what);
+        await saved({ [file]: after('At noon, says an Admin.') }, 'ada');
+        assert.deepEqual(refused(site), [], what);
+        assert.match(site.shown(shows), /At noon, says an Admin\./, what);
+        await saved({ [file]: null }, 'ada');
+        assert.deepEqual(refused(site), [], what);
+        assert.throws(() => site.shown(shows), { code: 'ENOENT' }, what);
+      }
+    });
+
     test('a data source\'s new post with a document goes live once the feed names the source, and the source may correct the document later', async () => {
       const site = newSite(machines);
       const pdf = Buffer.from('%PDF-1.7\nthe report\n%%EOF\n');
@@ -687,6 +738,26 @@ describe('a change whose pusher the feed names late', () => {
       await site.until(UNCONFIRMED_FOR + 60_000);
       assert.equal(site.shown(PRICES), prices('99.5'));
       assert.deepEqual(site.told(), { exchange: LATER });
+    });
+
+    test('the site says of a data source its last success whose rows it shows, also while the feed never names who pushed an earlier run\'s withdrawal of a post', async () => {
+      const site = newSite(machines);
+      const at = (minutes) => new Date(START + minutes * 60_000).toISOString();
+      const run = async (minutes, changes, by) => {
+        site.commit(changes, by);
+        site.control.writeSuccesses({ exchange: at(minutes) });
+        site.control.request();
+        await site.until(minutes * 60_000 + 15_000);
+      };
+      await run(0, { [PRICES]: prices('1'), [RELEASE]: releasePost('Net sales rose.') }, EXCHANGE);
+      await run(5, { [RELEASE]: null });
+      assert.deepEqual(site.told(), { exchange: at(0) }, 'the withdrawal waits, and it is the last run');
+      await run(20, { [PRICES]: prices('1', '2') }, EXCHANGE);
+      assert.deepEqual(refused(site), [{ file: RELEASE, name: 'refusal.source-post-gone-unconfirmed' }]);
+      assert.equal(site.shown(PRICES), prices('1', '2'));
+      assert.deepEqual(site.told(), { exchange: at(20) });
+      await run(35, { [PRICES]: prices('1', '2', '3') }, EXCHANGE);
+      assert.deepEqual(site.told(), { exchange: at(35) });
     });
 
     test('the site says nothing of a data source\'s success while its first run waits, its posts\' too, and says it once the feed names the source', async () => {
