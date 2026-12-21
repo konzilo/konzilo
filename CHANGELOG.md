@@ -27,7 +27,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An update that does not come up on a disk its images have filled brings the previous version back all the same, and says what it could not write down. (ADR 0013)
 - An update by `--major` that is stopped as it names the major in the site's `package.json` leaves no commit that no later command knows of. (ADR 0013)
 - An archive that `konzilo export` makes while an update has not finished names the release that made its data, so that no release that cannot read it takes it in. (ADR 0006)
-- An archive `konzilo export` writes is a file only its owner reads. (ADR 0006)
 - `konzilo start` and `konzilo update` say what they wait for before they wait, as they look whether a stopped update came up, and as the hosts are to answer. (ADR 0013)
 - `konzilo update` on a site that is not running, where there is something to take, says so, and that `konzilo start` starts it, before it fetches a release or checks an image; it guessed that the site's names led elsewhere, and then failed in Docker's words. (ADR 0013)
 - An import and a restore say that they build the core's image only where the Compose files build one, which a release's do not. (ADR 0006)
@@ -53,6 +52,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A data source's run that removes most of what a build under way is just bringing to the site now waits for that build, for at most three minutes, and asks an Admin. It was written with no Admin asked, and the deletion guard stopped the build after it. (ADR 0028)
 - An Admin's yes to a data source's run that removes most of its posts, or of a dataset's rows, holds until that removal is made, however late Forgejo names who pushed the run, so that the deletion guard does not stop the build that makes it, and covers no later removal of the same posts or rows. A post someone else had deleted before its source withdrew it leaves the site by that yes too, where it stayed for good.
 - A site that had published several times within the hour before it was stopped could fail to start again, `konzilo up` or an update saying that Typesense is unhealthy, or start with a field missing from search: Typesense 30.2 makes the search collections in its log again at each start, several at once, and could end or lose a field in doing so. It now makes them one at a time. A search alone answers as fast as before, many at once take up to two thirds longer, and Typesense takes about half the memory.
+
+### Security
+
+- An archive `konzilo export` writes is a file only the account that made it reads. By an ordinary umask, every other account of the computer or the server could read it, and one made with `--whole --unlocked` holds every secret of the site. Archives made before stay as they are: `chmod 600 <file>` closes one. (ADR 0006)
 
 ## [0.42.0] – 2026-12-21
 
