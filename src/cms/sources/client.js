@@ -60,15 +60,16 @@ export const runSource = ({ credential, name, ask = fetching() }) => askAsAdmin(
 
 // The run of the source `name` held back at `at`, the one the page showed, confirmed: { written };
 // { replaced } where that run is no longer the one held, or none is; { unfit }, the failure, where
-// the held run no longer fits the site description; { paused } while an Admin's purge waits or runs;
-// { failure } where it could not be written; { adminOnly }; or null.
+// the held run no longer fits the site description; { off } where the source was turned off before it
+// was written; { paused } while an Admin's purge waits or runs; { failure } where it could not be
+// written; { adminOnly }; or null.
 export const confirmSource = ({ credential, name, at, ask = fetching() }) => askAsAdmin(`${SOURCES_PATH}/${name}/confirm`, withJson('POST', { at }), {
   credential,
   ask,
   read: async (answer) => {
     if (answer.status === 409) {
-      const { failure } = await answer.json();
-      return failure ? { unfit: failure } : { replaced: true };
+      const { failure, off } = await answer.json();
+      return failure ? { unfit: failure } : off ? { off: true } : { replaced: true };
     }
     if (answer.status === 423) return { paused: true };
     if (answer.status === 502) {

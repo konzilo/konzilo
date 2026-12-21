@@ -107,6 +107,7 @@ function Held({ source, prefix, onShown }) {
     if (result?.written) onShown('sources.confirmed');
     else if (result?.replaced) problem('sources.replaced', {}, { replaced: true });
     else if (result?.unfit) problem('sources.confirmUnfit', { reason: sourceFailureShown(result.unfit) }, { replaced: true });
+    else if (result?.off) problem('sources.confirmOff');
     else if (result?.paused) problem('sources.confirmPaused');
     else if (result?.failure) problem('sources.confirmFailed', { reason: sourceFailureShown(result.failure) });
     else problem('sources.confirmNotAsked');

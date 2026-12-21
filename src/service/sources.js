@@ -347,6 +347,15 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
   // The run being written, { name, done }, from before its commit is asked for until it is kept,
   // or null: an Admin who turns its source off meanwhile is answered once it is over (settled()).
   let writing = null;
+  const writingOf = async (name, write) => {
+    const done = write();
+    writing = { name, done };
+    try {
+      return await done;
+    } finally {
+      writing = null;
+    }
+  };
 
   // One run of the source `name`, as `described` declares it, which gives how it went: { ran },
   // `succeeded`, `held` or `failed`, with the `failure` kept where it failed. A run a purge came
@@ -382,17 +391,11 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       records.hold(name, { at, held: { answer: checked.answer, posts: plan.posts, datasets: plan.datasets.filter(({ count }) => count > 0) } });
       return { ran: 'held' };
     }
-    const done = (async () => {
+    return writingOf(name, async () => {
       const written = await write(name, plan, { at, ran: at, state: checked.answer.state, message: `Run the data source ${name}` });
       if (written.paused) return written;
       return written.failure ? failed(written.failure) : { ran: 'succeeded' };
-    })();
-    writing = { name, done };
-    try {
-      return await done;
-    } finally {
-      writing = null;
-    }
+    });
   };
 
   // What is asked of the sources goes one at a time, in the order asked: a run of one source, at its
@@ -455,6 +458,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       if (!described || !Object.hasOwn(described.sources, name) || held === null) return { none: true };
       if (held.at !== at) return { held: held.at };
       if (paused()) return { paused: true };
+      const { off } = records.of(name);
       const when = now();
       // The held answer, checked again against the site description as it stands now.
       const checked = checkAnswer(described.sources[name], described, held.answer);
@@ -470,13 +474,17 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
         warn(`The data source ${name} could not tell what its held run changes: ${error.message}`);
         plan = { failure: { kind: SOURCE_FAILURES.NOT_SAVED } };
       }
+      // Turned off meanwhile, as while a build is waited for: the run stays held, and nothing is written.
+      if (!off && records.of(name).off) return { off: true };
       if (plan.failure) {
         records.failed(name, { at: when, failure: plan.failure });
         return { failure: plan.failure };
       }
-      const written = await write(name, plan, { at: when, ran: new Date(held.at), state: checked.answer.state, message: `Run the data source ${name}, held back until ${by} confirmed it`, granted: true });
-      if (written.failure) records.failed(name, { at: when, failure: written.failure });
-      return written;
+      return writingOf(name, async () => {
+        const written = await write(name, plan, { at: when, ran: new Date(held.at), state: checked.answer.state, message: `Run the data source ${name}, held back until ${by} confirmed it`, granted: true });
+        if (written.failure) records.failed(name, { at: when, failure: written.failure });
+        return written;
+      });
     }),
 
     settled: (name) => (writing?.name === name ? writing.done.then(() => {}, () => {}) : Promise.resolve()),

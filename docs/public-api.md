@@ -333,7 +333,7 @@ The editor's pages of its own, each in its group of the page switcher, and what 
 
 | Page | What is done there | Detail |
 |---|---|---|
-| *Publishing*, *Publicering* (`publishing`) | Sees each build, each post being published, failed or foreseen to be refused, and each backup that failed | [ADR 0031](adr/0031-show-a-publish-within-a-minute-with-its-status-and-any-refusal.md), [ADR 0099](adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md) |
+| *Publishing*, *Publicering* (`publishing`) | Sees each build, each post being published, failed or foreseen to be refused, each deleted post that waits to leave the site or stays on it, and each backup that failed | [ADR 0031](adr/0031-show-a-publish-within-a-minute-with-its-status-and-any-refusal.md), [ADR 0099](adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md) |
 | *Share links*, *Delningslänkar* (`shares`) | Lists the share links, copies one and revokes one | [ADR 0032](adr/0032-preview-live-beside-the-form-and-share-a-draft-through-a-secret-link.md) |
 | *Deleted*, *Raderat* (`deleted`) | Finds and reads a deleted post, term or library entry, restores it, or purges it for good | [ADR 0077](adr/0077-find-read-and-restore-a-deleted-post-term-or-image-library-entry-from-the-source-history.md), [ADR 0078](adr/0078-purge-a-deleted-entry-from-both-repositories-histories-and-carry-over-each-rewritten-saves-identity.md) |
 | *Submissions*, *Inskick* (`submissions`) | Reads each form's submissions and downloads them as CSV | [ADR 0045](adr/0045-let-a-developer-make-each-form-and-an-editor-choose-among-them.md) |
