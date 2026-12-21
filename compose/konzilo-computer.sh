@@ -31,7 +31,7 @@ set -eu
 NODE_MAJOR=26
 
 # The release this script is of, package.json's version, which it records beside the launcher.
-RELEASE=0.41.1
+RELEASE=0.42.0
 
 # Writes the launcher into the folder `$1`: src/launcher/, a package.json that makes its files
 # modules, and the core's maintainers' public key, which it checks each release's files against.
