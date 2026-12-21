@@ -127,17 +127,24 @@ const until = async (there) => {
   while (!there()) await new Promise((go) => setTimeout(go, 20));
 };
 
-// Walks the whole way on a server of its own, the update to `failed`, and later to `later`, asked with
-// `asked`; `between(site)` runs before the update is asked again.
-async function walk({ failed, later, asked = '', between = async () => {} }) {
+// A server of its own whose update to `failed`, asked with `asked`, was stopped as it waited for the
+// new version, which has moved the data, with one text saved before it and one since: server()'s,
+// and { run }, `run(line)` how the line ended, which is to be well.
+async function stoppedUpdate({ failed, later, asked = '' }) {
   const folder = mkdtempSync(join(root, 'server-'));
-  const { site, store, state, listing, start, heard, konzilo, say, saved, save } = await server({ folder, failed, later });
+  const made = await server({ folder, failed, later });
+  const { state, start, heard, say, save } = made;
   const key = join(folder, 'signing.pub');
   const typed = (line) => line.replace(/^konzilo (start|update)/, `$& --key ${key}`);
-  assert.equal((await konzilo(typed('konzilo start'))).status, 0);
+  const konzilo = (line) => made.konzilo(typed(line));
+  const run = async (line) => {
+    const done = await konzilo(line);
+    assert.equal(done.status, 0, `${line}: ${done.said}`);
+    return done;
+  };
+  await run('konzilo start');
   save('before the update');
 
-  // The update, stopped as it waits for the new version, which has moved the data.
   say({ hangs: true });
   const updating = start(typed(`konzilo update${asked}`));
   const ended = heard(updating);
@@ -147,18 +154,19 @@ async function walk({ failed, later, asked = '', between = async () => {} }) {
   assert.equal(status, null, said);
   say({});
   save('since the update');
+  return { ...made, konzilo, run };
+}
 
-  const refused = await konzilo(typed('konzilo start'));
+// Walks the whole way on such a server, the update asked again once `later` is out; `between(site)`
+// runs before it is.
+async function walk({ failed, later, asked = '', between = async () => {} }) {
+  const { site, store, state, listing, konzilo, run, saved } = await stoppedUpdate({ failed, later, asked });
+  const refused = await konzilo('konzilo start');
   assert.equal(refused.status, 1, refused.said);
   const lines = refused.said.trimEnd().split('\n');
   const from = lines.findIndex((line) => line.endsWith('keep what was saved for a later release, run in turn:')) + 1;
   const commands = lines.slice(from, lines.findIndex((line, index) => index >= from && !line.startsWith('  '))).map((line) => line.trim());
   assert.deepEqual(commands.map((line) => line.split(' ').slice(0, 2).join(' ')), ['konzilo export', 'konzilo start', 'konzilo update', 'konzilo import', 'konzilo start'], refused.said);
-  const run = async (line) => {
-    const done = await konzilo(typed(line));
-    assert.equal(done.status, 0, `${line}: ${done.said}`);
-    return done;
-  };
   const [exported, back, updated, imported, started] = commands;
   await run(exported);
   await run(back);
@@ -191,4 +199,23 @@ test('keeps what was saved since a stopped update whose new version is down, by 
 test('keeps it by the same commands where the update was asked by --major, which names the major in a commit of its own', async () => {
   const [failed, later] = NEXT;
   await walk({ failed, later, asked: ` --major ${majorOf(failed)}`, between: (site) => git(site, 'config', 'user.name', 'Somebody') });
+});
+
+// Bringing the previous version back failed as it took the update's archive in, and so did the
+// import by hand its words name, which left a mark of its own. A start that then takes the archive in
+// whole has made that mark untrue, and the import it names would undo everything saved from then on.
+test('leaves no mark of an import by hand that broke once a start has taken the update\'s archive in whole', async () => {
+  const [failed, later] = PATCHES;
+  const { site, state, run, saved, save } = await stoppedUpdate({ failed, later });
+  const beside = (name) => join(dirname(site), name);
+  const mark = JSON.parse(readFileSync(beside('update-unfinished'), 'utf8'));
+  writeFileSync(beside('update-unfinished'), JSON.stringify({ ...mark, failed: true, stopped: true, backIn: { moved: ['service'], done: false } }));
+  writeFileSync(beside('restore-unfinished'), `2026-12-21T12:00:00.000Z\nkonzilo import --replace ${mark.backup.file}\n`);
+  writeFileSync(join(state, 'containers.json'), '[]');
+  await run('konzilo start');
+  assert.deepEqual(saved(), ['before the update']);
+  assert.deepEqual(['update-unfinished', 'restore-unfinished'].filter((name) => existsSync(beside(name))), []);
+  save('weeks later');
+  await run('konzilo start');
+  assert.deepEqual(saved(), ['before the update', 'weeks later']);
 });
