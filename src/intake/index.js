@@ -35,7 +35,7 @@ import { aboutPost, groupBy, inBody, ofPost, ownOf, refuse, stateOf } from './ru
 import { chosenIn } from './settings.js';
 import { consentFile, menuFiles, notFoundFiles, redirectsFile, settingsFiles } from './site-files.js';
 import { readSource, sha256 } from './source.js';
-import { heldChange, heldReason, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, withSourceAccounts } from './source-accounts.js';
+import { heldChange, heldReason, NO_PUSHES, ownersNamed, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, sourcesBehind, withSourceAccounts } from './source-accounts.js';
 import { nameIn, readTerms, termFiles, termSourceIn } from './terms.js';
 import { facesOf, reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
 import { notAnAdmin, notTheirs, unconfirmedApart } from './unconfirmed.js';
@@ -81,6 +81,8 @@ const STATUSES = new Set(POST_STATUSES);
 // `videos(key)`: what the builder's run asked of the services of the videos of the post `key` for
 // its source file as it stands, { source, videos }, or null, where it asked nothing; the ledger's
 // facts for the same source file stand otherwise (videos.js).
+// `pushes`: what is known of the pushes themselves, { by(commit), waits(commit) }
+// (source-accounts.js); nothing where left out.
 // `assume`: in a live preview, the moment it stands at now: a trigger that waits for a post the
 // timeline knows nothing of is taken to happen by the latest of its post's own moments, where that
 // is after it (ADR 0076).
@@ -153,14 +155,15 @@ export function intake(options) {
 
 const sameFaces = (a, b) => JSON.stringify([...a].sort(([one], [other]) => (one < other ? -1 : 1))) === JSON.stringify([...b].sort(([one], [other]) => (one < other ? -1 : 1)));
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null }, excluded, refusedBefore, failedVersionsBefore, faces) {
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null, pushes = NO_PUSHES }, excluded, refusedBefore, failedVersionsBefore, faces) {
   const run = {
     site,
     now: clock,
     nowText: clock.toISOString().replace(/\.\d{3}Z$/, 'Z'),
     several: site.languages.length > 1,
-    ledger: ledger === null ? emptyLedger() : normalLedger(ledger),
+    ledger: ledger === null ? emptyLedger() : ownersNamed(normalLedger(ledger), pushes.by),
     changes,
+    pushes,
     images: heldOriginals(images, changes),
     documents: heldOriginals(documents, changes),
     videos,
@@ -792,6 +795,8 @@ function assemble(run, datasets) {
     })), ...versionReports(run)],
     // What became of each declared dataset, and the moments its rows wait for (datasets.js).
     datasets: datasets.datasets,
+    // The data sources whose last run the site does not show (source-accounts.js).
+    sourcesBehind: sourcesBehind(run, datasets.datasets),
     termPages: [...(run.termPages ?? [])].map(([key, { term, tag, address }]) => ({ file: termSourceIn(term, tag), title: tag ? nameIn(term, tag) || term.label : term.label, address, ...(run.termOld?.get(key) ? { oldAddresses: [...run.termOld.get(key)].sort() } : {}) })),
     next,
   };

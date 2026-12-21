@@ -17,7 +17,7 @@ import { momentShown } from '../submissions/client.js';
 import { zoneNote } from '../time-zone.js';
 import { languageOf, usePaneLocale } from '../form-language.js';
 import { backupReasonShown } from './backup.js';
-import { everyFile, filesOf, inPane, readStatus, statusWords, watchedStatus } from './status.js';
+import { everyFile, filesOf, inPane, readStatus, statusWords, waitingWords, watchedStatus } from './status.js';
 import { PUBLISHING_WIDGET } from './widget.js';
 
 // Each tone's colour, defined once in tones.css, in Sveltia's theme.
@@ -125,10 +125,13 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
       if (!saved?.moment) return [h('span', { key: 'dash', 'aria-hidden': true }, '—'), h('span', { key: 'words', style: UNSEEN }, say('publishing.savedUnknown'))];
       return saved.account ? say('publishing.savedBy', { moment: momentShown(saved.moment), account: saved.account.name }) : momentShown(saved.moment);
     };
-    // A file whose change waits for Forgejo to name who saved it is on its way, which comes first
-    // (ADR 0008), a dataset a data source writes among them, named with its source; then what was
-    // refused of the rest, and warned of.
-    const others = [...(status.others.unconfirmed ?? []).map(({ file, dataset, from }) => ({ file, dataset, ...(from?.source ? { name: 'publishing.otherBeingSource', values: { source: from.source } } : { name: 'publishing.otherBeing', values: {} }) })), ...status.others.refusals, ...status.others.warnings];
+    // Each unconfirmed change (src/intake/unconfirmed.js) is on its way, which comes first; then what
+    // was refused of the rest, and warned of. A post's deletion, whose post is in no list below, is
+    // told in a part of its own, one that waits and one refused.
+    const waiting = (status.others.unconfirmed ?? []).map(({ file, gone, dataset, from }) => ({ file, dataset, gone: Boolean(gone), ...(gone ? { post: gone } : {}), ...waitingWords(gone ? 'gone' : 'file', from) }));
+    const told = [...waiting, ...status.others.refusals, ...status.others.warnings];
+    const others = told.filter(({ gone }) => !gone);
+    const deletions = told.filter(({ gone }) => gone);
     // Each incoming feed that could not be read, until a read succeeds, and each post made from one
     // that the build refused as the feed reader wrote it, by its item (ADR 0079).
     const failing = status.feeds ?? [];
@@ -161,7 +164,7 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
         h('h3', { style: { margin: '12px 0 4px', font: '600 15px/1.3 system-ui, sans-serif' } }, say('publishing.feeds')),
         h('ul', { style: LIST }, failing.flatMap(({ address, failure, refused = [] }) => [
           ...(failure ? [h('li', { key: address, style: { color: TONES.bad } }, say('publishing.feedFailed', { address, at: momentShown(failure.at), reason: failureShown(failure) }))] : []),
-          ...refused.map(({ title }, at) => h('li', { key: `${address}#${at}`, style: { color: TONES.bad } }, say('publishing.feedRefused', { address, title }))),
+          ...refused.map(({ title, unconfirmed }, at) => h('li', { key: `${address}#${at}`, style: { color: TONES.bad } }, say(unconfirmed ? 'publishing.feedUnconfirmed' : 'publishing.feedRefused', { address, title }))),
         ]))) : null,
       sources.length > 0 ? h('section', { 'data-sources': '' },
         h('h3', { style: { margin: '12px 0 4px', font: '600 15px/1.3 system-ui, sans-serif' } }, say('publishing.sources')),
@@ -170,8 +173,8 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
           return [
             ...(failure ? [h('li', { key: `${name}#failure`, style: { color: TONES.bad } }, say('publishing.sourceFailed', { source, at: momentShown(failure.at), reason: sourceFailureShown(failure) }))] : []),
             ...(stale ? [h('li', { key: `${name}#stale`, style: { color: TONES.bad } }, successAt ? say('publishing.sourceStale', { source, at: momentShown(successAt) }) : say('publishing.sourceStaleNever', { source }))] : []),
-            ...refused.posts.map(({ path, title }) => h('li', { key: `${name}#${path}`, style: { color: TONES.bad } }, say('publishing.sourceRefusedPost', { source, title }))),
-            ...refused.datasets.map(({ name: dataset, label: datasetLabel }) => h('li', { key: `${name}#${dataset}`, style: { color: TONES.bad } }, say('publishing.sourceRefusedDataset', { source, dataset: labelShown(datasetLabel) }))),
+            ...refused.posts.map(({ path, title, unconfirmed }) => h('li', { key: `${name}#${path}`, style: { color: TONES.bad } }, say(unconfirmed ? 'publishing.sourceUnconfirmedPost' : 'publishing.sourceRefusedPost', { source, title }))),
+            ...refused.datasets.map(({ name: dataset, label: datasetLabel, unconfirmed }) => h('li', { key: `${name}#${dataset}`, style: { color: TONES.bad } }, say(unconfirmed ? 'publishing.sourceUnconfirmedDataset' : 'publishing.sourceRefusedDataset', { source, dataset: labelShown(datasetLabel) }))),
           ];
         })),
         sources.some(({ failure, stale, successAt }) => failure || (stale && successAt)) ? h('p', { style: { ...LINE, display: 'block' } }, zoneNote(timeZone, undefined, { alike: 'publishing.sourcesZone', other: 'publishing.sourcesZoneNotSite' })) : null) : null,
@@ -186,6 +189,9 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
       others.length > 0 ? h('section', null,
         h('h3', { style: { margin: '12px 0 4px', font: '600 15px/1.3 system-ui, sans-serif' } }, say('publishing.others')),
         h('ul', { style: LIST }, others.map((refusal) => h('li', { key: refusal.message ?? `${refusal.file}:${refusal.reason}` }, fileRefusalShown(refusal))))) : null,
+      deletions.length > 0 ? h('section', { 'data-deletions': '' },
+        h('h3', { style: HEADING }, say('publishing.deletions')),
+        h('ul', { style: LIST }, deletions.map((one) => h('li', { key: `${one.file}:${one.name}` }, fileRefusalShown(one))))) : null,
       h('table', { style: { borderCollapse: 'collapse', width: '100%' } },
         h('thead', null, h('tr', null, h('th', { style: CELL }, say('publishing.title')), h('th', { style: CELL }, say('publishing.status')))),
         h('tbody', null, listed.map((post) => {

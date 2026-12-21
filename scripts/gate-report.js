@@ -20,6 +20,8 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync,
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
+import { alive } from './alive.js';
+
 export const KEPT = 30;
 export const LIMIT = 5 * 1024 * 1024;
 const SAMPLES_LIMIT = 3 * 1024 * 1024;
@@ -38,15 +40,6 @@ const sizeOf = (path) => {
     return readdirSync(path).reduce((sum, name) => sum + sizeOf(join(path, name)), 0);
   } catch {
     return 0;
-  }
-};
-
-const alive = (pid) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === 'EPERM';
   }
 };
 

@@ -27,7 +27,8 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { swapOf } from './gate-host.js';
-import { chosenNode, heldNode, MAKERS, NAMED, nodesFolder, pinsNow, sumOf, updaterOf } from './pinned-node.js';
+import { chosenSaid, installedNode, MAKERS, nodesFolder, runNode, sumOf, updaterOf } from './pinned-node.js';
+import { pinsNow } from './pins.js';
 
 const GiB = 1024 ** 3;
 const LOW = 10 * GiB;
@@ -61,12 +62,12 @@ const gib = (bytes) => `${Math.round((bytes / GiB) * 10) / 10} GiB`;
 // each stop and warning { what, found, next }. `node` holds the Node this check runs on, `running`,
 // the one on the PATH, `onPath`, the one a run takes of those installed, `run`, or null, and, where
 // it is null, where a run fetches the pin into, `fetched`, or null where it cannot, or why a run
-// takes none, `refused`.
+// takes none, `refused`. `pinsRefused` is why scripts/versions refuses versions.env, where it does.
 export function readinessOf(facts, { purpose = 'gate' } = {}) {
   const stops = [];
   const warnings = [];
   const notes = [];
-  const { node, pin, docker, disk, memory, names = {} } = facts;
+  const { node, pin, pinsRefused, docker, disk, memory, names = {} } = facts;
 
   // Node: the one a run takes, of the pin's major, and out of an updater's reach; the one on the
   // PATH where the pin is neither installed apart nor fetched.
@@ -74,22 +75,23 @@ export function readinessOf(facts, { purpose = 'gate' } = {}) {
   const fetched = !run && node?.fetched && names[NODE_MAKERS] !== false ? node.fetched : null;
   const path = run ? { version: run.version, real: run.path } : node?.onPath ?? null;
   const unfetched = `a run fetches the pin, ${pin}, by itself where ${NODE_MAKERS} answers`;
-  if (fetched) notes.push(`no Node of the pin, ${pin}, is installed apart from an updater: a run fetches it first, once, from ${NODE_MAKERS} into ${fetched}, and runs on it`);
+  if (pinsRefused) stops.push({ what: 'versions.env', found: pinsRefused, next: 'mend the file, which every run reads its Node from' });
+  else if (fetched) notes.push(`no Node of the pin, ${pin}, is installed apart from an updater: a run fetches it first, once, from ${NODE_MAKERS} into ${fetched}, and runs on it`);
   else if (node?.refused) {
     stops.push({ what: 'Node', found: node.refused, next: 'name one that runs, or none, and a run takes the pin' });
   } else if (!path) {
     stops.push({ what: 'Node', found: 'no node on the PATH, and none of the pin installed apart', next: `${unfetched}: look at the network; ${BY_HAND}` });
   } else if (pin && major(path.version) !== major(pin)) {
-    stops.push({ what: 'Node', found: `${path.version} ${run ? run.from : 'on the PATH'}, of another major than the pin, ${pin} (scripts/versions NODE_RELEASE)`, next: run?.from === NAMED ? 'name none by KONZILO_NODE, or try the tests on that one outside the gate, by npm test and npm run acceptance' : `${unfetched}: look at the network; ${BY_HAND}` });
+    stops.push({ what: 'Node', found: `${path.version} ${run ? chosenSaid(run) : 'on the PATH'}, of another major than the pin, ${pin} (scripts/versions NODE_RELEASE)`, next: run?.chosen === 'setting' ? 'name none by KONZILO_NODE, or try the tests on that one outside the gate, by npm test and npm run acceptance' : `${unfetched}: look at the network; ${BY_HAND}` });
   } else {
     if (!run && node.running && node.running !== path.version) {
       warnings.push({ what: 'Node', found: `this check runs on ${node.running}, while the node on the PATH, which a run's processes take, is ${path.version}`, next: 'start the run from the node on the PATH, as npm run does' });
     }
     const updater = updaterOf(path.real ?? path.path);
     if (updater) {
-      warnings.push({ what: 'Node', found: `${path.version} is ${updater}'s, ${path.real}, which its updater may replace while a run goes on`, next: run?.from === NAMED ? 'KONZILO_NODE names it, so the run goes on, and a change during it is told at its end' : 'no Node of the pin is installed apart from it, and none could be fetched, so the run goes on, and a change during it is told at its end' });
+      warnings.push({ what: 'Node', found: `${path.version} is ${updater}'s, ${path.real}, which its updater may replace while a run goes on`, next: run?.chosen === 'setting' ? 'KONZILO_NODE names it, so the run goes on, and a change during it is told at its end' : 'no Node of the pin is installed apart from it, and none could be fetched, so the run goes on, and a change during it is told at its end' });
     }
-    if (run && !run.why && node.onPath?.real !== run.path) notes.push(`a run takes Node ${run.version} ${run.from}, ${run.path}, with everything it starts, whichever Node is on the PATH`);
+    if (run && !run.why && node.onPath?.real !== run.path) notes.push(`a run takes Node ${run.version} ${chosenSaid(run)}, ${run.path}, with everything it starts, whichever Node is on the PATH`);
     if (pin && path.version !== `v${pin}`) notes.push(`Node ${path.version} on this machine, the pin ${pin}: the Linux part runs the pin, and the gate record keeps each pass with the Node it ran on`);
   }
 
@@ -192,15 +194,21 @@ const PRESSURE = { 1: 'normal', 2: 'warning', 4: 'critical' };
 // The machine as readinessOf() takes it, read now for `purpose`, with the toolchain it read.
 export async function readMachine({ purpose = 'gate' } = {}) {
   const toolchain = toolchainOf();
-  const pins = pinsNow();
+  let pins = {};
+  let pinsRefused = null;
+  try {
+    pins = pinsNow();
+  } catch (error) {
+    pinsRefused = error.message;
+  }
   const pin = pins.NODE_RELEASE;
   // As a run chooses it, which has chosen where this reads for one under way.
-  let run = heldNode();
+  let run = runNode();
   let fetched = null;
   let refused = null;
-  if (!run) {
+  if (!run && !pinsRefused) {
     try {
-      run = chosenNode({ pin });
+      run = installedNode({ pin });
       if (!run && sumOf(pins)) fetched = nodesFolder();
     } catch (error) {
       refused = error.message;
@@ -220,6 +228,7 @@ export async function readMachine({ purpose = 'gate' } = {}) {
     facts: {
       node: { running: process.version, onPath: toolchain.node, run, fetched, refused },
       pin,
+      pinsRefused,
       docker: toolchain.docker && info ? { ...toolchain.docker, processors: info.NCPU, memoryBytes: info.MemTotal } : null,
       disk: { homeFreeBytes: freeBytes(homedir()), temporaryFreeBytes: freeBytes(tmpdir()) },
       memory: { pressure: PRESSURE[Number(read('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level']))] ?? null, swapUsedMiB: swap?.usedMiB ?? null, swapTotalMiB: swap?.totalMiB ?? null },

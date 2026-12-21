@@ -1,14 +1,18 @@
 // An acceptance file run alone again and again (scripts/repeat.js): each run from a fresh clone of
 // the commit, with a folder of its own, stopping at the first red, and what a run left in Docker
-// or its folder named. The repository, its file and Docker here are stand-ins.
+// or its folder named; and what it adds to the gate record, which settles a red gate. The
+// repository, its file and Docker here are stand-ins.
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
+import { identityOf } from '../scripts/gate-identity.js';
+import { recordAt } from '../scripts/gate-record.js';
 import { repeatFile } from '../scripts/repeat.js';
 
 // A repository whose acceptance runner runs the file given by node --test, and whose one file
@@ -168,7 +172,6 @@ test('runs only the tests a name picks out, where one is given, and says which i
 });
 
 test('refuses, before taking any turn, a run with no acceptance file or no number of runs', async () => {
-  const { spawnSync } = await import('node:child_process');
   const script = new URL('../scripts/repeat.js', import.meta.url).pathname;
   const { KONZILO_TURN, ...given } = process.env;
   // On the Node the tests run on, so that none is looked for or fetched.
@@ -178,5 +181,73 @@ test('refuses, before taking any turn, a run with no acceptance file or no numbe
     assert.equal(run.status, 2, args.join(' '));
     assert.match(run.stderr, /^repeat: /);
     assert.match(run.stderr, /--no-reach/, args.join(' '));
+  }
+});
+
+// A checkout with the core's own scripts, but for its acceptance runner, a stand-in's, with one
+// acceptance file that passes, and a stand-in for the browsers' package, whose list the gate reads;
+// gives its commit.
+const checkoutIn = (folder) => {
+  const core = fileURLToPath(new URL('../', import.meta.url));
+  for (const path of ['scripts', 'src/site-compose.js', 'src/node-exit.js', 'versions.env']) cpSync(join(core, path), join(folder, path), { recursive: true });
+  const files = {
+    'package.json': '{ "name": "stand-in", "version": "1.0.0", "private": true, "type": "module", "dependencies": { "playwright-core": "file:browsers" } }\n',
+    '.gitignore': 'node_modules\n',
+    'browsers/package.json': '{ "name": "playwright-core", "version": "1.0.0", "bin": "install.js" }\n',
+    'browsers/install.js': '#!/usr/bin/env node\n',
+    'browsers/browsers.json': '{ "browsers": [{ "name": "chromium", "revision": "1200", "browserVersion": "150.0" }] }\n',
+    'scripts/acceptance.js': '',
+    'acceptance/one.test.js': '',
+  };
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
+  const git = (...args) => execFileSync('git', args, { cwd: folder, encoding: 'utf8' }).trim();
+  execFileSync('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: folder, stdio: 'ignore' });
+  git('init', '--quiet', '--initial-branch=main');
+  git('add', '--all');
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '--message=stand-in');
+  return git('rev-parse', 'HEAD');
+};
+
+test('ten clean runs alone settle a red gate, by the entry the command itself writes and what a gate reads of the machine', () => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-repeat-settles-')));
+  try {
+    const root = join(folder, 'checkout');
+    const commit = checkoutIn(root);
+    // Docker, as a stand-in that holds nothing.
+    mkdirSync(join(folder, 'bin'));
+    writeFileSync(join(folder, 'bin/docker'), '#!/bin/sh\n', { mode: 0o755 });
+    const { KONZILO_TURN, KONZILO_GATE_RUN, KONZILO_RUN_NODE, ...given } = process.env;
+    const env = { ...given, KONZILO_NODE: process.execPath, PATH: `${join(folder, 'bin')}:${process.env.PATH}`, KONZILO_TURN_FOLDER: join(folder, 'turn'), KONZILO_GATE_REPORTS: join(folder, 'reports'), KONZILO_GATE_RECORD: join(folder, 'record.jsonl') };
+    const command = (...args) => {
+      const { status, stdout, stderr } = spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8' });
+      return { status, said: `${stdout}${stderr}` };
+    };
+    // A gate on the commit, red in its one file, which was looked into.
+    const file = 'acceptance/one.test.js';
+    const { parts, own } = identityOf(root, { probe: false });
+    const record = recordAt(env.KONZILO_GATE_RECORD);
+    record.append({ kind: 'gate', gate: 'g', commit, mode: 'gate' });
+    for (const name of ['install', 'mac']) record.append({ kind: 'phase', gate: 'g', name, ms: 1000, ok: true });
+    record.append({ kind: 'select', gate: 'g', identity: parts, own, selected: [{ file, run: true, why: 'it has no pass' }] });
+    record.append({ kind: 'file', gate: 'g', file, result: 'red', ms: 1000 });
+    record.append({ kind: 'end', gate: 'g', outcome: 'red', ms: 1000 });
+    assert.equal(command('scripts/gate-record.js', 'look', file, '--cause', 'unexplained', '--issue', '#1').status, 0);
+    const before = command('scripts/gate-record.js', 'settle');
+    assert.equal(before.status, 1, before.said);
+    assert.match(before.said, /4\. NOT met: .* not run alone/);
+
+    const runs = command('scripts/repeat.js', file);
+    assert.equal(runs.status, 0, runs.said);
+    // The entry's Node is the version the gate reads, its program beside it.
+    const { node, nodeProgram } = record.events().at(-1);
+    assert.deepEqual([node, nodeProgram], [parts.node, { path: process.execPath, chosen: 'setting' }]);
+    const after = command('scripts/gate-record.js', 'settle');
+    assert.equal(after.status, 0, after.said);
+    assert.match(after.said, /4\. met: .*; acceptance\/one\.test\.js: 10 of 10 alone, clean/);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
 });

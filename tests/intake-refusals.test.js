@@ -399,8 +399,14 @@ const cases = {
     return run({}, sourced, { ledger: first.ledger, changes: { [NOTE]: pushed('ebba') } });
   }, { post: true }],
   'source-dataset': [() => run({ [DATASET]: 'date,close,at,note\n2026-11-03,12,,Low\n' }, sourced, { changes: { [DATASET]: pushed('ebba') } }), ofDataset({ values: { by: 'ebba', source: { field: 'Stock exchange' }, file: DATASET } })],
+  'source-document-unconfirmed': [() => run({ 'document-library/d0c000000001.json': documentEntry(), 'reports/aaaaaaaaaaaa.md': sourcePost({ title: 'A report', slug: 'a-report', status: 'published', file: 'd0c000000001' }) }, reports, { documents: originalOf(), ledger: { posts: {}, entries: { d0c000000001: { added: true, unnamed: ['p1'] } } }, changes: { 'document-library/d0c000000001.json': pushed('source-exchange') } }), { post: true, field: 'file', values: { by: 'source-exchange', file: 'document-library/d0c000000001.json' } }],
   // The same changes, by a push no one is known to have made (ADR 0008).
   'feed-post-unconfirmed': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({ feed: { item: 'release-1', version: 'v' } }) }, { changes: { 'articles/aaaaaaaaaaaa.md': unnamed } }), { post: true, values: {} }],
+  'feed-post-release-unconfirmed': [() => {
+    const path = 'articles/aaaaaaaaaaaa.md';
+    const first = withFiles({ [path]: article({ feed: { item: 'release-1', version: 'v' } }) }, { changes: { [path]: { by: 'feed-reader', admin: false, reviewer: false, feedReader: true } } });
+    return withFiles({ [path]: article({ title: 'Edited' }) }, { ledger: first.ledger, changes: { [path]: { by: 'edith', admin: false, reviewer: false, feedReader: false, release: { commit: 'c1', waits: false } } } });
+  }, { post: true, values: {} }],
   'feed-post-gone-unconfirmed': [() => {
     const path = 'articles/aaaaaaaaaaaa.md';
     const first = withFiles({ [path]: article({ feed: { item: 'release-1', version: 'v' } }) }, { changes: { [path]: { by: 'feed-reader', admin: false, reviewer: false, feedReader: true } } });

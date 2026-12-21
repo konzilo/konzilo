@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { runChild } from './gate-files.js';
-import { ACCEPTANCE_FILE, browsersOf } from './gate-identity.js';
+import { ACCEPTANCE_FILE, browsersOf, nodeEntry } from './gate-identity.js';
 import { TIMES, took } from './gate-passes.js';
 import { reachEnv } from './gate-reach.js';
 import { recordAt, recordPath } from './gate-record.js';
@@ -213,7 +213,7 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
   }
   turn.release();
   const record = recordAt(recordPath());
-  record.append({ kind: 'repeat', file, times, node, ...result, report: report.path });
+  record.append({ kind: 'repeat', file, times, ...nodeEntry(node), ...result, report: report.path });
   const ran = result.runs.length;
   const words = result.interrupted ? `stopped after ${ran} of ${times} runs` : result.reds > 0 ? `went red in run ${ran} of ${times}, after ${result.passed} in a row` : `passed ${result.passed} of ${times} runs in a row`;
   console.log(`\nrepeat: ${file}${pattern === null ? '' : `, the tests named by ${pattern},`} ${words}, alone, each from a fresh clone of ${result.commit.slice(0, 8)}${result.reach ? '' : ', without the reach recorded'}, ${result.clean ? 'leaving nothing behind' : 'leaving something behind'}, in ${took(Date.now() - began)}`);

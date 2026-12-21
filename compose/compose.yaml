@@ -267,8 +267,10 @@ services:
     restart: unless-stopped
     cpu_shares: 1024
     mem_limit: 512m
-    # A single node, whose address may change at each start.
-    command: ["--data-dir", "/data", "--config", "/secret/typesense.ini", "--api-port", "8108", "--reset-peers-on-error"]
+    # A single node, whose address may change at each start. One thread, and one collection at a
+    # time, since a start makes again every collection its log holds, and Typesense before 31.0
+    # ends, or leaves a field out of search, where two of them are the first at once (ADR 0053).
+    command: ["--data-dir", "/data", "--config", "/secret/typesense.ini", "--api-port", "8108", "--reset-peers-on-error", "--thread-pool-size", "1", "--num-collections-parallel-load", "1"]
     volumes:
       - typesense-data:/data
       - typesense-secret:/secret:ro

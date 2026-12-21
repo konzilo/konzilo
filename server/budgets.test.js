@@ -24,8 +24,10 @@
 // what each container's cgroup says of it, the processor it took, in how many periods its ceiling
 // held it back and for how long, its memory peak and any memory killed, and the server's swap
 // (server/lib/readings.js), into the run's record, so that a ceiling can be judged by how much it
-// held a container back, which a measure's time does not say. The type is never another: where no location has room for it,
-// the test waits and asks again, half an hour at most, and then fails (server/lib/lab.js); and where
+// held a container back, which a measure's time does not say. A sample of the save taken while this
+// machine failed to look a host up says so too (server/lib/lookups.js), since it is then not the
+// site's time alone. The type is never another: where no location has room for it, the test waits
+// and asks again, half an hour at most, and then fails (server/lib/lab.js); and where
 // KONZILO_TEST_SERVERS names another adapter than the one that makes it, or none, it measures
 // nothing and says why, so that the server test passes with any adapter (ADR 0003). It removes the
 // server and its names whatever happened.
@@ -57,6 +59,7 @@ import { handedReleases, inputOf, THIS, VERSIONS } from './lib/candidate.js';
 import { siteNames } from './lib/certificates.js';
 import { budgetContent } from './lib/content.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
+import { heldBy, lookupsLine, lookupsOf } from './lib/lookups.js';
 import { compose, COMPOSE, install, PLACES, reached, upload } from './lib/prepare.js';
 import { changeOf, heldBack, READ, readingsOf } from './lib/readings.js';
 import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/record.js';
@@ -78,7 +81,6 @@ const { production: PRODUCTION, directory: CA, roots: ROOTS, trusted: TRUSTED } 
 // visitor's browser pays.
 const CURL_ROOTS = `--cacert ${PLACES.test}/certificate-roots.pem`;
 const PRODUCTION_ROOTS = ['/etc/ssl/certs/ISRG_Root_X1.pem', '/etc/ssl/certs/ISRG_Root_X2.pem'];
-const ask = asking(TRUSTED);
 
 const focus = focusFrom(process.env);
 // The run's record, where the invocation gives one (scripts/server.js).
@@ -149,16 +151,24 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
   // What each container's cgroup and the server say now, outside any measure's time.
   const reading = async () => readingsOf(await remote.run(READ(SITE), { quiet: true }));
   // The sample `sample` of the measure `measure`, `value`, with what each container took of it from
-  // the reading `before` to one now: into the run's record and the log, and a line of it said.
-  const sampled = async (measure, sample, value, before) => {
+  // the reading `before` to one now, and the name lookups that failed while it was taken, `failed`:
+  // into the run's record and the log, and a line of it said.
+  const sampled = async (measure, sample, value, before, failed = []) => {
     const change = changeOf(before, await reading());
-    run?.mark({ mark: 'sample', measure, sample, value, change });
+    const held = heldBy(failed);
+    run?.mark({ mark: 'sample', measure, sample, value, change, ...held.mark });
     appendFileSync(log, `\n# what the containers took of ${measure} ${sample}: ${JSON.stringify(change)}\n`);
-    say(`${measure} ${sample}: ${heldBack(change)}`);
+    say(`${measure} ${sample}: ${heldBack(change)}${held.said}`);
   };
   // The measure `measure` taken, `value`, from `samples` samples of the `wanted` it takes.
   const taken = (measure, value, samples, wantedSamples) => run?.mark({ mark: 'measure', measure, value, samples, wanted: wantedSamples, limit: wanted.limits[measure] ?? null });
 
+  // The addresses of the site's hosts, as server/site.test.js finds them, and how it asks a host.
+  const lookups = lookupsOf({ file: 'budgets', zoneName: () => lab.names.zone, note: (mark, line) => {
+    run?.mark(mark);
+    say(line);
+  } });
+  const ask = asking(TRUSTED, { find: lookups.find });
   const api = (method, path, body) => forgejoApi(ask, { name: names.git, token }, method, path, body);
   // The record of the last build, as the builder keeps it, and a build of `commit`, once recorded.
   const published = async () => JSON.parse(await compose(remote, site, 'exec -T builder cat /control/published.json', { quiet: true }));
@@ -306,7 +316,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       const failed = await cleanup('removal', () => removeAll()).then(() => null, (error) => error);
       // A server of the run's name that is left all the same goes by that name.
       const left = lab ? await lab.servers.remove({ name: lab.label }).then(() => leftOf(lab)) : [];
-      for (const line of summaryOf(timer.marks)) say(line);
+      for (const line of [...summaryOf(timer.marks), lookupsLine(lookups.failed)].filter(Boolean)) say(line);
       if (failed) throw failed;
       assert.deepEqual(left, [], 'nothing of the run left in the lab');
       say('removed the server and its names');
@@ -320,12 +330,13 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       const { sha, content } = await api('GET', `/repos/${SITE}/source/contents/${saved.path}?ref=main`);
       const text = `${Buffer.from(content, 'base64').toString('utf8').trimEnd()}\n\n${marker}\n`;
       const before = await reading();
+      const failedBefore = lookups.failed.length;
       const begun = performance.now();
       const { commit } = await api('POST', `/repos/${SITE}/source/contents`, { branch: 'main', message: `Save ${n} of the budgets' measure`, files: [{ operation: 'update', path: saved.path, sha, content: Buffer.from(text).toString('base64') }] });
       await until(`save ${n} on the public site`, async () => (await ask({ name: names.site, path: saved.address })).body.includes(marker), 900_000, 500);
       times.push((performance.now() - begun) / 1000);
       say(`save ${n} was on the public page after ${times.at(-1).toFixed(1)} s`);
-      await sampled('the save to the public page', n, times.at(-1), before);
+      await sampled('the save to the public page', n, times.at(-1), before, lookups.failed.slice(failedBefore));
       // Its build recorded, before the next save.
       await built(commit.sha);
     }

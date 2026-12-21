@@ -134,9 +134,50 @@ describe('the Publishing page\'s part of the coming versions', () => {
     const waiting = { file: 'datasets/share-price.csv', dataset: { name: 'share-price', label: 'Share price' }, from: { source: { field: { en: 'Stock exchange', sv: 'Börsen' } } } };
     const status = { posts: [OFFER], others: { refusals: [], warnings: [], unconfirmed: [waiting] } };
     const [first] = find(await drawn(status), (element) => element.type === 'li').map(textOf);
-    assert.equal(first, 'The dataset ‘Share price’ (share-price): goes live once Forgejo has confirmed that the change comes from the data source Stock exchange; until then visitors see the rows the source last left');
+    assert.equal(first, 'The dataset ‘Share price’ (share-price): goes live once Forgejo has confirmed that the change comes from the data source Stock exchange; until then the change is not on the site');
     const [svensk] = find(await drawn(status, 'sv'), (element) => element.type === 'li').map(textOf);
-    assert.match(svensk, /publiceras när Forgejo har bekräftat att ändringen kommer från datakällan Börsen; tills dess ser besökare de rader som datakällan senast lämnade$/);
+    assert.match(svensk, /publiceras när Forgejo har bekräftat att ändringen kommer från datakällan Börsen; tills dess syns ändringen inte på webbplatsen$/);
+  });
+
+  test('tells a deletion that waits for Forgejo in words of its own, by whose it is to be, and one the build refused, in a part of their own', async () => {
+    const gone = (id, from) => ({ file: `articles/${id}.md`, gone: { id, type: 'article', title: 'The offer' }, ...(from ? { from } : {}) });
+    const status = {
+      posts: [OFFER],
+      others: {
+        refusals: [{ file: 'articles/dddddddddddd.md', post: { id: 'dddddddddddd', type: 'article', title: 'The offer' }, gone: true, name: 'refusal.feed-post-gone', values: { by: 'ebba' }, reason: 'held' }],
+        warnings: [],
+        unconfirmed: [gone('aaaaaaaaaaaa'), gone('bbbbbbbbbbbb', { feed: true }), gone('cccccccccccc', { source: { field: { en: 'Stock exchange', sv: 'Börsen' } } }), gone('eeeeeeeeeeee', { feed: true, released: true })],
+      },
+    };
+    const items = (tree, heading) => {
+      const [part] = find(tree, (element) => element.type === 'section' && find(element, (one) => one.type === 'h3' && textOf(one) === heading).length === 1);
+      return part ? find(part, (element) => element.type === 'li').map(textOf) : [];
+    };
+    const tree = await drawn(status);
+    assert.deepEqual(items(tree, 'Menus and settings'), []);
+    assert.deepEqual(items(tree, 'Deleted posts'), [
+      'The article ‘The offer’ (aaaaaaaaaaaa): leaves the site once Forgejo has confirmed that an Admin deleted it; until then visitors see it',
+      'The article ‘The offer’ (bbbbbbbbbbbb): leaves the site once Forgejo has confirmed that the feed deleted it; until then visitors see it',
+      'The article ‘The offer’ (cccccccccccc): leaves the site once Forgejo has confirmed that the data source Stock exchange deleted it; until then visitors see it',
+      'The article ‘The offer’ (eeeeeeeeeeee): leaves the site once Forgejo has confirmed that it no longer belongs to its feed; until then visitors see it',
+      'The article ‘The offer’ (dddddddddddd): this post is made from a feed, and only the feed takes it off the site; ebba deleted its source file, so visitors still see it',
+    ]);
+    assert.match(items(await drawn(status, 'sv'), 'Raderade inlägg')[2], /försvinner från webbplatsen när Forgejo har bekräftat att datakällan Börsen raderade det; tills dess ser besökare det$/);
+  });
+
+  test('tells a change no one was named for as one whose origin could not be confirmed, and not as refused', async () => {
+    const status = {
+      posts: [OFFER],
+      feeds: [{ address: 'https://example.com/feed', failure: null, refused: [{ title: 'Release a' }, { title: 'Release b', unconfirmed: true }] }],
+      sources: [{ name: 'exchange', label: 'Stock exchange', failure: null, stale: false, successAt: null, refused: { posts: [{ path: 'releases/a.md', title: 'Report', unconfirmed: true }], datasets: [{ name: 'share-price', label: 'Share price', unconfirmed: true }, { name: 'volume', label: 'Volume' }] } }],
+    };
+    assert.deepEqual(find(await drawn(status), (element) => element.type === 'li').map(textOf), [
+      'The feed https://example.com/feed: the build refused the post of the item ‘Release a’.',
+      'The feed https://example.com/feed: it could not be confirmed that the last change to the post of the item ‘Release b’ comes from the feed.',
+      'The data source Stock exchange: it could not be confirmed that the last change to the post ‘Report’ comes from the data source.',
+      'The data source Stock exchange: it could not be confirmed that the last change to the dataset Share price comes from the data source.',
+      'The data source Stock exchange: the build refused its rows of the dataset Volume.',
+    ]);
   });
 
   test('says it in Swedish', async () => {

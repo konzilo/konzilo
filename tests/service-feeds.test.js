@@ -379,7 +379,7 @@ describe('the incoming feeds', () => {
     control.writeRecord({ posts: { [pathOf('b')]: { ...refused('refusal.feed-post-unconfirmed'), state: 'unconfirmed', refusals: [] } } });
     assert.deepEqual(await statusFeeds(), []);
     control.writeRecord({ posts: { [pathOf('b')]: refused('refusal.feed-post-unconfirmed') } });
-    assert.deepEqual(await statusFeeds(), [{ address: RSS, failure: null, refused: [{ title: 'Release b' }] }]);
+    assert.deepEqual(await statusFeeds(), [{ address: RSS, failure: null, refused: [{ title: 'Release b', unconfirmed: true }] }]);
   });
 
   test('a feed is read at its interval, and an Admin changes its type and interval', async () => {

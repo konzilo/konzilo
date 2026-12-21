@@ -65,11 +65,11 @@ export function timedEach(steps, timer, { part, of }) {
   }]));
 }
 
-const duration = (ms) => (ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${(ms / 60_000).toFixed(1)} min`);
+export const duration = (ms) => (ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${(ms / 60_000).toFixed(1)} min`);
 const sum = (marks) => marks.reduce((total, { ms }) => total + ms, 0);
 // The time `marks` took together: where each says when it began, the time any of them ran, steps
 // run beside each other counted once; else their sum.
-const span = (marks) => {
+export const span = (marks) => {
   if (!marks.every(({ begun }) => typeof begun === 'number')) return sum(marks);
   let total = 0;
   let reached = -Infinity;
@@ -84,7 +84,7 @@ const overlap = (a, b) => typeof a.begun === 'number' && typeof b.begun === 'num
 const listed = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 // Groups `marks` by `key`, each group in the order its first came.
-const grouped = (marks, key) => {
+export const grouped = (marks, key) => {
   const groups = new Map();
   for (const mark of marks) {
     const name = key(mark);
@@ -147,10 +147,12 @@ export function certificatesLine(found) {
 // What a run certifies, { certifies, text }: a release only where it had no focus, passed, took
 // Let's Encrypt's production certificates, measured the budgets with 1,000 articles more than the
 // demo content, skipped no test, took each of the budgets' four measures with every sample, and ran
-// on a commit with nothing beside it in the tree (docs/agents/release.md).
-export function verdictOf({ focus, production, articles, clean, version, commit, passed, skipped, measures }) {
-  if (focus) return { certifies: false, text: `a focused check of ${focus} ${passed ? 'passed' : 'failed'}, and certifies no release` };
-  if (!passed) return { certifies: false, text: 'the server test failed, and certifies nothing' };
+// on a commit with nothing beside it in the tree (docs/agents/release.md). A run that failed says
+// where first, by the name of the test, `first`, since those after it may have been skipped for it.
+export function verdictOf({ focus, production, articles, clean, version, commit, passed, skipped, measures, first = null }) {
+  const failed = `failed${first ? `, first at "${first}"` : ''}`;
+  if (focus) return { certifies: false, text: `a focused check of ${focus} ${passed ? 'passed' : failed}, and certifies no release` };
+  if (!passed) return { certifies: false, text: `the server test ${failed}, and certifies nothing` };
   const lacks = [
     ...(production ? [] : ['its certificates were from Let\'s Encrypt\'s staging CA']),
     ...(articles === 1000 ? [] : [`its budgets were measured on the demo content alone${articles ? ` and ${articles.toLocaleString('en-GB')} articles` : ''}, not with 1,000 articles more`]),

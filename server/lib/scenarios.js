@@ -26,6 +26,42 @@
 
 const STAGES = ['install', 'update', 'rollback', 'restore', 'majors', 'rest'];
 
+// Each test of the site test, in the order they run, by a short name that a skipped one's reason
+// says: its stage, and what it stands on, the tests whose result it reads or whose state it goes on
+// from. Where one of those failed or was skipped, it is skipped (server/lib/standing.js). In the
+// install most tests are checks of their own, on which nothing stands: what later tests read of
+// them is the first Admin, with their password and second factor, and the post published in
+// Chromium. From the update on, each test stands on the one before it, and so on all of them, since
+// each goes on from the release, the server and the files that one left.
+export const SITE_TESTS = Object.freeze({
+  'the images by digest': { stage: 'install', on: [] },
+  'the server prepared': { stage: 'install', on: [] },
+  'the firewall': { stage: 'install', on: [] },
+  'the line run again': { stage: 'install', on: [] },
+  'every host over HTTPS': { stage: 'install', on: [] },
+  'the redirects': { stage: 'install', on: [] },
+  'a foreign host refused': { stage: 'install', on: [] },
+  'the admin path': { stage: 'install', on: [] },
+  'no other person and no demo content': { stage: 'install', on: [] },
+  'the first Admin': { stage: 'install', on: [] },
+  'the remember cookie': { stage: 'install', on: [] },
+  'a failed sign-in in the journal': { stage: 'install', on: [] },
+  'the second start': { stage: 'install', on: [] },
+  'the post published in chromium': { stage: 'install', on: ['the first Admin'] },
+  'the post published in firefox': { stage: 'install', on: ['the first Admin'] },
+  'the post published in webkit': { stage: 'install', on: ['the first Admin'] },
+  'the image published': { stage: 'install', on: ['the first Admin', 'the post published in chromium'] },
+  'the tag manager': { stage: 'install', on: [] },
+  'the update within the major': { stage: 'update', on: ['the first Admin', 'the post published in chromium'] },
+  'nothing newer to update to': { stage: 'update', on: ['the update within the major'] },
+  'the rollback': { stage: 'rollback', on: ['nothing newer to update to'] },
+  'the backup': { stage: 'restore', on: ['the rollback'] },
+  'the restore': { stage: 'restore', on: ['the backup'] },
+  'the newer major': { stage: 'majors', on: ['the restore'] },
+  'the repository named later': { stage: 'majors', on: ['the newer major'] },
+  'the data source': { stage: 'rest', on: ['the repository named later'] },
+});
+
 // Each scenario names the files it runs, the stage of the site test it runs through, and
 // `freshWebServers`: each web server its own stage starts with no data of Caddy's, which then
 // obtains a certificate for every name of its site (server/lib/certificates.js), { site, server,

@@ -8,15 +8,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { versionKeyOf } from '../format/coming-version.js';
-import { datasetFile } from '../format/datasets.js';
 import { DOCUMENTS_FOLDER } from '../format/documents.js';
 import { keyOfPath, POST_IDS_FILE } from '../format/write.js';
-import { grantsAny, mergedGranted } from '../granted.js';
+import { grantedWithin, grantsAny, mergedGranted, NOTHING_GRANTED } from '../granted.js';
 import { stopReason, STOPPED_BY_GUARD } from '../intake/guard.js';
 import { failure } from '../intake/words.js';
 import { commandWithin, TookTooLong } from './command.js';
 import { SHARE_PATH } from '../share-builds.js';
-import { SOURCE_SUCCESSES } from '../source-successes.js';
+import { SOURCE_SUCCESSES, successesShown } from '../source-successes.js';
 import { FOR_THE_WEB_SERVER } from './release.js';
 import { markdownMarks, releaseDocuments, releaseHeaders, webRules } from './web-server.js';
 
@@ -200,10 +199,8 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
     // `read`, the version of each file it read itself, which its reason fails (status.js). A post
     // that still waits, at the same version and for the same moment, keeps the refusals the last
     // check of the waiting posts foresaw for it, whatever the build's outcome, until the next check
-    // replaces or clears them (waiting.js). `unconfirmed`: each change only an Admin, the feed
-    // reader or a data source may make that waits for the feed to name who pushed it, { file,
-    // commit }, with `post` for a post's, `dataset` for a dataset's and `from` for the feed reader's
-    // or a source's (intake/unconfirmed.js), which is on its way and neither live nor failed; and
+    // replaces or clears them (waiting.js). `unconfirmed`: each unconfirmed change, which is on its
+    // way and neither live nor failed, as unconfirmedApart() gives it (intake/unconfirmed.js); and
     // `pushes`: of the pushes the build read, when the builder first read each and when the feed was
     // found to name it, or that it has not (roles.js), for the gate's reports to read (ADR 0008).
     const finish = ({ source: read = previous?.source ?? null, reason = null, stopped = null, report = null, versions = {}, release = previous?.release ?? null, unindexed = false }) => {
@@ -222,7 +219,8 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
         // The term pages of the release in use: a build that made none keeps those before it.
         terms: reason === null && report ? termPagesFrom(report) : previous?.terms ?? {},
         termOldAddresses: reason === null && report ? termOldFrom(report) : previous?.termOldAddresses ?? {},
-        refusals: refusals.filter(({ post }) => !post),
+        // A post whose file was taken away is among no posts, so its refusal is told here.
+        refusals: refusals.filter(({ post, gone }) => !post || gone),
         warnings: (report?.warnings ?? previous?.warnings ?? []).filter(({ post }) => !post),
         unconfirmed: report ? report.unconfirmed ?? [] : previous?.unconfirmed ?? [],
         ...(pushes.length > 0 ? { pushes } : {}),
@@ -255,9 +253,9 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
       forgetShares();
     }
 
-    // When each data source last succeeded, which the site's build is told, so that a template can
-    // say how new a source's data is, and a build for which it changed makes the release anew.
-    const successes = control.successes();
+    // When each data source last succeeded, read before the source is, so that whatever a success
+    // told here wrote is in the source this build reads.
+    const succeeded = control.successes();
 
     let head;
     try {
@@ -334,16 +332,23 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
       return finish({ source: head, reason: CHECK_BROKE, versions });
     }
 
+    // What the site's build is told of it, so that a template can say how new a source's data is: the
+    // last success the site shows. A build for which it changed makes the release anew.
+    const successes = successesShown(succeeded, { before: previous?.release?.fingerprint?.sources, behind: report.sourcesBehind });
+
     let fingerprint;
     try {
       fingerprint = { content: await content.commit(`Publish ${head.slice(0, 12)}`), code, origin, ...(launched ? { launched } : {}), sources: successes };
-      // A yes whose commit this build read is spent, whatever of it the build removed, so that it
-      // never waives the guard for a later post or row of the same key; one whose commit it has
-      // not read, or is not known yet, waits, and so does one whose removal the build held back,
-      // since the feed has not named who pushed it, or a later change to a dataset of it (ADR 0008).
-      const waiting = new Set((report.unconfirmed ?? []).map(({ file }) => file));
-      const heldBack = ({ commit, rows }) => held.knows?.(commit) === false || Object.keys(rows).some((dataset) => waiting.has(datasetFile(dataset)));
-      for (const grant of grants) if (grant.commit !== null && await source.holds(grant.commit) && !heldBack(grant)) control.ungrant(grant.name, grant.id);
+      // A yes whose commit this build read is spent but for what of its removal is still to be made,
+      // as while Forgejo has not named who pushed it (intake/granted-left.js), so that it never
+      // waives the guard for a later post or row of the same key; one whose commit it has not read,
+      // or is not known yet, waits whole.
+      for (const { name, id, commit, ...granted } of grants) {
+        if (commit === null || !await source.holds(commit)) continue;
+        const left = grantedWithin(granted, report.grantedLeft ?? NOTHING_GRANTED);
+        if (grantsAny(left)) control.grantLeft(name, id, commit, left);
+        else control.ungrant(name, id);
+      }
       const same = !purged && previous?.release && live.current() === previous.release.name && JSON.stringify(previous.release.fingerprint) === JSON.stringify(fingerprint);
       if (same) {
         const unindexed = indexed ? false : await indexing();

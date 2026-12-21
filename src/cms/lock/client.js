@@ -12,13 +12,13 @@
 // or null where the service cannot be asked, does
 // not answer within `answersWithin` milliseconds, or answers otherwise; `release` lets the form
 // go, by a call that outlives the page, so that a form left just before the page is, or as it is,
-// goes too; `end` ends the tab as its page is closed, by such a call, after which the service lets
-// go every form it holds and holds none for it, a hold still on its way among them; `locks` gives
-// { version, locks } once they differ from `after`, or null; `watch` asks for them again and
-// again, for as long as the page is open, and hands each answer to `seen`, waiting a while after
-// an answer it cannot read.
+// goes too; `end` ends the tab as its page is closed, by such a call, sent before `end` returns, by
+// the sign-in the tab's latest call had, after which the service lets go every form the tab holds
+// and holds none for it, a hold still on its way among them; `locks` gives { version, locks } once
+// they differ from `after`, or null; `watch` asks for them again and again, for as long as the page
+// is open, and hands each answer to `seen`, waiting a while after an answer it cannot read.
 
-import { askSignedIn } from '../service.js';
+import { askSignedIn, fetching } from '../service.js';
 
 const LOCKS = '/_konzilo/locks';
 // A form stays read-only until the service answers for its lock, at most this long.
@@ -27,10 +27,22 @@ const ANSWERS_WITHIN = 10_000;
 // A name for this tab, new at each load, so that a tab copied with its session is another tab.
 export const newTab = () => globalThis.crypto.randomUUID();
 
-export function lockClient({ tab, credential, ask = (...args) => globalThis.fetch(...args), pause = (ms) => new Promise((go) => setTimeout(go, ms)), answersWithin = ANSWERS_WITHIN }) {
+export function lockClient({ tab, credential, ask = fetching(), pause = (ms) => new Promise((go) => setTimeout(go, ms)), answersWithin = ANSWERS_WITHIN }) {
+  // The tab's end, made ready whole while the page stands, as it loads and at each call, so that a
+  // page that goes has only to send it. Closing a tab that is the last in its browser process,
+  // Firefox cuts the page's script off, once, at the first point where it looks whether it should,
+  // such as a loop, and spreading one object into another holds one: what the script had not sent
+  // by then is never sent, and nothing in the page is told.
+  let ending = null;
+  const readyEnding = () => {
+    const held = credential();
+    ending = held ? { address: `${LOCKS}?${new URLSearchParams({ tab })}`, init: { method: 'DELETE', keepalive: true, headers: { authorization: held }, cache: 'no-store' } } : null;
+  };
+  readyEnding();
   const call = async (method, path, query = {}, init = {}) => {
     const address = `${path}?${new URLSearchParams({ tab, ...query })}`;
     try {
+      readyEnding();
       // A hold is given up on after a while; the call for the locks waits as long as the service
       // holds it, and a release outlives the page, untimed.
       const signal = method === 'PUT' ? AbortSignal.timeout(answersWithin) : undefined;
@@ -76,8 +88,10 @@ export function lockClient({ tab, credential, ask = (...args) => globalThis.fetc
     async release(form) {
       await call('DELETE', lockOf(form), {}, { keepalive: true });
     },
-    async end() {
-      await call('DELETE', LOCKS, {}, { keepalive: true });
+    // Hands what stands ready to the browser's own fetch, with nothing before it that could be cut.
+    end() {
+      if (ending === null) return;
+      ask(ending.address, ending.init).catch(() => {});
     },
     async locks(after, signal) {
       const answer = await call('GET', LOCKS, after === null ? {} : { after: String(after) }, signal ? { signal } : {});

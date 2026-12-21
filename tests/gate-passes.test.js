@@ -336,10 +336,12 @@ test('a red gate stays red without the checks and ten clean runs alone on the co
   assert.deepEqual(unmet(settle(settling({ checks: false }))), [4]);
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 3, passed: 3, reds: 0, clean: true } }))), [4]);
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: false } }))), [4]);
-  // Runs in other browsers than the gate's, or that name anything else the gate read otherwise, as
-  // an earlier entry may, are not the runs of what went red.
+  // Runs in other browsers than the gate's, on another Node, or that name anything else the gate
+  // read otherwise, as an earlier entry may, are not the runs of what went red.
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, browsers: 'chromium-1100' } }))), [4]);
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, system: '25.6 arm64' } }))), [4]);
+  assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, node: 'v26.15.2' } }))), [4]);
+  assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, node: machine.node } }))), []);
   // Ten runs of the tests a name picks out are not ten runs of the file.
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, pattern: 'in chromium$' } }))), [4]);
   assert.deepEqual(unmet(settle(settling({ repeat: null }))), [4]);
