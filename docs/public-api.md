@@ -245,7 +245,7 @@ What `konzilo` does in a site's folder, and `new-site` where the site's folder g
 | `konzilo new-site` | `--major` | Makes a site on the built-in templates, a Git repository of one commit whose files name the major of the release in use, or of the newest release of the major given | [A developer's day](../site-template/README.md#a-developers-day), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 | `konzilo eject` | | Writes the built-in templates into the site's folder as its own, and commits them on a server | [The built-in templates](../site-template/README.md#the-built-in-templates), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 | `konzilo up` | Compose's own, such as `--build` | Starts the whole local copy, and says its addresses once its hosts answer | [A developer's day](../compose/README.md#a-developers-day) |
-| `konzilo down` | Compose's own | Stops the local copy, keeping what is saved in it | [A developer's day](../compose/README.md#a-developers-day) |
+| `konzilo down` | Compose's own, such as `--volumes`, which takes what is saved too | Stops the local copy, keeping what is saved in it | [A developer's day](../compose/README.md#a-developers-day) |
 | `konzilo code` | | Prints the second-factor code of the account, or of a person, for the local copy's editor | [A developer's day](../compose/README.md#a-developers-day) |
 | `konzilo dev` | Astro's own | Runs Astro's dev server on the site's code in Konzilo's image, at `KONZILO_PORT_DEV`, reloading as the site's files change | [A developer's day](../compose/README.md#a-developers-day) |
 | `konzilo build` | Astro's own | Builds the site's pages in Konzilo's image into its `dist/` | [A developer's day](../compose/README.md#a-developers-day) |

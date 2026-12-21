@@ -11,7 +11,8 @@ import { join } from 'node:path';
 import { UsageError } from '../archive/command.js';
 import { siteComposeEnvironment } from '../site-compose.js';
 import { astroIn, scriptIn, takesThisCore } from './in-image.js';
-import { checkedSite, composeOn, LocalCopyRefusal, settingsOf } from './local-copy.js';
+import { checkedSite, LocalCopyRefusal, settingsOf } from './local-copy.js';
+import { oneOff } from './one-off.js';
 import { makingWorkFolder, thisPerson, userFor } from './person.js';
 
 // Astro's dev server's port in a copy with no KONZILO_PORT_DEV, as compose/compose.yaml has it.
@@ -29,18 +30,18 @@ export function runRequest(args, folder) {
 
 // Runs `develop` on the site at `site` with `args`, and Compose's `options`, for `person`
 // (person.js): its exit status.
-function inImage(site, options, args, env, person) {
+async function inImage(site, options, args, env, person) {
   const user = userFor(person, env);
-  if (user !== null) {
-    const made = composeOn(site, makingWorkFolder(user.uid), env);
-    if (made !== 0) return made;
-  }
-  return composeOn(site, ['run', '--rm', ...(user === null ? [] : ['--user', `${user.uid}:${user.gid}`]), ...options, 'develop', ...args], env);
+  if (user === null) return oneOff(site, options, args, env);
+  const { options: asImage, args: making } = makingWorkFolder(user.uid);
+  const made = await oneOff(site, asImage, making, env);
+  if (made !== 0) return made;
+  return oneOff(site, ['--user', `${user.uid}:${user.gid}`, ...options], args, env);
 }
 
 // Runs `command` with `args` in the working folder `folder`, of the site at `site`, in the
 // environment `env`, for `person`; `say(text)` writes the command's own output. Gives its exit status.
-export function develop(command, args, { folder, site, env, say, person = thisPerson() }) {
+export async function develop(command, args, { folder, site, env, say, person = thisPerson() }) {
   if (takesThisCore(folder)) {
     if (command !== 'run') return astroIn(folder, command, args, env);
     const { script, rest } = runRequest(args, folder);

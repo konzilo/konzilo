@@ -46,7 +46,9 @@ beforeEach(() => {
   rmSync(join(root, 'status'), { force: true });
 });
 
-const called = () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
+// Each call, but for the name Compose's one-off container is given (developer-ended.test.js).
+const called = () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [])
+  .map(({ args, cwd }) => ({ args: args.filter((arg, at) => arg !== '--name' && args[at - 1] !== '--name'), cwd }));
 const standIn = (path) => {
   mkdirSync(join(path, '..'), { recursive: true });
   writeFileSync(path, STAND_IN);

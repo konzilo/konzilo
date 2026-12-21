@@ -15,10 +15,19 @@ import { fileURLToPath } from 'node:url';
 const command = fileURLToPath(new URL('../bin/konzilo.js', import.meta.url));
 
 // A stand-in for Docker that writes each call, its arguments, folder and Compose's settings, as a
-// line of JSON, and exits with the status in the file `status` beside it, else 0.
+// line of JSON, and exits with the status in the file `status` beside it, else 0. Asked which of the
+// developer's own containers run, it gives the file `developing` beside it, and Compose's down with
+// --remove-orphans empties that.
 const DOCKER = `#!/usr/bin/env node
-const { appendFileSync, existsSync, readFileSync } = require('node:fs');
+const { appendFileSync, existsSync, readFileSync, rmSync } = require('node:fs');
 const { join } = require('node:path');
+const developing = join(__dirname, 'developing');
+if (process.argv[2] === 'ps') {
+  const ours = ['label=com.docker.compose.project=lantern', 'label=com.docker.compose.service=develop'].every((label) => process.argv.includes(label));
+  if (ours && existsSync(developing)) process.stdout.write(readFileSync(developing, 'utf8'));
+  process.exit(0);
+}
+if (process.argv.includes('--remove-orphans')) rmSync(developing, { force: true });
 const pick = ['KONZILO_CORE', 'KONZILO_SITE_DIR', 'COMPOSE_FILE', 'COMPOSE_ENV_FILES'];
 appendFileSync(join(__dirname, 'calls'), JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), env: Object.fromEntries(pick.map((name) => [name, process.env[name]])) }) + '\\n');
 if (process.argv.slice(2).includes('run')) process.stdout.write('123456\\n');
@@ -49,6 +58,7 @@ describe('a local copy\'s commands', () => {
   beforeEach(() => {
     rmSync(join(bin, 'calls'), { force: true });
     rmSync(join(bin, 'status'), { force: true });
+    rmSync(join(bin, 'developing'), { force: true });
   });
 
   const env = (more = {}) => {
@@ -115,8 +125,35 @@ describe('a local copy\'s commands', () => {
     assert.equal(run(['down']).status, 0);
     assert.equal(run(['code']).stdout, '123456\n');
     assert.equal(run(['code', 'ebba']).status, 0);
-    assert.deepEqual(calls().map(({ args }) => args), [['compose', '--project-directory', site, 'down'], ['compose', '--project-directory', site, 'run', '--rm', 'code'], ['compose', '--project-directory', site, 'run', '--rm', 'code', 'ebba']]);
+    assert.deepEqual(calls().map(({ args }) => args), [['compose', '--project-directory', site, '--profile', '*', 'down'], ['compose', '--project-directory', site, 'run', '--rm', 'code'], ['compose', '--project-directory', site, 'run', '--rm', 'code', 'ebba']]);
     for (const call of calls()) assert.deepEqual(call.env, composed());
+  });
+
+  // Every profile, since what is run only when asked, as konzilo dev is, has a network and a volume of
+  // its own, which Compose leaves where the profile is off; the mailbox's own is among them.
+  test('konzilo down takes what the developer\'s commands made too, with Compose\'s own options', () => {
+    const down = run(['down', '--volumes']);
+    assert.equal(down.status, 0, down.stderr);
+    assert.deepEqual(calls().map(({ args }) => args), [['compose', '--project-directory', site, '--profile', '*', 'down', '--volumes']]);
+    assert.equal(down.stderr, '');
+  });
+
+  test('konzilo down says which of the developer\'s commands still run, and leaves them running', () => {
+    writeFileSync(join(bin, 'developing'), 'lantern-develop-run-0123456789ab\t"node /konzilo/bin/konzilo-develop.js dev"\nlantern-develop-run-ba9876543210\t"node /konzilo/bin/konzilo-develop.js run check --quick"\n');
+    const down = run(['down', '--volumes']);
+    assert.equal(down.status, 0);
+    assert.equal(down.stderr, [
+      'konzilo: konzilo dev still runs, in the container lantern-develop-run-0123456789ab: it goes on, and what it uses stays. End it, and run konzilo down --volumes again',
+      'konzilo: konzilo run check --quick still runs, in the container lantern-develop-run-ba9876543210: it goes on, and what it uses stays. End it, and run konzilo down --volumes again',
+      '',
+    ].join('\n'));
+  });
+
+  test('konzilo down says which of them it stopped, where Compose is asked to', () => {
+    writeFileSync(join(bin, 'developing'), 'lantern-develop-run-0123456789ab\t"node /konzilo/bin/konzilo-develop.js dev"\n');
+    const down = run(['down', '--remove-orphans']);
+    assert.equal(down.status, 0);
+    assert.equal(down.stderr, 'konzilo: konzilo dev, in the container lantern-develop-run-0123456789ab, ended with it\n');
   });
 
   test('konzilo compose runs any of Compose\'s commands on the copy, as given', () => {
