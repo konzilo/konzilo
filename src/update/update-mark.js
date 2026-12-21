@@ -3,16 +3,18 @@
 // passed or the version before it is back, with what finishing it or bringing that version back
 // needs. A computer's site has none.
 
-import { closeSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { Refusal } from '../archive/refusal.js';
+import { momentOf } from '../format/moment.js';
 import { updateMarkOf } from '../launcher/store.js';
 import { restoreChoice } from './choice.js';
 import { shellWord } from './shell-word.js';
 
 // That the mark there cannot be read, as after a fault of the disk, nothing changed: how far the
-// update came is for a person to see, and what to run then.
+// update came is for a person to see, and what to run then, what is lost by it and how it is kept.
+// The mark is written after the backup, so that its file's time is one that was taken by then.
 export class UpdateMarkDamaged extends Refusal {
   constructor(folder) {
     const file = updateMarkOf(folder);
@@ -32,6 +34,13 @@ export class UpdateMarkDamaged extends Refusal {
       '  konzilo restore --replace <snapshot>',
       '  konzilo start',
       `A site with no backup destination has that backup as a file in ${join(dirname(folder), 'updates')}, which konzilo import --replace <file> brings back.`,
+      '',
+      `Everything saved on the site since that backup was taken, at ${momentOf(statSync(file).mtime)} at the latest, is then lost, though the later release may be up and well. To keep it, run this once the mark is away, before the site is brought back:`,
+      '  konzilo export --whole --unlocked <file>',
+      'And this once konzilo update has taken the site to that later release, or to one after it, and not before, since the release in use takes that file and cannot read its data:',
+      '  konzilo import --replace <file>',
+      '  konzilo start',
+      'Then remove that file, which holds every secret of the site.',
     ].join('\n'));
   }
 }

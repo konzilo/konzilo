@@ -1028,6 +1028,7 @@ test('refuses, naming the file, what to look at and what to run, where the mark 
     const file = join(folder, 'update-unfinished');
     for (const damaged of ['', '{"at":"2026-12-17T12:0', 'null', '{}']) {
       writeFileSync(file, damaged);
+      utimesSync(file, new Date(TAKEN), new Date(TAKEN));
       assert.throws(() => server.unfinishedUpdate(), (error) => error instanceof UpdateMarkDamaged && error.message === [
         `the mark of an update that did not finish, ${file}, cannot be read, so how far that update came is not known. Nothing is changed.`,
         '',
@@ -1044,6 +1045,13 @@ test('refuses, naming the file, what to look at and what to run, where the mark 
         '  konzilo restore --replace <snapshot>',
         '  konzilo start',
         `A site with no backup destination has that backup as a file in ${join(folder, 'updates')}, which konzilo import --replace <file> brings back.`,
+        '',
+        `Everything saved on the site since that backup was taken, at ${TAKEN} at the latest, is then lost, though the later release may be up and well. To keep it, run this once the mark is away, before the site is brought back:`,
+        '  konzilo export --whole --unlocked <file>',
+        'And this once konzilo update has taken the site to that later release, or to one after it, and not before, since the release in use takes that file and cannot read its data:',
+        '  konzilo import --replace <file>',
+        '  konzilo start',
+        'Then remove that file, which holds every secret of the site.',
       ].join('\n'), damaged);
     }
     // One that cannot be written, as on a full disk, leaves the one before it as it was.
