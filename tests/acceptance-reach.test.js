@@ -118,7 +118,7 @@ test("what the sources' container keeps is read out of it, running or stopped, i
     kept.keep([SOURCES_KEPT]);
     assert.deepEqual(reachFrom(recordsIn(reach).lines).unmeasured, ["the records the container sources of x keeps were not read before the site went"]);
     kept.read();
-    assert.deepEqual(calls.map(({ args }) => args.join(' ')), ['compose ps --all --quiet sources', `cp c0ffee:/work/konzilo-reach/. ${join(reach, 'sources')}`]);
+    assert.deepEqual(calls.map(({ args }) => args.join(' ')), ['compose --project-directory /sites/x ps --all --quiet sources', `cp c0ffee:/work/konzilo-reach/. ${join(reach, 'sources')}`]);
     assert.equal(calls[0].cwd, '/sites/x');
     // The site's removal, which takes its volumes, may follow (scripts/reach-recorder.js).
     assert.equal(env.KONZILO_REACH_READ, '1');
@@ -159,6 +159,73 @@ test("what the sources' container keeps and cannot be read leaves the run's reac
   assert.deepEqual(unmeasuredWith({ containers: [] }), ['the records the container sources of x keeps could not be read: its container is gone, and its volume x_sources-work is not']);
   // No container made and no volume: the site never started it, and nothing ran there.
   assert.deepEqual(unmeasuredWith({ containers: [], volumes: [] }), []);
+});
+
+// A removal of the site's volumes while the site stays, as a restore makes it: what the sources'
+// container keeps is read out of it first, the container stopped so that it records nothing the
+// read misses, and what the container the site starts afterwards keeps is read again as the site
+// goes. Docker here answers as dockerOf() does, each copy writing the records of the container
+// it copies from, `copies` in turn: a record's name and text, or the error it gives.
+const removalDocker = ({ copies, stops = true } = {}) => {
+  const { docker: plain, calls } = dockerOf();
+  const docker = (args, options = {}) => {
+    if (args.includes('stop')) {
+      calls.push({ args, cwd: options.cwd });
+      return stops ? { status: 0, stdout: '', stderr: '' } : { status: 1, stdout: '', stderr: 'Error response from daemon: cannot stop container' };
+    }
+    if (args[0] === 'cp') {
+      calls.push({ args, cwd: options.cwd });
+      const copy = copies.shift();
+      if (typeof copy === 'string') return { status: 1, stdout: '', stderr: copy };
+      writeFileSync(join(args[2], copy[0]), copy[1]);
+      return { status: 0, stdout: '', stderr: '' };
+    }
+    return plain(args, options);
+  };
+  return { docker, calls };
+};
+
+test("what the sources' container keeps is read before a removal of its volume, the container stopped first, and read again from the one the site starts after", () => {
+  const reach = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+  try {
+    const env = {};
+    const { docker, calls } = removalDocker({ copies: [['c0ffee-7-a1.reach', '# ["node","/konzilo/bin/konzilo-sources.js"]\nf src/sources/run.js\n'], ['beef-9-b2.reach', '# ["node","/konzilo/bin/konzilo-sources.js"]\nf src/sources/fetch.js\n']] });
+    const kept = keptRecords({ reach, directory: '/sites/x', env, docker });
+    kept.keep([SOURCES_KEPT]);
+    const during = kept.around(() => ({ read: env.KONZILO_REACH_READ, unmeasured: reachFrom(recordsIn(reach).lines).unmeasured }));
+    assert.deepEqual(during, { read: '1', unmeasured: [] }, 'the removal comes once the records are read');
+    assert.deepEqual(calls.map(({ args }) => args.join(' ')), ['compose --project-directory /sites/x stop sources', 'compose --project-directory /sites/x ps --all --quiet sources', `cp c0ffee:/work/konzilo-reach/. ${join(reach, 'sources')}`]);
+    assert.equal(env.KONZILO_REACH_READ, undefined, 'and a later removal is the recorder\'s to mark again');
+    assert.deepEqual(reachFrom(recordsIn(reach).lines).unmeasured, ['the records the container sources of x keeps were not read before the site went']);
+    // The site goes, with what the container it started afterwards keeps.
+    kept.read();
+    assert.equal(calls.length, 5);
+    const records = recordsIn(reach);
+    assert.deepEqual(reachFrom(records.lines, records), { files: ['src/sources/fetch.js', 'src/sources/run.js'], lists: [], trees: [], unmeasured: [] });
+  } finally {
+    rmSync(reach, { recursive: true, force: true });
+  }
+});
+
+test("a read before a removal that fails, or a container that cannot be stopped, leaves the run's reach incomplete, however the site's last read goes", () => {
+  const unmeasuredWith = (given) => {
+    const reach = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+    try {
+      const env = {};
+      const { docker, calls } = removalDocker(given);
+      const kept = keptRecords({ reach, directory: '/sites/x', env, docker });
+      kept.keep([SOURCES_KEPT]);
+      const read = kept.around(() => env.KONZILO_REACH_READ);
+      kept.read();
+      return { read, copies: calls.filter(({ args }) => args[0] === 'cp').length, unmeasured: reachFrom(recordsIn(reach).lines).unmeasured };
+    } finally {
+      rmSync(reach, { recursive: true, force: true });
+    }
+  };
+  const record = ['beef-9-b2.reach', '# ["node","/konzilo/bin/konzilo-sources.js"]\nf src/sources/fetch.js\n'];
+  assert.deepEqual(unmeasuredWith({ copies: ['Error response from daemon: Could not find the file /work/konzilo-reach in container c0ffee', record] }), { read: '1', copies: 2, unmeasured: ['the records the container sources of x keeps could not be read: Error response from daemon: Could not find the file /work/konzilo-reach in container c0ffee'] });
+  // Not read before, so that the removal leaves the reach incomplete by the recorder's own mark.
+  assert.deepEqual(unmeasuredWith({ copies: [record], stops: false }), { read: undefined, copies: 1, unmeasured: [] });
 });
 
 // A file that starts a site, as a gate records its run: the test's own process on this machine,

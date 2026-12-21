@@ -10,7 +10,6 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
 import { join, relative } from 'node:path';
 
 import { pageLanguage } from '../astro/languages.js';
@@ -26,7 +25,7 @@ import { keyOfPath, POST_IDS_FILE } from '../format/write.js';
 import { componentChecksOf } from '../intake/component-checks.js';
 import { walk, writeContent } from '../intake/content-folder.js';
 import { namedDocumentOriginals } from '../intake/document-originals.js';
-import { imagesFrom, namedOriginals } from '../intake/images.js';
+import { imagesFrom, mastersAtOnce, namedOriginals } from '../intake/images.js';
 import { intake } from '../intake/index.js';
 import { idsNamed } from '../intake/post-names.js';
 import { reader } from '../intake/reader.js';
@@ -41,10 +40,10 @@ const KEPT = 15 * 60 * 1000;
 // has it, while a checkout brought up to date a moment ago may be of the source before that commit.
 const JUST_UPLOADED = 0;
 const NAMED_IMAGE = /\/media\/([^\s)"'>?#\\]+)/g;
-// How many masters are made at once: a few, as the machine has room for, so that the first run of
-// a site with many images is a matter of seconds, while their originals, up to 30 MB each, stay
-// few in memory.
-const MASTERS_AT_ONCE = Math.min(4, availableParallelism());
+// How many masters are made at once: one for each processor the container has, as many as its
+// memory holds, so that the first run of a site with many images is a matter of seconds, and
+// sooner on a larger server (ADR 0005).
+const MASTERS_AT_ONCE = mastersAtOnce();
 // How many runs with a source file asked for as its post are kept, the latest used: a few, since
 // each is of one form's pane or one page chosen in a tab, and a run let go is made again.
 const ASKED_KEPT = 6;

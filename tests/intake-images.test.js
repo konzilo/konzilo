@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { describe, test } from 'node:test';
-import { imagesFrom, namedOriginals, originalFacts, svgMaster } from '../src/intake/images.js';
+import { imagesFrom, mastersAtOnce, namedOriginals, originalFacts, svgMaster } from '../src/intake/images.js';
 import { svgProblem } from '../src/intake/svg.js';
 import { isLosslessWebp } from '../src/format/originals.js';
 import { CATALOGUES } from '../src/catalogues.js';
@@ -115,6 +115,16 @@ describe('a raster original', () => {
     const together = await imagesFrom(originals, new Map(), { atOnce: 3 });
     for (const { path } of originals) assert.ok(together(path).contents.equals(alone(path).contents), path);
     assert.ok(most > 1 && most <= 3, `read ${most} at once`);
+  });
+
+  // As many as the container has processors, each original, up to 30 MB, with its master and
+  // sharp's work on it, given 128 MiB of the container's memory (ADR 0005).
+  test('makes as many masters at once as the container has processors, as its memory holds them', () => {
+    const GIB = 1024 ** 3;
+    assert.equal(mastersAtOnce({ processors: 2, memory: 3 * GIB }), 2);
+    assert.equal(mastersAtOnce({ processors: 4, memory: 3 * GIB }), 4);
+    assert.equal(mastersAtOnce({ processors: 64, memory: 3 * GIB }), 24);
+    assert.equal(mastersAtOnce({ processors: 64, memory: 1.5 * GIB }), 12);
   });
 });
 

@@ -68,6 +68,9 @@ describe('a program\'s copy of a site\'s code', () => {
     assert.deepEqual(filesIn(join(root, 'work-developer/site')).filter((path) => path.includes('content/')), ['content/posts/a.md', 'demo-content/posts/b.md']);
   });
 
+  // Every program builds a site from such a copy and the content repository, which eject leaves
+  // as it is: the same files before and after, so that every post, one saved in the editor among
+  // them, builds alike once the built-in templates are written out.
   test('copies the same files for a site and its twin whose built-in templates were written out', async () => {
     const running = site('running');
     const ejected = site('ejected');
@@ -101,9 +104,9 @@ describe('a program\'s copy of a site\'s code', () => {
 
   test('refuses a site that lists the core or Astro, naming the line, and copies nothing', async () => {
     const folder = site('listed');
-    writeFileSync(join(folder, 'package.json'), '{\n  "name": "lantern",\n  "dependencies": {\n    "@kntnt/konzilo": "file:vendor/kntnt-konzilo-0.41.1.tgz"\n  }\n}\n');
+    writeFileSync(join(folder, 'package.json'), '{\n  "name": "lantern",\n  "dependencies": {\n    "@kntnt/konzilo": "file:vendor/kntnt-konzilo-1.0.0.tgz"\n  }\n}\n');
     const work = join(root, 'work-listed');
-    await assert.rejects(prepareSiteCode(work, folder), { message: 'package.json:4: "@kntnt/konzilo" comes from Konzilo\'s images, as "astro" does, never from a site\'s own packages: remove "@kntnt/konzilo": "file:vendor/kntnt-konzilo-0.41.1.tgz" from "dependencies"' });
+    await assert.rejects(prepareSiteCode(work, folder), { message: 'package.json:4: "@kntnt/konzilo" comes from Konzilo\'s images, as "astro" does, never from a site\'s own packages: remove "@kntnt/konzilo": "file:vendor/kntnt-konzilo-1.0.0.tgz" from "dependencies"' });
     assert.equal(existsSync(join(work, 'site')), false);
   });
 });

@@ -1,6 +1,7 @@
 // The acceptance suite's override for the profile `free` (acceptance/lib/profile-free.yaml, ADR
 // 0104): it lifts the ceiling on processors of every service compose/compose.yaml gives one, and
-// nothing else, so that a site under it runs the product's own files but for that.
+// nothing else, so that a site under it runs the product's own files but for that. The product
+// gives none (ADR 0005), so it lifts none.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,7 +18,6 @@ const free = read(FREE);
 
 test("lifts the ceiling on processors of every service the product gives one, and of none it lacks", () => {
   const ceilinged = Object.entries(product.services).filter(([, service]) => 'cpus' in service).map(([name]) => name).sort();
-  assert.ok(ceilinged.length >= 14, 'every service has a ceiling');
   assert.deepEqual(Object.keys(free.services).sort(), ceilinged);
 });
 

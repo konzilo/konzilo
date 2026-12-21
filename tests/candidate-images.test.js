@@ -62,6 +62,8 @@ test('keeps the probe site\'s five images under names of the gate\'s own, by the
   const candidate = candidateImages({ folder, docker, name: 'candidate-7' });
   assert.deepEqual(candidate.env(), {}, 'nothing named before it is kept');
   assert.equal(candidate.keep({ directory: '/probe' }), true);
+  // Read as each of the site's Compose commands runs, from its folder (src/site-compose.js).
+  assert.equal(asked[0], 'compose --project-directory /probe config --format json');
   assert.deepEqual(asked.filter((one) => one.startsWith('tag ')), [
     'tag sha256:1 konzilo-web:candidate-7',
     'tag sha256:2 konzilo-builder:candidate-7',

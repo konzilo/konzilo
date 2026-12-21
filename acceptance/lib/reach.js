@@ -138,43 +138,66 @@ const saidBy = (run) => String(run.stderr || run.stdout || '').trim().split('\n'
 // that follows leaves nothing to read. A service with no container and no volume ran nothing, and
 // keeps nothing. Once read, `env` says so to the recorder
 // (KONZILO_REACH_READ), which otherwise has a removal of the site's volumes leave the reach
-// incomplete. `docker` runs Docker's command.
+// incomplete. `around(work)` reads them so before `work()`, which removes what holds them while
+// the site stays, as a restore does, each such container stopped first, so that it records nothing
+// the read misses, and then has them read again as the site goes, from the containers the site
+// has by then; where a container cannot be stopped, `work()` runs with nothing read, and its
+// removal leaves the reach incomplete. `docker` runs Docker's command.
 export function keptRecords({ reach, directory, env, docker = onThisMachine }) {
   const kept = new Map();
   let read = false;
-  const markOf = ({ project, service }) => join(reach, `${hostname()}-harness-${process.pid}-kept-${project}-${service}.reach`);
+  // Each read is a round of its own, whose line stays where it said that a read failed.
+  let round = 0;
+  const markOf = ({ project, service }) => join(reach, `${hostname()}-harness-${process.pid}-kept-${project}-${service}${round === 0 ? '' : `-${round}`}.reach`);
   const says = (one, why) => mark(markOf(one), why);
   const unread = (one) => `the records the container ${one.service} of ${one.project} keeps`;
+  const notRead = (one) => says(one, `${unread(one)} were not read before the site went`);
+  const readAll = () => {
+    if (read) return;
+    read = true;
+    env.KONZILO_REACH_READ = '1';
+    for (const one of kept.values()) {
+      const failed = (why) => says(one, `${unread(one)} could not be read: ${why}`);
+      const listed = docker(siteCompose(directory, ['ps', '--all', '--quiet', one.service]), { cwd: directory, env });
+      if (listed.status !== 0) {
+        failed(saidBy(listed));
+        continue;
+      }
+      const [container] = listed.stdout.split('\n').filter(Boolean);
+      if (!container) {
+        if (docker(['volume', 'inspect', one.volume]).status === 0) failed(`its container is gone, and its volume ${one.volume} is not`);
+        else rmSync(markOf(one), { force: true });
+        continue;
+      }
+      const into = join(reach, one.service);
+      mkdirSync(into, { recursive: true });
+      const copied = docker(['cp', `${container}:${one.folder}/.`, into]);
+      if (copied.status === 0) rmSync(markOf(one), { force: true });
+      else failed(saidBy(copied));
+    }
+  };
   return {
     keep(given) {
       if (read) return;
       for (const one of given) {
         kept.set(`${one.project}\n${one.service}`, one);
-        says(one, `${unread(one)} were not read before the site went`);
+        notRead(one);
       }
     },
-    read() {
-      if (read) return;
-      read = true;
-      env.KONZILO_REACH_READ = '1';
+    read: readAll,
+    around(work) {
+      if (read) return work();
       for (const one of kept.values()) {
-        const failed = (why) => says(one, `${unread(one)} could not be read: ${why}`);
-        const listed = docker(['compose', 'ps', '--all', '--quiet', one.service], { cwd: directory, env });
-        if (listed.status !== 0) {
-          failed(saidBy(listed));
-          continue;
-        }
-        const [container] = listed.stdout.split('\n').filter(Boolean);
-        if (!container) {
-          if (docker(['volume', 'inspect', one.volume]).status === 0) failed(`its container is gone, and its volume ${one.volume} is not`);
-          else rmSync(markOf(one), { force: true });
-          continue;
-        }
-        const into = join(reach, one.service);
-        mkdirSync(into, { recursive: true });
-        const copied = docker(['cp', `${container}:${one.folder}/.`, into]);
-        if (copied.status === 0) rmSync(markOf(one), { force: true });
-        else failed(saidBy(copied));
+        if (docker(siteCompose(directory, ['stop', one.service]), { cwd: directory, env }).status !== 0) return work();
+      }
+      readAll();
+      try {
+        return work();
+      } finally {
+        read = false;
+        round += 1;
+        delete env.KONZILO_REACH_READ;
+        for (const one of kept.values()) notRead(one);
       }
     },
   };
@@ -187,6 +210,15 @@ const keptBy = new WeakMap();
 // into the run's folder, as its removal begins (keptRecords()); nothing where the run records
 // nothing.
 export const readReach = (env) => keptBy.get(env)?.read();
+
+// Runs `work()`, which removes what the containers of the site whose Compose commands run in `env`
+// keep their records in while the site stays, as a restore removes its volumes, with those records
+// read first and read again as the site goes (keptRecords()); `work()` alone where the run records
+// nothing. Gives what `work()` gives.
+export const readReachAround = (env, work) => {
+  const kept = keptBy.get(env);
+  return kept ? kept.around(work) : work();
+};
 
 // Has `env`, the environment every Compose command of the site in `directory` runs in, name the
 // reach's own Compose file, written in `folder`, the site's, made from the site's services as

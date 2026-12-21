@@ -18,8 +18,13 @@ import { devServer } from '../src/preview/dev-server.js';
 import { previewGate } from '../src/preview/gate.js';
 import { firstRun, runnerOncePrepared } from '../src/preview/runner.js';
 import { gitSource } from '../src/preview/source.js';
+import { threadPool } from '../src/processors.js';
 import { proxiedServer } from '../src/proxied-server.js';
 import { purgeMarks, purgeRecordReader } from '../src/purge/mark.js';
+
+// libuv's thread pool, on which it makes masters at once, a thread for each processor the container
+// has, set before its first work on it (ADR 0005); and its dev server's the same.
+Object.assign(process.env, { ...threadPool(), ...process.env });
 
 const PORT = 4000;
 const DEV_PORT = 4001;
@@ -98,6 +103,7 @@ const dev = devServer({
   environment: {
     PATH: process.env.PATH,
     HOME,
+    UV_THREADPOOL_SIZE: process.env.UV_THREADPOOL_SIZE,
     KONZILO_PREVIEW: '1',
     KONZILO_ORIGIN: siteOrigin,
     ASTRO_TELEMETRY_DISABLED: '1',

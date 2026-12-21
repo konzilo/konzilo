@@ -11,7 +11,7 @@ import { develop } from './develop.js';
 import { checkedSite, composeOn, up } from './local-copy.js';
 import { MAJOR_FORM } from '../launcher/pick.js';
 import { MAJOR } from '../launcher/site.js';
-import { newSite, SITE_NAME } from './new-site.js';
+import { nameRefused, newSite } from './new-site.js';
 
 // What each command is asked, and what it does, as its usage says.
 const USAGES = {
@@ -27,8 +27,9 @@ const USAGES = {
     lines: ['konzilo eject'],
     text: `eject    writes the built-in templates' files into the site's folder as the site's own, which it
          runs on from then on and no update changes: its Astro configuration, its site description
-         and src/. It refuses where the site has templates of its own, or a file it would write.
-         On a server it commits them in the site's repository.`,
+         and src/. It refuses outside a site's folder, where the site has templates of its own, or
+         where it holds a file it would write. On a server it commits them in the site's
+         repository, and where Git cannot, takes back what it wrote.`,
   },
   up: {
     lines: ['konzilo up [<option of docker compose up>...]'],
@@ -111,7 +112,8 @@ function split(args, valued = {}) {
 export function newSiteRequest(args) {
   const { given, rest } = split(args, { '--major': `a major, ${MAJOR_FORM}` });
   if (rest.length !== 1) throw new UsageError(rest.length === 0 ? 'new-site takes the name of the site to make' : `new-site takes one name, and was given ${rest.join(', ')}`);
-  if (!SITE_NAME.test(rest[0])) throw new UsageError(`the name must be lowercase letters, digits and inner hyphens, at most 63: ${rest[0]}`);
+  const refused = nameRefused(rest[0]);
+  if (refused) throw new UsageError(refused);
   const major = given.get('--major');
   if (major !== undefined && !MAJOR.test(major)) throw new UsageError(`--major takes a major of Konzilo, ${MAJOR_FORM}, and was given ${major}`);
   return { name: rest[0], major };
@@ -123,12 +125,12 @@ function bare(command, args) {
   if (rest.length > 0) throw new UsageError(`${command} takes no ${rest.length === 1 ? 'argument' : 'arguments'}, and was given ${rest.join(', ')}`);
 }
 
-// The person a site's first commit is by: Git's own author where the environment names one, else
-// whoever Git is set up for, else the command.
-function authorOf(env, gitConfig) {
+// The person a commit of the command `command` is by: Git's own author where the environment names
+// one, else whoever Git is set up for, else the command.
+function authorOf(command, env, gitConfig) {
   return {
-    name: env.GIT_AUTHOR_NAME || gitConfig('user.name') || 'konzilo new-site',
-    email: env.GIT_AUTHOR_EMAIL || gitConfig('user.email') || 'new-site@konzilo.invalid',
+    name: env.GIT_AUTHOR_NAME || gitConfig('user.name') || `konzilo ${command}`,
+    email: env.GIT_AUTHOR_EMAIL || gitConfig('user.email') || `${command}@konzilo.invalid`,
   };
 }
 
@@ -139,18 +141,19 @@ function authorOf(env, gitConfig) {
 export async function developerCommand(command, args, { folder, site = folder, release, env, log, say, gitConfig }) {
   if (command === 'new-site') {
     const { name, major } = newSiteRequest(args);
-    const made = newSite({ name, within: folder, release, major, author: authorOf(env, gitConfig) });
+    const made = newSite({ name, within: folder, release, major, author: authorOf(command, env, gitConfig) });
     log(`made the site ${name} in ${made.folder}, for Konzilo ${made.major}, on its built-in templates`);
-    say([
-      'Next:',
-      `  cd ${name} && konzilo up    the whole local copy, with Forgejo and the editor, at http://localhost:${made.ports.SITE}`,
-      '  npm run dev                  Astro\'s dev server alone, reloading as the site\'s files change',
-      '  konzilo eject                the built-in templates written out as the site\'s own, to change freely',
-      '',
-    ].join('\n'));
+    // Each command, then what it does, the words in one column whatever the name's length.
+    const next = [
+      [`cd ${name} && konzilo up`, `the whole local copy, with Forgejo and the editor, at http://localhost:${made.ports.SITE}`],
+      ['npm run dev', 'Astro\'s dev server alone, reloading as the site\'s files change'],
+      ['konzilo eject', 'the built-in templates written out as the site\'s own, to change freely'],
+    ];
+    const width = Math.max(...next.map(([line]) => line.length));
+    say(['Next:', ...next.map(([line, what]) => `  ${line.padEnd(width)}    ${what}`), ''].join('\n'));
   } else if (command === 'eject') {
     bare(command, args);
-    const written = ejectTemplates(site, { git: env.GIT_AUTHOR_NAME ? authorOf(env, gitConfig) : undefined });
+    const written = ejectTemplates(checkedSite(site, command), { git: authorOf(command, env, gitConfig) });
     log(`wrote the built-in templates of Konzilo ${release} as the site's own, ${written.length} files: the site runs on them from now on`);
     say(`${written.join('\n')}\n`);
   } else if (command === 'up') {

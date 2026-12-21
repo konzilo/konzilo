@@ -90,7 +90,7 @@ test('weighs a file with no measured time by its budget, and a file new to both 
 });
 
 // The gate's selection (scripts/gate-passes.js, selectFiles) of A, B and C: A's pass kept, B and C to run.
-const kept = { gate: '20261220T135037Z-gate-73621', at: '2026-12-20T13:50:37Z', commit: COMMIT, ms: minutes(8), tests: { tests: 9, passed: 9 } };
+const kept = { gate: '20270104T135000Z-gate-42', at: '2027-01-04T13:50:00Z', commit: COMMIT, ms: minutes(8), tests: { tests: 9, passed: 9 } };
 const selection = [
   { file: A, run: false, why: 'nothing it reached has changed', from: kept },
   { file: B, run: true, why: 'reached: src/backup.js' },

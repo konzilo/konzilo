@@ -24,7 +24,9 @@ import { readArchive } from '../src/archive/index.js';
 import { HELD_AHEAD } from '../src/backup/marks.js';
 import { NO_DESTINATION } from '../src/backup/program.js';
 import { partsOf, UTC } from '../src/format/time-zone.js';
+import { siteCompose } from '../src/site-compose.js';
 import { clonedAnew } from './lib/cloned.js';
+import { readReachAround } from './lib/reach.js';
 import { makeSite } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -154,7 +156,7 @@ describe('a backup taken from within the project, and a restore that makes every
     assert.equal(listed.status, 0, listed.stderr);
     assert.match(listed.stdout, new RegExp(`^${snapshot.slice(0, 8)}  \\d{4}-\\d{2}-\\d{2}T`, 'm'));
     const file = join(work, 'snapshot.konzilo');
-    writeFileSync(file, execFileSync('docker', ['compose', 'run', '--rm', '--no-deps', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'dump', '1', snapshot], { cwd: site.directory, env: site.env, maxBuffer: 1 << 30 }));
+    writeFileSync(file, execFileSync('docker', siteCompose(site.directory, ['run', '--rm', '--no-deps', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'dump', '1', snapshot]), { cwd: site.directory, env: site.env, maxBuffer: 1 << 30 }));
     const into = join(work, 'snapshot');
     const manifest = await readArchive(file, { into, core: CORE_VERSION, forgejo: manifestForgejo() });
     assert.equal(manifest.kind, 'whole');
@@ -205,7 +207,7 @@ describe('a backup taken from within the project, and a restore that makes every
     // saves and waits there for a line on its standard input, kept open; once the web server finds
     // them held, the container's end, as `docker wait` gives it.
     const holding = async (name) => {
-      execFileSync('docker', ['compose', '--progress', 'quiet', 'run', '--detach', '--no-deps', '--name', name, 'collect', 'node', '/konzilo/bin/konzilo-backup.js', 'parts', '--site', '--whole', '--go'], { cwd: site.directory, env: site.env, stdio: 'pipe' });
+      execFileSync('docker', siteCompose(site.directory, ['--progress', 'quiet', 'run', '--detach', '--no-deps', '--name', name, 'collect', 'node', '/konzilo/bin/konzilo-backup.js', 'parts', '--site', '--whole', '--go']), { cwd: site.directory, env: site.env, stdio: 'pipe' });
       for (const until = Date.now() + 25_000; !held();) {
         if (Date.now() > until) assert.fail(`the collection did not hold the saves: ${execFileSync('docker', ['logs', name], { encoding: 'utf8', stdio: 'pipe' })}`);
         await wait(100);
@@ -259,11 +261,13 @@ describe('a backup taken from within the project, and a restore that makes every
     assert.equal(purged.state, 'done', JSON.stringify(purged));
     // The backup takes the purge in, and notes it at its destination.
     await until('the purge noted at the destination', () => inBackup('ls', '/purges-made').trim() === '');
-    const noted = JSON.parse(execFileSync('docker', ['compose', 'run', '--rm', '--no-deps', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'purges', '1'], { cwd: site.directory, env: site.env, encoding: 'utf8' }));
+    const noted = JSON.parse(execFileSync('docker', siteCompose(site.directory, ['run', '--rm', '--no-deps', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'purges', '1']), { cwd: site.directory, env: site.env, encoding: 'utf8' }));
     assert.equal(noted.purges.length, 1);
     assert.equal(noted.purges[0].request.passage, PASSAGE);
 
-    const restored = konzilo('restore', '--replace', snapshot.slice(0, 8));
+    // The restore removes the site's volumes, what the sources' container keeps its records in
+    // among them, which are read first where the run records its reach (reach.js).
+    const restored = readReachAround(site.env, () => konzilo('restore', '--replace', snapshot.slice(0, 8)));
     assert.equal(restored.status, 0, restored.stderr);
     assert.equal(restored.stdout.trim(), snapshot);
     assert.match(restored.stderr, new RegExp(`konzilo: restored the site ${site.name} from the snapshot ${snapshot.slice(0, 8)} of destination 1, taken `));

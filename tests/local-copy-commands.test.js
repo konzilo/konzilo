@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
@@ -155,5 +155,38 @@ describe('a local copy\'s commands', () => {
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /^konzilo: .*\/elsewhere holds no site: run konzilo up in a site's folder, which holds its package\.json and \.env$/m);
     assert.deepEqual(calls(), []);
+  });
+
+  // The folder a developer made the site from, where the third line of new-site's Next: may be
+  // run, holds no site, and eject writes nothing there that would make it seem one.
+  test('konzilo eject refuses a folder that is no site\'s, and writes nothing', () => {
+    const elsewhere = join(root, 'made-from');
+    mkdirSync(elsewhere, { recursive: true });
+    const refused = spawnSync(process.execPath, [command, 'eject'], { cwd: elsewhere, env: env({ KONZILO_SITE_DIR: '' }), encoding: 'utf8' });
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.equal(refused.stderr, `konzilo: ${elsewhere} holds no site: run konzilo eject in a site's folder, which holds its package.json and .env\n`);
+    assert.equal(refused.stdout, '');
+    assert.deepEqual(readdirSync(elsewhere), []);
+  });
+
+  // On a server, where Git may know nobody, the files eject writes are still committed.
+  test('konzilo eject commits the templates on a server where neither the shell nor Git names an author', () => {
+    const server = join(root, 'beacon');
+    mkdirSync(server, { recursive: true });
+    const home = join(root, 'home');
+    mkdirSync(home, { recursive: true });
+    writeFileSync(join(server, 'package.json'), '{\n  "name": "beacon",\n  "engines": { "konzilo": "0.42" }\n}\n');
+    writeFileSync(join(server, '.env'), 'KONZILO_SITE=beacon\n');
+    writeFileSync(join(server, 'server.env'), 'KONZILO_PUBLIC_HOST=www.example.com\n');
+    const git = (...args) => spawnSync('git', ['-c', 'user.name=Site', '-c', 'user.email=site@example.com', ...args], { cwd: server, encoding: 'utf8' });
+    git('init', '--quiet', '--initial-branch=main');
+    git('add', '--all');
+    git('commit', '--quiet', '--message=Create the site');
+    const nobody = env({ KONZILO_SITE_DIR: server, HOME: home, XDG_CONFIG_HOME: home, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(home, 'none') });
+    for (const name of ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'EMAIL']) delete nobody[name];
+    const ejected = spawnSync(process.execPath, [command, 'eject'], { cwd: server, env: nobody, encoding: 'utf8' });
+    assert.equal(ejected.status, 0, ejected.stderr);
+    assert.equal(git('log', '-1', '--format=%an <%ae> %s').stdout.trim(), 'konzilo eject <eject@konzilo.invalid> Write the built-in templates out as the site\'s own');
+    assert.equal(git('status', '--porcelain').stdout, '');
   });
 });
