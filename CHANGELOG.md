@@ -25,7 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An import on a server that breaks, or is stopped, once it has begun to replace the site's data leaves a mark, as a restore does, so that nothing starts a site half replaced: `konzilo start`, `konzilo update` and the install line name the import to run again. (ADR 0013)
 - A mark of an update that cannot be read, as after a fault of the disk, is no longer taken for none: `konzilo start` and `konzilo update` say so, change nothing, and say how to see how far the update came. (ADR 0013)
 - An update that does not come up on a disk its images have filled brings the previous version back all the same, and says what it could not write down. (ADR 0013)
-- An update by `--major` that is stopped as it names the major in the site's `package.json` leaves no commit that no later command knows of. (ADR 0013)
+- Where `konzilo update --major` is stopped just as it names the major in the site's `package.json`, the next command knows of it, and brings the previous version back. It took the site to be made for a major that it did not run. (ADR 0013)
 - An archive that `konzilo export` makes while an update has not finished names the release that made its data, so that no release that cannot read it takes it in. (ADR 0006)
 - `konzilo start` and `konzilo update` say what they wait for before they wait, as they look whether a stopped update came up, and as the hosts are to answer. (ADR 0013)
 - `konzilo update` on a site that is not running, where there is something to take, says so, and that `konzilo start` starts it, before it fetches a release or checks an image; it guessed that the site's names led elsewhere, and then failed in Docker's words. (ADR 0013)
