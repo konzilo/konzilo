@@ -74,6 +74,9 @@ export function untilAnswered(server, hosts, log) {
   return server.untilAnswering(hosts);
 }
 
+// What whatIsDown() gives of a new version whose files are nowhere to be had, which nothing finishes.
+const NO_FILES = ['neither the release store nor the release address holds its files any longer'];
+
 // What of the new version of the update `state`, as markUpdate() marked it, is down on the server of
 // `server`, asked as an update asks it, a phrase each, nothing where all of it is up; or null where
 // it failed there, or bringing the previous version back has begun, which nothing finishes. Where
@@ -92,7 +95,7 @@ async function whatIsDown(server, state, { log, opening, command, replace }) {
     if (replace) return [error.message];
     throw new UpdateRefusal(`${opening}. Whether that version is up cannot be told without its files, which the release store no longer holds, and they could not be taken again: ${error.message.replace(/\.$/, '')}. Nothing is changed. Once that is put right, run ${command} again`);
   }
-  if (!held) return ['neither the release store nor the release address holds its files any longer'];
+  if (!held) return NO_FILES;
   log(`${opening}: looking whether that version is up all the same, once no container of it is still starting, for ${STARTING / 60_000} minutes at most`);
   const at = server.coreOf(state.version);
   const look = () => server.notUp(at, { since: state.moved ? state.at : null });
@@ -132,7 +135,8 @@ function filesGoBack(server, state, { opening, command }) {
 // had moved forward, or where taking the backup in had begun, and not finished, on a site that has
 // run since. Not where the backup is taken in already, whole, nor where nothing has run since the
 // new version was stopped, since nothing is saved then. `opening` is what is said of the update,
-// `down` what of its new version is not up, or null where it failed, which nothing finishes. It
+// `down` what of its new version is not up, or null where it failed, which nothing finishes, as
+// nothing does one whose files are nowhere to be had. It
 // says each way on, with the commands of each as they are typed.
 function lossRefused(server, state, { opening, command, down }) {
   const { backIn = null, stopped = false, at, inUse, version } = state;
@@ -140,7 +144,7 @@ function lossRefused(server, state, { opening, command, down }) {
   const refused = (why, ...first) => new UpdateRefusal([
     `${opening}. Nothing is changed. ${why}`,
     ...first,
-    ...(down ? [['To finish the update, and keep everything, put right what is not up, such as by konzilo compose start where a container has only stopped, and run:', command]] : []),
+    ...(down && down !== NO_FILES ? [['To finish the update, and keep everything, put right what is not up, such as by konzilo compose start where a container has only stopped, and run:', command]] : []),
     [`To bring Konzilo ${inUse} back, and let go of what was saved, run:`, `${command} --replace`],
     keptWay(server, state),
   ].map((part) => (Array.isArray(part) ? way(...part) : part)).join('\n\n'));

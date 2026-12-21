@@ -871,7 +871,11 @@ test('takes the release of a stopped update again where the store no longer hold
   // more cannot be stayed on.
   assert.deepEqual((await started(standIn({ updating: UPDATING, gone: new UpdateRefusal('no answer') }).server, { replace: true })).done, { release: '0.43.0' });
   const unlisted = standIn({ updating: UPDATING, gone: 'unlisted', after: { forgejo: FORGEJO, service: 24 } });
-  assert.match((await started(unlisted.server)).error.message, /neither the release store nor the release address holds its files any longer/);
+  const { message } = (await started(unlisted.server)).error;
+  assert.match(message, /neither the release store nor the release address holds its files any longer/);
+  // So the refusal gives no way to finish it, but both others.
+  assert.doesNotMatch(message, /To finish the update/);
+  assert.match(message, /\n\nTo bring Konzilo 0\.43\.0 back, and let go .*\n.*\n\nTo bring Konzilo 0\.43\.0 back, and keep /);
   assert.deepEqual(unlisted.steps, ['take 0.43.1 again', 'verify', 'data']);
 });
 
