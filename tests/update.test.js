@@ -223,6 +223,7 @@ test('reads the backup now took from the JSON on its standard output and its exi
 const AT = 'a'.repeat(40);
 const NEW = 'b'.repeat(40);
 const WRITTEN = 'c'.repeat(40);
+const LATER = 'd'.repeat(40);
 const coreFor = (version) => `/store/releases/${version}/core`;
 const versionAt = (core) => /releases\/([^/]+)\/core$/.exec(core)?.[1];
 function standIn(script = {}) {
@@ -709,6 +710,21 @@ test('refuses likewise where the new version had failed and still runs, whatever
   assert.deepEqual(stopped.steps, ['verify', 'failed 0.43.1', 'stop', 'reset', 'data', 'mark', 'restore', 'mark', 'up', 'unmark']);
   // Started again by hand since, it may hold what was saved.
   assert.ok((await started(standIn({ ...failed, updating: { ...UPDATING, failed: true, stopped: true } }).server)).error instanceof UpdateRefusal);
+});
+
+// Its containers, started again by a person, are the new version's, and were made after the files
+// moved, so that nothing of them says that these have gone back since.
+test('finishes no update whose files have been brought back, though a person got every container of its new version up again', async () => {
+  const back = { updating: { ...UPDATING, stopped: true }, head: AT, contains: (ancestor, commit) => ancestor === commit || commit === LATER, down: [] };
+  const still = standIn(back);
+  assert.deepEqual((await started(still.server)).done, { release: '0.43.0' });
+  assert.ok(!still.steps.includes('record 0.43.1'), still.steps.join(' '));
+  const moved = standIn({ ...back, after: { forgejo: FORGEJO, service: 24 } });
+  const { error } = await started(moved.server);
+  assert.ok(error instanceof UpdateRefusal, error?.stack);
+  assert.doesNotMatch(error.message, /finish the update/);
+  // One whose files stand as the update took them, or after that, or never moved, is finished as any is.
+  for (const script of [{ head: NEW }, { head: LATER }, { head: AT, updating: { ...UPDATING, to: AT, moved: false, stopped: true } }]) assert.deepEqual((await started(standIn({ ...back, ...script }).server)).done, { release: '0.43.1' });
 });
 
 test('refuses to bring the previous version back over files changed by hand, naming them, or over commits made since, before it changes anything', async () => {

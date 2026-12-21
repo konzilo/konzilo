@@ -78,14 +78,15 @@ const NO_FILES = ['neither the release store nor the release address holds its f
 
 // What of the new version of the update `state`, as markUpdate() marked it, is down on the server of
 // `server`, asked as an update asks it, a phrase each, nothing where all of it is up; or null where
-// it failed there, or bringing the previous version back has begun, which nothing finishes. Where
+// it failed there, or bringing the previous version back has come as far as the site's files or its
+// data, which nothing finishes, though a person started the new version's containers again. Where
 // all that is down is what Docker does not start again by itself, the builder, as a restart of the
 // server leaves it, the new version is started again first, since only its own build tells whether
 // it builds, which `log` says. Its files are taken again first where the store no longer holds them,
 // and where they cannot be, `opening` what is said of the update, `command` refuses, but where
 // `replace` says that what was saved since may be lost.
 async function whatIsDown(server, state, { log, opening, command, replace }) {
-  if (state.failed || state.backIn) return null;
+  if (state.failed || state.backIn || (state.stopped && !server.git.contains(state.to, server.git.head()))) return null;
   let held;
   try {
     held = await server.holds(state.version);
