@@ -364,21 +364,21 @@ describe('the incoming feeds', () => {
     await add({ address: RSS, type: 'article' });
     served[RSS] = rss(C, B, A);
     await later();
-    const refused = (name) => ({ state: 'refused', title: 'Release b', version: 'v', refusals: [{ field: 'slug', block: null, line: null, name, values: {}, reason: 'held', message: 'held' }] });
+    const refused = (name, pusher) => ({ state: 'refused', title: 'Release b', version: 'v', refusals: [{ field: 'slug', block: null, line: null, name, values: {}, ...(pusher ? { pusher } : {}), reason: 'held', message: 'held' }] });
     control.writeRecord({ posts: { [pathOf('b')]: refused('refusal.address-search'), [pathOf('c')]: { state: 'live', title: 'Release c', version: 'v', refusals: [] } } });
     const [feed] = (await ask('GET', '/_konzilo/feeds')).body.feeds;
     assert.deepEqual([feed.posts, feed.refused], [1, [{ title: 'Release b' }]]);
     assert.deepEqual(await statusFeeds(), [{ address: RSS, failure: null, refused: [{ title: 'Release b' }] }]);
 
     // A change someone else pushed, which the build refuses, is no failure of the feed's.
-    control.writeRecord({ posts: { [pathOf('b')]: refused('refusal.feed-post') } });
+    control.writeRecord({ posts: { [pathOf('b')]: refused('refusal.feed-post', 'other') } });
     assert.deepEqual(await statusFeeds(), []);
     assert.deepEqual((await ask('GET', '/_konzilo/feeds')).body.feeds[0].refused, []);
 
     // Nor is a change that waits for Forgejo to name who pushed it (ADR 0008), until it is refused.
     control.writeRecord({ posts: { [pathOf('b')]: { ...refused('refusal.feed-post-unconfirmed'), state: 'unconfirmed', refusals: [] } } });
     assert.deepEqual(await statusFeeds(), []);
-    control.writeRecord({ posts: { [pathOf('b')]: refused('refusal.feed-post-unconfirmed') } });
+    control.writeRecord({ posts: { [pathOf('b')]: refused('refusal.feed-post-unconfirmed', 'unknown') } });
     assert.deepEqual(await statusFeeds(), [{ address: RSS, failure: null, refused: [{ title: 'Release b', unconfirmed: true }] }]);
   });
 

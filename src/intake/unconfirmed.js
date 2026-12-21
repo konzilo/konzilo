@@ -26,15 +26,18 @@ export function notAnAdmin(change, known, { values = {}, unnamed = 'refusal.push
 // notAnAdmin() gives an Admin's: `known`, the refusal that names who pushed it, `{by}`, with
 // `values`, whose name with `-unconfirmed` after it is the refusal for a push no one is known to
 // have made, but for a feed's post left as no feed's, whose `unnamed` says that it may be one the
-// feed released. A change still waited for says whose it is to be, `from`, { feed: true } or
+// feed released. Each says whose the change is, `pusher`, `other` where someone else is known to
+// have made it, or `unknown` where it may be the feed's, the source's or anyone's, by which the
+// *Feeds*, *Sources* and *Publishing* pages tell it apart from what the feed or the source itself
+// wrote and the build refused. A change still waited for says whose it is to be, `from`, { feed: true } or
 // { source }, the source as a refusal names it. A feed's post changed after a release from the feed
 // that no one is known to have pushed, `change.release`, waits for the release, whoever changed it,
 // since the post is then no feed's: `from` is { feed: true, released: true }. An Admin's change no
 // longer waited for is not refused, but stands (`letGo`, bin/konzilo-intake.js).
 export function notTheirs(change, known, { values = {}, from, unnamed = `${known}-unconfirmed` }) {
-  if (from.feed && change.release) return { reason: say(RELEASE_UNCONFIRMED), ...(change.release.waits ? { unconfirmed: change.release.commit, from: { ...from, released: true } } : {}) };
-  if (typeof change.by === 'string') return { reason: say(known, { by: change.by, ...values }) };
-  return { reason: say(unnamed, values), ...(change.unconfirmed ? { unconfirmed: change.unconfirmed, from } : {}) };
+  if (from.feed && change.release) return { reason: say(RELEASE_UNCONFIRMED), pusher: 'other', ...(change.release.waits ? { unconfirmed: change.release.commit, from: { ...from, released: true } } : {}) };
+  if (typeof change.by === 'string') return { reason: say(known, { by: change.by, ...values }), pusher: 'other' };
+  return { reason: say(unnamed, values), pusher: 'unknown', ...(change.unconfirmed ? { unconfirmed: change.unconfirmed, from } : {}) };
 }
 
 // The intake's report with each refusal of a change still waited for taken out of its refusals,

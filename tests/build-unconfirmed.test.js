@@ -28,6 +28,7 @@ import { forgejoRoles, UNCONFIRMED_FOR } from '../src/build/roles.js';
 import { publishStatus } from '../src/build/status.js';
 import { feedPostFile, releasedFile } from '../src/feeds/post.js';
 import { rowKey } from '../src/format/datasets.js';
+import { refusedOf } from '../src/service/source-records.js';
 import { sourcePostFile } from '../src/service/source-writes.js';
 import { siteDescription } from '../src/site-description.js';
 import { SOURCE_SUCCESSES } from '../src/source-successes.js';
@@ -505,6 +506,25 @@ describe('a change whose pusher the feed names late', () => {
       await site.until(UNCONFIRMED_FOR + 60_000);
       assert.deepEqual(refused(site), []);
       assert.match(site.shown(ITEM_SHOWN), /says an Editor/);
+    });
+
+    test('what the build refuses of a source\'s is told by who changed it: the source, someone else, or no one known', async () => {
+      const site = newSite(machines);
+      const told = () => refusedOf({ record: site.control.record(), site: checked }).get('exchange') ?? null;
+      const build = async (ms, changes, by) => {
+        site.commit(changes, by);
+        site.control.request();
+        await site.until(ms);
+      };
+      await build(0, { [RELEASE]: releasePost('Net sales rose.'), [PRICES]: prices('118.25') }, EXCHANGE);
+      await build(15_000, { [RELEASE]: releasePost('Net sales fell.'), [PRICES]: prices('99.5') }, 'edith');
+      assert.deepEqual(refused(site).map(({ name }) => name).sort(), ['refusal.source-dataset', 'refusal.source-post']);
+      assert.equal(told(), null, 'an Editor\'s change is no failure of the source\'s');
+      await build(UNCONFIRMED_FOR + 60_000, { [RELEASE]: releasePost('Net sales sank.'), [PRICES]: prices('98.5') });
+      const unconfirmed = { unconfirmed: true };
+      assert.deepEqual(told(), { posts: [{ path: RELEASE, title: 'Year-end report', ...unconfirmed }], datasets: [{ name: 'share-price', label: checked.datasets['share-price'].label, ...unconfirmed }] });
+      await build(UNCONFIRMED_FOR + 75_000, { [PRICES]: 'day,close\n2026-12-01,much\n', [RELEASE]: releasePost('Net sales rose.') }, EXCHANGE);
+      assert.deepEqual(told(), { posts: [], datasets: [{ name: 'share-price', label: checked.datasets['share-price'].label }] });
     });
 
     test('an Admin\'s own save or deletion of a post stands once the feed has not named who released or deleted it in time, and anyone else\'s is refused', async () => {

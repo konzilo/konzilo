@@ -71,7 +71,7 @@ describe('what is kept of a data source', () => {
     const record = {
       posts: {
         'releases/aaaaaaaaaaaa.md': { title: 'Year-end report', state: 'refused', source: 'exchange', refusals: [{ name: 'refusal.field-required' }] },
-        'releases/bbbbbbbbbbbb.md': { title: 'Changed by an Editor', state: 'refused', source: 'exchange', refusals: [{ name: 'refusal.source-post' }] },
+        'releases/bbbbbbbbbbbb.md': { title: 'Changed by an Editor', state: 'refused', source: 'exchange', refusals: [{ name: 'refusal.a-kind', pusher: 'other' }] },
         'releases/cccccccccccc.md': { title: 'Live', state: 'live', source: 'exchange', refusals: [] },
         'releases/dddddddddddd.md': { title: 'An Editor\'s', state: 'refused', refusals: [{ name: 'refusal.field-required' }] },
       },
@@ -83,11 +83,11 @@ describe('what is kept of a data source', () => {
     assert.deepEqual(Object.fromEntries(refusedOf({ record, site })), {
       exchange: { posts: [{ path: 'releases/aaaaaaaaaaaa.md', title: 'Year-end report' }], datasets: [{ name: 'share-price', label: 'Share price' }] },
     });
-    const held = { ...record, refusals: [{ name: 'refusal.source-dataset', dataset: { name: 'share-price', label: 'Share price' }, file: 'datasets/share-price.csv' }] };
+    const held = { ...record, refusals: [{ name: 'refusal.source-dataset', pusher: 'other', dataset: { name: 'share-price', label: 'Share price' }, file: 'datasets/share-price.csv' }] };
     assert.deepEqual(refusedOf({ record: held, site }).get('exchange').datasets, []);
     assert.equal(refusedOf({ record: null, site }).size, 0);
     // One no one is known to have made is told, once it no longer waits for Forgejo to say (ADR 0008).
-    const unnamed = { posts: { 'releases/bbbbbbbbbbbb.md': { title: 'Year-end report', state: 'refused', source: 'exchange', refusals: [{ name: 'refusal.source-post-unconfirmed' }] }, 'releases/cccccccccccc.md': { title: 'Waits', state: 'unconfirmed', source: 'exchange', refusals: [] } }, refusals: [{ ...held.refusals[0], name: 'refusal.source-dataset-unconfirmed' }] };
+    const unnamed = { posts: { 'releases/bbbbbbbbbbbb.md': { title: 'Year-end report', state: 'refused', source: 'exchange', refusals: [{ name: 'refusal.a-kind', pusher: 'unknown' }] }, 'releases/cccccccccccc.md': { title: 'Waits', state: 'unconfirmed', source: 'exchange', refusals: [] } }, refusals: [{ ...held.refusals[0], name: 'refusal.source-dataset-unconfirmed', pusher: 'unknown' }] };
     assert.deepEqual(refusedOf({ record: unnamed, site }).get('exchange'), { posts: [{ path: 'releases/bbbbbbbbbbbb.md', title: 'Year-end report', unconfirmed: true }], datasets: [{ name: 'share-price', label: 'Share price', unconfirmed: true }] });
   });
 });

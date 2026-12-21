@@ -149,25 +149,21 @@ export function stale(record, { staleAfter }, now, since = now) {
   return now.getTime() - from > staleAfter * 60_000;
 }
 
-// The refusals of what a source wrote that are no failure of the source's: a change someone else is
-// known to have made, which the build holds to the source's account (source-accounts.js).
-const HELD_TO_THE_SOURCE = new Set(['refusal.source-post', 'refusal.source-post-gone', 'refusal.source-dataset']);
-// Those of one no one is known to have made, which may be the source's or anyone's (ADR 0008).
-const UNCONFIRMED = new Set(['refusal.source-post-unconfirmed', 'refusal.source-dataset-unconfirmed']);
-
 // What the last build refused of what each source wrote, as the source wrote it: by the source's
 // name, { posts, datasets }, `posts` each { path, title }, of the posts the build held to the source,
 // and `datasets` each { name, label }, of the datasets the source writes, each with `unconfirmed`
-// where it could not be confirmed who made the change. `record`: the last build's,
-// as record.js reads it, or null. `site`: the site description in use, as checked.
+// where it could not be confirmed who made the change, which may be the source's or anyone's (ADR
+// 0008). A change someone else is known to have made is no failure of the source's, and left out,
+// by the refusal's `pusher` (src/intake/unconfirmed.js). `record`: the last build's, as record.js
+// reads it, or null. `site`: the site description in use, as checked.
 export function refusedOf({ record, site }) {
   const refused = new Map();
   const of = (name) => {
     if (!refused.has(name)) refused.set(name, { posts: [], datasets: [] });
     return refused.get(name);
   };
-  const ownRefusal = (refusals) => (refusals ?? []).length > 0 && !(refusals ?? []).some(({ name }) => HELD_TO_THE_SOURCE.has(name));
-  const origin = (refusals) => (refusals.some(({ name }) => UNCONFIRMED.has(name)) ? { unconfirmed: true } : {});
+  const ownRefusal = (refusals) => (refusals ?? []).length > 0 && !(refusals ?? []).some(({ pusher }) => pusher === 'other');
+  const origin = (refusals) => (refusals.some(({ pusher }) => pusher === 'unknown') ? { unconfirmed: true } : {});
   for (const [path, post] of Object.entries(record?.posts ?? {})) {
     if (post?.state !== 'refused' || typeof post.source !== 'string' || !Object.hasOwn(site.sources, post.source) || !ownRefusal(post.refusals)) continue;
     of(post.source).posts.push({ path, title: post.title ?? path, ...origin(post.refusals) });

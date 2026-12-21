@@ -38,7 +38,7 @@ export const TOOK_TOO_LONG = failure('failure.took-too-long');
 // of a body says of a setting and of what would put it right is left out: the status tells a
 // saved version in one sentence, and holds no body to change.
 function postsFrom(report, versions) {
-  const about = (list, file) => list.filter((one) => one.file === file).map(({ field = null, block = null, line = null, name, values, texts, reason, message }) => ({ field, block, line, ...(name ? { name, values } : {}), ...(texts ? { texts } : {}), reason, message }));
+  const about = (list, file) => list.filter((one) => one.file === file).map(({ field = null, block = null, line = null, name, values, texts, pusher, reason, message }) => ({ field, block, line, ...(name ? { name, values } : {}), ...(texts ? { texts } : {}), ...(pusher ? { pusher } : {}), reason, message }));
   return Object.fromEntries((report?.posts ?? []).map((post) => [post.file, {
     id: post.id,
     type: post.type,
