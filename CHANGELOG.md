@@ -6,12 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `konzilo start` and `konzilo update` take `--replace`, which brings the version before an update that was stopped back though what was saved on the site since goes, by the backup taken before the update. Without it, both refuse where that would happen, change nothing, say from when, and give each way on with its commands: to finish the update, to let what was saved go, or to keep it for a later release.
+
+### Changed
+
+- On a server, `konzilo import` and `konzilo restore` bring a site back at the release it runs, and no longer at the newest of its major, so that a person who rescues a site meets no release it has not run. They take another only where what they bring back needs it, files that name another major or data a later release made, or where the release in use did not come up on the site, saying which and why.
+- On a server, `konzilo import`, `restore`, `start` and `update` run only as the account that owns the site's folder. Any other, `root` among them, is refused, nothing changed, with the whole command to run instead.
+
 ### Fixed
 
-- An update that was stopped after its new version had come up, such as by a lost connection, is finished by the next `konzilo start` or `konzilo update`, and no longer undone, however much later: the site stays on the new version, with everything saved since. Where the new version is not up, and bringing the previous one back would put the backup taken before the update in place of what was saved since, both refuse, change nothing, say from when, and name what to do to keep it; `--replace`, on both, lets it go. Where the site's files were changed by hand since, both refuse and name them, instead of dropping the changes.
-- Two commands that change a server's site no longer work on it at the same time. While `konzilo update`, `start`, `import`, `restore` or `eject`, or the install line, runs, another refuses at once, changes nothing, and says which runs and since when; a second `konzilo start` or `konzilo update` took an update that was still running for one that had stopped, and began to undo it. A command that was killed, or a server that was restarted, leaves nothing locked, and what only reads the site is not held up.
-- On a server, `konzilo import` and `konzilo restore` bring a site back at the release it runs, and no longer at the newest of its major, so that a person who rescues a site meets no release it has not run. They take another only where what they bring back needs it, files that name another major or data a later release made, saying which and why. The release of an update that was stopped and brought back is recorded as one that did not come up, whatever stopped it, so that an import and a restore pass over it. Where the site then does not start, `konzilo start` ends with a way back that works, and an import or a restore run again passes over a release that was new to the site and did not come up on it.
-- `konzilo update` on a site that is not running, where there is something to take, says so, and that `konzilo start` starts it, before it fetches a release or checks an image; it guessed that the site's names led elsewhere, and then failed in Docker's words. An import and a restore say that they build the core's image only where the Compose files build one, which a release's do not.
+- An update that was stopped after its new version had come up, such as by a lost connection, is finished by the next `konzilo start` or `konzilo update`, however much later, and no longer undone: the site stays on the new version, with everything saved since. After a restart of the server, the new version's builder is started again first, and the update is finished only where the site builds.
+- Where the site's files were changed by hand since an update that was stopped, `konzilo start` and `konzilo update` refuse and name them, instead of dropping the changes.
+- Two commands that change a server's site no longer work on it at the same time. While `konzilo update`, `start`, `import`, `restore` or `eject`, or the install line, runs, another refuses at once, changes nothing, and says which runs and since when; a second `konzilo start` or `konzilo update` took an update that was still running for one that had stopped, and began to undo it. A command that was killed holds the site only until the Docker commands it began have ended, and what only reads the site is not held up.
+- The release of an update that was stopped and brought back is recorded as one that did not come up, whatever stopped it, so that an import and a restore pass over it.
+- Where a site does not start after an import or a restore, `konzilo start` names each way back that is there, with the snapshot or the file, as it is typed, and a release that was new to the site is recorded as one that did not come up on it, which the same import or restore, run again, passes over.
+- An import on a server that breaks, or is stopped, once it has begun to replace the site's data leaves a mark, as a restore does, so that nothing starts a site half replaced: `konzilo start`, `konzilo update` and the install line name the import to run again.
+- A mark of an update that cannot be read, as after a fault of the disk, is no longer taken for none: `konzilo start` and `konzilo update` say so, change nothing, and say how to see how far the update came.
+- An update that does not come up on a disk its images have filled brings the previous version back all the same, and says what it could not write down.
+- An update by `--major` that is stopped as it names the major in the site's `package.json` leaves no commit that no later command knows of.
+- An archive that `konzilo export` makes while an update has not finished names the release that made its data, so that no release that cannot read it takes it in.
+- An archive `konzilo export` writes is a file only its owner reads.
+- `konzilo start` and `konzilo update` say what they wait for before they wait, as they look whether a stopped update came up, and as the hosts are to answer.
+- `konzilo update` on a site that is not running, where there is something to take, says so, and that `konzilo start` starts it, before it fetches a release or checks an image; it guessed that the site's names led elsewhere, and then failed in Docker's words.
+- An import and a restore say that they build the core's image only where the Compose files build one, which a release's do not.
 - `konzilo import` and `konzilo restore`, where a server's folder could take the archive's or the backup's files but for files changed by hand, name those files and say what to do, instead of advising a clone of the archive's repository.
 
 ## [0.42.0] – 2026-12-21

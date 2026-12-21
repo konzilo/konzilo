@@ -72,9 +72,9 @@ async function holderSaid(file) {
 // Holds the site in `folder` for `command`, as a person writes it, such as `konzilo start`, until
 // this process ends: the descriptor of the open file that holds it, or null where the install line
 // holds it and that file did not reach this process, or where the machine has no `flock`, which
-// `log` says. A SiteHeld where another command holds it, where it cannot be held, or where the site no longer runs `release`, the release Konzilo's command picked to run
-// this one by before it could hold the site, since another command took the site to a newer one as
-// this one began.
+// `log` says. A SiteHeld where another command holds it, where it cannot be held, or where the site
+// no longer runs `release`, the release Konzilo's command picked to run this one by before it could
+// hold the site, since another command took the site to a newer one as this one began.
 export async function holdSite(folder, command, { env = process.env, log = () => {}, release } = {}) {
   if (env[HOLDS_SITE]) return (holding = env[HOLDS_SITE] === String(HANDED) ? HANDED : null);
   const file = siteHoldOf(folder);

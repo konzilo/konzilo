@@ -151,8 +151,9 @@ export const handedArgs = ([command, ...rest]) => [command, ...(rest.includes('-
 // Runs the command `args` by the release `version` the store `store` holds, in `cwd`, with `env`
 // and the release's own settings, KONZILO_RELEASE and KONZILO_CORE, and KONZILO_HANDED_ON, by which
 // it hands the command on to no newer one, on Node from its image where `server` is set, by `run`,
-// as runCommand() runs one, held in the store while it runs, with `held`, the open file that holds the site, where this process has
-// it, so that the release holds the site too (site-hold.js): how it ended, { status, signal }.
+// as runCommand() runs one, held in the store while it runs, with `held`, the open file that holds
+// the site, where this process has it, so that the release holds the site too (site-hold.js): how
+// it ended, { status, signal }.
 export function handOver({ store, version, args, cwd, env, server = true, held = null, run = runCommand }) {
   const core = coreOf(store, version);
   holdRelease(store, version);

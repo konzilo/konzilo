@@ -421,8 +421,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     recordFailed: (version) => recordFailed(store, folder, version),
     failedReleases: () => failedReleases(store, folder),
     // What brought the site back since it last came up, an import or a restore: { by, core, again,
-    // untried, before }, as the store's siteRecord() has each, `untried` whether the release in use has yet
-    // to come up on it; or null.
+    // untried, before }, as the store's siteRecord() has each, `untried` whether the release in use
+    // has yet to come up on it; or null.
     brought: () => {
       const { brought, untried = false, before = null } = siteRecord(store, folder) ?? {};
       return brought ? { ...brought, untried, before } : null;
@@ -774,9 +774,9 @@ const noteFailed = (server, version, log) => noteDown(() => server.recordFailed(
 // the release in `next`, the previous one's where it is not given, and marks that it has, since
 // nothing is saved from then on; puts the previous commit back where `resetsFiles` says so, as where
 // the update had moved the site's files, and the folder's repository; reads how far forward
-// Forgejo's and the service's data moved since `state.data`; takes the backup in again where they had, marked in `state.backIn`, { moved, done },
-// the parts that moved and whether it is all in, since a project it is half taken into says nothing
-// of its data; starts the previous version, and takes the mark away; then gives `closing` what is
+// Forgejo's and the service's data moved since `state.data`; takes the backup in again where they
+// had, marked in `state.backIn`, { moved, done }, the parts that moved and whether it is all in,
+// since a project it is half taken into says nothing of its data; starts the previous version, and takes the mark away; then gives `closing` what is
 // said of the version that runs again. A step that fails leaves the mark, so that the next start or
 // update tries again, `resumed` where this one does, and throws an UpdateFailure that says which,
 // and the commands that finish it by hand.
