@@ -13,17 +13,16 @@ State at 2026-12-21. Overwrite when it changes; this is not a history. What was 
 
 ## Running
 
-- **04B, #350,** is built and released as Konzilo 0.42.0. What is left of it is #376's measurement, which takes the machine's turn file by file until the night of 2026-12-21, free between files; #350 closes with it.
-
-A run says here what it builds as it starts, and its close brings this file up to what is so.
+Nothing is recorded as running. A run says here what it builds as it starts, and its close brings this file up to what is so.
 
 ## Waiting
 
 - **On Thomas:**
-  - konzilo/konzilo-design#82, the npm organisation `konzilo` and a token, `ready-for-human`, by a guided script its first builder writes; 04D waits on it.
+  - konzilo/konzilo-design#82, a few minutes at the start of 04D, `ready-for-human`, by a guided script the package's first session writes: the first version on npm, and npm's trust in the workflow that publishes the rest, with no token (Thomas, 2026-12-21). The npm organisation `konzilo` exists.
+  - #399, the packages under Kntnt that Konzilo's have replaced, deleted last in 04D, `ready-for-human`.
   - #307, renaming the repository `konzilo-cms`: `needs-triage`, its package to be given at its triage, and a repository's name is his (`autonomy.md`).
   - The choices each closing comment lists, which he may veto. Package 05, several languages (#129), named its first to look at only here: #203's term slugs per language, #214's and #216's review fixes, and konzilo/konzilo-demo#6's Swedish words.
-- **The demo's lockstep is set aside** for 04C's core releases too, as it was for 04B's: no site is built until 04D, so the demo stays on its present releases until then (Thomas, 2026-12-20; #350, #360).
+- **The demo's lockstep is set aside** for the core releases of 04B2 and 04C too, as it was for 04B's: no site is built until 04D, so the demo stays on its present releases until then (Thomas, 2026-12-20; #350, #360).
 - **On others' releases:**
   - Playwright stays at 1.64.1 until a release past 1.65.1 whose Firefox no longer crashes on `getByRole` by name (microsoft/playwright#43967); its raise changes the paste test's policy check in `acceptance/field.test.js`, since the newer Chromium logs no refusal there.
   - Reported upstream by Thomas on 2026-11-25: Astro's dev server that restarts as it starts and then has no content layer, withastro/astro#18850, reproduced in `Kntnt/astro-restart-while-starting` and rated a minor bug by Astro's triage; and what the diagnosis of #54 measured of Node's exit deadlock, as a comment on nodejs/node#67596. Not reported, by his decision the same day: Sveltia's sign-in window, whose patch stays the core's (#95).
@@ -35,6 +34,6 @@ A run says here what it builds as it starts, and its close brings this file up t
 
 The open packages labelled `package`, in the order of their numbers, each triaged and then built as `packages.md` says, in the groups it names:
 
-- *Complete to run*, which makes Konzilo 1.0: 04C, #351, the acceptance suite complete, `ready-for-agent`, next to build once #350 is closed; 04D, #360, every site's components drawn by Konzilo in a design an Admin imports (ADR 0100), `ready-for-agent`, waiting on konzilo/konzilo-design#82, its place after 04C Thomas's to change.
+- *Complete to run*, which makes Konzilo 1.0: 04B2, #386, every fault known or suspected, `ready-for-agent`, next to build, placed first by Thomas on 2026-12-21; 04C, #351, the acceptance suite complete, `ready-for-agent`, after 04B2; 04D, #360, every site's components drawn by Konzilo in a design an Admin imports (ADR 0100), `ready-for-agent`, after 04C.
 - *Hosting at scale*: 05, #149, the hosting layer.
-- *The wish list*: 06, #227, other schema.org types; 07, #213, the demo in more languages; 08, #286, a refused block marked in the body field's own text, with #285; 09, #319, what a security scan of a site finds; 10, #348, a save public within seconds, with #347; 11, #352, where a site's own files live and extensions by others, with #353 and #354, thoughts for later that nothing waits on, and which nothing built meanwhile may make hard (Thomas, 2026-12-20); 12, #366, a site's own video and audio files, with #365, after Konzilo 1.0; 13, #386, the investigations still open, with #327, last until Thomas places it.
+- *The wish list*: 06, #227, other schema.org types; 07, #213, the demo in more languages; 08, #286, a refused block marked in the body field's own text, with #285; 09, #319, what a security scan of a site finds; 10, #348, a save public within seconds, with #347; 11, #352, where a site's own files live and extensions by others, with #353 and #354, thoughts for later that nothing waits on, and which nothing built meanwhile may make hard (Thomas, 2026-12-20); 12, #366, a site's own video and audio files, with #365, after Konzilo 1.0.
