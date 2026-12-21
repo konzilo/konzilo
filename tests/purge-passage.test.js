@@ -226,6 +226,16 @@ describe('a purge of a passage', () => {
     assert.ok(!holds(fileAt(fresh, PURGES_BRANCH, PURGES_FILE)), 'the record says nothing of what');
   });
 
+  test('names each commit no one was named for of a document, by which whose it is may still be learned, by its new identity', async () => {
+    const site = sites();
+    const { source, content } = site;
+    source.save({ files: { 'articles/cccccccccccc.md': post('Kept', 'Ask the office.') } });
+    const late = source.save({ files: { 'document-library/dddddddddddd.json': json({ title: 'The report', slug: 'report', file: '/documents/report.pdf' }) } });
+    content.save({ files: { 'articles/kept.md': 'Ask the office.\n', '.post-ids.json': json({ posts: {}, entries: { dddddddddddd: { added: true, unnamed: [late] } } }) }, message: `Publish ${late.slice(0, 12)}` });
+    await purging(site);
+    assert.deepEqual(JSON.parse(fileAt(cloned(content.bare), 'main', '.post-ids.json')).entries, { dddddddddddd: { added: true, unnamed: [cloned(source.bare)('rev-parse', 'main')] } });
+  });
+
   test('keeps a save that took out nothing but the passage, at its moment and by its account, though it then changes nothing', async () => {
     const site = sites();
     const { source, pushers, commits } = site;

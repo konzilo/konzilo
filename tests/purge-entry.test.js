@@ -116,6 +116,21 @@ describe('a purge of a deleted post', () => {
     assert.deepEqual(planned.renamed, { [commits.made]: null, [commits.ruled]: now[1], [commits.moved]: null, [commits.changed]: now[2], [commits.deleted]: null });
   });
 
+  test('names each commit no one was named for of a document, by which whose it is may still be learned, by its new identity, without one that went', async () => {
+    const { source, content, commits } = sites();
+    const late = source.save({ files: { 'document-library/dddddddddddd.json': json({ title: 'The report', slug: 'report', file: '/documents/report.pdf' }) } });
+    const later = source.save({ files: { 'document-library/dddddddddddd.json': json({ title: 'The report, corrected', slug: 'report', file: '/documents/report.pdf' }) } });
+    const entries = (...unnamed) => ({ dddddddddddd: { added: true, unnamed }, eeeeeeeeeeee: { source: 'e'.repeat(64), fromSource: 'exchange' }, ffffffffffff: { source: 'f'.repeat(64), unnamed: [commits.first, commits.made] } });
+    const ledgerNaming = (...unnamed) => json({ ...JSON.parse(ledger({})), entries: entries(...unnamed) });
+    content.save({ files: { '.post-ids.json': ledgerNaming(late) }, message: `Publish ${late.slice(0, 12)}` });
+    content.save({ files: { '.post-ids.json': ledgerNaming(late, later) }, message: `Publish ${later.slice(0, 12)}` });
+    await purgeEntry({ source: cloneOf(source.bare), content: cloneOf(content.bare), entry: { path: PATH, kind: 'post', collection: 'articles' }, by: ADMIN, at: '2026-11-26T10:00:00Z', pushedBy: async () => ({}) });
+    const now = cloned(source.bare)('rev-list', 'main').split('\n');
+    const read = JSON.parse(fileAt(cloned(content.bare), 'main', '.post-ids.json'));
+    assert.deepEqual(read.entries, { ...entries(now[1], now[0]), ffffffffffff: { source: 'f'.repeat(64), unnamed: [commits.first] } });
+    assert.deepEqual(JSON.parse(fileAt(cloned(content.bare), 'main~1', '.post-ids.json')).entries.dddddddddddd.unnamed, [now[1]]);
+  });
+
   // A site restored from a backup made before the entry was deleted (ADR 0099): its purge, made
   // again before the site opens, takes it from every revision, the current one among them.
   test('made again after a restore, takes an entry that stands still, from every revision, the current one among them', async () => {
