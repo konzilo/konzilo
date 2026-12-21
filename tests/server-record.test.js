@@ -151,3 +151,8 @@ test('says what a whole run that passed lacked to certify the release, and that 
   assert.match(verdictOf({ ...whole, skipped: 2, measures: 3, clean: false }).text, /certifies no release: 2 of its tests were skipped; 3 of the budgets' 4 measures were taken with every sample; its tree held changes no commit holds$/);
   assert.deepEqual(verdictOf({ ...whole, passed: false }), { certifies: false, text: 'the server test failed, and certifies nothing' });
 });
+
+test('names the first test that failed, on which those it skipped stand, and certifies nothing', () => {
+  assert.deepEqual(verdictOf({ ...whole, passed: false, skipped: 7, measures: 0, first: 'updates the site within its major' }), { certifies: false, text: 'the server test failed, first at "updates the site within its major", and certifies nothing' });
+  assert.deepEqual(verdictOf({ ...whole, focus: 'site', production: false, passed: false, skipped: 7, first: 'updates the site within its major' }), { certifies: false, text: 'a focused check of site failed, first at "updates the site within its major", and certifies no release' });
+});
