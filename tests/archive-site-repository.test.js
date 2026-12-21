@@ -65,6 +65,38 @@ test('bundles every ref, which a clone checks out, and tells the archive\'s site
   assert.equal(await holdsCommit(site('other'), commit), false, 'another site, which never had the commit');
 });
 
+// `konzilo update --major` of an earlier release made its commit at another moment each time, so an
+// archive of an update that was brought back and made again is at a commit the folder has let go of.
+test('takes a commit made anew, of the same files on the same commit, for the archive\'s own, and no other', async () => {
+  const acme = site('acme-again');
+  const name = (major, message = `Name ${major}`) => {
+    writeFileSync(join(acme, 'package.json'), `{"engines":{"konzilo":"${major}"}}\n`);
+    git(acme, 'add', '.');
+    git(acme, 'commit', '-q', '-m', message);
+    return git(acme, 'rev-parse', 'HEAD');
+  };
+  const first = git(acme, 'rev-parse', 'HEAD');
+  const archived = name('0.44');
+  git(acme, 'reset', '-q', '--hard', first);
+  assert.equal(await holdsCommit(acme, archived), false, 'the version before, whose files are others');
+  const again = name('0.44', 'Name 0.44, later');
+  assert.notEqual(again, archived);
+  assert.equal(await holdsCommit(acme, archived), true);
+  writeFileSync(join(acme, 'later.txt'), 'a later change of the site');
+  git(acme, 'add', '.');
+  git(acme, 'commit', '-q', '-m', 'Later');
+  assert.equal(await holdsCommit(acme, archived), true, 'a folder after it');
+  // The same files on another commit are another history.
+  git(acme, 'reset', '-q', '--hard', first);
+  git(acme, 'commit', '-q', '--allow-empty', '-m', 'Another');
+  name('0.44');
+  assert.equal(await holdsCommit(acme, archived), false);
+  // Nor is a first commit, which stands on none, another site's first of the same files.
+  git(acme, 'checkout', '-q', '--orphan', 'other', first);
+  git(acme, 'commit', '-q', '-m', 'Another first');
+  assert.equal(await holdsCommit(acme, first), false);
+});
+
 // A site's folder on a server as the install line makes one with no repository, by new-site, whose
 // files a backup's or an archive's are taken in place of, and one that holds anyone's work.
 test('tells a folder that holds nothing but what new-site made from one that holds any work, or follows a repository', async () => {

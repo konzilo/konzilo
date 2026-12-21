@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An archive that `konzilo export` makes while an update has not finished names the release that made its data, so that no release that cannot read it takes it in. (ADR 0006)
 - `konzilo start` and `konzilo update` say what they wait for before they wait, as they look whether a stopped update came up, and as the hosts are to answer. (ADR 0013)
 - `konzilo update` on a site that is not running, where there is something to take, says so, and that `konzilo start` starts it, before it fetches a release or checks an image; it guessed that the site's names led elsewhere, and then failed in Docker's words. (ADR 0013)
+- An archive or a snapshot made while an update by `--major` had not finished is taken in once that update has been brought back and made again. It was refused as another site's, since the update had named the major in a commit of its own, and then in another. (ADR 0006)
 - An import and a restore say that they build the core's image only where the Compose files build one, which a release's do not. (ADR 0006)
 - `konzilo import` and `konzilo restore`, where a server's folder could take the archive's or the backup's files but for files changed by hand, name those files and say what to do, instead of advising a clone of the archive's repository. (ADR 0006)
 - A tab closed in Firefox frees its form for others at once. Now and then it had not, and whoever opened the form next was told that a colleague had it open, for up to two minutes. (ADR 0073)
