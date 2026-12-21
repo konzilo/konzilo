@@ -38,7 +38,8 @@ export function named(about) {
   const clean = Object.fromEntries(Object.entries(about).filter(([key, value]) => key !== 'reason' && value !== undefined && value !== null));
   const words = about.reason;
   const said = words !== null && typeof words === 'object' ? { name: words.name, values: words.values ?? {}, ...(words.texts ? { texts: words.texts } : {}) } : {};
-  const refusal = { ...clean, ...said, reason: british(words) };
+  // A reason that waits says for what, as notAnAdmin() of unconfirmed.js gives it.
+  const refusal = { ...clean, ...(words?.waits ?? {}), ...said, reason: british(words) };
   return { ...refusal, message: messageIn(SOURCE_LANGUAGE, refusal) };
 }
 

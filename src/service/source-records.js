@@ -45,9 +45,10 @@ const blank = (name) => ({ name, runAt: null, successAt: null, changeAt: null, f
 // - `of(name)`: the source's record, { name, runAt, successAt, changeAt, failure, state, settings,
 //   held, off }, as kept, else blank: each moment null, `failure` { at, kind, message, reasons } or
 //   null, `state` the last success's, null before one, `settings` by name, `held` the run held back,
-//   { at, answer, posts: { count, total, titles }, datasets: [ { name, label, count, total } ] },
-//   `answer` the run's checked answer and `titles` those of the posts it withdraws, or null, and
-//   `off` whether an Admin turned it off.
+//   { at, answer, posts: { count, total, titles, earlier }, datasets: [ { name, label, count, total,
+//   earlier } ] }, `answer` the run's checked answer, `titles` those of the posts that would be gone,
+//   and `earlier` how many of those gone were removed before the run, left out where none was, or
+//   null, and `off` whether an Admin turned it off.
 // - `all()`: every source a record is kept of, by name.
 // - `items(name)`: the posts the source wrote, a Map by its key for each, { path, version, slug,
 //   title, documents }, `documents` each { field, name, entry, original, slug }: the field and the name the
@@ -148,13 +149,16 @@ export function stale(record, { staleAfter }, now, since = now) {
   return now.getTime() - from > staleAfter * 60_000;
 }
 
-// The refusals of what a source wrote that are no failure of the source's: a change someone else
-// made, which the build holds to the source's account (source-accounts.js).
+// The refusals of what a source wrote that are no failure of the source's: a change someone else is
+// known to have made, which the build holds to the source's account (source-accounts.js).
 const HELD_TO_THE_SOURCE = new Set(['refusal.source-post', 'refusal.source-post-gone', 'refusal.source-dataset']);
+// Those of one no one is known to have made, which may be the source's or anyone's (ADR 0008).
+const UNCONFIRMED = new Set(['refusal.source-post-unconfirmed', 'refusal.source-dataset-unconfirmed']);
 
 // What the last build refused of what each source wrote, as the source wrote it: by the source's
 // name, { posts, datasets }, `posts` each { path, title }, of the posts the build held to the source,
-// and `datasets` each { name, label }, of the datasets the source writes. `record`: the last build's,
+// and `datasets` each { name, label }, of the datasets the source writes, each with `unconfirmed`
+// where it could not be confirmed who made the change. `record`: the last build's,
 // as record.js reads it, or null. `site`: the site description in use, as checked.
 export function refusedOf({ record, site }) {
   const refused = new Map();
@@ -163,9 +167,10 @@ export function refusedOf({ record, site }) {
     return refused.get(name);
   };
   const ownRefusal = (refusals) => (refusals ?? []).length > 0 && !(refusals ?? []).some(({ name }) => HELD_TO_THE_SOURCE.has(name));
+  const origin = (refusals) => (refusals.some(({ name }) => UNCONFIRMED.has(name)) ? { unconfirmed: true } : {});
   for (const [path, post] of Object.entries(record?.posts ?? {})) {
     if (post?.state !== 'refused' || typeof post.source !== 'string' || !Object.hasOwn(site.sources, post.source) || !ownRefusal(post.refusals)) continue;
-    of(post.source).posts.push({ path, title: post.title ?? path });
+    of(post.source).posts.push({ path, title: post.title ?? path, ...origin(post.refusals) });
   }
   const byDataset = new Map();
   for (const refusal of record?.refusals ?? []) {
@@ -175,7 +180,7 @@ export function refusedOf({ record, site }) {
   }
   for (const [name, refusals] of byDataset) {
     if (!ownRefusal(refusals)) continue;
-    of(site.datasets[name].source).datasets.push({ name, label: site.datasets[name].label });
+    of(site.datasets[name].source).datasets.push({ name, label: site.datasets[name].label, ...origin(refusals) });
   }
   return refused;
 }

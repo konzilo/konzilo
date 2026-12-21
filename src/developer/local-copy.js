@@ -54,11 +54,20 @@ export function addressesOf(settings) {
   ];
 }
 
+// Why nothing runs where the computer has no Docker.
+export const noDocker = () => new LocalCopyRefusal('Docker is not installed here, or not on the PATH, and runs the local copy: Konzilo\'s script for a computer says how to install it');
+
+// The Compose project of the site at `site`, in the environment `env`.
+export function projectOf(site, env) {
+  const { COMPOSE_PROJECT_NAME: project, KONZILO_SITE: name } = settingsOf(site, siteComposeEnvironment({ site, env }));
+  return project || name;
+}
+
 // Compose's command `args` on the site at `site`, in the environment `env`, its streams this
 // process's: its exit status.
 export function composeOn(site, args, env) {
   const done = spawnSync('docker', siteCompose(site, args), { cwd: site, env: siteComposeEnvironment({ site, env }), stdio: 'inherit' });
-  if (done.error?.code === 'ENOENT') throw new LocalCopyRefusal('Docker is not installed here, or not on the PATH, and runs the local copy: Konzilo\'s script for a computer says how to install it');
+  if (done.error?.code === 'ENOENT') throw noDocker();
   if (done.error) throw done.error;
   return done.status ?? 1;
 }
@@ -73,4 +82,32 @@ export function up(site, args, { env, log, say }) {
   }
   say(`${addressesOf(settingsOf(site, siteComposeEnvironment({ site, env }))).join('\n')}\n`);
   return 0;
+}
+
+// The developer's own commands that run on the site at `site` just now, each { container, command },
+// `command` as it was asked for, such as `konzilo dev` (one-off.js, bin/konzilo-develop.js).
+function developing(site, env) {
+  const labels = [`project=${projectOf(site, env)}`, 'service=develop'].flatMap((label) => ['--filter', `label=com.docker.compose.${label}`]);
+  const listed = spawnSync('docker', ['ps', '--no-trunc', ...labels, '--format', '{{.Names}}\t{{.Command}}'], { env, encoding: 'utf8' }).stdout ?? '';
+  return listed.split('\n').filter(Boolean).map((line) => {
+    const [container, command] = line.split('\t');
+    return { container, command: `konzilo ${/konzilo-develop\.js (.*?)"?$/.exec(command)?.[1] ?? 'develop'}` };
+  });
+}
+
+// `konzilo down [<Compose's options>]`: stops the copy and keeps what is saved in it. Every profile is
+// on, not the settings' own alone, since Compose leaves the network and the volume of a service
+// whose profile is off, as a developer's `develop` is. A developer's command that still runs on the
+// site, as `konzilo dev` in another terminal, goes on, as Compose has it unless asked otherwise,
+// and `log(line)` says so, or that it ended. Gives the exit status.
+export function down(site, args, { env, log }) {
+  const before = developing(checkedSite(site, 'down'), env);
+  const status = composeOn(site, ['--profile', '*', 'down', ...args], env);
+  const still = before.length > 0 ? developing(site, env).map(({ container }) => container) : [];
+  for (const { container, command } of before) {
+    log(still.includes(container)
+      ? `${command} still runs, in the container ${container}: it goes on, and what it uses stays. End it, and run ${['konzilo down', ...args].join(' ')} again`
+      : `${command}, in the container ${container}, ended with it`);
+  }
+  return status;
 }

@@ -86,5 +86,8 @@ describe('what is kept of a data source', () => {
     const held = { ...record, refusals: [{ name: 'refusal.source-dataset', dataset: { name: 'share-price', label: 'Share price' }, file: 'datasets/share-price.csv' }] };
     assert.deepEqual(refusedOf({ record: held, site }).get('exchange').datasets, []);
     assert.equal(refusedOf({ record: null, site }).size, 0);
+    // One no one is known to have made is told, once it no longer waits for Forgejo to say (ADR 0008).
+    const unnamed = { posts: { 'releases/bbbbbbbbbbbb.md': { title: 'Year-end report', state: 'refused', source: 'exchange', refusals: [{ name: 'refusal.source-post-unconfirmed' }] }, 'releases/cccccccccccc.md': { title: 'Waits', state: 'unconfirmed', source: 'exchange', refusals: [] } }, refusals: [{ ...held.refusals[0], name: 'refusal.source-dataset-unconfirmed' }] };
+    assert.deepEqual(refusedOf({ record: unnamed, site }).get('exchange'), { posts: [{ path: 'releases/bbbbbbbbbbbb.md', title: 'Year-end report', unconfirmed: true }], datasets: [{ name: 'share-price', label: 'Share price', unconfirmed: true }] });
   });
 });

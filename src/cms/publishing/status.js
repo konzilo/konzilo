@@ -121,6 +121,23 @@ export function shortWords(status) {
   return { tone, words: say((tone === 'bad' && WARNED[status.status]) || SHORT[status.status] || SHORT['being-published']) };
 }
 
+// What an unconfirmed change (src/intake/unconfirmed.js) says, by what it does and whose it is to be
+// confirmed as: one that goes live, on a page visitors see nothing of yet, `new`, or an earlier
+// version of, `shown`; a post's deletion, `gone`; and one to a file that is no post's, `file`.
+const WAITING = {
+  new: { admin: 'publishing.unconfirmed', feed: 'publishing.unconfirmedFeed', source: 'publishing.unconfirmedSource', released: 'publishing.unconfirmedReleased', document: 'publishing.unconfirmedDocument' },
+  shown: { admin: 'publishing.unconfirmedShown', feed: 'publishing.unconfirmedFeedShown', source: 'publishing.unconfirmedSourceShown', released: 'publishing.unconfirmedReleasedShown', document: 'publishing.unconfirmedDocumentShown' },
+  gone: { admin: 'publishing.goneUnconfirmed', feed: 'publishing.goneUnconfirmedFeed', source: 'publishing.goneUnconfirmedSource', released: 'publishing.goneUnconfirmedReleased' },
+  file: { admin: 'publishing.otherBeing', source: 'publishing.otherBeingSource' },
+};
+
+// Its words, as { name, values }: `form`, one of WAITING's, and `from`, whose the change is to be
+// confirmed as where that is no Admin, as the service says it.
+export function waitingWords(form, from) {
+  const whose = ['released', 'document', 'source', 'feed'].find((one) => from?.[one]) ?? 'admin';
+  return { name: WAITING[form][whose], values: from?.source ? { source: from.source } : {} };
+}
+
 // What a status says: its `tone`, `good`, `busy`, `bad` or `quiet`, its `words`, and any `details`;
 // for a post that waits for its triggers, `rows`, each trigger on each row in `words`, and whether
 // it has `happened` (ADR 0076), each moment among them by `inWords`, as a refusal names one. A
@@ -177,7 +194,7 @@ export function statusWords(status, moment = (at) => new Date(at).toLocaleString
       return { tone: 'quiet', words: say(status.stillShown ? 'publishing.draftShown' : 'publishing.draft'), details: [] };
     default:
       // One that waits for Forgejo's feed to name who pushed it waits longer than a build (ADR 0008).
-      if (status.waitsForFeed) return { tone: 'busy', words: say(status.stillShown ? 'publishing.unconfirmedShown' : 'publishing.unconfirmed'), details: [] };
+      if (status.waitsForFeed) return { tone: 'busy', words: wordsShown(waitingWords(status.stillShown ? 'shown' : 'new', status.from)), details: [] };
       return { tone: 'busy', words: say(status.stillShown ? 'publishing.beingShown' : 'publishing.being'), details: [] };
   }
 }

@@ -56,7 +56,9 @@ import { fileURLToPath } from 'node:url';
 
 import { parse } from 'yaml';
 
-import { cosignImage, dockerHere, howItEnded, manifestOf, onLoopback, PLATFORMS, pinsFrom, toolRun, verifyFiles, verifyImages } from '../src/core-signatures.js';
+import { cosignImage, dockerHere, howItEnded, manifestOf, onLoopback, PLATFORMS, toolRun, verifyFiles, verifyImages } from '../src/core-signatures.js';
+import { onPinnedNode } from './pinned-node.js';
+import { pinsNow } from './pins.js';
 import { takeTurn } from './turn.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -76,9 +78,9 @@ export function run(command, args, { capture = false, input, env, what = `${comm
   return done.stdout;
 }
 
-// The pins of versions.env, KEY to value, read by scripts/versions.
+// The pins of versions.env, KEY to value, read once.
 let pinsRead;
-export const pins = () => (pinsRead ??= pinsFrom(run('sh', [join(ROOT, 'scripts/versions')], { capture: true, what: 'scripts/versions' })));
+export const pins = () => (pinsRead ??= pinsNow());
 
 // `text` with each `${NAME}` put in from `given`, KEY to value.
 const withPins = (text, given) => String(text).replace(/\$\{([A-Z][A-Z0-9_]*)\}/g, (_, name) => {
@@ -602,6 +604,7 @@ const need = (given, ...names) => {
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await onPinnedNode();
   // A release stopped by a signal takes its own registry with it.
   const stageName = `konzilo-release-stage-${process.pid}`;
   for (const [signal, number] of [['SIGINT', 2], ['SIGTERM', 15]]) {

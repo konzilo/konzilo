@@ -871,9 +871,10 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
         const backupStands = backupShown(backup());
         const told = backupStands !== null && (backupStands.none || backupStands.failing.length > 0 || backupStands.refused.length > 0);
         const backedUp = told && await adminLately(incoming.headers.authorization) === true ? backupStands : null;
-        // `others.unconfirmed`: each file but a post's whose change waits for Forgejo's feed to name
-        // who pushed it, which is on its way, an Admin's alone to make (ADR 0008).
-        const unconfirmed = (record?.unconfirmed ?? []).filter(({ post }) => !post).map(({ file }) => ({ file }));
+        // `others.unconfirmed`: each unconfirmed change (intake/unconfirmed.js) no post in the list
+        // tells of: a file's that is no post's, a dataset's with `dataset`, and a post's deletion,
+        // with the post it took, `gone`; with `from` where it is to be another's than an Admin's.
+        const unconfirmed = (record?.unconfirmed ?? []).filter(({ post, gone }) => !post || gone).map(({ file, gone, dataset, from }) => ({ file, ...(gone ? { gone } : {}), ...(dataset ? { dataset } : {}), ...(from ? { from } : {}) }));
         return answerJson(outgoing, 200, { posts, coming: listed, wentOut: coming.out(standing), others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [], unconfirmed }, feeds: failing, sources: failingSources, steps: [...stepFailures.values()], backup: backedUp, reason: record?.reason ?? null, at: record?.at ?? null });
       }
       if (pathname === '/_konzilo/thumbnail') return answerPicture(incoming, outgoing, searchParams.get('of'));

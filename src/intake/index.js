@@ -35,10 +35,11 @@ import { aboutPost, groupBy, inBody, ofPost, ownOf, refuse, stateOf } from './ru
 import { chosenIn } from './settings.js';
 import { consentFile, menuFiles, notFoundFiles, redirectsFile, settingsFiles } from './site-files.js';
 import { readSource, sha256 } from './source.js';
-import { heldChange, heldReason, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, withSourceAccounts } from './source-accounts.js';
+import { keptOfSources } from './kept-of-sources.js';
+import { heldChange, heldReason, NO_PUSHES, ownersNamed, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, sourcesBehind, withSourceAccounts } from './source-accounts.js';
 import { nameIn, readTerms, termFiles, termSourceIn } from './terms.js';
 import { facesOf, reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
-import { notAnAdmin, unconfirmedApart } from './unconfirmed.js';
+import { notAnAdmin, notTheirs, unconfirmedApart } from './unconfirmed.js';
 import { fieldValued, named, say } from './words.js';
 
 // A post's own statuses, of which it is a draft where it names none of them.
@@ -81,6 +82,8 @@ const STATUSES = new Set(POST_STATUSES);
 // `videos(key)`: what the builder's run asked of the services of the videos of the post `key` for
 // its source file as it stands, { source, videos }, or null, where it asked nothing; the ledger's
 // facts for the same source file stand otherwise (videos.js).
+// `pushes`: what is known of the pushes themselves, { by(commit), waits(commit) }
+// (source-accounts.js); nothing where left out.
 // `assume`: in a live preview, the moment it stands at now: a trigger that waits for a post the
 // timeline knows nothing of is taken to happen by the latest of its post's own moments, where that
 // is after it (ADR 0076).
@@ -153,14 +156,15 @@ export function intake(options) {
 
 const sameFaces = (a, b) => JSON.stringify([...a].sort(([one], [other]) => (one < other ? -1 : 1))) === JSON.stringify([...b].sort(([one], [other]) => (one < other ? -1 : 1)));
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null }, excluded, refusedBefore, failedVersionsBefore, faces) {
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null, pushes = NO_PUSHES }, excluded, refusedBefore, failedVersionsBefore, faces) {
   const run = {
     site,
     now: clock,
     nowText: clock.toISOString().replace(/\.\d{3}Z$/, 'Z'),
     several: site.languages.length > 1,
-    ledger: ledger === null ? emptyLedger() : normalLedger(ledger),
+    ledger: ledger === null ? emptyLedger() : ownersNamed(normalLedger(ledger), pushes.by),
     changes,
+    pushes,
     images: heldOriginals(images, changes),
     documents: heldOriginals(documents, changes),
     videos,
@@ -306,9 +310,10 @@ function heldPost(post, run) {
 // A post made from a feed is the feed reader's alone (ADR 0079): a change to its source file by
 // anyone else, which is not back at what was last accepted, is held as a Reviewer's is, whether the
 // file says it is a feed's or its last accepted version did, so that taking away what marks it
-// takes nothing from the feed. One the feed reader released since, by taking away what marks it,
-// is a post like any other, whoever changed it after. A path no one is known to have changed, as
-// in a developer's own checkout, is held to no one.
+// takes nothing from the feed. One whose pusher Forgejo has not named yet waits (unconfirmed.js).
+// One the feed reader released since, by taking away what marks it, is a post like any other,
+// whoever changed it after. A path no one is known to have changed, as in a developer's own
+// checkout, is held to no one.
 const feedReaderLets = (change) => change.feedReader === true || change.released === true;
 
 function feedPostTaken(post, run) {
@@ -387,7 +392,7 @@ function ownStateOf(post, run) {
     post.on = true;
     post.held = true;
     post.notFound = run.chosen.notFound === post.id;
-    refuse(run, post, { reason: say(post.gone ? 'refusal.feed-post-gone' : 'refusal.feed-post', { by: taker.by ?? say('about.someone') }) });
+    refuse(run, post, notTheirs(taker, post.gone ? 'refusal.feed-post-gone' : 'refusal.feed-post', { from: { feed: true } }));
     return;
   }
   // Nor does anything anyone but its source's account changed in a post made from a source, nor
@@ -397,7 +402,7 @@ function ownStateOf(post, run) {
     post.on = true;
     post.held = true;
     post.notFound = run.chosen.notFound === post.id;
-    refuse(run, post, { reason: sourced });
+    refuse(run, post, sourced);
     return;
   }
   if (post.unreadable) {
@@ -791,6 +796,10 @@ function assemble(run, datasets) {
     })), ...versionReports(run)],
     // What became of each declared dataset, and the moments its rows wait for (datasets.js).
     datasets: datasets.datasets,
+    // The data sources whose last run the site does not show (source-accounts.js).
+    sourcesBehind: sourcesBehind(run, datasets.datasets),
+    // What the site still shows of what they wrote, whatever their source files say (kept-of-sources.js).
+    keptOfSources: keptOfSources(run, datasets.datasets),
     termPages: [...(run.termPages ?? [])].map(([key, { term, tag, address }]) => ({ file: termSourceIn(term, tag), title: tag ? nameIn(term, tag) || term.label : term.label, address, ...(run.termOld?.get(key) ? { oldAddresses: [...run.termOld.get(key)].sort() } : {}) })),
     next,
   };

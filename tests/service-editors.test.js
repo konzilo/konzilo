@@ -111,7 +111,7 @@ describe('the service, for editors', () => {
   }));
 
   // ADR 0008: a change only an Admin may make that waits for Forgejo's feed to name who pushed it.
-  test('says which of the files that are no post are on their way while the feed has not named who pushed them', withService({}, async ({ origin, control }) => {
+  test('says which of the files that are no post, and which deletions of a post, are on their way while the feed has not named who pushed them', withService({}, async ({ origin, control }) => {
     control.writeRecord({
       source: 'c2',
       reason: null,
@@ -120,10 +120,10 @@ describe('the service, for editors', () => {
       release: { held: {} },
       refusals: [],
       warnings: [],
-      unconfirmed: [{ file: 'settings.json', commit: 'c2' }, { file: 'pages/aaaaaaaaaaaa.md', commit: 'c2', post: true }],
+      unconfirmed: [{ file: 'settings.json', commit: 'c2' }, { file: 'pages/aaaaaaaaaaaa.md', commit: 'c2', post: true }, { file: 'pages/bbbbbbbbbbbb.md', commit: 'c2', post: true, gone: { id: 'bbbbbbbbbbbb', type: 'page', title: 'Terms' } }, { file: 'datasets/share-price.csv', commit: 'c2', dataset: { name: 'share-price', label: 'Share price' }, from: { source: { field: 'Stock exchange' } } }],
     });
     const { others } = await (await fetch(`${origin}/_konzilo/status`, { headers: { authorization: 'token may-write' } })).json();
-    assert.deepEqual(others.unconfirmed, [{ file: 'settings.json' }]);
+    assert.deepEqual(others.unconfirmed, [{ file: 'settings.json' }, { file: 'pages/bbbbbbbbbbbb.md', gone: { id: 'bbbbbbbbbbbb', type: 'page', title: 'Terms' } }, { file: 'datasets/share-price.csv', dataset: { name: 'share-price', label: 'Share price' }, from: { source: { field: 'Stock exchange' } } }]);
     assert.deepEqual(others.refusals, []);
   }));
 

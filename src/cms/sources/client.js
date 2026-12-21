@@ -90,19 +90,37 @@ export function countShown(names, count, values = {}) {
   return wordsShown({ name, values: { ...values, number: { number: count } } });
 }
 
+// What a held run's count holds that went before that run and the site still shows, as while Forgejo
+// has not named who pushed an earlier one, so that the Admin is told of both.
+export const earlierPostsShown = (earlier) => countShown({ one: 'sources.heldEarlierPosts.one', other: 'sources.heldEarlierPosts.other' }, earlier);
+const earlierRowsShown = (earlier) => countShown({ one: 'sources.heldEarlierRows.one', other: 'sources.heldEarlierRows.other' }, earlier);
+
+// The rows of a dataset a held run would take off the site, { label, count, total, earlier }.
+export function heldRowsShown({ label, count, total, earlier = 0 }) {
+  const rows = countShown({ one: 'sources.heldRows.one', other: 'sources.heldRows.other' }, total, { count: { number: count }, dataset: labelShown(label) });
+  return earlier > 0 ? `${rows} ${earlierRowsShown(earlier)}` : rows;
+}
+
 // Why a run failed, by its kind as the service keeps it (src/sources/failures.js).
 const FAILURES = {
   [SOURCE_FAILURES.THREW]: 'sources.failureThrew',
   [SOURCE_FAILURES.INVALID]: 'sources.failureInvalid',
   [SOURCE_FAILURES.TOO_LARGE]: 'sources.failureTooLarge',
+  [SOURCE_FAILURES.DATASET_TOO_LARGE]: 'sources.failureDatasetTooLarge',
   [SOURCE_FAILURES.NOT_SAVED]: 'sources.failureNotSaved',
 };
 const OTHER_FAILURE = 'sources.failureOther';
 
+// What the last build refused of what a source wrote, a post by its title and a dataset by its
+// label, and one whose last change no one was named for, which may be another's than the source's,
+// as that.
+export const refusedPostShown = ({ title, unconfirmed = false }) => say(unconfirmed ? 'sources.unconfirmedPost' : 'sources.refusedPost', { title });
+export const refusedDatasetShown = ({ label, unconfirmed = false }) => say(unconfirmed ? 'sources.unconfirmedDataset' : 'sources.refusedDataset', { dataset: labelShown(label) });
+
 // Why a run failed, { kind, message, reasons }, in the interface language: its kind's text, with the
 // time a run may take where it took longer, the module's message where it threw, and each reason
 // where its answer was refused: where in the answer it lies and why for one of no shape the core
-// takes, and what was too large, which its words name.
+// takes, and what was too large, which its words name, a dataset with what to do.
 export function sourceFailureShown({ kind, message, reasons }) {
   if (kind === SOURCE_FAILURES.TIMEOUT) {
     const minutes = RUN_TIME / 60_000;

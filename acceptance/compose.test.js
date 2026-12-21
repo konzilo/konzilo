@@ -2189,6 +2189,10 @@ describe('a site in Compose', () => {
       assert.equal(site.state('oauth-client'), client);
       assert.equal(release(), was, 'and builds nothing again');
       assert.equal((await get(`${site.origin.site}/found-by-the-clock/`)).status, 200);
+      // Typesense read its log back on one thread, since more could end it there (ADR 0053), and
+      // search answers.
+      assert.match(site.compose('logs', '--no-log-prefix', 'typesense'), /Starting batch indexer with 1 threads\./);
+      assert.ok((await (await get(`${site.origin.site}/_konzilo/search?q=landscape`)).json()).found > 0, 'search answers');
     });
 
     // A start whose site has changed nothing its dependencies are installed from runs no npm: the
@@ -2319,8 +2323,7 @@ describe('a site with demo content of its own, in Compose', () => {
   const text = async (path) => Buffer.from((await api(`${repository()}/contents/${path}`)).content, 'base64').toString();
 
   before(async () => {
-    // Free of the ceilings: it proves the seed and the first build of content of its own (ADR 0014).
-    site = await makeSite({ name: `accept-own-${process.pid}`, profile: 'free' });
+    site = await makeSite({ name: `accept-own-${process.pid}` });
     pdfs = await writeOwnDemoContent(join(site.directory, 'demo-content'), { documents: true });
     site.up('--build');
     token = site.state('instance-token');

@@ -1,11 +1,12 @@
 // What each file of the server test does alike (server/lib/run.js): works run beside each other, as
-// the budgets' content is written while their server is made; and a host asked though this machine's
-// resolver keeps a name server's failed answer.
+// the budgets' content is written while their server is made; a host asked at the address found for
+// its name; and a foreign host's refusal told from any other failure.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createServer } from 'node:tls';
 
-import { asking, together, wait } from '../server/lib/run.js';
+import { asking, refused, together, wait } from '../server/lib/run.js';
 
 test('runs works beside each other, giving what each gave once all have ended', async () => {
   const order = [];
@@ -41,44 +42,48 @@ test('throws what failed only once every work has ended, so that none goes on be
   }), /the content/, 'the first work\'s failure where more than one failed');
 });
 
-// A host asked where the machine's resolver finds nothing, as it goes on doing for more than a
-// minute once a name server has failed to answer it: `at` holds the address each try was made at,
-// none where the machine's resolver looks the name up.
-const unfound = (at) => async ({ name, address }) => {
-  at.push(address);
-  if (!address) throw Object.assign(new Error(`getaddrinfo ENOTFOUND ${name}`), { code: 'ENOTFOUND' });
-  return { status: 200 };
+test('asks a host at the address found for its name, by that name, checked against the CA\'s roots', async () => {
+  const asked = [];
+  const ask = asking(['the roots'], { find: async (name) => (name === 'git.example.org' ? '192.0.2.7' : assert.fail(`${name} is looked up`)), by: async (options) => {
+    asked.push(options);
+    return { status: 200 };
+  } });
+  assert.deepEqual(await ask({ name: 'git.example.org', path: '/api/healthz' }), { status: 200 });
+  assert.deepEqual(asked, [{ ca: ['the roots'], address: '192.0.2.7', name: 'git.example.org', path: '/api/healthz' }]);
+});
+
+test('throws what the lookup threw, asking no host, and what the host\'s own answer threw, as it is', async () => {
+  const unfound = Object.assign(new Error('getaddrinfo ENOTFOUND git.example.org'), { code: 'ENOTFOUND' });
+  await assert.rejects(asking(undefined, { find: () => Promise.reject(unfound), by: () => assert.fail('a host is asked') })({ name: 'git.example.org' }), unfound);
+  const unverified = Object.assign(new Error('unable to verify the first certificate'), { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' });
+  await assert.rejects(asking(undefined, { find: async () => '192.0.2.7', by: () => Promise.reject(unverified) })({ name: 'git.example.org' }), unverified);
+});
+
+// A server that has no certificate for any name, as a site's web server has none for a foreign one:
+// it ends the handshake with an alert.
+const refusing = async (work) => {
+  const server = createServer({});
+  server.on('tlsClientError', () => {});
+  await new Promise((listening) => server.listen(0, '127.0.0.1', listening));
+  try {
+    await work(asking(undefined, { find: async () => '127.0.0.1' })({ name: 'elsewhere.example.org', port: server.address().port }));
+  } finally {
+    server.close();
+  }
 };
 
-test('asks the name server itself where this machine\'s resolver keeps a failed answer, until it gives the name\'s address', async () => {
-  const at = [];
-  let looked = 0;
-  const ask = asking(undefined, { every: 1, by: unfound(at), look: async (name) => {
-    assert.equal(name, 'git.example.org');
-    looked += 1;
-    if (looked < 5) throw Object.assign(new Error('queryA ESERVFAIL'), { code: 'ESERVFAIL' });
-    return ['192.0.2.7'];
-  } });
-  assert.deepEqual(await ask({ name: 'git.example.org' }), { status: 200 });
-  assert.equal(at.at(-1), '192.0.2.7');
-  assert.equal(looked, 5);
+test('takes a server\'s own refusal of a foreign host, its alert, for a refusal', async () => {
+  await refusing((asked) => refused(asked, 'no certificate for it'));
+  // As the site's web server words it, by when the alert came to be read.
+  for (const error of [
+    Object.assign(new Error('40E2AFEE01000000:error:0A000438:SSL routines:ssl3_read_bytes:tlsv1 alert internal error:ssl/record/rec_layer_s3.c:921:SSL alert number 80\n'), { code: 'ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR' }),
+    Object.assign(new Error('write EPROTO 40E2AFEE01000000:error:0A000438:SSL routines:ssl3_read_bytes:tlsv1 alert internal error:ssl/record/rec_layer_s3.c:921:SSL alert number 80\n'), { code: 'EPROTO' }),
+  ]) await refused(Promise.reject(error), 'no certificate for it');
 });
 
-test('gives up on a name no server knows once its time is out, with what the resolver said', async () => {
-  const at = [];
-  const ask = asking(undefined, { every: 1, within: 30, by: unfound(at), look: async () => {
-    throw Object.assign(new Error('queryA ENOTFOUND'), { code: 'ENOTFOUND' });
-  } });
-  await assert.rejects(ask({ name: 'git.example.org' }), /getaddrinfo ENOTFOUND git\.example\.org/);
-  assert.ok(at.length > 1, 'tried again first');
-});
-
-test('throws at once what is no failed lookup, such as a refused certificate', async () => {
-  let tries = 0;
-  const ask = asking(undefined, { every: 1, by: async () => {
-    tries += 1;
-    throw Object.assign(new Error('unable to verify the first certificate'), { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' });
-  }, look: async () => assert.fail('no name is looked up') });
-  await assert.rejects(ask({ name: 'git.example.org' }), /unable to verify/);
-  assert.equal(tries, 1);
+test('takes neither a failed lookup, nor a server that is away, nor an answer, for a foreign host\'s refusal', async () => {
+  const lookup = Object.assign(new Error('getaddrinfo ENOTFOUND elsewhere.example.org'), { code: 'ENOTFOUND' });
+  await assert.rejects(refused(Promise.reject(lookup), 'no certificate for it'), /no certificate for it: .*not refused by the server, but: getaddrinfo ENOTFOUND elsewhere\.example\.org/);
+  await assert.rejects(refused(Promise.reject(Object.assign(new Error('connect ECONNREFUSED 192.0.2.7:443'), { code: 'ECONNREFUSED' })), 'no certificate for it'), /ECONNREFUSED/);
+  await assert.rejects(refused(Promise.resolve({ status: 200 }), 'no certificate for it'), /no certificate for it: it answered with 200/);
 });

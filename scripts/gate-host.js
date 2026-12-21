@@ -146,7 +146,7 @@ const PRESSURE = { 1: 'normal', 2: 'warning', 4: 'critical' };
 
 // A sample, `record`, from what was read at `at`, with rates from `previous`, the `state` the
 // sample before gave, and `state` for the next. `context`: what the run does now, its commit,
-// phase, profile and why this sample was taken. `containers`: containersOf()'s reading, or
+// phase and why this sample was taken. `containers`: containersOf()'s reading, or
 // { missing: why } where none was taken.
 export function sampleOf({ at, vmStat, swap, pressure, processes, diskFreeBytes, containers, previous = null, context = {} }) {
   const missing = {};

@@ -6,19 +6,20 @@
 // posts, each a source file of its type marked as the source's, its datasets' rows, and the files
 // it attaches, as documents. A site that declares no source runs nothing and reaches nothing.
 //
-// A run that fails, or whose answer the core's check refuses, changes nothing the source wrote, and
-// the next run is handed the state of the last success. A run that would withdraw most of the
-// source's posts, or remove most of a dataset's rows, as the last build published them and as the
-// build's deletion guard counts most (ADR 0028), is held back, nothing of it written and its state
-// not kept, until an Admin confirms it, which writes it and is the build guard's yes for exactly
-// what it removes; a later run that would not is written as usual and ends the hold, and one that
-// still would takes its place. Nothing is run while an Admin's purge waits or runs, as a save would
-// start it again (ADR 0078), and a run a purge comes in the middle of is no failure: it is run again
-// as soon as the purge is over. A source an Admin turned off is not run at all, and what it wrote
-// stays as it is: a run it is turned off in the middle of is kept as no run at all, nothing of it
-// written, and one being written just then is written and kept before the Admin is told the source
-// is off. One turned on an Admin may also run at once, outside its interval, so that a key just set
-// is tried.
+// A run that fails, whose answer the core's check refuses, or that would make a dataset larger than
+// the build takes, changes nothing the source wrote, and the next run is handed the state of the last
+// success. A run that would withdraw most of the
+// source's posts, or remove most of a dataset's rows, as the site shows them, with what earlier runs
+// removed that it still shows, and as the build's deletion guard counts most (ADR 0028), is held
+// back, nothing of it written and its state not kept, until an Admin confirms it, which writes it
+// and is the build guard's yes for exactly what it removes; a later run that would not is written as
+// usual and ends the hold, and one that still would takes its place. Nothing is run while an Admin's
+// purge waits or runs, as a save would start it again (ADR 0078), and a run a purge comes in the
+// middle of is no failure: it is run again as soon as the purge is over. A source an Admin turned
+// off is not run at all, and what it wrote stays as it is: a run it is turned off in the middle of is
+// kept as no run at all, nothing of it written, and one being written just then is written and kept
+// before the Admin is told the source is off. One turned on an Admin may also run at once, outside
+// its interval, so that a key just set is tried.
 
 import { randomUUID } from 'node:crypto';
 
@@ -36,6 +37,16 @@ import { documentEntryText, mostOf, postKey, postVersion, rowKeysIn, sourcePostF
 
 const folderOf = (path) => path.slice(0, path.lastIndexOf('/'));
 const documentKey = (field, name) => JSON.stringify([field, name]);
+// The most seconds a run waits for the build under way, which is over within a minute or two.
+const BUILD_WAIT = 180;
+// How many of what a run counts as gone, `gone`, went before it, where any did.
+const earlierOf = (gone) => (gone.length > 0 ? { earlier: gone.length } : {});
+// Why a run may not be written that would take the dataset `dataset` past a limit, `past` as
+// pastLimit() gives it, as a failure's reason.
+const pastReason = ({ limit, size, most }, dataset) => ({
+  name: limit === 'rows' ? 'sourceAnswer.datasetRows' : 'sourceAnswer.datasetBytes',
+  values: { dataset: { field: dataset.label }, [limit]: { number: size }, most: { number: most } },
+});
 const inLibrary = (path) => path.startsWith(`${DOCUMENT_LIBRARY_FOLDER}/`);
 
 // What stands in a failure for the value of a secret setting.
@@ -98,15 +109,21 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
   for (const { name, id, commit } of build.grants()) if (commit === null) build.ungrant(name, id);
 
   // What `answer`, checked, writes for the source `name`, against what the source repository holds
-  // now and the posts the source wrote before: { changes, items, gone, posts, datasets, granted },
+  // now and the posts the source wrote before: { changes, items, gone, posts, datasets, granted, ahead },
   // `changes` as forgejoWriter() commits them, `items` the posts it puts and `gone` the keys of those
-  // it withdraws, as the records keep them, `posts` how many of the source's posts the last build
-  // published would be gone of how many, with the titles of those gone, `datasets` how many of the
-  // rows of each dataset the last build published would be gone of how many, and `granted` those
-  // gone, as the build's deletion guard is told them: each counted once, whichever run since that
-  // build removed it, and none an Admin has said yes to already, so that what reaches one build is
-  // held once. Throws where the source repository cannot be read, or holds a dataset's file that
-  // cannot be read.
+  // it withdraws, as the records keep them, `posts` how many of the source's posts the site shows
+  // would be gone of how many, with the titles of those gone, `datasets` how many of the rows of
+  // each dataset the site shows would be gone of how many, both with `earlier`, where any were, how
+  // many of those gone were removed before this run, and `granted` those gone, as the build's
+  // deletion guard is told them: each counted once, whichever run removed it, and none an Admin has
+  // said yes to already, so that what reaches one build is held once. What the site shows is what
+  // the last release published, and what it keeps though the source no longer says it, as while a
+  // removal waits for Forgejo to name its push or is refused (build/kept.js); that is counted only
+  // where this run withdraws a post, or changes the dataset, itself. `ahead` says that the run
+  // removes something an earlier one added that the site does not show yet, and which a build under
+  // way may be bringing to it. Or { failure }, `dataset-too-large`, where the run would make a
+  // dataset larger than the build takes, so that nothing of it is to be written. Throws where the
+  // source repository cannot be read, or holds a dataset's file that cannot be read.
   const planOf = async (name, answer, described) => {
     const writer = writerOf(name);
     writer.forget();
@@ -217,9 +234,11 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       for (const original of new Set(dropped)) if (!named.has(original)) changes.push({ path: original, gone: true });
     }
 
-    // What the last build published, and what an Admin has said yes to removing already.
+    // What the last build published, what of it the source no longer says, and what an Admin has said
+    // yes to removing already.
     const last = build.record();
     const release = last?.release ?? null;
+    const kept = { posts: {}, datasets: {}, ...release?.kept };
     const yes = mergedGranted(build.grants().filter((one) => one.name === name));
     const yesPosts = new Set(yes.posts);
 
@@ -228,38 +247,66 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     for (const key of gone) after.delete(known.get(key).path);
     for (const { path } of items) after.add(path);
     const posted = last?.posts ?? {};
-    const published = release?.held ? Object.keys(release.held).filter((path) => posted[path]?.source === name || wrote.has(path)) : [...wrote];
+    const keptPosts = gone.length > 0 ? Object.keys(kept.posts).filter((path) => kept.posts[path].source === name || wrote.has(path)) : [];
+    const published = release?.held ? [...Object.keys(release.held).filter((path) => posted[path]?.source === name || wrote.has(path)), ...keptPosts] : [...wrote];
     const pathsGone = published.filter((path) => !after.has(path) && !yesPosts.has(postKey(path)));
     const postsGone = pathsGone.map(postKey);
-    // The title of each post gone, as the source last wrote it, or as the last build published it,
-    // in the order of the titles, since the posts gone may be of more than one run.
+    const withdrawn = new Set(gone.map((key) => known.get(key).path));
+    // The title of each post gone, as the source last wrote it, or as the site shows it, in the
+    // order of the titles, since the posts gone may be of more than one run.
     const titleOf = new Map([...known.values()].map((item) => [item.path, item.title]));
-    const titles = pathsGone.map((path) => titleOf.get(path) ?? posted[path]?.title ?? path).sort((one, other) => one.localeCompare(other));
+    const titles = pathsGone.map((path) => titleOf.get(path) ?? kept.posts[path]?.title ?? posted[path]?.title ?? path).sort((one, other) => one.localeCompare(other));
     const granted = { posts: postsGone, rows: {} };
 
+    let ahead = release?.held ? [...withdrawn].some((path) => !published.includes(path)) : false;
     const datasets = [];
+    const past = [];
     for (const [dataset, change] of Object.entries(answer.rows)) {
       const declared = described.datasets[dataset];
       const path = datasetFile(dataset);
       const file = await writer.fileOf(path);
       const written = withRows(file?.text ?? null, declared, described.languages, change);
       if (written.problems) throw new Error(`the source file of the dataset ${dataset} cannot be read: ${written.problems.map(({ reason }) => reason.name).join(', ')}`);
+      if (written.past) {
+        past.push({ at: `rows[${JSON.stringify(dataset)}]`, reason: pastReason(written.past, declared) });
+        continue;
+      }
       changes.push({ path, text: written.text });
+      // The commit the site's rows are of, null where it shows none of the dataset's.
+      const stays = Object.hasOwn(kept.datasets, dataset);
+      if (stays && written.text === file?.text) continue;
+      const shownAt = stays ? kept.datasets[dataset] : release?.source;
       let then = null;
-      if (release?.source) {
+      if (shownAt) {
         try {
-          then = await writer.fileOf(path, release.source);
+          then = await writer.fileOf(path, shownAt);
         } catch {
           // A commit no longer held, as after a purge, tells nothing: the file as it stands does.
         }
       }
-      const rowsThen = rowKeysIn((then ?? file)?.text ?? null, declared, described.languages) ?? rowKeysIn(file?.text ?? null, declared, described.languages);
+      const rowsThen = stays && shownAt === null ? [] : rowKeysIn((then ?? file)?.text ?? null, declared, described.languages);
       const yesRows = new Set(yes.rows[dataset] ?? []);
       const rowsGone = rowsThen.filter((key) => !written.after.has(key) && !yesRows.has(key));
-      datasets.push({ name: dataset, label: declared.label, count: rowsGone.length, total: rowsThen.length });
+      const removed = new Set(written.keys);
+      const shown = new Set(rowsThen);
+      ahead ||= written.keys.some((key) => !shown.has(key));
+      datasets.push({ name: dataset, label: declared.label, count: rowsGone.length, total: rowsThen.length, ...earlierOf(rowsGone.filter((key) => !removed.has(key))) });
       if (rowsGone.length > 0) granted.rows[dataset] = rowsGone;
     }
-    return { changes, items, gone, posts: { count: postsGone.length, total: published.length, titles }, datasets, granted };
+    if (past.length > 0) return { failure: { kind: SOURCE_FAILURES.DATASET_TOO_LARGE, reasons: past } };
+    return { changes, items, gone, posts: { count: postsGone.length, total: published.length, titles, ...earlierOf(pathsGone.filter((path) => !withdrawn.has(path))) }, datasets, granted, ahead };
+  };
+
+  // What planOf() gives, asked again once the build under way, or the one asked for, is over, where
+  // the run removes what that build may bring to the site: counted by the record before it, the run
+  // would look small, and the guard would stop the build after it with no Admin asked (ADR 0028). A
+  // build that takes too long is waited for no more, and a purge is not waited for.
+  const planned = async (name, answer, described) => {
+    const plan = await planOf(name, answer, described);
+    if (!plan.ahead) return plan;
+    let waited = 0;
+    for (; waited < BUILD_WAIT && (build.isBuilding() || build.requested()) && !paused(); waited += 1) await pause(1000);
+    return waited === 0 ? plan : planOf(name, answer, described);
   };
 
   // Writes `plan` for the source `name` in one commit, where it changes anything, and keeps the run
@@ -318,12 +365,13 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     if (paused()) return { paused: true };
     let plan = null;
     try {
-      plan = await planOf(name, checked.answer, described);
+      plan = await planned(name, checked.answer, described);
     } catch (error) {
       warn(`The data source ${name} could not tell what its run changes: ${error.message}`);
     }
     if (records.of(name).off) return { off: true };
     if (plan === null) return failed({ kind: SOURCE_FAILURES.NOT_SAVED });
+    if (plan.failure) return failed(plan.failure);
     if (mostOf(plan.posts.count, plan.posts.total) || plan.datasets.some(({ count, total }) => mostOf(count, total))) {
       records.hold(name, { at, held: { answer: checked.answer, posts: plan.posts, datasets: plan.datasets.filter(({ count }) => count > 0) } });
       return { ran: 'held' };
@@ -411,12 +459,14 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       }
       let plan;
       try {
-        plan = await planOf(name, checked.answer, described);
+        plan = await planned(name, checked.answer, described);
       } catch (error) {
         warn(`The data source ${name} could not tell what its held run changes: ${error.message}`);
-        const failure = { kind: SOURCE_FAILURES.NOT_SAVED };
-        records.failed(name, { at: when, failure });
-        return { failure };
+        plan = { failure: { kind: SOURCE_FAILURES.NOT_SAVED } };
+      }
+      if (plan.failure) {
+        records.failed(name, { at: when, failure: plan.failure });
+        return { failure: plan.failure };
       }
       const written = await write(name, plan, { at: when, ran: new Date(held.at), state: checked.answer.state, message: `Run the data source ${name}, held back until ${by} confirmed it`, granted: true });
       if (written.failure) records.failed(name, { at: when, failure: written.failure });

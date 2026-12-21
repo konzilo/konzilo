@@ -34,6 +34,7 @@ describe('what a status says', () => {
     assert.deepEqual(draft.details, []);
     assert.equal(statusWords({ status: 'held-back', at: '2026-11-10T09:00:00Z', heldBy: heldBy('moment', { at: '2026-11-10T09:00:00Z' }) }, moment).words, 'Held back: goes live <2026-11-10T09:00:00Z> with its publishing set, when ‘The press release’ is due.');
     assert.equal(statusWords({ status: 'held-back', at: null, heldBy: heldBy('refused') }, moment).words, 'Held back: waits for its publishing set, since ‘The press release’ cannot be published.');
+    assert.equal(statusWords({ status: 'held-back', at: null, heldBy: heldBy('unconfirmed') }, moment).words, 'Held back: waits for its publishing set, until Forgejo has confirmed who saved ‘The press release’.');
     assert.equal(statusWords({ status: 'held-back', at: null, heldBy: heldBy('triggers') }, moment).words, 'Held back: waits for its publishing set, since ‘The press release’ waits for its triggers.');
     const translation = statusWords({ status: 'held-back', at: null, heldBy: heldBy('draft', { translation: true, title: 'Pressmeddelandet' }) }, moment);
     assert.equal(translation.words, 'Held back: waits for its publishing set, since its translation ‘Pressmeddelandet’ is still a draft. To let it go out alone, turn off ‘Publish the translations together’ on the post.');
@@ -184,6 +185,24 @@ describe('what a status says', () => {
       useInterfaceLanguage('sv');
       assert.equal(statusWords({ status: 'being-published', waitsForFeed: true, stillShown: true }).words, 'Publiceras när Forgejo har bekräftat att en Admin sparade ändringen. Tills dess ser besökare den förra versionen.');
       assert.equal(statusWords({ status: 'being-published', waitsForFeed: true, stillShown: false }).words, 'Publiceras när Forgejo har bekräftat att en Admin sparade ändringen.');
+    } finally {
+      useInterfaceLanguage('en');
+    }
+  });
+
+  // A change to a feed's or a data source's post waits for the feed reader or the source to be named.
+  test('goes live once Forgejo has confirmed that it comes from the feed or the data source, in each language', () => {
+    const waits = (from, stillShown) => statusWords({ status: 'being-published', waitsForFeed: true, from, stillShown });
+    const feed = { feed: true };
+    const source = { source: { field: { en: 'Stock exchange', sv: 'Börsen' } } };
+    assert.deepEqual(waits(feed, true), { tone: 'busy', words: 'Goes live once Forgejo has confirmed that it comes from the feed. Until then visitors see the last version.', details: [] });
+    assert.equal(waits(feed, false).words, 'Goes live once Forgejo has confirmed that it comes from the feed.');
+    assert.equal(waits(source, true).words, 'Goes live once Forgejo has confirmed that it comes from the data source Stock exchange. Until then visitors see the last version.');
+    assert.equal(waits(source, false).words, 'Goes live once Forgejo has confirmed that it comes from the data source Stock exchange.');
+    try {
+      useInterfaceLanguage('sv');
+      assert.equal(waits(feed, false).words, 'Publiceras när Forgejo har bekräftat att inlägget kommer från flödet.');
+      assert.equal(waits(source, true).words, 'Publiceras när Forgejo har bekräftat att ändringen kommer från datakällan Börsen. Tills dess ser besökare den förra versionen.');
     } finally {
       useInterfaceLanguage('en');
     }

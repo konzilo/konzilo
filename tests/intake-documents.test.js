@@ -94,13 +94,18 @@ const sourced = (more = {}) => report({ file: ANNUAL, source: { name: 'exchange'
 // the post, its changes, and the originals in the source's LFS.
 function history(given, ...steps) {
   let ledger = null;
-  return steps.map(([files, changes, originals]) => {
+  return steps.map(([files, changes, originals, pushes]) => {
     const present = Object.fromEntries(Object.entries({ ...library({ [ANNUAL]: entry() }), ...files }).filter(([, contents]) => contents !== undefined));
-    const result = run(present, given, { ledger, changes, documents: seam(originals).documents });
+    const result = run(present, given, { ledger, changes, documents: seam(originals).documents, ...(pushes ? { pushes } : {}) });
     ledger = result.ledger;
     return result;
   });
 }
+
+// What is known of the pushes of `logins`, who pushed each commit, and of the commits `waiting`,
+// whose pusher Forgejo has not named yet.
+const known = (logins, ...waiting) => ({ by: (commit) => logins[commit], waits: (commit) => waiting.includes(commit) });
+const unnamed = (commit, ...paths) => Object.fromEntries(paths.map((path) => [path, { by: null, admin: false, reviewer: false, feedReader: false, commit }]));
 
 describe('a document a data source\'s account changed', () => {
   test('is the site\'s where the account added it, and the ledger remembers it as the source\'s', () => {
@@ -152,6 +157,66 @@ describe('a document a data source\'s account changed', () => {
     const found = result.refusals.find((one) => one.name === 'refusal.source-account');
     assert.deepEqual(found?.values, { by: 'source-exchange', file: ENTRY });
     assert.ok(result.ledger.entries[ANNUAL], 'the ledger still knows the entry as the Editor\'s');
+  });
+
+  // ADR 0008: Forgejo may name who pushed a change after a build has read it.
+  test('is still an Editor\'s where a build read the account\'s change to it, or its deletion, before anyone was named for it', () => {
+    const editors = [{ [THE_POST]: report({ file: ANNUAL }) }, pushed('ebba', THE_POST, ENTRY, ORIGINAL)];
+    for (const change of [library({ [ANNUAL]: entry({ title: 'Taken over' }) }), { [ENTRY]: undefined }]) {
+      const files = { [THE_POST]: report({ file: ANNUAL }), ...change };
+      const [first, , named] = history(withSource, editors, [files, unnamed('p2', ENTRY)], [files, pushed('source-exchange', ENTRY), undefined, known({ p2: 'source-exchange' })]);
+      assert.deepEqual(named.refusals.find((one) => one.name === 'refusal.source-account')?.values, { by: 'source-exchange', file: ENTRY });
+      assert.deepEqual(named.ledger.entries[ANNUAL], first.ledger.entries[ANNUAL]);
+    }
+  });
+
+  test('is not the source\'s to change or to delete where a build took it before anyone was named for it, until the source is named', () => {
+    const editors = [{ [THE_POST]: report({ file: ANNUAL }) }, { ...pushed('ebba', THE_POST), ...unnamed('p1', ENTRY, ORIGINAL) }];
+    for (const change of [library({ [ANNUAL]: entry({ title: 'Taken over' }) }), { [ENTRY]: undefined }]) {
+      const files = { [THE_POST]: report({ file: ANNUAL }), ...change };
+      const changes = pushed('source-exchange', ENTRY);
+      const [first, meanwhile, named] = history(withSource, editors, [files, changes], [files, changes, undefined, known({ p1: 'ebba' })]);
+      assert.deepEqual(first.refusals, [], 'the Editor\'s own document goes live at once');
+      assert.deepEqual(meanwhile.refusals.map(({ name, values }) => ({ name, values })), [{ name: 'refusal.source-document-unconfirmed', values: { by: 'source-exchange', file: ENTRY } }]);
+      assert.deepEqual(meanwhile.ledger.entries, first.ledger.entries, 'whose it is stays unknown');
+      assert.deepEqual(named.refusals.map(({ name, values }) => ({ name, values })), [{ name: 'refusal.source-account', values: { by: 'source-exchange', file: ENTRY } }]);
+      assert.equal(named.ledger.entries[ANNUAL].fromSource, undefined);
+      for (const result of [meanwhile, named]) assert.ok(result.keep.includes('reports/annual.md'));
+    }
+  });
+
+  test('is whose the first named push says where more than one push of it was named late', () => {
+    const files = (title) => ({ [THE_POST]: report({ file: ANNUAL }), ...library({ [ANNUAL]: entry({ title }) }) });
+    const late = (commit) => ({ ...pushed('ebba', THE_POST, ORIGINAL), ...unnamed(commit, ENTRY) });
+    const steps = [[files('An Editor\'s'), late('p1')], [files('Taken over'), late('p2')]];
+    const result = history(withSource, ...steps, [files('Taken over'), pushed('source-exchange', ENTRY), undefined, known({ p1: 'ebba', p2: 'source-exchange' })]).at(-1);
+    assert.equal(result.refusals[0]?.name, 'refusal.source-account');
+    assert.equal(result.ledger.entries[ANNUAL].fromSource, undefined);
+  });
+
+  test('is no longer the source\'s where someone no one is named for changed what the source wrote, until the source is named', () => {
+    const wrote = [{ [THE_POST]: sourced() }, pushed('source-exchange', THE_POST, ENTRY, ORIGINAL)];
+    const edited = { [THE_POST]: sourced(), ...library({ [ANNUAL]: entry({ title: 'Edited' }) }) };
+    const again = { [THE_POST]: sourced(), ...library({ [ANNUAL]: entry({ title: 'Written again' }) }) };
+    const steps = [wrote, [edited, { ...pushed('source-exchange', THE_POST, ORIGINAL), ...unnamed('p2', ENTRY) }]];
+    const changes = pushed('source-exchange', THE_POST, ENTRY, ORIGINAL);
+    assert.equal(history(withSource, ...steps, [again, changes]).at(-1).refusals[0]?.name, 'refusal.source-document-unconfirmed');
+    assert.equal(history(withSource, ...steps, [again, changes, undefined, known({ p2: 'ebba' })]).at(-1).refusals[0]?.name, 'refusal.source-account');
+    const own = history(withSource, ...steps, [again, changes, undefined, known({ p2: 'source-exchange' })]).at(-1);
+    assert.deepEqual([own.refusals, own.ledger.entries[ANNUAL].fromSource], [[], 'exchange']);
+  });
+
+  test('waits with each post that names it where the source corrects what it wrote before Forgejo has named its first push', () => {
+    const wrote = [{ [THE_POST]: sourced() }, unnamed('p1', THE_POST, ENTRY, ORIGINAL)];
+    const corrected = { [THE_POST]: sourced(), ...library({ [ANNUAL]: entry({ title: 'Corrected' }) }) };
+    const changes = pushed('source-exchange', THE_POST, ENTRY, ORIGINAL);
+    const [, waiting, named] = history(withSource, wrote, [corrected, changes, undefined, known({}, 'p1')], [corrected, changes, undefined, known({ p1: 'source-exchange' })]);
+    assert.deepEqual(waiting.refusals, []);
+    assert.deepEqual(waiting.unconfirmed, [{ file: THE_POST, commit: 'p1', post: true, from: { document: true } }]);
+    assert.equal(waiting.posts.find(({ file }) => file === THE_POST).state, 'unconfirmed');
+    assert.deepEqual(named.refusals, []);
+    assert.deepEqual(named.ledger.entries[ANNUAL].fromSource, 'exchange');
+    assert.match(String(contentsOf(named, 'documents/annual-report-2026.json')), /Corrected/);
   });
 
   test('is none the site takes where the account of a source taken out added it', () => {

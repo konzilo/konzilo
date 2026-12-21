@@ -10,6 +10,7 @@ export const RUN_TIME = 120_000;
 // refused as the source wrote it, which the build's record says (refusedOf() of
 // src/service/source-records.js): `timeout`, past the time a run may take; `threw`, with the
 // module's message; `invalid`, naming what in its answer is of no shape the core takes;
-// `too-large`, its answer or its state over its limit; and `not-saved`, where what it gave could
-// not be written to the source repository.
-export const SOURCE_FAILURES = Object.freeze({ TIMEOUT: 'timeout', THREW: 'threw', INVALID: 'invalid', TOO_LARGE: 'too-large', NOT_SAVED: 'not-saved' });
+// `too-large`, its answer or its state over its limit; `dataset-too-large`, naming each dataset its
+// rows would make larger than a dataset may be; and `not-saved`, where what it gave could not be
+// written to the source repository.
+export const SOURCE_FAILURES = Object.freeze({ TIMEOUT: 'timeout', THREW: 'threw', INVALID: 'invalid', TOO_LARGE: 'too-large', DATASET_TOO_LARGE: 'dataset-too-large', NOT_SAVED: 'not-saved' });

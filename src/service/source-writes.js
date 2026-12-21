@@ -5,7 +5,7 @@
 
 import { createHash } from 'node:crypto';
 
-import { compareRows, rowKey, sourceRows, sourceText } from '../format/datasets.js';
+import { bytesOf, compareRows, pastLimit, rowKey, rowsOfFile, sourceRows, sourceText } from '../format/datasets.js';
 import { momentOf } from '../format/moment.js';
 import { SOURCE_ITEM } from '../format/source-post.js';
 
@@ -68,21 +68,26 @@ function rowValues(row, dataset, languages) {
 }
 
 // The key of each row a dataset's source file, `text`, holds, each as rowKey() gives it, on a site in
-// `languages`: none where there is no file, and null where it holds what sourceRows() refuses.
+// `languages`: none where there is no file. One that holds what sourceRows() refuses, as where the
+// dataset is declared otherwise since the site took the file, is read as the build's deletion guard
+// reads the rows the site shows (intake/guard.js), so that both count the same.
 export function rowKeysIn(text, dataset, languages) {
   if (text === null) return [];
-  const read = sourceRows(text, dataset, languages);
-  return read.problems ? null : read.rows.map((row) => rowKey(dataset, row.values));
+  const read = sourceRows(text, dataset, languages, { anySize: true });
+  return read.problems ? rowsOfFile(text, dataset.key).map(({ key }) => key) : read.rows.map((row) => rowKey(dataset, row.values));
 }
 
 // A dataset's source file, `text`, or null where there is none, with `change`, { put, remove }, as
 // the checked answer holds it, on a site in `languages`: { text, count, total, keys, after }, `count`
 // the rows the file held that the change removes of the `total` it held, `keys` each as rowKey()
-// gives it, and `after` the key of every row the file holds with the change, a Set; or { problems },
-// where the file holds what sourceRows() refuses. A row put replaces the row of its key, or is
-// added; a row removed that the file does not hold removes nothing.
+// gives it, and `after` the key of every row the file holds with the change, a Set; { problems },
+// where the file holds what sourceRows() refuses, but for its size, so that a file larger than a
+// dataset may be is written again once a change makes it fit; or { past }, as pastLimit() gives it,
+// where the file would be larger than a dataset may be, which no build would take. A row put
+// replaces the row of its key, or is added; a row removed that the file does not hold removes
+// nothing.
 export function withRows(text, dataset, languages, change) {
-  const read = text === null ? { rows: [] } : sourceRows(text, dataset, languages);
+  const read = text === null ? { rows: [] } : sourceRows(text, dataset, languages, { anySize: true });
   if (read.problems) return { problems: read.problems };
   const rows = new Map(read.rows.map((row) => [rowKey(dataset, row.values), { values: row.values }]));
   const held = new Set(rows.keys());
@@ -96,8 +101,10 @@ export function withRows(text, dataset, languages, change) {
     const key = rowKey(dataset, rowValues(row, dataset, languages));
     if (rows.delete(key) && held.has(key)) keys.push(key);
   }
-  const sorted = [...rows.values()].sort((a, b) => compareRows(a, b, dataset.key));
-  return { text: sourceText(dataset, languages, sorted), count: keys.length, total, keys, after: new Set(rows.keys()) };
+  const written = sourceText(dataset, languages, [...rows.values()].sort((a, b) => compareRows(a, b, dataset.key)));
+  const past = pastLimit({ rows: rows.size, bytes: bytesOf(written) });
+  if (past) return { past };
+  return { text: written, count: keys.length, total, keys, after: new Set(rows.keys()) };
 }
 
 // An unusually large share, as the build's deletion guard counts one (ADR 0028): more than half of

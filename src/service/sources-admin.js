@@ -22,6 +22,9 @@ const BELOW = /^\/([a-z][a-z0-9]*(?:-[a-z0-9]+)*)(?:\/(run|confirm))?$/;
 const SETTINGS_LIMIT = 64 * 1024;
 const CONFIRM_LIMIT = 1024;
 
+// The failures of a confirmed run whose answer fits the site description, and which was not written.
+const NOT_WRITTEN = new Set([SOURCE_FAILURES.NOT_SAVED, SOURCE_FAILURES.DATASET_TOO_LARGE]);
+
 // The page's answers. `store`: as store.js opens it, or null. `sources`: the data sources' duty, as
 // sources.js gives it, or null. `site()`: the site description in use, as checked. `record()`: the
 // last build's record, as record.js reads it, which says what it refused. `adminOf(credential)`:
@@ -35,13 +38,14 @@ const CONFIRM_LIMIT = 1024;
 // 200 `{ written: true }`, or refused: 409 `{ held: false }` where no run is held, 409 `{ held }`,
 // the `at` of the run held now, where it is another, 409 `{ failure }` where the held answer no
 // longer fits the site description, `invalid` or `too-large` with its reasons, 423 `{ purging: true }`
-// while an Admin's purge waits or runs, and 502 `{ failure }`, `not-saved`, where it could not be
-// written. A request without `at` as text is answered 400. A run at once, `POST …/<name>/run`, is
-// answered once it is over, 200 with how it went, `ran`, `succeeded`, `held` or `failed`, with the
-// `failure` kept where it failed, beside the sources as they then stand; or refused: 409
-// `{ off: true }` for a source turned off, and 409 `{ paused: true }` while an Admin's purge waits
-// or runs, or where one came in the middle of the run, which is then kept as no run at all; or 502
-// `{ broke: true }` where the run broke off without an outcome, which the service's log says why.
+// while an Admin's purge waits or runs, and 502 `{ failure }`, `not-saved` or `dataset-too-large`,
+// where it could not be written. A request without `at` as text is answered 400. A run at once,
+// `POST …/<name>/run`, is answered once it is over, 200 with how it went, `ran`, `succeeded`,
+// `held` or `failed`, with the `failure` kept where it failed, beside the sources as they then
+// stand; or refused: 409 `{ off: true }` for a source turned off, and 409 `{ paused: true }` while
+// an Admin's purge waits or runs, or where one came in the middle of the run, which is then kept as
+// no run at all; or 502 `{ broke: true }` where the run broke off without an outcome, which the
+// service's log says why.
 // A save that turns a source off, `PUT …/<name>` with `off` true, is answered once no run of the
 // source is being written, with the sources as they then stand: a run under way is kept as no run
 // at all from then on, so that nothing is written or kept of a source after its Admin is told it
@@ -88,7 +92,7 @@ export function sourcesPage({ store, sources, site, record = () => null, adminOf
         if (done.none) return answerJson(outgoing, 409, { held: false });
         if (done.held) return answerJson(outgoing, 409, { held: done.held });
         if (done.paused) return answerJson(outgoing, 423, { purging: true });
-        if (done.failure) return answerJson(outgoing, done.failure.kind === SOURCE_FAILURES.NOT_SAVED ? 502 : 409, { failure: done.failure });
+        if (done.failure) return answerJson(outgoing, NOT_WRITTEN.has(done.failure.kind) ? 502 : 409, { failure: done.failure });
         return answerJson(outgoing, 200, { written: true });
       }
 

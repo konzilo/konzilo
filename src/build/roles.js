@@ -3,11 +3,11 @@
 // a commit's pusher never changes, and it asks only for what has happened since.
 //
 // The feed writes a push down a moment after it, from a queue that may fall behind. A build waits
-// a moment for its new commits, and a commit still unnamed then is waited for on: a change only an
-// Admin may make, last made by it, is held at the version last accepted (src/intake/unconfirmed.js),
-// the builder asks the feed again about every 15 seconds between builds, and asks for a build
-// once the feed names it, or once it has waited ten minutes, after which it is refused. The pushes
-// it waits for are kept in its folder, so that a restart goes on waiting for them.
+// a moment for its new commits, and a commit still unnamed then is waited for on: an unconfirmed
+// change (src/intake/unconfirmed.js) last made by it is held at the version last accepted, the
+// builder asks the feed again about every 15 seconds between builds, and asks for a build once the
+// feed names it, or once it has waited ten minutes, after which it is refused. The pushes it waits
+// for are kept in its folder, so that a restart goes on waiting for them.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -98,7 +98,8 @@ export function forgejoRoles({ forgejo, repository, token, instance, folder, sle
     // for and those new, `awaited`, for which it waits a moment, each { commit, seen, named },
     // `named` null for one the feed has not named, `waiting` for one still waited for, `over` for
     // one that has waited its time, and `late` for one a build before this one waited for. A
-    // commit that never shows stays unknown, and so is no Admin's, and no Reviewer's either.
+    // commit that never shows stays unknown, and so is no Admin's, no machine account's, and no
+    // Reviewer's either.
     async read({ source, awaited }) {
       mkdirSync(folder, { recursive: true });
       const started = now().toISOString();
@@ -152,10 +153,10 @@ export function forgejoRoles({ forgejo, repository, token, instance, folder, sle
       return { ...files, pushes: pushes.slice(0, PUSHES_NAMED) };
     },
 
-    // Waits on no more of the pushes than `commits`, those a change only an Admin may make waits
-    // on, as the intake said of the build's read, so that a push no such change waits on, as one
-    // a newer save of the same file has superseded, asks for no build once it is named; and lets
-    // go of those named or over, which that build has read.
+    // Waits on no more of the pushes than `commits`, those an unconfirmed change waits on
+    // (src/intake/unconfirmed.js), as the intake said of the build's read, so that a push no such
+    // change waits on, as one a newer save of the same file has superseded, asks for no build once
+    // it is named; and lets go of those named or over, which that build has read.
     waitOn(commits) {
       const kept = new Set(commits);
       keep(waitingFile, Object.fromEntries(Object.entries(readJson(waitingFile, {})).filter(([commit]) => kept.has(commit))));

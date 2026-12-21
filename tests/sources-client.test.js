@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
 import { say, useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { confirmSource, countShown, readSources, runSource, saveSource, sourceFailureShown, sourceProblemsShown } from '../src/cms/sources/client.js';
+import { confirmSource, countShown, earlierPostsShown, heldRowsShown, readSources, refusedDatasetShown, refusedPostShown, runSource, saveSource, sourceFailureShown, sourceProblemsShown } from '../src/cms/sources/client.js';
 
 after(() => useInterfaceLanguage('en'));
 
@@ -68,10 +68,16 @@ describe('the words', () => {
     assert.equal(sourceFailureShown({ kind: 'timeout' }), 'it took longer than 2 minutes');
     assert.equal(sourceFailureShown({ kind: 'invalid', reasons: [{ at: 'posts[0].title', reason: { name: 'sourceAnswer.invalidText' } }, { at: 'rows', reason: { name: 'sourceAnswer.invalidObject' } }] }), 'its answer is of a shape the site does not take: posts[0].title must be a text that is not empty; rows must be an object');
     assert.equal(sourceFailureShown({ kind: 'too-large', reasons: [{ at: 'state', reason: { name: 'sourceAnswer.tooLargeState', values: { size: { number: 70.5 }, most: { number: 64 } } } }] }), 'its answer is too large: the state takes 70.5 kB, and a state takes at most 64 kB');
+    const past = [
+      { at: 'rows["log"]', reason: { name: 'sourceAnswer.datasetRows', values: { dataset: { field: { en: 'Log', sv: 'Logg' } }, rows: { number: 100_001 }, most: { number: 100_000 } } } },
+      { at: 'rows["notes"]', reason: { name: 'sourceAnswer.datasetBytes', values: { dataset: { field: 'Notes' }, bytes: { number: 10_000_001 }, most: { number: 10_000_000 } } } },
+    ];
+    assert.equal(sourceFailureShown({ kind: 'dataset-too-large', reasons: past }), 'the dataset Log would hold 100,001 rows, and a dataset holds at most 100,000; the file of the dataset Notes would take 10,000,001 bytes, and a dataset takes at most 10,000,000. Nothing of the run was written, and the site keeps what it shows. Ask the site’s developer to have the source remove rows or give fewer; its next run that fits is written as usual.');
     assert.equal(sourceFailureShown({ kind: 'not-saved' }), 'what it gave could not be saved in the source repository, and the next run tries again');
     assert.equal(sourceFailureShown({ kind: 'something new' }), 'the service’s log says why');
     useInterfaceLanguage('sv');
     assert.equal(sourceFailureShown({ kind: 'timeout' }), 'det tog längre än 2 minuter');
+    assert.equal(sourceFailureShown({ kind: 'dataset-too-large', reasons: past.slice(0, 1) }), 'datamängden Logg skulle få 100\u00a0001 rader, och en datamängd får ha högst 100\u00a0000. Inget av körningen skrevs, och webbplatsen behåller det som den visar. Be webbplatsens utvecklare att låta datakällan ta bort rader eller ge färre. Nästa körning som ryms skrivs som vanligt.');
   });
 
   test('say each problem beside its setting', () => {
@@ -105,6 +111,26 @@ describe('the words', () => {
     for (const name of ['sources.failing', 'sources.failedBefore', 'sources.heldAt', 'publishing.sourceFailed', 'publishing.feedFailed', 'feeds.lastFailure']) {
       assert.match(say(name, { at: '5 December 2026 at 17:30', source: 'S', address: 'A', reason: 'R' }), / on 5 December 2026 at 17:30/, name);
     }
+  });
+
+  test('say that visitors do not see what the build refused of what a source wrote, and tell a change no one was named for as one whose origin could not be confirmed', () => {
+    useInterfaceLanguage('en');
+    assert.equal(refusedPostShown({ title: 'Report' }), 'The build refused the latest version of its post ‘Report’, so visitors do not see that version. Its status on the Publishing page says why.');
+    assert.equal(refusedPostShown({ title: 'Report', unconfirmed: true }), 'It could not be confirmed that the last change to the post ‘Report’ comes from the data source. Its status on the Publishing page says what visitors see.');
+    assert.equal(refusedDatasetShown({ label: 'Share price' }), 'The build refused its latest rows of the dataset Share price, so visitors do not see those rows. The Publishing page says why.');
+    assert.equal(refusedDatasetShown({ label: 'Share price', unconfirmed: true }), 'It could not be confirmed that the last change to the dataset Share price comes from the data source, so visitors do not see that change.');
+  });
+
+  test('say what a held run would take, and how much of it went before that run while the site still shows it', () => {
+    useInterfaceLanguage('en');
+    assert.equal(heldRowsShown({ label: 'Share price', count: 3, total: 5 }), 'Share price: it would remove 3 of the dataset’s 5 rows.');
+    assert.equal(heldRowsShown({ label: 'Share price', count: 3, total: 5, earlier: 1 }), 'Share price: it would remove 3 of the dataset’s 5 rows. That includes 1 row removed before this run, which the site still shows.');
+    assert.equal(heldRowsShown({ label: 'Share price', count: 4, total: 6, earlier: 2 }), 'Share price: it would remove 4 of the dataset’s 6 rows. That includes 2 rows removed before this run, which the site still shows.');
+    assert.equal(earlierPostsShown(1), 'That includes 1 post withdrawn before this run, which the site still shows.');
+    assert.equal(earlierPostsShown(2), 'That includes 2 posts withdrawn before this run, which the site still shows.');
+    useInterfaceLanguage('sv');
+    assert.equal(heldRowsShown({ label: 'Aktiekurs', count: 4, total: 6, earlier: 2 }), 'Aktiekurs: den skulle ta bort 4 av datamängdens 6 rader. Där ingår 2 rader som togs bort före den här körningen och som webbplatsen fortfarande visar.');
+    assert.equal(earlierPostsShown(2), 'Där ingår 2 inlägg som drogs tillbaka före den här körningen och som webbplatsen fortfarande visar.');
   });
 
   test('count in the interface language\'s plural, its number grouped as the language groups it', () => {

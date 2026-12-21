@@ -8,9 +8,10 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const runner = fileURLToPath(new URL('../scripts/server.js', import.meta.url));
+// On the Node the tests run on, so that none is looked for or fetched.
 const invoked = (args, env = {}) => {
   const { KONZILO_TEST_CA, KONZILO_SERVER_FOCUS, ...rest } = process.env;
-  const done = spawnSync(process.execPath, [runner, ...args], { encoding: 'utf8', env: { ...rest, KONZILO_GATE_REPORTS: '/nonexistent/no-report-is-made', ...env } });
+  const done = spawnSync(process.execPath, [runner, ...args], { encoding: 'utf8', env: { ...rest, KONZILO_GATE_REPORTS: '/nonexistent/no-report-is-made', KONZILO_NODE: process.execPath, ...env } });
   return { status: done.status, said: `${done.stdout}${done.stderr}` };
 };
 

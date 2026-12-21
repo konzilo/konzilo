@@ -215,6 +215,17 @@ describe('a coming version that waits for its post, in a publishing set', () => 
   });
 });
 
+describe('a publishing set with a legal page\'s coming version', () => {
+  test('is held by it, as one that waits to be confirmed, while Forgejo has not yet named an Admin for it', () => {
+    const files = { ...together, 'settings.json': { legalPages: { privacyPolicy: 'aaaaaaaaaaaa' } }, [PAGE]: page(), [VERSION]: version({ status: 'published' }), [PRESS]: press() };
+    const result = run(files, site, { changes: { [VERSION]: { by: null, admin: false, unconfirmed: 'b1c2d3' } } });
+    assert.equal(stateOf(result, VERSION).state, 'unconfirmed');
+    assert.deepEqual([stateOf(result, PRESS).state, stateOf(result, PRESS).heldBy.why, stateOf(result, PRESS).heldBy.file], ['held-back', 'unconfirmed', VERSION]);
+    const refused = run(files, site, { changes: { [VERSION]: { by: 'edith', admin: false } } });
+    assert.equal(stateOf(refused, PRESS).heldBy.why, 'refused');
+  });
+});
+
 describe('a publishing set of coming versions', () => {
   const TERMS = 'articles/bbbbbbbbbbbb.md';
   const TERMS_VERSION = 'articles-coming/dddddddddddd.md';
