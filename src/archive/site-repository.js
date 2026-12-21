@@ -55,11 +55,10 @@ export const UPDATE_REMOTE = 'konzilo-update';
 export const newSiteMessage = (name) => `Make the site ${name} with konzilo new-site`;
 const NEW_SITE_MESSAGE = new RegExp(`^${newSiteMessage('\\S+')}$`);
 
-// Whether the site's folder `folder` holds nothing but what `konzilo new-site` made, as the install
-// line makes one where no repository is named, so that taking an archive's files in their place
-// replaces no one's work: it follows no repository, but one an update named and did not pass with,
-// holds that command's commit alone, whatever its refs, and has no change since that Git tracks.
-export async function holdsNewSiteAlone(folder) {
+// Whether the site's folder `folder` holds no commit but the one `konzilo new-site` made, whatever
+// its refs, and follows no repository, but one an update named and did not pass with, as the
+// install line makes one where no repository is named, whatever was changed in its files since.
+export async function madeByNewSite(folder) {
   let remotes;
   let messages;
   try {
@@ -71,8 +70,13 @@ export async function holdsNewSiteAlone(folder) {
   }
   if (remotes.split('\n').some((remote) => remote !== '' && remote !== UPDATE_REMOTE)) return false;
   const [only, ...others] = messages.split('\n').slice(0, -1);
-  return others.length === 0 && NEW_SITE_MESSAGE.test(only ?? '') && (await trackedChanges(folder)).length === 0;
+  return others.length === 0 && NEW_SITE_MESSAGE.test(only ?? '');
 }
+
+// Whether the site's folder `folder` holds nothing but what `konzilo new-site` made, so that taking
+// an archive's files in their place replaces no one's work: as madeByNewSite() has it, with no
+// change since that Git tracks.
+export const holdsNewSiteAlone = async (folder) => await madeByNewSite(folder) && (await trackedChanges(folder)).length === 0;
 
 // The commit HEAD names in the bundle `file`, fetched into the site's folder `folder` with its
 // history, and the major its package.json names as engines.konzilo, or null where it names none:

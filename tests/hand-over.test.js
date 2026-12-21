@@ -501,16 +501,16 @@ test('takes an archive\'s files, and records the release that takes them, on a s
 test('refuses another site\'s archive where the server\'s site holds work of its own, with --replace too, the folder as it was', async () => {
   const { store, site, run } = await serverSite({ listed: [] });
   const { archive } = await anotherArchive(major);
-  const refused = async (why) => {
+  const refused = async (why, said = /this folder's site repository is not the one the archive was made of: it lacks the commit/) => {
     const head = git(site, 'rev-parse', 'HEAD');
     const done = await run('import', '--replace', archive);
     assert.equal(done.status, 1, why);
-    assert.match(done.stderr, /this folder's site repository is not the one the archive was made of/, why);
+    assert.match(done.stderr, said, why);
     assert.equal(git(site, 'rev-parse', 'HEAD'), head, why);
     assert.equal(siteRecord(store, site).release, inUse, why);
   };
   writeFileSync(join(site, 'package.json'), `${JSON.stringify({ name: 'acme', engines: { konzilo: major }, private: true })}\n`);
-  await refused('a change no commit holds');
+  await refused('a change no commit holds', /which konzilo new-site made, but that these were changed by hand since: package\.json\. Keep a copy of the changes elsewhere, put the files back as they were, by git reset --hard, and run it again$/m);
   git(site, 'checkout', '--quiet', 'package.json');
   writeFileSync(join(site, 'astro.config.mjs'), 'export default {};\n');
   await refused('templates of its own, in no commit yet');
