@@ -26,7 +26,7 @@
 
 - Everything reaches a site tested, and live stays the same as local.
 - Version numbers are the one signal a bot can read for every pin without a service.
-- One change for the fixes and one for the rest keeps a waiting larger update from holding a security fix back.
+- One change for the fixes and one for the rest keeps an update that waits for a person from holding a security fix back.
 - The checks run in the bot's own job, because a pull request a workflow's token opens starts no workflow, and because landing only the commit that was checked needs no branch protection, which private repositories on GitHub Free cannot have.
 
 ## Considered and rejected

@@ -118,13 +118,18 @@ describe('a raster original', () => {
   });
 
   // As many as the container has processors, each original, up to 30 MB, with its master and
-  // sharp's work on it, given 128 MiB of the container's memory (ADR 0005).
-  test('makes as many masters at once as the container has processors, as its memory holds them', () => {
+  // sharp's work on it, given 128 MiB of the memory left beside the program's own share, 896 MiB
+  // (ADR 0005): in the live preview's 1.5 GB five at most, and in the builder's 3 GB seventeen.
+  test('makes as many masters at once as the container has processors, as its memory holds them beside the program itself', () => {
     const GIB = 1024 ** 3;
-    assert.equal(mastersAtOnce({ processors: 2, memory: 3 * GIB }), 2);
-    assert.equal(mastersAtOnce({ processors: 4, memory: 3 * GIB }), 4);
-    assert.equal(mastersAtOnce({ processors: 64, memory: 3 * GIB }), 24);
-    assert.equal(mastersAtOnce({ processors: 64, memory: 1.5 * GIB }), 12);
+    for (const memory of [1.5 * GIB, 3 * GIB]) {
+      assert.equal(mastersAtOnce({ processors: 2, memory }), 2);
+      assert.equal(mastersAtOnce({ processors: 4, memory }), 4);
+    }
+    assert.equal(mastersAtOnce({ processors: 8, memory: 1.5 * GIB }), 5);
+    assert.equal(mastersAtOnce({ processors: 64, memory: 1.5 * GIB }), 5);
+    assert.equal(mastersAtOnce({ processors: 8, memory: 3 * GIB }), 8);
+    assert.equal(mastersAtOnce({ processors: 64, memory: 3 * GIB }), 17);
   });
 });
 

@@ -27,10 +27,11 @@ export function memory() {
   return limit > 0 && limit < machine ? limit : machine;
 }
 
-// How many pieces of work, each of which may hold `each` bytes, a program does at once: one for each
-// processor, no more than its memory holds, and one at least.
-export function atOnce(each, { processors: count = processors(), memory: bytes = memory() } = {}) {
-  return Math.max(1, Math.min(count, Math.floor(bytes / each)));
+// How many pieces of work, each of which may hold `each` bytes, a program that holds `own` bytes
+// itself does at once: one for each processor, no more than its memory holds beside its own, and
+// one at least.
+export function atOnce({ own = 0, each }, { processors: count = processors(), memory: bytes = memory() } = {}) {
+  return Math.max(1, Math.min(count, Math.floor((bytes - own) / each)));
 }
 
 // The environment that gives a program libuv's thread pool, on which sharp's work and Node's work on

@@ -5,8 +5,8 @@
 // `page.reload()` makes it, however the route lets it go, so that the lock would stand until the
 // service's sweep. In WebKit, a call other than a read that a page sends while it loads another
 // document is therefore sent from here, as the page asked it, until the new document is there, and
-// its answer handed back where the page is still there to take it. A read goes on as the browser sends it, and so does every call in
-// the other engines, which send such a call themselves.
+// its answer handed back where the page is still there to take it. A read goes on as the browser
+// sends it, and so does every call in the other engines, which send such a call themselves.
 
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 

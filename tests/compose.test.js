@@ -514,7 +514,7 @@ test('mounts Docker\'s socket nowhere', () => {
 // work faster, with no setting changed, and Docker never refuses to start a container on a machine
 // with fewer processors than a ceiling names. Each service of `compose.yaml`, and each the server
 // overlay adds, weighs what it does while the processors are busy, and is held to its memory and
-// its processes. What works in the background weighs an eighth of the rest, so that under
+// its processes. What works in the background states an eighth of the rest's shares, so that under
 // contention the public site, `visitors`, Forgejo, which editors wait on, Typesense and `editors`
 // come before the builds, the live preview, the data sources and their proxy, the purge, the
 // backup and an export's collection, and a build takes what they leave free.

@@ -11,18 +11,19 @@ import { atOnce, memory, processors, renderWorkers, threadPool } from '../src/pr
 const MIB = 1024 * 1024;
 const GIB = 1024 * MIB;
 
-test('does as many pieces of work at once as the container has processors, no more than its memory holds, and one at least', () => {
-  assert.equal(atOnce(128 * MIB, { processors: 2, memory: 3 * GIB }), 2);
-  assert.equal(atOnce(128 * MIB, { processors: 4, memory: 3 * GIB }), 4);
-  assert.equal(atOnce(128 * MIB, { processors: 48, memory: 3 * GIB }), 24);
-  assert.equal(atOnce(128 * MIB, { processors: 1, memory: 3 * GIB }), 1);
-  assert.equal(atOnce(128 * MIB, { processors: 8, memory: 64 * MIB }), 1);
+test('does as many pieces of work at once as the container has processors, no more than its memory holds beside the program\'s own share, and one at least', () => {
+  assert.equal(atOnce({ each: 128 * MIB }, { processors: 2, memory: 3 * GIB }), 2);
+  assert.equal(atOnce({ each: 128 * MIB }, { processors: 48, memory: 3 * GIB }), 24);
+  assert.equal(atOnce({ own: GIB, each: 128 * MIB }, { processors: 4, memory: 3 * GIB }), 4);
+  assert.equal(atOnce({ own: GIB, each: 128 * MIB }, { processors: 48, memory: 3 * GIB }), 16);
+  assert.equal(atOnce({ own: GIB, each: 128 * MIB }, { processors: 1, memory: 3 * GIB }), 1);
+  assert.equal(atOnce({ own: GIB, each: 128 * MIB }, { processors: 8, memory: 512 * MIB }), 1);
 });
 
 test('reads the processors and the memory of the container it runs in', () => {
   assert.ok(Number.isInteger(processors()) && processors() >= 1);
   assert.ok(memory() > 0);
-  assert.ok(atOnce(1) >= 1);
+  assert.ok(atOnce({ each: 1 }) >= 1);
 });
 
 test('gives libuv\'s thread pool a thread for each processor, and four, its own size, at least', () => {
