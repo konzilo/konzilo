@@ -1,11 +1,11 @@
 // As whom a developer's `konzilo dev`, `konzilo build` and `konzilo run <script>` run in Konzilo's
 // image (ADR 0011), so that what they read and write in the site's folder is the person's own. The
-// image's user is number 1000. On macOS Docker gives the person what a container writes in a mounted
-// folder, whoever wrote it; on Linux a file is its number's, so that a person of another number would
-// be refused each file, and the container runs by the person's numbers instead. Where Docker itself
-// runs as the person, rootless, a container's root is the person, with no more right than theirs, and
-// 1000 is nobody of the computer's. Under user namespaces, as on a server, no number is the person's,
-// and the image's own stays.
+// image's user has the user ID 1000. On macOS Docker gives the person what a container writes in a
+// mounted folder, whoever wrote it; on Linux a file belongs to a user ID, so that a person of another
+// one would be refused each file, and the container runs by the person's user and group IDs instead.
+// Where Docker itself runs as the person, rootless, a container's root is the person, with no more
+// right than theirs, and 1000 is nobody of the computer's. Under user namespaces, as on a server, no
+// ID is the person's, and the image's own stays. Docker Desktop for Linux has not been tried.
 //
 // The work volume, where the site's code is copied, is the image's user's. That user first makes a
 // folder there that anyone may write in, as /tmp is, for the person's copy, so that no container
@@ -20,7 +20,7 @@ const IMAGE_USER = 1000;
 // Where Compose mounts `develop`'s work volume (compose/compose.yaml).
 const WORK = '/work';
 
-// The folder of the work volume for the user of number `uid` in the container.
+// The folder of the work volume for the user of ID `uid` in the container.
 export const workFolderOf = (uid) => (uid === IMAGE_USER ? WORK : `${WORK}/${uid}`);
 
 // Compose's options and the container's arguments by which the image's user makes that folder, or
