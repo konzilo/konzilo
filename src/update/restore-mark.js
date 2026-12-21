@@ -27,7 +27,7 @@ export const restoreUnfinished = (folder) => (existsSync(restoreMarkOf(folder)) 
 // left among them, and none is written where it fails before; gives what it gave.
 export async function markedWhile(folder, bring, again = ['restore', '--replace']) {
   const mark = restoreMarkOf(folder);
-  const brought = await bring(() => writeFileSync(mark, `${new Date().toISOString()}\n${['konzilo', ...again].map(shellWord).join(' ')}\n`, { mode: 0o600 }));
+  const brought = await bring(() => writeFileSync(mark, `${new Date().toISOString()}\n${['konzilo', ...again].map(shellWord).join(' ')}\n`, { mode: 0o600, flush: true }));
   rmSync(mark, { force: true });
   return brought;
 }

@@ -360,6 +360,17 @@ test('starts no site an import left half replaced, naming the import to run agai
   assert.equal(existsSync(mark), false);
 });
 
+test('names a restore that did not finish as it was asked, its destination and its snapshot with it', async () => {
+  const { bin, publicKey, run } = await serverSite({ listed: [] });
+  writeFileSync(join(bin, 'fails'), 'service-data:/service-data');
+  const broke = await run('restore', '--key', publicKey, '--destination', '2', SNAPSHOT.slice(0, 8));
+  assert.notEqual(broke.status, 0);
+  rmSync(join(bin, 'fails'));
+  const refused = await run('start', '--key', publicKey);
+  assert.equal(refused.status, 1);
+  assert.ok(refused.stderr.includes(`\n  konzilo restore --replace --key ${publicKey} --destination 2 ${SNAPSHOT.slice(0, 8)}\n  konzilo start\n`), refused.stderr);
+});
+
 // The release that is to run what was brought back is the store's to say, so an import or a restore
 // whose release is on no record has not finished, though the data is in.
 test('starts no site whose release an import or a restore could not record, naming the command to run again', async () => {

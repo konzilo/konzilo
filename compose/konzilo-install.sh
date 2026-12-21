@@ -2075,7 +2075,8 @@ restore_left() {
 	again=$(sed -n '2s/^konzilo //p' "$RESTORE_MARK")
 	case $again in
 	import\ *) fail "an import begun on this server did not finish, so the site is not started, since it holds neither what it held nor the archive's site whole. To import it again, over what that one left, run this, and then the line again: $(as_typed "$again")" ;;
-	*) fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by hand, remove $RESTORE_MARK and run the line again" ;;
+	'' | 'restore --replace') fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by hand, remove $RESTORE_MARK and run the line again" ;;
+	*) fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. To restore it again, over what that one left, run this, and then the line again: $(as_typed "$again"). Where the site was brought back otherwise since, such as by hand, remove $RESTORE_MARK and run the line again" ;;
 	esac
 }
 

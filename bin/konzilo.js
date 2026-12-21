@@ -140,7 +140,7 @@ try {
         handing.done(brought.manifest, ['restore', '--replace', ...(request.destination === 1 ? [] : ['--destination', String(request.destination)]), ...(request.key ? ['--key', request.key] : []), brought.snapshot.short ?? brought.snapshot.id.slice(0, 8)]);
         return brought;
       };
-      const restored = await (onServer ? markedWhile(folder, restore) : restore());
+      const restored = await (onServer ? markedWhile(folder, restore, handedArgs(args)) : restore());
       for (const line of restoreSaid(restored, request.destination, { server: onServer })) log(line);
       process.stdout.write(`${restored.snapshot.id}\n`);
     }

@@ -240,6 +240,12 @@ test('restores the site where --restore asks and the project holds nothing, and 
   const importing = restoring([], 'HELD=1;');
   assert.equal(importing.status, 1);
   assert.equal(importing.err, 'konzilo-install: an import begun on this server did not finish, so the site is not started, since it holds neither what it held nor the archive\'s site whole. To import it again, over what that one left, run this, and then the line again: sudo -u konzilo -i sh -c \'cd site && konzilo import --replace /srv/konzilo/site.konzilo\'\n');
+  // So does that of a restore of another backup than the newest at the first destination, which
+  // --restore brings back.
+  writeFileSync(mark, '2026-12-17T12:00:00Z\nkonzilo restore --replace --destination 2 a1b2c3d4\n');
+  assert.equal(restoring([], 'HELD=1;').err, `konzilo-install: a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. To restore it again, over what that one left, run this, and then the line again: sudo -u konzilo -i sh -c 'cd site && konzilo restore --replace --destination 2 a1b2c3d4'. Where the site was brought back otherwise since, such as by hand, remove ${mark} and run the line again\n`);
+  writeFileSync(mark, '2026-12-17T12:00:00Z\nkonzilo restore --replace\n');
+  assert.equal(restoring([], 'HELD=1;').err, without.err);
   rmSync(mark);
   assert.equal(existsSync(mark), false);
   assert.equal(restoring(['--restore']).out, `ran ${command} restore\nchanged=1\n`);
