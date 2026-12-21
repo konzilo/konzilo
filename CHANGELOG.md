@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A tab closed in Firefox frees its form for others at once. Now and then it had not, and whoever opened the form next was told that a colleague had it open, for up to two minutes. (ADR 0073)
+
 ## [0.42.0] – 2026-12-21
 
 ### Added
