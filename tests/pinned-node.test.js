@@ -59,7 +59,7 @@ const standIn = (path, { version = VERSION, log = '/dev/null', exit = 0 } = {}) 
 // A checkout with the core's own command for the tests, the pin at the version the tests run on,
 // and `tests`, each file's text by its name.
 const checkoutIn = (folder, tests) => {
-  for (const path of ['scripts/test.js', 'scripts/pinned-node.js', 'scripts/versions', 'src/node-exit.js']) {
+  for (const path of ['scripts/test.js', 'scripts/pinned-node.js', 'scripts/alive.js', 'scripts/pins.js', 'scripts/versions', 'src/node-exit.js']) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     copyFileSync(join(core, path), join(folder, path));
   }
@@ -269,6 +269,21 @@ test('a command stops at a wrong checksum, saying both, and goes on with the Nod
   assert.match(lines[0], new RegExp(`^node: this run is on v${VERSION.replaceAll('.', '\\.')} at ${process.execPath}, which started it, since no Node of the pin, 26\\.15\\.0, .* could not be fetched \\(ECONNREFUSED\\)`));
   assert.equal(away.stdout.match(/^node: fetching/gm).length, 1, 'what it starts fetches nothing either');
   assert.equal(away.stdout.match(/^went on, on /gm).length, 2);
+}));
+
+test('a command stops at a versions.env that its one reader refuses, or that pins no Node, in that reader\'s words', () => inFolder((folder) => {
+  const checkout = checkoutIn(join(folder, 'checkout'), { 'a.test.js': "import { test } from 'node:test';\ntest('ran', () => {});\n" });
+  const env = { PATH: process.env.PATH, HOME: folder, TMPDIR: folder, KONZILO_NODE_FOLDER: join(folder, 'own') };
+  for (const [text, says] of [
+    [`NODE_RELEASE=${VERSION}\nNODE RELEASE\n`, /versions\.env:2: not KEY=value: NODE RELEASE/],
+    [`NODE_RELEASE=${VERSION}\nNODE_RELEASE=${VERSION}\n`, /versions\.env:2: NODE_RELEASE is pinned twice/],
+    ['FORGEJO=16.0.0\n', /versions\.env pins no NODE_RELEASE/],
+  ]) {
+    writeFileSync(join(checkout, 'versions.env'), text);
+    const { status, stdout, stderr } = run(process.execPath, ['scripts/test.js'], { cwd: checkout, env });
+    assert.deepEqual([status, stdout], [2, ''], stderr);
+    assert.match(stderr, says);
+  }
 }));
 
 test('a Node too old to hand its own process over runs the command as another, and ends as it ends', () => inFolder((folder) => {

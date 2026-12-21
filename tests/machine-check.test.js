@@ -7,7 +7,12 @@
 // never restarts, cleans or reconfigures anything by itself.
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { driftOf, NAMES, readinessOf } from '../scripts/machine-check.js';
 
@@ -32,6 +37,21 @@ test('finds a machine ready for a gate, and notes a Node apart from the pin that
   assert.deepEqual(ready.warnings, []);
   assert.equal(ready.notes.length, 1);
   assert.match(ready.notes[0], /v26\.15\.1.*26\.15\.0/);
+});
+
+test('stops at a versions.env that its one reader refuses, in that reader\'s words', () => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-machine-check-')));
+  try {
+    cpSync(fileURLToPath(new URL('../scripts', import.meta.url)), join(folder, 'scripts'), { recursive: true });
+    writeFileSync(join(folder, 'package.json'), '{ "type": "module" }\n');
+    writeFileSync(join(folder, 'versions.env'), 'NODE RELEASE\n');
+    const { status, stdout, stderr } = spawnSync(process.execPath, [join(folder, 'scripts/machine-check.js'), 'gate'], { encoding: 'utf8' });
+    assert.equal(status, 1, stderr);
+    assert.match(stdout, /^machine: not ready for a gate: versions\.env/);
+    assert.match(stdout, /^ {2}stop, versions\.env: versions: .*versions\.env:1: not KEY=value: NODE RELEASE; /m);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test('stops where Docker does not answer, and leaves starting it to a person', () => {

@@ -26,6 +26,9 @@ import { delimiter, dirname, join, resolve } from 'node:path';
 import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 
+import { alive } from './alive.js';
+import { pinsNow } from './pins.js';
+
 // Node's makers, and how a choice says that the setting made it.
 export const MAKERS = 'https://nodejs.org/dist';
 export const NAMED = 'named by KONZILO_NODE';
@@ -58,12 +61,6 @@ export function stableNodes(pin, { home = homedir(), exists = existsSync } = {})
 // The folder of Konzilo's own Nodes, each in a folder named by its version and its system.
 export const nodesFolder = ({ env = process.env, home = homedir() } = {}) => env.KONZILO_NODE_FOLDER || join(home, '.konzilo/node');
 const ownNode = (folder, pin) => join(folder, `v${pin}-${process.platform}-${process.arch}`, 'bin/node');
-
-// The pins of versions.env, by scripts/versions, its one reader.
-export function pinsNow() {
-  const { stdout } = spawnSync('sh', [fileURLToPath(new URL('./versions', import.meta.url))], { encoding: 'utf8' });
-  return Object.fromEntries((stdout ?? '').split('\n').filter(Boolean).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
-}
 
 // The SHA-256 `pins` hold of the pinned release's archive for a system, or null where they hold
 // none of that release: each names the release it is of, `<release>-<SHA-256>`.
@@ -119,15 +116,6 @@ export function heldNode(env = process.env) {
     return null;
   }
 }
-
-const alive = (pid) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === 'EPERM';
-  }
-};
 
 // Fetches `url` into `file` and gives its SHA-256. An error says with `cut` that the answer had
 // begun, and so that the fetch was cut short.
@@ -276,13 +264,14 @@ function handOver(path) {
 // Has the command that calls it, before anything else it does, run on the Node the tests run on,
 // with everything it starts, and says which that is in the run's first line. It gives that Node,
 // { path, version, from, why }, `why` where it is not the one looked for. It ends the command where
-// KONZILO_NODE names no Node, 2, and where the archive fetched is not the one pinned, 1. `from`
-// and `pins` are Node's makers and versions.env, unless a test gives its own.
+// KONZILO_NODE names no Node or scripts/versions refuses versions.env, 2, and where the archive
+// fetched is not the one pinned, 1. `from` and `pins` are Node's makers and versions.env, unless a test gives its own.
 export async function onPinnedNode({ from = MAKERS, pins } = {}) {
   let held = heldNode();
   if (!held) {
-    const known = pins ?? pinsNow();
     try {
+      const known = pins ?? pinsNow();
+      if (!known.NODE_RELEASE) throw new Error('versions.env pins no NODE_RELEASE');
       held = { ...await takenNode({ pins: known, from }), pin: known.NODE_RELEASE, said: false };
     } catch (error) {
       console.error(`node: ${error.message}`);
