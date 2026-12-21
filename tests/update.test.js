@@ -258,7 +258,6 @@ function standIn(script = {}) {
     },
     server: {
       server: script.server ?? true,
-      owned: () => script.owned ?? true,
       owner: () => script.owner ?? { uid: 999, name: 'konzilo' },
       git: {
         changes: () => script.changes ?? [],
@@ -471,9 +470,6 @@ test('says that the site is up to date where neither its files nor the newest re
 test('changes nothing where it may not update the site, or the release address does not answer, or a release\'s file does not check', async () => {
   for (const [script, words] of [
     [{ server: false }, /holds no server\.env/],
-    [{ owned: false }, /^run it as the account that owns the site's folder, konzilo, such as: sudo -u konzilo -i sh -c 'cd site && konzilo update'$/],
-    // A uid with no name is sudo's own `#<uid>`, quoted so that no shell reads a comment.
-    [{ owned: false, owner: { uid: 999, name: null } }, /^run it as the account that owns the site's folder, the user 999, such as: sudo -u '#999' -i sh -c 'cd site && konzilo update'$/],
     [{ changes: [' M package.json'] }, /changes Git tracks and no commit holds, .*: package\.json/],
     [{ upstream: null }, /follows no branch/],
     [{ contains: false }, /which its repository's branch does not hold/],

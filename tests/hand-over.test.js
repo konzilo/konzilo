@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
@@ -298,6 +298,19 @@ test('refuses each command that changes the site while another runs, changing no
     rmSync(join(bin, 'asked'));
     assert.equal(git(site, 'rev-parse', 'HEAD'), head);
   }
+});
+
+// Root's release store, for one, knows nothing of the site: neither the release it runs nor the one
+// before it.
+test('refuses each command that changes the site by another account than the one that owns its folder, changing nothing, and gives the whole command to run', async () => {
+  const { site, archive, bin, runIn } = await serverSite({ listed: [] });
+  for (const args of [['start', '--replace'], ['update', '--release-only'], ['import', '--replace', archive], ['restore', '--replace'], ['restore', '--list']]) {
+    const refused = await runIn({ NODE_OPTIONS: '--import=data:text/javascript,process.getuid=()=>4242' }, ...args);
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.equal(refused.stderr, `konzilo: konzilo ${args[0]} runs as the account that owns the site's folder, ${userInfo().username}, so nothing is changed: run it so:\n  sudo -u ${userInfo().username} -i sh -c 'cd ${site} && konzilo ${args.join(' ')}'\n`);
+  }
+  assert.equal(existsSync(join(bin, 'log')), false, 'Docker was asked nothing');
+  assert.equal(existsSync(join(site, '..', 'command-lock')), false);
 });
 
 // What the store records of a site brought back at the release `release`, by `by`, from what the

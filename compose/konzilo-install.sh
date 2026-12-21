@@ -2006,6 +2006,10 @@ secrets() {
 	fi
 }
 
+# `konzilo $1` as root types it, since whoever runs the line is root, and every command that changes
+# the site runs as the account that owns it (src/update/site-account.js).
+as_typed() { printf "sudo -u %s -i sh -c 'cd site && konzilo %s'" "$OWNER" "$1"; }
+
 # The site, brought back from the newest backup at its destination, where --restore asks for it and
 # the project holds nothing yet, by `konzilo restore`, which checks the signatures of the core's
 # images the site pins before it runs any of them, and marks a restore on a server until it has
@@ -2025,7 +2029,7 @@ restore_site() {
 		local volume
 		volume="$(setting KONZILO_SITE)_forgejo-data"
 		if docker volume inspect "$volume" >/dev/null 2>&1; then
-			say "the site's Forgejo volume, $volume, is there already, so --restore brings nothing back, and the site starts with what it holds. To bring it back from its newest backup over that, run konzilo restore --replace in $SITE_FOLDER, as $OWNER, which removes what the site holds first"
+			say "the site's Forgejo volume, $volume, is there already, so --restore brings nothing back, and the site starts with what it holds. To bring it back from its newest backup over that, which removes what the site holds first, run: $(as_typed 'restore --replace')"
 			return 0
 		fi
 		let_in_first
@@ -2079,7 +2083,7 @@ update_takes_backup_in() {
 # say, which refuses where it runs.
 start_site() {
 	if ! update_takes_backup_in && site_runs; then
-		[ ! -f "$UPDATE_MARK" ] || say "an update begun on this server did not finish, and the site runs, so it is left as it is: konzilo start, run as $OWNER in the site's folder, finishes the update where the new version came up, and else brings the previous version back, or refuses, saying why, where that would lose what was saved since"
+		[ ! -f "$UPDATE_MARK" ] || say "an update begun on this server did not finish, and the site runs, so it is left as it is. To finish the update where the new version came up, or else bring the previous version back, or be told why not where that would lose what was saved since, run: $(as_typed start)"
 		return 0
 	fi
 	if [ -f "$UPDATE_MARK" ]; then
@@ -2087,7 +2091,7 @@ start_site() {
 	else
 		say "starting the site, once its images' signatures are checked"
 	fi
-	(cd "$SITE_FOLDER" && as_owner "$COMMAND" start) || fail "the site did not start, as said above; once it is fixed, run the line again"
+	(cd "$SITE_FOLDER" && as_owner "$COMMAND" start) || fail "the site did not start, as said above; once it is fixed, run the line again. Each konzilo command given above runs as $OWNER, such as: $(as_typed 'start --replace')"
 	changed=1
 }
 
@@ -2128,8 +2132,8 @@ tell() {
 		rm -f "$UNSHOWN/backup-key"
 	fi
 	if [ -f "$UNSHOWN/backup-ssh-key" ]; then show_ssh_key; fi
-	printf '\nThe first Admin gets a link by mail to choose a password. If none comes, run in %s, as %s:\n  konzilo first-password %s\n' "$SITE_FOLDER" "$OWNER" "$(setting KONZILO_FIRST_ADMIN_USERNAME)"
-	printf 'Update the site with: sudo -u %s -i sh -c '"'"'cd site && konzilo update'"'"'\n' "$OWNER"
+	printf '\nThe first Admin gets a link by mail to choose a password. If none comes, run:\n  %s\n' "$(as_typed "first-password $(setting KONZILO_FIRST_ADMIN_USERNAME)")"
+	printf 'Update the site with: %s\n' "$(as_typed update)"
 }
 
 main() {

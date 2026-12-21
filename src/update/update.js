@@ -60,6 +60,8 @@ import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, holdR
 import { restoreChoice } from './choice.js';
 import { markedRestore, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
+import { shellWord } from './shell-word.js';
+import { ownerOf, shownAccount } from './site-account.js';
 import { containersIn, untilUp } from './up.js';
 import { forgetUnfinishedUpdate, markUpdate, unfinishedUpdate } from './update-mark.js';
 import { coreImagesIn, cosignImage, onLoopback, pinsFrom, verifyImages } from '../core-signatures.js';
@@ -127,19 +129,6 @@ export function serverSettings(folder, docker = dockerOf({ folder })) {
   }
   return settings;
 }
-
-// The account `uid` is: { uid, name }, `name` null where it has none.
-function accountOf(uid) {
-  const done = spawnSync('id', ['-nu', String(uid)], { encoding: 'utf8' });
-  return { uid, name: done.status === 0 && done.stdout.trim() ? done.stdout.trim() : null };
-}
-
-// An account, as accountOf() gives it, said: by its name, or `the user <uid>`.
-const shownAccount = ({ uid, name }) => name ?? `the user ${uid}`;
-
-// An account as `sudo -u` takes it in a command to copy: by its name, or by sudo's own
-// `#<uid>`, quoted, since a shell reads a word that starts with `#` as a comment.
-const sudoAccount = ({ uid, name }) => name ?? `'#${uid}'`;
 
 // Whether the repository `address` is reached by SSH, as Git reads one: neither a URL of another
 // scheme nor a folder, as the install line reads it too (compose/konzilo-install.sh).
@@ -342,9 +331,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     docker: current,
     server: settings !== null,
     address,
-    owned: () => statSync(folder).uid === process.getuid?.(),
     // The account that owns the site's folder: { uid, name }.
-    owner: () => accountOf(statSync(folder).uid),
+    owner: () => ownerOf(folder),
     inUse: () => inUse,
     core,
     coreOf: (version) => storedCore(store, version),
@@ -663,9 +651,6 @@ function lossRefused(server, state, { opening, command, down }) {
 // own, as it is typed.
 const waySaid = ([what, ...commands]) => [what, ...commands.map((line) => `  ${line}`)].join('\n');
 
-// `word` as a shell takes it, quoted where it holds more than a name, a path or an address does.
-const shellWord = (word) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll('\'', '\'\\\'\'')}'`);
-
 // The way to keep what was saved on the site of `server` since the update `state` moved its data,
 // where that update cannot be finished: an archive of the site as it stands, whose data only a
 // release from the update's on reads (export.js), the version before brought back, a later release
@@ -847,7 +832,6 @@ function releaseFor({ named, listed, inUse, older, none }) {
 // saved since, unless `replace` says that it may be lost.
 export async function updateSite(server, { log = () => {}, releaseOnly = false, major = null, repository = null, replace = false } = {}) {
   if (!server.server) throw new UpdateRefusal('this folder holds no server.env: konzilo update runs on a server, in the site\'s folder');
-  if (!server.owned()) throw new UpdateRefusal(`run it as the account that owns the site's folder, ${shownAccount(server.owner())}, such as: sudo -u ${sudoAccount(server.owner())} -i sh -c 'cd site && konzilo update'`);
   const unfinished = restoreLeft(server, server.unfinishedUpdate());
   if (unfinished) throw new UpdateRefusal(unfinishedSaid('nothing is updated', unfinished));
   if (repository && holdsCredentials(repository)) throw new UpdateRefusal('the repository\'s address holds a password, or over HTTP or HTTPS a name, which Git would keep in the site\'s folder, where other accounts on the server read it, and which the update would show: give the address without it, and let the server in by a deploy key over SSH, or by a credential helper, so nothing is updated');

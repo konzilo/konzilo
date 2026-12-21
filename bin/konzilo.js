@@ -36,8 +36,9 @@ import { coreVersion } from '../src/archive/version.js';
 import { momentOf } from '../src/format/moment.js';
 import { commandHandOver } from '../src/update/hand-over.js';
 import { markedRestore } from '../src/update/restore-mark.js';
+import { mustOwn } from '../src/update/site-account.js';
 import { holdSite } from '../src/update/site-lock.js';
-import { checkImages, serverOf, startSite, UpdateFailure, updateSite } from '../src/update/update.js';
+import { checkImages, holdsCredentials, serverOf, startSite, UpdateFailure, updateSite } from '../src/update/update.js';
 import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
 import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
 
@@ -52,9 +53,13 @@ const onServer = existsSync(join(folder, 'server.env'));
 // ended.
 let held = null;
 const handing = commandHandOver({ folder, args, log, held: () => held });
-// On a server, a command that changes the site holds it against any other until it ends, once what
-// it was asked is one it can take (src/update/site-lock.js); one handed on runs by another release
-// than the site's.
+// On a server, a command runs as the account that owns the site's folder (src/update/site-account.js),
+// once what it was asked is one it can take. An address that holds a password is not said again.
+const own = () => {
+  if (onServer) mustOwn(folder, args.some(holdsCredentials) ? [command] : args);
+};
+// On a server, a command that changes the site holds it against any other until it ends
+// (src/update/site-lock.js); one handed on runs by another release than the site's.
 const hold = async () => {
   if (onServer) held = await holdSite(folder, `konzilo ${command}`, { log, release: process.env.KONZILO_HANDED_ON ? undefined : process.env.KONZILO_RELEASE });
 };
@@ -96,6 +101,7 @@ try {
     process.stdout.write(`${made.file}\n`);
   } else if (command === 'import') {
     const { file, replace, identities } = importRequest(rest);
+    own();
     await hold();
     await atFitting();
     const unlock = await unlockFor(file, identities);
@@ -106,6 +112,7 @@ try {
     if (manifest.kind === 'scrubbed') log('the archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
   } else if (command === 'restore') {
     const request = restoreRequest(rest);
+    own();
     if (!request.list) {
       await hold();
       await atFitting();
@@ -126,11 +133,13 @@ try {
     }
   } else if (command === 'start') {
     const { key, replace } = serverRequest(command, rest);
+    own();
     await hold();
     await startSite(serverOf({ folder, key }), { log, replace });
     log('the site is started');
   } else if (command === 'update') {
     const { key, replace, releaseOnly, major, repository } = serverRequest(command, rest);
+    own();
     await hold();
     const { updated } = await updateSite(serverOf({ folder, key }), { log, replace, releaseOnly, major, repository });
     process.stdout.write(`${updated ? 'updated' : 'up to date'}\n`);

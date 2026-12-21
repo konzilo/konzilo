@@ -224,7 +224,7 @@ test('restores the site where --restore asks and the project holds nothing, and 
   assert.equal(restoring([]).out, 'changed=0\n');
   const held = restoring(['--restore'], 'HELD=1;');
   assert.equal(held.out, 'changed=0\n', 'a project that holds data is left as it is');
-  assert.equal(held.err, `konzilo-install: the site's Forgejo volume, site_forgejo-data, is there already, so --restore brings nothing back, and the site starts with what it holds. To bring it back from its newest backup over that, run konzilo restore --replace in ${join(root, 'srv/konzilo/site')}, as konzilo, which removes what the site holds first\n`);
+  assert.equal(held.err, `konzilo-install: the site's Forgejo volume, site_forgejo-data, is there already, so --restore brings nothing back, and the site starts with what it holds. To bring it back from its newest backup over that, which removes what the site holds first, run: sudo -u konzilo -i sh -c 'cd site && konzilo restore --replace'\n`);
   const failed = restoring(['--restore'], 'FAILS=1;');
   assert.equal(failed.status, 1);
   assert.equal(failed.out, `ran ${command} restore\n`);
@@ -258,14 +258,16 @@ test('starts a site an update left unfinished by konzilo start, but leaves alone
   const mark = join(root, 'srv/konzilo/update-unfinished');
   const restoreMark = join(root, 'srv/konzilo/restore-unfinished');
   mkdirSync(join(root, 'srv/konzilo'), { recursive: true });
-  const starting = ({ runs = true } = {}) => line([], `settings_read=KONZILO_SITE=site; cd() { :; }; docker() { :; }; site_runs() { ${runs ? ':' : 'false'}; }; as_owner() { echo "ran $*"; }; restore_site; start_site; echo "changed=$changed"`, { root });
+  const starting = ({ runs = true, starts = true } = {}) => line([], `settings_read=KONZILO_SITE=site; cd() { :; }; docker() { :; }; site_runs() { ${runs ? ':' : 'false'}; }; as_owner() { echo "ran $*"; ${starts ? ':' : 'false'}; }; restore_site; start_site; echo "changed=$changed"`, { root });
   const command = join(root, 'usr/local/bin/konzilo');
   assert.equal(starting().out, 'changed=0\n');
   writeFileSync(mark, `${JSON.stringify({ version: '0.42.1' })}\n`);
   const running = starting();
   assert.equal(running.out, 'changed=0\n');
-  assert.match(running.err, /^konzilo-install: an update begun on this server did not finish, and the site runs, so it is left as it is: konzilo start, run as konzilo in the site's folder, finishes the update where the new version came up, and else brings the previous version back, or refuses, saying why, where that would lose what was saved since$/m);
+  assert.match(running.err, /^konzilo-install: an update begun on this server did not finish, and the site runs, so it is left as it is\. To finish the update where the new version came up, or else bring the previous version back, or be told why not where that would lose what was saved since, run: sudo -u konzilo -i sh -c 'cd site && konzilo start'$/m);
   assert.equal(starting({ runs: false }).out, `ran ${command} start\nchanged=1\n`);
+  // What it refused with names its commands as the site's own account runs them, and root reads it.
+  assert.match(starting({ runs: false, starts: false }).err, /^konzilo-install: the site did not start, as said above; once it is fixed, run the line again\. Each konzilo command given above runs as konzilo, such as: sudo -u konzilo -i sh -c 'cd site && konzilo start --replace'$/m);
   // Stopped as it took its backup in again, the site is half replaced, whatever runs.
   writeFileSync(mark, `${JSON.stringify({ backIn: { moved: ['service'], done: false } })}\n`);
   const marked = starting();
