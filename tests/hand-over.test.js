@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,7 +22,7 @@ import { writeArchive } from '../src/archive/index.js';
 import { coreVersion } from '../src/archive/version.js';
 import { listedReleases } from '../src/launcher/address.js';
 import { majorOf, versionOf } from '../src/launcher/pick.js';
-import { fetchRelease, recordFailed, recordUp, recordUse, siteRecord, stored } from '../src/launcher/store.js';
+import { coreOf, fetchRelease, recordFailed, recordUp, recordUse, removeUnused, siteRecord, stored } from '../src/launcher/store.js';
 import { handedArgs, handOver, HandOverRefusal, newerOfMajor, releaseForFiles } from '../src/update/hand-over.js';
 import { flockIn } from './lib/flock.js';
 import { makeRelease, releaseAddress, signingKey, silentAddress } from './lib/launcher-releases.js';
@@ -113,6 +113,27 @@ test('hands the command, as it was given, to the release, which runs it with the
   assert.equal(said.cwd, site);
   assert.equal(said.env.KONZILO_RELEASE, '0.42.3');
   assert.equal(said.env.KONZILO_CORE, join(store, 'releases', '0.42.3', 'core'));
+});
+
+// Another command's launcher cleans the store up as it starts, such as konzilo compose ps in a
+// second terminal: a release older than the one in use, and one of a major no site runs, taken long
+// ago, would go.
+test('keeps the release a command is handed to in the store for as long as it runs, whatever another command removes meanwhile', async () => {
+  const { store, site } = place({ inUse: '0.42.3' });
+  const { releases } = await listedReleases({ address: address.address, store, maxAge: 0 });
+  for (const version of ['0.42.1', '0.43.0']) {
+    await fetchRelease({ store, release: releases.find((one) => one.version === version), key: key.publicKey });
+    const ready = join(store, 'releases', version, 'ready');
+    utimesSync(ready, new Date(0), new Date(0));
+    let kept;
+    const run = async () => {
+      removeUnused(store);
+      kept = stored(store, version) && existsSync(join(coreOf(store, version), 'compose'));
+      return { status: 0, signal: null };
+    };
+    await handOver({ store, version, args: ['restore'], cwd: site, env: { PATH: process.env.PATH, KONZILO_STORE: store }, server: false, run });
+    assert.equal(kept, true, version);
+  }
 });
 
 test('hands a command whose run before may have made the project\'s volumes, empty, the --replace that takes them', () => {

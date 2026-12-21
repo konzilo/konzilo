@@ -31,7 +31,7 @@ import { keyFileOf, runCommand } from '../launcher/main.js';
 import { compareMajors, compareVersions, majorOf, releaseToTake, versionOf } from '../launcher/pick.js';
 import { SignatureRefusal } from '../launcher/signatures.js';
 import { LauncherRefusal, siteOf } from '../launcher/site.js';
-import { commandOf, coreOf, failedReleases, FetchFailure, fetchRelease, nodeFromImage, recordFailed, recordUse, siteRecord, stored, storeOf } from '../launcher/store.js';
+import { commandOf, coreOf, failedReleases, FetchFailure, fetchRelease, nodeFromImage, holdRelease, recordFailed, recordUse, siteRecord, stored, storeOf } from '../launcher/store.js';
 import { Refusal } from '../archive/refusal.js';
 import { coreVersion } from '../archive/version.js';
 import { HANDED, HOLDS_SITE } from './site-lock.js';
@@ -55,7 +55,11 @@ async function taken({ store, address, key, major, notBefore = null, failed = []
   const listed = releases.map((one) => one.version).filter((one) => majorOf(one) === major && versionOf(one).pre.length === 0 && (notBefore === null || compareVersions(one, notBefore) >= 0));
   const version = pick(listed.filter((one) => !failed.includes(one)));
   const passed = listed.filter((one) => failed.includes(one) && (version === null || pick([one, version]) === one)).sort(compareVersions);
-  if (version !== null) await fetchRelease({ store, release: releases.find((one) => one.version === version), key, server, fetch });
+  // Held from before it is there, so that another command's launcher does not remove it meanwhile.
+  if (version !== null) {
+    holdRelease(store, version);
+    await fetchRelease({ store, release: releases.find((one) => one.version === version), key, server, fetch });
+  }
   return { version, passed };
 }
 
@@ -147,10 +151,11 @@ export const handedArgs = ([command, ...rest]) => [command, ...(rest.includes('-
 // Runs the command `args` by the release `version` the store `store` holds, in `cwd`, with `env`
 // and the release's own settings, KONZILO_RELEASE and KONZILO_CORE, and KONZILO_HANDED_ON, by which
 // it hands the command on to no newer one, on Node from its image where `server` is set, by `run`,
-// as runCommand() runs one, with `held`, the open file that holds the site, where this process has
+// as runCommand() runs one, held in the store while it runs, with `held`, the open file that holds the site, where this process has
 // it, so that the release holds the site too (site-lock.js): how it ended, { status, signal }.
 export function handOver({ store, version, args, cwd, env, server = true, held = null, run = runCommand }) {
   const core = coreOf(store, version);
+  holdRelease(store, version);
   return run({ node: server ? nodeFromImage(store, core) : process.execPath, command: commandOf(store, version), args, cwd, env: { ...env, KONZILO_RELEASE: version, KONZILO_CORE: core, KONZILO_HANDED_ON: '1', ...(held === null ? {} : { [HOLDS_SITE]: String(HANDED) }) }, held });
 }
 
@@ -174,6 +179,8 @@ export function commandHandOver({ folder, args, env = process.env, running = cor
   const onServer = existsSync(join(folder, 'server.env'));
   const released = onServer && Boolean(env.KONZILO_RELEASE);
   const store = storeOf(env);
+  // Handed to this release, it holds itself too, should the one that handed it be ended.
+  if (released && env.KONZILO_HANDED_ON) holdRelease(store, running);
   const taking = () => ({ store, address: env.KONZILO_RELEASE_ADDRESS, key: readFileSync(keyFileOf(env), 'utf8'), failed: failedReleases(store, folder), say: log });
   // What `take()` gives, a release that could not be taken for a reason of the launcher's own a
   // refusal of the hand-over's.
