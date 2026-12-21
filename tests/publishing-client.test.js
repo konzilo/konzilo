@@ -188,6 +188,24 @@ describe('what a status says', () => {
       useInterfaceLanguage('en');
     }
   });
+
+  // A change to a feed's or a data source's post waits for the feed reader or the source to be named.
+  test('goes live once Forgejo has confirmed that it comes from the feed or the data source, in each language', () => {
+    const waits = (from, stillShown) => statusWords({ status: 'being-published', waitsForFeed: true, from, stillShown });
+    const feed = { feed: true };
+    const source = { source: { field: { en: 'Stock exchange', sv: 'Börsen' } } };
+    assert.deepEqual(waits(feed, true), { tone: 'busy', words: 'Goes live once Forgejo has confirmed that it comes from the feed. Until then visitors see the last version.', details: [] });
+    assert.equal(waits(feed, false).words, 'Goes live once Forgejo has confirmed that it comes from the feed.');
+    assert.equal(waits(source, true).words, 'Goes live once Forgejo has confirmed that it comes from the data source Stock exchange. Until then visitors see the last version.');
+    assert.equal(waits(source, false).words, 'Goes live once Forgejo has confirmed that it comes from the data source Stock exchange.');
+    try {
+      useInterfaceLanguage('sv');
+      assert.equal(waits(feed, false).words, 'Publiceras när Forgejo har bekräftat att inlägget kommer från flödet.');
+      assert.equal(waits(source, true).words, 'Publiceras när Forgejo har bekräftat att ändringen kommer från datakällan Börsen. Tills dess ser besökare den förra versionen.');
+    } finally {
+      useInterfaceLanguage('en');
+    }
+  });
 });
 
 // ADR 0098: a coming version's status is a post's, in a post's words, but for what is its own.

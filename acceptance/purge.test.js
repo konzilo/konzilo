@@ -15,10 +15,7 @@ import { after, before, describe, test } from 'node:test';
 
 import { clonedAnew } from './lib/cloned.js';
 import { ENGINES } from './lib/editor.js';
-import { keptSignIn, makeSite, runUnder, sessionAs } from './lib/site.js';
-
-// Free of the product's ceilings, which are not what this file proves (ADR 0014).
-runUnder('free');
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 // A purge waits for Forgejo to let go of what went, and an LFS object only a minute after it came.
 const PURGED_WITHIN = 600_000;

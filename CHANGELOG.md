@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A tab closed in Firefox frees its form for others at once. Now and then it had not, and whoever opened the form next was told that a colleague had it open, for up to two minutes. (ADR 0073)
+- `konzilo build` and `konzilo run` write what they made into the site's folder on a Linux computer whatever the person's user number, and each file is the person's own. For anyone but user number 1000, and for anyone where Docker runs rootless, they ended with `EACCES: permission denied` and wrote nothing. `konzilo dev`, `konzilo build` and `konzilo run` also read a site's files that only the person may read, as under `umask 077`, where they stopped with the same words. On macOS, and for user 1000 on Linux, nothing changes. (ADR 0011)
+- A post made from a feed or a data source, and a dataset a data source writes, are no longer refused, in words that said that someone else had changed them, where Forgejo names who pushed them late, as it does under load, and no longer stay out until something else is saved on the site. Such a change now waits, as an Admin's change to the settings does: the rest of its build goes live at once, its status on the *Publishing* page says that it goes live once Forgejo has confirmed that it comes from the feed or the data source, visitors keep the version the feed or the source last left, and the builder takes it live by itself once Forgejo names the account, or refuses it where it was someone else's. One Forgejo has not named in ten minutes is refused, saying so, and that the next save on the site publishes it once Forgejo has confirmed it (ADR 0008).
+- A data source's post with a document is no longer refused for good where Forgejo named late who pushed it: the document was taken as none of the source's, so that its own source could neither publish nor correct it.
+- An Admin's yes to a data source's run that removes most of its posts, or of a dataset's rows, still holds where Forgejo names late who pushed the run, so that the deletion guard does not stop the build that makes the removal.
+
 ## [0.42.0] – 2026-12-21
 
 ### Added

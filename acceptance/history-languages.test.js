@@ -8,10 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { makeSite, openEditor, runUnder, seeded, signIn } from './lib/site.js';
-
-// Free of the product's ceilings, which are not what this file proves (ADR 0014).
-runUnder('free');
+import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
 // British English the main language, and Swedish; one article in both, by one translation key, so
 // that the seed gives the two files one ID.

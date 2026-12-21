@@ -24,6 +24,7 @@
 import { DATASETS_FOLDER } from '../format/datasets.js';
 import { DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER, entryOriginals } from '../format/documents.js';
 import { sourceOfAccount, sourceOfPost } from '../format/source-post.js';
+import { notTheirs } from './unconfirmed.js';
 import { say } from './words.js';
 
 // `changes` as intake() takes them, each change by a source's account given `oversteps` where its
@@ -57,7 +58,8 @@ export const heldReason = (change, path) => (change.oversteps === true
 // A source as a refusal names it, by its label as the editor shows it.
 const sourceNamed = (site, name) => ({ field: site.sources[name].label });
 
-// Why the change to a post's source file is refused by who made it, or null. `post`: as the intake
+// Why the change to a post's source file is refused by who made it, as a refusal's details, or
+// null; one whose pusher the feed has not named yet waits (unconfirmed.js). `post`: as the intake
 // reads it, { path, key, fields, hash, type, gone }. `ledger`: the ledger before, normalised.
 export function sourcePostProblem(post, { changes, ledger, site }) {
   const change = changes?.[post.path];
@@ -67,7 +69,10 @@ export function sourcePostProblem(post, { changes, ledger, site }) {
   const by = sourceOfAccount(change.by);
   const marked = post.gone ? null : sourceOfPost(post.fields);
   const holder = [marked, accepted?.fromSource ?? null].find((name) => name && Object.hasOwn(site.sources, name) && name !== by);
-  if (holder) return say(post.gone ? 'refusal.source-post-gone' : 'refusal.source-post', { by: change.by ?? say('about.someone'), source: sourceNamed(site, holder) });
+  if (holder) {
+    const source = sourceNamed(site, holder);
+    return notTheirs(change, post.gone ? 'refusal.source-post-gone' : 'refusal.source-post', { values: { source }, from: { source } });
+  }
   if (by === null) return null;
   // A post a version of which was accepted is the source's where that version was its source's,
   // whatever the change marks it as, so that an account cannot take over another's post by marking
@@ -77,17 +82,19 @@ export function sourcePostProblem(post, { changes, ledger, site }) {
   const marks = post.gone || marked === by;
   const own = marks && (typeof accepted?.source === 'string' ? accepted.fromSource === by : declared);
   const writes = !declared || site.sources[by].types.includes(post.type.name);
-  return own && writes ? null : say('refusal.source-account', { by: change.by, file: post.path });
+  return own && writes ? null : { reason: say('refusal.source-account', { by: change.by, file: post.path }) };
 }
 
-// Why the change to a dataset's source file, at `path`, is refused by who made it, or null:
-// `dataset` as the site description declares it, `change` who last changed the file.
+// Why the change to a dataset's source file, at `path`, is refused by who made it, as
+// sourcePostProblem() gives a post's, or null: `dataset` as the site description declares it,
+// `change` who last changed the file.
 export function sourceDatasetProblem(dataset, change, path, site) {
   if (!change) return null;
   const by = sourceOfAccount(change.by);
-  if (dataset.source === null) return by === null ? null : say('refusal.source-account', { by: change.by, file: path });
+  if (dataset.source === null) return by === null ? null : { reason: say('refusal.source-account', { by: change.by, file: path }) };
   if (by === dataset.source) return null;
-  return say('refusal.source-dataset', { by: change.by ?? say('about.someone'), source: sourceNamed(site, dataset.source), file: path });
+  const source = sourceNamed(site, dataset.source);
+  return notTheirs(change, 'refusal.source-dataset', { values: { source, file: path }, from: { source } });
 }
 
 // The declared source that holds a post the intake read, by its mark or its last accepted version's,
@@ -132,18 +139,22 @@ export function sourceOriginalProblem(path, { changes, ledger, site, entries }) 
 // The ledger's `entries`: each entry of the document library by its ID, { source, fromSource },
 // the hash of its file last accepted and the source whose account changed it last, where one did.
 // An entry held keeps what it had, and so does one taken away by a change held; one taken away
-// otherwise is forgotten.
+// otherwise is forgotten. One whose last change, or deletion, no one is known to have made keeps
+// what it had too, or stays unknown, though the change goes live: whose it is waits until Forgejo's
+// feed names who pushed it, so that a document a source added is the source's however late the feed
+// is, and an Editor's stays an Editor's (ADR 0008).
 export function entriesLedger({ source, ledger, changes, site }) {
   const before = ledger.entries ?? {};
   const entries = {};
   const pathOf = (id) => `${DOCUMENT_LIBRARY_FOLDER}/${id}.json`;
+  const unnamed = (path) => Boolean(changes?.[path]) && typeof changes[path].by !== 'string';
   for (const [id, entry] of Object.entries(before)) {
     if (source.documents.has(id)) continue;
-    if (heldChange(changes?.[pathOf(id)]) || sourceEntryProblem(id, pathOf(id), null, { changes, ledger, site })) entries[id] = entry;
+    if (heldChange(changes?.[pathOf(id)]) || unnamed(pathOf(id)) || sourceEntryProblem(id, pathOf(id), null, { changes, ledger, site })) entries[id] = entry;
   }
   for (const entry of source.documents.values()) {
     const previous = before[entry.id];
-    if (entry.held) {
+    if (entry.held || (unnamed(entry.path) && entry.hash !== previous?.source)) {
       if (previous) entries[entry.id] = previous;
       continue;
     }

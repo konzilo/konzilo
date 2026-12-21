@@ -20,7 +20,8 @@
 // Reviewer was the last to change, which is not back at what was last accepted, is refused whole and
 // keeps its last file, as a post a Reviewer changed does. So is a dataset a data source writes that
 // anyone but its source's account changed, and one editors write that a source's account changed
-// (source-accounts.js).
+// (source-accounts.js); and one a source writes whose last change Forgejo has not yet said who made
+// keeps its last file while it waits (unconfirmed.js).
 
 import { datasetFile, datasetNameOf, DATASETS_FOLDER, datasetText, rowKey, rowsOfFile, rowShown, ROW_DATE, ROW_STATUS, sourceRows } from '../format/datasets.js';
 import { DRAFT, SCHEDULED } from '../format/post-status.js';
@@ -64,12 +65,12 @@ export function readDatasets(files, site, { now = new Date(), ledger = { dataset
       result.keep.push(path);
       if (previous) result.ledger[dataset.name] = previous;
       result.datasets.push({ file: path, name: dataset.name, label: dataset.label, state: 'refused', waiting: [] });
-      for (const { reason, line, row, column } of problems) result.refusals.push(named({ ...about, row, column: columnNamed(column), line, reason }));
+      for (const { reason, line, row, column, unconfirmed, from } of problems) result.refusals.push(named({ ...about, row, column: columnNamed(column), line, reason, unconfirmed, from }));
     };
     const change = changes?.[path];
-    const held = hash === (previous?.source ?? null) ? null : heldChange(change) ? heldReason(change, path) : sourceDatasetProblem(dataset, change, path, site);
+    const held = hash === (previous?.source ?? null) ? null : heldChange(change) ? { reason: heldReason(change, path) } : sourceDatasetProblem(dataset, change, path, site);
     if (held) {
-      refuse([{ reason: held }]);
+      refuse([held]);
       continue;
     }
     const read = sourceRows(text, dataset, site.languages);

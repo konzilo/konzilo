@@ -38,6 +38,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { alive as alivePid } from './alive.js';
 import { reportsFolder } from './gate-report.js';
 import { shownAt } from './moment.js';
 import { folderOf, MACHINE } from './turn.js';
@@ -378,15 +379,6 @@ const ticketsIn = (folder) => {
     return readdirSync(folder).filter((name) => name.startsWith('ticket-')).map((name) => ({ name, record: readJson(join(folder, name)) })).filter(({ record }) => record);
   } catch {
     return [];
-  }
-};
-
-const alivePid = (pid) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === 'EPERM';
   }
 };
 

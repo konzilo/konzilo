@@ -5,9 +5,13 @@
 // let go by a call that reaches the service at once, and no test waits for the service's sweep of
 // a tab that has stopped answering. The page is a stand-in for the editor that keeps its form's
 // lock by the editor's own lock client, as the editor wires it, and the service a stand-in that
-// records what reaches it, with no Compose. A tab closed, which the helper leaves as the browser
-// closes it, is the editor's own release, which acceptance/lock.test.js proves in each engine
-// against the service itself.
+// records what reaches it, with no Compose.
+//
+// A tab closed, which the helper leaves to the browser, is the lock client's own: the call that
+// ends the tab leaves whole where the browser cuts the closing page's script off, as Firefox does,
+// at the first loop it comes to. Here no other listener goes before the page's own, which would
+// take that cut in its place, as the editor's preview window's does most times;
+// acceptance/lock.test.js closes the editor's own tab against the service itself.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -152,5 +156,25 @@ describe('the editor\'s session helper, as a test ends its page', () => {
         }
       });
     }
+
+    // Three tabs, since a script that can be cut off is not cut off every time.
+    test(`lets the form's lock go at once as its tab is closed, three times of three, in ${engine}`, async () => {
+      const session = await openEditor(engine, site, { start: `${site.origin.admin}/another/` });
+      try {
+        for (const time of ['first', 'second', 'third']) {
+          const from = calls.length;
+          const page = await session.context.newPage();
+          await page.goto(`${site.origin.admin}/${OPEN}`);
+          const { tab } = await heldBy(from);
+          await page.close();
+          const call = await letGo(tab);
+          assert.ok(call, `the ${time} tab's lock was let go: ${JSON.stringify(calls.slice(from))}`);
+          assert.equal(call.form, null, 'by the tab\'s end');
+          assert.equal(call.signedIn, true, 'signed in as the editor signs in');
+        }
+      } finally {
+        await session.browser.close();
+      }
+    });
   }
 });

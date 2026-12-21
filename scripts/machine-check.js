@@ -3,9 +3,10 @@
 // images or the server test, read before it starts, so that hours are not spent on a run the
 // machine could not give a verdict on; and what of the toolchain changed while a run went on.
 //
-// It reads: the Node on the PATH, which every process a run starts takes, beside the pin,
-// `NODE_RELEASE` by scripts/versions, and whether an unattended updater may replace it during the
-// run, with a Node of the pin installed apart from any updater where a version manager has one;
+// It reads: the Node a run takes, with every process it starts, beside the pin, `NODE_RELEASE` by
+// scripts/versions, as the run itself chooses it (scripts/pinned-node.js), the pin wherever it is
+// installed apart from an updater, or can be fetched, which the run does and this check never, and
+// else the Node on the PATH, and whether an unattended updater may replace that during the run;
 // Docker, answering, and the size of its machine; the free disk in the home folder and the
 // temporary one; the memory pressure and the swap; and whether the network names the work needs
 // resolve. It stops a run only where its verdict could not hold, a Node of another major, no
@@ -20,12 +21,14 @@
 
 import { spawnSync } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
-import { existsSync, realpathSync, statfsSync } from 'node:fs';
+import { realpathSync, statfsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { swapOf } from './gate-host.js';
+import { chosenSaid, installedNode, MAKERS, nodesFolder, runNode, sumOf, updaterOf } from './pinned-node.js';
+import { pinsNow } from './pins.js';
 
 const GiB = 1024 ** 3;
 const LOW = 10 * GiB;
@@ -49,48 +52,46 @@ export const NAMES = {
 // Work whose names must resolve: no cache serves a push, a scan's database or a server.
 const NEEDS_NETWORK = new Set(['release', 'server']);
 
-// Folders an unattended updater replaces a program in, by name.
-const UPDATERS = [[/\/Cellar\/|\/homebrew\/|\/\.?linuxbrew\//i, 'Homebrew']];
+// Where a run fetches Node from.
+const NODE_MAKERS = new URL(MAKERS).host;
 
 const major = (version) => Number(/^v?(\d+)\./.exec(version ?? '')?.[1] ?? Number.NaN);
 const gib = (bytes) => `${Math.round((bytes / GiB) * 10) / 10} GiB`;
 
-// The Node of the pin `pin` installed apart from any updater, by the version managers' own
-// folders under `home`: nvm, fnm, Volta, asdf and mise.
-export function stableNodes(pin, { home = homedir(), exists = existsSync } = {}) {
-  if (!pin) return [];
-  return [
-    `${home}/.nvm/versions/node/v${pin}/bin/node`,
-    `${home}/.local/share/fnm/node-versions/v${pin}/installation/bin/node`,
-    `${home}/.volta/tools/image/node/${pin}/bin/node`,
-    `${home}/.asdf/installs/nodejs/${pin}/bin/node`,
-    `${home}/.local/share/mise/installs/node/${pin}/bin/node`,
-  ].filter((path) => exists(path));
-}
-
 // Whether the machine `facts` describe is ready for `purpose`: { ready, stops, warnings, notes },
-// each stop and warning { what, found, next }.
+// each stop and warning { what, found, next }. `node` holds the Node this check runs on, `running`,
+// the one on the PATH, `onPath`, the one a run takes of those installed, `run`, or null, and, where
+// it is null, where a run fetches the pin into, `fetched`, or null where it cannot, or why a run
+// takes none, `refused`. `pinsRefused` is why scripts/versions refuses versions.env, where it does.
 export function readinessOf(facts, { purpose = 'gate' } = {}) {
   const stops = [];
   const warnings = [];
   const notes = [];
-  const { node, pin, stable = [], docker, disk, memory, names = {} } = facts;
-  const apart = stable[0] ? `run it with the Node of the pin installed apart, PATH=${dirname(stable[0])}:$PATH` : null;
+  const { node, pin, pinsRefused, docker, disk, memory, names = {} } = facts;
 
-  // Node: of the pin's major, the same in the run and on the PATH, and out of an updater's reach.
-  const path = node?.onPath ?? null;
-  if (!path) {
-    stops.push({ what: 'Node', found: 'no node on the PATH', next: apart ?? `put a Node of ${pin ?? 'the pin'} first on the PATH for the run; ${BY_HAND}` });
+  // Node: the one a run takes, of the pin's major, and out of an updater's reach; the one on the
+  // PATH where the pin is neither installed apart nor fetched.
+  const run = node?.run ?? null;
+  const fetched = !run && node?.fetched && names[NODE_MAKERS] !== false ? node.fetched : null;
+  const path = run ? { version: run.version, real: run.path } : node?.onPath ?? null;
+  const unfetched = `a run fetches the pin, ${pin}, by itself where ${NODE_MAKERS} answers`;
+  if (pinsRefused) stops.push({ what: 'versions.env', found: pinsRefused, next: 'mend the file, which every run reads its Node from' });
+  else if (fetched) notes.push(`no Node of the pin, ${pin}, is installed apart from an updater: a run fetches it first, once, from ${NODE_MAKERS} into ${fetched}, and runs on it`);
+  else if (node?.refused) {
+    stops.push({ what: 'Node', found: node.refused, next: 'name one that runs, or none, and a run takes the pin' });
+  } else if (!path) {
+    stops.push({ what: 'Node', found: 'no node on the PATH, and none of the pin installed apart', next: `${unfetched}: look at the network; ${BY_HAND}` });
   } else if (pin && major(path.version) !== major(pin)) {
-    stops.push({ what: 'Node', found: `${path.version} on the PATH, of another major than the pin, ${pin} (scripts/versions NODE_RELEASE)`, next: apart ?? `put a Node of major ${major(pin)} first on the PATH for the run; ${BY_HAND}` });
+    stops.push({ what: 'Node', found: `${path.version} ${run ? chosenSaid(run) : 'on the PATH'}, of another major than the pin, ${pin} (scripts/versions NODE_RELEASE)`, next: run?.chosen === 'setting' ? 'name none by KONZILO_NODE, or try the tests on that one outside the gate, by npm test and npm run acceptance' : `${unfetched}: look at the network; ${BY_HAND}` });
   } else {
-    if (node.running && node.running !== path.version) {
+    if (!run && node.running && node.running !== path.version) {
       warnings.push({ what: 'Node', found: `this check runs on ${node.running}, while the node on the PATH, which a run's processes take, is ${path.version}`, next: 'start the run from the node on the PATH, as npm run does' });
     }
-    const [, updater] = UPDATERS.find(([folder]) => folder.test(path.real ?? path.path ?? '')) ?? [];
+    const updater = updaterOf(path.real ?? path.path);
     if (updater) {
-      warnings.push({ what: 'Node', found: `${path.version} is ${updater}'s, ${path.real}, which its updater may replace while a run goes on`, next: apart ?? `no Node of the pin is installed apart from it, so the run goes on, and a change during it is told at its end` });
+      warnings.push({ what: 'Node', found: `${path.version} is ${updater}'s, ${path.real}, which its updater may replace while a run goes on`, next: run?.chosen === 'setting' ? 'KONZILO_NODE names it, so the run goes on, and a change during it is told at its end' : 'no Node of the pin is installed apart from it, and none could be fetched, so the run goes on, and a change during it is told at its end' });
     }
+    if (run && !run.why && node.onPath?.real !== run.path) notes.push(`a run takes Node ${run.version} ${chosenSaid(run)}, ${run.path}, with everything it starts, whichever Node is on the PATH`);
     if (pin && path.version !== `v${pin}`) notes.push(`Node ${path.version} on this machine, the pin ${pin}: the Linux part runs the pin, and the gate record keeps each pass with the Node it ran on`);
   }
 
@@ -189,12 +190,30 @@ const resolves = async (name, ms = 3000) => {
 };
 
 const PRESSURE = { 1: 'normal', 2: 'warning', 4: 'critical' };
-const versions = fileURLToPath(new URL('./versions', import.meta.url));
 
 // The machine as readinessOf() takes it, read now for `purpose`, with the toolchain it read.
 export async function readMachine({ purpose = 'gate' } = {}) {
   const toolchain = toolchainOf();
-  const pin = read('sh', [versions, 'NODE_RELEASE']);
+  let pins = {};
+  let pinsRefused = null;
+  try {
+    pins = pinsNow();
+  } catch (error) {
+    pinsRefused = error.message;
+  }
+  const pin = pins.NODE_RELEASE;
+  // As a run chooses it, which has chosen where this reads for one under way.
+  let run = runNode();
+  let fetched = null;
+  let refused = null;
+  if (!run && !pinsRefused) {
+    try {
+      run = installedNode({ pin });
+      if (!run && sumOf(pins)) fetched = nodesFolder();
+    } catch (error) {
+      refused = error.message;
+    }
+  }
   const info = (() => {
     try {
       return JSON.parse(read('docker', ['info', '--format', '{{json .}}']) ?? 'null');
@@ -203,13 +222,13 @@ export async function readMachine({ purpose = 'gate' } = {}) {
     }
   })();
   const swap = swapOf(read('sysctl', ['-n', 'vm.swapusage']));
-  const names = Object.fromEntries(await Promise.all((NAMES[purpose] ?? []).map(async (name) => [name, await resolves(name)])));
+  const names = Object.fromEntries(await Promise.all([...(NAMES[purpose] ?? []), ...(fetched ? [NODE_MAKERS] : [])].map(async (name) => [name, await resolves(name)])));
   return {
     toolchain,
     facts: {
-      node: { running: process.version, onPath: toolchain.node },
+      node: { running: process.version, onPath: toolchain.node, run, fetched, refused },
       pin,
-      stable: stableNodes(pin),
+      pinsRefused,
       docker: toolchain.docker && info ? { ...toolchain.docker, processors: info.NCPU, memoryBytes: info.MemTotal } : null,
       disk: { homeFreeBytes: freeBytes(homedir()), temporaryFreeBytes: freeBytes(tmpdir()) },
       memory: { pressure: PRESSURE[Number(read('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level']))] ?? null, swapUsedMiB: swap?.usedMiB ?? null, swapTotalMiB: swap?.totalMiB ?? null },

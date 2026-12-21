@@ -131,7 +131,7 @@ test('refuses a selection or a local file that is not among the required files, 
 
 // What the gate's selection reads now, and a record in which A and B passed on the Mac, their
 // reach not recorded, on the same parts.
-const parts = { shared: 't', resolved: 'r', images: 'i', packages: 'p', node: 'v26.15.0', docker: '29', browsers: 'b', system: 'macOS 26.2 (25C56) arm64', profile: 'ceilings' };
+const parts = { shared: 't', resolved: 'r', images: 'i', packages: 'p', node: 'v26.15.0', docker: '29', browsers: 'b', system: 'macOS 26.2 (25C56) arm64' };
 const own = { [A]: 'a', [B]: 'b' };
 const passedOn = (identity) => historyOf([
   { kind: 'gate', gate: 'g-1', at: '2026-12-20T08:00:00Z', commit: COMMIT, mode: 'gate' },

@@ -98,8 +98,8 @@ const filesOf = (directory, given, envFiles) => {
 
 // Has `env`'s COMPOSE_FILE name the reach's Compose file, `file`, last, after the files Compose
 // finds by itself in `directory`, those an env file names among them, or after those set in its
-// place, however and whenever a test or the harness sets them, so that a site started under any
-// profile or with files of its own still records. `made(files, envFiles)` is told the files the
+// place, however and whenever a test or the harness sets them, so that a site started
+// with files of its own still records. `made(files, envFiles)` is told the files the
 // site's own come to, each time they are read, so that the reach's file follows them. Gives `env`.
 export function namingReach(env, { directory, file, made = () => {} }) {
   let given = env.COMPOSE_FILE;

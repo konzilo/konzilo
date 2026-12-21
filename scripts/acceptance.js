@@ -8,7 +8,10 @@
 //   npm run acceptance                                   every file
 //   npm run acceptance -- acceptance/<file>.test.js…    the files given
 
+import { onPinnedNode } from './pinned-node.js';
 import { runInTurn } from './turn.js';
+
+await onPinnedNode();
 
 const given = process.argv.slice(2);
 const files = given.length > 0 ? given : ['acceptance/*.test.js'];

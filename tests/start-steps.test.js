@@ -1,104 +1,53 @@
-// The profiles a site of the acceptance suite runs under, and the steps of its start as Docker and
-// the builder's files tell them (acceptance/lib/start-steps.js, ADR 0104).
+// The Compose files a site of the acceptance suite runs, and the steps of its start as Docker and the
+// builder's files tell them (acceptance/lib/start-steps.js, ADR 0104).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { composeFileIn, composeFilesOf, CORE_COMPOSE, FREE, PROFILES, profileNamed, profiling, stepsOfStart } from '../acceptance/lib/start-steps.js';
+import { composeFileIn, CORE_COMPOSE, namingFiles, stepsOfStart } from '../acceptance/lib/start-steps.js';
 
-test('knows two profiles, and refuses any other, naming both', () => {
-  assert.deepEqual(PROFILES, ['ceilings', 'free']);
-  for (const profile of PROFILES) assert.equal(profileNamed(profile), profile);
-  assert.throws(() => profileNamed('fast'), /no profile "fast": a site runs under ceilings or free/);
-  assert.throws(() => composeFilesOf(undefined, { directory: '/s' }), /no profile/);
-});
-
-test("runs the site's own Compose files under the ceilings, and the override after them free of them", () => {
-  assert.equal(composeFilesOf('ceilings', { directory: '/sites/one' }), null);
-  assert.equal(composeFilesOf('ceilings', { directory: '/sites/one', given: 'compose.yaml:compose.backup.yaml' }), 'compose.yaml:compose.backup.yaml');
-  assert.equal(composeFilesOf('free', { directory: '/sites/one' }), `/sites/one/compose.yaml:${FREE}`);
-  // A test's own files keep the override after them, once.
-  assert.equal(composeFilesOf('free', { directory: '/sites/one', given: 'compose.yaml:compose.backup.yaml' }), `compose.yaml:compose.backup.yaml:${FREE}`);
-  assert.equal(composeFilesOf('free', { directory: '/sites/one', given: `/sites/one/compose.yaml:${FREE}` }), `/sites/one/compose.yaml:${FREE}`);
-  assert.equal(composeFilesOf('free', { directory: '/sites/one', given: `${FREE}:compose.yaml` }), `compose.yaml:${FREE}`);
-  assert.match(FREE, /\/acceptance\/lib\/profile-free\.yaml$/);
-});
-
-test("keeps, free of the ceilings, the Compose files a site's env files name, as a server's settings name its overlay", () => {
+test("tells which Compose files a site's env files name, the last to name any winning, as in Compose", () => {
   const server = `compose.yaml:/core/compose/server.yaml:own-server.yaml`;
-  // Compose takes the last of the env files to name them, and the shell's before any.
   assert.equal(composeFileIn(['KONZILO_SITE=one\n', `# the server's\nCOMPOSE_FILE="${server}"\n`]), server);
   assert.equal(composeFileIn(['COMPOSE_FILE=a.yaml\n', 'COMPOSE_FILE=b.yaml\n', 'KONZILO_PORT=1\n']), 'b.yaml');
   assert.equal(composeFileIn(["COMPOSE_FILE='a.yaml:b.yaml' \n"]), 'a.yaml:b.yaml');
   assert.equal(composeFileIn(['KONZILO_SITE=one\n', '']), null);
-  assert.equal(composeFilesOf('free', { directory: '/sites/one', named: server }), `${server}:${FREE}`);
-  assert.equal(composeFilesOf('free', { directory: '/sites/one', given: 'compose.yaml:compose.backup.yaml', named: server }), `compose.yaml:compose.backup.yaml:${FREE}`);
-  // Under the ceilings Compose reads them itself.
-  assert.equal(composeFilesOf('ceilings', { directory: '/sites/one', named: server }), null);
 });
 
 // A site's folder holds no Compose file of Konzilo's: Konzilo's command runs it on the core's, with
 // the site's own override after it where it has one (src/site-compose.js), and so does the suite.
-test("runs a site whose folder holds no Compose file on the core's, under either profile, with its override after it", () => {
+test("runs a site on the core's Compose file, with the override a test writes after the site is made", () => {
   const files = new Set();
-  const exists = (file) => files.has(file);
-  for (const [profile, after] of [['ceilings', []], ['free', [FREE]]]) {
-    files.clear();
-    const env = {};
-    const again = profiling(env, { profile, directory: '/sites/one', read: () => '', exists });
-    assert.equal(env.COMPOSE_FILE, [CORE_COMPOSE, ...after].join(':'), profile);
-    files.add('compose.override.yaml');
-    again();
-    assert.equal(env.COMPOSE_FILE, [CORE_COMPOSE, '/sites/one/compose.override.yaml', ...after].join(':'), profile);
-  }
+  const env = {};
+  const again = namingFiles(env, { directory: '/sites/one', read: () => '', exists: (file) => files.has(file) });
+  assert.equal(env.COMPOSE_FILE, CORE_COMPOSE);
   assert.match(CORE_COMPOSE, /\/compose\/compose\.yaml$/);
+  files.add('compose.override.yaml');
+  again();
+  assert.equal(env.COMPOSE_FILE, `${CORE_COMPOSE}:/sites/one/compose.override.yaml`);
+  // A folder with a Compose file of its own, as Compose finds one.
+  files.add('compose.yaml');
+  again();
+  assert.equal(env.COMPOSE_FILE, '/sites/one/compose.yaml:/sites/one/compose.override.yaml');
 });
 
-test("keeps a site's environment naming the profile's files before each command, after a test's own and its env files'", () => {
-  const server = 'compose.yaml:/core/compose/server.yaml:own-server.yaml';
-  const texts = { '.env': 'KONZILO_SITE=one\n', 'server.env': `COMPOSE_FILE=${server}\n` };
-  const read = (file) => texts[file] ?? '';
+test("runs a site on the Compose files a test names, and leaves those its env files name to Compose", () => {
+  const texts = { '.env': 'KONZILO_SITE=one\n', 'server.env': 'COMPOSE_FILE=compose.yaml:/core/compose/server.yaml:own-server.yaml\n' };
   const env = { KONZILO_SITE: 'one' };
-  const again = profiling(env, { profile: 'free', directory: '/sites/one', read });
-  assert.equal(env.COMPOSE_FILE, `${CORE_COMPOSE}:${FREE}`);
+  const again = namingFiles(env, { directory: '/sites/one', read: (file) => texts[file] ?? '' });
+  assert.equal(env.COMPOSE_FILE, CORE_COMPOSE);
   // A server's settings, as an own server's test names them after the site is made.
   env.COMPOSE_ENV_FILES = '.env,server.env';
   again();
-  assert.equal(env.COMPOSE_FILE, `${server}:${FREE}`);
-  again();
-  assert.equal(env.COMPOSE_FILE, `${server}:${FREE}`);
-  // A test's own, in the shell's, go before the env files'.
+  assert.equal('COMPOSE_FILE' in env, false);
+  // A test's own, in the shell's, go before the env files', until it takes them back.
   env.COMPOSE_FILE = 'compose.yaml:compose.backup.yaml';
   again();
-  assert.equal(env.COMPOSE_FILE, `compose.yaml:compose.backup.yaml:${FREE}`);
+  again();
+  assert.equal(env.COMPOSE_FILE, 'compose.yaml:compose.backup.yaml');
   delete env.COMPOSE_FILE;
   again();
-  assert.equal(env.COMPOSE_FILE, `${server}:${FREE}`);
-
-  const ceilings = {};
-  const once = profiling(ceilings, { profile: 'ceilings', directory: '/sites/one', read });
-  ceilings.COMPOSE_ENV_FILES = '.env,server.env';
-  once();
-  assert.equal('COMPOSE_FILE' in ceilings, false);
-  ceilings.COMPOSE_FILE = 'compose.yaml:compose.backup.yaml';
-  once();
-  assert.equal(ceilings.COMPOSE_FILE, 'compose.yaml:compose.backup.yaml');
-});
-
-test("keeps, free of the ceilings, the site's override that a test writes after the site is made, where Compose would find it", () => {
-  const files = new Set(['compose.yaml']);
-  const exists = (file) => files.has(file);
-  assert.equal(composeFilesOf('free', { directory: '/sites/one', found: ['compose.yaml', 'compose.override.yml'] }), `/sites/one/compose.yaml:/sites/one/compose.override.yml:${FREE}`);
-  const env = {};
-  const again = profiling(env, { profile: 'free', directory: '/sites/one', read: () => '', exists });
-  assert.equal(env.COMPOSE_FILE, `/sites/one/compose.yaml:${FREE}`);
-  files.add('compose.override.yaml');
-  again();
-  assert.equal(env.COMPOSE_FILE, `/sites/one/compose.yaml:/sites/one/compose.override.yaml:${FREE}`);
-  // A test's own files go before it, as in Compose, which then finds no override of itself.
-  env.COMPOSE_FILE = 'compose.yaml:compose.backup.yaml';
-  again();
-  assert.equal(env.COMPOSE_FILE, `compose.yaml:compose.backup.yaml:${FREE}`);
+  assert.equal('COMPOSE_FILE' in env, false);
 });
 
 const container = (service, { started, finished = '0001-01-01T00:00:00Z', exit = 0, running = false }) => ({
