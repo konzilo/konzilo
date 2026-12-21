@@ -127,6 +127,15 @@ export function packagesOf(images, { docker = onThisMachine } = {}) {
   return hash(records.sort());
 }
 
+// The Node this run's processes run on, by its version alone, as the gate record holds it in what a
+// gate read and in runs of a file alone, so that the two can be compared (scripts/gate-passes.js).
+export const nodeOf = () => process.version;
+
+// What an entry of the record says of its Node: that version, and beside it, for a person to read
+// and compared with nothing, the program and how it was chosen, `taken` being what onPinnedNode()
+// gave (scripts/pinned-node.js).
+export const nodeEntry = ({ path, chosen, why }) => ({ node: nodeOf(), nodeProgram: { path, chosen, why } });
+
 // The browsers a clone's Playwright installs, by name, revision and version.
 export function browsersOf(clone) {
   try {
@@ -238,7 +247,7 @@ export function identityOf(clone, { probe = true, say, keep } = {}) {
       resolved: probed.resolved,
       images: probed.images,
       packages: probed.packages,
-      node: process.version,
+      node: nodeOf(),
       docker: dockerOf(),
       browsers: browsersOf(clone),
       system: systemOf(),

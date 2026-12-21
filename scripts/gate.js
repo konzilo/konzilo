@@ -45,7 +45,7 @@ import { fileURLToPath } from 'node:url';
 import { candidateImages } from './candidate-images.js';
 import { BUDGETS_FILE, OVERRUNS, overrunsOf, readBudgets, unbudgeted, withBudgets } from './gate-budgets.js';
 import { runChild, runFiles } from './gate-files.js';
-import { dockerOf, identityOf, treeOf } from './gate-identity.js';
+import { dockerOf, identityOf, nodeEntry, treeOf } from './gate-identity.js';
 import { linuxSaid, optionsOf } from './gate-options.js';
 import { driftOf, linesOf as machineLines, readMachine, readinessOf, toolchainOf } from './machine-check.js';
 import { lineOf, outcomeOf, selectFiles, summaryOf, took } from './gate-passes.js';
@@ -132,7 +132,7 @@ process.prependListener('exit', () => removeByName({ images: candidate.tags() })
 const record = mode === 'short' ? readOnly(recordAt(recordPath())) : recordAt(recordPath());
 const gate = basename(sampler.run.path);
 const began = Date.now();
-if (mode !== 'checks') record.append({ kind: 'gate', gate, commit: full, mode, linux, node });
+if (mode !== 'checks') record.append({ kind: 'gate', gate, commit: full, mode, linux, ...nodeEntry(node) });
 const phases = [];
 // Runs the phase `name` by `work`, which gives true or why it failed; timed by the gate, marked in
 // its report, and added to the record.
@@ -156,7 +156,7 @@ const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
   const changed = drift.map(({ part, from, to, means }) => `  the machine changed during the gate: ${part} from ${from} to ${to}; ${means}`);
   if (mode === 'checks') {
     const passed = !interrupted && failed === null;
-    record.append({ kind: 'checks', commit: full, passed, linux, node: process.version, docker: dockerOf(), phases });
+    record.append({ kind: 'checks', commit: full, passed, linux, ...nodeEntry(node), docker: dockerOf(), phases });
     console.log(`\ngate --checks: ${interrupted ? 'stopped' : passed ? 'passed' : `red: ${failed}`} on ${commit}, in ${took(ms)}; the checks alone, which earn no gate's green${passed ? `; ${linuxSaid(linux, commit)}` : ''}`);
     console.log(`  phases: ${phases.map(({ name, ms: spent, ok }) => `${name} ${took(spent)}${ok ? '' : ' (failed)'}`).join(', ')}`);
     for (const line of changed) console.log(line);

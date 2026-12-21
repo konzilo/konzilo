@@ -245,7 +245,8 @@ export function outcomeOf(history, id, { interrupted = false } = {}) {
 }
 
 // Whether runs alone, `one`, ran on what the gate whose red they settle read, `identity`: in its
-// browsers, and the same in every other part they name, as an earlier entry may name one.
+// browsers, on its Node, and the same in every other part they name, as an earlier entry may name
+// one. Each part is a text or null, in the one form the gate reads it in (scripts/gate-identity.js).
 const ranOn = (one, identity) => one.browsers === identity.browsers && Object.keys(identity).every((part) => !(part in one) || one[part] === identity[part]);
 
 // The ten runs in a row, alone, from a fresh clone, of a file whose red is unexplained.
