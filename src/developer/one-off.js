@@ -15,8 +15,8 @@ import { siteCompose, siteComposeEnvironment } from '../site-compose.js';
 import { noDocker, settingsOf } from './local-copy.js';
 
 const ENDS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
-// How long Compose, told to end, has to end with its container gone, before it is killed: it may be
-// fetching an image.
+// How long Compose, told to end, has to end with its container gone, before it is killed, since it
+// may be fetching an image; and how long Docker has to answer a removal.
 const PATIENCE = 5000;
 
 const pause = (ms) => new Promise((go) => setTimeout(go, ms));
@@ -29,12 +29,12 @@ export async function oneOff(site, options, args, env) {
   const { COMPOSE_PROJECT_NAME: project, KONZILO_SITE: name } = settingsOf(site, composeEnv);
   // As Compose names one by itself.
   const container = `${project || name}-develop-run-${randomBytes(6).toString('hex')}`;
-  const run = (command, stdio) => spawn('docker', command, { cwd: site, env: composeEnv, stdio });
+  const run = (command, options) => spawn('docker', command, { cwd: site, env: composeEnv, ...options });
   const removed = () => new Promise((done) => {
-    run(['rm', '--force', container], 'ignore').on('error', done).on('close', done);
+    run(['rm', '--force', container], { stdio: 'ignore', timeout: PATIENCE }).on('error', done).on('close', done);
   });
 
-  const compose = run(siteCompose(site, ['run', '--rm', '--name', container, ...options, 'develop', ...args]), 'inherit');
+  const compose = run(siteCompose(site, ['run', '--rm', '--name', container, ...options, 'develop', ...args]), { stdio: 'inherit' });
   let ended = null;
   const ending = new Promise((done, fail) => {
     compose.on('error', (error) => fail(error.code === 'ENOENT' ? noDocker() : error));
