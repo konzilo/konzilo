@@ -689,6 +689,26 @@ describe('a change whose pusher the feed names late', () => {
       assert.deepEqual(site.told(), { exchange: LATER });
     });
 
+    test('the site says of a data source its last success whose rows it shows, also while the feed never names who pushed an earlier run\'s withdrawal of a post', async () => {
+      const site = newSite(machines);
+      const at = (minutes) => new Date(START + minutes * 60_000).toISOString();
+      const run = async (minutes, changes, by) => {
+        site.commit(changes, by);
+        site.control.writeSuccesses({ exchange: at(minutes) });
+        site.control.request();
+        await site.until(minutes * 60_000 + 15_000);
+      };
+      await run(0, { [PRICES]: prices('1'), [RELEASE]: releasePost('Net sales rose.') }, EXCHANGE);
+      await run(5, { [RELEASE]: null });
+      assert.deepEqual(site.told(), { exchange: at(0) }, 'the withdrawal waits, and it is the last run');
+      await run(20, { [PRICES]: prices('1', '2') }, EXCHANGE);
+      assert.deepEqual(refused(site), [{ file: RELEASE, name: 'refusal.source-post-gone-unconfirmed' }]);
+      assert.equal(site.shown(PRICES), prices('1', '2'));
+      assert.deepEqual(site.told(), { exchange: at(20) });
+      await run(35, { [PRICES]: prices('1', '2', '3') }, EXCHANGE);
+      assert.deepEqual(site.told(), { exchange: at(35) });
+    });
+
     test('the site says nothing of a data source\'s success while its first run waits, its posts\' too, and says it once the feed names the source', async () => {
       for (const changes of [{ [PRICES]: prices('118.25') }, { [RELEASE]: releasePost('Net sales rose.') }]) {
         const site = newSite(machines);
