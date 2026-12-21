@@ -3,12 +3,14 @@
 // the built-in templates, where a person signs in and a save is published; `konzilo dev` answers at
 // the site's port and follows the site's folder; `konzilo eject` writes the built-in templates out,
 // and the dev server and the next build take a change to one of them; `konzilo run` runs a script
-// of the site's own that imports the core. Chromium alone, since the editor is proved in every
-// engine elsewhere (ADR 0014).
+// of the site's own that imports the core, and gives back files that are the person's own, whatever
+// their number on Linux. Chromium alone, since the editor is proved in every engine elsewhere (ADR
+// 0014).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -172,5 +174,35 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     assert.equal(ran.status, 0, ran.stderr);
     assert.match(ran.stdout, /the parts are read/);
     assert.ok(JSON.parse(readFileSync(file('parts.json'), 'utf8')).length > 0, 'written into the site\'s folder');
+  });
+
+  // On Linux a file is its number's, and a Mac's folder, as Docker mounts it, is anyone's who writes
+  // there, so the site's folder is here a volume, whose files have the numbers Linux gives them, all
+  // the person's, 1001 of the group 1500, and none of them another's to read.
+  test('gives back what a script wrote as the own files of a person of another number on Linux, and takes them again', () => {
+    const image = `konzilo-builder:${site.name}`;
+    const volume = `${site.name}-person`;
+    const folder = mkdtempSync(join(tmpdir(), 'konzilo-person-'));
+    const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' });
+    const inVolume = (command) => docker('run', '--rm', '--user', '0:0', '--volume', `${volume}:/site`, '--volume', `${site.directory}:/from:ro`, '--entrypoint', 'sh', image, '-c', command);
+    try {
+      docker('volume', 'create', volume);
+      inVolume('cp -a /from/. /site/ && rm /site/parts.json && chown -R 1001:1500 /site && chmod -R go-rwx /site');
+      const override = join(folder, 'person.yaml');
+      writeFileSync(override, `services:\n  develop:\n    volumes: ["person:/site"]\nvolumes:\n  person:\n    name: ${volume}\n    external: true\n`);
+      const program = `import { develop } from '${new URL('../src/developer/develop.js', import.meta.url).href}';
+        const folder = process.cwd();
+        process.exitCode = develop('run', ['parts'], { folder, site: folder, env: process.env, say: () => {}, person: { platform: 'linux', uid: 1001, gid: 1500 } });`;
+      for (const time of ['first', 'second']) {
+        const ran = spawnSync(process.execPath, ['--input-type=module', '--eval', program], { cwd: site.directory, env: { ...site.env, COMPOSE_FILE: override }, encoding: 'utf8' });
+        assert.equal(ran.status, 0, `the ${time} run: ${ran.stderr}`);
+        assert.match(ran.stderr, /gave back to the site's folder what parts wrote: parts\.json/, `the ${time} run`);
+      }
+      assert.equal(inVolume('find /site ! -uid 1001 -o ! -gid 1500'), '', 'no file is another\'s');
+      assert.ok(JSON.parse(inVolume('cat /site/parts.json')).length > 0);
+    } finally {
+      spawnSync('docker', ['volume', 'rm', '--force', volume]);
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
