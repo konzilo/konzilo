@@ -112,12 +112,12 @@ try {
       process.stdout.write(`${restored.snapshot.id}\n`);
     }
   } else if (command === 'start') {
-    const { key } = serverRequest(command, rest);
-    await startSite(serverOf({ folder, key }), { log });
+    const { key, replace } = serverRequest(command, rest);
+    await startSite(serverOf({ folder, key }), { log, replace });
     log('the site is started');
   } else if (command === 'update') {
-    const { key, releaseOnly, major, repository } = serverRequest(command, rest);
-    const { updated } = await updateSite(serverOf({ folder, key }), { log, releaseOnly, major, repository });
+    const { key, replace, releaseOnly, major, repository } = serverRequest(command, rest);
+    const { updated } = await updateSite(serverOf({ folder, key }), { log, replace, releaseOnly, major, repository });
     process.stdout.write(`${updated ? 'updated' : 'up to date'}\n`);
   } else if (command === 'first-password') {
     const { name } = firstPasswordRequest(rest);

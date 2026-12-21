@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- An update that was stopped after its new version had come up, such as by a lost connection, is finished by the next `konzilo start` or `konzilo update`, and no longer undone, however much later: the site stays on the new version, with everything saved since. Where the new version is not up, and bringing the previous one back would put the backup taken before the update in place of what was saved since, both refuse, change nothing, say from when, and name what to do to keep it; `--replace`, on both, lets it go. Where the site's files were changed by hand since, both refuse and name them, instead of dropping the changes.
+
 ## [0.42.0] – 2026-12-21
 
 ### Added

@@ -63,16 +63,19 @@ const USAGES = {
          folder until it has finished, while which neither start nor update starts the site.`,
   },
   start: {
-    lines: ['konzilo start [--key <file>]'],
+    lines: ['konzilo start [--key <file>] [--replace]'],
     text: `start    checks the signatures of the images of the release the site runs against the core's
          maintainers' public key, /etc/konzilo/image-signing-key.pub, where the install line puts
          it, unless --key names another file, and starts the site, waiting until every container
-         is up. It starts nothing while a restore on the server has not finished, and where an
-         update was stopped before it had passed, or bringing the version before it back failed, it
-         brings that version back first, and exits 4 where that fails.`,
+         is up. It starts nothing while a restore on the server has not finished. Where an update
+         was stopped before it had passed, it finishes it where the new version came up, and else,
+         or where bringing the version before it back failed, brings that version back first, and
+         exits 4 where that fails. It refuses where that would lose files changed by hand since,
+         naming them, or what was saved since, the backup taken before the update in its place,
+         unless given --replace, which lets what was saved go, saying from when and how to keep it.`,
   },
   update: {
-    lines: ['konzilo update [--key <file>] [--release-only | --major <major> | --repository <address>]'],
+    lines: ['konzilo update [--key <file>] [--replace] [--release-only | --major <major> | --repository <address>]'],
     text: `update   takes the site on a server to the commit its repository's branch has moved to, where
          it follows one, and to the newest release of the major its files name, never a
          pre-release and never an older release: a newer major its files name is taken, and an
@@ -90,7 +93,8 @@ const USAGES = {
          Where the new version does not come up, it brings the previous files and release back
          together, with the backup where Forgejo's or the service's data had moved forward, and
          says what failed; and where an update was stopped before it had passed, or bringing the
-         previous version back failed, the next start or update does so, saying so. An update
+         previous version back failed, the next start or update finishes it or brings that version
+         back, as start's help says, --replace included, and takes nothing newer then. An update
          tries a release that did not come up on the site again, saying so, and an import or a
          restore passes over it. It exits 0 where it updated the site or found it up to date,
          which its standard output tells apart, updated or up to date, 1 where it refused, having
@@ -276,23 +280,26 @@ export function firstPasswordRequest(args) {
   return { name: rest[0] };
 }
 
-// What `konzilo start <args>` and `konzilo update <args>` ask: { key }, the file of the public key
-// the release's files and images are checked against, where another is named; and of `update`,
-// beside it, { releaseOnly, major, repository }, at most one of them given.
+// What `konzilo start <args>` and `konzilo update <args>` ask: { key, replace }, the file of the
+// public key the release's files and images are checked against, where another is named, and
+// whether what was saved since an update that did not finish may go, the backup taken before it in
+// its place; and of `update`, beside them, { releaseOnly, major, repository }, at most one of them
+// given.
 export function serverRequest(command, args) {
   const update = command === 'update';
-  const { given, rest } = split(args, update ? ['--release-only'] : [], { '--key': 'the file of a public key', ...(update ? { '--major': 'a major of Konzilo', '--repository': 'the address of a repository' } : {}) });
+  const { given, rest } = split(args, ['--replace', ...(update ? ['--release-only'] : [])], { '--key': 'the file of a public key', ...(update ? { '--major': 'a major of Konzilo', '--repository': 'the address of a repository' } : {}) });
   if (rest.length > 0) throw new UsageError(`${command} takes no ${rest.length === 1 ? 'argument' : 'arguments'}, and was given ${rest.join(', ')}`);
   const [key, ...more] = given.get('--key') ?? [];
   if (more.length > 0) throw new UsageError(`${command} takes one key`);
-  if (!update) return { key };
+  const replace = given.has('--replace');
+  if (!update) return { key, replace };
   if (['--release-only', '--major', '--repository'].filter((flag) => given.has(flag)).length > 1) throw new UsageError('update takes at most one of --release-only, --major and --repository');
   const [major = null, ...majors] = given.get('--major') ?? [];
   if (majors.length > 0) throw new UsageError('update takes one major');
   if (major !== null && !MAJOR.test(major)) throw new UsageError(`--major takes a major of Konzilo, ${MAJOR_FORM}, and was given ${major}`);
   const [repository = null, ...repositories] = given.get('--repository') ?? [];
   if (repositories.length > 0) throw new UsageError('update takes one repository');
-  return { key, releaseOnly: given.has('--release-only'), major, repository };
+  return { key, replace, releaseOnly: given.has('--release-only'), major, repository };
 }
 
 // A refusal that says `file` cannot be read, for `error`.

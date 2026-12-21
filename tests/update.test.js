@@ -119,14 +119,16 @@ test('reads a server\'s settings as Compose reads them, by Compose itself, and k
   }
 });
 
-test('takes a key\'s file for start and update, and for update one of the release alone, a major, or a repository, and nothing else', () => {
-  assert.deepEqual(serverRequest('update', []), { key: undefined, releaseOnly: false, major: null, repository: null });
-  assert.deepEqual(serverRequest('start', ['--key', 'key.pub']), { key: 'key.pub' });
-  assert.deepEqual(serverRequest('update', ['--key=key.pub']), { key: 'key.pub', releaseOnly: false, major: null, repository: null });
-  assert.deepEqual(serverRequest('update', ['--release-only']), { key: undefined, releaseOnly: true, major: null, repository: null });
-  assert.deepEqual(serverRequest('update', ['--major', '0.44']), { key: undefined, releaseOnly: false, major: '0.44', repository: null });
-  assert.deepEqual(serverRequest('update', ['--major=2']), { key: undefined, releaseOnly: false, major: '2', repository: null });
-  assert.deepEqual(serverRequest('update', ['--repository', 'git@git.example.org:owner/site.git']), { key: undefined, releaseOnly: false, major: null, repository: 'git@git.example.org:owner/site.git' });
+test('takes for start and update a key\'s file, and that what was saved since an unfinished update may go, and for update one of the release alone, a major, or a repository, and nothing else', () => {
+  assert.deepEqual(serverRequest('update', []), { key: undefined, replace: false, releaseOnly: false, major: null, repository: null });
+  assert.deepEqual(serverRequest('start', ['--key', 'key.pub']), { key: 'key.pub', replace: false });
+  assert.deepEqual(serverRequest('start', ['--replace']), { key: undefined, replace: true });
+  assert.deepEqual(serverRequest('update', ['--replace', '--major', '0.44']), { key: undefined, replace: true, releaseOnly: false, major: '0.44', repository: null });
+  assert.deepEqual(serverRequest('update', ['--key=key.pub']), { key: 'key.pub', replace: false, releaseOnly: false, major: null, repository: null });
+  assert.deepEqual(serverRequest('update', ['--release-only']), { key: undefined, replace: false, releaseOnly: true, major: null, repository: null });
+  assert.deepEqual(serverRequest('update', ['--major', '0.44']), { key: undefined, replace: false, releaseOnly: false, major: '0.44', repository: null });
+  assert.deepEqual(serverRequest('update', ['--major=2']), { key: undefined, replace: false, releaseOnly: false, major: '2', repository: null });
+  assert.deepEqual(serverRequest('update', ['--repository', 'git@git.example.org:owner/site.git']), { key: undefined, replace: false, releaseOnly: false, major: null, repository: 'git@git.example.org:owner/site.git' });
   assert.throws(() => serverRequest('update', ['now']), UsageError);
   assert.throws(() => serverRequest('update', ['--force']), /unknown option '--force'/);
   assert.throws(() => serverRequest('start', ['--release-only']), /unknown option '--release-only'/);
@@ -134,8 +136,8 @@ test('takes a key\'s file for start and update, and for update one of the releas
   assert.throws(() => serverRequest('update', ['--release-only', '--major', '0.44']), /^UsageError: update takes at most one of --release-only, --major and --repository$/);
   assert.throws(() => serverRequest('update', ['--major', '0.44', '--repository', '/srv/site.git']), /takes at most one of --release-only, --major and --repository/);
   assert.throws(() => serverRequest('update', ['--major', '0.44', '--major', '0.45']), /^UsageError: update takes one major$/);
-  assert.match(usageOf('update'), /konzilo update \[--key <file>\] \[--release-only \| --major <major> \| --repository <address>\]/);
-  assert.match(usageOf(), /konzilo start \[--key <file>\]/);
+  assert.match(usageOf('update'), /konzilo update \[--key <file>\] \[--replace\] \[--release-only \| --major <major> \| --repository <address>\]/);
+  assert.match(usageOf(), /konzilo start \[--key <file>\] \[--replace\]/);
 });
 
 // The backup an update takes first, as `konzilo-backup.js now` says it (bin/konzilo-backup.js): how
@@ -190,7 +192,7 @@ function standIn(script = {}) {
     if (script[named] instanceof Error) throw script[named];
     return typeof script[named] === 'function' ? script[named]() : value;
   };
-  let head = AT;
+  let head = script.head ?? AT;
   const majors = { [AT]: '0.43', [NEW]: 'major' in script ? script.major : '0.43' };
   let remote = 'remote' in script ? script.remote : 'https://git.example.org/site.git';
   // The repository an update names, beside the folder's own until it has passed.
@@ -238,7 +240,7 @@ function standIn(script = {}) {
         head: () => head,
         upstream: () => ('upstream' in script ? script.upstream : NEW),
         remoteHead: () => step('remoteHead', NEW),
-        contains: () => script.contains ?? true,
+        contains: (ancestor, commit) => (typeof script.contains === 'function' ? script.contains(ancestor, commit) : script.contains ?? true),
         show: (commit, path) => (path === 'package.json' && majors[commit] !== undefined ? `${JSON.stringify({ name: 'site', engines: majors[commit] === null ? {} : { konzilo: majors[commit] } })}\n` : assert.fail(`${commit}:${path}`)),
         forward: (commit) => {
           step('forward');
@@ -295,6 +297,12 @@ function standIn(script = {}) {
         if (tries === 1 && script.upAgain instanceof Error) throw script.upAgain;
       },
       failing: () => step('failing', script.failing ?? []),
+      // What of an update's new version is not up, asked of its containers: nothing where it is.
+      notStanding: (core, { since }) => {
+        steps.push(`standing ${versionAt(core)}${since ? ` since ${since}` : ''}`);
+        return script.standing ?? ['editors has not started'];
+      },
+      runs: () => script.runs ?? true,
       restoreUnfinished: () => script.unfinished ?? null,
       unfinishedUpdate: () => marked,
       updateMark: '/srv/konzilo/update-unfinished',
@@ -509,14 +517,47 @@ test('puts the commit and the folder\'s repository back where the site\'s files 
 });
 
 const TAKEN = '2026-12-17T12:00:00Z';
-const UPDATING = { at: TAKEN, from: AT, to: NEW, inUse: '0.43.0', version: '0.43.1', data: { forgejo: FORGEJO, service: 23 }, backup: { destination: 1, snapshot: 'f'.repeat(64) }, moved: true, repository: false };
+const HOSTS = ['example.org', 'cms.example.org'];
+const UPDATING = { at: TAKEN, from: AT, to: NEW, inUse: '0.43.0', version: '0.43.1', data: { forgejo: FORGEJO, service: 23 }, hosts: HOSTS, backup: { destination: 1, snapshot: 'f'.repeat(64) }, moved: true, repository: false };
+// Starts `server` with `options`, as updated() updates it.
+async function started(server, options = {}) {
+  const said = [];
+  try {
+    return { said, done: await startSite(server, { ...options, log: (line) => said.push(line) }) };
+  } catch (error) {
+    return { said, error };
+  }
+}
+
+test('finishes an update begun on the server that was stopped before it had passed, but came up, so that what was saved since stays', async () => {
+  const later = 'https://git.example.org/later.git';
+  const came = { updating: { ...UPDATING, repository: true }, named: later, standing: [], after: { forgejo: FORGEJO, service: 24 } };
+  const starting = standIn(came);
+  const { said, done } = await started(starting.server);
+  assert.deepEqual(done, { release: '0.43.1' });
+  // Asked as an update asks it: its containers, those that read the site's files since these
+  // moved, and the hosts that answered before it. The site runs on, nothing stopped or started.
+  assert.deepEqual(starting.steps, [`standing 0.43.1 since ${TAKEN}`, 'untilAnswering', 'record 0.43.1', 'follow', 'unmark', 'forget']);
+  assert.deepEqual([starting.remote, starting.marked, starting.server.inUse()], [later, null, '0.43.1']);
+  assert.deepEqual(said, ['an update to Konzilo 0.43.1, at bbbbbbbb, begun on this server, was stopped before it had passed, but came up: every container of it is up, and each host that answered before the update answers again. The update is finished, and the site stays on it, with everything saved since']);
+  // An update finishes it too, as the update it is, and takes nothing more that time.
+  const updating = standIn({ ...came, updating: UPDATING });
+  const finished = await updated(updating.server);
+  assert.deepEqual(finished.done, { from: AT, to: NEW, release: '0.43.1', updated: true });
+  assert.deepEqual(updating.steps, [`standing 0.43.1 since ${TAKEN}`, 'untilAnswering', 'record 0.43.1', 'unmark', 'forget']);
+  assert.equal(finished.said.at(-1), 'konzilo update, run again, takes what has come out since');
+  // Whose files alone were new, on the release in use, there is no release to record.
+  const files = standIn({ ...came, updating: { ...UPDATING, version: '0.43.0' } });
+  assert.deepEqual((await started(files.server)).done, { release: '0.43.0' });
+  assert.ok(!files.steps.some((one) => one.startsWith('record ')), files.steps.join(' '));
+});
 
 test('brings the previous version back at the next start or update, where an update begun on the server did not finish, saying so', async () => {
   const resumed = 'an update to Konzilo 0.43.1, at bbbbbbbb, begun on this server, did not finish';
   const starting = standIn({ updating: UPDATING, after: { forgejo: FORGEJO, service: 24 } });
-  const said = [];
-  assert.deepEqual(await startSite(starting.server, { log: (line) => said.push(line) }), { release: '0.43.0' });
-  assert.deepEqual(starting.steps, ['verify', 'stop', 'reset', 'data', 'mark', 'restore', 'mark', 'up', 'unmark']);
+  const { said, done } = await started(starting.server, { replace: true });
+  assert.deepEqual(done, { release: '0.43.0' });
+  assert.deepEqual(starting.steps, [`standing 0.43.1 since ${TAKEN}`, 'verify', 'stop', 'mark', 'reset', 'data', 'mark', 'restore', 'mark', 'up', 'unmark']);
   assert.deepEqual(starting.ups, [{ release: '0.43.0', recreate: true }]);
   assert.ok(said.includes(`${resumed}: bringing Konzilo 0.43.0, at aaaaaaaa, back`), said.join('\n'));
   assert.ok(said.includes('Konzilo 0.43.0, at aaaaaaaa, runs again, with the site as the backup taken before the update held it, since the service\'s data had moved forward, so that what was saved after it was taken, at 2026-12-17T12:00:00Z, is gone; the backup taken before the update is the snapshot ffffffff of backup destination 1'), said.join('\n'));
@@ -526,8 +567,72 @@ test('brings the previous version back at the next start or update, where an upd
   const { error } = await updated(updating.server);
   assert.ok(error instanceof UpdateFailure && error.broughtBack, error?.stack);
   assert.equal(error.message, `${resumed}. Konzilo 0.43.0, at aaaaaaaa, runs again, with its data as it was, which had not moved forward; the backup taken before the update is the snapshot ffffffff of backup destination 1. Run konzilo update again to take Konzilo 0.43.1`);
-  assert.deepEqual(updating.steps, ['verify', 'stop', 'reset', 'unname', 'data', 'up', 'unmark']);
+  assert.deepEqual(updating.steps, [`standing 0.43.1 since ${TAKEN}`, 'verify', 'data', 'stop', 'mark', 'reset', 'unname', 'data', 'up', 'unmark']);
   assert.deepEqual([updating.remote, updating.named, updating.marked], ['https://git.example.org/site.git', null, null]);
+});
+
+test('refuses to bring the previous version back where that would lose what was saved since, changing nothing, says from when, and names the option that lets it go and the way to keep it', async () => {
+  const moved = { updating: UPDATING, after: { forgejo: FORGEJO, service: 24 }, standing: ['editors is unhealthy', 'preview has not started'] };
+  const words = (command) => `an update to Konzilo 0.43.1, at bbbbbbbb, begun on this server, did not finish, and is not up: editors is unhealthy; preview has not started. Bringing Konzilo 0.43.0, at aaaaaaaa, back would put the backup taken before the update in place of what was saved since ${TAKEN}, since the service's data had moved forward, which Konzilo 0.43.0 cannot read, so nothing is changed. To keep what was saved since, put right what is not up, such as by konzilo compose start where a container has only stopped, and run ${command} again, which then finishes the update; or, where that cannot be put right, back the site up as it stands, and restore that backup once a release that comes up is out, as the Compose guide says under Updating a site on a server. To let it go, run ${command} --replace, which brings the previous version back`;
+  const starting = standIn(moved);
+  const start = await started(starting.server);
+  assert.ok(start.error instanceof UpdateRefusal, start.error?.stack);
+  assert.equal(start.error.message, words('konzilo start'));
+  // It asks, and reads how far forward the data is, by the images of the release in use, once their
+  // signatures check, and does nothing more.
+  assert.deepEqual(starting.steps, [`standing 0.43.1 since ${TAKEN}`, 'verify', 'data']);
+  assert.equal(starting.marked, UPDATING);
+  const updating = standIn(moved);
+  const update = await updated(updating.server);
+  assert.ok(update.error instanceof UpdateRefusal, update.error?.stack);
+  assert.equal(update.error.message, words('konzilo update'));
+  assert.deepEqual(updating.steps, [`standing 0.43.1 since ${TAKEN}`, 'verify', 'data']);
+  // A host that answered before the update and does not now is as little up.
+  const silent = await started(standIn({ ...moved, standing: [], unanswered: ['cms.example.org did not answer: connect ECONNREFUSED 127.0.0.1:443'] }).server);
+  assert.match(silent.error.message, /did not finish, and is not up: cms\.example\.org did not answer: connect ECONNREFUSED 127\.0\.0\.1:443\. Bringing/);
+  // With the option, the previous version comes back.
+  assert.deepEqual((await started(standIn(moved).server, { replace: true })).done, { release: '0.43.0' });
+  const back = await updated(standIn(moved).server, { replace: true });
+  assert.ok(back.error instanceof UpdateFailure && back.error.broughtBack, back.error?.stack);
+});
+
+test('refuses likewise where the new version had failed and still runs, whatever is up now, but goes on where bringing the previous one back had stopped it, since when nothing is saved', async () => {
+  const failed = { updating: { ...UPDATING, failed: true }, after: { forgejo: FORGEJO, service: 24 }, standing: [] };
+  const refusing = standIn(failed);
+  const { error } = await started(refusing.server);
+  assert.ok(error instanceof UpdateRefusal, error?.stack);
+  assert.equal(error.message, `Konzilo 0.43.1, at bbbbbbbb, did not come up on this server, and bringing the previous version back did not finish. Bringing Konzilo 0.43.0, at aaaaaaaa, back would put the backup taken before the update in place of what was saved since ${TAKEN}, since the service's data had moved forward, which Konzilo 0.43.0 cannot read, so nothing is changed. To keep what was saved since, back the site up as it stands, and restore that backup once a release that comes up is out, as the Compose guide says under Updating a site on a server. To let it go, run konzilo start --replace, which brings the previous version back`);
+  assert.deepEqual(refusing.steps, ['verify', 'data']);
+  const stopped = standIn({ ...failed, updating: { ...UPDATING, failed: true, stopped: true }, runs: false });
+  assert.deepEqual((await started(stopped.server)).done, { release: '0.43.0' });
+  assert.deepEqual(stopped.steps, ['verify', 'stop', 'reset', 'data', 'mark', 'restore', 'mark', 'up', 'unmark']);
+  // Started again by hand since, it may hold what was saved.
+  assert.ok((await started(standIn({ ...failed, updating: { ...UPDATING, failed: true, stopped: true } }).server)).error instanceof UpdateRefusal);
+});
+
+test('refuses to bring the previous version back over files changed by hand, naming them, or over commits made since, before it changes anything', async () => {
+  const opening = 'an update to Konzilo 0.43.1, at bbbbbbbb, begun on this server, did not finish. Bringing Konzilo 0.43.0, at aaaaaaaa, back would lose';
+  const changed = standIn({ updating: UPDATING, head: NEW, changes: [' M .env', ' M src/pages/index.astro'] });
+  const { error } = await started(changed.server);
+  assert.ok(error instanceof UpdateRefusal, error?.stack);
+  assert.equal(error.message, `${opening} what was changed by hand in the site's files since: .env, src/pages/index.astro. Nothing is changed. Set those changes aside, such as by git stash, and run konzilo start again`);
+  assert.deepEqual(changed.steps, [`standing 0.43.1 since ${TAKEN}`]);
+  // With the option too, which lets go of what was saved, not of the site's files.
+  assert.ok((await updated(standIn({ updating: UPDATING, head: NEW, changes: [' M .env'] }).server, { replace: true })).error instanceof UpdateRefusal);
+  const OWN = 'd'.repeat(40);
+  const committed = standIn({ updating: UPDATING, head: OWN, contains: () => true });
+  const refusing = await updated(committed.server);
+  assert.ok(refusing.error instanceof UpdateRefusal, refusing.error?.stack);
+  assert.equal(refusing.error.message, `${opening} the commits made in the site's folder since, up to dddddddd. Nothing is changed. Keep them on a branch of their own, by git branch <name>, bring the folder back to the update's files, by git reset --hard ${NEW}, and run konzilo update again`);
+  assert.deepEqual(committed.steps, [`standing 0.43.1 since ${TAKEN}`]);
+  // A commit on the previous version's own files, such as a repair after they were back, stays.
+  const repaired = standIn({ updating: { ...UPDATING, failed: true }, head: OWN, contains: (ancestor) => ancestor === AT });
+  assert.deepEqual((await started(repaired.server)).done, { release: '0.43.0' });
+  assert.ok(!repaired.steps.includes('reset'), repaired.steps.join(' '));
+  // An update that moved no file of the site's changes none as it is undone.
+  const files = standIn({ updating: { ...UPDATING, to: AT, moved: false }, changes: [' M .env'] });
+  assert.deepEqual((await started(files.server)).done, { release: '0.43.0' });
+  assert.ok(!files.steps.includes('reset'), files.steps.join(' '));
 });
 
 test('finishes an update begun on the server that had passed before it stopped, the repository it named the folder\'s own', async () => {
@@ -547,7 +652,7 @@ test('brings the previous commit and the previous release back together where th
   assert.ok(error instanceof UpdateFailure);
   assert.equal(error.message, 'Konzilo 0.43.1, at bbbbbbbb, did not come up: editors stopped with status 1: the service cannot start. Konzilo 0.43.0, at aaaaaaaa, runs again, with its data as it was, which had not moved forward; the backup taken before the update is the snapshot ffffffff of backup destination 1');
   assert.ok(error.broughtBack, 'the previous version runs again');
-  assert.deepEqual(steps, ['fetch', 'releases', 'take 0.43.1', 'verify', 'data', 'answering', 'backup', 'mark', 'forward', 'pull', 'up', 'failing', 'failed 0.43.1', 'mark', 'stop', 'reset', 'data', 'up', 'unmark']);
+  assert.deepEqual(steps, ['fetch', 'releases', 'take 0.43.1', 'verify', 'data', 'answering', 'backup', 'mark', 'forward', 'pull', 'up', 'failing', 'failed 0.43.1', 'mark', 'stop', 'mark', 'reset', 'data', 'up', 'unmark']);
   assert.deepEqual(ups, [{ release: '0.43.1', recreate: true }, { release: '0.43.0', recreate: true }], 'the previous release, its programs reading the previous files');
   assert.equal(server.inUse(), '0.43.0', 'the release in use as it was');
 });
@@ -570,14 +675,14 @@ test('takes the backup in again where the new version had moved Forgejo\'s or th
   const { server, steps } = standIn({ up: new Error('failed'), failing: [{ service: 'editors', said: 'editors stopped with status 1' }], after: { forgejo: FORGEJO, service: 24 } });
   const { error } = await updated(server);
   assert.ok(error instanceof UpdateFailure && /runs again, with the site as the backup taken before the update held it, since the service's data had moved forward/.test(error.message), error.message);
-  assert.deepEqual(steps.slice(-8), ['stop', 'reset', 'data', 'mark', 'restore', 'mark', 'up', 'unmark']);
+  assert.deepEqual(steps.slice(-9), ['stop', 'mark', 'reset', 'data', 'mark', 'restore', 'mark', 'up', 'unmark']);
 });
 
 test('brings the previous version back where a host that answered before does not answer after', async () => {
   const { server, steps } = standIn({ unanswered: ['cms.example.org did not answer: connect ECONNREFUSED 127.0.0.1:443'] });
   const { error } = await updated(server);
   assert.ok(error instanceof UpdateFailure && /did not come up: cms\.example\.org did not answer/.test(error.message), error.message);
-  assert.deepEqual(steps.slice(-8), ['untilAnswering', 'failed 0.43.1', 'mark', 'stop', 'reset', 'data', 'up', 'unmark']);
+  assert.deepEqual(steps.slice(-9), ['untilAnswering', 'failed 0.43.1', 'mark', 'stop', 'mark', 'reset', 'data', 'up', 'unmark']);
 });
 
 test('says so where the previous version does not come up again either, and names the backup', async () => {
@@ -628,7 +733,7 @@ test('leaves the mark where a step of bringing the previous version back fails, 
 
 test('tries again at the next start to bring the previous version back, from the step that failed, a backup half taken in taken in whole, whatever the data then says', async () => {
   const opening = 'Konzilo 0.43.1, at bbbbbbbb, did not come up on this server, and bringing the previous version back did not finish';
-  const half = { ...UPDATING, failed: true, backIn: { moved: ['service'], done: false } };
+  const half = { ...UPDATING, failed: true, stopped: true, backIn: { moved: ['service'], done: false } };
   // The restore it left, marked as unfinished too, is this one's.
   const { server, steps } = standIn({ updating: half, unfinished: '/srv/konzilo/restore-unfinished', after: { forgejo: null, service: null } });
   const said = [];
@@ -725,6 +830,32 @@ test('marks an update beside the site\'s folder, in a file only the account read
     server.markUpdate(UPDATING);
     endUnfinishedUpdate(site, { running: '0.43.0', git: { head: () => AT } });
     assert.equal(server.unfinishedUpdate(), null);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('asks the containers of a release whether it stands, by its own Compose files, and says where the store no longer holds it', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-standing-'));
+  try {
+    const site = join(folder, 'site');
+    const core = join(folder, 'core');
+    mkdirSync(site);
+    mkdirSync(join(core, 'compose'), { recursive: true });
+    writeFileSync(join(core, 'compose/compose.yaml'), COMPOSE);
+    writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+    let web = { Service: 'web', Image: 'web:1', State: 'running', ExitCode: 0, Health: 'healthy', CreatedAt: '2026-12-17 13:00:01 +0100 CET' };
+    const config = { services: { web: { image: 'web:1', restart: 'unless-stopped', volumes: [{ type: 'bind', source: site, target: '/site' }] } } };
+    const answers = { 'config --environment': () => 'KONZILO_PUBLIC_HOST=example.org\n', 'config --format json': () => JSON.stringify(config), 'ps --all --format json': () => `${JSON.stringify(web)}\n` };
+    const docker = { compose: (...args) => (answers[args.join(' ')] ?? (() => assert.fail(args.join(' '))))() };
+    const server = serverOf({ folder: site, env: { KONZILO_STORE: join(folder, 'store'), KONZILO_CORE: core, KONZILO_RELEASE: '0.43.1' }, docker, git: {} });
+    assert.deepEqual(await server.notStanding(core, { since: TAKEN }), []);
+    assert.deepEqual(await server.notStanding(core, { since: '2026-12-17T12:00:02Z' }), ['web has not read the site\'s files since they moved']);
+    assert.equal(server.runs(), true);
+    web = { ...web, State: 'exited', Health: '' };
+    assert.deepEqual(await server.notStanding(core), ['web stopped with status 0']);
+    assert.equal(server.runs(), false);
+    assert.deepEqual(await server.notStanding(server.coreOf('0.43.2')), ['the release store no longer holds it']);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

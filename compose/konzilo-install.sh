@@ -1987,17 +1987,17 @@ update_takes_backup_in() {
 
 # The site, where it does not run, its images' signatures checked against the core's maintainers'
 # key first, by `konzilo start`, which where an update begun on the server has not finished, as its
-# mark says, UPDATE_MARK, brings the previous version back, or finishes one that had passed. Where
-# the site runs with that mark there, on the new version, bringing the previous one back may take
-# away what was saved since, so that is left to a person's own word, and said; but one stopped as
-# it took its backup in again is half replaced, and started whatever runs.
+# mark says, UPDATE_MARK, finishes it where its new version came up, and else brings the previous
+# version back, refusing where that would lose what was saved since. Where the site runs with that
+# mark there, it is left as it is, for a person to run that, and said; but one stopped as it took
+# its backup in again is half replaced, and started whatever runs.
 start_site() {
 	if ! update_takes_backup_in && site_runs; then
-		[ ! -f "$UPDATE_MARK" ] || say "an update begun on this server did not finish, and the site runs, so it is left as it is: konzilo start, run as $OWNER in the site's folder, brings the previous version back, or finishes the update where it had passed; where the new version had moved the site's data forward, what was saved since the update began is lost then"
+		[ ! -f "$UPDATE_MARK" ] || say "an update begun on this server did not finish, and the site runs, so it is left as it is: konzilo start, run as $OWNER in the site's folder, finishes the update where the new version came up, and else brings the previous version back, or refuses, saying why, where that would lose what was saved since"
 		return 0
 	fi
 	if [ -f "$UPDATE_MARK" ]; then
-		say "an update begun on this server did not finish: bringing the previous version back, or finishing the update where it had passed, by konzilo start, once its images' signatures are checked"
+		say "an update begun on this server did not finish: finishing it where the new version came up, or else bringing the previous version back, by konzilo start, once its images' signatures are checked"
 	else
 		say "starting the site, once its images' signatures are checked"
 	fi

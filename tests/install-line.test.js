@@ -236,10 +236,9 @@ test('restores the site where --restore asks and the project holds nothing, and 
   assert.equal(restoring(['--restore']).out, `ran ${command} restore\nchanged=1\n`);
 }));
 
-// An update that was stopped half way leaves its mark: `konzilo start` brings the previous version
-// back, or finishes the update where it had passed. Where the containers are all up, on the new
-// version, people may have saved since, which bringing the previous one back may take away, so the
-// line leaves that to a person's own word, and says so.
+// An update that was stopped half way leaves its mark: `konzilo start` finishes it where its new
+// version came up, and else brings the previous version back. A site that runs is one people may
+// have saved on since, so the line leaves that to a person's own word, and says so.
 test('starts a site an update left unfinished by konzilo start, but leaves alone one that runs, saying what is left', () => inFolder((root) => {
   const mark = join(root, 'srv/konzilo/update-unfinished');
   const restoreMark = join(root, 'srv/konzilo/restore-unfinished');
@@ -250,13 +249,13 @@ test('starts a site an update left unfinished by konzilo start, but leaves alone
   writeFileSync(mark, `${JSON.stringify({ version: '0.42.1' })}\n`);
   const running = starting();
   assert.equal(running.out, 'changed=0\n');
-  assert.match(running.err, /^konzilo-install: an update begun on this server did not finish, and the site runs, so it is left as it is: konzilo start, run as konzilo in the site's folder, brings the previous version back, or finishes the update where it had passed; where the new version had moved the site's data forward, what was saved since the update began is lost then$/m);
+  assert.match(running.err, /^konzilo-install: an update begun on this server did not finish, and the site runs, so it is left as it is: konzilo start, run as konzilo in the site's folder, finishes the update where the new version came up, and else brings the previous version back, or refuses, saying why, where that would lose what was saved since$/m);
   assert.equal(starting({ runs: false }).out, `ran ${command} start\nchanged=1\n`);
   // Stopped as it took its backup in again, the site is half replaced, whatever runs.
   writeFileSync(mark, `${JSON.stringify({ backIn: { moved: ['service'], done: false } })}\n`);
   const marked = starting();
   assert.equal(marked.out, `ran ${command} start\nchanged=1\n`);
-  assert.match(marked.err, /^konzilo-install: an update begun on this server did not finish: bringing the previous version back, or finishing the update where it had passed, by konzilo start, once its images' signatures are checked$/m);
+  assert.match(marked.err, /^konzilo-install: an update begun on this server did not finish: finishing it where the new version came up, or else bringing the previous version back, by konzilo start, once its images' signatures are checked$/m);
   // A restore of the update's own, which it left as it took its backup in again, is taken again by
   // konzilo start; any other refuses the start.
   writeFileSync(restoreMark, '');
