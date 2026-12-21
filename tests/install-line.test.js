@@ -279,7 +279,7 @@ test('starts a site an update left unfinished by konzilo start, but leaves alone
   assert.match(running.err, /^konzilo-install: an update begun on this server did not finish, and the site runs, so it is left as it is\. To finish the update where the new version came up, or else bring the previous version back, or be told why not where that would lose what was saved since, run: sudo -u konzilo -i sh -c 'cd site && konzilo start'$/m);
   assert.equal(starting({ runs: false }).out, `ran ${command} start\nchanged=1\n`);
   // What it refused with names its commands as the site's own account runs them, and root reads it.
-  assert.match(starting({ runs: false, starts: false }).err, /^konzilo-install: the site did not start, as said above; once it is fixed, run the line again\. Each konzilo command given above runs as konzilo, such as: sudo -u konzilo -i sh -c 'cd site && konzilo start --replace'$/m);
+  assert.match(starting({ runs: false, starts: false }).err, /^konzilo-install: the site did not start, as said above; once it is fixed, run the line again\. Each konzilo command given above runs as konzilo, such as: sudo -u konzilo -i sh -c 'cd site && konzilo start'$/m);
   // Stopped as it took its backup in again, the site is half replaced, whatever runs.
   writeFileSync(mark, `${JSON.stringify({ backIn: { moved: ['service'], done: false } })}\n`);
   const marked = starting();

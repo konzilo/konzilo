@@ -2171,7 +2171,7 @@ start_site() {
 	else
 		say "starting the site, once its images' signatures are checked"
 	fi
-	(cd "$SITE_FOLDER" && as_owner "$COMMAND" start) || fail "the site did not start, as said above; once it is fixed, run the line again. Each konzilo command given above runs as $OWNER, such as: $(as_typed 'start --replace')"
+	(cd "$SITE_FOLDER" && as_owner "$COMMAND" start) || fail "the site did not start, as said above; once it is fixed, run the line again. Each konzilo command given above runs as $OWNER, such as: $(as_typed start)"
 	changed=1
 }
 
