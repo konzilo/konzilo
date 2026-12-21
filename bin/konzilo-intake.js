@@ -217,7 +217,9 @@ function lastChanges(admins, reviewers, pushers, { unconfirmed = new Set(), ledg
   for (const [path, hashes] of Object.entries(unnamedBefore)) {
     const commit = hashes.find((hash) => releasedBy(hash, path));
     if (commit) changes[path].release = { commit, waits: unconfirmed.has(commit) };
-    if (changes[path].admin && hashes.some((hash) => !unconfirmed.has(hash) && (releasedBy(hash, path) || deletedBy(hash, path)))) changes[path].letGo = true;
+    // The newest of them that released, took away or brought back the post says whose it is.
+    const last = hashes.find((hash) => releasedBy(hash, path) || deletedBy(hash, path) || broughtBackBy(hash, path));
+    if (changes[path].admin && last && !unconfirmed.has(last) && !broughtBackBy(last, path)) changes[path].letGo = true;
   }
   for (const path of migrated) changes[path] ??= migrators;
   return changes;
@@ -254,6 +256,9 @@ const releasedAt = (hash, path) => feedPostAt(hash, path) === false;
 // its file.
 const releasedBy = (hash, path) => releasedAt(hash, path) && feedPostAt(`${hash}~1`, path) === true;
 const deletedBy = (hash, path) => !holds(hash, path) && holds(`${hash}~1`, path);
+// Whether it is the one that put a file there where none was, as a feed or a source does that gives
+// a post again after it withdrew it.
+const broughtBackBy = (hash, path) => holds(hash, path) && !holds(`${hash}~1`, path);
 
 // Whether the commit `hash` holds a file at `path`.
 function holds(hash, path) {

@@ -53,6 +53,7 @@ describe('asking the service', () => {
     assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: 'x', ask: service(409, { held: false }).ask }), { replaced: true });
     assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: 'x', ask: service(409, { held: '2026-12-01T10:30:00.000Z' }).ask }), { replaced: true });
     assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: 'x', ask: service(409, { failure: { kind: 'invalid', reasons: [] } }).ask }), { unfit: { kind: 'invalid', reasons: [] } });
+    assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: 'x', ask: service(409, { off: true }).ask }), { off: true });
     assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: 'x', ask: service(423, { purging: true }).ask }), { paused: true });
     assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: 'x', ask: service(502, { failure: { kind: 'not-saved' } }).ask }), { failure: { kind: 'not-saved' } });
     assert.deepEqual(await readSources({ credential: () => 'token ebba', ask: service(403, {}).ask }), { adminOnly: true });
