@@ -353,13 +353,13 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
         if (grantsAny(left)) control.grantLeft(name, id, commit, left);
         else control.ungrant(name, id);
       }
-      const kept = await keptInRelease(report.keptOfSources, { source, previous: previous?.release });
-      shown = { held: heldBy(postsFrom(report, versions)), ...(kept ? { kept } : {}) };
+      const keptOfSources = await keptInRelease(report.keptOfSources, { source, previous: previous?.release });
+      shown = { held: heldBy(postsFrom(report, versions)), ...(keptOfSources ? { keptOfSources } : {}) };
       const same = !purged && previous?.release && live.current() === previous.release.name && JSON.stringify(previous.release.fingerprint) === JSON.stringify(fingerprint);
       if (same) {
         const unindexed = indexed ? false : await indexing();
         await pushing();
-        const { kept: _before, ...release } = previous.release;
+        const { keptOfSources: _before, ...release } = previous.release;
         const record = finish({ source: head, report, versions, release: { ...release, source: head, ...shown }, unindexed });
         await bringingIn({ report, versions, pushers: held.pushers });
         return record;

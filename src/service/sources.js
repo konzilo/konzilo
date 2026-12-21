@@ -239,7 +239,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     // yes to removing already.
     const last = build.record();
     const release = last?.release ?? null;
-    const kept = { posts: {}, datasets: {}, ...release?.kept };
+    const kept = { posts: {}, datasets: {}, ...release?.keptOfSources };
     const yes = mergedGranted(build.grants().filter((one) => one.name === name));
     const yesPosts = new Set(yes.posts);
 

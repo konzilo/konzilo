@@ -484,7 +484,7 @@ describe('a removal made while an earlier one has not reached the site', () => {
     const days = [1, 2, 3, 4].map((at) => ({ date: day(at), close: at }));
     await small(site, { rows: { turnover: { put: days } } });
     await site.build();
-    assert.equal(site.control.record().release.kept.datasets.turnover, null);
+    assert.equal(site.control.record().release.keptOfSources.datasets.turnover, null);
     await small(site, { rows: { turnover: { remove: days.slice(0, 3).map(({ date }) => ({ date })) } } });
   }));
 
@@ -492,17 +492,17 @@ describe('a removal made while an earlier one has not reached the site', () => {
     site.naming.late = true;
     const first = site.control.record().release.source;
     await small(site, { ...removing(1, 2), ...withdrawing('r1', 'r2') });
-    const { release: { kept, ...release }, ...record } = await site.build();
+    const { release: { keptOfSources: kept, ...release }, ...record } = await site.build();
     assert.equal(kept.datasets['share-price'], first);
     assert.deepEqual(Object.values(kept.posts).sort((one, other) => one.title.localeCompare(other.title)), ['r1', 'r2'].map((key) => ({ source: 'exchange', title: `Release ${key}` })));
     site.control.writeRecord({ ...record, release });
     await small(site, putting(7));
     await site.build();
-    assert.deepEqual(site.control.record().release.kept, kept);
+    assert.deepEqual(site.control.record().release.keptOfSources, kept);
     // One whose commit the history holds no longer, as after a purge, is found again too.
-    site.control.writeRecord({ ...record, release: { ...release, kept: { ...kept, datasets: { 'share-price': '0'.repeat(40) } } } });
+    site.control.writeRecord({ ...record, release: { ...release, keptOfSources: { ...kept, datasets: { 'share-price': '0'.repeat(40) } } } });
     await site.build();
-    assert.deepEqual(site.control.record().release.kept, kept);
+    assert.deepEqual(site.control.record().release.keptOfSources, kept);
     assert.deepEqual((await site.run(removing(3, 4))).held.datasets, rowsHeld(4, 2));
   }));
 
