@@ -1145,7 +1145,6 @@ test('takes a site\'s files from a repository named later, of another history, w
       const first = git.head();
       assert.equal(git.remote(), null);
       assert.equal(git.upstream(), null);
-      // Written by no one Git knows, where the account names no one.
       const written = git.writeMajor('0.44');
       assert.notEqual(written, first);
       assert.deepEqual([git.head(), git.changes()], [first, []], 'not taken yet, so that it is marked as the update\'s own before it is');
@@ -1153,9 +1152,27 @@ test('takes a site\'s files from a repository named later, of another history, w
       assert.deepEqual([git.head(), git.changes()], [written, []]);
       assert.equal(JSON.parse(readFileSync(join(site, 'package.json'), 'utf8')).engines.konzilo, '0.44');
       assert.equal(JSON.parse(git.show(written, 'package.json')).engines.konzilo, '0.44');
-      assert.equal(gitIn(site, 'log', '-1', '--format=%an <%ae>'), 'konzilo update <update@konzilo.invalid>');
       git.reset(first);
       assert.equal(git.head(), first);
+      // Made again later, by any release, it is the same commit, whatever Git has been told
+      // meanwhile, so that an archive made at the first is still of this site.
+      const moment = gitIn(site, 'log', '-1', '--format=%cd', '--date=raw', first);
+      assert.equal(gitIn(site, 'cat-file', 'commit', written), `tree ${gitIn(site, 'rev-parse', `${written}^{tree}`)}\nparent ${first}\nauthor konzilo update <update@konzilo.invalid> ${moment}\ncommitter konzilo update <update@konzilo.invalid> ${moment}\n\nName Konzilo 0.44, the major the site runs, by konzilo update --major`);
+      assert.equal(git.show(written, 'package.json'), `${JSON.stringify({ name: 'site', engines: { konzilo: '0.44' } }, null, 2)}\n`);
+      const settings = { 'user.name': 'Somebody', 'user.email': 'somebody@example.org', 'commit.gpgSign': 'true', 'gpg.program': 'false', 'log.showSignature': 'true', 'log.date': 'relative', 'i18n.commitEncoding': 'ISO-8859-1', 'core.autocrlf': 'true', 'core.fileMode': 'false' };
+      for (const [name, value] of Object.entries(settings)) gitIn(site, 'config', name, value);
+      const environment = { GIT_AUTHOR_NAME: 'Another', GIT_AUTHOR_EMAIL: 'another@example.org', GIT_COMMITTER_NAME: 'Another', GIT_COMMITTER_EMAIL: 'another@example.org', GIT_AUTHOR_DATE: '2027-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2027-01-01T00:00:00Z', TZ: 'Asia/Tokyo' };
+      const had = Object.fromEntries(Object.keys(environment).map((name) => [name, process.env[name]]));
+      Object.assign(process.env, environment);
+      try {
+        assert.equal(git.writeMajor('0.44'), written);
+      } finally {
+        for (const [name, value] of Object.entries(had)) {
+          if (value === undefined) delete process.env[name];
+          else process.env[name] = value;
+        }
+        for (const name of Object.keys(settings)) gitIn(site, 'config', '--unset', name);
+      }
       git.name(repository);
       git.fetch('konzilo-update');
       const theirs = git.remoteHead('konzilo-update');

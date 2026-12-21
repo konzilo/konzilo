@@ -21,16 +21,18 @@ import { makeRelease, releaseAddress, signingKey } from './lib/launcher-releases
 import { ATTESTED, imageRegistry } from './lib/signed-images.js';
 
 const CHECKOUT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
-const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-update-kept-')));
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-update-kept-')));
 const open = [];
 after(async () => {
   for (const one of open) await one.close();
-  rmSync(folder, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true });
 });
 
 const inUse = coreVersion();
 const { major, minor, patch } = versionOf(inUse);
-const [failed, later] = [1, 2].map((by) => `${major}.${minor}.${patch + by}`);
+// The two releases after the one in use, of its major, and of the next one.
+const PATCHES = [1, 2].map((by) => `${major}.${minor}.${patch + by}`);
+const NEXT = [0, 1].map((by) => (major === 0 ? `0.${minor + 1}.${by}` : `${major + 1}.0.${by}`));
 
 const git = (at, ...args) => new Promise((done, fail) => {
   const child = spawn('git', ['-c', 'user.name=Developer', '-c', 'user.email=developer@example.org', ...args], { cwd: at, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -52,11 +54,11 @@ function releaseOfCheckout(store, version, image) {
   writeFileSync(join(at, 'ready'), `${version}\n`);
 }
 
-// A server whose site runs the release in use, with a store that holds each of the releases and an
-// address that lists the release in use and `failed`, whose editors never come up and whose service
-// moves its data: { site, store, state, listing, konzilo, say, saved, save }, `konzilo(line)` how
+// A server, in the folder `folder`, whose site runs the release in use, with a store that holds each
+// of the releases and an address that lists the release in use and `failed`, whose editors never come
+// up and whose service moves its data, and not yet `later`: { site, store, state, listing, konzilo, say, saved, save }, `konzilo(line)` how
 // the line, as it is typed, ended, { status, said }, and `saved()` what people have saved.
-async function server() {
+async function server({ folder, failed, later }) {
   const store = join(folder, 'store');
   const site = join(folder, 'srv/site');
   const state = join(folder, 'docker');
@@ -125,8 +127,11 @@ const until = async (there) => {
   while (!there()) await new Promise((go) => setTimeout(go, 20));
 };
 
-test('keeps what was saved since a stopped update whose new version is down, by the commands the refusal gives, each run in turn', async () => {
-  const { site, store, state, listing, start, heard, konzilo, say, saved, save } = await server();
+// Walks the whole way on a server of its own, the update to `failed`, and later to `later`, asked with
+// `asked`; `between(site)` runs before the update is asked again.
+async function walk({ failed, later, asked = '', between = async () => {} }) {
+  const folder = mkdtempSync(join(root, 'server-'));
+  const { site, store, state, listing, start, heard, konzilo, say, saved, save } = await server({ folder, failed, later });
   const key = join(folder, 'signing.pub');
   const typed = (line) => line.replace(/^konzilo (start|update)/, `$& --key ${key}`);
   assert.equal((await konzilo(typed('konzilo start'))).status, 0);
@@ -134,7 +139,7 @@ test('keeps what was saved since a stopped update whose new version is down, by 
 
   // The update, stopped as it waits for the new version, which has moved the data.
   say({ hangs: true });
-  const updating = start(typed('konzilo update'));
+  const updating = start(typed(`konzilo update${asked}`));
   const ended = heard(updating);
   await until(() => existsSync(join(state, 'hanging')) || updating.exitCode !== null);
   if (updating.exitCode === null) process.kill(-updating.pid, 'SIGKILL');
@@ -164,6 +169,7 @@ test('keeps what was saved since a stopped update whose new version is down, by 
   assert.equal(early.status, 1, early.said);
   assert.match(early.said, new RegExp(`made by Konzilo ${failed.replaceAll('.', '\\.')}, whose data Konzilo ${inUse.replaceAll('.', '\\.')}, the release in use, cannot read`));
   assert.deepEqual(saved(), ['before the update']);
+  await between(site);
   listing.publish(`v${later}`);
   await run(updated);
   assert.equal(siteRecord(store, site).release, later);
@@ -173,4 +179,16 @@ test('keeps what was saved since a stopped update whose new version is down, by 
   assert.equal(siteRecord(store, site).release, later);
   assert.ok(JSON.parse(readFileSync(join(state, 'containers.json'), 'utf8')).every(({ Service, State }) => State === (Service === 'seed' ? 'exited' : 'running')));
   assert.equal(existsSync(join(dirname(site), 'update-unfinished')), false);
+}
+
+test('keeps what was saved since a stopped update whose new version is down, by the commands the refusal gives, each run in turn', async () => {
+  const [failed, later] = PATCHES;
+  await walk({ failed, later });
+});
+
+// The archive's site repository is at the commit that named the major, which bringing the version
+// before back lets go of, and the update asked again makes anew.
+test('keeps it by the same commands where the update was asked by --major, which names the major in a commit of its own', async () => {
+  const [failed, later] = NEXT;
+  await walk({ failed, later, asked: ` --major ${majorOf(failed)}`, between: (site) => git(site, 'config', 'user.name', 'Somebody') });
 });

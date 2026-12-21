@@ -1505,8 +1505,7 @@ UPDATES
 }
 
 # The account that owns the site and runs it, with a name in Git, where it has none, which the
-# commits it makes in the site's folder are by, such as `konzilo eject`'s and `konzilo update
-# --major`'s.
+# commits it makes in the site's folder are by, such as `konzilo eject`'s.
 owner_account() {
 	if ! id "$OWNER" >/dev/null 2>&1; then
 		say "making the account $OWNER, which owns the site"
