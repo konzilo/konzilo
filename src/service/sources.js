@@ -6,8 +6,9 @@
 // posts, each a source file of its type marked as the source's, its datasets' rows, and the files
 // it attaches, as documents. A site that declares no source runs nothing and reaches nothing.
 //
-// A run that fails, or whose answer the core's check refuses, changes nothing the source wrote, and
-// the next run is handed the state of the last success. A run that would withdraw most of the
+// A run that fails, whose answer the core's check refuses, or that would make a dataset larger than
+// the build takes, changes nothing the source wrote, and the next run is handed the state of the last
+// success. A run that would withdraw most of the
 // source's posts, or remove most of a dataset's rows, as the site shows them, with what earlier runs
 // removed that it still shows, and as the build's deletion guard counts most (ADR 0028), is held
 // back, nothing of it written and its state not kept, until an Admin confirms it, which writes it
@@ -36,8 +37,16 @@ import { documentEntryText, mostOf, postKey, postVersion, rowKeysIn, sourcePostF
 
 const folderOf = (path) => path.slice(0, path.lastIndexOf('/'));
 const documentKey = (field, name) => JSON.stringify([field, name]);
+// The most seconds a run waits for the build under way, which is over within a minute or two.
+const BUILD_WAIT = 180;
 // How many of what a run counts as gone, `gone`, went before it, where any did.
 const earlierOf = (gone) => (gone.length > 0 ? { earlier: gone.length } : {});
+// Why a run may not be written that would take the dataset `dataset` past a limit, `past` as
+// pastLimit() gives it, as a failure's reason.
+const pastReason = ({ limit, size, most }, dataset) => ({
+  name: limit === 'rows' ? 'sourceAnswer.datasetRows' : 'sourceAnswer.datasetBytes',
+  values: { dataset: { field: dataset.label }, [limit]: { number: size }, most: { number: most } },
+});
 const inLibrary = (path) => path.startsWith(`${DOCUMENT_LIBRARY_FOLDER}/`);
 
 // What stands in a failure for the value of a secret setting.
@@ -100,7 +109,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
   for (const { name, id, commit } of build.grants()) if (commit === null) build.ungrant(name, id);
 
   // What `answer`, checked, writes for the source `name`, against what the source repository holds
-  // now and the posts the source wrote before: { changes, items, gone, posts, datasets, granted },
+  // now and the posts the source wrote before: { changes, items, gone, posts, datasets, granted, ahead },
   // `changes` as forgejoWriter() commits them, `items` the posts it puts and `gone` the keys of those
   // it withdraws, as the records keep them, `posts` how many of the source's posts the site shows
   // would be gone of how many, with the titles of those gone, `datasets` how many of the rows of
@@ -110,8 +119,11 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
   // said yes to already, so that what reaches one build is held once. What the site shows is what
   // the last release published, and what it keeps though the source no longer says it, as while a
   // removal waits for Forgejo to name its push or is refused (build/kept.js); that is counted only
-  // where this run withdraws a post, or changes the dataset, itself. Throws where the source
-  // repository cannot be read, or holds a dataset's file that cannot be read.
+  // where this run withdraws a post, or changes the dataset, itself. `ahead` says that the run
+  // removes something an earlier one added that the site does not show yet, and which a build under
+  // way may be bringing to it. Or { failure }, `dataset-too-large`, where the run would make a
+  // dataset larger than the build takes, so that nothing of it is to be written. Throws where the
+  // source repository cannot be read, or holds a dataset's file that cannot be read.
   const planOf = async (name, answer, described) => {
     const writer = writerOf(name);
     writer.forget();
@@ -246,13 +258,19 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     const titles = pathsGone.map((path) => titleOf.get(path) ?? kept.posts[path]?.title ?? posted[path]?.title ?? path).sort((one, other) => one.localeCompare(other));
     const granted = { posts: postsGone, rows: {} };
 
+    let ahead = release?.held ? [...withdrawn].some((path) => !published.includes(path)) : false;
     const datasets = [];
+    const past = [];
     for (const [dataset, change] of Object.entries(answer.rows)) {
       const declared = described.datasets[dataset];
       const path = datasetFile(dataset);
       const file = await writer.fileOf(path);
       const written = withRows(file?.text ?? null, declared, described.languages, change);
       if (written.problems) throw new Error(`the source file of the dataset ${dataset} cannot be read: ${written.problems.map(({ reason }) => reason.name).join(', ')}`);
+      if (written.past) {
+        past.push({ at: `rows[${JSON.stringify(dataset)}]`, reason: pastReason(written.past, declared) });
+        continue;
+      }
       changes.push({ path, text: written.text });
       // The commit the site's rows are of, null where it shows none of the dataset's.
       const stays = Object.hasOwn(kept.datasets, dataset);
@@ -270,10 +288,25 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       const yesRows = new Set(yes.rows[dataset] ?? []);
       const rowsGone = rowsThen.filter((key) => !written.after.has(key) && !yesRows.has(key));
       const removed = new Set(written.keys);
+      const shown = new Set(rowsThen);
+      ahead ||= written.keys.some((key) => !shown.has(key));
       datasets.push({ name: dataset, label: declared.label, count: rowsGone.length, total: rowsThen.length, ...earlierOf(rowsGone.filter((key) => !removed.has(key))) });
       if (rowsGone.length > 0) granted.rows[dataset] = rowsGone;
     }
-    return { changes, items, gone, posts: { count: postsGone.length, total: published.length, titles, ...earlierOf(pathsGone.filter((path) => !withdrawn.has(path))) }, datasets, granted };
+    if (past.length > 0) return { failure: { kind: SOURCE_FAILURES.DATASET_TOO_LARGE, reasons: past } };
+    return { changes, items, gone, posts: { count: postsGone.length, total: published.length, titles, ...earlierOf(pathsGone.filter((path) => !withdrawn.has(path))) }, datasets, granted, ahead };
+  };
+
+  // What planOf() gives, asked again once the build under way, or the one asked for, is over, where
+  // the run removes what that build may bring to the site: counted by the record before it, the run
+  // would look small, and the guard would stop the build after it with no Admin asked (ADR 0028). A
+  // build that takes too long is waited for no more, and a purge is not waited for.
+  const planned = async (name, answer, described) => {
+    const plan = await planOf(name, answer, described);
+    if (!plan.ahead) return plan;
+    let waited = 0;
+    for (; waited < BUILD_WAIT && (build.isBuilding() || build.requested()) && !paused(); waited += 1) await pause(1000);
+    return waited === 0 ? plan : planOf(name, answer, described);
   };
 
   // Writes `plan` for the source `name` in one commit, where it changes anything, and keeps the run
@@ -332,12 +365,13 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     if (paused()) return { paused: true };
     let plan = null;
     try {
-      plan = await planOf(name, checked.answer, described);
+      plan = await planned(name, checked.answer, described);
     } catch (error) {
       warn(`The data source ${name} could not tell what its run changes: ${error.message}`);
     }
     if (records.of(name).off) return { off: true };
     if (plan === null) return failed({ kind: SOURCE_FAILURES.NOT_SAVED });
+    if (plan.failure) return failed(plan.failure);
     if (mostOf(plan.posts.count, plan.posts.total) || plan.datasets.some(({ count, total }) => mostOf(count, total))) {
       records.hold(name, { at, held: { answer: checked.answer, posts: plan.posts, datasets: plan.datasets.filter(({ count }) => count > 0) } });
       return { ran: 'held' };
@@ -425,12 +459,14 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       }
       let plan;
       try {
-        plan = await planOf(name, checked.answer, described);
+        plan = await planned(name, checked.answer, described);
       } catch (error) {
         warn(`The data source ${name} could not tell what its held run changes: ${error.message}`);
-        const failure = { kind: SOURCE_FAILURES.NOT_SAVED };
-        records.failed(name, { at: when, failure });
-        return { failure };
+        plan = { failure: { kind: SOURCE_FAILURES.NOT_SAVED } };
+      }
+      if (plan.failure) {
+        records.failed(name, { at: when, failure: plan.failure });
+        return { failure: plan.failure };
       }
       const written = await write(name, plan, { at: when, ran: new Date(held.at), state: checked.answer.state, message: `Run the data source ${name}, held back until ${by} confirmed it`, granted: true });
       if (written.failure) records.failed(name, { at: when, failure: written.failure });

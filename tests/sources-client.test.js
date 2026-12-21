@@ -68,10 +68,16 @@ describe('the words', () => {
     assert.equal(sourceFailureShown({ kind: 'timeout' }), 'it took longer than 2 minutes');
     assert.equal(sourceFailureShown({ kind: 'invalid', reasons: [{ at: 'posts[0].title', reason: { name: 'sourceAnswer.invalidText' } }, { at: 'rows', reason: { name: 'sourceAnswer.invalidObject' } }] }), 'its answer is of a shape the site does not take: posts[0].title must be a text that is not empty; rows must be an object');
     assert.equal(sourceFailureShown({ kind: 'too-large', reasons: [{ at: 'state', reason: { name: 'sourceAnswer.tooLargeState', values: { size: { number: 70.5 }, most: { number: 64 } } } }] }), 'its answer is too large: the state takes 70.5 kB, and a state takes at most 64 kB');
+    const past = [
+      { at: 'rows["log"]', reason: { name: 'sourceAnswer.datasetRows', values: { dataset: { field: { en: 'Log', sv: 'Logg' } }, rows: { number: 100_001 }, most: { number: 100_000 } } } },
+      { at: 'rows["notes"]', reason: { name: 'sourceAnswer.datasetBytes', values: { dataset: { field: 'Notes' }, bytes: { number: 10_000_001 }, most: { number: 10_000_000 } } } },
+    ];
+    assert.equal(sourceFailureShown({ kind: 'dataset-too-large', reasons: past }), 'the dataset Log would hold 100,001 rows, and a dataset holds at most 100,000; the file of the dataset Notes would take 10,000,001 bytes, and a dataset takes at most 10,000,000. Nothing of the run was written, and the site keeps what it shows. Ask the site’s developer to have the source remove rows or give fewer; its next run that fits is written as usual.');
     assert.equal(sourceFailureShown({ kind: 'not-saved' }), 'what it gave could not be saved in the source repository, and the next run tries again');
     assert.equal(sourceFailureShown({ kind: 'something new' }), 'the service’s log says why');
     useInterfaceLanguage('sv');
     assert.equal(sourceFailureShown({ kind: 'timeout' }), 'det tog längre än 2 minuter');
+    assert.equal(sourceFailureShown({ kind: 'dataset-too-large', reasons: past.slice(0, 1) }), 'datamängden Logg skulle få 100\u00a0001 rader, och en datamängd får ha högst 100\u00a0000. Inget av körningen skrevs, och webbplatsen behåller det som den visar. Be webbplatsens utvecklare att låta datakällan ta bort rader eller ge färre. Nästa körning som ryms skrivs som vanligt.');
   });
 
   test('say each problem beside its setting', () => {

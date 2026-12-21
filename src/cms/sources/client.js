@@ -106,6 +106,7 @@ const FAILURES = {
   [SOURCE_FAILURES.THREW]: 'sources.failureThrew',
   [SOURCE_FAILURES.INVALID]: 'sources.failureInvalid',
   [SOURCE_FAILURES.TOO_LARGE]: 'sources.failureTooLarge',
+  [SOURCE_FAILURES.DATASET_TOO_LARGE]: 'sources.failureDatasetTooLarge',
   [SOURCE_FAILURES.NOT_SAVED]: 'sources.failureNotSaved',
 };
 const OTHER_FAILURE = 'sources.failureOther';
@@ -119,7 +120,7 @@ export const refusedDatasetShown = ({ label, unconfirmed = false }) => say(uncon
 // Why a run failed, { kind, message, reasons }, in the interface language: its kind's text, with the
 // time a run may take where it took longer, the module's message where it threw, and each reason
 // where its answer was refused: where in the answer it lies and why for one of no shape the core
-// takes, and what was too large, which its words name.
+// takes, and what was too large, which its words name, a dataset with what to do.
 export function sourceFailureShown({ kind, message, reasons }) {
   if (kind === SOURCE_FAILURES.TIMEOUT) {
     const minutes = RUN_TIME / 60_000;

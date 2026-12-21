@@ -37,6 +37,7 @@ const declared = {
 };
 
 const EXCHANGE = 'source-exchange';
+const aMoment = (ms) => new Promise((go) => setTimeout(go, ms));
 const PRICES = 'datasets/share-price.csv';
 
 let folder;
@@ -138,6 +139,8 @@ const newSite = () => {
   };
   const contentRepo = contentRepository({ remote: `file://${content}`, folder: join(siteFolder, 'content'), access, command: noLfs });
   let built = 0;
+  // What is done once a build has read the source, before its release is made and recorded.
+  const under = { way: async () => {} };
   const build = siteBuild({
     site: 'a-site',
     origin: 'http://localhost:1',
@@ -149,6 +152,7 @@ const newSite = () => {
     live: releases(join(root, 'public')),
     astro: async () => {
       built += 1;
+      await under.way();
       const into = join(root, 'dist');
       rmSync(into, { recursive: true, force: true });
       mkdirSync(into);
@@ -164,7 +168,7 @@ const newSite = () => {
   const records = sourceRecords(store);
   const answers = [];
   let clock = new Date('2026-12-01T10:00:00Z');
-  const duty = sourceDuty({ store, site: () => siteDescription(described), forgejo: 'http://forgejo', repository: 'org/source', tokenOf: () => 'token', control: { run: async () => answers.shift() }, build: control, get, now: () => clock, warn: () => {}, pause: async () => {} });
+  const duty = sourceDuty({ store, site: () => siteDescription(described), forgejo: 'http://forgejo', repository: 'org/source', tokenOf: () => 'token', control: { run: async () => answers.shift() }, build: control, get, now: () => clock, warn: () => {}, pause: () => aMoment(20) });
   const later = async () => {
     clock = new Date(clock.getTime() + 15 * 60_000);
     await duty.run();
@@ -184,6 +188,20 @@ const newSite = () => {
     remote,
     siteFolder,
     store,
+    // A build as the builder makes it, its mark standing meanwhile, with `work` done once it has read
+    // the source, or begun where it waits for the build to end.
+    buildDuring: async (work) => {
+      let doing;
+      under.way = () => {
+        doing = work();
+        return Promise.race([doing, aMoment(300)]);
+      };
+      control.building(true);
+      const record = await build();
+      under.way = async () => {};
+      control.building(false);
+      return { record, did: await doing };
+    },
     // The source's next run, which gives `answer`: whether it was held, and what it wrote.
     run: async (answer) => {
       const before = pushers.size;
@@ -407,4 +425,41 @@ describe('a removal made while an earlier one has not reached the site', () => {
     assert.deepEqual(held.posts, postsHeld(['r1', 'r2', 'r3', 'r4']));
     await confirmed(site, { rows: 6, posts: 2 });
   }));
+
+  // The site shows six; a build under way has read the run that added twelve more, and the next run
+  // takes ten of those away before the build's record says that the site shows eighteen.
+  for (const { of: what, adding, removes, count } of [
+    { of: 'rows', adding: { rows: { 'share-price': { put: Array.from({ length: 12 }, (_, at) => ({ date: `2026-11-${10 + at}`, close: at })) } } }, removes: { rows: { 'share-price': { remove: Array.from({ length: 10 }, (_, at) => ({ date: `2026-11-${10 + at}` })) } } }, count: ({ datasets }) => datasets[0] },
+    { of: 'posts', adding: giving(...Array.from({ length: 12 }, (_, at) => release(`n${at}`))), removes: withdrawing(...Array.from({ length: 10 }, (_, at) => `n${at}`)), count: ({ posts }) => posts },
+  ]) {
+    test(`of ${what} a build under way is bringing to the site is counted once the build is over`, () => settled(async (site) => {
+      await small(site, adding);
+      const { record, did } = await site.buildDuring(() => site.run(removes));
+      assert.equal(record.outcome, 'live');
+      const { stopped } = await site.build();
+      assert.equal(stopped, null, `the guard stops the build on what no Admin was asked: ${stopped?.reason}`);
+      assert.equal(did.wrote, false);
+      assert.deepEqual([count(did.held).count, count(did.held).total], [10, 18]);
+    }));
+  }
+});
+
+// The limits of a dataset are one rule for the intake and the service, so that a file one refuses,
+// as a source left it before the service held it to them, the other writes again at its largest.
+test('a dataset left larger than the build takes is taken again once a run of its source makes it fit', async () => {
+  const site = newSite();
+  try {
+    site.describe({ ...declared, datasets: { ...declared.datasets, log: { label: 'Log', columns: [{ name: 'number', type: 'integer', required: true, label: 'Number' }], key: 'number', source: 'exchange' } }, sources: { exchange: { ...declared.sources.exchange, datasets: ['share-price', 'log'] } } });
+    const numbers = (from, count) => Array.from({ length: count }, (_, at) => ({ number: from + at }));
+    await site.run({ rows: { log: { put: numbers(1, 3) } } });
+    assert.equal((await site.build()).outcome, 'live');
+    site.save({ 'datasets/log.csv': `number\n${numbers(1, 100_001).map(({ number }) => `${number}\n`).join('')}` });
+    assert.deepEqual((await site.build()).refusals.map(({ name }) => name), ['refusal.dataset-rows']);
+    assert.deepEqual(await site.run({ rows: { log: { put: numbers(200_000, 1) } } }), { held: null, wrote: false, failure: 'dataset-too-large' });
+    assert.equal((await site.run({ rows: { log: { remove: numbers(100_001, 1) } } })).wrote, true);
+    assert.equal((await site.build()).outcome, 'live');
+    assert.equal(readFileSync(join(site.siteFolder, 'content/datasets/log.csv'), 'utf8').trim().split('\n').length, 100_001);
+  } finally {
+    site.store.close();
+  }
 });

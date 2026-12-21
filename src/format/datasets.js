@@ -57,6 +57,15 @@ const COLUMN_NAME = /^[a-z][a-zA-Z0-9_]*$/;
 export const MOST_DATASET_ROWS = 100_000;
 export const MOST_DATASET_BYTES = 10_000_000;
 
+// Which of the two a dataset of `rows` rows, whose content file takes `bytes` bytes, is past, as
+// { limit, size, most }, `limit` `rows` or `bytes`, or null where it is within both: the one rule
+// the intake refuses a dataset by, and the service a data source's run before it is written.
+export function pastLimit({ rows = 0, bytes = 0 }) {
+  if (rows > MOST_DATASET_ROWS) return { limit: 'rows', size: rows, most: MOST_DATASET_ROWS };
+  if (bytes > MOST_DATASET_BYTES) return { limit: 'bytes', size: bytes, most: MOST_DATASET_BYTES };
+  return null;
+}
+
 // What divides a row's key values where a problem names the row by them.
 const KEY_JOINT = ' / ';
 
@@ -252,8 +261,9 @@ export function recordsOf(text, separator = ',') {
 // quote never closed, values separated by semicolons, a header that names a column the dataset has
 // not, lacks one it has, or names one twice, a row of more or fewer values than the header, a value
 // not of its column's type, a required value missing, a required translated column's value missing
-// in one of the site's languages, two rows of one key, and more rows than a dataset holds.
-export function readDataset(text, dataset, languages, { states = false, separator = ',' } = {}) {
+// in one of the site's languages, two rows of one key, and more rows than a dataset holds, but with
+// `anySize`.
+export function readDataset(text, dataset, languages, { states = false, separator = ',', anySize = false } = {}) {
   if (text.replace(/^﻿/, '').trim() === '') return { rows: [], problems: [], header: [] };
   const read = recordsOf(text, separator);
   if (read.unclosed) return { rows: [], problems: [{ reason: not('refusal.dataset-quote'), line: read.unclosed }], header: [] };
@@ -278,9 +288,8 @@ export function readDataset(text, dataset, languages, { states = false, separato
     if (!given.includes(one.cell)) problems.push({ reason: not('refusal.dataset-column-missing', { column: one.cell }), line: head.line, column: one.column });
   }
   if (problems.length > 0) return { rows: [], problems, header: given };
-  if (body.length > MOST_DATASET_ROWS) {
-    return { rows: [], problems: [{ reason: not('refusal.dataset-rows', { rows: { number: body.length }, most: { number: MOST_DATASET_ROWS } }) }], header: given };
-  }
+  const over = anySize ? null : pastLimit({ rows: body.length });
+  if (over) return { rows: [], problems: [{ reason: not('refusal.dataset-rows', { rows: { number: over.size }, most: { number: over.most } }) }], header: given };
   const decimalMark = separator === ';' ? ',' : '.';
   const at = new Map(wanted.map((one) => [one.cell, given.indexOf(one.cell)]));
   const keyCells = dataset.key.map((name) => given.indexOf(name));
@@ -476,11 +485,15 @@ export function sourceText(dataset, languages, rows) {
 // and its header row's cells: { rows, header }, or { problems } where readDataset() finds any, or
 // where its content file would be
 // larger than a dataset may be with every row in it, whatever their states, so that a row's moment
-// coming never makes a dataset too large.
-export function sourceRows(text, dataset, languages) {
-  const { rows, problems, header = [] } = readDataset(text, dataset, languages, { states: true });
+// coming never makes a dataset too large. With `anySize`, a file larger than a dataset may be is
+// read all the same, for one that writes it smaller.
+export function sourceRows(text, dataset, languages, { anySize = false } = {}) {
+  const { rows, problems, header = [] } = readDataset(text, dataset, languages, { states: true, anySize });
   if (problems.length > 0) return { problems };
-  const bytes = new TextEncoder().encode(datasetText(dataset, languages, rows)).length;
-  if (bytes > MOST_DATASET_BYTES) return { problems: [{ reason: not('refusal.dataset-bytes', { bytes: { number: bytes }, most: { number: MOST_DATASET_BYTES } }) }] };
+  const over = anySize ? null : pastLimit({ bytes: bytesOf(datasetText(dataset, languages, rows)) });
+  if (over) return { problems: [{ reason: not('refusal.dataset-bytes', { bytes: { number: over.size }, most: { number: over.most } }) }] };
   return { rows, header };
 }
+
+// The bytes `text` takes in a file.
+export const bytesOf = (text) => new TextEncoder().encode(text).length;

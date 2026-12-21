@@ -45,6 +45,9 @@ const digits = (bytes) => createHash('sha256').update(bytes).digest('hex').slice
 const release = (key, more = {}) => ({ key, type: 'release', title: `Release ${key}`, date: '2026-12-01T07:00:00Z', body: `Text of ${key}.`, ...more });
 const attached = (bytes = PDF, title = 'Year-end report') => ({ attachments: [{ name: 'Year-end report.pdf', title, bytes: bytes.toString('base64') }] });
 const price = (date, close) => ({ date, close });
+// The most bytes of a file Forgejo's contents API gives, its `DEFAULT_MAX_BLOB_SIZE`: of a larger one
+// it gives the size, and its content as empty.
+const MOST_GIVEN = 10_485_760;
 
 describe('the data sources\' duty', () => {
   let folder;
@@ -68,6 +71,7 @@ describe('the data sources\' duty', () => {
   let reached;
 
   const answerOf = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const givenOf = ({ bytes, sha }) => answerOf({ content: bytes.length > MOST_GIVEN ? '' : Buffer.from(bytes).toString('base64'), size: bytes.length, sha });
   // Forgejo's source repository, as the service reaches it.
   const get = async (url, init = {}) => {
     const { pathname, searchParams } = new URL(url);
@@ -75,15 +79,20 @@ describe('the data sources\' duty', () => {
     reached(init.method ?? 'GET');
     const headers = init.headers ?? {};
     assert.equal(headers.authorization, `token ${TOKEN}`, 'only the source\'s own account writes');
+    if (pathname.startsWith('/api/v1/repos/org/source/raw/')) {
+      const path = decodeURIComponent(pathname.slice('/api/v1/repos/org/source/raw/'.length));
+      const ref = searchParams.get('ref');
+      return new Response((ref === 'main' ? files : atCommit[ref])[path].bytes);
+    }
     if (pathname.startsWith('/api/v1/repos/org/source/contents/')) {
       const ref = searchParams.get('ref');
       const path = decodeURIComponent(pathname.slice('/api/v1/repos/org/source/contents/'.length));
       if (ref !== 'main') {
         assert.ok(Object.hasOwn(atCommit, ref), `a commit made: ${ref}`);
         const then = atCommit[ref];
-        return Object.hasOwn(then, path) ? answerOf({ content: Buffer.from(then[path].bytes).toString('base64'), sha: then[path].sha }) : answerOf({ message: 'not found' }, 404);
+        return Object.hasOwn(then, path) ? givenOf(then[path]) : answerOf({ message: 'not found' }, 404);
       }
-      if (Object.hasOwn(files, path)) return answerOf({ content: Buffer.from(files[path].bytes).toString('base64'), sha: files[path].sha });
+      if (Object.hasOwn(files, path)) return givenOf(files[path]);
       const held = Object.keys(files).filter((one) => one.startsWith(`${path}/`)).sort();
       if (held.length === 0) return answerOf({ message: 'not found' }, 404);
       return answerOf([...new Set(held.map((one) => one.slice(path.length + 1).split('/')[0]))].map((name) => {
@@ -263,6 +272,58 @@ describe('the data sources\' duty', () => {
     assert.equal(pathOf('r3'), undefined);
     assert.match(warned.at(-1), /^The data source exchange could not save what it gave: Forgejo answered 403/);
   });
+
+  // A site whose source writes a log too, a row by its number with a text, which may grow large.
+  const withLog = siteDescription({ ...declared, datasets: { ...declared.datasets, log: { label: 'Log', columns: [{ name: 'number', type: 'integer', required: true, label: 'Number' }, { name: 'text', type: 'string', label: 'Text' }], key: 'number', source: 'exchange' } }, sources: { exchange: { ...declared.sources.exchange, datasets: ['share-price', 'log'] } } });
+  const LOG = 'datasets/log.csv';
+  const lines = (from, count, bytes = 0) => Array.from({ length: count }, (_, at) => ({ number: from + at, ...(bytes ? { text: 'x'.repeat(bytes) } : {}) }));
+  const logging = ({ put = [], remove = [] }, more = {}) => ({ answer: { rows: { log: { put, remove: remove.map(({ number }) => ({ number })) } }, ...more } });
+  const logText = (rows) => `number,text\n${rows.map(({ number, text = '' }) => `${number},${text}\n`).join('')}`;
+  const logRows = () => textOf(LOG).trim().split('\n').length - 1;
+
+  for (const { limit, first, more, fits, reason } of [
+    { limit: '100,000 rows', first: lines(1, 99_995), more: lines(100_000, 6), fits: lines(100_000, 5), reason: { name: 'sourceAnswer.datasetRows', values: { dataset: { field: 'Log' }, rows: { number: 100_001 }, most: { number: 100_000 } } } },
+    { limit: '10,000,000 bytes', first: lines(1, 9, 1_000_000), more: lines(10, 1, 999_958), fits: lines(10, 1, 999_957), reason: { name: 'sourceAnswer.datasetBytes', values: { dataset: { field: 'Log' }, bytes: { number: 10_000_001 }, most: { number: 10_000_000 } } } },
+  ]) {
+    test(`a run that would make a dataset larger than ${limit} is refused before anything of it is written, and the next that fits is written`, async () => {
+      described = withLog;
+      answers.push(logging({ put: first }, { state: 1 }));
+      await duty.run();
+      assert.equal(logRows(), first.length);
+      const standing = JSON.stringify(files);
+      answers.push(logging({ put: more }, { posts: [release('r1')], state: 2 }));
+      await later();
+      const { failure, held, state } = records.of('exchange');
+      assert.deepEqual({ kind: failure?.kind, reasons: failure?.reasons, held, state }, { kind: 'dataset-too-large', reasons: [{ at: 'rows["log"]', reason }], held: null, state: 1 });
+      assert.equal(commits.length, 1);
+      assert.equal(JSON.stringify(files) === standing, true, 'nothing of the run is written, its post neither');
+      answers.push(logging({ put: fits }, { posts: [release('r1')], state: 3 }));
+      await later();
+      assert.equal(records.of('exchange').state, 3);
+      assert.equal(logRows(), first.length + fits.length);
+      assert.ok(pathOf('r1'));
+    });
+  }
+
+  for (const { what, rows, still, fits } of [
+    { what: 'more rows than a dataset holds', rows: lines(1, 100_010), still: lines(1, 9), fits: lines(1, 10) },
+    { what: 'more bytes than a dataset takes', rows: lines(1, 11, 950_000), still: lines(20, 1), fits: lines(1, 1) },
+    { what: 'more bytes than Forgejo\'s API gives of a file', rows: lines(1, 12, 1_000_000), still: lines(1, 2), fits: lines(1, 3) },
+  ]) {
+    test(`a source whose dataset's file holds ${what} already is written again once a run fits, with every other row as it was`, async () => {
+      described = withLog;
+      files[LOG] = { bytes: Buffer.from(logText(rows)), sha: 'large' };
+      answers.push(logging(still[0].number === 1 ? { remove: still } : { put: still }));
+      await duty.run();
+      assert.equal(records.of('exchange').failure?.kind, 'dataset-too-large', 'one that does not make it fit is refused, saying so');
+      assert.equal(files[LOG].sha, 'large');
+      answers.push(logging({ remove: fits }));
+      await later();
+      assert.equal(records.of('exchange').failure?.at < clock.toISOString(), true, 'one that does is written');
+      const gone = new Set(fits.map(({ number }) => number));
+      assert.equal(textOf(LOG) === logText(rows.filter(({ number }) => !gone.has(number))), true);
+    });
+  }
 
   test('a failure keeps no secret setting\'s value, in a thrown run\'s message or an answer\'s reasons, whatever its length', async () => {
     const key = 'sk-live-4711';
@@ -718,5 +779,6 @@ describe('an Admin\'s confirmation of a held run', () => {
     assert.deepEqual(await answered({ failure: { kind: 'invalid', reasons } }), { status: 409, body: { failure: { kind: 'invalid', reasons } } });
     assert.deepEqual(await answered({ paused: true }), { status: 423, body: { purging: true } });
     assert.deepEqual(await answered({ failure: { kind: 'not-saved' } }), { status: 502, body: { failure: { kind: 'not-saved' } } });
+    assert.deepEqual(await answered({ failure: { kind: 'dataset-too-large', reasons } }), { status: 502, body: { failure: { kind: 'dataset-too-large', reasons } } });
   });
 });
