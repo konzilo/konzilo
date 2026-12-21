@@ -4,18 +4,10 @@
 // site still shows and the source no longer holds is held back, as while Forgejo has not named who
 // pushed it (unconfirmed.js), and the yes stands for it until a build removes it.
 
-import { datasetFile, rowKey, rowsOfFile, sourceRows } from '../format/datasets.js';
+import { datasetFile, rowKeysIn, rowsOfFile } from '../format/datasets.js';
 import { keyOfPath } from '../format/write.js';
 import { grantedWithin } from '../granted.js';
 import { asText } from './source.js';
-
-// The key of each row of a dataset's source file, `text`, or null where it cannot be read, and so
-// says of no row that it is back.
-function rowsInSource(text, dataset, languages) {
-  if (text === undefined) return [];
-  const read = sourceRows(text, dataset, languages);
-  return read.problems ? null : read.rows.map(({ values }) => rowKey(dataset, values));
-}
 
 // `granted`: the yes, { posts, rows }. `present`: the paths of the posts' files the content folder
 // held before the build, and `datasets` its datasets' files, each { path, contents }. `files`: the
@@ -29,7 +21,7 @@ export function grantedLeft(granted, { present, datasets, files, result, site })
   const rows = Object.keys(granted.rows ?? {}).filter((name) => Object.hasOwn(site.datasets, name) && stays.has(datasetFile(name))).map((name) => {
     const [dataset, path] = [site.datasets[name], datasetFile(name)];
     const source = files.find((file) => file.path === path);
-    const back = new Set(rowsInSource(source ? asText(source.contents) : undefined, dataset, site.languages) ?? []);
+    const back = new Set(rowKeysIn(source ? asText(source.contents) : null, dataset, site.languages));
     const shown = datasets.find((file) => file.path === path);
     return [name, (shown ? rowsOfFile(asText(shown.contents), dataset.key) : []).map(({ key }) => key).filter((key) => !back.has(key))];
   });

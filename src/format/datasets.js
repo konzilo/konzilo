@@ -457,6 +457,17 @@ export function rowsOfFile(text, key) {
   });
 }
 
+// The key of each row a dataset's source file, `text`, holds, each as rowKey() gives it, on a site in
+// `languages`: none where there is no file. One that holds what sourceRows() refuses, as where the
+// dataset is declared otherwise since the site took the file, is read as the build's deletion guard
+// reads the rows the site shows (intake/guard.js), so that the guard, a source's run
+// (service/sources.js) and what is left of a yes (intake/granted-left.js) count the same.
+export function rowKeysIn(text, dataset, languages) {
+  if (text === null) return [];
+  const read = sourceRows(text, dataset, languages, { anySize: true });
+  return read.problems ? rowsOfFile(text, dataset.key).map(({ key }) => key) : read.rows.map((row) => rowKey(dataset, row.values));
+}
+
 // A cell quoted only where CSV needs it: where it holds a comma, a quote or a line end.
 const quotedCell = (cell) => (/[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell);
 

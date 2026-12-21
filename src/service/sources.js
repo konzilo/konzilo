@@ -24,7 +24,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { slugFrom } from '../format/article-parts.js';
-import { datasetFile } from '../format/datasets.js';
+import { datasetFile, rowKeysIn } from '../format/datasets.js';
 import { DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER, documentEntryFiles, documentOriginalName, entrySlug } from '../format/documents.js';
 import { stemOf } from '../format/masters.js';
 import { checkAnswer } from '../format/sources.js';
@@ -33,7 +33,7 @@ import { grantsAny, mergedGranted } from '../granted.js';
 import { forgejoWriter, SavesPaused } from './forgejo-writer.js';
 import { SOURCE_FAILURES } from '../sources/failures.js';
 import { sourceRecords } from './source-records.js';
-import { documentEntryText, mostOf, postKey, postVersion, rowKeysIn, sourcePostFile, withRows } from './source-writes.js';
+import { documentEntryText, mostOf, postKey, postVersion, sourcePostFile, withRows } from './source-writes.js';
 
 const folderOf = (path) => path.slice(0, path.lastIndexOf('/'));
 const documentKey = (field, name) => JSON.stringify([field, name]);
