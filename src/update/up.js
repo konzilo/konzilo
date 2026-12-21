@@ -50,10 +50,14 @@ export function notUp({ config, containers, reading = [], since = null }) {
   });
 }
 
+// How long a container that is starting is waited for, in ms: as long as an update waits for it,
+// since a new version may make the site's first build for minutes, which none is to be undone under.
+export const STARTING = 900_000;
+
 // Waits until none of the containers `look()` gives is still starting, as after a restart of the
-// server, for `within` ms at most, as an update waits for a host to answer, and gives what of the
+// server, for `within` ms at most, and gives what of the
 // release then is not up, as notUp() gives it of `release`, its other arguments.
-export async function untilUp(look, release, { within = 180_000, every = 5000 } = {}) {
+export async function untilUp(look, release, { within = STARTING, every = 5000 } = {}) {
   const deadline = Date.now() + within;
   for (;;) {
     const containers = look();

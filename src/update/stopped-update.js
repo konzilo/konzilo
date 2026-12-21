@@ -14,6 +14,7 @@ import { checkImages } from './release-images.js';
 import { shellWord } from './shell-word.js';
 import { shownAccount } from './site-account.js';
 import { gitOf } from './site-git.js';
+import { STARTING } from './up.js';
 import { forgetUnfinishedUpdate, unfinishedUpdate } from './update-mark.js';
 import { way } from './way.js';
 
@@ -92,7 +93,7 @@ async function whatIsDown(server, state, { log, opening, command, replace }) {
     throw new UpdateRefusal(`${opening}. Whether that version is up cannot be told without its files, which the release store no longer holds, and they could not be taken again: ${error.message.replace(/\.$/, '')}. Nothing is changed. Once that is put right, run ${command} again`);
   }
   if (!held) return ['neither the release store nor the release address holds its files any longer'];
-  log(`${opening}: looking whether that version is up all the same, once no container of it is still starting, for 3 minutes at most`);
+  log(`${opening}: looking whether that version is up all the same, once no container of it is still starting, for ${STARTING / 60_000} minutes at most`);
   const at = server.coreOf(state.version);
   const look = () => server.notUp(at, { since: state.moved ? state.at : null });
   let down = await look();

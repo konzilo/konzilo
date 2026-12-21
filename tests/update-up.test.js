@@ -66,7 +66,7 @@ test('waits for a container that is starting, such as after a reboot, and gives 
   const look = () => containers({ editors: looks[Math.min(looked++, looks.length - 1)] });
   assert.deepEqual(await untilUp(look, { config }, { every: 1, within: 1000 }), []);
   assert.equal(looked, 3);
-  // One that never comes up is waited for as long as a host is, and no longer; one that stopped, not at all.
+  // One that never comes up is waited for as long as an update waits, and no longer; one that stopped, not at all.
   assert.deepEqual(await untilUp(() => containers({ editors: { State: 'running', ExitCode: 0, Health: 'starting' } }), { config }, { every: 1, within: 20 }), [{ said: 'editors is starting', again: false }]);
   looked = 0;
   assert.deepEqual(await untilUp(() => (looked += 1) && containers({ editors: { State: 'exited', ExitCode: 1, Health: '' } }), { config }, { every: 1, within: 1000 }), [{ said: 'editors stopped with status 1', again: false }]);
