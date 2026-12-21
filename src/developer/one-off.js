@@ -12,7 +12,7 @@ import { randomBytes } from 'node:crypto';
 import { constants } from 'node:os';
 
 import { siteCompose, siteComposeEnvironment } from '../site-compose.js';
-import { noDocker, settingsOf } from './local-copy.js';
+import { noDocker, projectOf } from './local-copy.js';
 
 const ENDS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 // How long Compose, told to end, has to end with its container gone, before it is killed, since it
@@ -26,9 +26,8 @@ const pause = (ms) => new Promise((go) => setTimeout(go, ms));
 // a signal ends this, the container is removed first, and this process then ends by that signal.
 export async function oneOff(site, options, args, env) {
   const composeEnv = siteComposeEnvironment({ site, env });
-  const { COMPOSE_PROJECT_NAME: project, KONZILO_SITE: name } = settingsOf(site, composeEnv);
   // As Compose names one by itself.
-  const container = `${project || name}-develop-run-${randomBytes(6).toString('hex')}`;
+  const container = `${projectOf(site, env)}-develop-run-${randomBytes(6).toString('hex')}`;
   const run = (command, options) => spawn('docker', command, { cwd: site, env: composeEnv, ...options });
   const removed = () => new Promise((done) => {
     run(['rm', '--force', container], { stdio: 'ignore', timeout: PATIENCE }).on('error', done).on('close', done);

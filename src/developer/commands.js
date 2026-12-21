@@ -8,7 +8,7 @@
 import { UsageError } from '../archive/command.js';
 import { ejectTemplates } from '../built-in-templates.js';
 import { develop } from './develop.js';
-import { checkedSite, composeOn, up } from './local-copy.js';
+import { checkedSite, composeOn, down, up } from './local-copy.js';
 import { MAJOR_FORM } from '../launcher/pick.js';
 import { MAJOR } from '../launcher/site.js';
 import { nameRefused, newSite } from './new-site.js';
@@ -39,7 +39,8 @@ const USAGES = {
   },
   down: {
     lines: ['konzilo down [<option of docker compose down>...]'],
-    text: `down     stops the local copy and keeps what is saved in it, as docker compose down does.`,
+    text: `down     stops the local copy and keeps what is saved in it, as docker compose down does. A
+         konzilo dev that runs in another terminal goes on, and it says so.`,
   },
   code: {
     lines: ['konzilo code [<name>]'],
@@ -159,7 +160,7 @@ export async function developerCommand(command, args, { folder, site = folder, r
   } else if (command === 'up') {
     return up(site, args, { env, log, say });
   } else if (command === 'down') {
-    return composeOn(checkedSite(site, command), ['down', ...args], env);
+    return down(site, args, { env, log });
   } else if (command === 'code') {
     const { rest } = split(args);
     if (rest.length > 1) throw new UsageError(`code takes one name at most, and was given ${rest.join(', ')}`);

@@ -22,7 +22,7 @@ A developer's computer runs Konzilo's command, which the computer's script insta
 | --- | --- |
 | `konzilo new-site <name>` | Makes the site `<name>` in a folder of that name, a Git repository of one commit on the built-in templates, with ports of its own in `.env`; `--major <major>` for another major than the newest release's |
 | `konzilo up` | Starts the whole local copy, as `docker compose up --wait` does, and says its addresses; Compose's own options go after it, such as `--build` from a checkout of the core |
-| `konzilo down` | Stops it, and keeps what is saved |
+| `konzilo down` | Stops it, and keeps what is saved, or takes that too with `--volumes`; a `konzilo dev`, `konzilo build` or `konzilo run` that still runs goes on, and it says so |
 | `konzilo code [<name>]` | The account's second-factor code, or the person `<name>`'s |
 | `konzilo dev` | Astro's dev server at `KONZILO_PORT_DEV`, reloading as the site's files change; the template's `npm run dev` |
 | `konzilo build` | The static site, into the site's `dist/`; the template's `npm run build` |
