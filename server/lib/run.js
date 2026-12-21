@@ -4,6 +4,7 @@
 // what a run made, once, at its end or on a signal.
 
 import assert from 'node:assert/strict';
+import { Resolver } from 'node:dns/promises';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -24,20 +25,26 @@ export function certificateAuthority(core, environment) {
 }
 
 // How a run asks a host: an answer of `name` at `path`, over HTTPS with its certificate checked
-// against `trusted`, the CA's roots, as own-server.js asks. A name this machine's resolver does not
-// find for a moment, as it may while the run's records are new, is looked up again, three times at
-// most.
-export function asking(trusted) {
-  const ask = async (options, tries = 3) => {
-    try {
-      return await askWith({ ca: trusted, ...options });
-    } catch (error) {
-      if (tries <= 1 || !['ENOTFOUND', 'EAI_AGAIN'].includes(error.code)) throw error;
-      await wait(5000);
-      return ask(options, tries - 1);
+// against `trusted`, the CA's roots, as own-server.js asks. Where this machine's resolver does not
+// find the name, as when its name server fails to answer for a moment, the run asks that name server
+// itself every `every` ms, for `within` ms at most, and then the host at the address it gives: the
+// resolver keeps a failed answer for more than a minute (macOS), whatever is asked meanwhile. `by`
+// asks the host and `look` the name server, as a test puts others in their place.
+export function asking(trusted, { every = 5000, within = 180_000, by = askWith, look = (name) => new Resolver().resolve4(name) } = {}) {
+  return async (options) => {
+    const deadline = Date.now() + within;
+    let found = {};
+    for (;;) {
+      try {
+        return await by({ ca: trusted, ...found, ...options });
+      } catch (error) {
+        if (!['ENOTFOUND', 'EAI_AGAIN'].includes(error.code) || Date.now() > deadline) throw error;
+      }
+      await wait(every);
+      const [address] = await look(options.name).catch(() => []);
+      found = address ? { address } : {};
     }
   };
-  return ask;
 }
 
 // What Forgejo's API at the host `name` answers `method` at `path`, with `body` where given, asked
