@@ -1,18 +1,17 @@
 #!/usr/bin/env node
 // The benchmark of a site's start (ADR 0104): a site of the acceptance suite with an Admin and an
 // Editor, made, its images built, started, each person signed in once, and removed, through the
-// suite's own module (acceptance/lib/site.js), under each profile in turn, `--repeats` times, the
-// order of the profiles turned round at each repeat. Beside the time of each step the module
-// takes, it reads each container's `cpu.stat` and memory a few times a second from within
+// suite's own module (acceptance/lib/site.js), `--repeats` times. Beside the time of each step the
+// module takes, it reads each container's `cpu.stat` and memory a few times a second from within
 // Docker's machine (scripts/cpu-stat.js), from the image build's end until the site is gone, and
 // the machine's memory around each step, and gives each step's share: how much processor time
-// each container took, in how many periods its ceiling held it back and for how long, which
-// container came, went, was made anew or had its counters set back. It writes `benchmark.json` into
-// a report of its own in the gate's report folder, beside the module's marks, and prints each
-// step's figures under each profile. It starts Compose and a browser, so it takes the machine's
-// one turn first (scripts/turn.js).
+// each container took, in how many periods a ceiling held it back and for how long, where it has
+// one, which container came, went, was made anew or had its counters set back. It writes
+// `benchmark.json` into a report of its own in the gate's report folder, beside the module's marks,
+// and prints each step's figures. It starts Compose and a browser, so it takes the machine's one
+// turn first (scripts/turn.js).
 //
-//   node scripts/start-benchmark.js [--repeats 2] [--profiles ceilings,free]
+//   node scripts/start-benchmark.js [--repeats 2]
 
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
@@ -20,17 +19,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { buildImages, keptSignIn, makeSite, PROFILES } from '../acceptance/lib/site.js';
+import { buildImages, keptSignIn, makeSite } from '../acceptance/lib/site.js';
 import { readerScript, servicesOf, stepOf } from './cpu-stat.js';
 import { openRun } from './gate-report.js';
 import { readHost, sampleOf } from './gate-host.js';
 import { removeByName } from './teardown.js';
 import { takeTurn } from './turn.js';
 
-const { values } = parseArgs({ options: { repeats: { type: 'string', default: '2' }, profiles: { type: 'string', default: PROFILES.join(',') } } });
+const { values } = parseArgs({ options: { repeats: { type: 'string', default: '2' } } });
 const repeats = Number(values.repeats);
-const profiles = values.profiles.split(',').filter(Boolean);
-for (const profile of profiles) if (!PROFILES.includes(profile)) throw new Error(`no profile ${profile}: ${PROFILES.join(', ')}`);
 
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 const lines = (file) => {
@@ -88,8 +85,8 @@ const median = (numbers) => {
 const seconds = (usec) => (usec === null || usec === undefined ? null : Math.round(usec / 1e5) / 10);
 
 const commit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
-const turn = await takeTurn({ command: `node scripts/start-benchmark.js --repeats ${repeats} --profiles ${profiles.join(',')}` });
-const run = openRun({ label: 'start-benchmark', facts: { commit, repeats, profiles } });
+const turn = await takeTurn({ command: `node scripts/start-benchmark.js --repeats ${repeats}` });
+const run = openRun({ label: 'start-benchmark', facts: { commit, repeats } });
 // The module's marks of each step go into this run's report.
 process.env.KONZILO_GATE_RUN = run.path;
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-start-benchmark-')));
@@ -97,77 +94,72 @@ const rows = [];
 
 try {
   for (let repeat = 1; repeat <= repeats; repeat += 1) {
-    for (const profile of repeat % 2 ? profiles : [...profiles].reverse()) {
-      const name = `start-bench-${process.pid}-${repeat}-${profile}`;
-      const reader = `${name}-reader`;
-      // The reader's own tag of the builder's image, which the site's removal leaves while the
-      // reader still runs from it.
-      const readerImage = `konzilo-builder:${reader}`;
-      const files = { readings: join(scratch, `${name}.readings`), events: join(scratch, `${name}.events`) };
-      const eventsOut = openSync(files.events, 'w');
-      const events = spawn('docker', ['events', '--filter', 'type=container', '--filter', `label=com.docker.compose.project=${name}`, '--filter', 'event=create', '--filter', 'event=start', '--filter', 'event=die', '--filter', 'event=destroy', '--format', '{{json .}}'], { stdio: ['ignore', eventsOut, 'ignore'] });
-      closeSync(eventsOut);
-      const host = [memory()];
-      let site = null;
-      let reading = null;
-      let ceilings = null;
-      try {
-        site = await makeSite({ name, people: 'anna:admin,ebba:editor', profile });
+    const name = `start-bench-${process.pid}-${repeat}`;
+    const reader = `${name}-reader`;
+    // The reader's own tag of the builder's image, which the site's removal leaves while the
+    // reader still runs from it.
+    const readerImage = `konzilo-builder:${reader}`;
+    const files = { readings: join(scratch, `${name}.readings`), events: join(scratch, `${name}.events`) };
+    const eventsOut = openSync(files.events, 'w');
+    const events = spawn('docker', ['events', '--filter', 'type=container', '--filter', `label=com.docker.compose.project=${name}`, '--filter', 'event=create', '--filter', 'event=start', '--filter', 'event=die', '--filter', 'event=destroy', '--format', '{{json .}}'], { stdio: ['ignore', eventsOut, 'ignore'] });
+    closeSync(eventsOut);
+    const host = [memory()];
+    let site = null;
+    let reading = null;
+    let ceilings = null;
+    try {
+      site = await makeSite({ name, people: 'anna:admin,ebba:editor' });
+      host.push(memory());
+      buildImages(site);
+      host.push(memory());
+      spawnSync('docker', ['image', 'tag', `konzilo-builder:${name}`, readerImage]);
+      reading = startReader(reader, readerImage, files.readings);
+      for (let waited = 0; sizeOf(files.readings) === 0 && waited < 30_000; waited += 100) await wait(100);
+      site.up();
+      host.push(memory());
+      ceilings = ceilingsOf(site);
+      for (const login of ['anna', 'ebba']) {
+        await keptSignIn(site, login);
         host.push(memory());
-        buildImages(site);
-        host.push(memory());
-        spawnSync('docker', ['image', 'tag', `konzilo-builder:${name}`, readerImage]);
-        reading = startReader(reader, readerImage, files.readings);
-        for (let waited = 0; sizeOf(files.readings) === 0 && waited < 30_000; waited += 100) await wait(100);
-        site.up();
-        host.push(memory());
-        ceilings = ceilingsOf(site);
-        for (const login of ['anna', 'ebba']) {
-          await keptSignIn(site, login);
-          host.push(memory());
-        }
-      } finally {
-        site?.remove();
-        host.push(memory());
-        // A moment for the reader to see the containers gone.
-        await wait(1000);
-        reading?.kill();
-        events.kill();
-        removeByName({ containers: [reader], images: [readerImage] });
       }
-      const readings = lines(files.readings);
-      const services = servicesOf(lines(files.events));
-      const nearest = (moment, after) => (after ? host.find((one) => one.at >= moment - 50) : host.findLast((one) => one.at <= moment + 50)) ?? null;
-      const row = {
-        repeat,
-        profile,
-        project: name,
-        readings: readings.length,
-        ceilings,
-        steps: site.steps.map((step) => ({ ...step, ...stepOf({ readings, from: step.from, to: step.to, services }), host: { before: nearest(step.from, false), after: nearest(step.to, true) } })),
-      };
-      if (readings.length === 0) console.error(`${name}: the reader in Docker's machine read nothing, so no step has its containers' counters`);
-      rows.push(row);
-      run.write('benchmark.json', { commit, repeats, profiles, rows });
-      console.log(`${name}: ${row.steps.map(({ step, ms }) => `${step} ${Math.round(ms / 100) / 10} s`).join(', ')}`);
+    } finally {
+      site?.remove();
+      host.push(memory());
+      // A moment for the reader to see the containers gone.
+      await wait(1000);
+      reading?.kill();
+      events.kill();
+      removeByName({ containers: [reader], images: [readerImage] });
     }
+    const readings = lines(files.readings);
+    const services = servicesOf(lines(files.events));
+    const nearest = (moment, after) => (after ? host.find((one) => one.at >= moment - 50) : host.findLast((one) => one.at <= moment + 50)) ?? null;
+    const row = {
+      repeat,
+      project: name,
+      readings: readings.length,
+      ceilings,
+      steps: site.steps.map((step) => ({ ...step, ...stepOf({ readings, from: step.from, to: step.to, services }), host: { before: nearest(step.from, false), after: nearest(step.to, true) } })),
+    };
+    if (readings.length === 0) console.error(`${name}: the reader in Docker's machine read nothing, so no step has its containers' counters`);
+    rows.push(row);
+    run.write('benchmark.json', { commit, repeats, rows });
+    console.log(`${name}: ${row.steps.map(({ step, ms }) => `${step} ${Math.round(ms / 100) / 10} s`).join(', ')}`);
   }
 } finally {
   rmSync(scratch, { recursive: true, force: true });
   turn.release();
 }
 
-// Each step's median under each profile: its time, and the processor time all the site's
-// containers took in it and were held back for, in seconds.
+// Each step's median: its time, and the processor time all the site's containers took in it and
+// were held back for, in seconds.
 const names = [...new Set(rows.flatMap(({ steps }) => steps.map(({ step }) => step)))];
 // A step with no reading before it or after it, such as those before the reader starts, has none.
 const total = (step, field) => (step.readings?.before == null || step.readings?.after == null ? null : Object.values(step.services ?? {}).reduce((sum, one) => (one[field] === null || sum === null ? null : sum + one[field]), 0));
-console.log(`\n${['step', ...profiles.flatMap((profile) => [`${profile} s`, 'processor s', 'held back s'])].join('\t')}`);
+console.log(`\n${['step', 's', 'processor s', 'held back s'].join('\t')}`);
 for (const step of names) {
-  const cells = profiles.flatMap((profile) => {
-    const taken = rows.filter((row) => row.profile === profile).flatMap(({ steps }) => steps.filter((one) => one.step === step));
-    return [seconds(median(taken.map(({ ms }) => ms * 1000))), seconds(median(taken.map((one) => total(one, 'usage_usec')))), seconds(median(taken.map((one) => total(one, 'throttled_usec'))))];
-  });
+  const taken = rows.flatMap(({ steps }) => steps.filter((one) => one.step === step));
+  const cells = [seconds(median(taken.map(({ ms }) => ms * 1000))), seconds(median(taken.map((one) => total(one, 'usage_usec')))), seconds(median(taken.map((one) => total(one, 'throttled_usec'))))];
   console.log([step, ...cells.map((cell) => cell ?? '-')].join('\t'));
 }
 console.log(`\nstart benchmark: ${join(run.path, 'benchmark.json')}`);

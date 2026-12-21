@@ -24,10 +24,7 @@ import { after, before, describe, test } from 'node:test';
 
 import { frontMatterOf } from '../src/cms/groups/source.js';
 import { ENGINES } from './lib/editor.js';
-import { keptSignIn, makeSite, openEditor, restoreSignIn, runUnder } from './lib/site.js';
-
-// Free of the product's ceilings, which are not what this file proves (ADR 0014).
-runUnder('free');
+import { keptSignIn, makeSite, openEditor, restoreSignIn } from './lib/site.js';
 
 const WITHIN = 30_000;
 // A build, and the minute the service may take to start it.

@@ -36,6 +36,9 @@ import { certificatesLine, summaryOf, timerOf, verdictOf } from '../server/lib/r
 import { makeReleases } from '../server/lib/release.js';
 import { focusFrom, SCENARIOS, wantedReleases } from '../server/lib/scenarios.js';
 import { openRun } from './gate-report.js';
+import { onPinnedNode } from './pinned-node.js';
+
+await onPinnedNode();
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 

@@ -17,10 +17,7 @@ import { after, before, describe, test } from 'node:test';
 
 import { sourcePost } from '../tests/lib/intake.js';
 import { ENGINES } from './lib/editor.js';
-import { keptSignIn, makeSite, runUnder, seeded, sessionAs } from './lib/site.js';
-
-// Free of the product's ceilings, which are not what this file proves (ADR 0014).
-runUnder('free');
+import { keptSignIn, makeSite, seeded, sessionAs } from './lib/site.js';
 
 // The post the coming versions are of, which the demo content publishes.
 const TITLE = 'Quiet harbours and the lantern';

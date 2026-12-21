@@ -16,10 +16,7 @@ import { after, before, describe, test } from 'node:test';
 import { idOf } from '../src/demo-source.js';
 import { ENGINES } from './lib/editor.js';
 import { mailsTo } from './lib/mailbox.js';
-import { makeSite, openEditor, runUnder, seeded, signIn } from './lib/site.js';
-
-// Free of the product's ceilings, which are not what this file proves (ADR 0014).
-runUnder('free');
+import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
 const ID = 'a5a4e000000a';
 const PATH = `articles/${ID}.md`;

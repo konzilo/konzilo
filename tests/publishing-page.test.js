@@ -130,6 +130,15 @@ describe('the Publishing page\'s part of the coming versions', () => {
     assert.equal(items(await drawn(status, 'sv'))[0], 'Filen settings.json: publiceras när Forgejo har bekräftat att en Admin sparade den; tills dess får besökare den senaste versionen som en Admin lämnade');
   });
 
+  test('says that a dataset waiting for Forgejo to name its data source is on its way, naming both, in each language', async () => {
+    const waiting = { file: 'datasets/share-price.csv', dataset: { name: 'share-price', label: 'Share price' }, from: { source: { field: { en: 'Stock exchange', sv: 'Börsen' } } } };
+    const status = { posts: [OFFER], others: { refusals: [], warnings: [], unconfirmed: [waiting] } };
+    const [first] = find(await drawn(status), (element) => element.type === 'li').map(textOf);
+    assert.equal(first, 'The dataset ‘Share price’ (share-price): goes live once Forgejo has confirmed that the change comes from the data source Stock exchange; until then visitors see the rows the source last left');
+    const [svensk] = find(await drawn(status, 'sv'), (element) => element.type === 'li').map(textOf);
+    assert.match(svensk, /publiceras när Forgejo har bekräftat att ändringen kommer från datakällan Börsen; tills dess ser besökare de rader som datakällan senast lämnade$/);
+  });
+
   test('says it in Swedish', async () => {
     const tree = await drawn({ posts: [OFFER], coming: [coming('dddddddddddd', { status: 'failed', reason: { name: 'failure.not-built', values: {}, reason: 'the site could not be built' }, saved: EBBA })] }, 'sv');
     const part = partOf(tree);

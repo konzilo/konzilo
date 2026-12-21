@@ -25,7 +25,6 @@ const machine = {
   docker: '29.9.3',
   browsers: 'chromium-1200 firefox-1500 webkit-2300',
   system: '26.2 arm64',
-  profile: 'ceilings',
 };
 const own = { [A]: 'a-1', [B]: 'b-1', [C]: 'c-1' };
 
@@ -68,6 +67,18 @@ test('a change to a shared helper runs every file', () => {
   const selection = selectFiles({ files: FILES, history, current: { parts: { ...machine, shared: 'tree-2' }, own }, line: 'passed' });
   assert.deepEqual(run(selection), FILES);
   assert.match(selection[0].why, /changed: the tree beside the acceptance files/);
+});
+
+test('an earlier entry that names a part no gate reads any more is still read, and keeps no pass, since that part cannot be compared', () => {
+  const history = historyOf([
+    ...gate('g1', { parts: { ...machine, limits: 'limits-1' }, results: { ...allPassed, [B]: 'red' }, outcome: 'red' }),
+    ...gate('g2', { results: { [A]: 'kept', [B]: 'passed', [C]: 'passed' }, outcome: 'passed' }),
+  ]);
+  // What it says of the file's red and its time stands.
+  assert.deepEqual([history.files[A].pass.gate, history.files[B].red.gate, history.files[C].pass.gate], ['g1', 'g1', 'g2']);
+  const selection = selectFiles({ files: FILES, history, current: { parts: machine, own }, line: 'passed' });
+  assert.deepEqual(kept(selection), [C]);
+  assert.equal(selection[0].why, 'cannot tell: limits, which no gate reads any more');
 });
 
 test('a changed resolved dependency, a browser or a part that cannot be told runs every file', () => {
@@ -160,7 +171,7 @@ test('a red gate with reds of both kinds is settled once the fixed ones passed i
     { kind: 'look', at: '2026-12-02T00:00:00Z', gate: 'g1', file: B, cause: 'unexplained', issue: '#9001' },
     ...gate('g2', { commit: 'c2', results: { [A]: 'passed', [B]: 'passed', [C]: 'kept' }, outcome: 'passed' }),
     { kind: 'checks', at: '2026-12-03T01:00:00Z', commit: 'c3', passed: true },
-    { kind: 'repeat', at: '2026-12-03T02:00:00Z', file: B, commit: 'c3', profile: 'ceilings', browsers: machine.browsers, times: 10, passed: 10, reds: 0, clean: true },
+    { kind: 'repeat', at: '2026-12-03T02:00:00Z', file: B, commit: 'c3', browsers: machine.browsers, times: 10, passed: 10, reds: 0, clean: true },
   ];
   const changed = { c1: ['src/service/index.js'], c2: ['docs/agents/waves.md'] };
   const result = settlementOf({ history: historyOf(events), gate: 'g1', commit: 'c3', changedSince: (commit) => changed[commit] ?? null, contains });
@@ -208,7 +219,7 @@ test('a red that comes again holds every gate red until it is explained and fixe
 });
 
 test('a red in the runs alone of a file with a kept pass ends the pass and opens a red, the runs its evidence', () => {
-  const runs = (reds) => ({ kind: 'repeat', at: '2026-12-02T00:00:00Z', file: B, commit: 'commit-g1', times: 10, passed: 10 - reds * 7, reds, clean: true, profile: 'ceilings', browsers: machine.browsers, report: '/home/a/.konzilo/gate-reports/20261202T000000Z-repeat-backup.test.js-4242' });
+  const runs = (reds) => ({ kind: 'repeat', at: '2026-12-02T00:00:00Z', file: B, commit: 'commit-g1', times: 10, passed: 10 - reds * 7, reds, clean: true, browsers: machine.browsers, report: '/home/a/.konzilo/gate-reports/20261202T000000Z-repeat-backup.test.js-4242' });
   const events = [...gate('g1', { results: allPassed, outcome: 'passed' }), runs(1)];
   const history = historyOf(events);
   assert.equal(history.files[B].pass, null);
@@ -280,7 +291,7 @@ const settling = ({ later = { [A]: 'passed', [B]: 'red', [C]: 'passed' }, laterK
   ...(failedPhase ? [{ kind: 'phase', gate: 'l', at: '2026-12-09T00:00:00Z', name: 'linux', ms: 1000, ok: false }] : []),
   ...(look ? [{ kind: 'look', at: '2026-12-10T00:00:00Z', gate: 'l', file: B, ...look }] : []),
   ...(checks ? [{ kind: 'checks', at: '2026-12-10T01:00:00Z', commit: 'c-m', passed: true }] : []),
-  ...(repeat ? [{ kind: 'repeat', at: '2026-12-10T02:00:00Z', file: B, commit: 'c-m', profile: 'ceilings', browsers: machine.browsers, ...repeat }] : []),
+  ...(repeat ? [{ kind: 'repeat', at: '2026-12-10T02:00:00Z', file: B, commit: 'c-m', browsers: machine.browsers, ...repeat }] : []),
   ...extra,
 ];
 const prose = { 'c-l': ['docs/agents/waves.md'] };
@@ -325,7 +336,10 @@ test('a red gate stays red without the checks and ten clean runs alone on the co
   assert.deepEqual(unmet(settle(settling({ checks: false }))), [4]);
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 3, passed: 3, reds: 0, clean: true } }))), [4]);
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: false } }))), [4]);
-  assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, profile: 'free' } }))), [4]);
+  // Runs in other browsers than the gate's, or that name anything else the gate read otherwise, as
+  // an earlier entry may, are not the runs of what went red.
+  assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, browsers: 'chromium-1100' } }))), [4]);
+  assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, system: '25.6 arm64' } }))), [4]);
   // Ten runs of the tests a name picks out are not ten runs of the file.
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 10, reds: 0, clean: true, pattern: 'in chromium$' } }))), [4]);
   assert.deepEqual(unmet(settle(settling({ repeat: null }))), [4]);
@@ -343,7 +357,7 @@ test('a settled red stays open: no later green gate or clean runs alone close it
   const later = [
     { kind: 'settled', at: '2026-12-10T03:00:00Z', gate: 'l', commit: 'c-m', files: [B] },
     ...gate('n', { commit: 'c-n', results: allPassed, outcome: 'passed' }),
-    { kind: 'repeat', at: '2026-12-11T02:00:00Z', file: B, commit: 'c-n', profile: 'ceilings', browsers: machine.browsers, times: 10, passed: 10, reds: 0, clean: true },
+    { kind: 'repeat', at: '2026-12-11T02:00:00Z', file: B, commit: 'c-n', browsers: machine.browsers, times: 10, passed: 10, reds: 0, clean: true },
   ];
   const history = historyOf([...settling(), ...later]);
   assert.equal(history.files[B].red?.settled, true);

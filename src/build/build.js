@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { versionKeyOf } from '../format/coming-version.js';
+import { datasetFile } from '../format/datasets.js';
 import { DOCUMENTS_FOLDER } from '../format/documents.js';
 import { keyOfPath, POST_IDS_FILE } from '../format/write.js';
 import { grantsAny, mergedGranted } from '../granted.js';
@@ -199,11 +200,12 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
     // `read`, the version of each file it read itself, which its reason fails (status.js). A post
     // that still waits, at the same version and for the same moment, keeps the refusals the last
     // check of the waiting posts foresaw for it, whatever the build's outcome, until the next check
-    // replaces or clears them (waiting.js). `unconfirmed`: each change only an Admin may make that
-    // waits for the feed to name who pushed it, { file, commit }, with `post` for a post's, which
-    // is on its way and neither live nor failed; and `pushes`: of the pushes the build read, when
-    // the builder first read each and when the feed was found to name it, or that it has not
-    // (roles.js), for the gate's reports to read (ADR 0008).
+    // replaces or clears them (waiting.js). `unconfirmed`: each change only an Admin, the feed
+    // reader or a data source may make that waits for the feed to name who pushed it, { file,
+    // commit }, with `post` for a post's, `dataset` for a dataset's and `from` for the feed reader's
+    // or a source's (intake/unconfirmed.js), which is on its way and neither live nor failed; and
+    // `pushes`: of the pushes the build read, when the builder first read each and when the feed was
+    // found to name it, or that it has not (roles.js), for the gate's reports to read (ADR 0008).
     const finish = ({ source: read = previous?.source ?? null, reason = null, stopped = null, report = null, versions = {}, release = previous?.release ?? null, unindexed = false }) => {
       const posts = report ? stillForeseen(postsFrom(report, versions), previous?.posts ?? {}) : previous?.posts ?? {};
       const refusals = report?.refusals ?? previous?.refusals ?? [];
@@ -307,7 +309,8 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
       pushes = held.pushes ?? [];
       const ran = await intake(source.folder, held, confirmed(), { granted: mergedGranted(grants) });
       report = ran.report;
-      // The builder waits on no more pushes than a change only an Admin may make waits on.
+      // The builder waits on no more pushes than a change that waits for its account to be named
+      // waits on.
       if (report) {
         const waits = new Set((report.unconfirmed ?? []).map(({ commit }) => commit));
         roles.waitOn?.([...waits]);
@@ -336,8 +339,11 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
       fingerprint = { content: await content.commit(`Publish ${head.slice(0, 12)}`), code, origin, ...(launched ? { launched } : {}), sources: successes };
       // A yes whose commit this build read is spent, whatever of it the build removed, so that it
       // never waives the guard for a later post or row of the same key; one whose commit it has
-      // not read, or is not known yet, waits.
-      for (const { name, id, commit } of grants) if (commit !== null && await source.holds(commit)) control.ungrant(name, id);
+      // not read, or is not known yet, waits, and so does one whose removal the build held back,
+      // since the feed has not named who pushed it, or a later change to a dataset of it (ADR 0008).
+      const waiting = new Set((report.unconfirmed ?? []).map(({ file }) => file));
+      const heldBack = ({ commit, rows }) => held.knows?.(commit) === false || Object.keys(rows).some((dataset) => waiting.has(datasetFile(dataset)));
+      for (const grant of grants) if (grant.commit !== null && await source.holds(grant.commit) && !heldBack(grant)) control.ungrant(grant.name, grant.id);
       const same = !purged && previous?.release && live.current() === previous.release.name && JSON.stringify(previous.release.fingerprint) === JSON.stringify(fingerprint);
       if (same) {
         const unindexed = indexed ? false : await indexing();

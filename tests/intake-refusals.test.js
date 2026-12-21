@@ -198,6 +198,7 @@ const sourced = { language: 'en_GB', types: { note }, datasets: { prices: { ...p
 const NOTE = 'notes/aaaaaaaaaaaa.md';
 const sourceNote = () => sourcePost({ title: 'A note', status: 'published', source: { name: 'exchange', item: 'note-1', version: 'v' } }, 'Text.');
 const pushed = (login) => ({ by: login, admin: false, reviewer: false, feedReader: false });
+const unnamed = pushed(null);
 
 const cases = {
   'document-gone': [() => withDocument({ file: 'd0c00000000f' }), { field: 'file' }],
@@ -398,6 +399,19 @@ const cases = {
     return run({}, sourced, { ledger: first.ledger, changes: { [NOTE]: pushed('ebba') } });
   }, { post: true }],
   'source-dataset': [() => run({ [DATASET]: 'date,close,at,note\n2026-11-03,12,,Low\n' }, sourced, { changes: { [DATASET]: pushed('ebba') } }), ofDataset({ values: { by: 'ebba', source: { field: 'Stock exchange' }, file: DATASET } })],
+  // The same changes, by a push no one is known to have made (ADR 0008).
+  'feed-post-unconfirmed': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({ feed: { item: 'release-1', version: 'v' } }) }, { changes: { 'articles/aaaaaaaaaaaa.md': unnamed } }), { post: true, values: {} }],
+  'feed-post-gone-unconfirmed': [() => {
+    const path = 'articles/aaaaaaaaaaaa.md';
+    const first = withFiles({ [path]: article({ feed: { item: 'release-1', version: 'v' } }) }, { changes: { [path]: { by: 'feed-reader', admin: false, reviewer: false, feedReader: true } } });
+    return withFiles({}, { ledger: first.ledger, changes: { [path]: unnamed } });
+  }, { post: true, values: {} }],
+  'source-post-unconfirmed': [() => run({ [NOTE]: sourceNote() }, sourced, { changes: { [NOTE]: unnamed } }), { post: true, values: { source: { field: 'Stock exchange' } } }],
+  'source-post-gone-unconfirmed': [() => {
+    const first = run({ [NOTE]: sourceNote() }, sourced, { changes: { [NOTE]: pushed('source-exchange') } });
+    return run({}, sourced, { ledger: first.ledger, changes: { [NOTE]: unnamed } });
+  }, { post: true, values: { source: { field: 'Stock exchange' } } }],
+  'source-dataset-unconfirmed': [() => run({ [DATASET]: 'date,close,at,note\n2026-11-03,12,,Low\n' }, sourced, { changes: { [DATASET]: unnamed } }), ofDataset({ values: { source: { field: 'Stock exchange' }, file: DATASET } })],
   'source-account': [() => withFiles({ 'menus/main.json': { items: [] } }, { changes: { 'menus/main.json': pushed('source-exchange') } }), { file: 'menus/main.json', values: { by: 'source-exchange', file: 'menus/main.json' } }],
   'original-address': [() => onePost({ originalAddress: 'news.example.com/1' }), { post: true }],
   'title-empty': [() => onePost({ title: '' }), { field: 'title' }],
