@@ -19,18 +19,19 @@
 // what is left in the lab; and, at the end, a line for each, the certificates' saying, where the
 // run passed, whether they were what server/lib/certificates.js counts for it, and what the run
 // certifies, a release only where it ran whole with the production CA and 1,000 articles, every
-// test and every sample, on a clean commit (docs/agents/release.md).
+// test and every sample, on a clean commit (docs/agents/release.md). A run with the production CA
+// whose site file did not pass whole ends there, before the budgets' server is made
+// (server/lib/files.js), and a run that failed says at which test first.
 
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { constants } from 'node:os';
 import { dirname, join } from 'node:path';
-import { run } from 'node:test';
-import { spec } from 'node:test/reporters';
 import { fileURLToPath } from 'node:url';
 
 import { handOver, inputOf, ROLES, THIS, unlikeMade, VERSIONS } from '../server/lib/candidate.js';
 import { certificatesOf, countedLine } from '../server/lib/certificates.js';
+import { runFiles } from '../server/lib/files.js';
 import { labFrom, leftOf } from '../server/lib/lab.js';
 import { certificatesLine, summaryOf, timerOf, verdictOf } from '../server/lib/record.js';
 import { makeReleases } from '../server/lib/release.js';
@@ -85,7 +86,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   });
 }
 
-let summary = null;
+let ran = null;
 try {
   const wanted = wantedReleases({ focus, versions: VERSIONS });
   say(`making ${wanted.map(({ version, role, scan }) => `${version}, ${ROLES[role]}${scan ? ', scanned' : ''}`).join('; ')}${focus ? '' : ', once for both files'}`);
@@ -95,12 +96,7 @@ try {
 
   const files = (focus ? SCENARIOS[focus].files : ['site', 'budgets']).map((file) => join(core, 'server', `${file}.test.js`));
   begun = true;
-  const stream = run({ files, concurrency: 1, timeout: 7_200_000, signal: stop.signal });
-  stream.on('test:summary', (data) => {
-    if (!data.file) summary = data;
-  });
-  stream.compose(new spec()).pipe(process.stdout);
-  await new Promise((done) => stream.once('end', done));
+  ran = await runFiles({ files, production, signal: stop.signal, say });
 } catch (error) {
   say(`stopped before the files: ${error.message}`);
 } finally {
@@ -121,7 +117,7 @@ const lines = [];
 lines.push('setup and cleanup, step by step:', ...summaryOf(marks).map((line) => `  ${line}`));
 const certificates = of('certificates').flatMap(({ found }) => found);
 // Held to what is counted for the run where it passed (server/lib/certificates.js).
-lines.push(`certificates: ${certificatesLine(certificates)}${summary?.success ? `; ${countedLine(certificates, certificatesOf(focus))}` : ''}`);
+lines.push(`certificates: ${certificatesLine(certificates)}${ran?.success && !ran.held ? `; ${countedLine(certificates, certificatesOf(focus))}` : ''}`);
 const candidate = releases?.made?.[THIS];
 if (candidate) lines.push(`the candidate, ${THIS}${candidate.scanned ? ', scanned' : ', not scanned'}: its package's SHA-256 ${candidate.package.sha256}, ${Object.keys(candidate.images).length} images by digest`);
 const unlike = releases ? unlikeMade({ made: releases.made }, of('reached')) : [];
@@ -137,10 +133,10 @@ try {
   lines.push(left[0]);
 }
 const measures = of('measure').filter(({ samples, wanted }) => samples === wanted).length;
-const passed = Boolean(summary?.success) && unlike.length === 0 && left.length === 0;
-const verdict = verdictOf({ focus, production, articles, clean: input.clean, version: THIS, commit: input.commit?.slice(0, 12), passed, skipped: summary?.counts?.skipped ?? 0, measures });
-lines.push(`${summary ? `${summary.counts.passed} passed, ${summary.counts.failed + summary.counts.cancelled} failed, ${summary.counts.skipped} skipped` : 'no test ran'}: ${verdict.text}`);
-record.write('server.json', { focus, verdict, counts: summary?.counts ?? null, steps: summaryOf(marks), certificates, candidate: candidate ? { version: THIS, scanned: candidate.scanned, package: candidate.package.sha256, images: Object.values(candidate.images).map(({ reference }) => reference) } : null, unlike, left });
+const passed = Boolean(ran?.success) && unlike.length === 0 && left.length === 0;
+const verdict = verdictOf({ focus, production, articles, clean: input.clean, version: THIS, commit: input.commit?.slice(0, 12), passed, skipped: ran?.counts.skipped ?? 0, measures, first: ran?.first ?? null });
+lines.push(`${ran ? `${ran.counts.passed} passed, ${ran.counts.failed} failed, ${ran.counts.skipped} skipped${ran.held ? ', and the budgets not run' : ''}` : 'no test ran'}: ${verdict.text}`);
+record.write('server.json', { focus, verdict, counts: ran?.counts ?? null, first: ran?.first ?? null, held: ran?.held ?? null, steps: summaryOf(marks), certificates, candidate: candidate ? { version: THIS, scanned: candidate.scanned, package: candidate.package.sha256, images: Object.values(candidate.images).map(({ reference }) => reference) } : null, unlike, left });
 record.write('run.json', { ...record.read('run.json'), ended: new Date().toISOString(), outcome: passed ? 'passed' : 'red', certifies: verdict.certifies });
 for (const line of lines) say(line);
 process.exit(passed ? 0 : 1);

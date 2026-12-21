@@ -34,6 +34,14 @@
 // fetch and by node:http, but a private host the settings name, and to its own settings. It
 // removes the servers and their names whatever happened.
 //
+// A test that stands on one that failed, or that was skipped for one, is skipped, saying which, and
+// makes nothing: no release is published, no server installed and no name moved for it. What each
+// stands on is told beside the stages, in server/lib/scenarios.js: from the update on, each test on
+// those before it, and in the install only what reads the first Admin or the post published in
+// Chromium. Every other test runs, so that it gives evidence of its own. In a run with the
+// production CA, a red here ends the run before the budgets' server is made
+// (server/lib/files.js).
+//
 //   npm run server                              with server/budgets.test.js after it
 //   npm run server -- --focus <scenario>        its stages up to one, a focused check, which
 //                                               certifies no release (server/lib/scenarios.js)
@@ -60,7 +68,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, before, describe, test } from 'node:test';
+import { after, before, describe, test as nodeTest } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import sharp from 'sharp';
@@ -82,8 +90,9 @@ import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/reco
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, forgejoApi, removedOnce, until } from './lib/run.js';
-import { focusFrom, outside, wantedReleases } from './lib/scenarios.js';
+import { focusFrom, outside, SITE_TESTS, wantedReleases } from './lib/scenarios.js';
 import { siteRepository } from './lib/site-repository.js';
+import { standing } from './lib/standing.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 
@@ -97,8 +106,10 @@ const { production: PRODUCTION, directory: CA, roots: ROOTS, trusted: TRUSTED } 
 const { this: THIS, patch: PATCH, major: NEXT, after: AFTER } = VERSIONS;
 const [MAJOR, NEXT_MAJOR] = [majorOf(THIS), majorOf(NEXT)];
 const focus = focusFrom(process.env);
-// Whether the focus leaves out a test of the stage `stage` (server/lib/scenarios.js).
-const at = (stage) => ({ skip: outside(focus, 'site', stage) });
+// The options of the test `key` of the account in server/lib/scenarios.js: whether the focus leaves
+// its stage out; and a test, skipped where one it stands on by that account failed or was skipped.
+const at = (key) => ({ key, skip: outside(focus, 'site', SITE_TESTS[key].stage) });
+const test = standing(nodeTest, SITE_TESTS);
 // The run's record, where the invocation gives one (scripts/server.js).
 const run = givenRun();
 
@@ -388,7 +399,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   };
   const dots = (text) => text.replaceAll('.', '\\.');
 
-  test('runs the core\'s containers from the candidate\'s images, by their digests, on the built-in templates, with none of Konzilo in the site\'s folder and no checkout of the core on the server', at('install'), async () => {
+  test('runs the core\'s containers from the candidate\'s images, by their digests, on the built-in templates, with none of Konzilo in the site\'s folder and no checkout of the core on the server', at('the images by digest'), async () => {
     const took = await reached(remote, THIS);
     run?.mark({ mark: 'reached', file: 'site', ...took });
     released = took.images;
@@ -408,7 +419,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.equal(await inUse(), THIS);
   });
 
-  test('prepares the server as the line says: Docker at its pinned version, held there, with user namespaces, unattended security updates, and the account that owns the site', at('install'), async () => {
+  test('prepares the server as the line says: Docker at its pinned version, held there, with user namespaces, unattended security updates, and the account that owns the site', at('the server prepared'), async () => {
     const [engine, composer] = (await remote.run('docker version --format \'{{.Server.Version}}\'; docker compose version --short', { quiet: true })).trim().split('\n');
     assert.deepEqual([engine, composer], [version('DOCKER'), version('DOCKER_COMPOSE')]);
     assert.match(await remote.run('docker info --format \'{{json .SecurityOptions}}\'', { quiet: true }), /name=userns/);
@@ -447,7 +458,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     socket.once('error', () => done(false));
   });
 
-  test('lets in SSH, 80 and 443 alone, to the server itself and to every port a container publishes', at('install'), async () => {
+  test('lets in SSH, 80 and 443 alone, to the server itself and to every port a container publishes', at('the firewall'), async () => {
     // A port a container publishes on every address, beside the site's, and one the server itself
     // listens on, each answering on the server.
     await remote.run([
@@ -462,7 +473,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     }
   });
 
-  test('changes nothing at a second run of the line with the same answers', at('install'), async () => {
+  test('changes nothing at a second run of the line with the same answers', at('the line run again'), async () => {
     // What the line makes, its files and their owners, the firewall's rules, Docker's own process,
     // and each container, by its ID and when it started.
     const state = () => remote.run([
@@ -483,7 +494,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.equal(await state(), before);
   });
 
-  test('answers every host over HTTPS, with a certificate that verifies against the CA\'s root, for its name', at('install'), async () => {
+  test('answers every host over HTTPS, with a certificate that verifies against the CA\'s root, for its name', at('every host over HTTPS'), async () => {
     for (const [host, name] of Object.entries(names)) {
       const answer = await ask({ name, path: host === 'git' ? '/api/healthz' : '/' });
       assert.ok(answer.status < 500, `${name}: ${answer.status}`);
@@ -496,7 +507,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     }
   });
 
-  test('leads www to the public host with a permanent redirect, and HTTP to HTTPS', at('install'), async () => {
+  test('leads www to the public host with a permanent redirect, and HTTP to HTTPS', at('the redirects'), async () => {
     const www = await ask({ name: names.www, path: '/a/b/?c=d' });
     assert.equal(www.status, 301);
     assert.equal(www.headers.location, `${origins.site}/a/b/?c=d`);
@@ -505,7 +516,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.equal(plain.headers.location, `${origins.site}/a/`);
   });
 
-  test('refuses a foreign host with 421 and nothing in it, on both its ports', at('install'), async () => {
+  test('refuses a foreign host with 421 and nothing in it, on both its ports', at('a foreign host refused'), async () => {
     const overHttps = await ask({ name: names.site, host: 'elsewhere.example.org' });
     assert.deepEqual([overHttps.status, overHttps.body], [421, '']);
     const overHttp = await ask({ name: names.site, host: 'elsewhere.example.org', secure: false });
@@ -513,13 +524,13 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     await assert.rejects(ask({ name: names.site, servername: 'elsewhere.example.org', host: 'elsewhere.example.org' }), 'and no certificate for a name that is none of the site\'s');
   });
 
-  test('leads the public site\'s admin path to the admin host\'s https:// origin', at('install'), async () => {
+  test('leads the public site\'s admin path to the admin host\'s https:// origin', at('the admin path'), async () => {
     const led = await ask({ name: names.site, path: '/admin' });
     assert.equal(led.status, 302);
     assert.equal(led.headers.location, `${origins.admin}/`);
   });
 
-  test('makes no person but the first Admin, and no demo content', at('install'), async () => {
+  test('makes no person but the first Admin, and no demo content', at('no other person and no demo content'), async () => {
     const teams = await api('GET', `/orgs/${SITE}/teams`);
     const members = {};
     for (const team of teams.filter(({ name }) => ['admins', 'editors', 'reviewers'].includes(name))) {
@@ -530,7 +541,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.deepEqual(files.filter((one) => one !== 'migrations.json'), ['.gitattributes']);
   });
 
-  test('mails the first Admin the link, by which they choose a password, set up a second factor and sign in to the editor', at('install'), async () => {
+  test('mails the first Admin the link, by which they choose a password, set up a second factor and sign in to the editor', at('the first Admin'), async () => {
     const [mail] = await until('the first Admin\'s mail', async () => {
       const found = (await mailsTo(mailbox, ADMIN.email)).filter(({ text }) => text.includes('/user/recover_account?code='));
       return found.length > 0 && found;
@@ -577,7 +588,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     }
   });
 
-  test('gives Forgejo\'s remember cookie a `__Host-` name, sent over HTTPS alone', at('install'), async () => {
+  test('gives Forgejo\'s remember cookie a `__Host-` name, sent over HTTPS alone', at('the remember cookie'), async () => {
     const page = await ask({ name: names.git, path: '/user/login' });
     const remember = (page.headers['set-cookie'] ?? []).find((cookie) => cookie.startsWith('__Host-forgejo_remember='));
     assert.ok(remember, (page.headers['set-cookie'] ?? []).join('\n'));
@@ -587,7 +598,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
 
   // What a jail against guessing passwords reads (compose/README.md): Forgejo's line of each sign-in
   // that failed, in the system's journal, with the address it came from, as the web server tells it.
-  test('names the address a sign-in failed from in Forgejo\'s log in the system\'s journal, which a jail reads', at('install'), async () => {
+  test('names the address a sign-in failed from in Forgejo\'s log in the system\'s journal, which a jail reads', at('a failed sign-in in the journal'), async () => {
     const from = (await remote.run('printf %s "${SSH_CLIENT%% *}"', { quiet: true })).trim();
     const answer = await ask({ name: names.git, path: '/user/login', method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `user_name=${ADMIN.login}&password=not-the-password` });
     assert.ok(answer.status < 500, String(answer.status));
@@ -595,7 +606,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     await until('the failed sign-in in the journal', async () => (await remote.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-forgejo-1 --since -10min`, { quiet: true })).includes(line), 60_000);
   });
 
-  test('adds nobody at a second start of the whole project, which finds an Admin', at('install'), async () => {
+  test('adds nobody at a second start of the whole project, which finds an Admin', at('the second start'), async () => {
     // Every service of the site's stops, and the project starts again; the stand-in SMTP server,
     // which keeps its mail in memory, goes on.
     const services = (await compose(remote, site, 'ps --services', { quiet: true })).trim().split('\n').filter((service) => service !== 'stand-in-mail');
@@ -607,7 +618,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   });
 
   for (const engine of ['chromium', 'firefox', 'webkit']) {
-    test(`signs in, saves and publishes in ${engine}`, at('install'), async () => {
+    test(`signs in, saves and publishes in ${engine}`, at(`the post published in ${engine}`), async () => {
       assert.ok(admin, 'the first Admin has signed in');
       const session = await openEditor(engine, { origin: origins }, { start: `${origins.site}/admin`, launch });
       try {
@@ -641,7 +652,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   // The builder fetches an image's original from Git LFS where Forgejo's answer leads, its public
   // name, which within the server is the web server's, with the CA's certificate, checked against
   // its roots (ADR 0005).
-  test('publishes an image uploaded in the editor, whose original the build fetches from Git LFS at Forgejo\'s public name', at('install'), async () => {
+  test('publishes an image uploaded in the editor, whose original the build fetches from Git LFS at Forgejo\'s public name', at('the image published'), async () => {
     assert.ok(admin, 'the first Admin has signed in');
     const session = await openEditor('chromium', { origin: origins }, { launch });
     try {
@@ -680,7 +691,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     }
   });
 
-  test('loads the tag manager on the public site once it is launched, and not before', at('install'), async () => {
+  test('loads the tag manager on the public site once it is launched, and not before', at('the tag manager'), async () => {
     const built = async (commit) => until(`a build of ${commit}`, async () => {
       const record = await published();
       return record.source === commit && record;
@@ -713,7 +724,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   // follows no repository, takes it, its files as they are: it checks the new images' signatures,
   // takes a backup to the site's destination, pulls, starts the patch and waits until each host
   // answers, and only then records it as the release in use.
-  test('updates the site within its major to the newest release of it, its files as they are, after a backup, keeping its content, its people and their second factors', at('update'), async () => {
+  test('updates the site within its major to the newest release of it, its files as they are, after a backup, keeping its content, its people and their second factors', at('the update within the major'), async () => {
     assert.ok(admin, 'the first Admin has signed in');
     const kept = { post: await savedPost('Published in chromium'), members: await teamMembers() };
     const from = await headOn();
@@ -745,7 +756,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     await adminSignsIn();
   });
 
-  test('changes nothing where nothing newer of its major is out, saying the site is up to date', at('update'), async () => {
+  test('changes nothing where nothing newer of its major is out, saying the site is up to date', at('nothing newer to update to'), async () => {
     const from = await headOn();
     const { status, said, at } = await update();
     assert.equal(status, 0, said);
@@ -762,7 +773,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   // major the files name, and, since it does not come up, brings the previous commit, the folder's
   // repository, none, and the previous release back together, its images service by service, and
   // the backup it took, since the data had moved.
-  test('takes the newer major a repository named later names, and where its version does not come up, brings the files, the folder\'s repository and the release before back together, its images service by service, and takes the backup in again, since that version had moved the service\'s data forward', at('rollback'), async () => {
+  test('takes the newer major a repository named later names, and where its version does not come up, brings the files, the folder\'s repository and the release before back together, its images service by service, and takes the backup in again, since that version had moved the service\'s data forward', at('the rollback'), async () => {
     const from = await headOn();
     const images = await imagesByService();
     const after = imagesOf(AFTER).map((reference) => reference.replace(/^.*@/, ''));
@@ -816,7 +827,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     return { status: answer.status, body: answer.body ? JSON.parse(answer.body) : null };
   };
 
-  test('backs the site up by SFTP to a destination on a second server', at('restore'), async () => {
+  test('backs the site up by SFTP to a destination on a second server', at('the backup'), async () => {
     assert.ok(admin, 'the first Admin has signed in');
     await built(await changePost('Published in chromium', (text) => `${text.trimEnd()}\n\nAsk ${PASSAGE} about it.\n`, 'Name the contact'));
     say('backing up');
@@ -828,7 +839,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.match(snapshot, /^[0-9a-f]{64}$/);
   });
 
-  test('restores onto the second server by the line with no repository, which takes the site\'s names, and its files from the backup, at the newest release of the major they name, making again a purge made after the backup, and the first Admin signs in there with the same second factor', at('restore'), async () => {
+  test('restores onto the second server by the line with no repository, which takes the site\'s names, and its files from the backup, at the newest release of the major they name, making again a purge made after the backup, and the first Admin signs in there with the same second factor', at('the restore'), async () => {
     assert.ok(snapshot, 'a backup was taken');
     // After the backup: the passage taken out of the post by hand, and purged from every revision.
     await built(await changePost('Published in chromium', (text) => text.replace(`Ask ${PASSAGE} about it.`, 'Ask the office about it.'), 'Leave the contact out'));
@@ -916,7 +927,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   // templates, has no developer to name it, so its owner takes it by --major, which names it in the
   // site's package.json, in a commit of its own; and once it runs, --major with the older one is
   // refused.
-  test('says a newer major is out and waits, takes it by the owner\'s --major, naming it in the site\'s files, and refuses the older major after it', at('majors'), async () => {
+  test('says a newer major is out and waits, takes it by the owner\'s --major, naming it in the site\'s files, and refuses the older major after it', at('the newer major'), async () => {
     const from = await headOn();
     const waits = await update();
     assert.equal(waits.status, 0, waits.said);
@@ -953,7 +964,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   // on, whatever history the folder held, the server's own commits among it, at the release its
   // files name; the programs that read the site's files start again. A commit of it that names an
   // older major is refused, and the site runs as it was.
-  test('takes the site\'s files from a repository named later, whatever history the folder held, and refuses a commit of it that names an older major', at('majors'), async () => {
+  test('takes the site\'s files from a repository named later, whatever history the folder held, and refuses a commit of it that names an older major', at('the repository named later'), async () => {
     const from = await headOn();
     const builder = (await compose(live, site, 'ps -q builder', { quiet: true })).trim();
     say('naming the site repository');
@@ -990,7 +1001,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   // tries the cloud's metadata address, a private one every provider has, the stand-in SMTP
   // server's page by the private host the settings name, and the site's own public host over HTTP,
   // a public one.
-  test('holds a data source to public addresses, by fetch and by node:http, but a private host the settings name, and to its own settings', { ...at('rest'), timeout: 1_800_000 }, async () => {
+  test('holds a data source to public addresses, by fetch and by node:http, but a private host the settings name, and to its own settings', { ...at('the data source'), timeout: 1_800_000 }, async () => {
     const metadata = 'http://169.254.169.254/';
     const named = `http://${PRIVATE_HOST}:8025/`;
     const probe = sourceProbe({
