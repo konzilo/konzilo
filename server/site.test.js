@@ -952,7 +952,8 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.ok(taken.at(new RegExp(`^konzilo: the site's package\\.json names ${dots(NEXT_MAJOR)} in a commit of its own, ${to.slice(0, 8)}$`)) >= 0, taken.said);
     assert.ok(taken.at(new RegExp(`^konzilo: updated the site from Konzilo ${dots(PATCH)}, at ${from.slice(0, 8)}, to Konzilo ${dots(NEXT)}, at ${to.slice(0, 8)}$`)) >= 0, taken.said);
     assert.equal(JSON.parse(await live.run(`cat ${site}/package.json`, { quiet: true })).engines.konzilo, NEXT_MAJOR);
-    assert.equal((await live.run(`git -c safe.directory=${site} -C ${site} log -1 --format=%an ${to}`, { quiet: true })).trim(), 'konzilo', 'by the account\'s name in Git');
+    const logged = async (format, commit) => (await live.run(`git -c safe.directory=${site} -C ${site} log -1 --format='${format}' ${commit}`, { quiet: true })).trim();
+    assert.equal(await logged('%an %cI', to), `konzilo update ${await logged('%cI', from)}`, 'by Konzilo\'s own name, of the moment of the commit it stands on, so that it is the same made again');
     const got = await reached(live, NEXT);
     run?.mark({ mark: 'reached', file: 'site', ...got });
     released = got.images;
