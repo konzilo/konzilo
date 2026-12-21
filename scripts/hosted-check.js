@@ -65,7 +65,7 @@ export function resultOf({ plan, group, events, identity, phases, disk, run, too
     const entry = byFile.get(event.file) ?? { file: event.file, budget: event.budget ?? null, runs: [] };
     entry.runs.push({
       result: event.result, ms: event.ms ?? null, second: Boolean(event.second), code: event.code ?? null, tests: event.tests ?? null,
-      engines: event.engines ?? null, sites: event.sites ?? null, profiles: event.profiles ?? null, reach: event.reach ?? null,
+      engines: event.engines ?? null, sites: event.sites ?? null, reach: event.reach ?? null,
       unmeasured: (event.unmeasured ?? []).slice(0, 3).map((line) => short(line, 200)), failures: (event.reports ?? []).slice(0, 5).map((path) => failureOf(reports[path])), failed: (event.failed ?? []).slice(0, 20),
     });
     byFile.set(event.file, entry);

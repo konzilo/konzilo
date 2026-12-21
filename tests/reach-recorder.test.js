@@ -30,10 +30,12 @@ const recorded = (root, script, { cwd = root, roots = root, headers = false } = 
   const folder = join(root, '..', `${root.split('/').at(-1)}-records`);
   mkdirSync(folder, { recursive: true });
   const env = { ...process.env, KONZILO_REACH: folder, KONZILO_REACH_ROOTS: roots, NODE_OPTIONS: `--import=${pathToFileURL(recorder).href}` };
-  execFileSync(process.execPath, [script], { cwd, env, stdio: 'pipe' });
-  const records = readdirSync(folder).map((name) => readFileSync(join(folder, name), 'utf8').split('\n').filter((line) => line && (headers || !line.startsWith('#'))));
-  rmSync(folder, { recursive: true, force: true });
-  return records;
+  try {
+    execFileSync(process.execPath, [script], { cwd, env, stdio: 'pipe' });
+    return readdirSync(folder).map((name) => readFileSync(join(folder, name), 'utf8').split('\n').filter((line) => line && (headers || !line.startsWith('#'))));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 };
 
 test('the paths of the tree a process reaches, under its roots or a site\'s copy of the core, and nothing under node_modules', () => {
@@ -174,8 +176,8 @@ test('a child started with an environment of its own sees that environment alone
     'src/c.js': '',
     'src/g.js': '',
   });
+  const folder = join(root, '..', `${root.split('/').at(-1)}-records`);
   try {
-    const folder = join(root, '..', `${root.split('/').at(-1)}-records`);
     mkdirSync(folder, { recursive: true });
     const env = { ...process.env, KONZILO_REACH: folder, KONZILO_REACH_ROOTS: root, NODE_OPTIONS: `--import=${pathToFileURL(recorder).href}` };
     const seen = JSON.parse(execFileSync(process.execPath, ['src/main.js'], { cwd: root, env, encoding: 'utf8' }));
@@ -184,9 +186,9 @@ test('a child started with an environment of its own sees that environment alone
     // What the child starts with no environment of its own has the child's.
     assert.deepEqual(seen.grandchild, ['ONLY', 'PATH']);
     const all = readdirSync(folder).flatMap((name) => readFileSync(join(folder, name), 'utf8').split('\n'));
-    rmSync(folder, { recursive: true, force: true });
     assert.ok(all.includes('f src/c.js') && all.includes('f src/g.js'), all.join('\n'));
   } finally {
+    rmSync(folder, { recursive: true, force: true });
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -204,17 +206,17 @@ test("a child under Node's permission model is not given the record, which it ma
     'src/child.js': "process.stdout.write('answered');\n",
     'src/data/a.json': '{}',
   });
+  const folder = join(root, '..', `${root.split('/').at(-1)}-records`);
   try {
-    const folder = join(root, '..', `${root.split('/').at(-1)}-records`);
     mkdirSync(folder, { recursive: true });
     const env = { ...process.env, KONZILO_REACH: folder, KONZILO_REACH_ROOTS: root, NODE_OPTIONS: `--import=${pathToFileURL(recorder).href}` };
     const said = JSON.parse(execFileSync(process.execPath, ['src/main.js'], { cwd: root, env, encoding: 'utf8' }));
     assert.deepEqual([said.status, said.out], [0, 'answered'], said.err);
     const all = readdirSync(folder).flatMap((name) => readFileSync(join(folder, name), 'utf8').split('\n'));
-    rmSync(folder, { recursive: true, force: true });
     assert.ok(all.includes('f src/child.js') && all.includes('t src/data'), all.join('\n'));
     assert.ok(!all.some((line) => line.startsWith('u ')), all.join('\n'));
   } finally {
+    rmSync(folder, { recursive: true, force: true });
     rmSync(root, { recursive: true, force: true });
   }
 });

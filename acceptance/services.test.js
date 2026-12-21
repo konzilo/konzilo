@@ -13,10 +13,7 @@ import { cmsConfig } from '../src/cms/config.js';
 import { declaredServices } from '../src/format/declared-services.js';
 import { siteDescription } from '../src/site-description.js';
 import { openFieldPage } from './lib/field-page.js';
-import { makeSite, openEditor, runUnder, signIn } from './lib/site.js';
-
-// Free of the product's ceilings, which are not what this file proves (ADR 0014).
-runUnder('free');
+import { makeSite, openEditor, signIn } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const declared = () => JSON.parse(readFileSync(`${core}site-template/files/site-description.json`, 'utf8'));

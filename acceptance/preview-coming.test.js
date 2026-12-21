@@ -20,10 +20,7 @@ import { after, before, describe, test } from 'node:test';
 import { idOf } from '../src/demo-source.js';
 import { ENGINES } from './lib/editor.js';
 import { askedOfPage, readOfPage } from './lib/pane-page.js';
-import { makeSite, openEditor, runUnder, seeded, signIn, throughForgejo } from './lib/site.js';
-
-// Free of the product's ceilings, which are not what this file proves (ADR 0014).
-runUnder('free');
+import { makeSite, openEditor, seeded, signIn, throughForgejo } from './lib/site.js';
 
 const ON_THE_PAGE = 60_000;
 const STARTS_WITHIN = 240_000;

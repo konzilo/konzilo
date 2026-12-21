@@ -11,6 +11,10 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { onPinnedNode } from './pinned-node.js';
+
+await onPinnedNode();
+
 const folder = mkdtempSync(join(realpathSync(tmpdir()), 'konzilo-tests-'));
 const given = process.argv.slice(2);
 const first = `--import=${new URL('../src/node-exit.js', import.meta.url).href}`;

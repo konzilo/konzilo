@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
 import { keptRecords, namingReach, reachOverride } from '../acceptance/lib/reach.js';
-import { FREE, profiling } from '../acceptance/lib/start-steps.js';
+import { namingFiles } from '../acceptance/lib/start-steps.js';
 import { historyOf, outcomeOf, selectFiles, summaryOf } from '../scripts/gate-passes.js';
 import { collectReach, reachFrom, reachStore, recordsIn } from '../scripts/gate-reach.js';
 
@@ -249,7 +249,7 @@ test("a file that starts a site keeps its pass across a change to a module none 
     assert.deepEqual(unmeasured, []);
     assert.ok(reach, 'a complete reach');
 
-    const parts = { shared: 'tree-1', resolved: 'r', images: 'images-1', packages: 'p', node: 'n', docker: 'd', browsers: 'b', system: 's', profile: 'ceilings' };
+    const parts = { shared: 'tree-1', resolved: 'r', images: 'images-1', packages: 'p', node: 'n', docker: 'd', browsers: 'b', system: 's' };
     const first = [
       { kind: 'gate', gate: 'g1', at: '2026-12-20T08:00:00Z', commit: 'aaaaaaaa1111', mode: 'gate', identity: parts, own: { [FILE]: 'f-1' } },
       { kind: 'file', gate: 'g1', at: '2026-12-20T08:02:00Z', file: FILE, result: 'passed', ms: 120_000, tests: { tests: 3, passed: 3, failed: 0, cancelled: 0, skipped: 0 }, reach, unmeasured, reachMs: 400 },
@@ -291,8 +291,8 @@ test("the site's COMPOSE_FILE names the reach's file last, after the site's own,
     // Every way a test or the harness names files of its own keeps the reach's after them.
     Object.assign(env, { COMPOSE_FILE: 'compose.yaml:compose.backup.yaml' });
     assert.equal(env.COMPOSE_FILE, `compose.yaml:compose.backup.yaml:${file}`);
-    env.COMPOSE_FILE = `${directory}/compose.yaml:/lib/profile-free.yaml`;
-    assert.equal(env.COMPOSE_FILE, `${directory}/compose.yaml:/lib/profile-free.yaml:${file}`);
+    env.COMPOSE_FILE = `${directory}/compose.yaml:/lib/own.yaml`;
+    assert.equal(env.COMPOSE_FILE, `${directory}/compose.yaml:/lib/own.yaml:${file}`);
     assert.equal({ ...env }.COMPOSE_FILE, env.COMPOSE_FILE);
     env.COMPOSE_FILE = `compose.yaml:${file}`;
     assert.equal(env.COMPOSE_FILE, `compose.yaml:${file}`, 'named once');
@@ -323,7 +323,7 @@ test("COMPOSE_FILE named only in an env file COMPOSE_ENV_FILES names keeps its f
   }
 });
 
-test("a site's profile and the reach's file keep each other's Compose files, and both the files Compose finds as each command runs, an override written later among them", () => {
+test("the site's Compose files, set again before each command, keep the reach's file last, and what Compose finds as each command runs, an override written later among it", () => {
   const directory = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
   const read = (file) => {
     try {
@@ -337,40 +337,21 @@ test("a site's profile and the reach's file keep each other's Compose files, and
     writeFileSync(join(directory, 'compose.yaml'), 'services: {}\n');
     writeFileSync(join(directory, 'server.env'), 'COMPOSE_FILE=compose.yaml:/core/compose/server.yaml:own-server.yaml\n');
     const file = join(directory, 'konzilo-reach.json');
-    // Under the ceilings, as siteIn makes them: the reach's file first, then the profile's, set
-    // again before each command, which leaves Compose to find the site's files.
-    const ceilings = namingReach({ PATH: '/bin' }, { directory, file });
-    const again = profiling(ceilings, { profile: 'ceilings', directory, read, exists });
+    // As siteIn makes them: the reach's file first, then the site's, set again before each command,
+    // which leaves the reach's to find the site's files.
+    const env = namingReach({ PATH: '/bin' }, { directory, file });
+    const again = namingFiles(env, { directory, read, exists });
     again();
-    assert.equal(ceilings.COMPOSE_FILE, `compose.yaml:${file}`);
+    assert.equal(env.COMPOSE_FILE, `compose.yaml:${file}`);
     writeFileSync(join(directory, 'compose.override.yaml'), 'services: {}\n');
     again();
-    assert.equal(ceilings.COMPOSE_FILE, `compose.yaml:compose.override.yaml:${file}`, 'an override written after the site is made');
-    ceilings.COMPOSE_ENV_FILES = '.env,server.env';
+    assert.equal(env.COMPOSE_FILE, `compose.yaml:compose.override.yaml:${file}`, 'an override written after the site is made');
+    env.COMPOSE_ENV_FILES = '.env,server.env';
     again();
-    assert.equal(ceilings.COMPOSE_FILE, `compose.yaml:/core/compose/server.yaml:own-server.yaml:${file}`, "a server's settings named after the site is made");
-    ceilings.COMPOSE_FILE = 'compose.yaml:compose.backup.yaml';
+    assert.equal(env.COMPOSE_FILE, `compose.yaml:/core/compose/server.yaml:own-server.yaml:${file}`, "a server's settings named after the site is made");
+    env.COMPOSE_FILE = 'compose.yaml:compose.backup.yaml';
     again();
-    assert.equal(ceilings.COMPOSE_FILE, `compose.yaml:compose.backup.yaml:${file}`, "a test's own");
-
-    // Free of the ceilings: the override after the site's files, and the reach's file last.
-    rmSync(join(directory, 'compose.override.yaml'));
-    const free = namingReach({ PATH: '/bin' }, { directory, file });
-    const freed = profiling(free, { profile: 'free', directory, read, exists });
-    assert.equal(free.COMPOSE_FILE, `${directory}/compose.yaml:${FREE}:${file}`);
-    freed();
-    assert.equal(free.COMPOSE_FILE, `${directory}/compose.yaml:${FREE}:${file}`);
-    writeFileSync(join(directory, 'compose.override.yaml'), 'services: {}\n');
-    freed();
-    assert.equal(free.COMPOSE_FILE, `${directory}/compose.yaml:${directory}/compose.override.yaml:${FREE}:${file}`, 'an override written after the site is made');
-    free.COMPOSE_ENV_FILES = '.env,server.env';
-    freed();
-    assert.equal(free.COMPOSE_FILE, `compose.yaml:/core/compose/server.yaml:own-server.yaml:${FREE}:${file}`, "a server's settings named after the site is made");
-    free.COMPOSE_FILE = 'compose.yaml:compose.backup.yaml';
-    freed();
-    assert.equal(free.COMPOSE_FILE, `compose.yaml:compose.backup.yaml:${FREE}:${file}`, "a test's own");
-    freed();
-    assert.equal(free.COMPOSE_FILE, `compose.yaml:compose.backup.yaml:${FREE}:${file}`);
+    assert.equal(env.COMPOSE_FILE, `compose.yaml:compose.backup.yaml:${file}`, "a test's own");
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
