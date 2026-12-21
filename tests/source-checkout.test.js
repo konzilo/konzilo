@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -14,8 +14,9 @@ import { documentsIn } from '../src/source-checkout.js';
 
 const PDF = Buffer.from('%PDF-1.7\nthe report\n%%EOF\n');
 
-test('a folder in no Git repository gives an original as its file there is', () => {
+test('a folder in no Git repository gives an original as its file there is', (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-no-git-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
   mkdirSync(join(folder, 'documents'));
   writeFileSync(join(folder, 'documents/report.pdf'), PDF);
   const original = documentsIn(folder)('documents/report.pdf');
@@ -23,8 +24,9 @@ test('a folder in no Git repository gives an original as its file there is', () 
   assert.equal(original.size, PDF.length);
 });
 
-test('a checkout Git cannot read throws, rather than be read as a folder of files', () => {
+test('a checkout Git cannot read throws, rather than be read as a folder of files', (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-broken-git-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
   execFileSync('git', ['init', '--quiet', folder]);
   mkdirSync(join(folder, 'documents'));
   writeFileSync(join(folder, 'documents/report.pdf'), PDF);

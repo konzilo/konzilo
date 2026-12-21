@@ -13,10 +13,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { keptSignIn, makeSite, openEditor, runUnder, seeded, sessionAs, signIn } from './lib/site.js';
-
-// Free of the product's ceilings, which are not what this file proves (ADR 0014).
-runUnder('free');
+import { keptSignIn, makeSite, openEditor, seeded, sessionAs, signIn } from './lib/site.js';
 
 const USER = 'sveltia-cms.user';
 const FIGURES = 'datasets/figures.csv';

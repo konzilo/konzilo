@@ -90,7 +90,7 @@ test('samples at the start, at each phase, file and failure marked, and every in
   at(10);
   await sampler.step();
   at(12);
-  run.mark({ mark: 'site', step: 'made', project: 'accept-1', profile: 'ceilings' });
+  run.mark({ mark: 'site', step: 'made', project: 'accept-1' });
   run.mark({ mark: 'failure', file: 'acceptance/compose.test.js', verdict: 'test failed' });
   await sampler.step();
   at(42);
@@ -98,7 +98,6 @@ test('samples at the start, at each phase, file and failure marked, and every in
   const taken = samples();
   assert.deepEqual(taken.map(({ why }) => why), ['start', 'phase', 'failure', 'interval']);
   assert.deepEqual(taken.map(({ phase }) => phase), [null, 'acceptance', 'acceptance', 'acceptance']);
-  assert.equal(taken[2].profile, 'ceilings');
   assert.equal(taken[3].commit, 'c4a1f3b6');
   assert.equal(taken[3].file, 'acceptance/compose.test.js');
   assert.equal(typeof taken[3].took.ms, 'number');
@@ -113,7 +112,7 @@ test('reads Docker only while its machine runs, and names the containers of the 
   const { run, sampler, at, reads, asked, samples } = setUp(t, { containers: async () => ({ list, stats: { a: stat, b: stat } }) });
   reads(machine({ vm: false }));
   await sampler.step();
-  run.mark({ mark: 'site', step: 'made', project: 'accept-1', profile: 'ceilings' });
+  run.mark({ mark: 'site', step: 'made', project: 'accept-1' });
   reads(machine({ vm: true }));
   at(30);
   await sampler.step();
@@ -227,7 +226,9 @@ test('has each test worker the gate starts mark every browser it launches, by it
     '});',
     '',
   ].join('\n'));
-  const env = { ...process.env, ...run.env, NODE_OPTIONS: `--import=${new URL('../scripts/gate-mark.js', import.meta.url).href}` };
+  // Playwright leaves the folders of a browser that never started in the temporary folder.
+  mkdirSync(join(folder, 'temporary'));
+  const env = { ...process.env, ...run.env, TMPDIR: join(folder, 'temporary'), NODE_OPTIONS: `--import=${new URL('../scripts/gate-mark.js', import.meta.url).href}` };
   delete env.NODE_TEST_CONTEXT;
   const ran = spawnSync(process.execPath, ['--test', 'acceptance/browsers.test.js'], { cwd: folder, env, encoding: 'utf8' });
   assert.equal(ran.status, 0, ran.stderr);
