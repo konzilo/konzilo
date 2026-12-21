@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `konzilo build` and `konzilo run` write what they made into the site's folder on a Linux computer whatever the person's user number, and each file is the person's own. For anyone but user number 1000, and for anyone where Docker runs rootless, they ended with `EACCES: permission denied` and wrote nothing. `konzilo dev`, `konzilo build` and `konzilo run` also read a site's files that only the person may read, as under `umask 077`, where they stopped with the same words. On macOS, and for user 1000 on Linux, nothing changes. (ADR 0011)
+
 ## [0.42.0] – 2026-12-21
 
 ### Added
