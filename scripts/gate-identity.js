@@ -8,7 +8,7 @@
 //             the builder's image installs them for every site, whose own files list neither
 //   images    the digests of the five images a site builds, by their layers and configuration
 //   packages  the distribution's packages those images hold, by their package managers' records
-//   node, docker, browsers, system, profile
+//   node, docker, browsers, system
 //
 // The images are read from a site `konzilo new-site` makes in the clone, its images built and
 // removed by name, which needs the machine's turn (scripts/turn.js); the rest needs no Docker.
@@ -127,6 +127,15 @@ export function packagesOf(images, { docker = onThisMachine } = {}) {
   return hash(records.sort());
 }
 
+// The Node this run's processes run on, by its version alone, as the gate record holds it in what a
+// gate read and in runs of a file alone, so that the two can be compared (scripts/gate-passes.js).
+export const nodeOf = () => process.version;
+
+// What an entry of the record says of its Node, by what onPinnedNode() gave: that version, and
+// beside it, for a person to read and compared with nothing, its program and how it was chosen
+// (scripts/pinned-node.js).
+export const nodeEntry = ({ path, chosen, why }) => ({ node: nodeOf(), nodeProgram: { path, chosen, why } });
+
 // The browsers a clone's Playwright installs, by name, revision and version.
 export function browsersOf(clone) {
   try {
@@ -152,12 +161,6 @@ export function systemOf() {
   const version = read('sw_vers', ['-productVersion']);
   const build = read('sw_vers', ['-buildVersion']);
   return version && build ? `macOS ${version} (${build}) ${process.arch}` : null;
-}
-
-// The profile the clone's harness makes a site in where neither its file nor its test names one
-// (acceptance/lib/failure-watch.js); a file's own is in its own text (acceptance/lib/site.js).
-export function profileOf(clone) {
-  return read(process.execPath, ['--input-type=module', '-e', `const { PROFILE } = await import(${JSON.stringify(join(clone, 'acceptance/lib/failure-watch.js'))}); process.stdout.write(String(PROFILE ?? ''))`]) || null;
 }
 
 const ROLES = ['web', 'builder', 'service', 'typesense', 'backup'];
@@ -244,11 +247,10 @@ export function identityOf(clone, { probe = true, say, keep } = {}) {
       resolved: probed.resolved,
       images: probed.images,
       packages: probed.packages,
-      node: process.version,
+      node: nodeOf(),
       docker: dockerOf(),
       browsers: browsersOf(clone),
       system: systemOf(),
-      profile: profileOf(clone),
     },
   };
 }

@@ -367,12 +367,18 @@ describe('a build with migration steps', () => {
 });
 
 describe('the steps\' failures as a build names them', () => {
+  let folder;
+  before(() => {
+    folder = mkdtempSync(join(tmpdir(), 'konzilo-steps-named-'));
+  });
+  after(() => rmSync(folder, { recursive: true, force: true }));
+
   const failed = (told) => contentSteps({
     runner: { steps: () => [{ number: 1, name: '0001-a', file: '/x/0001-a.mjs' }], forward: async () => ({ failed: told }) },
     site: () => ({}),
     check: async () => [],
     save: async () => ({ saved: true }),
-  })({ folder: mkdtempSync(join(tmpdir(), 'konzilo-steps-named-')), versions: {}, previous: null });
+  })({ folder, versions: {}, previous: null });
 
   test('a step is named with the file it failed on, or its own file', async () => {
     const { failure } = await failed({ step: '0001-a', file: 'migrations/0001-a.mjs', message: 'Unexpected end of input' });

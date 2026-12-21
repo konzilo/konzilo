@@ -11,10 +11,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { makeSite, runUnder } from './lib/site.js';
-
-// Free of the product's ceilings, which are not what this file proves (ADR 0014).
-runUnder('free');
+import { makeSite } from './lib/site.js';
 
 const MOVE = `export const posts = {
   article: ({ data: { standfirst, ...data }, body }) => ({ data: standfirst === undefined ? data : { ...data, subheadline: standfirst }, body }),

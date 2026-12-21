@@ -1,6 +1,6 @@
 // What the gate reads of what its acceptance files run on (scripts/gate-identity.js): each file by
 // its own text and the acceptance files it imports, the rest of the tree as one, the versions a
-// lock names, and the browsers and profile of a clone.
+// lock names, and the browsers of a clone.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { browsersOf, digestOf, probeOf, profileOf, resolvedFrom, treeOf } from '../scripts/gate-identity.js';
+import { browsersOf, digestOf, probeOf, resolvedFrom, treeOf } from '../scripts/gate-identity.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 
@@ -85,7 +85,7 @@ test('the versions a lock names change with any package, but not with where the 
   assert.equal(resolvedFrom(null), null);
 });
 
-test("reads a clone's browsers and the profile its harness makes sites in", () => {
+test("reads a clone's browsers", () => {
   const clone = mkdtempSync(join(tmpdir(), 'konzilo-gate-identity-'));
   try {
     assert.equal(browsersOf(clone), null);
@@ -95,7 +95,6 @@ test("reads a clone's browsers and the profile its harness makes sites in", () =
   } finally {
     rmSync(clone, { recursive: true, force: true });
   }
-  assert.equal(profileOf(core), 'ceilings');
 });
 
 test("reads an image by its layers and configuration, not by the project Compose built it for", () => {

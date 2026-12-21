@@ -1,7 +1,0 @@
-# The acceptance suite's profile `free` (acceptance/lib/site.js, ADR 0104): a site's own Compose
-# files, with this override after them, which lifts each ceiling on processors, `cpus`, that
-# compose/compose.yaml gives a service, by `!reset null`, and nothing else. The product gives none
-# (ADR 0005), so it names no service, and a site runs alike under it and under the profile
-# `ceilings`, which goes without it. tests/acceptance-profiles.test.js fails where the two files
-# come to differ.
-services: {}

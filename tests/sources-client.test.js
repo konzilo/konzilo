@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
 import { say, useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { confirmSource, countShown, readSources, runSource, saveSource, sourceFailureShown, sourceProblemsShown } from '../src/cms/sources/client.js';
+import { confirmSource, countShown, readSources, refusedDatasetShown, refusedPostShown, runSource, saveSource, sourceFailureShown, sourceProblemsShown } from '../src/cms/sources/client.js';
 
 after(() => useInterfaceLanguage('en'));
 
@@ -105,6 +105,14 @@ describe('the words', () => {
     for (const name of ['sources.failing', 'sources.failedBefore', 'sources.heldAt', 'publishing.sourceFailed', 'publishing.feedFailed', 'feeds.lastFailure']) {
       assert.match(say(name, { at: '5 December 2026 at 17:30', source: 'S', address: 'A', reason: 'R' }), / on 5 December 2026 at 17:30/, name);
     }
+  });
+
+  test('say that visitors do not see what the build refused of what a source wrote, and tell a change no one was named for as one whose origin could not be confirmed', () => {
+    useInterfaceLanguage('en');
+    assert.equal(refusedPostShown({ title: 'Report' }), 'The build refused the latest version of its post ‘Report’, so visitors do not see that version. Its status on the Publishing page says why.');
+    assert.equal(refusedPostShown({ title: 'Report', unconfirmed: true }), 'It could not be confirmed that the last change to the post ‘Report’ comes from the data source. Its status on the Publishing page says what visitors see.');
+    assert.equal(refusedDatasetShown({ label: 'Share price' }), 'The build refused its latest rows of the dataset Share price, so visitors do not see those rows. The Publishing page says why.');
+    assert.equal(refusedDatasetShown({ label: 'Share price', unconfirmed: true }), 'It could not be confirmed that the last change to the dataset Share price comes from the data source, so visitors do not see that change.');
   });
 
   test('count in the interface language\'s plural, its number grouped as the language groups it', () => {

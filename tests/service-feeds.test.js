@@ -374,6 +374,12 @@ describe('the incoming feeds', () => {
     control.writeRecord({ posts: { [pathOf('b')]: refused('refusal.feed-post') } });
     assert.deepEqual(await statusFeeds(), []);
     assert.deepEqual((await ask('GET', '/_konzilo/feeds')).body.feeds[0].refused, []);
+
+    // Nor is a change that waits for Forgejo to name who pushed it (ADR 0008), until it is refused.
+    control.writeRecord({ posts: { [pathOf('b')]: { ...refused('refusal.feed-post-unconfirmed'), state: 'unconfirmed', refusals: [] } } });
+    assert.deepEqual(await statusFeeds(), []);
+    control.writeRecord({ posts: { [pathOf('b')]: refused('refusal.feed-post-unconfirmed') } });
+    assert.deepEqual(await statusFeeds(), [{ address: RSS, failure: null, refused: [{ title: 'Release b', unconfirmed: true }] }]);
   });
 
   test('a feed is read at its interval, and an Admin changes its type and interval', async () => {

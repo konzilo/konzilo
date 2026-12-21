@@ -22,10 +22,7 @@ import { after, before, describe, test } from 'node:test';
 import { totp } from '../src/totp.js';
 import { ENGINES, reported } from './lib/editor.js';
 import { mailsTo as mailboxMailsTo } from './lib/mailbox.js';
-import { makeSite, openEditor, runUnder, seeded, signIn, usedCode } from './lib/site.js';
-
-// Free of the product's ceilings, which are not what this file proves (ADR 0014).
-runUnder('free');
+import { makeSite, openEditor, seeded, signIn, usedCode } from './lib/site.js';
 
 const ERIK = { login: 'erik', name: 'Erik Editor', email: 'erik@example.org' };
 const PASSWORD = 'A-new-colleague-chose-this-1';

@@ -4,7 +4,6 @@
 // what a run made, once, at its end or on a signal.
 
 import assert from 'node:assert/strict';
-import { Resolver } from 'node:dns/promises';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -25,26 +24,19 @@ export function certificateAuthority(core, environment) {
 }
 
 // How a run asks a host: an answer of `name` at `path`, over HTTPS with its certificate checked
-// against `trusted`, the CA's roots, as own-server.js asks. Where this machine's resolver does not
-// find the name, as when its name server fails to answer for a moment, the run asks that name server
-// itself every `every` ms, for `within` ms at most, and then the host at the address it gives: the
-// resolver keeps a failed answer for more than a minute (macOS), whatever is asked meanwhile. `by`
-// asks the host and `look` the name server, as a test puts others in their place.
-export function asking(trusted, { every = 5000, within = 180_000, by = askWith, look = (name) => new Resolver().resolve4(name) } = {}) {
-  return async (options) => {
-    const deadline = Date.now() + within;
-    let found = {};
-    for (;;) {
-      try {
-        return await by({ ca: trusted, ...found, ...options });
-      } catch (error) {
-        if (!['ENOTFOUND', 'EAI_AGAIN'].includes(error.code) || Date.now() > deadline) throw error;
-      }
-      await wait(every);
-      const [address] = await look(options.name).catch(() => []);
-      found = address ? { address } : {};
-    }
-  };
+// against `trusted`, the CA's roots, as own-server.js asks, at the address `find` finds for the name
+// (server/lib/lookups.js). `by` asks the host, as a test puts another in its place.
+export function asking(trusted, { find, by = askWith }) {
+  return async (options) => by({ ca: trusted, address: await find(options.name), ...options });
+}
+
+// Holds `asked`, a host asked by a name that is none of the site's, to the server's own refusal: the
+// alert it ends the TLS handshake with, having no certificate for the name. Any other failure, such
+// as a lookup's, or an answer, fails with `what` should have been so and what was.
+export async function refused(asked, what) {
+  const answer = await asked.then(({ status }) => ({ status }), (error) => ({ error }));
+  if (!answer.error) assert.fail(`${what}: it answered with ${answer.status}`);
+  assert.match(answer.error.message, /SSL alert number \d+/, `${what}: not refused by the server, but: ${answer.error.message}`);
 }
 
 // What Forgejo's API at the host `name` answers `method` at `path`, with `body` where given, asked

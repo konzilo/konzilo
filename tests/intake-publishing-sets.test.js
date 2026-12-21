@@ -103,6 +103,35 @@ describe('a publishing set of different posts', () => {
     assert.equal(stateOf(result, PRESS).state, 'refused');
   });
 
+  // The press release, new and chosen as a legal page, which an Admin alone may change, by a push
+  // Forgejo has not named yet (ADR 0008).
+  const legal = { 'settings.json': { legalPages: { privacyPolicy: 'pressrelease' } } };
+  const late = { [PRESS]: { by: null, admin: false, unconfirmed: 'b1c2d3' } };
+
+  test('is held by a legal page Forgejo has not yet named an Admin for, as one that waits to be confirmed and none that is refused', () => {
+    const files = { ...together, ...legal, [REPORT]: published({ title: 'The report', slug: 'report' }), [PRESS]: published() };
+    const result = run(files, site, { changes: late });
+    assert.equal(stateOf(result, PRESS).state, 'unconfirmed');
+    assert.deepEqual(result.refusals, []);
+    assert.deepEqual({ state: stateOf(result, REPORT).state, why: stateOf(result, REPORT).heldBy.why, file: stateOf(result, REPORT).heldBy.file }, { state: 'held-back', why: 'unconfirmed', file: PRESS });
+    // Named as an Editor's, or by nobody once the wait is over, it is refused, and holds the set so.
+    for (const change of [{ by: 'edith', admin: false }, { by: null, admin: false }]) {
+      const refused = run(files, site, { changes: { [PRESS]: change } });
+      assert.equal(stateOf(refused, PRESS).state, 'refused');
+      assert.equal(stateOf(refused, REPORT).heldBy.why, 'refused');
+    }
+    const named = run(files, site, { changes: { [PRESS]: { by: 'ada', admin: true } } });
+    assert.deepEqual([stateOf(named, REPORT).state, stateOf(named, PRESS).state], ['live', 'live'], 'the set goes out together once an Admin is named');
+  });
+
+  test('names a member that needs someone to act before one that waits to be confirmed', () => {
+    const files = { ...sets(['reportreport', 'pressrelease', 'otherotherot']), ...legal, [REPORT]: published({ title: 'The report', slug: 'report' }), [PRESS]: published() };
+    const drafted = run({ ...files, [OTHER]: draft({ title: 'Other', slug: 'other' }) }, site, { changes: late });
+    assert.deepEqual([stateOf(drafted, REPORT).heldBy.why, stateOf(drafted, REPORT).heldBy.file], ['draft', OTHER]);
+    const refused = run({ ...files, [OTHER]: published({ title: 'Other', slug: 'other', status: 'soon' }) }, site, { changes: late });
+    assert.deepEqual([stateOf(refused, REPORT).heldBy.why, stateOf(refused, REPORT).heldBy.file], ['refused', OTHER]);
+  });
+
   test('two sets that share a post are reckoned as one', () => {
     const result = run({ ...sets(['reportreport', 'pressrelease'], ['pressrelease', 'otherotherot']), [REPORT]: published({ title: 'The report', slug: 'report' }), [PRESS]: published(), [OTHER]: draft({ title: 'Other', slug: 'other' }) }, site);
     assert.equal(stateOf(result, REPORT).state, 'held-back');

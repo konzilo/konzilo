@@ -57,6 +57,10 @@ export function readPublishingSets(run) {
 // intake first took it at, else now.
 const ownMoment = (post, run) => post.dated ?? momentOf(post.fields.date ?? '') ?? run.ledger.posts[post.key]?.taken ?? run.nowText;
 
+// How a refused member stands: refused, or, where nothing but a change still waited for refuses it,
+// waiting for Forgejo to name who pushed that (unconfirmed.js).
+const refusedAs = (refusals) => ({ why: refusals.every(({ unconfirmed }) => unconfirmed) ? 'unconfirmed' : 'refused' });
+
 // How a member that is neither refused nor on stands by itself: due at the moment it waits for,
 // waiting for triggers nothing known tells the moment of, or a draft.
 const waitingOf = (member) => (typeof member.waiting === 'string' ? { at: member.waiting } : member.awaits ? { why: 'triggers' } : { why: 'draft' });
@@ -79,7 +83,8 @@ const AS_POST = {
   outBefore: (post, run) => wentOut(post.key, run.ledger),
   translationsOf: translationSetOf,
   standing(post, run) {
-    if (run.refused.has(post.key) || run.refusedBefore.has(post.key)) return { why: 'refused' };
+    const refusals = run.refused.get(post.key) ?? run.refusedBefore.get(post.key);
+    if (refusals) return refusedAs(refusals);
     return post.on ? { at: ownMoment(post, run) } : waitingOf(post);
   },
   heldPost: (post) => post.key,
@@ -95,7 +100,7 @@ const AS_VERSION = {
   outBefore: (version) => version.kept?.out !== undefined,
   translationsOf: (version) => version.id,
   standing(version, run, whole, heldPosts) {
-    if (run.versionRefusals.has(version.path)) return { why: 'refused' };
+    if (run.versionRefusals.has(version.path)) return refusedAs(run.versionRefusals.get(version.path));
     if (!version.due) return { why: 'draft' };
     const { post } = version;
     // One whose post is of its own whole goes out with it, and waits for it no further.
@@ -157,12 +162,14 @@ function wholes(run) {
 }
 
 // How a member stands by itself: `refused`; `draft`; `post-unpublished`, a coming version that
-// waits for its post; `triggers`, waiting for triggers nothing known tells the moment of; or due at
-// its moment `at`. `whole`: the whole it is of. `heldPosts`: the keys of the posts another whole
+// waits for its post; `triggers`, waiting for triggers nothing known tells the moment of;
+// `unconfirmed`, waiting for Forgejo to name who pushed its change; or due at its moment `at`. `whole`: the whole it is of. `heldPosts`: the keys of the posts another whole
 // holds back, whose coming versions wait for them.
 const standing = (member, run, whole, heldPosts) => as(member).standing(member, run, whole, heldPosts);
 
-const ORDER = ['refused', 'draft', POST_UNPUBLISHED, 'triggers'];
+// Why a member holds its set with no moment known, the one named first where several do: what
+// someone must act on comes before what waits by itself.
+const ORDER = ['refused', 'draft', POST_UNPUBLISHED, 'triggers', 'unconfirmed'];
 
 /**
  * The wholes that must go out together, as `run.wholes`, which the triggers reckon with before the
@@ -191,7 +198,7 @@ function reckoned(whole, run, heldPosts) {
 /**
  * Holds back each member of a set that is not wholly due, naming the member that holds it, `heldBy`
  * { by, why, at }, `why` the holder's being refused, a draft, a coming version that waits for its
- * post, waiting for triggers or due at a later moment, `at`, the set's moment where every member's
+ * post, waiting for triggers, waiting to be confirmed or due at a later moment, `at`, the set's moment where every member's
  * is known; and dates each member of a set that goes out by the set's moment where its own is
  * earlier, `setAt`, a coming version going out at it. Takes the wholes from `run.wholes`.
  *

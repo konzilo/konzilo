@@ -10,9 +10,9 @@
 // --pushers   a JSON object giving, by each commit, the account that pushed it, as the host
 //             recorded it, since what a commit says of its author anyone can write
 // --unconfirmed a JSON list of the commits whose pusher the host has not named yet, which the
-//             builder still waits for: a change only an Admin may make, last made by one of them,
-//             is held at the version last accepted, as a refusal holds it, and reported apart
-//             from the refusals, as `unconfirmed`, never let through (ADR 0008)
+//             builder still waits for: an unconfirmed change, last made by one of them, is held
+//             at the version last accepted, as a refusal holds it, and reported apart from the
+//             refusals, as `unconfirmed`, never let through (src/intake/unconfirmed.js)
 // --no-roles  hold nothing to a role, as in a developer's own checkout: said out loud,
 //             so that a build that forgets the list stops rather than lets everyone through
 // --site      the site repository, whose site-description.json it reads; here by default
@@ -49,10 +49,14 @@
 // host no such service may name either.
 //
 // It prints what the build reports, as JSON: { refusals, warnings, unconfirmed, posts, termPages,
-// written, removed, next, granted }, `unconfirmed` each change still waited for, { file, commit },
-// with `post` for a post's, and `granted` what of --granted this build removes, in its shape; with --foresee, { foreseen }, each waiting post's foreseen refusals by its
-// source file (src/intake/foresee.js); when the guard stops it, { stopped, refusals, warnings, posts,
-// next }, `stopped` what would go and the deletion's code (src/intake/guard.js).
+// written, removed, next, granted, grantedLeft, sourcesBehind }, `unconfirmed` each change still
+// waited for, as unconfirmedApart() gives it (src/intake/unconfirmed.js), `granted` what of
+// --granted this build removes and `grantedLeft` what of it is still to be removed
+// (src/intake/granted-left.js), both in its shape, and `sourcesBehind` the data sources whose last
+// run the site does not show (src/intake/source-accounts.js); with --foresee, { foreseen }, each
+// waiting post's foreseen refusals by its source file (src/intake/foresee.js); when the guard stops
+// it, { stopped, refusals, warnings, posts, next }, `stopped` what would go and the deletion's code
+// (src/intake/guard.js).
 // A refusal is data, and exits 0, with other posts published. It exits 3 when the guard
 // stops it, having written and removed nothing; 1 when the check itself breaks, with
 // nothing written; 2 for a wrong call, a --granted file of another shape among them.
@@ -63,7 +67,7 @@ import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { FEED_READER, isFeedPost } from '../src/format/feed-post.js';
-import { POST_IDS_FILE } from '../src/format/write.js';
+import { keyOfPath, POST_IDS_FILE } from '../src/format/write.js';
 import { MEDIA_FOLDER } from '../src/format/masters.js';
 import { datasetFiles, postFiles, sourceFilesIn, walk, writeContent } from '../src/intake/content-folder.js';
 import { componentChecksOf } from '../src/intake/component-checks.js';
@@ -71,6 +75,7 @@ import { documentsIn } from '../src/source-checkout.js';
 import { imagesFrom, mastersAtOnce, namedOriginals } from '../src/intake/images.js';
 import { foresee } from '../src/intake/foresee.js';
 import { deletion, intake } from '../src/intake/index.js';
+import { grantedLeft } from '../src/intake/granted-left.js';
 import { STOPPED_BY_GUARD } from '../src/intake/guard.js';
 import { postParts } from '../src/intake/source.js';
 import { askVideoFacts, videosToAsk } from '../src/intake/videos.js';
@@ -144,9 +149,12 @@ const content = resolve(parsed.values.content ?? process.env.KONZILO_CONTENT ?? 
 // gains nothing by it, and no message counts but one the version writer pushed. Such a file is as
 // the save wrote it while no migration step has saved it since, and then names the coming version's
 // file it was brought in from, `versionFile`, by which what the videos' services said of the coming
-// version is the post's (src/intake/videos.js). A path whose last change is a commit of
-// `unconfirmed`, whose pusher the host has not named yet, names that commit, `unconfirmed`.
-function lastChanges(admins, reviewers, pushers, unconfirmed = new Set()) {
+// version is the post's (src/intake/videos.js). A path whose last change no one is known to have
+// pushed names its commit, `commit`, and one of `unconfirmed`, whose pusher the host has not named
+// yet, as `unconfirmed` too. A feed's post, as `ledger` has it, changed after a release from its feed
+// that no one is known to have pushed names the release, `release`, { commit, waits }, `waits`
+// whether the host may still name who did.
+function lastChanges(admins, reviewers, pushers, { unconfirmed = new Set(), ledger = null } = {}) {
   const shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: checkout, encoding: 'utf8' }).trim();
   if (shallow !== 'false') throw new Error('a shallow clone cannot say who last changed a file; give the intake the whole history');
   const log = execFileSync('git', ['log', '--no-renames', '--format=%x00%H', '--name-only'], { cwd: checkout, encoding: 'utf8', maxBuffer: 1024 * 1024 * 256 });
@@ -155,11 +163,15 @@ function lastChanges(admins, reviewers, pushers, unconfirmed = new Set()) {
   const migrated = new Set();
   // The feed reader's newest commit of each path someone else changed after it.
   const feedReaders = {};
+  // The commits no one is known to have pushed of each feed's post someone else changed after them,
+  // and the feed reader did not, newest first.
+  const unnamedBefore = {};
+  const ofFeed = (path) => path.endsWith('.md') && ledger?.posts?.[keyOfPath(path)]?.fromFeed === true;
   // The version writer's commit of each path it was the last to change.
   const brought = {};
   const changeBy = (by, hash = null) => {
     const reviewer = by !== null && reviewers.includes(by);
-    return { by, admin: !reviewer && by !== null && admins.includes(by), reviewer, feedReader: by === FEED_READER, ...(by === null && unconfirmed.has(hash) ? { unconfirmed: hash } : {}) };
+    return { by, admin: !reviewer && by !== null && admins.includes(by), reviewer, feedReader: by === FEED_READER, ...(by === null && hash !== null ? { commit: hash, ...(unconfirmed.has(hash) ? { unconfirmed: hash } : {}) } : {}) };
   };
   const migrators = { by: MIGRATOR, admin: true, reviewer: false, feedReader: false };
   for (const commit of log.split('\0').slice(1)) {
@@ -172,6 +184,7 @@ function lastChanges(admins, reviewers, pushers, unconfirmed = new Set()) {
         continue;
       }
       if (Object.hasOwn(changes, path)) {
+        if (by === null && !changes[path].feedReader && !Object.hasOwn(feedReaders, path) && ofFeed(path)) (unnamedBefore[path] ??= []).push(hash);
         if (by === FEED_READER && !changes[path].feedReader && !Object.hasOwn(feedReaders, path)) feedReaders[path] = hash;
         continue;
       }
@@ -186,6 +199,10 @@ function lastChanges(admins, reviewers, pushers, unconfirmed = new Set()) {
   }
   for (const [path, hash] of Object.entries(feedReaders)) {
     if (path.endsWith('.md') && releasedAt(hash, path)) changes[path].released = true;
+  }
+  for (const [path, hashes] of Object.entries(unnamedBefore)) {
+    const commit = hashes.find((hash) => releasedAt(hash, path) && feedPostAt(`${hash}~1`, path));
+    if (commit) changes[path].release = { commit, waits: unconfirmed.has(commit) };
   }
   for (const path of migrated) changes[path] ??= migrators;
   return changes;
@@ -202,17 +219,21 @@ function savesOf(commits) {
   }));
 }
 
-// Whether the commit `hash` left the post at `path` without what marks it as a feed's.
-function releasedAt(hash, path) {
+// Whether the commit `hash` left the post at `path` with what marks it as a feed's, or null where
+// it holds no such post.
+function feedPostAt(hash, path) {
   let contents;
   try {
     contents = execFileSync('git', ['show', `${hash}:${path}`], { cwd: checkout, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1024 * 1024 * 64 });
   } catch {
-    return false;
+    return null;
   }
   const { fields } = postParts(contents);
-  return fields !== undefined && !isFeedPost(fields);
+  return fields === undefined ? null : isFeedPost(fields);
 }
+
+// Whether the commit `hash` left the post at `path` without what marks it as a feed's.
+const releasedAt = (hash, path) => feedPostAt(hash, path) === false;
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
@@ -227,7 +248,10 @@ try {
   const images = await imagesFrom(namedOriginals(originals, files), masters, { atOnce: mastersAtOnce() });
   const ledgerFile = join(content, POST_IDS_FILE);
   const ledger = existsSync(ledgerFile) ? JSON.parse(readFileSync(ledgerFile, 'utf8')) : null;
-  const changes = parsed.values.admins ? lastChanges(readJson(parsed.values.admins), readJson(parsed.values.reviewers), readJson(parsed.values.pushers), new Set(parsed.values.unconfirmed ? readJson(parsed.values.unconfirmed) : [])) : {};
+  const pushers = parsed.values.pushers ? readJson(parsed.values.pushers) : {};
+  const unconfirmed = new Set(parsed.values.unconfirmed ? readJson(parsed.values.unconfirmed) : []);
+  const changes = parsed.values.admins ? lastChanges(readJson(parsed.values.admins), readJson(parsed.values.reviewers), pushers, { unconfirmed, ledger }) : {};
+  const pushes = { by: (commit) => (Object.hasOwn(pushers, commit) ? pushers[commit] : undefined), waits: (commit) => unconfirmed.has(commit) };
   const adminHost = process.env.KONZILO_ADMIN_ORIGIN ? new URL(process.env.KONZILO_ADMIN_ORIGIN).hostname : null;
   // The host the site is built for, which serves its own pages and so no service's.
   const publicHosts = process.env.KONZILO_ORIGIN ? [new URL(process.env.KONZILO_ORIGIN).host] : [];
@@ -239,21 +263,22 @@ try {
   const asking = !parsed.values.foresee && parsed.values.share === undefined && process.env.KONZILO_VIDEO_SERVICES !== 'off';
   const asked = asking ? await askVideoFacts(videosToAsk({ files, site, ledger, changes })) : new Map();
   const videos = (key) => asked.get(key) ?? null;
-  const given = { files, site, now, ledger, changes, images, documents: documentsIn(checkout), videos, adminHost, publicHosts, components, datasetFiles: datasets };
+  const given = { files, site, now, ledger, changes, pushes, images, documents: documentsIn(checkout), videos, adminHost, publicHosts, components, datasetFiles: datasets };
   if (parsed.values.foresee) {
     console.log(JSON.stringify({ foreseen: foresee(given) }, null, 2));
     await exitOnceWritten(0);
   }
   const result = intake({ ...given, share: parsed.values.share ?? null });
 
-  const guard = deletion(postFiles(content, site), result, { confirmed: parsed.values.confirm ?? null, datasets, declared: site.datasets, granted });
+  const present = postFiles(content, site);
+  const guard = deletion(present, result, { confirmed: parsed.values.confirm ?? null, datasets, declared: site.datasets, granted });
   if (guard.stop) {
     console.log(JSON.stringify({ stopped: { reason: guard.reason, count: guard.count, total: guard.total, paths: guard.paths, datasets: guard.datasets, code: guard.code }, refusals: result.refusals, warnings: result.warnings, unconfirmed: result.unconfirmed, posts: result.posts, next: result.next }, null, 2));
     await exitOnceWritten(STOPPED_BY_GUARD);
   }
 
   const { written, removed } = writeContent(content, site, result);
-  console.log(JSON.stringify({ refusals: result.refusals, warnings: result.warnings, unconfirmed: result.unconfirmed, posts: result.posts, termPages: result.termPages, written, removed, next: result.next, granted: guard.granted }, null, 2));
+  console.log(JSON.stringify({ refusals: result.refusals, warnings: result.warnings, unconfirmed: result.unconfirmed, posts: result.posts, termPages: result.termPages, written, removed, next: result.next, granted: guard.granted, grantedLeft: grantedLeft(granted, { present, datasets, files, result, site }), sourcesBehind: result.sourcesBehind }, null, 2));
 } catch (error) {
   console.error(`konzilo-intake: the check broke, and nothing was written: ${error.stack ?? error.message}`);
   await exitOnceWritten(1);

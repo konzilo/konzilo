@@ -8,8 +8,9 @@ import { NO_POST, POST_UNPUBLISHED, postFileOf, REPLACED } from '../format/comin
 // `post`: what the last build's intake reported of this file. `held`: the version the current
 // release holds, or undefined. `reason`: why the last build made no release, or null. `read`: the
 // version of this file the last build read where its intake reported nothing, as one that was
-// stopped, or undefined.
-function statusOf({ post, held, reason, read }, version) {
+// stopped, or undefined. `from`: whose the change that waits for the feed is to be confirmed as, where
+// that is no Admin (intake/unconfirmed.js), or undefined.
+function statusOf({ post, held, reason, read, from }, version) {
   const about = post?.version === version ? post : null;
   // A member a publishing set holds back says so, whatever its own status, naming the member that
   // holds it and why, and what the check after the build found would hold it at the set's moment
@@ -24,10 +25,9 @@ function statusOf({ post, held, reason, read }, version) {
   // nothing known tells its moment, as the site stands now, says so, still scheduled.
   if (about?.state === 'waiting') return { status: 'scheduled', at: about.at, stillShown: about.shown, ...(about.triggers ? { triggers: about.triggers, terms: about.terms ?? [] } : {}), ...(about.foreseen?.length > 0 ? { foreseen: about.foreseen } : {}) };
   if (about?.state === 'off') return { status: 'draft', stillShown: about.shown };
-  // A change only an Admin may make whose pusher the feed has not named yet is on its way, with the
-  // version last accepted still on the site, waiting for the feed, which may take ten minutes, not a
-  // build's minute (ADR 0008).
-  if (about?.state === 'unconfirmed') return { status: 'being-published', waitsForFeed: true, stillShown: about.shown };
+  // An unconfirmed change (intake/unconfirmed.js) is on its way, with the version last accepted, if
+  // any, still on the site, waiting for the feed, which may take ten minutes, not a build's minute.
+  if (about?.state === 'unconfirmed') return { status: 'being-published', waitsForFeed: true, ...(from ? { from } : {}), stillShown: about.shown };
   return { status: 'being-published', stillShown: held !== undefined };
 }
 
@@ -39,7 +39,7 @@ export function publishStatus(record, file, version) {
   if (!record) return { file, version, status: 'being-published', stillShown: false };
   const post = record.posts?.[file] ?? null;
   const held = record.release?.held?.[file];
-  const { status, ...rest } = statusOf({ post, held, reason: record.reason ?? null, read: record.read?.[file] }, version);
+  const { status, ...rest } = statusOf({ post, held, reason: record.reason ?? null, read: record.read?.[file], from: record.unconfirmed?.find((one) => one.file === file)?.from }, version);
   return { file, version, status, ...rest, ...(post ? { id: post.id, type: post.type, title: post.title, address: post.address, ...(post.wentOut ? { wentOut: true } : {}), ...(post.date ? { date: post.date } : {}) } : {}) };
 }
 
