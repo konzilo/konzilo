@@ -34,7 +34,7 @@ import { Refusal } from '../src/archive/refusal.js';
 import { restoreSaid, restoreSite, snapshotsOf } from '../src/archive/restore.js';
 import { coreVersion } from '../src/archive/version.js';
 import { momentOf } from '../src/format/moment.js';
-import { commandHandOver } from '../src/update/hand-over.js';
+import { commandHandOver, handedArgs } from '../src/update/hand-over.js';
 import { markedRestore } from '../src/update/restore-mark.js';
 import { mustOwn } from '../src/update/site-account.js';
 import { holdSite } from '../src/update/site-lock.js';
@@ -106,7 +106,7 @@ try {
     await atFitting();
     const unlock = await unlockFor(file, identities);
     const manifest = await importSite({ folder, file, unlock, replace, log, ...handing.files });
-    handing.done(manifest);
+    handing.done(manifest, handedArgs(args));
     log(`imported the site ${manifest.site}, as made ${manifest.made}. Start it with: ${onServer ? 'konzilo start' : 'docker compose up --wait'}`);
     if (manifest.visitorsLeftOnServer) log('the archive held no visitors\' data, no form\'s submission and no consent record: the export left it on the server. Changes made here go back to the live site as code, through the site repository, never as an archive');
     if (manifest.kind === 'scrubbed') log('the archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
@@ -127,7 +127,7 @@ try {
     } else {
       const restore = (changing) => restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing, files: handing.files, server: onServer });
       const restored = await (onServer ? markedRestore(folder, restore) : restore());
-      handing.done(restored.manifest);
+      handing.done(restored.manifest, ['restore', '--replace', ...(request.destination === 1 ? [] : ['--destination', String(request.destination)]), ...(request.key ? ['--key', request.key] : []), restored.snapshot.short ?? restored.snapshot.id.slice(0, 8)]);
       for (const line of restoreSaid(restored, request.destination, { server: onServer })) log(line);
       process.stdout.write(`${restored.snapshot.id}\n`);
     }

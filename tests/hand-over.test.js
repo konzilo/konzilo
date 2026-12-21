@@ -314,8 +314,8 @@ test('refuses each command that changes the site by another account than the one
 });
 
 // What the store records of a site brought back at the release `release`, by `by`, from what the
-// release `core` made, `more` of it besides.
-const broughtAt = (site, release, { by, core: made = inUse, ...more }) => ({ folder: site, release, before: null, ...more, brought: { by, core: made } });
+// release `core` made, `more` of it besides, and `again` the arguments that bring it back again.
+const broughtAt = (site, release, { by, core: made = inUse, again, ...more }) => ({ folder: site, release, before: null, ...more, brought: { by, core: made, again } });
 
 test('stays at the release in use as it brings a site back, whatever later releases are out, and records what it brought it from', async () => {
   const { store, site, archive, publicKey, run } = await serverSite({ listed: [failed, later] });
@@ -325,12 +325,12 @@ test('stays at the release in use as it brings a site back, whatever later relea
   assert.equal(imported.status, 0, imported.stderr);
   assert.match(imported.stderr, /^konzilo: reading .*\nkonzilo: stopping |^konzilo: reading /m);
   assert.doesNotMatch(imported.stderr, new RegExp(`Konzilo (${failed}|${later})`));
-  assert.deepEqual(siteRecord(store, site), broughtAt(site, inUse, { by: 'import' }));
+  assert.deepEqual(siteRecord(store, site), broughtAt(site, inUse, { by: 'import', again: ['import', '--replace', archive] }));
   const restored = await run('restore', '--key', publicKey, '--replace');
   assert.equal(restored.took, null, restored.stderr);
   assert.equal(restored.status, 0, restored.stderr);
   assert.doesNotMatch(restored.stderr, new RegExp(`Konzilo (${failed}|${later})`));
-  assert.deepEqual(siteRecord(store, site), broughtAt(site, inUse, { by: 'restore' }));
+  assert.deepEqual(siteRecord(store, site), broughtAt(site, inUse, { by: 'restore', again: ['restore', '--replace', '--key', publicKey, SNAPSHOT.slice(0, 8)] }));
 });
 
 test('says that it builds the core\'s image as it brings a site back only where the Compose files build one, as a release\'s do not', async () => {
@@ -355,6 +355,8 @@ test('takes the first release that reads it where what it brings back was made b
   rmSync(join(bin, 'site.konzilo'));
   const needing = await archiveOf(site, join(bin, 'site.konzilo'), { core: failed });
   const why = `the archive was made by Konzilo ${failed}, whose data Konzilo ${inUse}, the release in use, cannot read`;
+  // A person gave the restore a backup.
+  const backup = why.replace('archive', 'backup');
   const imported = await run('import', '--replace', needing);
   assert.equal(imported.took?.version, failed, imported.stderr);
   assert.deepEqual(imported.took.args, ['import', '--replace', needing]);
@@ -362,7 +364,7 @@ test('takes the first release that reads it where what it brings back was made b
   assert.deepEqual(siteRecord(store, site), { folder: site, release: inUse, before: null }, 'as it was, until the release it is handed to has brought it back');
   const restored = await run('restore', '--key', publicKey, '--replace');
   assert.equal(restored.took?.version, failed, restored.stderr);
-  assert.match(restored.stderr, new RegExp(`^konzilo: ${why}: Konzilo ${failed} takes the restore from here$`, 'm'));
+  assert.match(restored.stderr, new RegExp(`^konzilo: ${backup}: Konzilo ${failed} takes the restore from here$`, 'm'));
   // One that did not come up on the site is passed over, for the next that reads it.
   recordFailed(store, site, failed);
   const passing = await run('import', '--replace', needing);
@@ -373,13 +375,16 @@ test('takes the first release that reads it where what it brings back was made b
   const none = await run('import', '--replace', needing);
   assert.equal(none.status, 1);
   assert.equal(none.took, null);
-  assert.match(none.stderr, new RegExp(`^konzilo: ${why}, and the release address http:\\S+ lists no release of ${major} from Konzilo ${failed} on but ${failed}, which did not come up on this site, so nothing is changed: bring back a backup or an archive an earlier release made, or run it again once a later release is out$`, 'm'));
+  assert.match(none.stderr, new RegExp(`^konzilo: ${why}, and the release address http:\\S+ lists no release of ${major} from Konzilo ${failed} on but ${failed}, which did not come up on this site, so nothing is changed: bring back an archive an earlier release made, or run it again once a later release is out$`, 'm'));
   // One of a later major waits for the site's files to name it, where they stay as they are.
   git(site, 'commit', '--quiet', '--allow-empty', '--message=The developer\'s own');
   const own = git(site, 'rev-parse', 'HEAD');
   const other = await run('import', '--replace', await archiveOf(site, join(bin, 'other.konzilo'), { core: '99.0.0' }));
   assert.equal(other.status, 1);
-  assert.match(other.stderr, new RegExp(`^konzilo: the archive was made by Konzilo 99\\.0\\.0, whose data Konzilo ${inUse}, the release in use, cannot read, and the site's files name ${major}, another major than that of Konzilo 99\\.0\\.0, 99, so nothing is changed: `, 'm'));
+  assert.ok(other.stderr.endsWith(`konzilo: the archive was made by Konzilo 99.0.0, whose data Konzilo ${inUse}, the release in use, cannot read, and the site's files name ${major}, another major than that of Konzilo 99.0.0, 99, so nothing is changed. To take the site to 99 first, run:\n  konzilo update --major 99\n  konzilo import --replace ${join(bin, 'other.konzilo')}\n`), other.stderr);
+  // A site with a developer has its major named by them.
+  git(site, 'remote', 'add', 'origin', 'https://git.example.org/site.git');
+  assert.ok((await run('import', '--replace', join(bin, 'other.konzilo'))).stderr.endsWith('so nothing is changed. Once the site\'s developer has named 99 in its repository, as engines.konzilo in package.json, run:\n  konzilo update\n  konzilo import --replace ' + join(bin, 'other.konzilo') + '\n'));
   assert.equal(git(site, 'rev-parse', 'HEAD'), own);
   assert.equal(siteRecord(store, site).release, inUse);
 });
@@ -403,7 +408,7 @@ test('takes the newest release of the major the site\'s files name where they na
 });
 
 test('brings a site whose release in use did not come up on it back at the one before it, else at the newest other of its major, and runs where there is none', async () => {
-  const { store, site, archive, listing, publicKey, run } = await serverSite({ listed: [failed, later] });
+  const { store, site, archive, listing, publicKey, run, runIn } = await serverSite({ listed: [failed, later] });
   recordUse(store, site, failed);
   recordUse(store, site, inUse);
   recordFailed(store, site, inUse);
@@ -415,7 +420,19 @@ test('brings a site whose release in use did not come up on it back at the one b
   const other = await run('import', '--replace', archive);
   assert.equal(other.took?.version, later, other.stderr);
   assert.match(other.stderr, new RegExp(`^konzilo: Konzilo ${inUse}, the release in use, did not come up on this site: Konzilo ${later}, the newest other release of ${major}, takes the import from here$`, 'm'));
+  // The release before it, and what a newer one that did not come up either is passed over for.
+  recordFailed(store, site, later);
+  const none = await run('import', '--replace', archive);
+  assert.equal(none.took, null, none.stderr);
+  assert.match(none.stderr, new RegExp(`^konzilo: Konzilo ${inUse}, the release in use, did not come up on this site, and the release address lists no other release of ${major} but ${failed} and ${later}, which did not come up on it either: running it$`, 'm'));
+  listing.withdraw(`v${failed}`);
   listing.withdraw(`v${later}`);
+  // An address that does not answer lists nothing that is known.
+  recordFailed(store, site, inUse);
+  const silent = await runIn({ KONZILO_RELEASE_ADDRESS: await silentAddress() }, 'import', '--replace', archive);
+  assert.match(silent.stderr, new RegExp(`^konzilo: Konzilo ${inUse}, the release in use, did not come up on this site, and whether there is another release of ${major} to take in its place is not known: the release address \\S+ did not answer: .*: running it$`, 'm'));
+  assert.doesNotMatch(silent.stderr, /lists no other release/);
+  recordFailed(store, site, inUse);
   const itself = await run('import', '--replace', archive);
   assert.equal(itself.took, null, itself.stderr);
   assert.equal(itself.status, 0, itself.stderr);
@@ -434,7 +451,7 @@ test('runs the restore a failed roll-back asks for at the release in use, and re
   assert.equal(restored.status, 0, restored.stderr);
   assert.match(restored.stderr, new RegExp(`^konzilo: checking the signatures of the .* of Konzilo ${inUse}$`, 'm'));
   assert.match(restored.stderr, /^konzilo: restored the site acme from the snapshot ffffffff of destination 1/m);
-  assert.deepEqual(siteRecord(store, site), broughtAt(site, inUse, { by: 'restore', failed: [failed] }));
+  assert.deepEqual(siteRecord(store, site), broughtAt(site, inUse, { by: 'restore', failed: [failed], again: ['restore', '--replace', '--key', publicKey, SNAPSHOT.slice(0, 8)] }));
   assert.deepEqual(marks.filter((mark) => existsSync(mark)), []);
 });
 
@@ -463,7 +480,7 @@ test('runs an import at the release in use while an update begun on the server h
   assert.equal(imported.status, 0, imported.stderr);
   assert.match(imported.stderr, new RegExp(`^konzilo: the update to Konzilo ${failed} begun on this server has not finished: running Konzilo ${inUse}, the release in use$`, 'm'));
   // Its release is recorded as one that did not come up, whatever stopped it.
-  assert.deepEqual(siteRecord(store, site), broughtAt(site, inUse, { by: 'import', failed: [failed] }));
+  assert.deepEqual(siteRecord(store, site), broughtAt(site, inUse, { by: 'import', failed: [failed], again: ['import', '--replace', archive] }));
   assert.equal(existsSync(mark), false);
 });
 
@@ -498,10 +515,10 @@ test('holds the site through the whole of a command handed on to another release
   const { version, pid } = JSON.parse(said);
   assert.equal(version, '0.1.0');
   const since = readFileSync(join(site, '..', 'command-lock'), 'utf8').split('\n')[1];
-  const refused = async (why) => {
+  const refused = async (why, runs = 'still runs') => {
     const done = await run('start');
     assert.equal(done.status, 1, why);
-    assert.equal(done.stderr, `konzilo: konzilo import, begun at ${since}, still runs on this site, so konzilo start changes nothing meanwhile: run it again once that has ended\n`, why);
+    assert.equal(done.stderr, `konzilo: konzilo import, begun at ${since}, ${runs} on this site, so konzilo start changes nothing meanwhile: run it again once that has ended\n`, why);
   };
   try {
     await refused('while the release it was handed to runs');
@@ -509,7 +526,7 @@ test('holds the site through the whole of a command handed on to another release
     handed.kill('SIGKILL');
     await gone;
     process.kill(pid, 0);
-    await refused('that release still at work, the one before it gone');
+    await refused('that release still at work, the one before it gone', 'was stopped, but what it started still runs');
   } finally {
     writeFileSync(waits, '');
   }
@@ -534,7 +551,7 @@ test('takes an archive\'s files, and records the release that takes them, on a s
   assert.equal(imported.took, null);
   assert.match(imported.stderr, new RegExp(`^konzilo: taking the site's files from the archive, at ${commit.slice(0, 8)}, in place of this folder's, which follows no repository$`, 'm'));
   assert.equal(git(site, 'rev-parse', 'HEAD'), commit);
-  assert.deepEqual(siteRecord(store, site), broughtAt(site, inUse, { by: 'import', before: '0.1.0', untried: true }));
+  assert.deepEqual(siteRecord(store, site), broughtAt(site, inUse, { by: 'import', before: '0.1.0', untried: true, again: ['import', '--replace', archive] }));
 });
 
 test('refuses another site\'s archive where the server\'s site holds work of its own, with --replace too, the folder as it was', async () => {

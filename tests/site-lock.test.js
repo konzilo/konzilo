@@ -122,7 +122,7 @@ test('holds the site for as long as a Docker command it runs works, though the c
   const pid = Number(readFileSync(asked, 'utf8'));
   try {
     const [, since] = readFileSync(siteLockOf(at), 'utf8').split('\n');
-    await assert.rejects(holdSite(at, 'konzilo start', { env: env() }), (error) => error instanceof SiteHeld && error.message === `konzilo update, begun at ${since}, was stopped, but what it asked of Docker still runs on this site, so konzilo start changes nothing meanwhile: run it again once that has ended`);
+    await assert.rejects(holdSite(at, 'konzilo start', { env: env() }), (error) => error instanceof SiteHeld && error.message === `konzilo update, begun at ${since}, was stopped, but what it started still runs on this site, so konzilo start changes nothing meanwhile: run it again once that has ended`);
   } finally {
     process.kill(pid);
   }

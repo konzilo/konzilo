@@ -800,7 +800,7 @@ test('starts a site once the signatures of the images of the release in use chec
   assert.deepEqual(steps, ['verify', 'up']);
   await assert.rejects(startSite({ ...server, composeFiles: () => ['', ''] }), /^UpdateRefusal: the release at \/store\/releases\/0\.43\.0\/core names no image of the core's that a server pulls/);
   const failing = standIn({ up: new Error('docker compose failed (1): dependency failed to start'), failing: [{ service: 'sources', said: 'sources is unhealthy: EACCES' }] });
-  await assert.rejects(startSite(failing.server), (error) => error instanceof UpdateRefusal && error.message === 'the site did not start: sources is unhealthy: EACCES');
+  await assert.rejects(startSite(failing.server), (error) => error instanceof UpdateRefusal && error.message === 'the site did not start: sources is unhealthy: EACCES\n\nOnce that is put right, run:\n  konzilo start');
 });
 
 test('leaves the mark where a step of bringing the previous version back fails, names it, and says the commands that finish it by hand', async () => {
@@ -1266,33 +1266,43 @@ test('says in its help that it backs up to the destinations, and archives the si
 
 test('names a way back that works where the site does not start after an import or a restore, and records the release as failed only where that is what is new', async () => {
   const fault = { up: new Error('container konzilo-editors-1 is unhealthy'), failing: [{ service: 'editors', said: 'editors is unhealthy: Error: no' }] };
-  const failing = async (brought) => {
-    const { server, steps } = standIn({ ...fault, brought });
+  const failing = async (brought, script = {}) => {
+    const { server, steps } = standIn({ ...fault, brought, ...script });
     const { error } = await started(server);
     assert.ok(error instanceof UpdateRefusal, error?.stack);
     return { said: error.message, recorded: steps.filter((one) => one.startsWith('failed ')) };
   };
   const down = 'the site did not start: editors is unhealthy: Error: no';
-  assert.deepEqual(await failing(null), { said: down, recorded: [] }, 'brought back by nothing');
+  const again = `${down}\n\nOnce that is put right, run:\n  konzilo start`;
+  assert.deepEqual(await failing(null), { said: again, recorded: [] }, 'brought back by nothing');
   // A release the restore took, new here and later than the one that made the backup, has nothing
-  // to say for it, so the way back is at the one before it.
-  assert.deepEqual(await failing({ by: 'restore', core: '0.42.9', untried: true, before: '0.43.2' }), {
-    said: `${down}. Where that is no fault of Konzilo 0.43.0's, put it right, and run konzilo start again. Konzilo 0.43.0 had not run this site before, so it is recorded as one that did not come up on it: konzilo restore --replace, run again, brings the site back at Konzilo 0.43.2, the release before it, given the ID of an earlier snapshot, of those konzilo restore --list lists, where that release cannot read this one`,
+  // to say for it, so the way back is at the one before it, given as it is typed.
+  const restore = { by: 'restore', core: '0.42.9', again: ['restore', '--replace', '--destination', '2', 'ffffffff'], untried: true, before: '0.43.2' };
+  const recorded = `${down}\n\nKonzilo 0.43.0 had not run this site before, so it is recorded as one that did not come up on it. Where the fault is another's, put it right, and run:\n  konzilo start`;
+  assert.deepEqual(await failing(restore), {
+    said: `${recorded}\n\nTo bring the site back at Konzilo 0.43.2, the release before it, run:\n  konzilo restore --replace --destination 2 ffffffff\n  konzilo start`,
     recorded: ['failed 0.43.0'],
   });
-  assert.deepEqual(await failing({ by: 'import', core: '0.42.9', untried: true, before: null }), {
-    said: `${down}. Where that is no fault of Konzilo 0.43.0's, put it right, and run konzilo start again. Konzilo 0.43.0 had not run this site before, so it is recorded as one that did not come up on it: konzilo import --replace, run again, brings the site back at the newest other release of 0.43, given an archive an earlier release made, where that release cannot read this one`,
+  const imported = { by: 'import', core: '0.42.9', again: ['import', '--replace', '/srv/konzilo/site 1.konzilo'], untried: true, before: null };
+  assert.deepEqual(await failing(imported, { listed: ['0.42.9', '0.43.0', '0.43.1', '0.43.3'], failed: ['0.43.3'] }), {
+    said: `${recorded}\n\nTo bring the site back at Konzilo 0.43.1, the newest other release of 0.43, run:\n  konzilo import --replace '/srv/konzilo/site 1.konzilo'\n  konzilo start`,
     recorded: ['failed 0.43.0'],
   });
   // One of another major is not what the site's files are made for.
-  assert.match((await failing({ by: 'restore', core: '0.42.9', untried: true, before: '0.42.9' })).said, /brings the site back at the newest other release of 0\.43, given the ID of an earlier snapshot/);
+  assert.match((await failing({ ...restore, before: '0.42.9' }, { listed: ['0.42.9', '0.43.1'] })).said, /To bring the site back at Konzilo 0\.43\.1, the newest other release of 0\.43, run:/);
+  // One that cannot read what was brought back brings an earlier one back.
+  assert.equal((await failing({ ...restore, core: '0.43.1', before: '0.43.0' }, { inUse: '0.43.2', listed: ['0.43.0', '0.43.1'], failed: ['0.43.1'] })).said, `${recorded.replaceAll('0.43.0', '0.43.2')}\n\nTo bring the site back at Konzilo 0.43.0, the release before it, take an earlier backup than this one, which Konzilo 0.43.1 made and Konzilo 0.43.0 cannot read, of those the first of these lists:\n  konzilo restore --list --destination 2\n  konzilo restore --replace --destination 2 <snapshot>\n  konzilo start`);
+  // With no other release out, or none that can be asked for, it names none.
+  assert.equal((await failing({ ...restore, before: null }, { listed: ['0.43.0', '0.44.0'] })).said, `${recorded}\n\nThe release address lists no other release of 0.43 to bring the site back at`);
+  assert.equal((await failing({ ...restore, before: null }, { releases: new UpdateRefusal('the release address did not answer: connect ECONNREFUSED, so nothing is updated') })).said, `${recorded}\n\nWhether another release of 0.43 is out, to bring the site back at, is not known: the release address did not answer: connect ECONNREFUSED`);
   // One that ran the site before, or the very release that made what was brought back, is not what is new.
-  const other = `${down}. Once that is put right, run konzilo start again; or bring another backup back, by konzilo restore --replace <snapshot>, of those konzilo restore --list lists`;
-  assert.deepEqual(await failing({ by: 'restore', core: '0.42.9', untried: false, before: null }), { said: other, recorded: [] });
-  assert.deepEqual(await failing({ by: 'restore', core: '0.43.0', untried: true, before: null }), { said: other, recorded: [] });
-  assert.deepEqual(await failing({ by: 'import', core: '0.43.0', untried: false, before: null }), { said: `${down}. Once that is put right, run konzilo start again; or bring another archive back, by konzilo import --replace <archive>`, recorded: [] });
+  const other = `${again}\n\nOr bring another backup back, of those the first of these lists:\n  konzilo restore --list\n  konzilo restore --replace <snapshot>\n  konzilo start`;
+  const latest = { by: 'restore', core: '0.42.9', again: ['restore', '--replace', 'ffffffff'], untried: false, before: null };
+  assert.deepEqual(await failing(latest), { said: other, recorded: [] });
+  assert.deepEqual(await failing({ ...latest, core: '0.43.0', untried: true }), { said: other, recorded: [] });
+  assert.deepEqual(await failing({ ...imported, core: '0.43.0', untried: false }), { said: `${again}\n\nOr, where you have an earlier archive of the site, bring that back:\n  konzilo import --replace <file>\n  konzilo start`, recorded: [] });
   // Once it has started, nothing more is said of what brought it back.
-  const up = standIn({ brought: { by: 'restore', core: '0.42.9', untried: true, before: null } });
+  const up = standIn({ brought: { ...restore, before: null } });
   assert.deepEqual((await started(up.server)).done, { release: '0.43.0' });
   assert.equal(up.came, true);
 });
@@ -1305,10 +1315,10 @@ test('records what brought the site back, and whether the release has run it, un
     // As Konzilo's command records the first release of a server's site, and an import brings it back.
     recordUse(store, site, '0.43.0', { untried: true });
     assert.equal(server.brought(), null);
-    recordUse(store, site, '0.43.0', { untried: true, brought: { by: 'import', core: '0.42.9' } });
-    assert.deepEqual(server.brought(), { by: 'import', core: '0.42.9', untried: true, before: null });
+    recordUse(store, site, '0.43.0', { untried: true, brought: { by: 'import', core: '0.42.9', again: ['import', '--replace', 'a.konzilo'] } });
+    assert.deepEqual(server.brought(), { by: 'import', core: '0.42.9', again: ['import', '--replace', 'a.konzilo'], untried: true, before: null });
     recordFailed(store, site, '0.43.0');
-    assert.deepEqual(server.brought(), { by: 'import', core: '0.42.9', untried: true, before: null }, 'a start that failed says it again');
+    assert.deepEqual(server.brought(), { by: 'import', core: '0.42.9', again: ['import', '--replace', 'a.konzilo'], untried: true, before: null }, 'a start that failed says it again');
     server.recordUp();
     assert.deepEqual(siteRecord(store, site), { folder: site, release: '0.43.0', before: null });
     // Brought back at the release that runs it, which has come up.

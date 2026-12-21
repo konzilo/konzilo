@@ -54,15 +54,15 @@ function runs(pid) {
 }
 
 // What holds the site by the lock's file `file`, said: the command whose words are there, where its
-// process runs, which are waited for; else what a command that was stopped left Docker doing; or,
-// where there are none, as on a full disk, another command.
+// process runs, which are waited for; else what a command that was stopped started, such as a Docker
+// command, or the release it was handed to; or, where there are none, as on a full disk, another command.
 async function holderSaid(file) {
   const until = Date.now() + WORDS;
   for (;;) {
     const [command, since, pid] = readFileSync(file, 'utf8').split('\n');
     const said = Boolean(command && since && Number(pid) > 0);
     if (said && runs(Number(pid))) return `${command}, begun at ${since}, still runs on this site`;
-    if (Date.now() >= until) return said ? `${command}, begun at ${since}, was stopped, but what it asked of Docker still runs on this site` : 'another command still runs on this site';
+    if (Date.now() >= until) return said ? `${command}, begun at ${since}, was stopped, but what it started still runs on this site` : 'another command still runs on this site';
     await new Promise((go) => setTimeout(go, 50));
   }
 }

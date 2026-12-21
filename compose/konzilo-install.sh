@@ -716,8 +716,9 @@ const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 
 // untried, brought }, `release` the release in use, `before` the one it ran before, or null, and,
 // each where there is something to say, `failed` the releases that did not come up on the site,
 // `untried` whether the release in use has not come up on it yet, on a server, and `brought` what
-// brought the site back since it last came up, { by, core }, `import` or `restore`, and the release
-// that made what it was brought back from; or null where it has run none.
+// brought the site back since it last came up, { by, core, again }, `import` or `restore`, the
+// release that made what it was brought back from, and the command's arguments, by which it is
+// brought back again; or null where it has run none.
 export function siteRecord(store, folder) {
   try {
     return JSON.parse(readFileSync(recordFile(store, folder), 'utf8'));
@@ -1550,8 +1551,8 @@ take_hold() {
 }
 
 # What holds the site, by the words in SITE_LOCK: the command, where its process runs; else, with a
-# status of 1, what a command that was stopped left Docker doing, or, where there are no words,
-# another command.
+# status of 1, what a command that was stopped started, or, where there are no words, another
+# command.
 holder_said() {
 	local other='' since='' pid=''
 	{ read -r other && read -r since && read -r pid; } <"$SITE_LOCK" || true
@@ -1561,7 +1562,7 @@ holder_said() {
 	fi
 	printf '%s, begun at %s,' "$other" "$since"
 	kill -0 "$pid" 2>/dev/null || {
-		printf ' was stopped, but what it asked of Docker'
+		printf ' was stopped, but what it started'
 		return 1
 	}
 }

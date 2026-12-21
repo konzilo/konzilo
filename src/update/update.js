@@ -58,6 +58,7 @@ import { LauncherRefusal, MAJOR } from '../launcher/site.js';
 import { SignatureRefusal } from '../launcher/signatures.js';
 import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, holdRelease, recordFailed, recordUp, recordUse, siteRecord, stored, storeOf, updateMarkOf } from '../launcher/store.js';
 import { restoreChoice } from './choice.js';
+import { isNewHere, waysOn } from './failed-start.js';
 import { markedRestore, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
 import { shellWord } from './shell-word.js';
@@ -418,8 +419,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     // Records that `version` did not come up on the site, and the releases that did not.
     recordFailed: (version) => recordFailed(store, folder, version),
     failedReleases: () => failedReleases(store, folder),
-    // What brought the site back since it last came up, an import or a restore: { by, core, untried,
-    // before }, as the store's siteRecord() has each, `untried` whether the release in use has yet
+    // What brought the site back since it last came up, an import or a restore: { by, core, again,
+    // untried, before }, as the store's siteRecord() has each, `untried` whether the release in use has yet
     // to come up on it; or null.
     brought: () => {
       const { brought, untried = false, before = null } = siteRecord(store, folder) ?? {};
@@ -542,23 +543,6 @@ export async function checkImages(server, { log = () => {} } = {}) {
 // mark, `begun`, says, and which bringing it back takes in again.
 const restoreLeft = (server, begun) => (begun?.backIn && !begun.backIn.done ? null : server.restoreUnfinished());
 
-// What the words of a start that failed end with, on the server of `server`, where an import or a
-// restore brought the site back and it has not come up since: a way back that works. Where the
-// release in use is what is new, since it had not run the site and a release before it made what was
-// brought back, it is recorded as one that did not come up, so that the same command run again
-// brings the site back at another (hand-over.js); else the release is known to run that site.
-function wayBack(server) {
-  const brought = server.brought();
-  if (!brought) return '';
-  const inUse = server.inUse();
-  const { by, core, untried, before } = brought;
-  const [which, other] = by === 'restore' ? ['backup', 'konzilo restore --replace <snapshot>, of those konzilo restore --list lists'] : ['archive', 'konzilo import --replace <archive>'];
-  if (!untried || compareVersions(core, inUse) >= 0) return `. Once that is put right, run konzilo start again; or bring another ${which} back, by ${other}`;
-  const at = before && majorOf(before) === majorOf(inUse) && !server.failedReleases().includes(before) ? `Konzilo ${before}, the release before it` : `the newest other release of ${majorOf(inUse)}`;
-  server.recordFailed(inUse);
-  return `. Where that is no fault of Konzilo ${inUse}'s, put it right, and run konzilo start again. Konzilo ${inUse} had not run this site before, so it is recorded as one that did not come up on it: konzilo ${by} --replace, run again, brings the site back at ${at}, given ${by === 'restore' ? 'the ID of an earlier snapshot, of those konzilo restore --list lists,' : 'an archive an earlier release made,'} where that release cannot read this one`;
-}
-
 // Starts the site of `server`, as serverOf() gives it, once the signatures of the images of the
 // release in use check: { release }. Where an update begun on the server did not finish, it
 // finishes one that came up, and else brings the previous version back, which starts it, refusing
@@ -578,7 +562,9 @@ export async function startSite(server, { log = () => {}, replace = false } = {}
     server.up(server.core);
   } catch (error) {
     const failed = server.failing().map(({ said }) => said);
-    throw new UpdateRefusal(`the site did not start: ${(failed.length > 0 ? failed : [lastWords(error)]).join('; ')}${wayBack(server)}`);
+    const isNew = isNewHere(server.brought(), server.inUse());
+    if (isNew) noteFailed(server, server.inUse(), log);
+    throw new UpdateRefusal(`the site did not start: ${(failed.length > 0 ? failed : [lastWords(error)]).join('; ')}\n\n${await waysOn(server, { isNew })}`);
   }
   server.recordUp();
   return { release: releaseOf(files[0]) };
