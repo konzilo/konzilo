@@ -56,7 +56,7 @@ import { SERVER_KEY } from '../launcher/main.js';
 import { compareMajors, MAJOR_FORM, majorOf, releaseToTake } from '../launcher/pick.js';
 import { LauncherRefusal, MAJOR } from '../launcher/site.js';
 import { SignatureRefusal } from '../launcher/signatures.js';
-import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, recordFailed, recordUse, siteRecord, storeOf } from '../launcher/store.js';
+import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, holdRelease, recordFailed, recordUse, siteRecord, storeOf, updateMarkOf } from '../launcher/store.js';
 import { restoreChoice } from './choice.js';
 import { markedRestore, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
@@ -87,9 +87,6 @@ export class UpdateFailure extends Refusal {
 // How long `up --wait` waits for every container, in seconds: a new release's first start installs
 // the site's dependencies again.
 const WAIT = 900;
-
-// The mark of an update begun on the server in the site's folder `folder`, beside it.
-const updateMarkOf = (folder) => join(dirname(folder), 'update-unfinished');
 
 // The update begun on the server in the site's folder `folder` that has not finished, as it was
 // marked, or null.
@@ -371,9 +368,10 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
         throw error;
       }
     },
-    // Takes `release` into the store, each of its files checked against its signature: the folder
-    // of its Compose files.
+    // Takes `release` into the store, held there while the update runs, each of its files checked
+    // against its signature: the folder of its Compose files.
     async take(release) {
+      holdRelease(store, release.version);
       try {
         await fetchRelease({ store, release, key: keyText(), server: true, fetch });
       } catch (error) {

@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -19,7 +19,7 @@ import { movedParts, restoreChoice } from '../src/update/choice.js';
 import { markedRestore, restoreUnfinished } from '../src/update/restore-mark.js';
 import { dataVersions } from '../src/update/data-versions.js';
 import { hostChecks, untilAnswering } from '../src/update/hosts.js';
-import { failedReleases, recordFailed, recordUse, siteRecord } from '../src/launcher/store.js';
+import { failedReleases, holdRelease, recordFailed, recordUse, removeUnused, siteRecord, storedReleases } from '../src/launcher/store.js';
 import { backupTaken, bySsh, endUnfinishedUpdate, gitOf, holdsCredentials, imagesIn, readingSite, releaseOf, serverOf, serverSettings, startSite, unfinishedUpdate, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
 
 const FORGEJO = { version: 305, forgejo_version: 44, migrations: 120 };
@@ -811,6 +811,34 @@ test('records the release an update took for the site\'s folder in the release s
     assert.deepEqual(server.failedReleases(), ['0.43.2', '0.43.3']);
     recordUse(store, site, '0.43.3');
     assert.deepEqual(failedReleases(store, site), ['0.43.2']);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('keeps in the store a release an update takes while it runs, and the one an update that was stopped took until it is finished or undone, however long after', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-kept-'));
+  try {
+    const server = siteIn(folder);
+    const site = join(folder, 'site');
+    const store = join(folder, 'store');
+    // Releases taken two hours ago, of a major no site's folder runs, as an update takes one.
+    const took = Date.now() / 1000 - 7200;
+    const core = 'case $1 in NODE_RELEASE) echo 26.0.0;; *) echo aaaaaaaaaaaaaaaa;; esac\n';
+    for (const version of ['0.43.0', '0.44.0', '0.44.1', '0.44.2']) {
+      mkdirSync(join(store, 'releases', version, 'core/scripts'), { recursive: true });
+      writeFileSync(join(store, 'releases', version, 'core/scripts/versions'), core);
+      writeFileSync(join(store, 'releases', version, 'ready'), `${version}\n`);
+      utimesSync(join(store, 'releases', version, 'ready'), took, took);
+    }
+    recordUse(store, site, '0.43.0');
+    holdRelease(store, '0.44.1');
+    server.markUpdate({ ...UPDATING, version: '0.44.0' });
+    removeUnused(store);
+    assert.deepEqual(storedReleases(store).sort(), ['0.43.0', '0.44.0', '0.44.1']);
+    server.unmarkUpdate();
+    removeUnused(store);
+    assert.deepEqual(storedReleases(store).sort(), ['0.43.0', '0.44.1']);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
