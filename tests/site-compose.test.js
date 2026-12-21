@@ -52,8 +52,10 @@ describe('a site\'s Compose environment', () => {
   });
 
   // Compose takes every relative path from the project's folder, by default the first file's, the
-  // release's, and its environment has no setting for it.
-  test('takes a relative path in the site\'s own override from the site\'s folder', () => {
+  // release's, and its environment has no setting for it. Compose itself reads it, where it is
+  // here: the gate's Linux part runs in a container that has none.
+  const compose = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
+  test('takes a relative path in the site\'s own override from the site\'s folder', { skip: !compose && 'Docker\'s Compose is not here' }, () => {
     writeFileSync(join(site, 'compose.override.yaml'), 'services:\n  web:\n    volumes:\n      - ./stand-in:/stand-in:ro\n');
     try {
       const done = spawnSync('docker', siteCompose(site, ['config', '--format', 'json']), { cwd: site, env: siteComposeEnvironment({ site, env: { ...process.env, KONZILO_CORE: core } }), encoding: 'utf8' });
