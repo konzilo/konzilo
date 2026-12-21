@@ -191,10 +191,11 @@ export function registerLock(CMS) {
   follow();
   // A page closed or loaded again ends its tab, which lets go every form it holds, and which a hold
   // still on its way, which may reach the service after, cannot outlast; a page the browser keeps
-  // to come back to lets its forms go, and takes its form again as it comes back.
+  // to come back to lets its forms go, and takes its form again as it comes back. Nothing goes
+  // before the end, since Firefox may cut a closed tab's script off (client.js).
   globalThis.addEventListener('pagehide', ({ persisted }) => {
     if (!persisted) {
-      void client.end();
+      client.end();
       return;
     }
     for (const form of keeper.toLetGo()) void client.release(form);

@@ -18,10 +18,16 @@ const core = fileURLToPath(new URL('../', import.meta.url)).replace(/\/$/, '');
 const command = join(core, 'bin/konzilo.js');
 
 // A stand-in that writes each call, its arguments and folder, as a line of JSON into `calls`
-// beside it, and exits with the status in the file `status` beside it, else 0.
+// beside it, and exits with the status in the file `status` beside it, else 0. Asked how Docker runs,
+// it says under user namespaces, where each command runs as the image's own user whoever runs this
+// (developer-person.test.js), and writes nothing.
 const STAND_IN = `#!/usr/bin/env node
 const { appendFileSync, existsSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
+if (process.argv[2] === 'info') {
+  console.log('[name=userns]');
+  process.exit(0);
+}
 const record = process.env.STAND_IN_CALLS;
 appendFileSync(record, JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }) + '\\n');
 const status = join(require('node:path').dirname(record), 'status');
