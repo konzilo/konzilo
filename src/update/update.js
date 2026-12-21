@@ -861,6 +861,13 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
     return { from, to, release: inUse, updated: false };
   }
 
+  // An update takes a backup first, by the backup's program in its container, and brings back a site
+  // that ran; nothing is fetched for one that does not.
+  if (!server.runs()) {
+    putBack();
+    throw new UpdateRefusal('the site is not running, so nothing is updated, since an update takes a backup of it first: start it with konzilo start, and run konzilo update again');
+  }
+
   // One known not to have come up here is the newest all the same, and an update a person's word.
   if (version !== inUse && server.failedReleases().includes(version)) log(`Konzilo ${version} did not come up on this site before: trying it again, as konzilo update asks`);
 

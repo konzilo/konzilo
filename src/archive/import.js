@@ -239,8 +239,11 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
         }
         for (const name of docker.existing(volumes)) if (!kept.has(name)) docker.removeVolume(name);
       }
-      doing('building the core\'s image');
-      docker.compose('build', 'seed');
+      // A checkout's Compose file builds it; a release's names the image it pulls.
+      if (project.builds) {
+        doing('building the core\'s image');
+        docker.compose('build', 'seed');
+      }
       for (const volume of CARRIED) docker.createVolume(project.name, volume, project.volumes[volume]);
       const context = { docker, project, unpacked, work, manifest };
       doing('making Forgejo\'s data');

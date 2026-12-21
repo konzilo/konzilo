@@ -249,6 +249,7 @@ test('reads the project as Compose resolves it, under a project name of its own'
     site: 'acme',
     volumes: { 'forgejo-data': 'acme-copy_forgejo-data', state: 'acme-copy_state' },
     images: { core: 'konzilo-builder:acme', forgejo: CONFIG.services.forgejo.image },
+    builds: false,
     forgejo: '17.0.2',
     hosts: ['localhost'],
     local: true,
@@ -258,6 +259,8 @@ test('reads the project as Compose resolves it, under a project name of its own'
   for (const [name, host] of [['KONZILO_SITE_ORIGIN', 'acme.example'], ['KONZILO_ADMIN_ORIGIN', 'admin.acme.example'], ['KONZILO_FORGEJO_ORIGIN', 'git.acme.example'], ['KONZILO_PREVIEW_ORIGIN', 'preview.acme.example']]) server.services.builder.environment[name] = `https://${host}`;
   assert.deepEqual(projectOf(server).hosts, ['acme.example', 'admin.acme.example', 'git.acme.example', 'preview.acme.example']);
   assert.equal(projectOf(server).local, false);
+  // A checkout's Compose file builds the core's image, and a release's names it.
+  assert.equal(projectOf({ ...CONFIG, services: { ...CONFIG.services, seed: { ...CONFIG.services.seed, build: { context: '/checkout' } } } }).builds, true);
   assert.throws(() => projectOf({ name: 'x', services: {} }), { name: 'ProjectRefusal', message: /not a Konzilo site/ });
 });
 

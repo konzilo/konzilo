@@ -235,7 +235,7 @@ async function serverSite({ listed = [failed], named = major } = {}) {
   writeFileSync(join(bin, 'snapshots'), JSON.stringify({ destination: 'sftp:backup@example.net:/site', snapshots: [{ id: SNAPSHOT, short: SNAPSHOT.slice(0, 8), time: '2026-12-17T03:00:01Z' }] }));
   writeFileSync(join(bin, 'purges'), JSON.stringify({ purges: [] }));
   // While the file `wait` is there, it answers nothing, so that the command that asked runs on.
-  writeFileSync(join(bin, 'docker'), ['#!/bin/sh', `[ ! -e '${join(bin, 'wait')}' ] || touch '${join(bin, 'asked')}'`, `while [ -e '${join(bin, 'wait')}' ]; do sleep 0.05; done`, 'case " $* " in', ...Object.entries(says).map(([asked, file]) => `  *"${asked}"*) cat '${join(bin, file)}' ;;`), '  *) cat >/dev/null ;;', 'esac', ''].join('\n'));
+  writeFileSync(join(bin, 'docker'), ['#!/bin/sh', `printf '%s\\n' "$*" >>'${join(bin, 'log')}'`, `[ ! -e '${join(bin, 'wait')}' ] || touch '${join(bin, 'asked')}'`, `while [ -e '${join(bin, 'wait')}' ]; do sleep 0.05; done`, 'case " $* " in', ...Object.entries(says).map(([asked, file]) => `  *"${asked}"*) cat '${join(bin, file)}' ;;`), '  *) cat >/dev/null ;;', 'esac', ''].join('\n'));
   chmodSync(join(bin, 'docker'), 0o755);
   const start = (env, ...args) => spawn(process.execPath, [join(CHECKOUT, 'bin/konzilo.js'), ...args], { cwd: site, env: {
     PATH: `${bin}:${process.env.PATH}`, HOME: bin, GIT_CONFIG_NOSYSTEM: '1', KONZILO_ON_SERVER: '1', KONZILO_STORE: store, KONZILO_RELEASE: inUse, KONZILO_CORE: core, KONZILO_RELEASE_ADDRESS: listing.address, KONZILO_SIGNING_PUBLIC_KEY: join(bin, 'signing.pub'),
@@ -307,6 +307,23 @@ test('stays at the release in use as it brings a site back, whatever later relea
   assert.equal(restored.status, 0, restored.stderr);
   assert.doesNotMatch(restored.stderr, new RegExp(`Konzilo (${failed}|${later})`));
   assert.deepEqual(siteRecord(store, site), broughtAt(site, inUse, { by: 'restore' }));
+});
+
+test('says that it builds the core\'s image as it brings a site back only where the Compose files build one, as a release\'s do not', async () => {
+  const { archive, bin, run } = await serverSite({ listed: [] });
+  const asked = () => readFileSync(join(bin, 'log'), 'utf8').split('\n').filter((line) => / build /.test(` ${line} `));
+  const released = await run('import', '--replace', archive);
+  assert.equal(released.status, 0, released.stderr);
+  assert.doesNotMatch(released.stderr, /building/);
+  assert.deepEqual(asked(), []);
+  const config = JSON.parse(readFileSync(join(bin, 'config.json'), 'utf8'));
+  config.services.seed.build = { context: '/checkout', dockerfile: 'compose/builder/Dockerfile' };
+  writeFileSync(join(bin, 'config.json'), JSON.stringify(config));
+  const checkout = await run('import', '--replace', archive);
+  assert.equal(checkout.status, 0, checkout.stderr);
+  assert.match(checkout.stderr, /^konzilo: building the core's image$/m);
+  assert.equal(asked().length, 1);
+  assert.match(asked()[0], /build seed$/);
 });
 
 test('takes the first release that reads it where what it brings back was made by a later one than the release in use, saying which and why, nothing changed before', async () => {

@@ -79,6 +79,23 @@ test('names the core\'s images a release\'s Compose files run, each once, and th
   assert.equal(releaseOf('services: {}\n'), null);
 });
 
+test('refuses to update a site that does not run, before it fetches a release or checks an image, saying what starts it, and says that one with nothing to take is up to date', async () => {
+  const stopped = 'the site is not running, so nothing is updated, since an update takes a backup of it first: start it with konzilo start, and run konzilo update again';
+  const down = standIn({ runs: false });
+  const { said, error } = await updated(down.server);
+  assert.ok(error instanceof UpdateRefusal, error?.stack);
+  assert.equal(error.message, stopped);
+  assert.deepEqual(down.steps, ['fetch', 'releases']);
+  assert.ok(!said.some((line) => /over HTTPS|taking a backup/.test(line)), said.join('\n'));
+  // The folder's repository is as it was, where another was named.
+  const named = standIn({ runs: false });
+  assert.equal((await updated(named.server, { repository: 'https://git.example.org/later.git' })).error.message, stopped);
+  assert.deepEqual([named.steps.at(-1), named.named, named.remote], ['unname', null, 'https://git.example.org/site.git']);
+  // With nothing to take, there is nothing a site must run for.
+  const newest = standIn({ runs: false, upstream: AT, inUse: '0.43.1' });
+  assert.deepEqual((await updated(newest.server)).done, { from: AT, to: AT, release: '0.43.1', updated: false });
+});
+
 test('checks each host of a server by its name, Forgejo\'s by its health, and none of a local copy\'s', () => {
   const config = (scheme, name) => ({ services: { builder: { environment: { KONZILO_SITE_ORIGIN: `${scheme}://${name}`, KONZILO_ADMIN_ORIGIN: `${scheme}://cms.${name}`, KONZILO_FORGEJO_ORIGIN: `${scheme}://git.cms.${name}`, KONZILO_PREVIEW_ORIGIN: `${scheme}://preview.cms.${name}` } } } });
   assert.deepEqual(hostChecks(config('https', 'example.org')), [
