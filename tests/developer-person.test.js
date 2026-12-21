@@ -5,6 +5,7 @@
 // stand-in Docker says how it runs, and records what it is asked.
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +13,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { develop } from '../src/developer/develop.js';
-import { workFolderOf } from '../src/developer/person.js';
+import { userFor, workFolderOf } from '../src/developer/person.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url)).replace(/\/$/, '');
 
@@ -23,16 +24,21 @@ const ROOTLESS = '[name=seccomp,profile=builtin name=rootless name=cgroupns]';
 const NAMESPACES = '[name=apparmor,profile=default name=seccomp,profile=builtin name=userns name=cgroupns]';
 
 // It writes each call of Compose as a line of JSON into `calls` beside it, answers `docker info`
-// with the file `security`, and exits, at a call that holds the word in the file `fails`, with 5.
+// with the file `security`, after five seconds where there is a file `slow`, and exits, at a call
+// that holds the word in the file `fails`, with 5.
+// Where there is a file `reads`, each call reads its standard input to the end, as Compose hands it
+// to a container, and writes it as a line of JSON into `inputs`.
 const DOCKER = `#!/usr/bin/env node
 const { appendFileSync, existsSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const beside = (name) => join(__dirname, name);
 const args = process.argv.slice(2);
 if (args[0] === 'info') {
+  if (existsSync(beside('slow'))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5_000);
   console.log(readFileSync(beside('security'), 'utf8'));
   process.exit(0);
 }
+if (existsSync(beside('reads'))) appendFileSync(beside('inputs'), JSON.stringify(readFileSync(0, 'utf8')) + '\\n');
 appendFileSync(beside('calls'), JSON.stringify(args) + '\\n');
 process.exit(existsSync(beside('fails')) && args.includes(readFileSync(beside('fails'), 'utf8')) ? 5 : 0);
 `;
@@ -54,7 +60,7 @@ describe('a developer\'s commands in Konzilo\'s image', () => {
   });
   after(() => rmSync(root, { recursive: true, force: true }));
   beforeEach(() => {
-    for (const name of ['calls', 'fails']) rmSync(join(bin, name), { force: true });
+    for (const name of ['calls', 'fails', 'slow', 'reads', 'inputs']) rmSync(join(bin, name), { force: true });
   });
 
   // What Compose is asked for `command` with `args`, but for its containers' names, on a computer
@@ -86,6 +92,17 @@ describe('a developer\'s commands in Konzilo\'s image', () => {
     assert.deepEqual(await run(['dev'], { platform: 'linux', uid: 1001, gid: 1001 }), { status: 0, asked: [made(1001), 'run --rm --user 1001:1001 --service-ports develop dev'] });
   });
 
+  test('give what is piped into them to the site\'s script, and nothing of it to the container that makes that folder', () => {
+    writeFileSync(join(bin, 'reads'), '');
+    writeFileSync(join(bin, 'security'), ORDINARY);
+    const started = `import { develop } from ${JSON.stringify(new URL('../src/developer/develop.js', import.meta.url).href)};
+const site = ${JSON.stringify(site)};
+process.exitCode = await develop('run', ['check'], { folder: site, site, env: process.env, say: () => {}, person: { platform: 'linux', uid: 1001, gid: 1001 } });`;
+    const { status, stderr } = spawnSync(process.execPath, ['--input-type=module', '--eval', started], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, KONZILO_CORE: core }, input: 'one\ntwo\n', encoding: 'utf8' });
+    assert.deepEqual({ status, stderr }, { status: 0, stderr: '' });
+    assert.deepEqual(readFileSync(join(bin, 'inputs'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)), ['', 'one\ntwo\n']);
+  });
+
   test('run no further where that folder cannot be made, with Compose\'s exit status', async () => {
     writeFileSync(join(bin, 'fails'), 'mkdir');
     assert.deepEqual(await run(['build'], { platform: 'linux', uid: 1001, gid: 1001 }), { status: 5, asked: [made(1001)] });
@@ -98,6 +115,14 @@ describe('a developer\'s commands in Konzilo\'s image', () => {
       assert.deepEqual((await run(['build'], { platform: 'linux', uid, gid: uid }, ROOTLESS)).asked, [made(0), 'run --rm --user 0:0 develop build'], String(uid));
       rmSync(join(bin, 'calls'));
     }
+  });
+
+  test('run as on a Docker of the computer\'s own where Docker does not say in time how it runs', () => {
+    writeFileSync(join(bin, 'security'), ROOTLESS);
+    writeFileSync(join(bin, 'slow'), '');
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+    assert.deepEqual(userFor({ platform: 'linux', uid: 1001, gid: 1500 }, env, { patience: 300 }), { uid: 1001, gid: 1500 });
+    assert.equal(userFor({ platform: 'linux', uid: 1000, gid: 1000 }, env, { patience: 300 }), null);
   });
 
   test('run as the image\'s own user under user namespaces, as on a server, where no number of a container\'s is the person\'s', async () => {

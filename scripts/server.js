@@ -16,10 +16,10 @@
 // gate's are (scripts/gate-report.js), named as the run starts: each step of each file's setup and
 // cleanup timed, the images' step by step, each measure of the budgets with what each container's
 // cgroup says of it, the certificates the sites obtained, what reached each file's server, each
-// name lookup that failed on this machine (server/lib/lookups.js), and what is left in the lab;
-// and, at the end, a line for each, the certificates' saying, where the run passed, whether they
-// were what server/lib/certificates.js counts for it, the lookups' only where one failed, and what
-// the run certifies, a release only where it ran whole with the production CA and 1,000 articles,
+// name lookup that failed or was slow on this machine (server/lib/lookups.js), and what is left in
+// the lab; and, at the end, a line for each, the certificates' saying, where the run passed, whether
+// they were what server/lib/certificates.js counts for it, the lookups' only where there was one,
+// and what the run certifies, a release only where it ran whole with the production CA and 1,000 articles,
 // every test and every sample, on a clean commit (docs/agents/release.md). A run with the
 // production CA whose site file did not pass whole ends there, before the budgets' server is made
 // (server/lib/files.js), and a run that failed says at which test first.
