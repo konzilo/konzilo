@@ -653,6 +653,20 @@ test('reads the route to search from where the build writes it, and says when Ty
   assert.match(compose, /- search-route:\/search-route\n/);
 });
 
+// Typesense makes every collection its log or its snapshot holds again at each start, by default
+// several at once, each on a thread of its own, and until 31.0 the first of them race for a table a
+// library fills at its first use: a thread that reads it half filled writes outside its memory,
+// which ends Typesense or leaves a field out of search (ADR 0053).
+test('makes Typesense read back its collections one at a time, for as long as its version makes several at once unsafely', () => {
+  const major = Number(/^TYPESENSE=(\d+)\./m.exec(versions)[1]);
+  const { command } = resolved(aSite).services.typesense;
+  for (const option of ['--thread-pool-size', '--num-collections-parallel-load']) {
+    const at = command.indexOf(option);
+    if (major < 31) assert.equal(at < 0 ? 'no such option' : command[at + 1], '1', option);
+    else assert.equal(at, -1, `Typesense 31.0 fills the table safely, so ${option} goes`);
+  }
+});
+
 // Each service's block, by its name, from the services alone, since a network may take a
 // service's name.
 const servicesOf = (text) => Object.fromEntries(text.slice(text.indexOf('\nservices:\n'), text.indexOf('\nsecrets:\n')).split(/^ {2}(?=[a-z-]+:\n)/m).slice(1).map((block) => [block.slice(0, block.indexOf(':')), block]));
