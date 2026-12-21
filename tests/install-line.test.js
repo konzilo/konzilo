@@ -264,7 +264,7 @@ test('starts a site an update left unfinished by konzilo start, but leaves alone
   const mark = join(root, 'srv/konzilo/update-unfinished');
   const restoreMark = join(root, 'srv/konzilo/restore-unfinished');
   mkdirSync(join(root, 'srv/konzilo'), { recursive: true });
-  const starting = ({ runs = true, starts = true } = {}) => line([], `settings_read=KONZILO_SITE=site; cd() { :; }; docker() { :; }; site_runs() { ${runs ? ':' : 'false'}; }; as_owner() { echo "ran $*"; ${starts ? ':' : 'false'}; }; restore_site; start_site; echo "changed=$changed"`, { root });
+  const starting = ({ runs = true, starts = true } = {}) => line([], `settings_read=KONZILO_SITE=site; cd() { :; }; docker() { :; }; site_runs() { ${runs ? ':' : 'false'}; }; as_owner() { case "$*" in *' start --help') echo 'konzilo start [--key <file>] [--replace]' ;; *) echo "ran $*"; ${starts ? ':' : 'false'} ;; esac; }; restore_site; start_site; echo "changed=$changed"`, { root });
   const command = join(root, 'usr/local/bin/konzilo');
   assert.equal(starting().out, 'changed=0\n');
   writeFileSync(mark, `${JSON.stringify({ version: '0.42.1' })}\n`);
@@ -286,6 +286,43 @@ test('starts a site an update left unfinished by konzilo start, but leaves alone
   writeFileSync(mark, `${JSON.stringify({ backIn: { moved: ['service'], done: true } })}\n`);
   assert.equal(starting().status, 1);
   assert.match(starting().err, /a restore begun on this server did not finish, so the site is not started/);
+}));
+
+// An earlier release's `konzilo start` finishes no update and asks nothing: it takes the backup in
+// over whatever was saved since. Nothing the line says or does may lead there unsaid.
+test('starts no site an update left unfinished by a release that would lose what was saved unasked, but says so, and how it is kept, in commands that release takes', () => inFolder((root) => {
+  const mark = join(root, 'srv/konzilo/update-unfinished');
+  mkdirSync(join(root, 'srv/konzilo'), { recursive: true });
+  const state = { at: '2026-12-21T18:13:40Z', from: 'a'.repeat(40), to: 'b'.repeat(40), inUse: '0.42.0', version: '0.43.0', data: { forgejo: { version: 305 }, service: 23 } };
+  const starting = ({ runs = true, inUse = '0.42.0' } = {}) => line([], `cd() { :; }; docker() { :; }; site_runs() { ${runs ? ':' : 'false'}; }; as_owner() { case "$*" in *' start --help') echo 'konzilo start [--key <file>]' ;; *' --version') echo ${inUse} ;; *) echo "ran $*" ;; esac; }; site_release; start_site; echo "changed=$changed"`, { root });
+  const command = join(root, 'usr/local/bin/konzilo');
+  const typed = (rest, before = '') => `  sudo -u konzilo -i sh -c 'cd site && ${before}konzilo ${rest}'`;
+  const file = join(root, 'srv/konzilo/kept-20261221T181340Z.konzilo');
+  const way = [
+    'Konzilo 0.42.0, which the site goes back to, finishes no update and asks nothing: its konzilo start brings the version before back, and where the new version has moved the site\'s data forward, puts the backup taken before the update, at 2026-12-21T18:13:40Z, in place of everything saved on the site after it.',
+    'To keep what was saved, run in turn:',
+    typed(`export --whole --unlocked ${file}`, 'umask 077 && '),
+    typed('start'),
+    `${typed('update')}  # with the options the update was given, such as --major <major>; where it does not come up, again once a later release is out`,
+    `${typed(`import --replace ${file}`)}  # once that update has come up, and not before: Konzilo 0.42.0 takes the file, but cannot read data that has moved`,
+    typed('start'),
+    `The import takes the place of what is saved on the site meanwhile. Then remove ${file}, which holds every secret of the site.`,
+    'To let go of what was saved, run konzilo start alone, the second of these.',
+  ].join('\n');
+  writeFileSync(mark, `${JSON.stringify(state)}\n`);
+  const running = starting();
+  assert.equal(running.out, 'changed=0\n');
+  assert.ok(running.err.endsWith(`konzilo-install: an update begun on this server did not finish, and the site runs, so it is left as it is. ${way}\n`), running.err);
+  // One that does not run, as after a restart of the server, is not started unasked either.
+  const down = starting({ runs: false });
+  assert.deepEqual([down.status, down.out], [1, '']);
+  assert.ok(down.err.endsWith(`konzilo-install: an update begun on this server did not finish, and the site does not run, but is not started, since that may lose what was saved on it since. ${way}\nThen run the line again\n`), down.err);
+  // Where the update had passed, or its backup was being taken in again on a site that does not run
+  // since, konzilo start loses nothing that is not lost.
+  assert.equal(starting({ runs: false, inUse: '0.43.0' }).out, `ran ${command} start\nchanged=1\n`);
+  writeFileSync(mark, `${JSON.stringify({ ...state, backIn: { moved: ['service'], done: false } })}\n`);
+  assert.equal(starting({ runs: false }).out, `ran ${command} start\nchanged=1\n`);
+  assert.equal(starting().out, 'changed=0\n');
 }));
 
 test('holds the core\'s maintainers\' public key, as compose/ does, once, and carries the launcher and its release\'s pins as scripts/install-script.js writes them', () => {
