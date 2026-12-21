@@ -68,7 +68,8 @@ const USAGES = {
          maintainers' public key, /etc/konzilo/image-signing-key.pub, where the install line puts
          it, unless --key names another file, and starts the site, waiting until every container
          is up. It starts nothing while a restore on the server has not finished, and where an
-         update was stopped before it had passed, it brings the version before it back first.`,
+         update was stopped before it had passed, or bringing the version before it back failed, it
+         brings that version back first, and exits 4 where that fails.`,
   },
   update: {
     lines: ['konzilo update [--key <file>] [--release-only | --major <major> | --repository <address>]'],

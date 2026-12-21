@@ -9,8 +9,8 @@
 // archive's files in their place, which replaces no one's work, as a site is brought back onto a
 // new server (ADR 0099); where they name another major than this release's, the import is handed to
 // the newest release of theirs before anything is changed (src/update/hand-over.js). A site renamed
-// on the move takes its new name, which its organisation in Forgejo takes too. Then each volume is filled by a
-// step of its own, through a throwaway container with no network:
+// on the move takes its new name, which its organisation in Forgejo takes too. Then each volume is
+// filled by a step of its own, through a throwaway container with no network:
 //
 //   Forgejo's data   its database, each repository made bare from its bundle, its LFS objects,
 //                    its pictures and, in a whole archive, its keys (forgejo-data.js); then
@@ -157,8 +157,8 @@ const noRelease = async (major) => {
 // name another major than this release's, what takes the newest release of it into the release
 // store, and gives its version, or refuses, so that the import is handed to it, by an OtherMajor,
 // before anything is changed. `takingFiles()`: what runs as the folder is about to take the
-// archive's files, of this release's major, as a server records the release that runs them. Throws an ImportBroke where it broke once it had begun
-// to change the project.
+// archive's files, of this release's major, as a server records the release that runs them. Throws
+// an ImportBroke where it broke once it had begun to change the project.
 export async function importSite({ folder, file, unlock, replace = false, keep = [], changing = () => {}, releaseOf = noRelease, takingFiles = () => {}, docker = dockerOf({ folder }), log = () => {} }) {
   const project = docker.project();
   // The archive unlocked, every secret in it, which only its owner reads and nothing leaves behind.
