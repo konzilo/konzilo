@@ -110,7 +110,7 @@ test('names, as what made its data, the release an update that did not finish ha
   mkdirSync(join(folder, 'server'));
   git(folder, 'clone', '-q', site, server);
   const forgejo = (version) => databaseAt(0, `CREATE TABLE version (id INTEGER, version INTEGER);INSERT INTO version VALUES (1, ${version})`);
-  const mark = (state) => writeFileSync(join(folder, 'server', 'update-unfinished'), `${JSON.stringify({ inUse: coreVersion(), version: '98.7.6', data: { forgejo: { version: 305 }, service: 23 }, ...state })}\n`);
+  const mark = (state) => writeFileSync(join(folder, 'server', 'update-unfinished'), `${JSON.stringify({ at: '2026-12-17T12:00:00Z', from: 'a'.repeat(40), to: 'b'.repeat(40), inUse: coreVersion(), version: '98.7.6', moved: true, repository: false, hosts: [], backup: { destination: 1, snapshot: 'c'.repeat(64) }, data: { forgejo: { version: 305 }, service: 23 }, ...state })}\n`);
   const madeBy = async (parts, holds = ['site']) => {
     const { manifest } = await exportSite({ folder: server, file: mkdtempSync(join(folder, 'target-')), holds, kind: holds.includes('site') ? 'whole' : 'release', docker: dockerHanding(parts) });
     return manifest.core;
