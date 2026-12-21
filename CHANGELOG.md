@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A site that had published several times within the hour before it was stopped could fail to start again, `konzilo up` or an update saying that Typesense is unhealthy, or start with a field missing from search: Typesense 30.2 makes the search collections in its log again at each start, several at once, and could end or lose a field in doing so. It now makes them one at a time. A search alone answers as fast as before, many at once wait a little longer, and Typesense takes about half the memory.
+
 ## [0.42.0] – 2026-12-21
 
 ### Added

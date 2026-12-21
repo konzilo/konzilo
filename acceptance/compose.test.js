@@ -2189,6 +2189,10 @@ describe('a site in Compose', () => {
       assert.equal(site.state('oauth-client'), client);
       assert.equal(release(), was, 'and builds nothing again');
       assert.equal((await get(`${site.origin.site}/found-by-the-clock/`)).status, 200);
+      // Typesense read its log back on one thread, since more could end it there (ADR 0053), and
+      // search answers from the index it kept.
+      assert.match(site.compose('logs', '--no-log-prefix', 'typesense'), /Starting batch indexer with 1 threads\./);
+      assert.ok((await (await get(`${site.origin.site}/_konzilo/search?q=landscape`)).json()).found > 0, 'search answers');
     });
 
     // A start whose site has changed nothing its dependencies are installed from runs no npm: the
