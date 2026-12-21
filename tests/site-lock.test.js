@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -23,6 +23,18 @@ before(() => {
   bin = flockIn(join(folder, 'bin'));
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
+
+// Once no process has the number `pid`.
+const gone = async (pid) => {
+  for (;;) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return;
+    }
+    await new Promise((go) => setTimeout(go, 20));
+  }
+};
 
 let made = 0;
 const site = () => {
@@ -72,7 +84,32 @@ test('lets the next command go on where the one before it was killed, or the ser
   assert.ok(await holdSite(at, 'konzilo update', { env: env() }) > 2);
 });
 
-test('holds nothing for what a command starts, so that a program it left running holds up no other', async () => {
+// Docker, asked by a command that is killed, such as one whose SSH connection was lost, works on:
+// `docker compose up`, for one, goes on starting the site.
+test('holds the site for as long as a Docker command it runs works, though the command itself is killed', async () => {
+  const at = site();
+  const asked = join(folder, `asked-${made}`);
+  const docker = join(folder, `docker-${made}`);
+  mkdirSync(docker);
+  writeFileSync(join(docker, 'docker'), `#!/bin/sh\necho $$ >'${asked}.new'\nmv '${asked}.new' '${asked}'\nexec sleep 60\n`, { mode: 0o755 });
+  const code = `import { holdSite } from ${JSON.stringify(MODULE)}; import { dockerOf } from ${JSON.stringify(fileURLToPath(new URL('../src/archive/compose-project.js', import.meta.url)))}; await holdSite(${JSON.stringify(at)}, 'konzilo update'); dockerOf({ folder: ${JSON.stringify(at)} }).compose('up', '--wait');`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { env: env({ PATH: `${docker}:${bin}:${process.env.PATH}` }), stdio: 'ignore' });
+  while (!existsSync(asked)) await new Promise((go) => setTimeout(go, 20));
+  await new Promise((done) => {
+    child.once('exit', done);
+    child.kill('SIGKILL');
+  });
+  const pid = Number(readFileSync(asked, 'utf8'));
+  try {
+    await assert.rejects(holdSite(at, 'konzilo start', { env: env() }), SiteHeld);
+  } finally {
+    process.kill(pid);
+  }
+  await gone(pid);
+  assert.ok(await holdSite(at, 'konzilo start', { env: env() }) > 2);
+});
+
+test('holds nothing for any other program a command left running, so that it holds up no other', async () => {
   const at = site();
   const left = join(folder, `left-${made}`);
   const first = await holder(at, 'konzilo update', { code: `const { spawn } = await import('node:child_process'); const { writeFileSync } = await import('node:fs'); const one = spawn('sleep', ['60'], { stdio: 'ignore', detached: true }); writeFileSync(${JSON.stringify(left)}, String(one.pid));` });
@@ -90,7 +127,7 @@ test('goes on, taking nothing anew, where the command before it holds the site f
   const at = site();
   const first = await holder(at, 'konzilo restore');
   assert.equal(await holdSite(at, 'konzilo restore', { env: env({ KONZILO_HOLDS_SITE: '3' }) }), 3, 'the open file the release before handed on');
-  assert.equal(await holdSite(at, 'konzilo restore', { env: env({ KONZILO_HOLDS_SITE: 'line' }) }), null, 'held by the install line');
+  assert.equal(await holdSite(at, 'konzilo restore', { env: env({ KONZILO_HOLDS_SITE: '9' }) }), null, 'held by the install line, whose open file did not reach it');
   await first.end();
 });
 

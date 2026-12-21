@@ -50,6 +50,7 @@ export function makeRelease({ folder, version, key, node = '26.15.0', change }) 
     '#!/usr/bin/env node',
     `const said = { version: ${JSON.stringify(version)}, args: process.argv.slice(2), cwd: process.cwd(), node: process.execPath, pid: process.pid, env: {} };`,
     'for (const name of ["KONZILO_RELEASE", "KONZILO_CORE", "KONZILO_STORE", "KONZILO_SITE_DIR", "KONZILO_SITE", "KONZILO_RELEASE_ADDRESS"]) said.env[name] = process.env[name] ?? null;',
+    'if (process.env.STAND_IN_READS) { said.holds = process.env.KONZILO_HOLDS_SITE; const { readFileSync } = await import("node:fs"); try { said.read = readFileSync(Number(process.env.STAND_IN_READS), "utf8"); } catch { said.read = null; } }',
     'process.stdout.write(process.argv.includes("--version") ? `${said.version}\\n` : `${JSON.stringify(said)}\\n`);',
     'const at = process.argv.indexOf("--wait");',
     'const wait = at < 0 ? process.env.STAND_IN_WAITS : process.argv[at + 1];',

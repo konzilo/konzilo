@@ -14,8 +14,10 @@
 // Node takes no such lock itself: `flock` of util-linux, which every Debian and Ubuntu has, takes it
 // on the open file handed to it, where it stays once `flock` has ended. A command that hands itself
 // on to another release hands that open file on too (hand-over.js), as descriptor 3, with
-// KONZILO_HOLDS_SITE naming it, so that the site is held through the whole of it; the install line
-// sets KONZILO_HOLDS_SITE=line for the commands it runs, and holds the site itself.
+// KONZILO_HOLDS_SITE naming it, so that the site is held through the whole of it, and so does the
+// install line to the commands it runs, by the launcher (src/launcher/main.js). Each Docker command
+// that a command runs on the site has it too (compose-project.js), since Docker's goes on where the
+// command that asked is killed, so that the site is held until that has ended as well.
 
 import { spawnSync } from 'node:child_process';
 import { chownSync, constants, openSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -23,17 +25,15 @@ import { dirname, join } from 'node:path';
 
 import { Refusal } from '../archive/refusal.js';
 import { momentOf } from '../format/moment.js';
+import { HANDED, HOLDS_SITE } from '../launcher/main.js';
 import { siteRecord, storeOf } from '../launcher/store.js';
 
 // The lock's file for the site in `folder`.
 export const siteLockOf = (folder) => join(dirname(folder), 'command-lock');
 
-// What names the open file a command was handed the site's hold on, or `line` where the install
-// line holds it.
-export const HOLDS_SITE = 'KONZILO_HOLDS_SITE';
-
-// The descriptor a command is handed the open file as.
-export const HANDED = 3;
+// The descriptor of the open file by which this process holds a site, or null while it holds none.
+let holding = null;
+export const heldSite = () => holding;
 
 // That another command holds the site, or that it cannot be held, nothing changed.
 export class SiteHeld extends Refusal {}
@@ -44,12 +44,13 @@ const WORDS = 200;
 
 // Holds the site in `folder` for `command`, as a person writes it, such as `konzilo start`, until
 // this process ends: the descriptor of the open file that holds it, or null where the install line
-// holds it, or where the machine has no `flock`, which `log` says. A SiteHeld where another command
+// holds it and that file did not reach this process, or where the machine has no `flock`, which
+// `log` says. A SiteHeld where another command
 // holds it, or where the site no longer runs `release`, the release Konzilo's command picked to run
 // this one by before it could hold the site, since another command took the site to a newer one as
 // this one began.
 export async function holdSite(folder, command, { env = process.env, log = () => {}, release } = {}) {
-  if (env[HOLDS_SITE]) return env[HOLDS_SITE] === String(HANDED) ? HANDED : null;
+  if (env[HOLDS_SITE]) return (holding = env[HOLDS_SITE] === String(HANDED) ? HANDED : null);
   const file = siteLockOf(folder);
   let held;
   try {
@@ -80,5 +81,5 @@ export async function holdSite(folder, command, { env = process.env, log = () =>
   }
   const runs = release && siteRecord(storeOf(env), folder)?.release;
   if (runs && runs !== release) throw new SiteHeld(`the site was taken to Konzilo ${runs} as this command began by Konzilo ${release}, so ${command} changes nothing: run it again`);
-  return held;
+  return (holding = held);
 }

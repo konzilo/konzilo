@@ -508,7 +508,7 @@ test('holds the site through the whole of a command handed on to another release
     }
   });
   // Handed on by the install line's command, or by one that holds it, it takes nothing anew.
-  assert.equal((await runIn({ KONZILO_HOLDS_SITE: 'line' }, 'import', archive)).took?.version, '0.1.0');
+  assert.equal((await runIn({ KONZILO_HOLDS_SITE: '9' }, 'import', archive)).took?.version, '0.1.0');
 });
 
 test('takes an archive\'s files, and records the release that takes them, on a server\'s site new-site alone has made, whatever newer release of the major the address lists where it was handed on', async () => {

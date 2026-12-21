@@ -34,7 +34,7 @@
 // command did.
 
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, fstatSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
@@ -160,6 +160,24 @@ export async function releaseToRun({ site, asked = null, store, address, key, sa
   return version;
 }
 
+// What names the open file by which a server's site is held for the command run here
+// (src/update/site-lock.js), a descriptor of this program's, and the descriptor a release's command
+// is handed it as.
+export const HOLDS_SITE = 'KONZILO_HOLDS_SITE';
+export const HANDED = 3;
+
+// That open file's descriptor, by which the install line holds the site, where `env` names it and
+// it reached this program; else null.
+function heldBy(env) {
+  const fd = Number(env[HOLDS_SITE]);
+  if (!Number.isInteger(fd) || fd < HANDED) return null;
+  try {
+    return fstatSync(fd).isFile() ? fd : null;
+  } catch {
+    return null;
+  }
+}
+
 // Runs `command` by `node` with `args` in `cwd` and `env`, its standard streams this one's, and
 // `held`, an open file of this one's, where it is given, its descriptor 3: how it ended, { status,
 // signal }. A signal to end, given to this one, is handed on; an interrupt from the
@@ -229,7 +247,8 @@ if (process.argv[1] && realpathSync(resolve(process.argv[1])) === fileURLToPath(
     const cwd = process.cwd();
     const args = process.argv.slice(2);
     const run = await launch({ args, cwd, env: process.env, say });
-    const { status, signal } = await runCommand({ ...run, cwd });
+    const held = heldBy(process.env);
+    const { status, signal } = await runCommand({ ...run, cwd, held, env: held === null ? run.env : { ...run.env, [HOLDS_SITE]: String(HANDED) } });
     if (signal) process.kill(process.pid, signal);
     process.exitCode = status ?? 1;
   } catch (error) {

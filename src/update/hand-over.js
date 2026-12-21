@@ -27,14 +27,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { AddressSilence, listedReleases } from '../launcher/address.js';
-import { keyFileOf, runCommand } from '../launcher/main.js';
+import { HANDED, HOLDS_SITE, keyFileOf, runCommand } from '../launcher/main.js';
 import { compareMajors, compareVersions, majorOf, releaseToTake, versionOf } from '../launcher/pick.js';
 import { SignatureRefusal } from '../launcher/signatures.js';
 import { LauncherRefusal, siteOf } from '../launcher/site.js';
 import { commandOf, coreOf, failedReleases, FetchFailure, fetchRelease, nodeFromImage, holdRelease, recordFailed, recordUse, siteRecord, stored, storeOf } from '../launcher/store.js';
 import { Refusal } from '../archive/refusal.js';
 import { coreVersion } from '../archive/version.js';
-import { HANDED, HOLDS_SITE } from './site-lock.js';
 import { endUnfinishedUpdate } from './update.js';
 import { unfinishedUpdate } from './update-mark.js';
 

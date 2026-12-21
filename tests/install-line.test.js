@@ -711,7 +711,7 @@ test('holds the site while it runs, and refuses, changing nothing, while a comma
   const env = { PATH: `${flockIn(join(root, 'bin'))}:${process.env.PATH}` };
   // A second run while the first goes on, and a command that asks for the site as Konzilo's do.
   const both = line([], `${owner}; hold_site; hold_site; echo "held=$KONZILO_HOLDS_SITE"; exec 8<"$SITE_LOCK"; flock -n 8 || echo refused; KONZILO_INSTALL_SOURCED=1 bash -c 'source "$0"; ${owner}; hold_site; echo changed' "$0"`, { root, env });
-  assert.equal(both.out, 'held=line\nrefused\n');
+  assert.equal(both.out, 'held=9\nrefused\n');
   const [command, since] = readFileSync(file, 'utf8').split('\n');
   assert.equal(command, 'the install line');
   assert.match(since, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
