@@ -28,7 +28,7 @@ import { join } from 'node:path';
 import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
 import { firstPassword } from '../src/archive/first-password.js';
-import { importSite, OtherMajor } from '../src/archive/import.js';
+import { importSite, LaterRelease, OtherMajor } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
 import { Refusal } from '../src/archive/refusal.js';
 import { restoreSaid, restoreSite, snapshotsOf } from '../src/archive/restore.js';
@@ -47,8 +47,9 @@ const [command, ...rest] = args;
 const folder = process.cwd();
 
 const onServer = existsSync(join(folder, 'server.env'));
-// On a server, `import` and `restore` are handed to the release that is to run them, which records
-// itself as the one in use (src/update/hand-over.js), and end as it ended.
+// On a server, `import` and `restore` run at the release in use, or are handed to the one what they
+// bring back needs, which records itself as the one in use (src/update/hand-over.js), and end as it
+// ended.
 let held = null;
 const handing = commandHandOver({ folder, args, log, held: () => held });
 // On a server, a command that changes the site holds it against any other until it ends, once what
@@ -61,8 +62,8 @@ const endAs = ({ status, signal }) => {
   if (signal) process.kill(process.pid, signal);
   process.exit(status ?? 1);
 };
-const toNewest = async () => {
-  const ended = await handing.toNewest();
+const atFitting = async () => {
+  const ended = await handing.toFitting();
   if (ended) endAs(ended);
 };
 
@@ -96,10 +97,10 @@ try {
   } else if (command === 'import') {
     const { file, replace, identities } = importRequest(rest);
     await hold();
-    await toNewest();
+    await atFitting();
     const unlock = await unlockFor(file, identities);
     const manifest = await importSite({ folder, file, unlock, replace, log, ...handing.files });
-    handing.done();
+    handing.done(manifest);
     log(`imported the site ${manifest.site}, as made ${manifest.made}. Start it with: ${onServer ? 'konzilo start' : 'docker compose up --wait'}`);
     if (manifest.visitorsLeftOnServer) log('the archive held no visitors\' data, no form\'s submission and no consent record: the export left it on the server. Changes made here go back to the live site as code, through the site repository, never as an archive');
     if (manifest.kind === 'scrubbed') log('the archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
@@ -107,7 +108,7 @@ try {
     const request = restoreRequest(rest);
     if (!request.list) {
       await hold();
-      await toNewest();
+      await atFitting();
     }
     // On a server, the core's images the site pins are checked before the backup's runs, and the
     // restore is marked until it has finished, so that nothing starts a site it left half made.
@@ -119,7 +120,7 @@ try {
     } else {
       const restore = (changing) => restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing, files: handing.files, server: onServer });
       const restored = await (onServer ? markedRestore(folder, restore) : restore());
-      handing.done();
+      handing.done(restored.manifest);
       for (const line of restoreSaid(restored, request.destination, { server: onServer })) log(line);
       process.stdout.write(`${restored.snapshot.id}\n`);
     }
@@ -159,7 +160,7 @@ try {
     process.stderr.write(`konzilo: ${error.message}\nTry 'konzilo${own} --help' for more information.\n`);
     process.exit(2);
   }
-  if (error instanceof OtherMajor) endAs(await handing.toMajor(error));
+  if (error instanceof OtherMajor || error instanceof LaterRelease) endAs(await handing.toRelease(error));
   if (error instanceof PassphraseRefusal && error.interrupted) process.exit(130);
   // An update that did not come up, or was stopped half way, after the previous version came back,
   // 3, or not, 4, as its help says, for a timer to tell from a refusal, which changed nothing.

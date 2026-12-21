@@ -8,7 +8,8 @@
 // made, as the install line makes one with no repository, and lacks the archive's commit, takes the
 // archive's files in their place, which replaces no one's work, as a site is brought back onto a
 // new server (ADR 0099); where they name another major than this release's, the import is handed to
-// the newest release of theirs before anything is changed (src/update/hand-over.js). A site renamed
+// the newest release of theirs, and where a later release made the archive, to one that reads it,
+// before anything is changed (src/update/hand-over.js). A site renamed
 // on the move takes its new name, which its organisation in Forgejo takes too. Then each volume is
 // filled by a step of its own, through a throwaway container with no network:
 //
@@ -39,7 +40,7 @@ import { folderTar } from './files.js';
 import { forgejoVolume, IMPORT_FOLDER } from './forgejo-data.js';
 import { readArchive } from './index.js';
 import { ownFolder } from './own-folder.js';
-import { Refusal } from './refusal.js';
+import { ArchiveRefusal, Refusal } from './refusal.js';
 import { archiveFiles, bundleHead, holdsCommit, holdsNewSiteAlone, takeArchiveFiles } from './site-repository.js';
 import { coreVersion } from './version.js';
 
@@ -53,6 +54,15 @@ export class OtherMajor extends Error {
   constructor({ major, version }) {
     super(`the archive's site files name ${major}, another major than that of Konzilo ${coreVersion()}`);
     this.major = major;
+    this.version = version;
+  }
+}
+
+// An import of an archive a later release than this one made, which hands itself to `version`, a
+// release that reads it, which the release store holds, nothing changed; `message` says why.
+export class LaterRelease extends Error {
+  constructor({ version, why }) {
+    super(why);
     this.version = version;
   }
 }
@@ -156,10 +166,14 @@ const noRelease = async (major) => {
 // `releaseOf(major)`: on a server, where the site's folder is to take the archive's files, and they
 // name another major than this release's, what takes the newest release of it into the release
 // store, and gives its version, or refuses, so that the import is handed to it, by an OtherMajor,
-// before anything is changed. `takingFiles()`: what runs as the folder is about to take the
+// before anything is changed. `laterOf({ core, takesFiles })`: likewise, of an archive the release
+// `core` made, later than this one, whose data this one cannot read, `takesFiles` whether a server's
+// site may take its files: what takes a release that reads it into the store, and gives { version,
+// why }, or refuses, so that the import is handed to it, by a LaterRelease; null where nothing
+// does, and the archive is refused. `takingFiles()`: what runs as the folder is about to take the
 // archive's files, of this release's major, as a server records the release that runs them. Throws
 // an ImportBroke where it broke once it had begun to change the project.
-export async function importSite({ folder, file, unlock, replace = false, keep = [], changing = () => {}, releaseOf = noRelease, takingFiles = () => {}, docker = dockerOf({ folder }), log = () => {} }) {
+export async function importSite({ folder, file, unlock, replace = false, keep = [], changing = () => {}, releaseOf = noRelease, laterOf = null, takingFiles = () => {}, docker = dockerOf({ folder }), log = () => {} }) {
   const project = docker.project();
   // The archive unlocked, every secret in it, which only its owner reads and nothing leaves behind.
   const own = await ownFolder('konzilo-import-');
@@ -167,12 +181,19 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
   try {
     const unpacked = join(work, 'archive');
     log(`reading ${file}`);
-    const manifest = await readArchive(resolve(file), { into: unpacked, core: coreVersion(), forgejo: project.forgejo, unlock });
+    // A server's site whose folder holds no one's work yet, whose files an archive's may replace.
+    const mayTakeFiles = async () => existsSync(join(folder, 'server.env')) && !holdsOwnTemplates(folder) && await holdsNewSiteAlone(folder);
+    let manifest;
+    try {
+      manifest = await readArchive(resolve(file), { into: unpacked, core: coreVersion(), forgejo: project.forgejo, unlock });
+    } catch (error) {
+      if (!laterOf || !(error instanceof ArchiveRefusal) || error.core === null) throw error;
+      throw new LaterRelease(await laterOf({ core: error.core, takesFiles: await mayTakeFiles() }));
+    }
     const bundle = join(unpacked, 'site.bundle');
     const site = manifest.holds.includes('site');
     const bundled = site && await holdsCommit(folder, await bundleHead(bundle, work));
-    // A server's site whose folder holds no one's work yet, whose files the archive's then replace.
-    const takesFiles = site && !bundled && existsSync(join(folder, 'server.env')) && !holdsOwnTemplates(folder) && await holdsNewSiteAlone(folder);
+    const takesFiles = site && !bundled && await mayTakeFiles();
     const refusal = refusalOf(manifest, project, { bundled: bundled || takesFiles });
     if (refusal) throw new ImportRefusal(refusal);
     const volumes = Object.values(project.volumes);

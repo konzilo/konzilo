@@ -53,10 +53,10 @@ import { holdsOwnTemplates } from '../built-in-templates.js';
 import { momentOf } from '../format/moment.js';
 import { AddressSilence, listedReleases, RELEASE_ADDRESS } from '../launcher/address.js';
 import { SERVER_KEY } from '../launcher/main.js';
-import { compareMajors, MAJOR_FORM, majorOf, releaseToTake } from '../launcher/pick.js';
+import { compareMajors, compareVersions, MAJOR_FORM, majorOf, releaseToTake } from '../launcher/pick.js';
 import { LauncherRefusal, MAJOR } from '../launcher/site.js';
 import { SignatureRefusal } from '../launcher/signatures.js';
-import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, holdRelease, recordFailed, recordUse, siteRecord, storeOf, updateMarkOf } from '../launcher/store.js';
+import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, holdRelease, recordFailed, recordUp, recordUse, siteRecord, storeOf, updateMarkOf } from '../launcher/store.js';
 import { restoreChoice } from './choice.js';
 import { markedRestore, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
@@ -108,9 +108,10 @@ const hadPassed = (state, inUse) => inUse === state.version && state.version !==
 // Ends the update begun on the server in the site's folder `folder` that has not finished, where
 // there is one, as an import or a restore by the release `running` has made the site anew after it:
 // puts the previous files back, where the folder is still at the update's and it had not passed,
-// since they were made for the version it was to start; lets the repository it named go; and takes
-// its mark away.
-export function endUnfinishedUpdate(folder, { running, log = () => {}, git = gitOf(folder) }) {
+// since they were made for the version it was to start; lets the repository it named go; has
+// `failed(version)` record the release it took as one that did not come up on the site; and takes its
+// mark away.
+export function endUnfinishedUpdate(folder, { running, log = () => {}, failed = () => {}, git = gitOf(folder) }) {
   const state = unfinishedUpdate(folder);
   if (!state) return;
   if (hadPassed(state, running)) {
@@ -121,6 +122,7 @@ export function endUnfinishedUpdate(folder, { running, log = () => {}, git = git
       log(`brought the site's files back to ${state.from.slice(0, 8)}, as they were before the update to Konzilo ${state.version}, which did not finish`);
     }
     if (state.repository) git.unname();
+    if (![state.inUse, running].includes(state.version)) failed(state.version);
   }
   forgetUnfinishedUpdate(folder);
 }
@@ -401,6 +403,15 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     // Records that `version` did not come up on the site, and the releases that did not.
     recordFailed: (version) => recordFailed(store, folder, version),
     failedReleases: () => failedReleases(store, folder),
+    // What brought the site back since it last came up, an import or a restore: { by, core, untried,
+    // before }, as the store's siteRecord() has each, `untried` whether the release in use has yet
+    // to come up on it; or null.
+    brought: () => {
+      const { brought, untried = false, before = null } = siteRecord(store, folder) ?? {};
+      return brought ? { ...brought, untried, before } : null;
+    },
+    // Records that the release in use has come up on the site.
+    recordUp: () => recordUp(store, folder),
     // Starts the release in `at`, and starts again, where `recreate` asks, each program that reads
     // the site's files, which it reads as it starts.
     up(at, { recreate = false } = {}) {
@@ -521,6 +532,23 @@ export async function checkImages(server, { log = () => {} } = {}) {
 // mark, `begun`, says, and which bringing it back takes in again.
 const restoreLeft = (server, begun) => (begun?.backIn && !begun.backIn.done ? null : server.restoreUnfinished());
 
+// What the words of a start that failed end with, on the server of `server`, where an import or a
+// restore brought the site back and it has not come up since: a way back that works. Where the
+// release in use is what is new, since it had not run the site and a release before it made what was
+// brought back, it is recorded as one that did not come up, so that the same command run again
+// brings the site back at another (hand-over.js); else the release is known to run that site.
+function wayBack(server) {
+  const brought = server.brought();
+  if (!brought) return '';
+  const inUse = server.inUse();
+  const { by, core, untried, before } = brought;
+  const [which, other] = by === 'restore' ? ['backup', 'konzilo restore --replace <snapshot>, of those konzilo restore --list lists'] : ['archive', 'konzilo import --replace <archive>'];
+  if (!untried || compareVersions(core, inUse) >= 0) return `. Once that is put right, run konzilo start again; or bring another ${which} back, by ${other}`;
+  const at = before && majorOf(before) === majorOf(inUse) && !server.failedReleases().includes(before) ? `Konzilo ${before}, the release before it` : `the newest other release of ${majorOf(inUse)}`;
+  server.recordFailed(inUse);
+  return `. Where that is no fault of Konzilo ${inUse}'s, put it right, and run konzilo start again. Konzilo ${inUse} had not run this site before, so it is recorded as one that did not come up on it: konzilo ${by} --replace, run again, brings the site back at ${at}, given ${by === 'restore' ? 'the ID of an earlier snapshot, of those konzilo restore --list lists,' : 'an archive an earlier release made,'} where that release cannot read this one`;
+}
+
 // Starts the site of `server`, as serverOf() gives it, once the signatures of the images of the
 // release in use check: { release }. Where an update begun on the server did not finish, it
 // finishes one that came up, and else brings the previous version back, which starts it, refusing
@@ -540,8 +568,9 @@ export async function startSite(server, { log = () => {}, replace = false } = {}
     server.up(server.core);
   } catch (error) {
     const failed = server.failing().map(({ said }) => said);
-    throw new UpdateRefusal(`the site did not start: ${(failed.length > 0 ? failed : [lastWords(error)]).join('; ')}`);
+    throw new UpdateRefusal(`the site did not start: ${(failed.length > 0 ? failed : [lastWords(error)]).join('; ')}${wayBack(server)}`);
   }
+  server.recordUp();
   return { release: releaseOf(files[0]) };
 }
 
@@ -603,7 +632,8 @@ function lossRefused(server, state, { opening, command, down }) {
 // state, the site running it as it is. Else { broughtBack: true, state, opening, files }, the state
 // bringBack() brings back from, what its words open with, and whether it brings the files back; or
 // a refusal, nothing changed, where that would lose what was saved or changed since, what was saved
-// lost only where `replace` says that it may be.
+// lost only where `replace` says that it may be. The release of one to be brought back is recorded
+// as one that did not come up on the site, whatever stopped it.
 async function resumeUpdate(server, { log, command, replace }) {
   const state = server.unfinishedUpdate();
   if (!state) return null;
@@ -627,6 +657,7 @@ async function resumeUpdate(server, { log, command, replace }) {
   await checkImages(server, { log });
   if (!replace) lossRefused(server, state, { opening: down ? `${opening}, and is not up: ${down.join('; ').replace(/\.$/, '')}` : opening, command, down });
   log(`${opening}: bringing Konzilo ${state.inUse}, at ${state.from.slice(0, 8)}, back`);
+  if (state.version !== state.inUse) server.recordFailed(state.version);
   return { broughtBack: true, state, opening, files };
 }
 

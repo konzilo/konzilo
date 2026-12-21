@@ -104,12 +104,12 @@ export function manifestFrom(text, { format, core, forgejo }) {
   if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)) throw unreadable('it is not an object');
   if (!Number.isInteger(manifest.format) || manifest.format < 1) throw unreadable('its format is not a whole number');
   if (manifest.format > format) {
-    throw new ArchiveRefusal('newer-format', `this archive is of format ${manifest.format}, newer than format ${format}, the newest this Konzilo, ${core}, reads. Import it with the core that made it${isVersion(manifest.core) ? `, ${manifest.core},` : ''} or a later one`);
+    throw new ArchiveRefusal('newer-format', `this archive is of format ${manifest.format}, newer than format ${format}, the newest this Konzilo, ${core}, reads. Import it with the core that made it${isVersion(manifest.core) ? `, ${manifest.core},` : ''} or a later one`, { core: isVersion(manifest.core) ? manifest.core : null });
   }
   if (!isVersion(manifest.core)) throw unreadable('it names no version of the core that made it');
   if (!isVersion(manifest.forgejo)) throw unreadable('it names no version of the Forgejo that made it');
   if (compareVersions(manifest.core, core) > 0) {
-    throw new ArchiveRefusal('newer-core', `this archive was made by Konzilo ${manifest.core}, newer than this one, ${core}, and the service's data only goes forward. Import it with Konzilo ${manifest.core} or later, of the major ${majorOf(manifest.core)}: Konzilo's command takes the newest release of the major a site's package.json names as engines.konzilo for an import, on a computer and on a server alike, once the release address lists it`);
+    throw new ArchiveRefusal('newer-core', `this archive was made by Konzilo ${manifest.core}, newer than this one, ${core}, and the service's data only goes forward. Import it with Konzilo ${manifest.core} or later, of the major ${majorOf(manifest.core)}: Konzilo's command takes one that reads it, on a computer and on a server alike, where the site's package.json names that major as engines.konzilo, once the release address lists it`, { core: manifest.core });
   }
   if (compareVersions(manifest.forgejo, forgejo) > 0) {
     throw new ArchiveRefusal('newer-forgejo', `this archive was made with Forgejo ${manifest.forgejo}, newer than ${forgejo}, the one this Konzilo pins, and Forgejo's database only goes forward. Import it with a core that pins Forgejo ${manifest.forgejo} or later`);

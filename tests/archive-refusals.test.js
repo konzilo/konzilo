@@ -53,11 +53,13 @@ test('refuses an archive from a newer core, naming both, and reads one from an o
   for (const newer of ['0.33.0', '0.32.1', '1.0.0']) {
     const refused = await refusal([manifestMember(manifest(FILES, { core: newer })), ...fileMembers()]);
     assert.equal(refused.code, 'newer-core', newer);
+    assert.equal(refused.core, newer, 'by which a server takes one that reads it');
     assert.match(refused.message, new RegExp(`Konzilo ${newer.replaceAll('.', '\\.')}, newer than this one, 0\\.32\\.0`));
   }
-  // Konzilo's command takes the newest release of the site's major, so the archive of a release of
-  // that major is never refused there; one of a later major waits for the site's own.
-  assert.match((await refusal([manifestMember(manifest(FILES, { core: '0.33.0' })), ...fileMembers()])).message, /Import it with Konzilo 0\.33\.0 or later, of the major 0\.33: Konzilo's command takes the newest release of the major a site's package\.json names as engines\.konzilo for an import, on a computer and on a server alike, once the release address lists it$/);
+  // Konzilo's command runs the newest release of the site's major on a computer, and takes the one an
+  // archive needs on a server, so the archive of a release of that major is refused there only where
+  // none that reads it is out; one of a later major waits for the site's own.
+  assert.match((await refusal([manifestMember(manifest(FILES, { core: '0.33.0' })), ...fileMembers()])).message, /Import it with Konzilo 0\.33\.0 or later, of the major 0\.33: Konzilo's command takes one that reads it, on a computer and on a server alike, where the site's package\.json names that major as engines\.konzilo, once the release address lists it$/);
   const file = join(folder, 'older-core.konzilo');
   writeFileSync(file, tar([manifestMember(manifest(FILES, { core: '0.9.10' })), ...fileMembers()]));
   assert.equal((await readArchive(file, { into: join(folder, 'older-core'), ...READER })).core, '0.9.10', 'by numbers, not as text');

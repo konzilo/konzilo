@@ -208,7 +208,7 @@ export async function launch({ args, cwd, env, say }) {
   given.KONZILO_RELEASE_ADDRESS = address;
   const key = readFileSync(keyFileOf(env), 'utf8');
   const version = await releaseToRun({ site, asked: site ? null : majorAsked(args), store, address, key, say, server });
-  recordUse(store, site?.folder ?? null, version);
+  recordUse(store, site?.folder ?? null, version, { untried: Boolean(site?.server) });
   removeUnused(store);
   const core = coreOf(store, version);
   let node = process.execPath;

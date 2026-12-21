@@ -45,7 +45,9 @@ const USAGES = {
     text: `import   makes this folder's Compose project the site the archive holds, refusing a project that
          holds data unless given --replace, which stops it and removes its data first. A locked
          archive opens with the secret key in the file --identity names, or with its passphrase,
-         typed when asked.`,
+         typed when asked. On a server it runs at the release in use, and hands itself to another,
+         saying which and why, only where the archive or the site's files need one, or the one in
+         use did not come up on the site.`,
   },
   restore: {
     lines: [
@@ -60,7 +62,8 @@ const USAGES = {
          first checks the signatures of the images of the release in use against the core's
          maintainers' public key, /etc/konzilo/image-signing-key.pub, unless --key names another
          file, as start does, before it runs any of them, and marks the restore beside the site's
-         folder until it has finished, while which neither start nor update starts the site.`,
+         folder until it has finished, while which neither start nor update starts the site; and it
+         runs at the release in use, or another where it needs one, as import does.`,
   },
   start: {
     lines: ['konzilo start [--key <file>] [--replace]'],
