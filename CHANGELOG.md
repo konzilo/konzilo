@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.43.0] – 2026-12-21
+
 ### Added
 
 - `konzilo start` and `konzilo update` take `--replace`, which brings the version before an update that was stopped back though what was saved on the site since goes, by the backup taken before the update. Without it, both refuse where that would happen, change nothing, say from when, and give each way on with its commands: to finish the update, to let what was saved go, or to keep it for a later release. (ADR 0013)
