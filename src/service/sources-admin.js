@@ -91,6 +91,7 @@ export function sourcesPage({ store, sources, site, record = () => null, adminOf
         const done = await sources.confirm(name, by, given.at);
         if (done.none) return answerJson(outgoing, 409, { held: false });
         if (done.held) return answerJson(outgoing, 409, { held: done.held });
+        if (done.off) return answerJson(outgoing, 409, { off: true });
         if (done.paused) return answerJson(outgoing, 423, { purging: true });
         if (done.failure) return answerJson(outgoing, NOT_WRITTEN.has(done.failure.kind) ? 502 : 409, { failure: done.failure });
         return answerJson(outgoing, 200, { written: true });

@@ -639,6 +639,43 @@ describe('the data sources\' duty', () => {
     assert.ok(pathOf('r1'));
   });
 
+  // A run that removes both rows of a dataset the source wrote, held.
+  const heldRemoval = async () => {
+    answers.push({ answer: { rows: { 'share-price': { put: [price('2026-12-01', 1), price('2026-12-02', 2)] } } } });
+    await duty.run();
+    answers.push({ answer: { rows: { 'share-price': { remove: [{ date: '2026-12-01' }, { date: '2026-12-02' }] } } } });
+    await later();
+    return records.of('exchange').held;
+  };
+
+  test('a run held back whose source is turned off once an Admin has confirmed it, before it is written, is not written, and stays held', async () => {
+    const held = await heldRemoval();
+    const before = commits.length;
+    reached = () => records.setOff('exchange', true);
+    assert.deepEqual(await duty.confirm('exchange', 'anna', held.at), { off: true });
+    reached = () => {};
+    assert.equal(commits.length, before);
+    assert.deepEqual(control.grants(), []);
+    assert.equal(records.of('exchange').held.at, held.at);
+    assert.deepEqual(await duty.confirm('exchange', 'anna', held.at), { written: true }, 'and one held while its source is off is the Admin\'s to confirm');
+  });
+
+  test('a source turned off as its confirmed run is written is settled once the run is written and kept', async () => {
+    const held = await heldRemoval();
+    let settled = null;
+    let stillHeld = 'not settled';
+    reached = (method) => {
+      if (method !== 'POST' || settled !== null) return;
+      records.setOff('exchange', true);
+      settled = duty.settled('exchange').then(() => {
+        stillHeld = records.of('exchange').held;
+      });
+    };
+    assert.deepEqual(await duty.confirm('exchange', 'anna', held.at), { written: true });
+    await settled;
+    assert.equal(stillHeld, null, 'the run was kept as written before the source was settled');
+  });
+
   test('a source turned off as its run is written is settled once the run is written and kept, and one with no write under way at once', async () => {
     await duty.settled('exchange');
     answers.push({ answer: { posts: [release('r1')], state: 1 } });

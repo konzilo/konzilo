@@ -1152,6 +1152,7 @@
   "sources.replaced": "This held run was replaced by a later one, or is held no longer. Look again before you confirm.",
   "sources.confirmFailed": "The held run could not be written: {reason}",
   "sources.confirmUnfit": "The held run no longer fits the site description, and was not written: {reason}",
+  "sources.confirmOff": "Not written, since the data source was turned off. The run is still held back.",
   "sources.confirmPaused": "Not written, since an Admin’s purge waits or runs. Try again once it has ended.",
   "sources.confirmNotAsked": "Could not confirm it just now.",
   "sources.lookAgain": "Look again",

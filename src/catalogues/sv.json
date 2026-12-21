@@ -1152,6 +1152,7 @@
   "sources.replaced": "Den här tillbakahållna körningen har ersatts av en senare, eller hålls inte längre tillbaka. Se efter igen innan du bekräftar.",
   "sources.confirmFailed": "Den tillbakahållna körningen kunde inte skrivas: {reason}",
   "sources.confirmUnfit": "Den tillbakahållna körningen passar inte längre webbplatsbeskrivningen och skrevs inte: {reason}",
+  "sources.confirmOff": "Skrevs inte, eftersom datakällan har stängts av. Körningen hålls fortfarande tillbaka.",
   "sources.confirmPaused": "Skrevs inte, eftersom en Admins rensning väntar eller pågår. Försök igen när den är klar.",
   "sources.confirmNotAsked": "Gick inte att bekräfta den just nu.",
   "sources.lookAgain": "Se efter igen",
