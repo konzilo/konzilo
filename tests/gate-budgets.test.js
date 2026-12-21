@@ -19,7 +19,7 @@ const C = 'acceptance/compose.test.js';
 const D = 'acceptance/documents.test.js';
 
 // What every file runs on, the same in each gate here.
-const machine = { shared: 't', resolved: 'r', images: 'i', packages: 'p', node: 'v26', docker: '29', browsers: 'b', system: 's', profile: 'ceilings' };
+const machine = { shared: 't', resolved: 'r', images: 'i', packages: 'p', node: 'v26', docker: '29', browsers: 'b', system: 's' };
 const own = { [A]: 'a', [B]: 'b', [C]: 'c', [D]: 'd' };
 
 // The events of the gate `id`: each run of `runs` a file's [file, result, seconds, budget in

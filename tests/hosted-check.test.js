@@ -33,7 +33,7 @@ const plan = planOf({
 const groupOf = (file) => plan.groups.find(({ files }) => files.includes(file)).group;
 
 const run = (attempt = 1) => ({ id: 4242, attempt, commit: COMMIT, path: '.github/workflows/hosted-trial.yml' });
-const identity = { parts: { shared: 't', resolved: 'r', images: 'i', packages: 'p', node: 'v26.15.0', docker: 'd', browsers: 'b', system: 'linux', profile: 'ceilings' }, own: { [A]: 'a', [B]: 'b', [C]: 'c', [K]: 'k' } };
+const identity = { parts: { shared: 't', resolved: 'r', images: 'i', packages: 'p', node: 'v26.15.0', docker: 'd', browsers: 'b', system: 'linux' }, own: { [A]: 'a', [B]: 'b', [C]: 'c', [K]: 'k' } };
 
 // A group's result as its job writes it: each of `runs` [file, result, seconds, engines, second].
 const result = (group, runs, { attempt = 1, at = plan } = {}) => resultOf({

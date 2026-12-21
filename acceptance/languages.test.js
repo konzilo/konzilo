@@ -27,10 +27,7 @@ import { pdfOf } from '../tests/lib/pdf.js';
 import { declared, FORM, POSTS, PUBLISHER, TERMS, TITLE, translated, writeTwoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES, openNew } from './lib/editor.js';
 import { saveSeen } from './lib/saved.js';
-import { makeSite, openEditor, runUnder, signIn } from './lib/site.js';
-
-// Free of the product's ceilings, which are not what this file proves (ADR 0014).
-runUnder('free');
+import { makeSite, openEditor, signIn } from './lib/site.js';
 
 // What an editor writes in each language, by collection: a category, and a post of every type, the
 // article in that category.

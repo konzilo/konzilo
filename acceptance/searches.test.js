@@ -16,10 +16,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 
 import { ENGINES } from './lib/editor.js';
-import { fileIn, keptSignIn, makeSite, runUnder, sessionAs } from './lib/site.js';
-
-// Free of the product's ceilings, which are not what this file proves (ADR 0014).
-runUnder('free');
+import { fileIn, keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 const PAGE = '/_konzilo/searches-without-results';
 // What a visitor's browser sends that no file may hold.
