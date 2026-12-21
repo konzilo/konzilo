@@ -40,11 +40,12 @@ const NOT_WRITTEN = new Set([SOURCE_FAILURES.NOT_SAVED, SOURCE_FAILURES.DATASET_
 // longer fits the site description, `invalid` or `too-large` with its reasons, 423 `{ purging: true }`
 // while an Admin's purge waits or runs, and 502 `{ failure }`, `not-saved` or `dataset-too-large`,
 // where it could not be written. A request without `at` as text is answered 400. A run at once,
-// `POST …/<name>/run`, is answered once it is over, 200 with how it went, `ran`, `succeeded`, `held` or `failed`, with the
-// `failure` kept where it failed, beside the sources as they then stand; or refused: 409
-// `{ off: true }` for a source turned off, and 409 `{ paused: true }` while an Admin's purge waits
-// or runs, or where one came in the middle of the run, which is then kept as no run at all; or 502
-// `{ broke: true }` where the run broke off without an outcome, which the service's log says why.
+// `POST …/<name>/run`, is answered once it is over, 200 with how it went, `ran`, `succeeded`,
+// `held` or `failed`, with the `failure` kept where it failed, beside the sources as they then
+// stand; or refused: 409 `{ off: true }` for a source turned off, and 409 `{ paused: true }` while
+// an Admin's purge waits or runs, or where one came in the middle of the run, which is then kept as
+// no run at all; or 502 `{ broke: true }` where the run broke off without an outcome, which the
+// service's log says why.
 // A save that turns a source off, `PUT …/<name>` with `off` true, is answered once no run of the
 // source is being written, with the sources as they then stand: a run under way is kept as no run
 // at all from then on, so that nothing is written or kept of a source after its Admin is told it
