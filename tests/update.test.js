@@ -627,7 +627,7 @@ test('brings the previous version back at the next start or update, where an upd
   // Its release is recorded as one that did not come up, whatever stopped it.
   assert.deepEqual(starting.steps, [`look at 0.43.1 since ${TAKEN}`, 'verify', 'failed 0.43.1', 'stop', 'mark', 'reset', 'data', 'mark', 'restore', 'mark', 'up', 'unmark']);
   assert.deepEqual(starting.ups, [{ release: '0.43.0', recreate: true }]);
-  assert.ok(said.includes(`${resumed}: bringing Konzilo 0.43.0, at aaaaaaaa, back`), said.join('\n'));
+  assert.ok(said.includes(`${resumed}, and its new version is not up: editors has not started: bringing Konzilo 0.43.0, at aaaaaaaa, back`), said.join('\n'));
   assert.ok(said.includes('Konzilo 0.43.0, at aaaaaaaa, runs again, with the site as the backup taken before the update held it, since the service\'s data had moved forward, so that what was saved after it was taken, at 2026-12-17T12:00:00Z, is gone; the backup taken before the update is the snapshot ffffffff of backup destination 1'), said.join('\n'));
   // An update finds it too, brings the previous version back, and updates nothing this time; the
   // folder's repository as it was where the update had named one.

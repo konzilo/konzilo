@@ -208,8 +208,9 @@ export async function resumeUpdate(server, { log, command, replace }) {
   }
   const resetsFiles = filesGoBack(server, state, { opening, command: replace ? `${command} --replace` : command });
   await checkImages(server, { log });
-  if (!replace) lossRefused(server, state, { opening: down ? `${opening}, and its new version is not up: ${down.join('; ').replace(/\.$/, '')}` : opening, command, down });
-  log(`${opening}: bringing Konzilo ${state.inUse}, at ${state.from.slice(0, 8)}, back`);
+  const why = down ? `${opening}, and its new version is not up: ${down.join('; ').replace(/\.$/, '')}` : opening;
+  if (!replace) lossRefused(server, state, { opening: why, command, down });
+  log(`${why}: bringing Konzilo ${state.inUse}, at ${state.from.slice(0, 8)}, back`);
   if (state.version !== state.inUse) noteFailed(server, state.version, log);
   return { finished: false, state, opening, resetsFiles };
 }
