@@ -34,6 +34,7 @@ describe('what a status says', () => {
     assert.deepEqual(draft.details, []);
     assert.equal(statusWords({ status: 'held-back', at: '2026-11-10T09:00:00Z', heldBy: heldBy('moment', { at: '2026-11-10T09:00:00Z' }) }, moment).words, 'Held back: goes live <2026-11-10T09:00:00Z> with its publishing set, when ‘The press release’ is due.');
     assert.equal(statusWords({ status: 'held-back', at: null, heldBy: heldBy('refused') }, moment).words, 'Held back: waits for its publishing set, since ‘The press release’ cannot be published.');
+    assert.equal(statusWords({ status: 'held-back', at: null, heldBy: heldBy('unconfirmed') }, moment).words, 'Held back: waits for its publishing set, until Forgejo has confirmed who saved ‘The press release’.');
     assert.equal(statusWords({ status: 'held-back', at: null, heldBy: heldBy('triggers') }, moment).words, 'Held back: waits for its publishing set, since ‘The press release’ waits for its triggers.');
     const translation = statusWords({ status: 'held-back', at: null, heldBy: heldBy('draft', { translation: true, title: 'Pressmeddelandet' }) }, moment);
     assert.equal(translation.words, 'Held back: waits for its publishing set, since its translation ‘Pressmeddelandet’ is still a draft. To let it go out alone, turn off ‘Publish the translations together’ on the post.');

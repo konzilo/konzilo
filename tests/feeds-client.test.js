@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
-import { addFeed, changeFeed, failureShown, feedProblemsShown, readFeeds, removeFeed } from '../src/cms/feeds/client.js';
+import { addFeed, changeFeed, failureShown, feedProblemsShown, readFeeds, refusedShown, removeFeed } from '../src/cms/feeds/client.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 
 const zone = process.env.TZ;
@@ -60,6 +60,12 @@ describe('the words', () => {
       type: 'A feed cannot make posts of this type, which need more than a feed gives.',
       every: 'Write a whole number of minutes, from 1 to 1440.',
     });
+  });
+
+  test('say that visitors do not see what the build refused of an item\'s post, and tell a change no one was named for as one whose origin could not be confirmed', () => {
+    useInterfaceLanguage('en');
+    assert.equal(refusedShown({ title: 'Release a' }), 'The build refused the latest version of the post of the item ‘Release a’, so visitors do not see that version. Its status on the Publishing page says why.');
+    assert.equal(refusedShown({ title: 'Release a', unconfirmed: true }), 'It could not be confirmed that the last change to the post of the item ‘Release a’ comes from the feed. Its status on the Publishing page says what visitors see.');
   });
 
   test('say why a feed could not be read, by its kind, in the interface language', () => {

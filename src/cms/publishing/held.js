@@ -5,11 +5,13 @@
 
 /**
  * The name of the words that say why a member is held back, by `heldBy`, as the intake reports it:
- * its holder is refused, waits for triggers, is a coming version that waits for its post (ADR
- * 0098), is due at a later moment that is known, or is still a draft.
+ * its holder is refused, waits for Forgejo to name who saved it (ADR 0008), waits for triggers, is
+ * a coming version that waits for its post (ADR 0098), is due at a later moment that is known, or
+ * is still a draft.
  */
 export function heldWords({ why, at }) {
   if (why === 'refused') return 'publishing.heldRefused';
+  if (why === 'unconfirmed') return 'publishing.heldUnconfirmed';
   if (why === 'triggers') return 'publishing.heldTriggers';
   if (why === 'post-unpublished') return 'publishing.heldPost';
   return why === 'moment' && at ? 'publishing.heldMoment' : 'publishing.heldDraft';

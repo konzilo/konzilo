@@ -15,7 +15,7 @@ import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
 import { momentShown } from '../submissions/client.js';
 import { browserTimeZone, zoneNote } from '../time-zone.js';
-import { confirmSource, countShown, labelShown, readSources, runSource, saveSource, sourceFailureShown, sourceProblemsShown } from './client.js';
+import { confirmSource, countShown, labelShown, readSources, refusedDatasetShown, refusedPostShown, runSource, saveSource, sourceFailureShown, sourceProblemsShown } from './client.js';
 
 const SECTION = { border: '1px solid rgba(128, 128, 128, 0.3)', borderRadius: 6, margin: '0 0 16px', padding: 12, display: 'grid', gap: 10, maxWidth: '40em' };
 const HEADING = { margin: 0, font: '600 15px/1.3 system-ui, sans-serif' };
@@ -87,8 +87,8 @@ function Facts({ source }) {
     source.off ? h('p', { key: 'off', style: { ...PLAIN, fontWeight: 600 } }, say('sources.isOff')) : null,
     !source.off && source.stale ? h('p', { key: 'stale', style: PROBLEM }, countShown({ one: 'sources.stale.one', other: 'sources.stale.other' }, source.staleAfter)) : null,
     failed ? h('p', { key: 'failure', style: source.failing ? PROBLEM : PLAIN }, failed) : null,
-    ...source.refused.posts.map(({ path, title }) => h('p', { key: `post-${path}`, style: PROBLEM }, say('sources.refusedPost', { title }))),
-    ...source.refused.datasets.map(({ name, label }) => h('p', { key: `dataset-${name}`, style: PROBLEM }, say('sources.refusedDataset', { dataset: labelShown(label) }))),
+    ...source.refused.posts.map(({ path, title, unconfirmed }) => h('p', { key: `post-${path}`, style: PROBLEM }, refusedPostShown({ title, unconfirmed }))),
+    ...source.refused.datasets.map(({ name, label, unconfirmed }) => h('p', { key: `dataset-${name}`, style: PROBLEM }, refusedDatasetShown({ label, unconfirmed }))),
   ];
 }
 

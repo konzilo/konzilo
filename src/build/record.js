@@ -77,8 +77,9 @@ export function buildControl(folder) {
     // each, so that a second yes for a source adds to the one a build has not spent, and neither
     // hand ever rewrites a file the other may be reading or removing. The service writes a yes
     // before the commit it is for, and takes it back where that commit fails or changes nothing;
-    // a build spends each yes whose commit it has read, and none whose commit is not known yet
-    // (ADR 0028). `grant` gives the yes's ID.
+    // it leaves it once the commit is known, and a build that has read that commit spends the yes,
+    // or writes what is left of it, `grantLeft`, where some of the removal is still to be made (ADR
+    // 0028). `grant` gives the yes's ID.
     grant: (name, granted) => {
       const id = randomBytes(8).toString('hex');
       whole(join(GRANTED, `${name}.${id}.json`), `${JSON.stringify({ ...granted, commit: null })}\n`);
@@ -90,6 +91,7 @@ export function buildControl(folder) {
       const granted = grantedOf(JSON.parse(readFileSync(file, 'utf8')));
       if (granted !== null) whole(join(GRANTED, `${name}.${id}.json`), `${JSON.stringify({ ...granted, commit })}\n`);
     },
+    grantLeft: (name, id, commit, left) => whole(join(GRANTED, `${name}.${id}.json`), `${JSON.stringify({ ...left, commit })}\n`),
     // Each yes not spent yet, { name, id, commit, posts, rows }, by the source's name and ID.
     grants: () => {
       const folder = place(GRANTED);

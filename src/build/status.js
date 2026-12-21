@@ -25,9 +25,8 @@ function statusOf({ post, held, reason, read, from }, version) {
   // nothing known tells its moment, as the site stands now, says so, still scheduled.
   if (about?.state === 'waiting') return { status: 'scheduled', at: about.at, stillShown: about.shown, ...(about.triggers ? { triggers: about.triggers, terms: about.terms ?? [] } : {}), ...(about.foreseen?.length > 0 ? { foreseen: about.foreseen } : {}) };
   if (about?.state === 'off') return { status: 'draft', stillShown: about.shown };
-  // A change only an Admin, the feed reader or a data source may make whose pusher the feed has not
-  // named yet is on its way, with the version last accepted still on the site, waiting for the feed,
-  // which may take ten minutes, not a build's minute (ADR 0008).
+  // An unconfirmed change (intake/unconfirmed.js) is on its way, with the version last accepted, if
+  // any, still on the site, waiting for the feed, which may take ten minutes, not a build's minute.
   if (about?.state === 'unconfirmed') return { status: 'being-published', waitsForFeed: true, ...(from ? { from } : {}), stillShown: about.shown };
   return { status: 'being-published', stillShown: held !== undefined };
 }
