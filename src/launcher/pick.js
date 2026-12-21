@@ -54,6 +54,9 @@ export function compareVersions(a, b) {
 // 1.0.0 the minor after `0.`, with no leading zero.
 export const MAJOR = new RegExp(`^(?:[1-9]\\d*|0\\.${NUMBER})$`);
 
+// How a major is named, as a refusal or a usage says it.
+export const MAJOR_FORM = 'such as "1", or below 1.0.0 the minor, such as "0.43"';
+
 // Whether `text` is a major as a site's files name it, such as `1` or `0.43`.
 export const isMajor = (text) => typeof text === 'string' && MAJOR.test(text);
 

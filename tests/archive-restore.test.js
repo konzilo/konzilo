@@ -14,7 +14,7 @@ import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
 
 import { restoreRequest, UsageError } from '../src/archive/command.js';
-import { ImportBroke, ImportRefusal } from '../src/archive/import.js';
+import { ImportBroke, ImportRefusal, OtherMajor } from '../src/archive/import.js';
 import { restoreSaid, RestoreRefusal, restoreSite, snapshotChosen } from '../src/archive/restore.js';
 
 test('restores the newest snapshot of the first destination unless told otherwise', () => {
@@ -251,6 +251,20 @@ test('starts the purge\'s program again where the import refuses before it chang
   assert.ok(!order(stopped.calls).includes('compose start purge'), 'one that was not running stays so');
 });
 
+// A site's folder on a server that follows no repository takes the snapshot's files, and where they
+// name another major, the import is handed to that major's newest release, the project as it was.
+test('hands the import what takes the release of another major, and starts the purge\'s program again where the import hands itself to it', async () => {
+  const docker = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }) });
+  const releaseOf = async () => '0.42.3';
+  let given;
+  await assert.rejects(restoreSite({ folder: '/srv/acme', replace: true, docker, releaseOf, importArchive: async (options) => {
+    given = options;
+    throw new OtherMajor({ major: '0.42', version: '0.42.3' });
+  } }), (error) => error instanceof OtherMajor && error.version === '0.42.3');
+  assert.equal(given.releaseOf, releaseOf);
+  assert.equal(order(docker.calls).filter((call) => IN_ORDER.test(call)).at(-1), 'compose start purge', 'nothing of the project changed, so its purge\'s program runs again');
+});
+
 test('starts the purge\'s program again where a signal stops the restore before it changes anything, and leaves it stopped once it has begun to', async () => {
   for (const [changedFirst, started] of [[false, true], [true, false]]) {
     const docker = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }) });
@@ -329,6 +343,7 @@ test('says which snapshot it restored and each purge it made again, each moment 
     'start it with: docker compose up --wait',
   ]);
   assert.deepEqual(restoreSaid({ ...restored, made: [], found: [] }, 2).slice(1), ['no purge was made since the snapshot', 'start it with: docker compose up --wait']);
+  assert.equal(restoreSaid({ ...restored, made: [], found: [] }, 2, { server: true }).at(-1), 'start it with: konzilo start', 'on a server, whose site\'s folder holds none of the release\'s Compose files');
 });
 
 test('says where the snapshot holds no release in use, which the site\'s first build then makes', () => {

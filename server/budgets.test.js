@@ -1,11 +1,12 @@
-// The budgets of a site on a server of its own (ADR 0005): a site installed by the line that installs
-// a site, compose/konzilo-install.sh, with no repository, on the built-in templates, from a release
-// of this checkout the test makes, as server/site.test.js installs one, on a throwaway server of the one type the budgets were set on,
-// compose/budgets.json says which, with fresh names in a test zone; its source given the demo
-// content, as a local copy's seed gives it, and, where KONZILO_TEST_ARTICLES says so, as at a
-// release, 1,000 articles of the test's own beside it, each with a photograph of its own made by
-// code (server/lib/content.js). It measures four budgets, each against its limit for that content,
-// and fails on each that is broken, naming the budget, the measure and the limit (scripts/budgets.js):
+// The budgets of a site on a server of its own (ADR 0005): a site installed by the line that
+// installs a site, compose/konzilo-install.sh, with no repository, on the built-in templates, from
+// a release of this checkout the test makes, as server/site.test.js installs one, on a throwaway
+// server of the one type the budgets were set on, compose/budgets.json says which, with fresh
+// names in a test zone; its source given the demo content, as a local copy's seed gives it, and,
+// where KONZILO_TEST_ARTICLES says so, as at a release, 1,000 articles of the test's own beside
+// it, each with a photograph of its own made by code (server/lib/content.js). It measures four
+// budgets, each against its limit for that content, and fails on each that is broken, naming the
+// budget, the measure and the limit (scripts/budgets.js):
 //
 //   the start              from every container of the site stopped, Docker started again and the
 //                          server's page cache dropped, as after the server restarts, until `docker

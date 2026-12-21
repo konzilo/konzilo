@@ -3,9 +3,10 @@
 // then server/budgets.test.js, one after the other, each on fresh servers of its own, with the
 // releases of this checkout made once, on this machine, for both: this one, the candidate, which
 // both install from, and the stand-ins after it the site test updates to, a patch, a newer major
-// and a release after that, which does not come up, each as server/lib/release.js makes it, in the machine's one turn, which it gives back before any server
-// is made. Each file refuses releases made of other files than the checkout holds
-// (server/lib/candidate.js). The releases go once both files are done, whatever happened.
+// and a release after that, which does not come up, each as server/lib/release.js makes it, in
+// the machine's one turn, which it gives back before any server is made. Each file refuses
+// releases made of other files than the checkout holds (server/lib/candidate.js). The releases go
+// once both files are done, whatever happened.
 //
 //   npm run server                              every scenario of both files, as a release runs it
 //   npm run server -- --focus <scenario>        a focused check, which certifies no release
@@ -28,7 +29,7 @@ import { run } from 'node:test';
 import { spec } from 'node:test/reporters';
 import { fileURLToPath } from 'node:url';
 
-import { handOver, inputOf, THIS, unlikeMade, VERSIONS } from '../server/lib/candidate.js';
+import { handOver, inputOf, ROLES, THIS, unlikeMade, VERSIONS } from '../server/lib/candidate.js';
 import { certificatesOf, countedLine } from '../server/lib/certificates.js';
 import { labFrom, leftOf } from '../server/lib/lab.js';
 import { certificatesLine, summaryOf, timerOf, verdictOf } from '../server/lib/record.js';
@@ -87,8 +88,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 let summary = null;
 try {
   const wanted = wantedReleases({ focus, versions: VERSIONS });
-  const AS = { candidate: 'the candidate', patch: 'the patch after it', major: 'the newer major', after: 'the release after, which does not come up' };
-  say(`making ${wanted.map(({ version, role, scan }) => `${version}, ${AS[role]}${scan ? ', scanned' : ''}`).join('; ')}${focus ? '' : ', once for both files'}`);
+  say(`making ${wanted.map(({ version, role, scan }) => `${version}, ${ROLES[role]}${scan ? ', scanned' : ''}`).join('; ')}${focus ? '' : ', once for both files'}`);
   releases = await makeReleases({ core, name, versions: wanted, say, timer });
   process.env.KONZILO_SERVER_RELEASES = handOver(releases, { folder: dirname(releases.releases), input });
   Object.assign(process.env, record.env);

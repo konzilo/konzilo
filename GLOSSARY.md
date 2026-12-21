@@ -502,7 +502,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Own server**: A site that its owner runs on a server of their own, by Compose and the same files as a local copy, with a settings file of the server's own, `server.env`, beside the site repository's `.env` and outside Git. _Avoid_: self-hosting, production server.
 
-**Server overlay**: The core's Compose file for a server, `compose/server.yaml`, which a server's `server.env` names after the site repository's `compose.yaml`: the web server on 80 and 443 with each host by its name and a certificate of its own, every program's origins over `https://`, and the server's settings checked before anything starts. _Avoid_: production compose, override file.
+**Server overlay**: The core's Compose file for a server, `compose/server.yaml`, among the release's Compose files, which Konzilo's command runs each Compose command on a site with, after the release's `compose.yaml`, where the site's folder holds `server.env`: the web server on 80 and 443 with each host by its name and a certificate of its own, every program's origins over `https://`, and the server's settings checked before anything starts. _Avoid_: production compose, override file.
 
 **First Admin**: The person a server's settings name, whom the first start that finds no Admin invites by mail, as the *Users* page invites a colleague, so that nobody else can become a new server's Admin. _Avoid_: superuser, initial account, root user.
 
@@ -524,7 +524,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Server test**: The test, `npm run server`, that makes a throwaway server and fresh names in the test zone, starts a site there as an own server is started, proves what no local copy can, holds it to its budgets, and removes the server and its names. _Avoid_: end-to-end test, smoke test, live test.
 
-**Candidate**: The release of the checkout that the server test makes once an invocation, as a release makes it, and both its files prove, its package as `npm pack` made it, which a release publishes once the server test certifies it (ADR 0107). _Avoid_: build, artefact, release candidate (for a version's `-rc` stand-ins).
+**Candidate**: The release of the checkout that the server test makes once an invocation, as a release makes it, and both its files prove, its package as `npm pack` made it, which a release publishes once the server test certifies it (ADR 0107). _Avoid_: build, artefact, release candidate (for the stand-ins the server test makes after it, a patch, a newer major and that major's patch, each a plain version, which no release publishes).
 
 **Focused check**: A run of one scenario of the server test, `npm run server -- --focus <scenario>`, on fresh servers, with the setup it needs and nothing after it, which says so and certifies no release (ADR 0107). _Avoid_: quick server test, partial run, smoke test.
 

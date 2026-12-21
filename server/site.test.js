@@ -17,18 +17,22 @@
 // cookies; a seed with no person and no demo content; the first Admin's mail, to a stand-in SMTP
 // server the test runs on the server, and their sign-in with a second factor; a second start that
 // adds nobody; sign-in, save and publish in Chromium, Firefox and WebKit; the tag manager loaded
-// once the site is launched, and not before; updates by `konzilo update` (ADR 0013), from stand-ins
-// the test makes after this release: within the major, after a backup, which keeps the content,
-// the people and their second factors; a newer major said to be out, taken by the owner's --major,
-// and an older one refused; the site's files from a repository named later, and a commit of it
-// that names an older major refused; and a version that does not come up, which brings the files
-// and the release before it back together, and takes the backup in again, since that version had
-// moved the service's data forward; a data source held to public
-// addresses, by fetch and by node:http, but a private host the settings name, and to its own
-// settings; and a backup by SFTP to a destination on a second throwaway server, restored onto that
-// server by the line with the same answers and the backup's key, which takes the site's names,
+// once the site is launched, and not before; updates by `konzilo update` (ADR 0013), from
+// stand-ins the test makes after this release: within the major, after a backup, which keeps the
+// content, the people and their second factors, and the site's files byte for byte; a repository
+// named later whose developer's files take a newer major, whose version does not come up, which
+// brings the files, the folder's repository, none, and the release before it back together, its
+// images service by service, and takes the backup in again, since that version had moved the
+// service's data forward; a backup by SFTP to a destination on a second throwaway server,
+// restored onto that server by the line with the same answers and the backup's key and no
+// repository, which takes the site's names, and the site's files from the backup, at the newest
+// release of the major they name, older than the newest, which the restore hands itself to,
 // making again the purge of a passage made after the backup, where the first Admin signs in with
-// the same second factor (ADR 0099). It removes the servers and their names whatever happened.
+// the same second factor (ADR 0099); there, a newer major said to be out, taken by the owner's
+// --major, and an older one refused, and the site's files from a repository named later, and a
+// commit of it that names an older major refused; and a data source held to public addresses, by
+// fetch and by node:http, but a private host the settings name, and to its own settings. It
+// removes the servers and their names whatever happened.
 //
 //   npm run server                              with server/budgets.test.js after it
 //   npm run server -- --focus <scenario>        its stages up to one, a focused check, which
@@ -124,6 +128,8 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   let lab;
   let making;
   let remote;
+  // The server the site runs on: the first, and the second once the restore has brought it there.
+  let live;
   // The test's releases, the address that lists those published, and the site repository, which
   // the site's files come from once `konzilo update --repository` names it.
   let releases;
@@ -146,9 +152,10 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   // The first Admin, once they have chosen a password and a second factor.
   let admin;
   // The second server, the backup's destination and the restore's (ADR 0099), { address, remote,
-  // ready }, and the snapshot of the backup taken to it.
+  // ready }, and the snapshot of the backup taken to it, of the site's files at `backedUp`.
   let second;
   let snapshot;
+  let backedUp;
   // The public key the line checks the images' signatures against, where another key than the core's
   // maintainers' signs them.
   const publicKey = process.env.KONZILO_SIGNING_PUBLIC_KEY ? readFileSync(process.env.KONZILO_SIGNING_PUBLIC_KEY, 'utf8') : undefined;
@@ -174,7 +181,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     return members;
   };
   // The record of the last build, as the builder keeps it.
-  const published = async () => JSON.parse(await compose(remote, site, 'exec -T builder cat /control/published.json', { quiet: true }));
+  const published = async () => JSON.parse(await compose(live, site, 'exec -T builder cat /control/published.json', { quiet: true }));
   const landed = async (page, to) => {
     try {
       await page.waitForURL(to, { timeout: 60_000 });
@@ -183,7 +190,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     }
   };
   // The core's images that run on `server`, each { Service, Image }.
-  const running = async (server = remote) => JSON.parse(`[${(await compose(server, site, 'ps --all --format json', { quiet: true })).trim().split('\n').join(',')}]`).filter(({ Image }) => /\/konzilo-[a-z]+:/.test(Image));
+  const running = async (server = live) => JSON.parse(`[${(await compose(server, site, 'ps --all --format json', { quiet: true })).trim().split('\n').join(',')}]`).filter(({ Image }) => /\/konzilo-[a-z]+:/.test(Image));
   // Waits for a certificate for each of the site's names, which comes by itself a moment after a
   // start that has none.
   const certificates = async (where = '') => {
@@ -201,13 +208,12 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     }
   };
 
-  // The line's answers, as flags: no repository, or the one `from` names; the site's names, the
-  // staging CA and its roots, the stand-in SMTP server, the first Admin, and the backup to the
-  // second server by SFTP, with the test's own key for it and the second server's host key, and no
-  // level, which gives the smallest; and the server's settings beside them, the test's own Compose
-  // file, the test's release address, and the private host a data source may reach.
-  const answers = ({ from } = {}) => [
-    ...(from ? ['--repository', from] : []),
+  // The line's answers, as flags: no repository; the site's names, the staging CA and its roots,
+  // the stand-in SMTP server, the first Admin, and the backup to the second server by SFTP, with
+  // the test's own key for it and the second server's host key, and no level, which gives the
+  // smallest; and the server's settings beside them, the test's own Compose file, the test's
+  // release address, and the private host a data source may reach.
+  const answers = () => [
     '--public-host', names.site,
     '--admin-host', names.admin,
     '--certificate-email', `${lab.label}@${lab.names.zone}`,
@@ -274,7 +280,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     address = await releaseAddress({ folder: releases.releases, published: [`v${THIS}`] });
     // The site repository, whose files the site takes once it is named, made for the newer major,
     // with the built-in templates written out as its own, where the focus reaches it.
-    if (!outside(focus, 'site', 'majors')) repository = await siteRepository({ core, name: SITE, version: NEXT });
+    if (!outside(focus, 'site', 'rollback')) repository = await siteRepository({ core, name: SITE, version: NEXT });
     const zone = `${lab.label}.${lab.names.zone}`;
     names = siteNames(zone);
     origins = { site: `https://${names.site}`, admin: `https://${names.admin}`, git: `https://${names.git}`, preview: `https://${names.preview}` };
@@ -289,6 +295,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     ]));
     await setup('names', () => making.point(Object.values(names), server.ipv4));
     remote = remoteServer({ address: server.ipv4, key: join(keys, 'key'), knownHosts: join(keys, 'known_hosts'), log });
+    live = remote;
     second = { address: made.ipv4, remote: remoteServer({ address: made.ipv4, key: join(keys, 'key-b'), knownHosts: join(keys, 'known_hosts'), log }), ready: false };
     await setup('servers', () => Promise.all([remote.reachable(), second.remote.reachable()]));
     // The backup's destination on the second server: an account of SFTP's that lets the backup's
@@ -358,17 +365,24 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
 
   // The images the Compose file of `version`'s release names, by their digests, as made.
   const imagesOf = (version) => Object.values(releases.made[version].images).map(({ reference }) => reference).sort();
-  // What the site's folder is at on `server`, and the release Konzilo's command runs there for it.
-  const headOn = async (server = remote) => (await server.run(`git -c safe.directory=${site} -C ${site} rev-parse HEAD`, { quiet: true })).trim();
+  // What the site's folder is at on `server`, the repository it follows, none where it is '', and
+  // the release Konzilo's command runs there for it.
+  const headOn = async (server = live) => (await server.run(`git -c safe.directory=${site} -C ${site} rev-parse HEAD`, { quiet: true })).trim();
+  const followed = async () => (await live.run(`git -c safe.directory=${site} -C ${site} remote -v`, { quiet: true })).trim();
   const inUse = async () => {
-    const { status, said } = await asOwner(remote, 'konzilo --version');
+    const { status, said } = await asOwner(live, 'konzilo --version');
     assert.equal(status, 0, said);
     return said.trim().split('\n').at(-1);
   };
+  // The site's files, byte for byte: the SHA-256 of each file in its folder but Git's own, its
+  // server.env among them, by its path.
+  const filesOf = async () => live.run(`cd ${site} && find . -path ./.git -prune -o -type f -print0 | sort -z | xargs -0 sha256sum`, { quiet: true });
+  // The core's image each service of the site runs, service by service.
+  const imagesByService = async () => (await running()).map(({ Service, Image }) => `${Service} ${Image}`).sort();
   // `konzilo update` with `options`, run as the account that owns the site: { status, said, lines,
   // at(pattern) }, `at` the line a pattern first matches, or -1.
   const update = async (options = '') => {
-    const { status, said } = await asOwner(remote, `konzilo update${options ? ` ${options}` : ''}`);
+    const { status, said } = await asOwner(live, `konzilo update${options ? ` ${options}` : ''}`);
     const lines = said.split('\n');
     return { status, said, lines, at: (pattern) => lines.findIndex((line) => pattern.test(line)) };
   };
@@ -703,6 +717,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.ok(admin, 'the first Admin has signed in');
     const kept = { post: await savedPost('Published in chromium'), members: await teamMembers() };
     const from = await headOn();
+    const files = await filesOf();
     address.publish(`v${PATCH}`);
     say(`updating the site from ${THIS} to ${PATCH}`);
     const { status, said, at } = await update();
@@ -720,7 +735,9 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.deepEqual(released, imagesOf(PATCH));
     for (const { Service, Image } of await running()) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
     assert.equal(await headOn(), from);
+    assert.equal(await filesOf(), files, 'the site\'s files byte for byte as they were');
     assert.equal(await inUse(), PATCH);
+    assert.ok(at(/^updated$/) >= 0, 'said on its standard output');
     // The content and the people as they were, and the first Admin signs in with the same second
     // factor.
     assert.deepEqual({ post: await savedPost('Published in chromium'), members: await teamMembers() }, kept);
@@ -733,171 +750,50 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     const { status, said, at } = await update();
     assert.equal(status, 0, said);
     assert.ok(at(new RegExp(`^konzilo: the site is up to date, at ${from.slice(0, 8)}, with Konzilo ${dots(PATCH)}, the newest release of ${dots(MAJOR)}$`)) >= 0, said);
+    assert.ok(at(/^up to date$/) >= 0, 'said on its standard output');
     assert.equal(at(/^konzilo: taking a backup first$/), -1, said);
   });
 
-  // A newer major (ADR 0011, ADR 0013): it waits for the site's files to name it. The site, the
-  // server's own on the built-in templates, has no developer to name it, so its owner takes it by
-  // --major, which names it in the site's package.json, in a commit of its own; and once it runs,
-  // --major with the older one is refused.
-  test('says a newer major is out and waits, takes it by the owner\'s --major, naming it in the site\'s files, and refuses the older major after it', at('majors'), async () => {
+  // A repository named later whose developer's files take a newer major (ADR 0011, ADR 0013): the
+  // site repository's files, made for the newer major, name it, and the release address lists of
+  // it only its patch, whose images differ from the one in use's by their digests, and whose
+  // `editors` moves the service's data forward, as a new release's step would, and stops, as a
+  // release with a fault would (server/lib/release.js). The update takes the newest release of the
+  // major the files name, and, since it does not come up, brings the previous commit, the folder's
+  // repository, none, and the previous release back together, its images service by service, and
+  // the backup it took, since the data had moved.
+  test('takes the newer major a repository named later names, and where its version does not come up, brings the files, the folder\'s repository and the release before back together, its images service by service, and takes the backup in again, since that version had moved the service\'s data forward', at('rollback'), async () => {
     const from = await headOn();
-    address.publish(`v${NEXT}`);
-    const waits = await update();
-    assert.equal(waits.status, 0, waits.said);
-    assert.ok(waits.at(new RegExp(`^konzilo: Konzilo ${dots(NEXT)}, of a newer major, ${dots(NEXT_MAJOR)}, is out: the site's files name ${dots(MAJOR)}, so it waits; take it, with its built-in templates, by: konzilo update --major ${dots(NEXT_MAJOR)}$`)) >= 0, waits.said);
-    assert.ok(waits.at(/^konzilo: the site is up to date, /) >= 0, waits.said);
-    assert.equal(await inUse(), PATCH);
-
-    say(`updating the site to ${NEXT} by --major ${NEXT_MAJOR}`);
-    const taken = await update(`--major ${NEXT_MAJOR}`);
-    assert.equal(taken.status, 0, taken.said);
-    const to = await headOn();
-    assert.notEqual(to, from);
-    assert.ok(taken.at(new RegExp(`^konzilo: checking the signatures of the \\d+ images of Konzilo ${dots(NEXT)}, the newest release of ${dots(NEXT_MAJOR)}, which the site takes by --major ${dots(NEXT_MAJOR)}$`)) >= 0, taken.said);
-    assert.ok(taken.at(new RegExp(`^konzilo: the site's package\\.json names ${dots(NEXT_MAJOR)} in a commit of its own, ${to.slice(0, 8)}, and the site runs Konzilo ${dots(NEXT)}'s built-in templates$`)) >= 0, taken.said);
-    assert.ok(taken.at(new RegExp(`^konzilo: updated the site from Konzilo ${dots(PATCH)}, at ${from.slice(0, 8)}, to Konzilo ${dots(NEXT)}, at ${to.slice(0, 8)}$`)) >= 0, taken.said);
-    assert.equal(JSON.parse(await remote.run(`cat ${site}/package.json`, { quiet: true })).engines.konzilo, NEXT_MAJOR);
-    assert.equal((await remote.run(`git -c safe.directory=${site} -C ${site} log -1 --format=%an ${to}`, { quiet: true })).trim(), 'konzilo', 'by the account\'s name in Git');
-    const got = await reached(remote, NEXT);
-    run?.mark({ mark: 'reached', file: 'site', ...got });
-    released = got.images;
-    assert.deepEqual(released, imagesOf(NEXT));
-    for (const { Service, Image } of await running()) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
-    assert.equal(await inUse(), NEXT);
-
-    const older = await update(`--major ${MAJOR}`);
-    assert.equal(older.status, 1, older.said);
-    assert.ok(older.at(new RegExp(`^konzilo: ${dots(MAJOR)} is older than ${dots(NEXT_MAJOR)}, the major of Konzilo ${dots(NEXT)}, which the site runs: a server never goes back to an older release, so nothing is updated, and the site runs as it was$`)) >= 0, older.said);
-    assert.equal(await headOn(), to);
-    assert.equal(await inUse(), NEXT);
-    await adminSignsIn();
-  });
-
-  // A repository named later (ADR 0013): the site's files come from the site repository from then
-  // on, whatever history the folder held, the server's own commits among it, at the release its
-  // files name; the programs that read the site's files start again. A commit of it that names an
-  // older major is refused, and the site runs as it was.
-  test('takes the site\'s files from a repository named later, whatever history the folder held, and refuses a commit of it that names an older major', at('majors'), async () => {
-    const from = await headOn();
-    const builder = (await compose(remote, site, 'ps -q builder', { quiet: true })).trim();
-    say('naming the site repository');
-    const named = await update(`--repository ${repository.address}`);
-    assert.equal(named.status, 0, named.said);
-    const to = repository.head();
-    assert.ok(named.at(new RegExp(`^konzilo: the site's files come from ${dots(repository.address)} from now on, its branch at ${to.slice(0, 8)}$`)) >= 0, named.said);
-    assert.ok(named.at(new RegExp(`^konzilo: updated the site from Konzilo ${dots(NEXT)}, at ${from.slice(0, 8)}, to Konzilo ${dots(NEXT)}, at ${to.slice(0, 8)}$`)) >= 0, named.said);
-    assert.equal(await headOn(), to);
-    assert.equal((await remote.run(`git -c safe.directory=${site} -C ${site} remote get-url origin`, { quiet: true })).trim(), repository.address);
-    const files = (await remote.run(`ls -A ${site}`, { quiet: true })).trim().split('\n');
-    for (const own of ['astro.config.mjs', 'site-description.json', 'src']) assert.ok(files.includes(own), `${own} in ${files.join(' ')}`);
-    assert.notEqual((await compose(remote, site, 'ps -q builder', { quiet: true })).trim(), builder, 'the builder starts again on the site\'s new files');
-    assert.equal(await inUse(), NEXT);
-    for (const { Service, Image } of await running()) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
-
-    const back = repository.nameMajor(MAJOR);
-    const refused = await update();
-    assert.equal(refused.status, 1, refused.said);
-    assert.ok(refused.at(new RegExp(`^konzilo: the site's files at ${back.slice(0, 8)} name ${dots(MAJOR)}, older than ${dots(NEXT_MAJOR)}, the major of Konzilo ${dots(NEXT)}, which the site runs: a server never goes back to an older release, so nothing is updated, and the site runs as it was$`)) >= 0, refused.said);
-    assert.equal(await headOn(), to);
-    assert.equal(await inUse(), NEXT);
-    // The site's developer takes the commit back out of the site repository.
-    repository.revert();
-    const { address: post } = await savedPost('Published in chromium');
-    await until(`${post} on the public site`, async () => (await ask({ name: names.site, path: post })).status === 200, 300_000, 3000);
-  });
-
-  // A version that does not come up: the release address lists the newer major's patch, whose
-  // images differ from the one in use's by their digests, and whose `editors` moves the service's
-  // data forward, as a new release's step would, and stops, as a release with a fault would
-  // (server/lib/release.js); and the site repository has a new commit. The update brings the
-  // previous commit and the previous release back together, its images, and the backup it took,
-  // since the data had moved.
-  test('brings the files and the release before back together where a new version does not come up, its images, and takes the backup in again, since that version had moved the service\'s data forward', at('rollback'), async () => {
-    const from = await headOn();
+    const images = await imagesByService();
     const after = imagesOf(AFTER).map((reference) => reference.replace(/^.*@/, ''));
     assert.ok(after.every((digest) => !released.some((reference) => reference.endsWith(`@${digest}`))), 'the version after has images of its own');
     address.publish(`v${AFTER}`);
-    const marked = repository.commit('Say what the site is about', (work) => writeFileSync(join(work, 'ABOUT.md'), 'A site of the server test.\n'));
-    say('updating the site to a version that does not come up');
-    const { status, said } = await update();
-    assert.equal(status, 1, said);
-    const tried = `Konzilo ${dots(AFTER)}, at ${marked.slice(0, 8)}`;
-    assert.match(said, new RegExp(`konzilo: checking the signatures of the \\d+ images of Konzilo ${dots(AFTER)}, the newest release of ${dots(NEXT_MAJOR)}, which the site's files at ${marked.slice(0, 8)} name`));
+    const to = repository.head();
+    say(`naming the site repository, whose files name ${NEXT_MAJOR}, of which only a version that does not come up is out`);
+    const { status, said, at } = await update(`--repository ${repository.address}`);
+    assert.equal(status, 3, said);
+    const tried = `Konzilo ${dots(AFTER)}, at ${to.slice(0, 8)}`;
+    assert.ok(at(new RegExp(`^konzilo: fetched the site's files, at ${to.slice(0, 8)}, from ${dots(repository.address)}$`)) >= 0, said);
+    assert.ok(at(new RegExp(`^konzilo: checking the signatures of the \\d+ images of Konzilo ${dots(AFTER)}, the newest release of ${dots(NEXT_MAJOR)}, which the site's files at ${to.slice(0, 8)} name$`)) >= 0, said);
     assert.match(said, new RegExp(`konzilo: ${tried} did not come up: editors stopped with status 1: a version that moved the service's data forward, and does not start`));
-    assert.match(said, new RegExp(`konzilo: taking the backup in again, the snapshot [0-9a-f]{8} of backup destination 1, since the service's data had moved forward, which Konzilo ${dots(NEXT)} cannot read`));
-    assert.match(said, new RegExp(`konzilo: the update to ${tried}, did not come up: .*\\. Konzilo ${dots(NEXT)}, at ${from.slice(0, 8)}, runs again, with the site as the backup taken before the update held it`));
-    // The previous commit and release run again, the release's images by their digests and none of
-    // the version after it's, with the service's data as it was, and the backup kept.
+    assert.match(said, new RegExp(`konzilo: taking the backup in again, the snapshot [0-9a-f]{8} of backup destination 1, since the service's data had moved forward, which Konzilo ${dots(PATCH)} cannot read`));
+    assert.match(said, new RegExp(`konzilo: the update to ${tried}, did not come up: .*\\. Konzilo ${dots(PATCH)}, at ${from.slice(0, 8)}, runs again, with the site as the backup taken before the update held it`));
+    assert.doesNotMatch(said, /from now on/, 'the repository named is not the folder\'s');
+    // The previous commit and release run again, the folder following no repository, each service
+    // on the image it ran before, with the service's data as the backup held it.
     assert.equal(await headOn(), from);
-    assert.equal(await inUse(), NEXT);
-    for (const { Service, Image } of await running()) {
-      assert.ok(released.includes(Image), `${Service} runs ${Image}`);
-      assert.ok(!after.some((digest) => Image.endsWith(`@${digest}`)), `${Service} runs ${Image}, of ${AFTER}`);
-    }
-    const versions = JSON.parse((await compose(remote, site, 'run --rm --no-deps -T backup node /konzilo/bin/konzilo-data-versions.js', { quiet: true })).trim().split('\n').at(-1));
+    assert.equal(await followed(), '', 'the folder follows no repository, as before the update');
+    assert.equal(await inUse(), PATCH);
+    assert.deepEqual(await imagesByService(), images);
+    const versions = JSON.parse((await compose(live, site, 'run --rm --no-deps -T backup node /konzilo/bin/konzilo-data-versions.js', { quiet: true })).trim().split('\n').at(-1));
     assert.ok(versions.service < 999, JSON.stringify(versions));
-    // The import took Caddy's data with the rest, so the certificates come again.
-    await certificates(' after the restore');
+    // The backup taken in again took Caddy's data with the rest, so the certificates come again.
+    await certificates(' after the backup taken in again');
     const { address: post } = await savedPost('Published in chromium');
     await until(`${post} on the public site`, async () => (await ask({ name: names.site, path: post })).status === 200, 300_000, 3000);
     await adminSignsIn();
-    // The release is withdrawn, and the site's developer takes the commit back out.
+    // The release is withdrawn.
     address.withdraw(`v${AFTER}`);
-    repository.revert();
-  });
-
-  // A site's data sources on a server (ADR 0087): their network's one way out is the data sources'
-  // proxy, which lets public addresses through alone, by whatever means a module reaches out, but a
-  // private host the settings name, and a source reads none of the server's secrets. A source
-  // declared in the site's folder, which `sources` prepares the site's code for through the proxy,
-  // tries the cloud's metadata address, a private one every provider has, the stand-in SMTP
-  // server's page by the private host the settings name, and the site's own public host over HTTP,
-  // a public one.
-  test('holds a data source to public addresses, by fetch and by node:http, but a private host the settings name, and to its own settings', { ...at('rest'), timeout: 1_800_000 }, async () => {
-    const metadata = 'http://169.254.169.254/';
-    const named = `http://${PRIVATE_HOST}:8025/`;
-    const probe = sourceProbe({
-      fetched: { metadata, named },
-      asked: { metadata, named, public: `http://${names.site}/sources/` },
-      straight: `http://${names.site}/sources/`,
-      readable: { serverEnv: '/site/server.env', secrets: `${PLACES.secrets}/instance-password` },
-      listed: { runSecrets: '/run/secrets' },
-    });
-    const description = JSON.parse(await remote.run(`cat ${site}/site-description.json`, { quiet: true }));
-    description.sources = { probe: { label: 'Probe', module: 'sources/probe.js', types: ['report'], every: 1440, staleAfter: 1440, settings: { apiKey: { label: 'API key', secret: true } } } };
-    // A folder the containers' user reads, as a clone of the site repository makes one.
-    await remote.run(`mkdir -p -m 0755 ${site}/sources`, { quiet: true });
-    await remote.write(`${site}/sources/probe.js`, probe);
-    await remote.write(`${site}/site-description.json`, `${JSON.stringify(description, null, 2)}\n`);
-    say('waiting for sources to prepare the site\'s code through its proxy');
-    await until('the site\'s code prepared for the source', async () => /sources runs probe/.test(await compose(remote, site, 'logs --no-log-prefix sources', { quiet: true })), 900_000, 5000);
-    // The service runs it once at its first minute, and the folder the two share holds one run at a
-    // time, so a run of the test's own is handed in after that.
-    await until('the service\'s own run of the source', async () => Number(await compose(remote, site, shellWords(serviceRuns), { quiet: true })) > 0, 300_000, 5000);
-    const result = JSON.parse(await compose(remote, site, shellWords(handIn({ name: 'probe', settings: { apiKey: 'probe-key' } })), { quiet: true }));
-    const { state } = result.answer ?? assert.fail(JSON.stringify(result));
-    assert.equal(state.fetched.metadata.refused, '169.254.169.254 leads to a private network, which a data source does not reach unless a setting names the host');
-    assert.equal(state.asked.metadata.status, 502, JSON.stringify(state.asked.metadata));
-    assert.equal(state.asked.metadata.proxyStatus, 'konzilo-sources-proxy; error=destination_ip_prohibited');
-    // The private host the settings name is reached, by either.
-    assert.equal(state.fetched.named.status, 200, JSON.stringify(state.fetched.named));
-    assert.equal(state.asked.named.status, 200, JSON.stringify(state.asked.named));
-    // The public host's web server answers HTTP by leading to HTTPS.
-    assert.ok([301, 308].includes(state.asked.public.status), JSON.stringify(state.asked.public));
-    assert.equal(state.asked.public.location, `${origins.site}/sources/`);
-    assert.ok(state.straight.refused, `no way out but the proxy: ${JSON.stringify(state.straight)}`);
-    assert.match(await compose(remote, site, 'logs --no-log-prefix sources-proxy', { quiet: true }), /refused 169\.254\.169\.254, which leads to a private network/);
-
-    assert.deepEqual(state.settings, { apiKey: 'probe-key' });
-    assert.deepEqual(state.environment, ['HTTPS_PROXY', 'HTTP_PROXY', 'KONZILO_SOURCE_RUN', 'NODE_USE_ENV_PROXY', 'PATH', 'http_proxy', 'https_proxy']);
-    assert.deepEqual([state.readable.serverEnv, state.readable.secrets], ['EACCES', 'ENOENT'], 'server.env readable by its owner alone, and the secrets out of reach');
-    assert.ok(state.listed.runSecrets === 'ENOENT' || state.listed.runSecrets.length === 0, JSON.stringify(state.listed.runSecrets));
-    // Every file the container's user may read, but the processes' and devices' own and the
-    // dependencies' folders, holds neither the instance's password nor its token.
-    const swept = await remote.run(`cd ${site} && set +e; cat ${PLACES.secrets}/instance-password - | ${COMPOSE} exec -T sources grep -rlsF --exclude-dir=proc --exclude-dir=sys --exclude-dir=dev --exclude-dir=node_modules --exclude-dir=.git -f - /; echo "status=$?"`, { input: `${token}\n`, quiet: true });
-    assert.match(swept, /status=[12]\n?$/, swept);
-    assert.equal(swept.replace(/status=\d\n?$/, '').trim(), '', 'no file a source reads holds a secret of the server\'s');
   });
 
   // The backup (ADR 0099): to a destination on a second server, by SFTP, with the backup's own SSH
@@ -920,10 +816,11 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     return { status: answer.status, body: answer.body ? JSON.parse(answer.body) : null };
   };
 
-  test('backs the site up by SFTP to a destination on a second server', at('rest'), async () => {
+  test('backs the site up by SFTP to a destination on a second server', at('restore'), async () => {
     assert.ok(admin, 'the first Admin has signed in');
     await built(await changePost('Published in chromium', (text) => `${text.trimEnd()}\n\nAsk ${PASSAGE} about it.\n`, 'Name the contact'));
     say('backing up');
+    backedUp = await headOn();
     const state = JSON.parse((await compose(remote, site, 'exec -T backup node /konzilo/bin/konzilo-backup.js now', { quiet: true })).trim().split('\n').at(-1));
     const [destination] = state.destinations;
     assert.equal(destination.failing, null, JSON.stringify(destination));
@@ -931,7 +828,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.match(snapshot, /^[0-9a-f]{64}$/);
   });
 
-  test('restores onto the second server, which takes the site\'s names, making again a purge made after the backup, and the first Admin signs in there with the same second factor', at('rest'), async () => {
+  test('restores onto the second server by the line with no repository, which takes the site\'s names, and its files from the backup, at the newest release of the major they name, making again a purge made after the backup, and the first Admin signs in there with the same second factor', at('restore'), async () => {
     assert.ok(snapshot, 'a backup was taken');
     // After the backup: the passage taken out of the post by hand, and purged from every revision.
     await built(await changePost('Published in chromium', (text) => text.replace(`Ask ${PASSAGE} about it.`, 'Ask the office about it.'), 'Leave the contact out'));
@@ -949,20 +846,37 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     await compose(remote, site, 'down');
     await making.repoint(Object.values(names), second.address);
     // The second server, prepared by the line with the same answers and the backup's key, which it
-    // was shown, and the site repository the first server's files came from, which brings the site
-    // back from the newest backup before its first start, on the release of the major its files
-    // name.
+    // was shown, and no repository, as the site was installed, which brings the site back from the
+    // newest backup before its first start: the line makes the site's folder for the newest
+    // release, of the newer major, which is out now, and the restore takes the backup's files,
+    // which name the major of the patch, and hands itself to the patch.
+    address.publish(`v${NEXT}`);
     second.tunnelBack = await ready(second.remote);
     await second.remote.write(`${PLACES.test}/backup-key`, `${backupKey}\n`, '0600');
     await making.served();
     second.ready = true;
-    const restored = await install(second.remote, core, [...answers({ from: repository.address }), '--backup-key', `${PLACES.test}/backup-key`, '--restore'], { publicKey });
+    const restored = await install(second.remote, core, [...answers(), '--backup-key', `${PLACES.test}/backup-key`, '--restore'], { publicKey });
     assert.equal(restored.status, 0, restored.said);
+    assert.match(restored.said, new RegExp(`konzilo-install: the site runs Konzilo ${dots(NEXT)}\n`), 'the folder made for the newest release');
+    assert.match(restored.said, new RegExp(`konzilo: taking the site's files from the archive, at ${backedUp.slice(0, 8)}, in place of this folder's, which follows no repository\n`));
+    assert.match(restored.said, new RegExp(`konzilo: the site's files name ${dots(MAJOR)}, which Konzilo ${dots(PATCH)} is the newest release of: Konzilo ${dots(PATCH)} takes the restore from here\n`));
     assert.match(restored.said, new RegExp(`konzilo: restored the site ${SITE} from the snapshot ${snapshot.slice(0, 8)} of destination 1, taken `));
     assert.match(restored.said, /konzilo: made again the purge of a passage, asked for by /);
     assert.doesNotMatch(restored.said, new RegExp(PASSAGE), 'the passage is never said');
     assert.doesNotMatch(restored.said, /shown this once/, 'a key given is not shown');
     await certificates(' on the second server');
+
+    // The site runs there as it ran on the first: its files, following no repository, and the
+    // patch, the release in use, its images by their digests.
+    live = second.remote;
+    assert.equal(await headOn(), backedUp);
+    assert.equal(await followed(), '');
+    assert.equal(await inUse(), PATCH);
+    const got = await reached(live, PATCH);
+    run?.mark({ mark: 'reached', file: 'site', ...got });
+    released = got.images;
+    assert.deepEqual(released, imagesOf(PATCH));
+    for (const { Service, Image } of await running()) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
 
     // Nothing of the passage in either repository's history, nor on the site.
     const search = (searched) => [
@@ -979,9 +893,9 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
       assert.equal(found.trim().split('\n').at(-1), '0', `${searched}: ${found}`);
       assert.equal(found.trim().split('\n').length, 1, `${searched}: ${found}`);
     }
-    const { address } = await savedPost('Published in chromium');
+    const { address: post } = await savedPost('Published in chromium');
     const page = await until('the post on the restored site', async () => {
-      const answer = await ask({ name: names.site, path: address });
+      const answer = await ask({ name: names.site, path: post });
       return answer.status === 200 && answer;
     }, 300_000, 5000);
     assert.doesNotMatch(page.body, /Ebba Svensson/);
@@ -997,4 +911,129 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
       await session.browser.close();
     }
   });
+  // A newer major (ADR 0011, ADR 0013), on the second server, which the restore brought the site
+  // to: it waits for the site's files to name it. The site, the server's own on the built-in
+  // templates, has no developer to name it, so its owner takes it by --major, which names it in the
+  // site's package.json, in a commit of its own; and once it runs, --major with the older one is
+  // refused.
+  test('says a newer major is out and waits, takes it by the owner\'s --major, naming it in the site\'s files, and refuses the older major after it', at('majors'), async () => {
+    const from = await headOn();
+    const waits = await update();
+    assert.equal(waits.status, 0, waits.said);
+    assert.ok(waits.at(new RegExp(`^konzilo: Konzilo ${dots(NEXT)}, of a newer major, ${dots(NEXT_MAJOR)}, is out: the site's files name ${dots(MAJOR)}, so it waits; take it, with its built-in templates, by: konzilo update --major ${dots(NEXT_MAJOR)}$`)) >= 0, waits.said);
+    assert.ok(waits.at(/^konzilo: the site is up to date, /) >= 0, waits.said);
+    assert.equal(await inUse(), PATCH);
+
+    say(`updating the site to ${NEXT} by --major ${NEXT_MAJOR}`);
+    const taken = await update(`--major ${NEXT_MAJOR}`);
+    assert.equal(taken.status, 0, taken.said);
+    const to = await headOn();
+    assert.notEqual(to, from);
+    assert.ok(taken.at(new RegExp(`^konzilo: checking the signatures of the \\d+ images of Konzilo ${dots(NEXT)}, the newest release of ${dots(NEXT_MAJOR)}, which the site takes by --major ${dots(NEXT_MAJOR)}$`)) >= 0, taken.said);
+    assert.ok(taken.at(new RegExp(`^konzilo: the site's package\\.json names ${dots(NEXT_MAJOR)} in a commit of its own, ${to.slice(0, 8)}$`)) >= 0, taken.said);
+    assert.ok(taken.at(new RegExp(`^konzilo: updated the site from Konzilo ${dots(PATCH)}, at ${from.slice(0, 8)}, to Konzilo ${dots(NEXT)}, at ${to.slice(0, 8)}$`)) >= 0, taken.said);
+    assert.equal(JSON.parse(await live.run(`cat ${site}/package.json`, { quiet: true })).engines.konzilo, NEXT_MAJOR);
+    assert.equal((await live.run(`git -c safe.directory=${site} -C ${site} log -1 --format=%an ${to}`, { quiet: true })).trim(), 'konzilo', 'by the account\'s name in Git');
+    const got = await reached(live, NEXT);
+    run?.mark({ mark: 'reached', file: 'site', ...got });
+    released = got.images;
+    assert.deepEqual(released, imagesOf(NEXT));
+    for (const { Service, Image } of await running()) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
+    assert.equal(await inUse(), NEXT);
+
+    const older = await update(`--major ${MAJOR}`);
+    assert.equal(older.status, 1, older.said);
+    assert.ok(older.at(new RegExp(`^konzilo: ${dots(MAJOR)} is older than ${dots(NEXT_MAJOR)}, the major of Konzilo ${dots(NEXT)}, which the site runs: a server never goes back to an older release, so nothing is updated, and the site runs as it was$`)) >= 0, older.said);
+    assert.equal(await headOn(), to);
+    assert.equal(await inUse(), NEXT);
+    await adminSignsIn();
+  });
+
+  // A repository named later (ADR 0013): the site's files come from the site repository from then
+  // on, whatever history the folder held, the server's own commits among it, at the release its
+  // files name; the programs that read the site's files start again. A commit of it that names an
+  // older major is refused, and the site runs as it was.
+  test('takes the site\'s files from a repository named later, whatever history the folder held, and refuses a commit of it that names an older major', at('majors'), async () => {
+    const from = await headOn();
+    const builder = (await compose(live, site, 'ps -q builder', { quiet: true })).trim();
+    say('naming the site repository');
+    const named = await update(`--repository ${repository.address}`);
+    assert.equal(named.status, 0, named.said);
+    const to = repository.head();
+    assert.ok(named.at(new RegExp(`^konzilo: fetched the site's files, at ${to.slice(0, 8)}, from ${dots(repository.address)}$`)) >= 0, named.said);
+    assert.ok(named.at(new RegExp(`^konzilo: the site's files come from ${dots(repository.address)} from now on$`)) >= 0, named.said);
+    assert.ok(named.at(new RegExp(`^konzilo: updated the site from Konzilo ${dots(NEXT)}, at ${from.slice(0, 8)}, to Konzilo ${dots(NEXT)}, at ${to.slice(0, 8)}$`)) >= 0, named.said);
+    assert.equal(await headOn(), to);
+    assert.equal((await live.run(`git -c safe.directory=${site} -C ${site} remote get-url origin`, { quiet: true })).trim(), repository.address);
+    const files = (await live.run(`ls -A ${site}`, { quiet: true })).trim().split('\n');
+    for (const own of ['astro.config.mjs', 'site-description.json', 'src']) assert.ok(files.includes(own), `${own} in ${files.join(' ')}`);
+    assert.notEqual((await compose(live, site, 'ps -q builder', { quiet: true })).trim(), builder, 'the builder starts again on the site\'s new files');
+    assert.equal(await inUse(), NEXT);
+    for (const { Service, Image } of await running()) assert.ok(released.includes(Image), `${Service} runs ${Image}`);
+
+    const back = repository.nameMajor(MAJOR);
+    const refused = await update();
+    assert.equal(refused.status, 1, refused.said);
+    assert.ok(refused.at(new RegExp(`^konzilo: the site's files at ${back.slice(0, 8)} name ${dots(MAJOR)}, older than ${dots(NEXT_MAJOR)}, the major of Konzilo ${dots(NEXT)}, which the site runs: a server never goes back to an older release, so nothing is updated, and the site runs as it was$`)) >= 0, refused.said);
+    assert.equal(await headOn(), to);
+    assert.equal(await inUse(), NEXT);
+    // The site's developer takes the commit back out of the site repository.
+    repository.revert();
+    const { address: post } = await savedPost('Published in chromium');
+    await until(`${post} on the public site`, async () => (await ask({ name: names.site, path: post })).status === 200, 300_000, 3000);
+  });
+
+  // A site's data sources on a server (ADR 0087): their network's one way out is the data sources'
+  // proxy, which lets public addresses through alone, by whatever means a module reaches out, but a
+  // private host the settings name, and a source reads none of the server's secrets. A source
+  // declared in the site's folder, which `sources` prepares the site's code for through the proxy,
+  // tries the cloud's metadata address, a private one every provider has, the stand-in SMTP
+  // server's page by the private host the settings name, and the site's own public host over HTTP,
+  // a public one.
+  test('holds a data source to public addresses, by fetch and by node:http, but a private host the settings name, and to its own settings', { ...at('rest'), timeout: 1_800_000 }, async () => {
+    const metadata = 'http://169.254.169.254/';
+    const named = `http://${PRIVATE_HOST}:8025/`;
+    const probe = sourceProbe({
+      fetched: { metadata, named },
+      asked: { metadata, named, public: `http://${names.site}/sources/` },
+      straight: `http://${names.site}/sources/`,
+      readable: { serverEnv: '/site/server.env', secrets: `${PLACES.secrets}/instance-password` },
+      listed: { runSecrets: '/run/secrets' },
+    });
+    const description = JSON.parse(await live.run(`cat ${site}/site-description.json`, { quiet: true }));
+    description.sources = { probe: { label: 'Probe', module: 'sources/probe.js', types: ['report'], every: 1440, staleAfter: 1440, settings: { apiKey: { label: 'API key', secret: true } } } };
+    // A folder the containers' user reads, as a clone of the site repository makes one.
+    await live.run(`mkdir -p -m 0755 ${site}/sources`, { quiet: true });
+    await live.write(`${site}/sources/probe.js`, probe);
+    await live.write(`${site}/site-description.json`, `${JSON.stringify(description, null, 2)}\n`);
+    say('waiting for sources to prepare the site\'s code through its proxy');
+    await until('the site\'s code prepared for the source', async () => /sources runs probe/.test(await compose(live, site, 'logs --no-log-prefix sources', { quiet: true })), 900_000, 5000);
+    // The service runs it once at its first minute, and the folder the two share holds one run at a
+    // time, so a run of the test's own is handed in after that.
+    await until('the service\'s own run of the source', async () => Number(await compose(live, site, shellWords(serviceRuns), { quiet: true })) > 0, 300_000, 5000);
+    const result = JSON.parse(await compose(live, site, shellWords(handIn({ name: 'probe', settings: { apiKey: 'probe-key' } })), { quiet: true }));
+    const { state } = result.answer ?? assert.fail(JSON.stringify(result));
+    assert.equal(state.fetched.metadata.refused, '169.254.169.254 leads to a private network, which a data source does not reach unless a setting names the host');
+    assert.equal(state.asked.metadata.status, 502, JSON.stringify(state.asked.metadata));
+    assert.equal(state.asked.metadata.proxyStatus, 'konzilo-sources-proxy; error=destination_ip_prohibited');
+    // The private host the settings name is reached, by either.
+    assert.equal(state.fetched.named.status, 200, JSON.stringify(state.fetched.named));
+    assert.equal(state.asked.named.status, 200, JSON.stringify(state.asked.named));
+    // The public host's web server answers HTTP by leading to HTTPS.
+    assert.ok([301, 308].includes(state.asked.public.status), JSON.stringify(state.asked.public));
+    assert.equal(state.asked.public.location, `${origins.site}/sources/`);
+    assert.ok(state.straight.refused, `no way out but the proxy: ${JSON.stringify(state.straight)}`);
+    assert.match(await compose(live, site, 'logs --no-log-prefix sources-proxy', { quiet: true }), /refused 169\.254\.169\.254, which leads to a private network/);
+
+    assert.deepEqual(state.settings, { apiKey: 'probe-key' });
+    assert.deepEqual(state.environment, ['HTTPS_PROXY', 'HTTP_PROXY', 'KONZILO_SOURCE_RUN', 'NODE_USE_ENV_PROXY', 'PATH', 'http_proxy', 'https_proxy']);
+    assert.deepEqual([state.readable.serverEnv, state.readable.secrets], ['EACCES', 'ENOENT'], 'server.env readable by its owner alone, and the secrets out of reach');
+    assert.ok(state.listed.runSecrets === 'ENOENT' || state.listed.runSecrets.length === 0, JSON.stringify(state.listed.runSecrets));
+    // Every file the container's user may read, but the processes' and devices' own and the
+    // dependencies' folders, holds neither the instance's password nor its token.
+    const swept = await live.run(`cd ${site} && set +e; cat ${PLACES.secrets}/instance-password - | ${COMPOSE} exec -T sources grep -rlsF --exclude-dir=proc --exclude-dir=sys --exclude-dir=dev --exclude-dir=node_modules --exclude-dir=.git -f - /; echo "status=$?"`, { input: `${token}\n`, quiet: true });
+    assert.match(swept, /status=[12]\n?$/, swept);
+    assert.equal(swept.replace(/status=\d\n?$/, '').trim(), '', 'no file a source reads holds a secret of the server\'s');
+  });
+
 });

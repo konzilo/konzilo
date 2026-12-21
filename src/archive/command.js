@@ -10,6 +10,7 @@ import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
 import { MOST_DESTINATIONS, NUMBERS } from '../backup/destinations.js';
+import { MAJOR_FORM } from '../launcher/pick.js';
 import { MAJOR } from '../launcher/site.js';
 import { ARCHIVE_EXTENSION } from './index.js';
 import { identitiesIn, LOCKED_EXTENSION, LOCKED_TO_KEY, lockOn, recipientFault, recipientsIn } from './lock.js';
@@ -66,7 +67,8 @@ const USAGES = {
     text: `start    checks the signatures of the images of the release the site runs against the core's
          maintainers' public key, /etc/konzilo/image-signing-key.pub, where the install line puts
          it, unless --key names another file, and starts the site, waiting until every container
-         is up. It starts nothing while a restore on the server has not finished.`,
+         is up. It starts nothing while a restore on the server has not finished, and where an
+         update was stopped before it had passed, it brings the version before it back first.`,
   },
   update: {
     lines: ['konzilo update [--key <file>] [--release-only | --major <major> | --repository <address>]'],
@@ -85,8 +87,12 @@ const USAGES = {
          account reads, and which goes once the update has passed; takes the files and the
          images, starts them, and waits until each host that answered before answers again.
          Where the new version does not come up, it brings the previous files and release back
-         together, with the backup where Forgejo's or the service's data had moved forward, says
-         what failed, and exits 1.`,
+         together, with the backup where Forgejo's or the service's data had moved forward, and
+         says what failed; and where an update was stopped before it had passed, the next start or
+         update does so, saying so. It exits 0 where it updated the site or found it up to date,
+         which its standard output tells apart, updated or up to date, 1 where it refused, having
+         changed nothing, 2 where it was asked wrongly, 3 where the new version did not come up
+         and the previous one runs again, and 4 where bringing the previous one back failed too.`,
   },
   'first-password': {
     lines: ['konzilo first-password <name>'],
@@ -277,10 +283,10 @@ export function serverRequest(command, args) {
   const [key, ...more] = given.get('--key') ?? [];
   if (more.length > 0) throw new UsageError(`${command} takes one key`);
   if (!update) return { key };
-  if (['--release-only', '--major', '--repository'].filter((flag) => given.has(flag)).length > 1) throw new UsageError('update takes one of --release-only, --major and --repository');
+  if (['--release-only', '--major', '--repository'].filter((flag) => given.has(flag)).length > 1) throw new UsageError('update takes at most one of --release-only, --major and --repository');
   const [major = null, ...majors] = given.get('--major') ?? [];
   if (majors.length > 0) throw new UsageError('update takes one major');
-  if (major !== null && !MAJOR.test(major)) throw new UsageError(`--major takes a major of Konzilo, such as 1, or below 1.0.0 0.43, and was given ${major}`);
+  if (major !== null && !MAJOR.test(major)) throw new UsageError(`--major takes a major of Konzilo, ${MAJOR_FORM}, and was given ${major}`);
   const [repository = null, ...repositories] = given.get('--repository') ?? [];
   if (repositories.length > 0) throw new UsageError('update takes one repository');
   return { key, releaseOnly: given.has('--release-only'), major, repository };

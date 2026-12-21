@@ -1,8 +1,9 @@
 # A site on a server of its own (ADR 0002): the same files as a local copy, and this overlay, which
-# `server.env` names in COMPOSE_FILE after the site repository's `compose.yaml`. `server.env` is
-# kept on the server beside the site repository's `.env`, outside Git, and read after it, as
-# `COMPOSE_ENV_FILES=.env,server.env` in the environment Compose runs in has it, so that each of
-# its settings goes before the site's own. compose/README.md, What a server sets, lists them.
+# Konzilo's command runs each Compose command on a site with, after the release's `compose.yaml`,
+# where the site's folder holds `server.env` (src/site-compose.js). `server.env` is kept on the
+# server beside the site's `.env`, outside Git, and read after it, so that each of its settings
+# goes before the site's own; the Compose files it names as COMPOSE_FILE, the server's own, come
+# after this one. compose/README.md, What a server sets, lists them.
 #
 # It changes the names, the ports and the origins, and of what each container may do, only where a
 # data source reaches: the web server answers on the ports 80 and 443 on every address, each host by

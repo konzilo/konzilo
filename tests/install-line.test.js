@@ -13,6 +13,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { written } from '../scripts/install-script.js';
+import { bySsh } from '../src/update/update.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const LINE = join(core, 'compose/konzilo-install.sh');
@@ -131,6 +132,9 @@ test('refuses a run with no terminal that lacks an answer, naming each missing o
   assert.equal(none.out, '[]\n');
   const asked = line(FLAGS.slice(2), 'gather; printf "[%s]\\n" "$repository"', { ask: true, input: '\n' });
   assert.equal(asked.out, '[]\n', asked.err);
+  // And `none`, given or answered, as the question offers it, and as --backup none is taken.
+  assert.equal(line(['--repository', 'none', ...FLAGS.slice(2)], 'gather; printf "[%s]\\n" "$repository"').out, '[]\n');
+  assert.equal(line(FLAGS.slice(2), 'gather; printf "[%s]\\n" "$repository"', { ask: true, input: 'none\n' }).out, '[]\n');
 });
 
 test('refuses an answer the site would refuse, naming its flag', () => {
@@ -145,6 +149,21 @@ test('refuses an answer the site would refuse, naming its flag', () => {
   assert.equal(line([...FLAGS, '--colour']).status, 2);
   assert.match(refused([...FLAGS, '--restore=yes']), /--restore takes no value/);
   assert.match(refused([...FLAGS, '--setting', 'lower=case']), /--setting takes KEY=value: lower=case$/);
+  // A repository's address with a password in it, or over HTTPS a name, which Git would keep where
+  // other accounts read it, never shown.
+  for (const address of ['https://owner:s3cret@git.example.org/site.git', 'https://owner@git.example.org/site.git', 'ssh://git:s3cret@git.example.org/site.git']) {
+    const said = refused(['--repository', address, ...FLAGS.slice(2)]);
+    assert.match(said, /--repository holds a password, or over HTTPS a name, which Git would keep in the site's folder, where other accounts on the server read it: give the address without it, and let the server in by a deploy key over SSH, or by a credential helper$/);
+    assert.doesNotMatch(said, /s3cret/);
+  }
+  for (const address of ['git@github.com:acme/site.git', 'ssh://git@git.example.org/acme/site.git', 'https://git.example.org/site.git']) assert.equal(line(['--repository', address, ...FLAGS.slice(2)], 'gather').status, 0, address);
+});
+
+test('reaches by SSH the same repositories as konzilo update does, by the same rule', () => {
+  for (const address of ['git@github.com:acme/site.git', 'ssh://git@git.example.org/acme/site.git', 'git.example.org:site.git', 'https://git.example.org/site.git', 'http://git.example.org/site.git', 'file:///srv/site.git', 'git://git.example.org/site.git', '/srv/site.git']) {
+    const { out } = line([], `if by_ssh '${address}'; then echo ssh; else echo other; fi`);
+    assert.equal(out.trim(), bySsh(address) ? 'ssh' : 'other', address);
+  }
 });
 
 test('asked, offers the three levels and one\'s own times and counts', () => {
@@ -558,7 +577,17 @@ test('takes the release the site runs before anything starts, refusing files tha
   const refused = line([], 'as_owner() { echo "konzilo: the site\'s package.json names no major of Konzilo" >&2; return 1; }; site_release; echo went on', { root });
   assert.equal(refused.status, 1);
   assert.equal(refused.out, '');
-  assert.match(refused.err, /names no major of Konzilo\nkonzilo-install: the site in .*\/srv\/konzilo\/site runs no release of Konzilo, as said above, so nothing is started; once that is put right, run the line again\n$/);
+  assert.match(refused.err, /names no major of Konzilo\nkonzilo-install: the site in .*\/srv\/konzilo\/site runs no release of Konzilo, as said above, so nothing is started; run the line again once the release address lists a release of the major its files name\n$/);
+  // A site repository's files, which its developer puts right there: its branch taken again, and
+  // the release taken once they name a major that has one.
+  const fixing = (fixed) => `as_owner() { case "$*" in *' remote') echo origin ;; *' pull '*) echo "$*" >&2; ${fixed ? 'touch "$SITE_FOLDER/fixed"' : ':'} ;; *--version) if [ -f "$SITE_FOLDER/fixed" ]; then echo 0.43.2; else echo "konzilo: names no major of Konzilo" >&2; return 1; fi ;; esac; }; site_release; echo went on`;
+  const pulled = line([], fixing(true), { root });
+  assert.equal(pulled.status, 0, pulled.err);
+  assert.match(pulled.err, /names no major of Konzilo\nkonzilo-install: taking the site repository's branch again, since the site runs no release yet\ngit -C .*\/srv\/konzilo\/site pull --ff-only --quiet\nkonzilo-install: the site runs Konzilo 0\.43\.2\n$/);
+  rmSync(join(root, 'srv/konzilo/site/fixed'), { force: true });
+  const still = line([], fixing(false), { root });
+  assert.equal(still.status, 1);
+  assert.match(still.err, /konzilo-install: the site in .*\/srv\/konzilo\/site runs no release of Konzilo, as said above, so nothing is started; once the site repository's files name a major of Konzilo that has a release, run the line again, which takes the repository's branch again\n$/);
 }));
 
 test('installs Konzilo\'s command as the launcher it carries, on Node from the image its release pins, with the core\'s maintainers\' key beside it, saying it runs on a server', () => inFolder((root) => {
@@ -589,7 +618,7 @@ test('installs Konzilo\'s command as the launcher it carries, on Node from the i
   chmodSync(join(root, 'usr/local/bin/konzilo'), 0o755);
   const ran = spawnSync(join(root, 'usr/local/bin/konzilo'), ['--version'], { cwd: root, encoding: 'utf8', env: { ...env, HOME: root, KONZILO_RELEASE_ADDRESS: 'http://127.0.0.1:9/' } });
   assert.equal(ran.status, 1, `${ran.stdout}${ran.stderr}`);
-  assert.match(ran.stderr, /^konzilo: the release address, http:\/\/127\.0\.0\.1:9\/, did not answer/);
+  assert.match(ran.stderr, /^konzilo: the release address http:\/\/127\.0\.0\.1:9\/ did not answer/);
   // A second run takes Node from the image no more.
   rmSync(join(root, 'docker'));
   assert.equal(line([], `${stubs}; konzilo_command; echo "changed=$changed"`, { root, env }).out, 'changed=0\n');

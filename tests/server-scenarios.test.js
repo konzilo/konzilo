@@ -13,7 +13,7 @@ test('takes no focus where none is given, which runs every scenario of both file
 });
 
 test('refuses a scenario it does not know, naming those it does', () => {
-  assert.throws(() => focusFrom({ KONZILO_SERVER_FOCUS: 'restore' }), /restore.*install, update, majors, rollback, site, budgets/);
+  assert.throws(() => focusFrom({ KONZILO_SERVER_FOCUS: 'backup' }), /backup.*install, update, rollback, restore, majors, site, budgets/);
 });
 
 test('refuses a focused check with the production CA, whose certificates only a release takes', () => {
@@ -28,11 +28,14 @@ test('runs a site test\'s stage where the focus reaches it, and skips the rest s
   assert.equal(outside('install', 'site', 'update'), 'outside the focused check of install, which certifies no release');
   assert.equal(outside('update', 'site', 'install'), false, 'the stages before are the setup a later one needs');
   assert.equal(outside('update', 'site', 'update'), false);
-  assert.equal(outside('update', 'site', 'majors'), 'outside the focused check of update, which certifies no release');
-  assert.equal(outside('majors', 'site', 'update'), false);
-  assert.equal(outside('majors', 'site', 'majors'), false);
-  assert.equal(outside('majors', 'site', 'rollback'), 'outside the focused check of majors, which certifies no release');
-  assert.equal(outside('rollback', 'site', 'majors'), false, 'the rollback stands on the repository the majors name');
+  assert.equal(outside('update', 'site', 'rollback'), 'outside the focused check of update, which certifies no release');
+  assert.equal(outside('rollback', 'site', 'update'), false, 'the rollback stands on the patch the update takes');
+  assert.equal(outside('rollback', 'site', 'restore'), 'outside the focused check of rollback, which certifies no release');
+  assert.equal(outside('restore', 'site', 'rollback'), false);
+  assert.equal(outside('restore', 'site', 'restore'), false);
+  assert.equal(outside('restore', 'site', 'majors'), 'outside the focused check of restore, which certifies no release');
+  assert.equal(outside('majors', 'site', 'restore'), false, 'the majors run on the second server, which the restore brought the site to');
+  assert.equal(outside('majors', 'site', 'rest'), 'outside the focused check of majors, which certifies no release');
   assert.equal(outside('site', 'site', 'rest'), false);
   assert.equal(outside('site', 'budgets'), 'outside the focused check of site, which certifies no release');
   assert.equal(outside('budgets', 'budgets'), false);
@@ -41,6 +44,7 @@ test('runs a site test\'s stage where the focus reaches it, and skips the rest s
 
 test('names the files each focus runs', () => {
   assert.deepEqual(SCENARIOS.install.files, ['site']);
+  assert.deepEqual(SCENARIOS.restore.files, ['site']);
   assert.deepEqual(SCENARIOS.majors.files, ['site']);
   assert.deepEqual(SCENARIOS.budgets.files, ['budgets']);
 });
@@ -60,8 +64,9 @@ test('builds for a focused check only what its scenario reaches, nothing of it s
   const roles = (focus) => wantedReleases({ focus, versions }).map(({ role, scan }) => `${role}${scan ? ' scanned' : ''}`);
   assert.deepEqual(roles('install'), ['candidate'], 'the site is installed from the candidate');
   assert.deepEqual(roles('update'), ['candidate', 'patch']);
-  assert.deepEqual(roles('majors'), ['candidate', 'patch', 'major']);
-  assert.deepEqual(roles('rollback'), ['candidate', 'patch', 'major', 'after']);
+  assert.deepEqual(roles('rollback'), ['candidate', 'patch', 'after'], 'the developer\'s newer major, which does not come up');
+  assert.deepEqual(roles('restore'), ['candidate', 'patch', 'major', 'after'], 'the newer major, out as the line makes the site on the second server');
+  assert.deepEqual(roles('majors'), ['candidate', 'patch', 'major', 'after']);
   assert.deepEqual(roles('site'), ['candidate', 'patch', 'major', 'after']);
   assert.deepEqual(roles('budgets'), ['candidate']);
 });

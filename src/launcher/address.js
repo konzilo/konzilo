@@ -32,7 +32,7 @@ export const whyUnfetched = (error) => error.cause?.code ?? error.cause?.message
 // The address did not answer, or answered with nothing it could read: `why` says how.
 export class AddressSilence extends Error {
   constructor(address, why) {
-    super(`the release address, ${address}, did not answer: ${why}`);
+    super(`the release address ${address} did not answer: ${why}`);
     this.address = address;
     this.why = why;
   }

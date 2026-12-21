@@ -8,7 +8,7 @@
 // release's whatever the site sets. The site's own override, `compose.override.yaml`, goes after
 // the release's file, as Compose takes one beside its file by itself; a server's own Compose files,
 // which its `server.env` names as COMPOSE_FILE, after that, since Compose takes the environment's
-// COMPOSE_FILE before any a file of settings names; and any file the environment names last.
+// COMPOSE_FILE before any that a file of settings names; and any file the environment names last.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

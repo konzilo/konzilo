@@ -4,22 +4,27 @@
 // both files, every sample of every measure, on servers made for it (docs/agents/release.md).
 //
 // The site test's stages run in order, each needing those before it, since a later one stands on
-// what they leave: the first Admin, the release in use, the repository named, the release run
-// again. A scenario of the site test runs the stages up to its own; the budgets' runs that file
-// alone.
+// what they leave: the first Admin, the release in use, the backup, the site on the second server.
+// A scenario of the site test runs the stages up to its own; the budgets' runs that file alone.
 //
 //   install    the installation checks through the launch: the line with no repository, on the
 //              built-in templates, from the candidate, the server, HTTPS, the first Admin, sign-in,
 //              save and publish in three engines, the tag manager
-//   update     and an update within the major, to the patch after the candidate, after a backup
-//   majors     and a newer major: said, taken by --major, an older one refused; a repository named
-//              later, whose files are taken, and a commit of it that names an older major, refused
-//   rollback   and a version that does not come up, which brings the files and the release before
-//              it back together
-//   site       the site test whole: and the data source, the backup and the restore
+//   update     and an update within the major, to the patch after the candidate, after a backup,
+//              the site's files byte for byte as they were
+//   rollback   and a repository named later, whose developer's files take a newer major whose
+//              release does not come up, which brings the files, the folder's repository, none,
+//              and the release before it back together
+//   restore    and the backup, and the restore onto a second server by the line with no
+//              repository, whose files come from the backup, of an older major than the newest,
+//              at the newest release of theirs, making again a purge made after the backup
+//   majors     and, on the second server, a newer major: said, taken by --major, an older one
+//              refused; a repository named later, whose files are taken, and a commit of it that
+//              names an older major, refused
+//   site       the site test whole: and the data source
 //   budgets    the budgets of a site on the server type they were set on (server/budgets.test.js)
 
-const STAGES = ['install', 'update', 'majors', 'rollback', 'rest'];
+const STAGES = ['install', 'update', 'rollback', 'restore', 'majors', 'rest'];
 
 // Each scenario names the files it runs, the stage of the site test it runs through, and
 // `freshWebServers`: each web server its own stage starts with no data of Caddy's, which then
@@ -31,9 +36,10 @@ const STAGES = ['install', 'update', 'majors', 'rollback', 'rest'];
 export const SCENARIOS = Object.freeze({
   install: { files: ['site'], through: 'install', freshWebServers: [{ site: 'site', server: 'first', what: 'the install of the site, by the line' }] },
   update: { files: ['site'], through: 'update', freshWebServers: [] },
-  majors: { files: ['site'], through: 'majors', freshWebServers: [] },
   rollback: { files: ['site'], through: 'rollback', freshWebServers: [{ site: 'site', server: 'first', what: 'the rollback from the version that does not come up, whose backup, taken in again, removes the site\'s data, Caddy\'s with it' }] },
-  site: { files: ['site'], through: 'rest', freshWebServers: [{ site: 'site', server: 'second', what: 'the restore onto the second server, which takes the site\'s names' }] },
+  restore: { files: ['site'], through: 'restore', freshWebServers: [{ site: 'site', server: 'second', what: 'the restore onto the second server, which takes the site\'s names' }] },
+  majors: { files: ['site'], through: 'majors', freshWebServers: [] },
+  site: { files: ['site'], through: 'rest', freshWebServers: [] },
   budgets: { files: ['budgets'], through: null, freshWebServers: [{ site: 'budgets', server: 'budgets', what: 'the install of the budgets\' site, by the line' }] },
 });
 
@@ -57,10 +63,11 @@ export function outside(focus, file, stage) {
 
 // The releases of this checkout a run builds, in order, by its focus: the candidate, which both
 // files install from, scanned in a run with no focus; and the stand-ins after it the site test's
-// stages reach, never scanned, being no release: the patch, for the update, the newer major, for
-// the majors, and the release after that, which does not come up, for the rollback. `versions`
-// gives each role's version (server/lib/candidate.js), and `file`, where given, the one file,
-// `site` or `budgets`, that needs them.
+// stages reach, never scanned, being no release: the patch, for the update, the newer major, out as
+// the restore's line makes the site, for the restore and the majors, and the release after that,
+// which does not come up, for the rollback. `versions` gives each role's version
+// (server/lib/candidate.js), and `file`, where given, the one file, `site` or `budgets`, that
+// needs them.
 export function wantedReleases({ focus, versions, file = null }) {
   const reaches = (stage) => focus === null || (SCENARIOS[focus].through !== null && STAGES.indexOf(SCENARIOS[focus].through) >= STAGES.indexOf(stage));
   const files = (focus === null ? ['site', 'budgets'] : SCENARIOS[focus].files).filter((one) => file === null || one === file);
@@ -68,7 +75,7 @@ export function wantedReleases({ focus, versions, file = null }) {
   return [
     ...(files.length > 0 ? [{ version: versions.this, role: 'candidate', scan: focus === null }] : []),
     ...(site && reaches('update') ? [{ version: versions.patch, role: 'patch', scan: false }] : []),
-    ...(site && reaches('majors') ? [{ version: versions.major, role: 'major', scan: false }] : []),
+    ...(site && reaches('restore') ? [{ version: versions.major, role: 'major', scan: false }] : []),
     ...(site && reaches('rollback') ? [{ version: versions.after, role: 'after', scan: false }] : []),
   ];
 }

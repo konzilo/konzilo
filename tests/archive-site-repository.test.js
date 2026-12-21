@@ -1,6 +1,8 @@
 // The site repository in an archive (ADR 0006): its tracked changes named, since a bundle holds
-// only what is committed; a bundle of every ref, which a clone checks out; and a folder told to be
-// the archive's site by its commit, at or after the bundle's, and another site's told apart.
+// only what is committed; a bundle of every ref, which a clone checks out; a folder told to be
+// the archive's site by its commit, at or after the bundle's, and another site's told apart; and
+// on a server, a site's folder that follows no repository given the archive's files, their major
+// read before they are taken.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -9,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { bundleHead, bundleSite, holdsCommit, trackedChanges } from '../src/archive/site-repository.js';
+import { archiveFiles, bundleHead, bundleSite, followsRepository, holdsCommit, takeArchiveFiles, trackedChanges } from '../src/archive/site-repository.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-site-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -60,4 +62,48 @@ test('bundles every ref, which a clone checks out, and tells the archive\'s site
   git(clone, 'commit', '-q', '-m', 'Later');
   assert.equal(await holdsCommit(clone, commit), true, 'a folder after the archive\'s commit');
   assert.equal(await holdsCommit(site('other'), commit), false, 'another site, which never had the commit');
+});
+
+// A site's folder on a server that follows no repository, as the install line makes one with none:
+// its files are the server's own, so a backup's or an archive's are taken in their place.
+test('tells a folder that follows a repository from one that follows none', async () => {
+  const own = site('own');
+  assert.equal(await followsRepository(own), false);
+  git(own, 'remote', 'add', 'origin', 'https://example.org/own.git');
+  assert.equal(await followsRepository(own), true);
+});
+
+test('reads the major the archive\'s files name before it takes them, and then moves the folder\'s branch to them, leaving what Git does not track', async () => {
+  const archived = site('archived');
+  writeFileSync(join(archived, 'package.json'), `${JSON.stringify({ name: 'archived', engines: { konzilo: '0.42' } })}\n`);
+  git(archived, 'add', '.');
+  git(archived, 'commit', '-q', '-m', 'Name the major');
+  const bundle = join(folder, 'archived.bundle');
+  await bundleSite(archived, bundle);
+  const commit = git(archived, 'rev-parse', 'HEAD');
+
+  const fresh = site('fresh');
+  writeFileSync(join(fresh, 'package.json'), `${JSON.stringify({ name: 'fresh', engines: { konzilo: '0.43' } })}\n`);
+  git(fresh, 'add', '.');
+  git(fresh, 'commit', '-q', '-m', 'Name the newest major');
+  writeFileSync(join(fresh, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+  const before = git(fresh, 'rev-parse', 'HEAD');
+
+  const files = await archiveFiles(fresh, bundle);
+  assert.deepEqual(files, { commit, major: '0.42' });
+  assert.equal(git(fresh, 'rev-parse', 'HEAD'), before, 'nothing is taken yet');
+  await takeArchiveFiles(fresh, commit);
+  assert.equal(git(fresh, 'rev-parse', 'HEAD'), commit);
+  assert.equal(git(fresh, 'symbolic-ref', '--short', 'HEAD'), 'main', 'on its own branch');
+  assert.equal(JSON.parse(readFileSync(join(fresh, 'package.json'), 'utf8')).engines.konzilo, '0.42');
+  assert.equal(readFileSync(join(fresh, '.env'), 'utf8'), 'KONZILO_SITE=archived\n');
+  assert.equal(readFileSync(join(fresh, 'server.env'), 'utf8'), 'KONZILO_PUBLIC_HOST=example.org\n', 'the server\'s settings, which Git does not track');
+  assert.equal(await holdsCommit(fresh, commit), true);
+});
+
+test('gives no major where the archive\'s files name none', async () => {
+  const bare = site('nameless');
+  const bundle = join(folder, 'nameless.bundle');
+  await bundleSite(bare, bundle);
+  assert.equal((await archiveFiles(site('another'), bundle)).major, null);
 });

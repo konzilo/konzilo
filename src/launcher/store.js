@@ -92,6 +92,13 @@ export function recordUse(store, folder, version) {
   writeWhole(recordFile(store, folder), `${JSON.stringify({ folder, release: version, before: record?.release ?? null })}\n`);
 }
 
+// Forgets what the site's folder `folder` runs, so that Konzilo's command takes the newest release
+// of the major its files name, as for a folder that has run none: for a server's site whose files
+// were taken in place of the ones that release ran (src/update/hand-over.js).
+export function forgetUse(store, folder) {
+  rmSync(recordFile(store, folder), { force: true });
+}
+
 // The pin `name` of the release's Compose files in `core`, by their own scripts/versions.
 export function pinOf(core, name) {
   const read = spawnSync('sh', [join(core, 'scripts', 'versions'), name], { encoding: 'utf8' });
