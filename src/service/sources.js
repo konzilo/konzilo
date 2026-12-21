@@ -250,8 +250,9 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     const posted = last?.posts ?? {};
     const keptPosts = gone.length > 0 ? Object.keys(kept.posts).filter((path) => kept.posts[path].source === name || wrote.has(path)) : [];
     const published = release?.held ? [...Object.keys(release.held).filter((path) => posted[path]?.source === name || wrote.has(path)), ...keptPosts] : [...wrote];
-    // What is left of them once what an Admin has said yes to is gone, against which the rest counts:
-    // else a run could take that away, few as it is against all the site still shows, with no one asked.
+    // What is left of them once what an Admin has said yes to is gone, against which the rest
+    // counts: else a run could take that away, few as it is against all the site still shows, with
+    // no one asked.
     const pathsLeft = published.filter((path) => after.has(path) || !yesPosts.has(postKey(path)));
     const pathsGone = pathsLeft.filter((path) => !after.has(path));
     const postsGone = pathsGone.map(postKey);

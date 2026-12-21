@@ -50,9 +50,9 @@ async function fileOf(forgejo, path, branch) {
  * problems, past }, `sha` the version it is at, null where there is no file, which holds no rows;
  * `rows` as the intake reads them, each with its state, none where the file has `problems`, each {
  * reason, line, row, column } as the intake names it; and `past`, only where they are more than a
- * dataset holds, the intake's refusal of it, by its name and values. `api`, `repository`, `branch`: the source, as
- * sourceOf() names it. `credential()`: what Sveltia signed in with. Throws where Forgejo cannot be
- * asked or nobody is signed in.
+ * dataset holds, the intake's refusal of it, by its name and values. `api`, `repository`, `branch`:
+ * the source, as sourceOf() names it. `credential()`: what Sveltia signed in with. Throws where
+ * Forgejo cannot be asked or nobody is signed in.
  */
 export async function readDatasetFile({ api, repository, branch, credential, get = (...args) => globalThis.fetch(...args), dataset, languages }) {
   const file = await fileOf(forgejoOf({ api, repository, credential, ask: get }), datasetFile(dataset.name), branch);

@@ -52,9 +52,9 @@ const STATUSES = new Set(POST_STATUSES);
 // source file's path, { by, admin, reviewer, feedReader, released, letGo, versionFile }, `released`
 // where the feed reader released a post made from a feed by a change since, which the last change
 // came after, `letGo` where an Admin changed a feed's or a data source's post after a release or a
-// deletion of it that no one was named for in time, and `versionFile` the coming version's file that the version writer's save brought into a post's file,
-// while the file is as that save wrote it (ADR 0098); a
-// path it does not name is not held to a role. A change by a data source's account, `source-<name>`,
+// deletion of it that no one was named for in time, and `versionFile` the coming version's file that
+// the version writer's save brought into a post's file, while the file is as that save wrote it (ADR
+// 0098); a path it does not name is not held to a role. A change by a data source's account, `source-<name>`,
 // is held to what its source writes (source-accounts.js).
 // `images(path)`: what an original below `media/` is, as images.js gives it. `documents(path)`: what
 // an original below `documents/` is, as its LFS pointer says, { hash, size, head(), contents() },

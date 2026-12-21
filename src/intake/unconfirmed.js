@@ -29,11 +29,11 @@ export function notAnAdmin(change, known, { values = {}, unnamed = 'refusal.push
 // feed released. Each says whose the change is, `pusher`, `other` where someone else is known to
 // have made it, or `unknown` where it may be the feed's, the source's or anyone's, by which the
 // *Feeds*, *Sources* and *Publishing* pages tell it apart from what the feed or the source itself
-// wrote and the build refused. A change still waited for says whose it is to be, `from`, { feed: true } or
-// { source }, the source as a refusal names it. A feed's post changed after a release from the feed
-// that no one is known to have pushed, `change.release`, waits for the release, whoever changed it,
-// since the post is then no feed's: `from` is { feed: true, released: true }. An Admin's change no
-// longer waited for is not refused, but stands (`letGo`, bin/konzilo-intake.js).
+// wrote and the build refused. A change still waited for says whose it is to be, `from`, { feed:
+// true } or { source }, the source as a refusal names it. A feed's post changed after a release from
+// the feed that no one is known to have pushed, `change.release`, waits for the release, whoever
+// changed it, since the post is then no feed's: `from` is { feed: true, released: true }. An Admin's
+// change no longer waited for is not refused, but stands (`letGo`, bin/konzilo-intake.js).
 export function notTheirs(change, known, { values = {}, from, unnamed = `${known}-unconfirmed` }) {
   if (from.feed && change.release) return { reason: say(RELEASE_UNCONFIRMED), pusher: 'other', ...(change.release.waits ? { unconfirmed: change.release.commit, from: { ...from, released: true } } : {}) };
   if (typeof change.by === 'string') return { reason: say(known, { by: change.by, ...values }), pusher: 'other' };
