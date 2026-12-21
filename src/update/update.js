@@ -702,7 +702,7 @@ async function resumeUpdate(server, { log, command, replace }) {
   await checkImages(server, { log });
   if (!replace) lossRefused(server, state, { opening: down ? `${opening}, and its new version is not up: ${down.join('; ').replace(/\.$/, '')}` : opening, command, down });
   log(`${opening}: bringing Konzilo ${state.inUse}, at ${state.from.slice(0, 8)}, back`);
-  if (state.version !== state.inUse) server.recordFailed(state.version);
+  if (state.version !== state.inUse) noteFailed(server, state.version, log);
   return { broughtBack: true, state, opening, files };
 }
 
@@ -741,6 +741,19 @@ function filesToTake(server, { releaseOnly, major, repository, log }) {
   return { to, switching: false };
 }
 
+// Writes down, by `write`, what bringing the previous version back goes on without, and says where it
+// cannot, as on a disk an update's images have filled, `unwritten` what is not written down.
+function noteDown(write, unwritten, log) {
+  try {
+    write();
+  } catch (error) {
+    log(`${unwritten}: ${lastWords(error)}`);
+  }
+}
+
+// Records that `version` did not come up on the site of `server`, where it can.
+const noteFailed = (server, version, log) => noteDown(() => server.recordFailed(version), `that Konzilo ${version} did not come up on this site could not be recorded, so a later import or restore may take it again`, log);
+
 // Brings the previous version back, as the update `state`, as markUpdate() marked it, left the
 // site, `opening` what a failure's words open with: stops the new version, by the Compose files of
 // the release in `next`, the previous one's where it is not given, and marks that it has, since
@@ -778,7 +791,7 @@ async function bringBack(server, state, { log, opening, closing, next = server.c
   };
   await stepBack('stopped the new version', () => {
     server.stop(next);
-    if (!state.stopped) server.markUpdate({ ...state, stopped: true });
+    if (!state.stopped) noteDown(() => server.markUpdate({ ...state, stopped: true }), `that Konzilo ${state.version} is stopped could not be marked, so where this is stopped too, a later start may ask about what was saved since the update`, log);
   }, ['stop', 'back', 'restore', 'up']);
   await stepBack('brought the previous commit back', () => {
     if (files) git.reset(from);
@@ -1006,9 +1019,9 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
   const tried = `Konzilo ${version}, at ${to.slice(0, 8)}`;
   log(`${tried}, did not come up: ${failed.join('; ')}`);
   log(`bringing Konzilo ${inUse}, at ${from.slice(0, 8)}, back`);
-  if (version !== inUse) server.recordFailed(version);
+  if (version !== inUse) noteFailed(server, version, log);
   state.failed = true;
-  server.markUpdate(state);
+  noteDown(() => server.markUpdate(state), `that Konzilo ${version} did not come up could not be marked, so where this is stopped, a later start asks whether it is up`, log);
   const opening = `${tried}, did not come up: ${failed.join('; ')}`;
   return bringBack(server, state, { log, opening, next, closing: (text) => {
     throw new UpdateFailure(`${opening}. ${text}`, { broughtBack: true });

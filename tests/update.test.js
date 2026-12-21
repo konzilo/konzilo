@@ -21,7 +21,7 @@ import { dataVersions } from '../src/update/data-versions.js';
 import { hostChecks, untilAnswering } from '../src/update/hosts.js';
 import { failedReleases, holdRelease, recordFailed, recordUse, removeUnused, siteRecord, storedReleases } from '../src/launcher/store.js';
 import { backupTaken, bySsh, endUnfinishedUpdate, gitOf, holdsCredentials, imagesIn, readingSite, releaseOf, serverOf, serverSettings, startSite, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
-import { unfinishedUpdate } from '../src/update/update-mark.js';
+import { unfinishedUpdate, UpdateMarkDamaged } from '../src/update/update-mark.js';
 import { flockIn } from './lib/flock.js';
 
 const FORGEJO = { version: 305, forgejo_version: 44, migrations: 120 };
@@ -316,6 +316,7 @@ function standIn(script = {}) {
         inUse = version;
       },
       recordFailed: (version) => {
+        if (script.full) throw script.full;
         steps.push(`failed ${version}`);
         failed.push(version);
       },
@@ -363,6 +364,7 @@ function standIn(script = {}) {
       folder: '/srv/konzilo/site',
       updateMark: '/srv/konzilo/update-unfinished',
       markUpdate: (state) => {
+        if (script.full && steps.includes('up')) throw script.full;
         steps.push('mark');
         marked = state;
       },
@@ -631,6 +633,19 @@ test('brings the previous version back at the next start or update, where an upd
   assert.equal(error.message, `${resumed}. Konzilo 0.43.0, at aaaaaaaa, runs again, with its data as it was, which had not moved forward; the backup taken before the update is the snapshot ffffffff of backup destination 1. Run konzilo update again to take Konzilo 0.43.1`);
   assert.deepEqual(updating.steps, [`look at 0.43.1 since ${TAKEN}`, 'verify', 'data', 'failed 0.43.1', 'stop', 'mark', 'reset', 'unname', 'data', 'up', 'unmark']);
   assert.deepEqual([updating.remote, updating.named, updating.marked], ['https://git.example.org/site.git', null, null]);
+});
+
+test('brings the previous version back where nothing can be written down of it, as on a full disk, and says so', async () => {
+  const full = new Error('ENOSPC: no space left on device, write');
+  const { server, steps } = standIn({ up: new Error('docker compose up failed (1)'), failing: [{ service: 'editors', said: 'editors is unhealthy' }], full });
+  const { said, error } = await updated(server);
+  assert.ok(error instanceof UpdateFailure && error.broughtBack, error?.stack);
+  assert.deepEqual(steps.slice(steps.indexOf('up')), ['up', 'failing', 'stop', 'reset', 'data', 'up', 'unmark']);
+  assert.ok(said.includes('that Konzilo 0.43.1 did not come up on this site could not be recorded, so a later import or restore may take it again: ENOSPC: no space left on device, write'), said.join('\n'));
+  // A later start does likewise, from the mark as it was.
+  const resumed = standIn({ updating: UPDATING, full });
+  const later = await started(resumed.server);
+  assert.deepEqual(later.done, { release: '0.43.0' }, later.error?.stack);
 });
 
 test('refuses to bring the previous version back where that would lose what was saved since, changing nothing, says from when, and names the option that lets it go and the way to keep it', async () => {
@@ -975,6 +990,41 @@ test('marks an update beside the site\'s folder, in a file only the account read
     server.markUpdate(UPDATING);
     endUnfinishedUpdate(site, { running: '0.43.0', git: { head: () => AT } });
     assert.equal(server.unfinishedUpdate(), null);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('refuses, naming the file, what to look at and what to run, where the mark of an update cannot be read, and writes a mark whole or not at all', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-damaged-'));
+  try {
+    const server = siteIn(folder);
+    const file = join(folder, 'update-unfinished');
+    for (const damaged of ['', '{"at":"2026-12-17T12:0', 'null', '{}']) {
+      writeFileSync(file, damaged);
+      assert.throws(() => server.unfinishedUpdate(), (error) => error instanceof UpdateMarkDamaged && error.message === [
+        `the mark of an update that did not finish, ${file}, cannot be read, so how far that update came is not known. Nothing is changed.`,
+        '',
+        'To see it, look at the release each container is of, the tag of its image, and at the release in use:',
+        '  konzilo compose ps --all --format \'{{.Service}} {{.Image}}\'',
+        '  konzilo --version',
+        '',
+        'Where they are the same, the update had not come to start its new version. To take the mark away and start the site, run:',
+        `  rm ${file}`,
+        '  konzilo start',
+        '',
+        'Where a container is of a later release, the one in use may not read the site\'s data. To take the mark away and bring the site back from the backup the update took first, a snapshot of those konzilo restore --list lists, run:',
+        `  rm ${file}`,
+        '  konzilo restore --replace <snapshot>',
+        '  konzilo start',
+        `A site with no backup destination has that backup as a file in ${join(folder, 'updates')}, which konzilo import --replace <file> brings back.`,
+      ].join('\n'), damaged);
+    }
+    // One that cannot be written, as on a full disk, leaves the one before it as it was.
+    server.markUpdate(UPDATING);
+    mkdirSync(`${file}.new`);
+    assert.throws(() => server.markUpdate({ ...UPDATING, stopped: true }), /EISDIR/);
+    assert.deepEqual(server.unfinishedUpdate(), UPDATING);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
