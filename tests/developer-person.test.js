@@ -13,7 +13,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { develop } from '../src/developer/develop.js';
-import { workFolderOf } from '../src/developer/person.js';
+import { userFor, workFolderOf } from '../src/developer/person.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url)).replace(/\/$/, '');
 
@@ -24,7 +24,8 @@ const ROOTLESS = '[name=seccomp,profile=builtin name=rootless name=cgroupns]';
 const NAMESPACES = '[name=apparmor,profile=default name=seccomp,profile=builtin name=userns name=cgroupns]';
 
 // It writes each call of Compose as a line of JSON into `calls` beside it, answers `docker info`
-// with the file `security`, and exits, at a call that holds the word in the file `fails`, with 5.
+// with the file `security`, after five seconds where there is a file `slow`, and exits, at a call
+// that holds the word in the file `fails`, with 5.
 // Where there is a file `reads`, each call reads its standard input to the end, as Compose hands it
 // to a container, and writes it as a line of JSON into `inputs`.
 const DOCKER = `#!/usr/bin/env node
@@ -33,6 +34,7 @@ const { join } = require('node:path');
 const beside = (name) => join(__dirname, name);
 const args = process.argv.slice(2);
 if (args[0] === 'info') {
+  if (existsSync(beside('slow'))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5_000);
   console.log(readFileSync(beside('security'), 'utf8'));
   process.exit(0);
 }
@@ -58,7 +60,7 @@ describe('a developer\'s commands in Konzilo\'s image', () => {
   });
   after(() => rmSync(root, { recursive: true, force: true }));
   beforeEach(() => {
-    for (const name of ['calls', 'fails', 'reads', 'inputs']) rmSync(join(bin, name), { force: true });
+    for (const name of ['calls', 'fails', 'slow', 'reads', 'inputs']) rmSync(join(bin, name), { force: true });
   });
 
   // What Compose is asked for `command` with `args`, but for its containers' names, on a computer
@@ -113,6 +115,14 @@ process.exitCode = await develop('run', ['check'], { folder: site, site, env: pr
       assert.deepEqual((await run(['build'], { platform: 'linux', uid, gid: uid }, ROOTLESS)).asked, [made(0), 'run --rm --user 0:0 develop build'], String(uid));
       rmSync(join(bin, 'calls'));
     }
+  });
+
+  test('run as on a Docker of the computer\'s own where Docker does not say in time how it runs', () => {
+    writeFileSync(join(bin, 'security'), ROOTLESS);
+    writeFileSync(join(bin, 'slow'), '');
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+    assert.deepEqual(userFor({ platform: 'linux', uid: 1001, gid: 1500 }, env, { patience: 300 }), { uid: 1001, gid: 1500 });
+    assert.equal(userFor({ platform: 'linux', uid: 1000, gid: 1000 }, env, { patience: 300 }), null);
   });
 
   test('run as the image\'s own user under user namespaces, as on a server, where no number of a container\'s is the person\'s', async () => {

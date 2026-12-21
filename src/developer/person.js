@@ -30,11 +30,16 @@ export const makingWorkFolder = (uid) => ({ options: ['--entrypoint', 'mkdir'], 
 // The person who runs this: { platform, uid, gid }.
 export const thisPerson = () => ({ platform: process.platform, uid: process.getuid(), gid: process.getgid() });
 
+// How long Docker has to say how it runs, in milliseconds.
+const PATIENCE = 5000;
+
 // The user and group in the container, { uid, gid }, it runs as for `person` by the Docker that `env`
-// reaches, or null where that is the image's own.
-export function userFor({ platform, uid, gid }, env) {
+// reaches, or null where that is the image's own. A Docker that does not say within `patience` how
+// it runs is taken for the computer's own, run by root, as one that cannot say is: where something is
+// wrong with it, Compose tells of it next.
+export function userFor({ platform, uid, gid }, env, { patience = PATIENCE } = {}) {
   if (platform !== 'linux') return null;
-  const docker = spawnSync('docker', ['info', '--format', '{{.SecurityOptions}}'], { env, encoding: 'utf8' }).stdout ?? '';
+  const docker = spawnSync('docker', ['info', '--format', '{{.SecurityOptions}}'], { env, encoding: 'utf8', timeout: patience, killSignal: 'SIGKILL' }).stdout ?? '';
   if (/\bname=rootless\b/.test(docker)) return { uid: 0, gid: 0 };
   if (uid === IMAGE_USER || /\bname=userns\b/.test(docker)) return null;
   return { uid, gid };
