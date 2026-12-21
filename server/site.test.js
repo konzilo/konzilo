@@ -61,8 +61,8 @@
 // What it does on the server is in the log it names as it starts, KONZILO_TEST_LOG where that is
 // given. It times each step of its setup and cleanup, and counts the certificates its sites
 // obtained, into the run's record (server/lib/record.js). It finds its hosts' addresses from the
-// zone's own name servers, and records each lookup that fails, with what every one asked said
-// (server/lib/lookups.js).
+// zone's own name servers, and records each lookup that fails, with what every one asked said, and
+// each that is slow (server/lib/lookups.js).
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -174,9 +174,9 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   const setup = (step, work) => timer.time('setup', step, work);
   const cleanup = (step, work) => timer.time('cleanup', step, work);
 
-  // The addresses of the site's hosts, from the zone's own servers, each lookup that fails told in
-  // the log and the run's record; and an answer of `name` at `path`, over HTTPS with its certificate
-  // checked against the CA's roots.
+  // The addresses of the site's hosts, from the zone's own servers, each lookup that fails or is slow
+  // told in the log and the run's record; and an answer of `name` at `path`, over HTTPS with its
+  // certificate checked against the CA's roots.
   const lookups = lookupsOf({ file: 'site', zoneName: () => lab.names.zone, note: (mark, line) => {
     run?.mark(mark);
     say(line);
@@ -375,7 +375,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
         for (const name of [lab.label, `${lab.label}-b`]) await lab.servers.remove({ name });
         left = await leftOf(lab);
       }
-      for (const line of [...summaryOf(timer.marks), lookupsLine(lookups.failed)].filter(Boolean)) say(line);
+      for (const line of [...summaryOf(timer.marks), lookupsLine(lookups.marks)].filter(Boolean)) say(line);
       if (failed) throw failed;
       assert.deepEqual(left, [], 'nothing of the run left in the lab');
       say('removed the server and its names');

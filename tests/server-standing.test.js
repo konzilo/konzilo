@@ -63,11 +63,17 @@ test('skips, where the update within the major failed, its second test, the roll
 });
 
 test('skips, where one of the install\'s checks failed, only what stands on it', () => {
-  assert.deepEqual(having(site(['the tag manager', 'the firewall']), 'skipped'), [], 'nothing stands on either');
+  assert.deepEqual(having(site(['the firewall', 'the admin path']), 'skipped'), [], 'nothing stands on either');
   assert.deepEqual(having(site(['the post published in firefox']), 'skipped'), []);
   const later = Object.keys(SITE_TESTS).filter((key) => SITE_TESTS[key].stage !== 'install');
   assert.deepEqual(having(site(['the post published in chromium']), 'skipped'), ['the image published', ...later]);
   assert.deepEqual(having(site(['the first Admin']), 'skipped'), ['the post published in chromium', 'the post published in firefox', 'the post published in webkit', 'the image published', ...later]);
+});
+
+test('skips, where the site did not come up as a test started it again, what needs it up', () => {
+  const later = Object.keys(SITE_TESTS).filter((key) => SITE_TESTS[key].stage !== 'install');
+  assert.deepEqual(having(site(['the second start']), 'skipped'), ['the post published in chromium', 'the post published in firefox', 'the post published in webkit', 'the image published', 'the tag manager', ...later]);
+  assert.deepEqual(having(site(['the tag manager']), 'skipped'), later);
 });
 
 test('passes every test of the site file where none failed, with none skipped', () => {

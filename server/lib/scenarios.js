@@ -31,8 +31,10 @@ const STAGES = ['install', 'update', 'rollback', 'restore', 'majors', 'rest'];
 // from. Where one of those failed or was skipped, it is skipped (server/lib/standing.js). In the
 // install most tests are checks of their own, on which nothing stands: what later tests read of
 // them is the first Admin, with their password and second factor, and the post published in
-// Chromium. From the update on, each test stands on the one before it, and so on all of them, since
-// each goes on from the release, the server and the files that one left.
+// Chromium. Two start the whole site again, the second start and the tag manager, and leave it down
+// where it does not come up, so what follows each and needs the site stands on it. From the update
+// on, each test stands on the one before it, and so on all of them, since each goes on from the
+// release, the server and the files that one left.
 export const SITE_TESTS = Object.freeze({
   'the images by digest': { stage: 'install', on: [] },
   'the server prepared': { stage: 'install', on: [] },
@@ -47,12 +49,12 @@ export const SITE_TESTS = Object.freeze({
   'the remember cookie': { stage: 'install', on: [] },
   'a failed sign-in in the journal': { stage: 'install', on: [] },
   'the second start': { stage: 'install', on: [] },
-  'the post published in chromium': { stage: 'install', on: ['the first Admin'] },
-  'the post published in firefox': { stage: 'install', on: ['the first Admin'] },
-  'the post published in webkit': { stage: 'install', on: ['the first Admin'] },
+  'the post published in chromium': { stage: 'install', on: ['the first Admin', 'the second start'] },
+  'the post published in firefox': { stage: 'install', on: ['the first Admin', 'the second start'] },
+  'the post published in webkit': { stage: 'install', on: ['the first Admin', 'the second start'] },
   'the image published': { stage: 'install', on: ['the first Admin', 'the post published in chromium'] },
-  'the tag manager': { stage: 'install', on: [] },
-  'the update within the major': { stage: 'update', on: ['the first Admin', 'the post published in chromium'] },
+  'the tag manager': { stage: 'install', on: ['the second start'] },
+  'the update within the major': { stage: 'update', on: ['the first Admin', 'the post published in chromium', 'the tag manager'] },
   'nothing newer to update to': { stage: 'update', on: ['the update within the major'] },
   'the rollback': { stage: 'rollback', on: ['nothing newer to update to'] },
   'the backup': { stage: 'restore', on: ['the rollback'] },
