@@ -8,6 +8,7 @@
 import { compareVersions, majorOf, releaseToTake } from '../launcher/pick.js';
 import { Refusal } from '../archive/refusal.js';
 import { shellWord } from './shell-word.js';
+import { way } from './way.js';
 
 const START = 'konzilo start';
 // `konzilo` with `args`, as it is typed, a placeholder such as `<snapshot>` as it is.
@@ -39,7 +40,6 @@ async function otherRelease(server, { before }) {
 export async function waysOn(server, { isNew }) {
   const brought = server.brought();
   const inUse = server.inUse();
-  const way = (what, ...commands) => [what, ...commands.map((command) => `  ${command}`)].join('\n');
   // An import's or a restore's own arguments, as recorded; those that name a backup's destination,
   // for a restore of another; and those that list what it holds.
   const again = brought?.again ?? [];

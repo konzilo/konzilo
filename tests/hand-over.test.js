@@ -592,7 +592,7 @@ test('refuses another site\'s archive where the server\'s site holds work of its
     assert.equal(siteRecord(store, site).release, inUse, why);
   };
   writeFileSync(join(site, 'package.json'), `${JSON.stringify({ name: 'acme', engines: { konzilo: major }, private: true })}\n`);
-  await refused('a change no commit holds', /which konzilo new-site made, but that these were changed by hand since: package\.json\. Keep a copy of the changes elsewhere, put the files back as they were, by git reset --hard, and run it again$/m);
+  await refused('a change no commit holds', /which konzilo new-site made, but these have been changed by hand since: package\.json\. Nothing is changed\. Set those changes aside by git stash, which git stash pop brings back, and run it again$/m);
   git(site, 'checkout', '--quiet', 'package.json');
   writeFileSync(join(site, 'astro.config.mjs'), 'export default {};\n');
   await refused('templates of its own, in no commit yet');

@@ -405,7 +405,7 @@ test('takes the commit the site repository\'s branch moved to and the newest rel
   assert.ok(said.includes('checking the signatures of the 2 images of Konzilo 0.43.1, the newest release of 0.43, which the site\'s files at bbbbbbbb name'), said.join('\n'));
   assert.ok(said.includes('Konzilo 0.44.0, of a newer major, 0.44, is out: the site\'s files name 0.43, so it waits for the site\'s developer, who names it in them, as engines.konzilo in package.json'), said.join('\n'));
   assert.deepEqual(said.slice(said.indexOf('taking a backup first'), said.indexOf('taking a backup first') + 3), ['taking a backup first', 'the backup was not taken at destination 1, sftp:backup@example.net:/site, cannot reach the server', 'took the snapshot ffffffff of backup destination 2']);
-  assert.equal(said.at(-1), 'updated the site from Konzilo 0.43.0, at aaaaaaaa, to Konzilo 0.43.1, at bbbbbbbb');
+  assert.deepEqual(said.slice(-2), ['waiting until each host that answered before the update answers again, for 3 minutes at most', 'updated the site from Konzilo 0.43.0, at aaaaaaaa, to Konzilo 0.43.1, at bbbbbbbb']);
 });
 
 test('marks an update with what it was asked, by which it is taken again', async () => {
@@ -601,7 +601,8 @@ test('finishes an update begun on the server that was stopped before it had pass
   // moved, and the hosts that answered before it. The site runs on, nothing stopped or started.
   assert.deepEqual(starting.steps, [`look at 0.43.1 since ${TAKEN}`, 'untilAnswering', 'record 0.43.1', 'follow', 'unmark', 'forget']);
   assert.deepEqual([starting.remote, starting.marked, starting.server.inUse()], [later, null, '0.43.1']);
-  assert.deepEqual(said, ['an update to Konzilo 0.43.1, at bbbbbbbb, begun on this server, was stopped before it had passed, but came up: every container of it is up, and each host that answered before the update answers again. The update is finished, and the site stays on it, with everything saved since']);
+  // What it waits for is said before it waits.
+  assert.deepEqual(said, ['an update to Konzilo 0.43.1, at bbbbbbbb, begun on this server, did not finish: looking whether that version is up all the same, once no container of it is still starting, for 3 minutes at most', 'waiting until each host that answered before the update answers again, for 3 minutes at most', 'an update to Konzilo 0.43.1, at bbbbbbbb, begun on this server, was stopped before it had passed, but came up: every container of it is up, and each host that answered before the update answers again. The update is finished, and the site stays on it, with everything saved since']);
   // An update finishes it too, as the update it is, and takes nothing more that time.
   const updating = standIn({ ...came, updating: UPDATING });
   const finished = await updated(updating.server);
@@ -711,15 +712,17 @@ test('refuses to bring the previous version back over files changed by hand, nam
   const changed = standIn({ updating: UPDATING, head: NEW, changes: [' M .env', ' M src/pages/index.astro'] });
   const { error } = await started(changed.server);
   assert.ok(error instanceof UpdateRefusal, error?.stack);
-  assert.equal(error.message, `${opening} what was changed by hand in the site's files since: .env, src/pages/index.astro. Nothing is changed. Set those changes aside, such as by git stash, and run konzilo start again`);
+  assert.equal(error.message, `${opening} what was changed by hand in the site's files since: .env, src/pages/index.astro. Nothing is changed. To set those changes aside, and go on, run:\n  git stash\n  konzilo start\nThe changes come back by git stash pop`);
   assert.deepEqual(changed.steps, [`look at 0.43.1 since ${TAKEN}`]);
   // With the option too, which lets go of what was saved, not of the site's files.
-  assert.ok((await updated(standIn({ updating: UPDATING, head: NEW, changes: [' M .env'] }).server, { replace: true })).error instanceof UpdateRefusal);
+  const replacing = await updated(standIn({ updating: UPDATING, head: NEW, changes: [' M .env'] }).server, { replace: true });
+  assert.ok(replacing.error instanceof UpdateRefusal, replacing.error?.stack);
+  assert.match(replacing.error.message, /run:\n  git stash\n  konzilo update --replace\n/);
   const OWN = 'd'.repeat(40);
   const committed = standIn({ updating: UPDATING, head: OWN, contains: () => true });
   const refusing = await updated(committed.server);
   assert.ok(refusing.error instanceof UpdateRefusal, refusing.error?.stack);
-  assert.equal(refusing.error.message, `${opening} the commits made in the site's folder since, up to dddddddd. Nothing is changed. Keep them on a branch of their own, by git branch <name>, bring the folder back to the update's files, by git reset --hard ${NEW}, and run konzilo update again`);
+  assert.equal(refusing.error.message, `${opening} the commits made in the site's folder since, up to dddddddd. Nothing is changed. To keep them on a branch of their own, and go on, run:\n  git branch <name>\n  git reset --hard ${NEW}\n  konzilo update`);
   assert.deepEqual(committed.steps, [`look at 0.43.1 since ${TAKEN}`]);
   // A commit on the previous version's own files, such as a repair after they were back, stays.
   const repaired = standIn({ updating: { ...UPDATING, failed: true }, head: OWN, contains: (ancestor) => ancestor === AT });

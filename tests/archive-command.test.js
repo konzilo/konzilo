@@ -295,7 +295,7 @@ test('refuses, before anything changes, what an import cannot take', () => {
   assert.equal(refusalOf(manifest({ site: 'harbour' }), local, { bundled: true }), null, 'a site renamed on the move, told by its commit');
   assert.match(refusalOf(manifest(), local, { bundled: false }), /lacks the commit/);
   assert.match(refusalOf(manifest({ site: 'other' }), local, { bundled: false }), /lacks the commit/, 'another site, whatever its name');
-  assert.equal(refusalOf(manifest(), server, { bundled: false, changed: ['.env', 'package.json'] }), 'this folder\'s site repository is not the one the archive was made of, whose files could take the place of this folder\'s, which konzilo new-site made, but that these were changed by hand since: .env, package.json. Keep a copy of the changes elsewhere, put the files back as they were, by git reset --hard, and run it again');
+  assert.equal(refusalOf(manifest(), server, { bundled: false, changed: ['.env', 'package.json'] }), 'this folder\'s site repository is not the one the archive was made of. The archive\'s files would take the place of this folder\'s, which konzilo new-site made, but these have been changed by hand since: .env, package.json. Nothing is changed. Set those changes aside by git stash, which git stash pop brings back, and run it again');
   assert.match(refusalOf(manifest(), server, { bundled: true }), /whole archive is of a local copy.* Export the local copy scrubbed/);
   assert.equal(refusalOf(manifest({ hosts: [] }), server, { bundled: true }), null, 'an archive that names no host is no local copy\'s');
   assert.equal(refusalOf(manifest({ hosts: ['acme.example'] }), server, { bundled: true }), null, 'a live site\'s whole archive');

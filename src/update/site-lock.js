@@ -28,6 +28,7 @@ import { Refusal } from '../archive/refusal.js';
 import { momentOf } from '../format/moment.js';
 import { HANDED, HOLDS_SITE } from '../launcher/main.js';
 import { siteRecord, storeOf } from '../launcher/store.js';
+import { ownerOf, shownAccount } from './site-account.js';
 
 // The lock's file for the site in `folder`.
 export const siteLockOf = (folder) => join(dirname(folder), 'command-lock');
@@ -70,8 +71,7 @@ async function holderSaid(file) {
 // Holds the site in `folder` for `command`, as a person writes it, such as `konzilo start`, until
 // this process ends: the descriptor of the open file that holds it, or null where the install line
 // holds it and that file did not reach this process, or where the machine has no `flock`, which
-// `log` says. A SiteHeld where another command
-// holds it, or where the site no longer runs `release`, the release Konzilo's command picked to run
+// `log` says. A SiteHeld where another command holds it, where it cannot be held, or where the site no longer runs `release`, the release Konzilo's command picked to run
 // this one by before it could hold the site, since another command took the site to a newer one as
 // this one began.
 export async function holdSite(folder, command, { env = process.env, log = () => {}, release } = {}) {
@@ -81,17 +81,17 @@ export async function holdSite(folder, command, { env = process.env, log = () =>
   try {
     held = openSync(file, constants.O_RDONLY | constants.O_CREAT, 0o644);
   } catch (error) {
-    throw new SiteHeld(`cannot hold the site against another command, by ${file}: ${error.message}: run it as the account that owns the site's folder, which writes beside it`);
+    throw new SiteHeld(`cannot hold the site against another command, by ${file}: ${error.message}, so ${command} changes nothing: let ${shownAccount(ownerOf(folder))}, the account that owns the site's folder, write in the folder it lies in, and run it again`);
   }
   const taken = spawnSync('flock', ['-n', String(HANDED)], { stdio: ['ignore', 'ignore', 'pipe', held], env, encoding: 'utf8' });
   if (taken.error?.code === 'ENOENT') {
-    log('finds no flock, so nothing keeps another command from changing the site meanwhile');
+    log('this machine has no flock, so nothing keeps another command from changing the site meanwhile');
     return null;
   }
   if (taken.status === 1) {
     throw new SiteHeld(`${await holderSaid(file)}, so ${command} changes nothing meanwhile: run it again once that has ended`);
   }
-  if (taken.status !== 0) throw new SiteHeld(`cannot hold the site against another command, by ${file}: ${taken.error?.message ?? (taken.stderr.trim() || `flock ended with ${taken.status}`)}`);
+  if (taken.status !== 0) throw new SiteHeld(`cannot hold the site against another command, by ${file}: ${taken.error?.message ?? (taken.stderr.trim() || `flock ended with ${taken.status}`)}, so ${command} changes nothing: run it again once that is put right`);
   // Taken by root, such as by sudo, it stays the account's to take and to write.
   if (process.getuid?.() === 0) {
     const { uid, gid } = statSync(folder);

@@ -170,12 +170,17 @@ test('keeps the lock\'s file one any account reads, and says why where it cannot
   const closed = site();
   chmodSync(join(closed, '..'), 0o555);
   try {
-    if (process.getuid() !== 0) await assert.rejects(holdSite(closed, 'konzilo start', { env: env() }), (error) => error instanceof SiteHeld && /^cannot hold the site against another command, by .*\/command-lock: .*: run it as the account that owns the site's folder, which writes beside it$/.test(error.message));
+    if (process.getuid() !== 0) await assert.rejects(holdSite(closed, 'konzilo start', { env: env() }), (error) => error instanceof SiteHeld && /^cannot hold the site against another command, by .*\/command-lock: EACCES.*, so konzilo start changes nothing: let \S+, the account that owns the site's folder, write in the folder it lies in, and run it again$/.test(error.message));
   } finally {
     chmodSync(join(closed, '..'), 0o755);
   }
+  // One whose flock fails holds nothing, and changes nothing either.
+  const broken = join(folder, 'broken');
+  mkdirSync(broken);
+  writeFileSync(join(broken, 'flock'), '#!/bin/sh\necho "flock: 3: No locks available" >&2\nexit 71\n', { mode: 0o755 });
+  await assert.rejects(holdSite(site(), 'konzilo start', { env: { PATH: `${broken}:${process.env.PATH}` } }), (error) => error instanceof SiteHeld && /^cannot hold the site against another command, by .*\/command-lock: flock: 3: No locks available, so konzilo start changes nothing: run it again once that is put right$/.test(error.message));
   // A machine with no flock, which no server is, holds nothing, and says so.
   const said = [];
   assert.equal(await holdSite(site(), 'konzilo start', { env: { PATH: join(folder, 'nothing') }, log: (line) => said.push(line) }), null);
-  assert.deepEqual(said, ['finds no flock, so nothing keeps another command from changing the site meanwhile']);
+  assert.deepEqual(said, ['this machine has no flock, so nothing keeps another command from changing the site meanwhile']);
 });

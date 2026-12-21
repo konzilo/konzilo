@@ -145,7 +145,7 @@ export const steps = {
 // archive that names no host is no local copy's.
 export function refusalOf(manifest, project, { bundled, changed = [] }) {
   if (!manifest.holds.includes('site')) return 'this archive holds the release in use alone, the site\'s published pages, and cannot be imported. Put release/pages on any static web host, as its README.md says';
-  if (!bundled && changed.length > 0) return `this folder's site repository is not the one the archive was made of, whose files could take the place of this folder's, which konzilo new-site made, but that these were changed by hand since: ${changed.join(', ')}. Keep a copy of the changes elsewhere, put the files back as they were, by git reset --hard, and run it again`;
+  if (!bundled && changed.length > 0) return `this folder's site repository is not the one the archive was made of. The archive's files would take the place of this folder's, which konzilo new-site made, but these have been changed by hand since: ${changed.join(', ')}. Nothing is changed. Set those changes aside by git stash, which git stash pop brings back, and run it again`;
   if (!bundled) return `this folder's site repository is not the one the archive was made of: it lacks the commit the archive's is at. Clone the archive's own, git clone site.bundle, and import it there`;
   if (manifest.kind === 'whole' && manifest.hosts.length > 0 && manifest.hosts.every(isLocalName) && !project.local) {
     return `this whole archive is of a local copy, whose passwords are in its site repository for anyone to read, and this site answers on ${project.hosts.join(', ')}, which is no local copy. Export the local copy scrubbed, so that people set new passwords here`;
