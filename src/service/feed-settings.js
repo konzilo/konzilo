@@ -21,21 +21,18 @@ const wholeOf = (value) => {
   return typeof value === 'string' && /^[0-9]{1,5}$/.test(value.trim()) ? Number(value) : null;
 };
 
-// The refusals of a post made from a feed that are no failure of the feed's: a change someone else
-// is known to have pushed, which the build holds to the feed reader (ADR 0079).
-const HELD_TO_THE_FEED = new Set(['refusal.feed-post', 'refusal.feed-post-gone', 'refusal.feed-post-release-unconfirmed']);
-// The refusal of one no one is known to have pushed, which may be the feed's or anyone's (ADR 0008).
-const UNCONFIRMED = 'refusal.feed-post-unconfirmed';
-
 // The posts made from each feed that the last build refused as the feed reader wrote them, as at a
 // search page's address or one another type's post holds, by the feed's number: each { title },
-// its item's, with `unconfirmed` where it could not be confirmed who pushed the change. `record`: the last build's, as record.js reads it, or null.
+// its item's, with `unconfirmed` where it could not be confirmed who pushed the change, which may be
+// the feed's or anyone's (ADR 0008). A change someone else is known to have pushed is no failure of
+// the feed's, and left out, by the refusal's `pusher` (src/intake/unconfirmed.js). `record`: the last
+// build's, as record.js reads it, or null.
 export function refusedPosts({ store, record }) {
   const refused = new Map();
   for (const { feed, path } of store.feedPosts()) {
     const post = record?.posts?.[path];
-    if (post?.state !== 'refused' || (post.refusals ?? []).some(({ name }) => HELD_TO_THE_FEED.has(name))) continue;
-    refused.set(feed, [...(refused.get(feed) ?? []), { title: post.title ?? path, ...(post.refusals.some(({ name }) => name === UNCONFIRMED) ? { unconfirmed: true } : {}) }]);
+    if (post?.state !== 'refused' || (post.refusals ?? []).some(({ pusher }) => pusher === 'other')) continue;
+    refused.set(feed, [...(refused.get(feed) ?? []), { title: post.title ?? path, ...(post.refusals.some(({ pusher }) => pusher === 'unknown') ? { unconfirmed: true } : {}) }]);
   }
   return refused;
 }

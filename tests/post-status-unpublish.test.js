@@ -73,6 +73,16 @@ describe('unpublishing a post', () => {
     assert.equal(git.files[POST], AS_DRAFT);
   });
 
+  test('says of a file Forgejo gives as empty with its size that it could not be read, and not that the post is unpublished', async () => {
+    const git = forgejo();
+    const ask = async (address, init) => {
+      const answer = await git.ask(address, init);
+      return { ...answer, json: async () => ({ ...await answer.json(), content: '', size: 11_000_000 }) };
+    };
+    await assert.rejects(unpublish(git, { ask }), /Forgejo gave nothing of a file of 11000000 bytes/);
+    assert.equal(git.commits.length, 0);
+  });
+
   test('saves a translation\'s own file on a site in several languages', async () => {
     const path = 'articles/sv-SE/aaaaaaaaaaaa.md';
     const git = forgejo({ files: { [path]: TEXT, 'articles/en-GB/aaaaaaaaaaaa.md': TEXT } });

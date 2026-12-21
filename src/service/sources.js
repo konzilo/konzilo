@@ -24,7 +24,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { slugFrom } from '../format/article-parts.js';
-import { datasetFile } from '../format/datasets.js';
+import { datasetFile, rowKeysIn } from '../format/datasets.js';
 import { DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER, documentEntryFiles, documentOriginalName, entrySlug } from '../format/documents.js';
 import { stemOf } from '../format/masters.js';
 import { checkAnswer } from '../format/sources.js';
@@ -33,7 +33,7 @@ import { grantsAny, mergedGranted } from '../granted.js';
 import { forgejoWriter, SavesPaused } from './forgejo-writer.js';
 import { SOURCE_FAILURES } from '../sources/failures.js';
 import { sourceRecords } from './source-records.js';
-import { documentEntryText, mostOf, postKey, postVersion, rowKeysIn, sourcePostFile, withRows } from './source-writes.js';
+import { documentEntryText, mostOf, postKey, postVersion, sourcePostFile, withRows } from './source-writes.js';
 
 const folderOf = (path) => path.slice(0, path.lastIndexOf('/'));
 const documentKey = (field, name) => JSON.stringify([field, name]);
@@ -116,14 +116,15 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
   // each dataset the site shows would be gone of how many, both with `earlier`, where any were, how
   // many of those gone were removed before this run, and `granted` those gone, as the build's
   // deletion guard is told them: each counted once, whichever run removed it, and none an Admin has
-  // said yes to already, so that what reaches one build is held once. What the site shows is what
-  // the last release published, and what it keeps though the source no longer says it, as while a
-  // removal waits for Forgejo to name its push or is refused (build/kept.js); that is counted only
-  // where this run withdraws a post, or changes the dataset, itself. `ahead` says that the run
-  // removes something an earlier one added that the site does not show yet, and which a build under
-  // way may be bringing to it. Or { failure }, `dataset-too-large`, where the run would make a
-  // dataset larger than the build takes, so that nothing of it is to be written. Throws where the
-  // source repository cannot be read, or holds a dataset's file that cannot be read.
+  // said yes to already, neither among those gone nor among how many, so that what reaches one build
+  // is held once. What the site shows is what the last release published, and what it keeps though
+  // the source no longer says it, as while a removal waits for Forgejo to name its push or is refused
+  // (build/kept.js); that is counted only where this run withdraws a post, or changes the dataset,
+  // itself. `ahead` says that the run removes something an earlier one added that the site does not
+  // show yet, and which a build under way may be bringing to it. Or { failure }, `dataset-too-large`,
+  // where the run would make a dataset larger than the build takes, so that nothing of it is to be
+  // written. Throws where the source repository cannot be read, or holds a dataset's file that cannot
+  // be read.
   const planOf = async (name, answer, described) => {
     const writer = writerOf(name);
     writer.forget();
@@ -238,7 +239,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     // yes to removing already.
     const last = build.record();
     const release = last?.release ?? null;
-    const kept = { posts: {}, datasets: {}, ...release?.kept };
+    const kept = { posts: {}, datasets: {}, ...release?.keptOfSources };
     const yes = mergedGranted(build.grants().filter((one) => one.name === name));
     const yesPosts = new Set(yes.posts);
 
@@ -249,7 +250,11 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     const posted = last?.posts ?? {};
     const keptPosts = gone.length > 0 ? Object.keys(kept.posts).filter((path) => kept.posts[path].source === name || wrote.has(path)) : [];
     const published = release?.held ? [...Object.keys(release.held).filter((path) => posted[path]?.source === name || wrote.has(path)), ...keptPosts] : [...wrote];
-    const pathsGone = published.filter((path) => !after.has(path) && !yesPosts.has(postKey(path)));
+    // What is left of them once what an Admin has said yes to is gone, against which the rest
+    // counts: else a run could take that away, few as it is against all the site still shows, with
+    // no one asked.
+    const pathsLeft = published.filter((path) => after.has(path) || !yesPosts.has(postKey(path)));
+    const pathsGone = pathsLeft.filter((path) => !after.has(path));
     const postsGone = pathsGone.map(postKey);
     const withdrawn = new Set(gone.map((key) => known.get(key).path));
     // The title of each post gone, as the source last wrote it, or as the site shows it, in the
@@ -286,15 +291,16 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       }
       const rowsThen = stays && shownAt === null ? [] : rowKeysIn((then ?? file)?.text ?? null, declared, described.languages);
       const yesRows = new Set(yes.rows[dataset] ?? []);
-      const rowsGone = rowsThen.filter((key) => !written.after.has(key) && !yesRows.has(key));
+      const rowsLeft = rowsThen.filter((key) => written.after.has(key) || !yesRows.has(key));
+      const rowsGone = rowsLeft.filter((key) => !written.after.has(key));
       const removed = new Set(written.keys);
       const shown = new Set(rowsThen);
       ahead ||= written.keys.some((key) => !shown.has(key));
-      datasets.push({ name: dataset, label: declared.label, count: rowsGone.length, total: rowsThen.length, ...earlierOf(rowsGone.filter((key) => !removed.has(key))) });
+      datasets.push({ name: dataset, label: declared.label, count: rowsGone.length, total: rowsLeft.length, ...earlierOf(rowsGone.filter((key) => !removed.has(key))) });
       if (rowsGone.length > 0) granted.rows[dataset] = rowsGone;
     }
     if (past.length > 0) return { failure: { kind: SOURCE_FAILURES.DATASET_TOO_LARGE, reasons: past } };
-    return { changes, items, gone, posts: { count: postsGone.length, total: published.length, titles, ...earlierOf(pathsGone.filter((path) => !withdrawn.has(path))) }, datasets, granted, ahead };
+    return { changes, items, gone, posts: { count: postsGone.length, total: pathsLeft.length, titles, ...earlierOf(pathsGone.filter((path) => !withdrawn.has(path))) }, datasets, granted, ahead };
   };
 
   // What planOf() gives, asked again once the build under way, or the one asked for, is over, where

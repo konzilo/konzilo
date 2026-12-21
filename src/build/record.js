@@ -110,6 +110,18 @@ export function buildControl(folder) {
       return held;
     },
     ungrant: (name, id) => rmSync(place(join(GRANTED, `${name}.${id}.json`)), { force: true }),
+    // Each yes carried over to the identity a purge gave its commit, `renamed`, { [old]: new, or null
+    // where it went }, as the service tells it, without which no build would find the commit and spend
+    // it; one whose commit went is taken back, so that the guard asks rather than lets anything
+    // through. A build passes over a yes whose commit it does not hold, so that neither hand writes
+    // one the other does.
+    grantsRenamed(renamed) {
+      for (const { name, id, commit, ...granted } of this.grants()) {
+        if (commit === null || !Object.hasOwn(renamed, commit)) continue;
+        if (renamed[commit] === null) this.ungrant(name, id);
+        else this.grantLeft(name, id, renamed[commit], granted);
+      }
+    },
 
     // When each data source last succeeded, as the service keeps it, { <name>: <moment> }, which the
     // service writes after each success, and which a build hands the site's build, so that a

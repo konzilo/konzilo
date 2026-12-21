@@ -65,7 +65,7 @@ describe('the words', () => {
   test('say that visitors do not see what the build refused of an item\'s post, and tell a change no one was named for as one whose origin could not be confirmed', () => {
     useInterfaceLanguage('en');
     assert.equal(refusedShown({ title: 'Release a' }), 'The build refused the latest version of the post of the item ‘Release a’, so visitors do not see that version. Its status on the Publishing page says why.');
-    assert.equal(refusedShown({ title: 'Release a', unconfirmed: true }), 'It could not be confirmed that the last change to the post of the item ‘Release a’ comes from the feed. Its status on the Publishing page says what visitors see.');
+    assert.equal(refusedShown({ title: 'Release a', unconfirmed: true }), 'It could not be confirmed that the last change to the post of the item ‘Release a’ comes from the feed. The post’s status on the Publishing page says what visitors see.');
   });
 
   test('say why a feed could not be read, by its kind, in the interface language', () => {

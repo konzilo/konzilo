@@ -59,12 +59,17 @@ export const MOST_DATASET_BYTES = 10_000_000;
 
 // Which of the two a dataset of `rows` rows, whose content file takes `bytes` bytes, is past, as
 // { limit, size, most }, `limit` `rows` or `bytes`, or null where it is within both: the one rule
-// the intake refuses a dataset by, and the service a data source's run before it is written.
+// the intake refuses a dataset by, and the service a data source's run and the *Datasets* page a
+// change before it is written.
 export function pastLimit({ rows = 0, bytes = 0 }) {
   if (rows > MOST_DATASET_ROWS) return { limit: 'rows', size: rows, most: MOST_DATASET_ROWS };
   if (bytes > MOST_DATASET_BYTES) return { limit: 'bytes', size: bytes, most: MOST_DATASET_BYTES };
   return null;
 }
+
+// The same of `rows`, a dataset's on a site in `languages`, by the content file every one of them
+// makes, whatever their states.
+export const pastLimitOf = (rows, dataset, languages) => pastLimit({ rows: rows.length, bytes: bytesOf(datasetText(dataset, languages, rows)) });
 
 // What divides a row's key values where a problem names the row by them.
 const KEY_JOINT = ' / ';
@@ -450,6 +455,17 @@ export function rowsOfFile(text, key) {
     const shown = keyed ? at.map((index) => cells[index] ?? '') : cells;
     return { key: JSON.stringify(keyed ? shown : { cells }), shown: shown.join(KEY_JOINT) };
   });
+}
+
+// The key of each row a dataset's source file, `text`, holds, each as rowKey() gives it, on a site in
+// `languages`: none where there is no file. One that holds what sourceRows() refuses, as where the
+// dataset is declared otherwise since the site took the file, is read as the build's deletion guard
+// reads the rows the site shows (intake/guard.js), so that the guard, a source's run
+// (service/sources.js) and what is left of a yes (intake/granted-left.js) count the same.
+export function rowKeysIn(text, dataset, languages) {
+  if (text === null) return [];
+  const read = sourceRows(text, dataset, languages, { anySize: true });
+  return read.problems ? rowsOfFile(text, dataset.key).map(({ key }) => key) : read.rows.map((row) => rowKey(dataset, row.values));
 }
 
 // A cell quoted only where CSV needs it: where it holds a comma, a quote or a line end.

@@ -18,6 +18,7 @@ import { START_PAGE, startFileAt } from '../format/start-page.js';
 import { TRIGGERS, triggersGiven } from '../format/triggers.js';
 import { documentFile, documentOfName, entrySlug, factsFile } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
+import { NOTHING_GRANTED } from '../granted.js';
 import { valueShown } from '../refusals.js';
 import { siteDescription, TRANSLATION_KEY_PATTERN } from '../site-description.js';
 import { addressWanted, allOthers, copiedOthers, earlier, holdAddresses, oldAddressesOf } from './addresses.js';
@@ -39,7 +40,7 @@ import { keptOfSources } from './kept-of-sources.js';
 import { heldChange, heldReason, NO_PUSHES, ownersNamed, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, sourcesBehind, withSourceAccounts } from './source-accounts.js';
 import { nameIn, readTerms, termFiles, termSourceIn } from './terms.js';
 import { facesOf, reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
-import { notAnAdmin, notTheirs, unconfirmedApart } from './unconfirmed.js';
+import { notAnAdmin, notTheirs, RELEASE_UNCONFIRMED, unconfirmedApart } from './unconfirmed.js';
 import { fieldValued, named, say } from './words.js';
 
 // A post's own statuses, of which it is a draft where it names none of them.
@@ -48,11 +49,12 @@ const STATUSES = new Set(POST_STATUSES);
 // `files`: the source files, each { path, contents }. `site`: the site description, as
 // declared or as checked. `now`: a Date or a function that gives one. `ledger`: the
 // previous `.post-ids.json`, parsed, or null. `changes`: who last changed what, by a
-// source file's path, { by, admin, reviewer, feedReader, released, versionFile }, `released` where the feed
-// reader released a post made from a feed by a change since, which the last change came after, and
-// `versionFile` the coming version's file that the version writer's save brought into a post's file,
-// while the file is as that save wrote it (ADR 0098); a
-// path it does not name is not held to a role. A change by a data source's account, `source-<name>`,
+// source file's path, { by, admin, reviewer, feedReader, released, letGo, versionFile }, `released`
+// where the feed reader released a post made from a feed by a change since, which the last change
+// came after, `letGo` where an Admin changed a feed's or a data source's post after a release or a
+// deletion of it that no one was named for in time, and `versionFile` the coming version's file that
+// the version writer's save brought into a post's file, while the file is as that save wrote it (ADR
+// 0098); a path it does not name is not held to a role. A change by a data source's account, `source-<name>`,
 // is held to what its source writes (source-accounts.js).
 // `images(path)`: what an original below `media/` is, as images.js gives it. `documents(path)`: what
 // an original below `documents/` is, as its LFS pointer says, { hash, size, head(), contents() },
@@ -84,6 +86,7 @@ const STATUSES = new Set(POST_STATUSES);
 // facts for the same source file stand otherwise (videos.js).
 // `pushes`: what is known of the pushes themselves, { by(commit), waits(commit) }
 // (source-accounts.js); nothing where left out.
+// `granted`: what a person has said yes to removing in another way, { posts, rows } (src/granted.js).
 // `assume`: in a live preview, the moment it stands at now: a trigger that waits for a post the
 // timeline knows nothing of is taken to happen by the latest of its post's own moments, where that
 // is after it (ADR 0076).
@@ -156,7 +159,7 @@ export function intake(options) {
 
 const sameFaces = (a, b) => JSON.stringify([...a].sort(([one], [other]) => (one < other ? -1 : 1))) === JSON.stringify([...b].sort(([one], [other]) => (one < other ? -1 : 1)));
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null, pushes = NO_PUSHES }, excluded, refusedBefore, failedVersionsBefore, faces) {
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null, pushes = NO_PUSHES, granted = NOTHING_GRANTED }, excluded, refusedBefore, failedVersionsBefore, faces) {
   const run = {
     site,
     now: clock,
@@ -165,6 +168,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     ledger: ledger === null ? emptyLedger() : ownersNamed(normalLedger(ledger), pushes.by),
     changes,
     pushes,
+    granted: new Set(granted.posts),
     images: heldOriginals(images, changes),
     documents: heldOriginals(documents, changes),
     videos,
@@ -312,9 +316,10 @@ function heldPost(post, run) {
 // file says it is a feed's or its last accepted version did, so that taking away what marks it
 // takes nothing from the feed. One whose pusher Forgejo has not named yet waits (unconfirmed.js).
 // One the feed reader released since, by taking away what marks it, is a post like any other,
-// whoever changed it after. A path no one is known to have changed, as in a developer's own
+// whoever changed it after, and one whose release or deletion no one is ever named for is an
+// Admin's to change, `letGo`. A path no one is known to have changed, as in a developer's own
 // checkout, is held to no one.
-const feedReaderLets = (change) => change.feedReader === true || change.released === true;
+const feedReaderLets = (change) => change.feedReader === true || change.released === true || change.letGo === true;
 
 function feedPostTaken(post, run) {
   const change = run.changes?.[post.path];
@@ -328,7 +333,10 @@ function feedPostTaken(post, run) {
 // A post on the site whose source file a Reviewer took away, or a non-Admin where it is a legal
 // page, is held like any other change of theirs: what it stands on comes from the ledger, as it
 // does for every refused post. An Admin who wants a legal page gone chooses another page
-// first, which frees it.
+// first, which frees it. A deletion an Admin has said yes to, as to a data source's run held back,
+// stands, whoever pushed it: else a post its source withdrew after someone else had deleted it would
+// stay for good, and the yes with it. While Forgejo may still name who pushed it, it waits as any
+// other does, so that a run goes live whole (ADR 0028).
 function holdPostsTaken(run) {
   const { source, ledger, site } = run;
   const present = new Set(source.posts.map((post) => post.key));
@@ -339,6 +347,7 @@ function holdPostsTaken(run) {
     const type = startFileAt(entry.path, site)?.type ?? Object.values(site.types).find((one) => one.collection === entry.path.split('/')[0]);
     if (!type) continue;
     const path = `${type.collection}/${key}.md`;
+    if (run.granted.has(key) && !run.changes?.[path]?.unconfirmed) continue;
     const legal = run.chosen.legalPages.includes(id) && run.changes?.[path]?.admin === false;
     const feed = entry.fromFeed === true && run.changes?.[path] && !feedReaderLets(run.changes[path]);
     const sourced = sourcePostProblem({ path, key, type, gone: true }, run) !== null;
@@ -392,7 +401,8 @@ function ownStateOf(post, run) {
     post.on = true;
     post.held = true;
     post.notFound = run.chosen.notFound === post.id;
-    refuse(run, post, notTheirs(taker, post.gone ? 'refusal.feed-post-gone' : 'refusal.feed-post', { from: { feed: true } }));
+    const released = !post.gone && !isFeedPost(post.fields);
+    refuse(run, post, notTheirs(taker, post.gone ? 'refusal.feed-post-gone' : 'refusal.feed-post', { from: { feed: true }, ...(released ? { unnamed: RELEASE_UNCONFIRMED } : {}) }));
     return;
   }
   // Nor does anything anyone but its source's account changed in a post made from a source, nor

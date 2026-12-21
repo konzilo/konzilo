@@ -10,8 +10,20 @@ export const sourceOf = (config) => ({ api: config.backend?.api_root ?? null, re
 // A file's or a blob's content as Forgejo gives it, base64, in lines or not, as text.
 export const decodedContent = (content) => new TextDecoder().decode(Uint8Array.from(atob(String(content ?? '').replace(/\s/g, '')), (character) => character.charCodeAt(0)));
 
+// A file as Forgejo's contents API answers for it, `{ content, size }`, as text. Of one larger than
+// 10,485,760 bytes, unless its `DEFAULT_MAX_BLOB_SIZE` says otherwise, it gives the size and an empty
+// content, which is never taken for an empty file, as a save made of it would leave nothing of what
+// the file held: it throws.
+export function fileText({ content, size }) {
+  if (!content && size > 0) throw new Error(`Forgejo gave nothing of a file of ${size} bytes`);
+  return decodedContent(content);
+}
+
 // The path in Forgejo's API, below the repository, of a file or a folder of the source on `branch`.
 export const contentsPath = (path, branch) => `/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(branch)}`;
+
+// The path in Forgejo's API, below the repository, of the whole of a file on `branch`, however large.
+export const rawPath = (path, branch) => `/raw/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(branch)}`;
 
 // The path in Forgejo's API, below the repository, of a file's bytes on `branch`, read through Git
 // LFS where the source keeps it there, as an original is.
@@ -36,7 +48,7 @@ export function sourceReader({ api, repository, branch, credential, get = (...ar
   return {
     async text(path) {
       const file = await contents(path);
-      return file === null ? null : decodedContent(file.content);
+      return file === null ? null : fileText(file);
     },
     async file(path) {
       return (await asked(mediaPath(path, branch)))?.blob() ?? null;

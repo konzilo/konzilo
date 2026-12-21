@@ -65,7 +65,7 @@ export function readDatasets(files, site, { now = new Date(), ledger = { dataset
       result.keep.push(path);
       if (previous) result.ledger[dataset.name] = previous;
       result.datasets.push({ file: path, name: dataset.name, label: dataset.label, state: 'refused', waiting: [] });
-      for (const { reason, line, row, column, unconfirmed, from } of problems) result.refusals.push(named({ ...about, row, column: columnNamed(column), line, reason, unconfirmed, from }));
+      for (const { reason, line, row, column, pusher, unconfirmed, from } of problems) result.refusals.push(named({ ...about, row, column: columnNamed(column), line, reason, pusher, unconfirmed, from }));
     };
     const change = changes?.[path];
     const held = hash === (previous?.source ?? null) ? null : heldChange(change) ? { reason: heldReason(change, path) } : sourceDatasetProblem(dataset, change, path, site);
