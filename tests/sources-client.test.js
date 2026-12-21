@@ -116,7 +116,7 @@ describe('the words', () => {
   test('say that visitors do not see what the build refused of what a source wrote, and tell a change no one was named for as one whose origin could not be confirmed', () => {
     useInterfaceLanguage('en');
     assert.equal(refusedPostShown({ title: 'Report' }), 'The build refused the latest version of its post ‘Report’, so visitors do not see that version. Its status on the Publishing page says why.');
-    assert.equal(refusedPostShown({ title: 'Report', unconfirmed: true }), 'It could not be confirmed that the last change to the post ‘Report’ comes from the data source. Its status on the Publishing page says what visitors see.');
+    assert.equal(refusedPostShown({ title: 'Report', unconfirmed: true }), 'It could not be confirmed that the last change to the post ‘Report’ comes from the data source. The post’s status on the Publishing page says what visitors see.');
     assert.equal(refusedDatasetShown({ label: 'Share price' }), 'The build refused its latest rows of the dataset Share price, so visitors do not see those rows. The Publishing page says why.');
     assert.equal(refusedDatasetShown({ label: 'Share price', unconfirmed: true }), 'It could not be confirmed that the last change to the dataset Share price comes from the data source, so visitors do not see that change.');
   });

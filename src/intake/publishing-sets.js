@@ -163,8 +163,9 @@ function wholes(run) {
 
 // How a member stands by itself: `refused`; `draft`; `post-unpublished`, a coming version that
 // waits for its post; `triggers`, waiting for triggers nothing known tells the moment of;
-// `unconfirmed`, waiting for Forgejo to name who pushed its change; or due at its moment `at`. `whole`: the whole it is of. `heldPosts`: the keys of the posts another whole
-// holds back, whose coming versions wait for them.
+// `unconfirmed`, waiting for Forgejo to name who pushed its change; or due at its moment `at`.
+// `whole`: the whole it is of. `heldPosts`: the keys of the posts another whole holds back, whose
+// coming versions wait for them.
 const standing = (member, run, whole, heldPosts) => as(member).standing(member, run, whole, heldPosts);
 
 // Why a member holds its set with no moment known, the one named first where several do: what
@@ -198,9 +199,10 @@ function reckoned(whole, run, heldPosts) {
 /**
  * Holds back each member of a set that is not wholly due, naming the member that holds it, `heldBy`
  * { by, why, at }, `why` the holder's being refused, a draft, a coming version that waits for its
- * post, waiting for triggers, waiting to be confirmed or due at a later moment, `at`, the set's moment where every member's
- * is known; and dates each member of a set that goes out by the set's moment where its own is
- * earlier, `setAt`, a coming version going out at it. Takes the wholes from `run.wholes`.
+ * post, waiting for triggers, waiting to be confirmed or due at a later moment, `at`, the set's
+ * moment where every member's is known; and dates each member of a set that goes out by the set's
+ * moment where its own is earlier, `setAt`, a coming version going out at it. Takes the wholes from
+ * `run.wholes`.
  *
  * A coming version waits for its post, which a set of the post's own may hold back, so the holds
  * are reckoned again until no further post is held.
