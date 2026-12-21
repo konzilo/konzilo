@@ -3,9 +3,10 @@
 // signal ends it: SIGTERM, as a program that stops it sends, SIGHUP, as a terminal window that is
 // closed does, or SIGINT. Handing the signal on to Compose is not enough: without a terminal,
 // Compose ends at once and may leave the container running, and in one it takes no signal sent to it
-// alone, so the container is removed by the name it is given here. Ctrl-C in a terminal is no signal
-// to this command once the container runs: Compose hands the key to the container, which ends by
-// itself, and its status is the command's.
+// alone, so the container is removed by the name it is given here, and by force: a time to end by
+// itself would reach the image's program alone, which ends at once, and no script of the site's.
+// Ctrl-C in a terminal is no signal to this command once the container runs: Compose hands the key
+// to the container, which ends by itself, and its status is the command's.
 
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
