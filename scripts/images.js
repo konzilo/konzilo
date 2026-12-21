@@ -57,6 +57,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
 import { cosignImage, dockerHere, howItEnded, manifestOf, onLoopback, PLATFORMS, pinsFrom, toolRun, verifyFiles, verifyImages } from '../src/core-signatures.js';
+import { onPinnedNode } from './pinned-node.js';
 import { takeTurn } from './turn.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -602,6 +603,7 @@ const need = (given, ...names) => {
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await onPinnedNode();
   // A release stopped by a signal takes its own registry with it.
   const stageName = `konzilo-release-stage-${process.pid}`;
   for (const [signal, number] of [['SIGINT', 2], ['SIGTERM', 15]]) {

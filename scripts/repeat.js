@@ -31,6 +31,7 @@ import { TIMES, took } from './gate-passes.js';
 import { reachEnv } from './gate-reach.js';
 import { recordAt, recordPath } from './gate-record.js';
 import { openRun } from './gate-report.js';
+import { onPinnedNode } from './pinned-node.js';
 import { removeByName } from './teardown.js';
 import { takeTurn } from './turn.js';
 
@@ -160,6 +161,7 @@ export async function repeatFile({ root, file, times = TIMES, pattern = null, wo
 const here = fileURLToPath(import.meta.url);
 
 if (process.argv[1] && resolve(process.argv[1]) === here) {
+  const node = await onPinnedNode();
   const root = fileURLToPath(new URL('../', import.meta.url));
   const usage = 'usage: node scripts/repeat.js acceptance/<file>.test.js [--times <n>] [--test-name-pattern <pattern>] [--no-reach]';
   const fail = (message) => {
@@ -211,7 +213,7 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
   }
   turn.release();
   const record = recordAt(recordPath());
-  record.append({ kind: 'repeat', file, times, ...result, report: report.path });
+  record.append({ kind: 'repeat', file, times, node, ...result, report: report.path });
   const ran = result.runs.length;
   const words = result.interrupted ? `stopped after ${ran} of ${times} runs` : result.reds > 0 ? `went red in run ${ran} of ${times}, after ${result.passed} in a row` : `passed ${result.passed} of ${times} runs in a row`;
   console.log(`\nrepeat: ${file}${pattern === null ? '' : `, the tests named by ${pattern},`} ${words}, alone, each from a fresh clone of ${result.commit.slice(0, 8)}${result.reach ? '' : ', without the reach recorded'}, under the profile ${result.profile ?? '?'}, ${result.clean ? 'leaving nothing behind' : 'leaving something behind'}, in ${took(Date.now() - began)}`);
