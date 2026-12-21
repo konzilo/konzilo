@@ -236,15 +236,23 @@ test('restores the site where --restore asks and the project holds nothing, and 
   assert.equal(restoring(['--restore']).out, `ran ${command} restore\nchanged=1\n`);
 }));
 
-// An update that was stopped half way leaves its mark, and the containers may all be up, on the new
-// version: `konzilo start` brings the previous one back, or finishes the update where it had passed.
-test('starts a site an update left unfinished by konzilo start, though its containers all run, and leaves alone one that runs with no mark', () => inFolder((root) => {
+// An update that was stopped half way leaves its mark: `konzilo start` brings the previous version
+// back, or finishes the update where it had passed. Where the containers are all up, on the new
+// version, people may have saved since, which bringing the previous one back may take away, so the
+// line leaves that to a person's own word, and says so.
+test('starts a site an update left unfinished by konzilo start, but leaves alone one that runs, saying what is left', () => inFolder((root) => {
   const mark = join(root, 'srv/konzilo/update-unfinished');
   const restoreMark = join(root, 'srv/konzilo/restore-unfinished');
   mkdirSync(join(root, 'srv/konzilo'), { recursive: true });
-  const starting = (args = [], before = '') => line(args, `settings_read=KONZILO_SITE=site; cd() { :; }; docker() { :; }; site_runs() { :; }; as_owner() { echo "ran $*"; }; ${before} restore_site; start_site; echo "changed=$changed"`, { root });
+  const starting = ({ runs = true } = {}) => line([], `settings_read=KONZILO_SITE=site; cd() { :; }; docker() { :; }; site_runs() { ${runs ? ':' : 'false'}; }; as_owner() { echo "ran $*"; }; restore_site; start_site; echo "changed=$changed"`, { root });
   const command = join(root, 'usr/local/bin/konzilo');
   assert.equal(starting().out, 'changed=0\n');
+  writeFileSync(mark, `${JSON.stringify({ version: '0.42.1' })}\n`);
+  const running = starting();
+  assert.equal(running.out, 'changed=0\n');
+  assert.match(running.err, /^konzilo-install: an update begun on this server did not finish, and the site runs, so it is left as it is: konzilo start, run as konzilo in the site's folder, brings the previous version back, or finishes the update where it had passed; where the new version had moved the site's data forward, what was saved since the update began is lost then$/m);
+  assert.equal(starting({ runs: false }).out, `ran ${command} start\nchanged=1\n`);
+  // Stopped as it took its backup in again, the site is half replaced, whatever runs.
   writeFileSync(mark, `${JSON.stringify({ backIn: { moved: ['service'], done: false } })}\n`);
   const marked = starting();
   assert.equal(marked.out, `ran ${command} start\nchanged=1\n`);
