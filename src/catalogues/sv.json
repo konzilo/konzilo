@@ -3228,7 +3228,7 @@
   "datasets.notSaved": "Ändringen sparades inte: {reason}",
   "datasets.pastRows": "datamängden skulle få {rows} rader, och en datamängd får ha högst {most}; ta bort andra rader för att få plats, eller läs in en CSV-fil som ersätter raderna med färre",
   "datasets.pastBytes": "datamängdens fil skulle bli {bytes} byte, och en datamängd får vara högst {most}; ta bort andra rader för att få plats, eller läs in en CSV-fil som ersätter raderna med färre",
-  "datasets.tooLarge": "Webbplatsen behåller de rader den senast publicerade, eftersom {reason}.",
+  "datasets.tooLarge": "Webbplatsen tar inte emot de här raderna, eftersom {reason}.",
   "datasets.tooLargeHint": "Läs in en CSV-fil som ersätter raderna med färre. Tar du bort en rad här sparas det bara om datamängden då får plats.",
   "datasets.added": "Raden {row} är tillagd.",
   "datasets.changed": "Raden {row} är sparad.",

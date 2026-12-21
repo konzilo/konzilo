@@ -3228,7 +3228,7 @@
   "datasets.notSaved": "The change is not saved: {reason}",
   "datasets.pastRows": "the dataset would hold {rows} rows, and a dataset holds at most {most}; remove other rows to make room, or take in a CSV file that replaces the rows with fewer",
   "datasets.pastBytes": "the dataset’s file would take {bytes} bytes, and a dataset takes at most {most}; remove other rows to make room, or take in a CSV file that replaces the rows with fewer",
-  "datasets.tooLarge": "The site keeps the rows it last published, since {reason}.",
+  "datasets.tooLarge": "The site does not take these rows, since {reason}.",
   "datasets.tooLargeHint": "Take in a CSV file that replaces the rows with fewer. A row removed here is saved only if the dataset then fits.",
   "datasets.added": "The row {row} is added.",
   "datasets.changed": "The row {row} is saved.",
