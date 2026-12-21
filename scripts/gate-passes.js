@@ -323,7 +323,7 @@ export function settlementOf({ history, gate: id, commit, changedSince, contains
     const good = done.find((one) => !one.pattern && one.times >= TIMES && one.passed === one.times && one.reds === 0 && one.clean && one.reach !== false && ranOn(one, later.identity));
     if (good) return { file, ok: true, says: `${file}: ${good.passed} of ${good.times} alone, clean` };
     const last = done.at(-1);
-    return { file, ok: false, says: `${file}: ${last ? `${last.passed} of ${last.times} passed${last.pattern ? `, of the tests named by ${last.pattern} alone` : ''}${last.clean ? '' : ', leaving something behind'}${last.reach === false ? ', without the reach recorded' : ''}${ranOn(last, later.identity) ? '' : ', in other browsers than its red, or on something else the gate read otherwise'}` : 'not run alone'} on ${commit}, where ${TIMES} in a row, clean, are asked` };
+    return { file, ok: false, says: `${file}: ${last ? `${last.passed} of ${last.times} passed${last.pattern ? `, of the tests named by ${last.pattern} alone` : ''}${last.clean ? '' : ', leaving something behind'}${last.reach === false ? ', without the reach recorded' : ''}${ranOn(last, later.identity) ? '' : ', in other browsers or on another Node than its red, or on something else the gate read otherwise'}` : 'not run alone'} on ${commit}, where ${TIMES} in a row, clean, are asked` };
   });
   // Whether the Linux part ran here, in a run of the checks on that commit, or is the workflow's.
   const inLinux = [...history.checks.filter((one) => one.commit === commit && one.passed), ...gates.filter((one) => one.commit === commit)].some((one) => one.phases?.some((phase) => phase.name === 'linux' && phase.ok));
