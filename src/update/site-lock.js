@@ -8,8 +8,9 @@
 // of an update and a restore are beside it. The kernel keeps it for as long as a process has that
 // open file, and lets it go as the last of them ends, however it ends, so a command that was killed,
 // or a server that was restarted, leaves none, and no process's number is ever asked. The file
-// itself says nothing by being there; it holds the command that took the lock last and when, a line
-// each, for the words of the one that is refused.
+// itself says nothing by being there; it holds the command that took the lock last, when, and the
+// number of its process, a line each, for the words of the one that is refused alone: the number
+// tells words of the command that holds the site from those an earlier one left.
 //
 // Node takes no such lock itself: `flock` of util-linux, which every Debian and Ubuntu has, takes it
 // on the open file handed to it, where it stays once `flock` has ended. A command that hands itself
@@ -40,7 +41,31 @@ export class SiteHeld extends Refusal {}
 
 // How long the words of the command that has just taken the lock are waited for, in ms, since it
 // writes them once it has it.
-const WORDS = 200;
+const WORDS = 2000;
+
+// Whether the process of the number `pid` runs, another account's too.
+function runs(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
+
+// What holds the site by the lock's file `file`, said: the command whose words are there, where its
+// process runs, which are waited for; else what a command that was stopped left Docker doing; or,
+// where there are none, as on a full disk, another command.
+async function holderSaid(file) {
+  const until = Date.now() + WORDS;
+  for (;;) {
+    const [command, since, pid] = readFileSync(file, 'utf8').split('\n');
+    const said = Boolean(command && since && Number(pid) > 0);
+    if (said && runs(Number(pid))) return `${command}, begun at ${since}, still runs on this site`;
+    if (Date.now() >= until) return said ? `${command}, begun at ${since}, was stopped, but what it asked of Docker still runs on this site` : 'another command still runs on this site';
+    await new Promise((go) => setTimeout(go, 50));
+  }
+}
 
 // Holds the site in `folder` for `command`, as a person writes it, such as `konzilo start`, until
 // this process ends: the descriptor of the open file that holds it, or null where the install line
@@ -64,9 +89,7 @@ export async function holdSite(folder, command, { env = process.env, log = () =>
     return null;
   }
   if (taken.status === 1) {
-    await new Promise((go) => setTimeout(go, WORDS));
-    const [other, since] = readFileSync(file, 'utf8').split('\n');
-    throw new SiteHeld(`${other || 'another command'}${since ? `, begun at ${since},` : ''} still runs on this site, so ${command} changes nothing meanwhile: run it again once that has ended`);
+    throw new SiteHeld(`${await holderSaid(file)}, so ${command} changes nothing meanwhile: run it again once that has ended`);
   }
   if (taken.status !== 0) throw new SiteHeld(`cannot hold the site against another command, by ${file}: ${taken.error?.message ?? (taken.stderr.trim() || `flock ended with ${taken.status}`)}`);
   // Taken by root, such as by sudo, it stays the account's to take and to write.
@@ -75,11 +98,11 @@ export async function holdSite(folder, command, { env = process.env, log = () =>
     chownSync(file, uid, gid);
   }
   try {
-    writeFileSync(file, `${command}\n${momentOf(new Date())}\n`);
+    writeFileSync(file, `${command}\n${momentOf(new Date())}\n${process.pid}\n`);
   } catch {
     // The site is held all the same, on a full disk too, and the one refused says `another command`.
   }
-  const runs = release && siteRecord(storeOf(env), folder)?.release;
-  if (runs && runs !== release) throw new SiteHeld(`the site was taken to Konzilo ${runs} as this command began by Konzilo ${release}, so ${command} changes nothing: run it again`);
+  const now = release && siteRecord(storeOf(env), folder)?.release;
+  if (now && now !== release) throw new SiteHeld(`another command took the site from Konzilo ${release} to Konzilo ${now} just before this one, so ${command} changes nothing: run it again`);
   return (holding = held);
 }

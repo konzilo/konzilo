@@ -22,7 +22,12 @@ before(() => {
   folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-site-lock-')));
   bin = flockIn(join(folder, 'bin'));
 });
-after(() => rmSync(folder, { recursive: true, force: true }));
+// Each holder a test that failed left running.
+const holders = new Set();
+after(() => {
+  for (const child of holders) child.kill('SIGKILL');
+  rmSync(folder, { recursive: true, force: true });
+});
 
 // Once no process has the number `pid`.
 const gone = async (pid) => {
@@ -48,6 +53,8 @@ const env = (more = {}) => ({ PATH: `${bin}:${process.env.PATH}`, ...more });
 // Another process that holds the site in `at` as `command`, until it is ended: once it holds it.
 async function holder(at, command, { code = '' } = {}) {
   const child = spawn(process.execPath, ['--input-type=module', '-e', `import { holdSite } from ${JSON.stringify(MODULE)}; const fd = await holdSite(${JSON.stringify(at)}, ${JSON.stringify(command)}); ${code} process.stdout.write('held\\n'); setInterval(() => {}, 1000);`], { env: env(), stdio: ['ignore', 'pipe', 'inherit'] });
+  holders.add(child);
+  child.once('exit', () => holders.delete(child));
   await new Promise((done, fail) => {
     child.stdout.once('data', done);
     child.once('exit', (status) => fail(new Error(`the holder ended with ${status}`)));
@@ -64,7 +71,7 @@ test('refuses a second command while one runs, saying which and since when, and 
   const [command, since] = readFileSync(siteLockOf(at), 'utf8').split('\n');
   assert.equal(command, 'konzilo update');
   await assert.rejects(holdSite(at, 'konzilo start', { env: env() }), (error) => error instanceof SiteHeld && error.message === `konzilo update, begun at ${since}, still runs on this site, so konzilo start changes nothing meanwhile: run it again once that has ended`);
-  assert.equal(readFileSync(siteLockOf(at), 'utf8'), `konzilo update\n${since}\n`, 'the first is still what is said');
+  assert.equal(readFileSync(siteLockOf(at), 'utf8'), `konzilo update\n${since}\n${first.child.pid}\n`, 'the first is still what is said');
   // Another site's is not held.
   assert.ok(await holdSite(site(), 'konzilo start', { env: env() }) > 2);
   await first.end();
@@ -84,6 +91,19 @@ test('lets the next command go on where the one before it was killed, or the ser
   assert.ok(await holdSite(at, 'konzilo update', { env: env() }) > 2);
 });
 
+// The holder writes its words once it has the lock, so that for a moment those of an earlier command
+// are there, and on a disk where it can write none, they stay.
+test('shows no words older than the lock\'s holder as its own', async () => {
+  const at = site();
+  const first = await holder(at, 'konzilo update', { code: `const { writeFileSync } = await import('node:fs'); writeFileSync(${JSON.stringify(siteLockOf(at))}, 'konzilo restore\\n2026-12-16T12:00:00Z\\n99999999\\n');` });
+  const refused = holdSite(at, 'konzilo start', { env: env() });
+  setTimeout(() => writeFileSync(siteLockOf(at), `konzilo update\n2026-12-17T12:00:00Z\n${first.child.pid}\n`), 400);
+  await assert.rejects(refused, (error) => error instanceof SiteHeld && error.message.startsWith('konzilo update, begun at 2026-12-17T12:00:00Z, still runs on this site, so konzilo start changes nothing meanwhile'));
+  writeFileSync(siteLockOf(at), '');
+  await assert.rejects(holdSite(at, 'konzilo start', { env: env() }), (error) => error instanceof SiteHeld && error.message === 'another command still runs on this site, so konzilo start changes nothing meanwhile: run it again once that has ended');
+  await first.end();
+});
+
 // Docker, asked by a command that is killed, such as one whose SSH connection was lost, works on:
 // `docker compose up`, for one, goes on starting the site.
 test('holds the site for as long as a Docker command it runs works, though the command itself is killed', async () => {
@@ -101,7 +121,8 @@ test('holds the site for as long as a Docker command it runs works, though the c
   });
   const pid = Number(readFileSync(asked, 'utf8'));
   try {
-    await assert.rejects(holdSite(at, 'konzilo start', { env: env() }), SiteHeld);
+    const [, since] = readFileSync(siteLockOf(at), 'utf8').split('\n');
+    await assert.rejects(holdSite(at, 'konzilo start', { env: env() }), (error) => error instanceof SiteHeld && error.message === `konzilo update, begun at ${since}, was stopped, but what it asked of Docker still runs on this site, so konzilo start changes nothing meanwhile: run it again once that has ended`);
   } finally {
     process.kill(pid);
   }
@@ -138,7 +159,7 @@ test('refuses a command that began by the release in use before another took the
   assert.ok(await holdSite(at, 'konzilo start', { env: env({ KONZILO_STORE: store }), release: '0.43.0' }) > 2);
   const other = site();
   recordUse(store, other, '0.43.1');
-  await assert.rejects(holdSite(other, 'konzilo start', { env: env({ KONZILO_STORE: store }), release: '0.43.0' }), (error) => error instanceof SiteHeld && error.message === 'the site was taken to Konzilo 0.43.1 as this command began by Konzilo 0.43.0, so konzilo start changes nothing: run it again');
+  await assert.rejects(holdSite(other, 'konzilo start', { env: env({ KONZILO_STORE: store }), release: '0.43.0' }), (error) => error instanceof SiteHeld && error.message === 'another command took the site from Konzilo 0.43.0 to Konzilo 0.43.1 just before this one, so konzilo start changes nothing: run it again');
 });
 
 test('keeps the lock\'s file one any account reads, and says why where it cannot take it', async () => {

@@ -719,6 +719,11 @@ test('holds the site while it runs, and refuses, changing nothing, while a comma
   assert.match(since, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
   assert.equal(both.err, `konzilo-install: the install line, begun at ${since}, still runs on this site, so the line changes nothing meanwhile: run it again once that has ended\n`);
   assert.equal(both.status, 1);
+  // Words older than the holder, whose process has ended, are not shown as its own, while what a
+  // command that was stopped asked of Docker is said to be that.
+  const refused = (words) => line([], `${owner}; exec 8<>"$SITE_LOCK"; flock -n 8; printf '%s' '${words}' >"$SITE_LOCK"; KONZILO_INSTALL_SOURCED=1 bash -c 'source "$0"; ${owner}; hold_site' "$0"`, { root, env }).err;
+  assert.equal(refused(''), 'konzilo-install: another command still runs on this site, so the line changes nothing meanwhile: run it again once that has ended\n');
+  assert.equal(refused('konzilo update\n2026-12-17T12:00:00Z\n99999999\n'), 'konzilo-install: konzilo update, begun at 2026-12-17T12:00:00Z, was stopped, but what it asked of Docker still runs on this site, so the line changes nothing meanwhile: run it again once that has ended\n');
   // Its words left there hold nothing, once it has ended.
   assert.equal(line([], `${owner}; hold_site; echo goes on`, { root, env }).out, 'goes on\n');
 }));

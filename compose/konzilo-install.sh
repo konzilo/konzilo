@@ -1534,16 +1534,36 @@ hold_site() {
 	export KONZILO_HOLDS_SITE=9
 }
 take_hold() {
-	local other='' since=''
+	local held tries=20
 	as_owner touch "$SITE_LOCK"
 	exec 9<"$SITE_LOCK"
 	if ! flock -n 9; then
-		# The command that has just taken it writes its words once it has it.
-		sleep 0.2
-		{ read -r other && read -r since; } <"$SITE_LOCK" || true
-		fail "${other:-another command}${since:+, begun at $since,} still runs on this site, so the line changes nothing meanwhile: run it again once that has ended"
+		# The command that has just taken it writes its words once it has it, so those of a command
+		# whose process has ended are waited over.
+		until held=$(holder_said) || [ "$tries" = 0 ]; do
+			tries=$((tries - 1))
+			sleep 0.1
+		done
+		fail "$held still runs on this site, so the line changes nothing meanwhile: run it again once that has ended"
 	fi
-	printf 'the install line\n%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" | as_owner tee "$SITE_LOCK" >/dev/null
+	printf 'the install line\n%s\n%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$$" | as_owner tee "$SITE_LOCK" >/dev/null
+}
+
+# What holds the site, by the words in SITE_LOCK: the command, where its process runs; else, with a
+# status of 1, what a command that was stopped left Docker doing, or, where there are no words,
+# another command.
+holder_said() {
+	local other='' since='' pid=''
+	{ read -r other && read -r since && read -r pid; } <"$SITE_LOCK" || true
+	if [ -z "$pid" ]; then
+		printf 'another command'
+		return 1
+	fi
+	printf '%s, begun at %s,' "$other" "$since"
+	kill -0 "$pid" 2>/dev/null || {
+		printf ' was stopped, but what it asked of Docker'
+		return 1
+	}
 }
 
 # Compose in the site's folder, as the account that owns it, by Konzilo's command, which names the
