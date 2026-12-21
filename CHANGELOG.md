@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A post in a publishing set with a legal page that waits for Forgejo to confirm who saved it no longer says that the legal page cannot be published, but that the set waits until Forgejo has confirmed who saved it.
 - A page that says how new a data source's data is, by `lastSuccess()`, no longer gives the moment of a run whose rows or posts the site does not show yet, since Forgejo has not named who pushed them, or whose rows the build refused, but that of the last run the site shows.
 - An Admin's yes to a data source's run that removes most of its posts, or of a dataset's rows, holds until that removal is made, however late Forgejo names who pushed the run, so that the deletion guard does not stop the build that makes it, and covers no later removal of the same posts or rows.
+- A site that had published several times within the hour before it was stopped could fail to start again, `konzilo up` or an update saying that Typesense is unhealthy, or start with a field missing from search: Typesense 30.2 makes the search collections in its log again at each start, several at once, and could end or lose a field in doing so. It now makes them one at a time. A search alone answers as fast as before, many at once wait a little longer, and Typesense takes about half the memory.
 
 ## [0.42.0] – 2026-12-21
 
