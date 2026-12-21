@@ -48,7 +48,7 @@ describe('Forgejo\'s first step', () => {
     assert.match(readFileSync(made, 'utf8'), /^--password\na password of its own$/m);
   });
 
-  test('stops the start and names the file, making no account, where it cannot be read or holds nothing', () => {
+  test('stops the start, names the file and says what to do, making no account, where it cannot be read or holds nothing', () => {
     for (const [why, text, mode] of [['missing', null], ['empty', '\n', 0o600], ['another\'s', 'a password of its own\n', 0o000]]) {
       // Root reads any file.
       if (mode === 0o000 && process.getuid() === 0) continue;
@@ -56,7 +56,7 @@ describe('Forgejo\'s first step', () => {
       if (text !== null) chmodSync(secret, mode);
       const started = start();
       assert.equal(started.status, 1, why);
-      assert.match(started.stderr, new RegExp(`^the password of Forgejo's administrator cannot be read from ${secret}, or is empty: `, 'm'), why);
+      assert.match(started.stderr, /^The file instance-password, which holds the password of Forgejo's administrator, is empty or cannot be read\. It is in .*local-secrets\/\. Write a password in it, and start the site again\.$/m, why);
       assert.equal(existsSync(made), false, why);
     }
   });

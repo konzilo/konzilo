@@ -23,7 +23,7 @@ if ! forgejo admin user list --admin | awk '{print $2}' | grep -qx konzilo; then
 	# Read before the account is made: one made with no password is one the seed never signs in as.
 	password=$(cat /run/secrets/instance-password) || password=
 	if [ -z "$password" ]; then
-		echo "the password of Forgejo's administrator cannot be read from /run/secrets/instance-password, or is empty: it is the file instance-password in the folder KONZILO_SECRETS names, else in the site's local-secrets/" >&2
+		echo "The file instance-password, which holds the password of Forgejo's administrator, is empty or cannot be read. It is in the folder KONZILO_SECRETS names, or, where that names none, in the site's local-secrets/. Write a password in it, and start the site again." >&2
 		exit 1
 	fi
 	forgejo admin user create --admin --username konzilo --email konzilo@localhost.invalid \
