@@ -16,7 +16,7 @@ import { saveAgain } from '../../forgejo-saves.js';
 import { base64 } from '../base64.js';
 import { asDraft, idOf } from '../deleted/restore.js';
 import { momentValue } from '../refusals.js';
-import { contentsPath, decodedContent } from '../source.js';
+import { contentsPath, fileText } from '../source.js';
 
 // The refusal after a later save, by the account that pushed it and its moment, as the history
 // has them: `latest`, { account, moment }, or null.
@@ -56,7 +56,7 @@ export async function unpublishPost({ path, collection, api, repository, branch,
     if (read.status === 404) return { refusal: { name: 'postStatus.notUnpublishedGone' } };
     if (!read.ok) throw new Error(`Forgejo answered ${read.status} for ${path}`);
     const file = await read.json();
-    const text = decodedContent(file.content);
+    const text = fileText(file);
     const made = asDraft(text);
     // A draft already: by a try before this one that went in, or by a file that names no status.
     if (made === text) break;

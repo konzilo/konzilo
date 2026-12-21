@@ -59,12 +59,17 @@ export const MOST_DATASET_BYTES = 10_000_000;
 
 // Which of the two a dataset of `rows` rows, whose content file takes `bytes` bytes, is past, as
 // { limit, size, most }, `limit` `rows` or `bytes`, or null where it is within both: the one rule
-// the intake refuses a dataset by, and the service a data source's run before it is written.
+// the intake refuses a dataset by, and the service a data source's run and the *Datasets* page a
+// change before it is written.
 export function pastLimit({ rows = 0, bytes = 0 }) {
   if (rows > MOST_DATASET_ROWS) return { limit: 'rows', size: rows, most: MOST_DATASET_ROWS };
   if (bytes > MOST_DATASET_BYTES) return { limit: 'bytes', size: bytes, most: MOST_DATASET_BYTES };
   return null;
 }
+
+// The same of `rows`, a dataset's on a site in `languages`, by the content file every one of them
+// makes, whatever their states.
+export const pastLimitOf = (rows, dataset, languages) => pastLimit({ rows: rows.length, bytes: bytesOf(datasetText(dataset, languages, rows)) });
 
 // What divides a row's key values where a problem names the row by them.
 const KEY_JOINT = ' / ';

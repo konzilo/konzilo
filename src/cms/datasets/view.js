@@ -233,6 +233,11 @@ function DatasetView({ dataset, languages, siteTimeZone, source, credential, loc
     try {
       const refusal = await lock?.purgeRefusal();
       const answer = refusal ? { refusal } : await saveDataset({ ...source, credential, dataset, languages, sha: file.sha, rows: next, message, latestSave: (path) => latestSaveOf({ path, credential }), forward: (path, text) => datasetBroughtForward({ path, text, own: steps, credential, ask: (...args) => globalThis.fetch(...args), code: codeStepOf((...args) => globalThis.fetch(...args)), source: sourceStepOf(sourceReader({ ...source, credential })) }) });
+      // What was typed stays in its form, and the dataset is as the page read it.
+      if (answer.past) {
+        setTold({ words: say('datasets.notSaved', { reason: wordsShown(answer.past) }), alert: true });
+        return false;
+      }
       if (answer.refusal) {
         setTold({ words: wordsShown(answer.refusal), alert: true });
         setFile(await read());
@@ -289,6 +294,7 @@ function DatasetView({ dataset, languages, siteTimeZone, source, credential, loc
     heading,
     readOnly ? h('p', { className: 'konzilo-datasets-note' }, say('datasets.readOnly', { source: dataset.source.label })) : null,
     unreadable ? h('div', { className: 'konzilo-datasets-warning', role: 'alert' }, h('p', null, say('datasets.unreadable')), problemsList(file.problems)) : null,
+    file.past ? h('div', { className: 'konzilo-datasets-warning', role: 'alert' }, h('p', null, `${say('datasets.tooLarge', { reason: wordsShown(file.past) })}${readOnly ? '' : ` ${say('datasets.tooLargeHint')}`}`)) : null,
     h('div', { className: 'konzilo-datasets-told', role: told?.alert ? 'alert' : 'status' }, told?.words ? h('p', null, told.words) : null, told?.problems ? problemsList(told.problems) : null),
     readOnly || unreadable ? null : h('div', { className: 'konzilo-datasets-ways' },
       h('button', { type: 'button', className: 'konzilo-datasets-button', 'data-opens': 'add', disabled: !free, onClick: (event) => { opening(event); setEditing({ was: null, initial: formOf(null, dataset, languages, timeZone) }); } }, say('datasets.add'))),

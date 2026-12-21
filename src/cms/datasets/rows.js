@@ -7,7 +7,7 @@
 // the content format's. It holds no React.
 
 import { withPoint } from '../../format/column-types.js';
-import { cellOf, csvLine, headerOf, readDataset, ROW_DATE, ROW_STATUS, rowKey, rowShown, sourceRows, sourceText, STATE_COLUMNS } from '../../format/datasets.js';
+import { cellOf, csvLine, headerOf, pastLimitOf, readDataset, ROW_DATE, ROW_STATUS, rowKey, rowShown, sourceRows, sourceText, STATE_COLUMNS } from '../../format/datasets.js';
 import { DRAFT } from '../../format/post-status.js';
 import { languageTag } from '../interface-language.js';
 import { browserTimeZone, shownMoment, takenMoment } from '../time-zone.js';
@@ -97,9 +97,21 @@ export function rowsWithForm(rows, { form, was }, dataset, languages, timeZone =
   return made.problem ? { problem: made.problem } : { rows: made.rows, row };
 }
 
+/**
+ * Why `rows` are more than a dataset holds, as a refusal's name and values, which says which limit,
+ * how large the dataset would be and what to do; or null where they are not.
+ */
+export function pastMost(rows, dataset, languages) {
+  const past = pastLimitOf(rows, dataset, languages);
+  if (past === null) return null;
+  return { name: past.limit === 'rows' ? 'datasets.pastRows' : 'datasets.pastBytes', values: { [past.limit]: { number: past.size }, most: { number: past.most } } };
+}
+
 // The rows as the source file holds them once written, checked whole as the intake checks it, for
 // what no row alone can break, the most rows and bytes a dataset holds: { rows } or { problem }.
 function checked(rows, dataset, languages) {
+  const past = pastMost(rows, dataset, languages);
+  if (past !== null) return { problem: { reason: past }, past };
   const read = sourceRows(sourceText(dataset, languages, rows), dataset, languages);
   return read.problems ? { problem: problemOf(read.problems[0]), problems: read.problems } : { rows: read.rows };
 }
@@ -144,7 +156,7 @@ export function importOf(given, rows, dataset, languages, { mode, state }) {
     return refused('datasets.csvEncoding');
   }
   if (text.replace(/^﻿/, '').trim() === '') return refused('datasets.csvEmpty');
-  const read = readDataset(text, dataset, languages, { states: true, separator: separatorOf(text.replace(/^﻿/, '')) });
+  const read = readDataset(text, dataset, languages, { states: true, anySize: true, separator: separatorOf(text.replace(/^﻿/, '')) });
   if (read.problems.length > 0) return { problems: read.problems };
   const stated = read.header.some((cell) => cell === ROW_STATUS || cell === ROW_DATE);
   const held = new Map(rows.map((row) => [rowKey(dataset, row.values), row]));
@@ -156,6 +168,7 @@ export function importOf(given, rows, dataset, languages, { mode, state }) {
   const restated = taken.filter((row) => heldOf(row) !== undefined && !sameState(heldOf(row).state, row.state)).length;
   const next = mode === 'add' ? [...rows.filter((row) => !keys.has(rowKey(dataset, row.values))), ...taken] : taken;
   const made = checked(next, dataset, languages);
+  if (made.past) return { refusal: made.past };
   if (made.problems) return { problems: made.problems };
   return { rows: made.rows, counts: { taken: taken.length, added: taken.length - replaced, replaced, removed: mode === 'add' ? 0 : rows.length, restated } };
 }

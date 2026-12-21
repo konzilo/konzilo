@@ -5,8 +5,9 @@
 // focus where the form and the question put it, each save one commit of the source
 // file pushed by the Editor; takes in a CSV file that replaces the rows, another that adds to them
 // by key, and one that does not fit, refused before anything is saved, naming the row and the
-// column; and is refused a save over a version older than the latest. A dataset a data source
-// writes opens read-only, naming the source; and a Reviewer has no way to the page.
+// column; is refused a save over a version older than the latest, and one that would make the
+// dataset larger than a dataset may be, what they typed staying; and makes one that is too large
+// already, whose file Forgejo gives as empty, fit again. A dataset a data source writes opens read-only, naming the source; and a Reviewer has no way to the page.
 
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -247,6 +248,51 @@ describe('the Datasets page', () => {
       assert.equal(await table.getByRole('button').count(), 0);
     } finally {
       await anna.browser.close();
+    }
+  });
+
+  test('a row more than a dataset may hold is refused, what was typed staying, and one too large for Forgejo\'s answer is read whole and made to fit', async () => {
+    const quarters = (count, note = '') => csv('quarter,sales,_status,_date', ...Array.from({ length: count }, (_, at) => `Q${String(at + 1).padStart(6, '0')}${note},1,published,`));
+    await pushAs('anna', FIGURES, quarters(100_000));
+    const ebba = await pageOf('ebba');
+    const { page } = ebba;
+    try {
+      await opened(page, 'Key figures');
+      const table = page.getByRole('table', { name: 'The rows of Key figures, in key order' });
+      await table.locator('tr[data-row="Q000001"]').waitFor({ timeout: 60_000 });
+      const count = (await commitsOf(FIGURES)).length;
+      await page.getByRole('button', { name: 'Add a row…' }).click();
+      const adding = page.getByRole('form', { name: 'A new row' });
+      await adding.getByLabel('Quarter').fill('2027-Q1');
+      await adding.getByLabel('Sales').fill('14');
+      await adding.getByRole('button', { name: 'Save the row' }).click();
+      await page.getByRole('alert').filter({ hasText: 'the dataset would hold 100,001 rows, and a dataset holds at most 100,000; remove other rows to make room' }).waitFor({ timeout: 60_000 });
+      assert.deepEqual([await adding.getByLabel('Quarter').inputValue(), await adding.getByLabel('Sales').inputValue()], ['2027-Q1', '14']);
+      assert.equal((await commitsOf(FIGURES)).length, count, 'nothing is saved');
+
+      const large = quarters(100_002, ` ${'x'.repeat(100)}`);
+      assert.ok(Buffer.byteLength(large) > 10_485_760);
+      await pushAs('anna', FIGURES, large);
+      const given = await api(`${repository()}/contents/${FIGURES}`);
+      assert.deepEqual([given.content || '', given.size], ['', Buffer.byteLength(large)], 'Forgejo gives it as empty, with its size');
+      await page.reload();
+      await opened(page, 'Key figures');
+      await page.getByRole('alert').filter({ hasText: 'since the dataset holds 100,002 rows, and a dataset holds at most 100,000. Take in a CSV file that replaces the rows with fewer.' }).waitFor({ timeout: 60_000 });
+      const [first] = await table.locator('tbody tr').all();
+      await first.getByRole('button', { name: /^Remove the row/ }).click();
+      await first.getByRole('button', { name: 'Remove the row', exact: true }).click();
+      await told(page, 'The change is not saved: the dataset would hold 100,001 rows');
+      assert.equal((await commitsOf(FIGURES)).length, count + 1, 'the push alone');
+
+      const section = page.getByRole('region', { name: 'Take in a CSV file' });
+      await section.getByLabel('replace every row').check();
+      await section.getByLabel('CSV file').setInputFiles({ name: 'fewer.csv', mimeType: 'text/csv', buffer: Buffer.from(csv('quarter,sales,_status', '2026-Q1,10,published')) });
+      await section.getByRole('button', { name: 'Take in' }).click({ timeout: 30_000 });
+      await told(page, 'The rows are replaced by the file’s 1 row.');
+      assert.equal((await fileOf(FIGURES)).text, csv('quarter,sales,_status,_date', '2026-Q1,10,published,'));
+      assert.equal(await page.getByRole('alert').count(), 0);
+    } finally {
+      await ebba.browser.close();
     }
   });
 
