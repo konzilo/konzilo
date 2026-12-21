@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { chosenNode, fetchNode, stableNodes, sumOf, updaterOf } from '../scripts/pinned-node.js';
+import { fetchNode, installedNode, stableNodes, sumOf, updaterOf } from '../scripts/pinned-node.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const VERSION = process.versions.node;
@@ -59,7 +59,7 @@ const standIn = (path, { version = VERSION, log = '/dev/null', exit = 0 } = {}) 
 // A checkout with the core's own command for the tests, the pin at the version the tests run on,
 // and `tests`, each file's text by its name.
 const checkoutIn = (folder, tests) => {
-  for (const path of ['scripts/test.js', 'scripts/pinned-node.js', 'scripts/versions', 'src/node-exit.js']) {
+  for (const path of ['scripts/test.js', 'scripts/pinned-node.js', 'scripts/alive.js', 'scripts/pins.js', 'scripts/versions', 'src/node-exit.js']) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     copyFileSync(join(core, path), join(folder, path));
   }
@@ -128,15 +128,15 @@ test('chooses the Node on the PATH where it is the pin and no updater\'s, then a
   symlinkSync(brewed, join(home, 'homebrew-bin/node'));
   const newer = standIn(join(home, 'newer/bin/node'), { version: '26.16.0' });
   const broken = standIn(join(home, 'broken/bin/node'), { version: '26.15.0', exit: 134 });
-  const chosen = (first, env = {}) => chosenNode({ pin: '26.15.0', home, env: { PATH: `${dirname(first)}:/usr/bin:/bin`, ...env } });
-  assert.deepEqual(chosen(onPath), { path: onPath, version: 'v26.15.0', from: 'on the PATH' });
-  for (const passedOver of [brewed, newer, broken]) assert.deepEqual(chosen(passedOver), { path: managed, version: 'v26.15.0', from: "a version manager's" }, passedOver);
+  const chosen = (first, env = {}) => installedNode({ pin: '26.15.0', home, env: { PATH: `${dirname(first)}:/usr/bin:/bin`, ...env } });
+  assert.deepEqual(chosen(onPath), { path: onPath, version: 'v26.15.0', chosen: 'path' });
+  for (const passedOver of [brewed, newer, broken]) assert.deepEqual(chosen(passedOver), { path: managed, version: 'v26.15.0', chosen: 'manager' }, passedOver);
   rmSync(managed);
-  assert.deepEqual(chosen(newer), { path: own, version: 'v26.15.0', from: "in Konzilo's own folder" });
+  assert.deepEqual(chosen(newer), { path: own, version: 'v26.15.0', chosen: 'own' });
   assert.equal(chosen(newer, { KONZILO_NODE_FOLDER: join(home, 'elsewhere') }), null);
   // The setting goes before them all, whatever its version, by a path or by a name on the PATH.
-  assert.deepEqual(chosen(onPath, { KONZILO_NODE: newer }), { path: newer, version: 'v26.16.0', from: 'named by KONZILO_NODE' });
-  assert.deepEqual(chosen(newer, { KONZILO_NODE: 'node' }), { path: newer, version: 'v26.16.0', from: 'named by KONZILO_NODE' });
+  assert.deepEqual(chosen(onPath, { KONZILO_NODE: newer }), { path: newer, version: 'v26.16.0', chosen: 'setting' });
+  assert.deepEqual(chosen(newer, { KONZILO_NODE: 'node' }), { path: newer, version: 'v26.16.0', chosen: 'setting' });
   assert.throws(() => chosen(onPath, { KONZILO_NODE: broken }), /KONZILO_NODE names .*broken\/bin\/node, which is no Node that runs/);
 }));
 
@@ -208,7 +208,7 @@ test('makes a fetch cut short again, at once or at the next run, and takes nothi
   // One cut short by a run that was killed: what it left is under another name, and goes.
   const gone = spawnSync(process.execPath, ['-p', 'process.pid'], { encoding: 'utf8' }).stdout.trim();
   standIn(join(own, `fetching-${gone}-x`, `node-v26.15.0-${HERE}`, 'bin/node'), { version: '26.15.0', log: makers.log });
-  assert.equal(chosenNode({ pin: '26.15.0', home: own, env: { PATH: '/usr/bin:/bin', KONZILO_NODE_FOLDER: own } }), null);
+  assert.equal(installedNode({ pin: '26.15.0', home: own, env: { PATH: '/usr/bin:/bin', KONZILO_NODE_FOLDER: own } }), null);
   // One cut short by the network.
   const fetched = await fetchNode({ pin: '26.15.0', sum: makers.sum, folder: own, from: makers.from });
   assert.deepEqual(makers.asked, [makers.path, makers.path]);
@@ -222,7 +222,7 @@ test('gives up a fetch cut short time after time, leaving nothing, and puts a wh
   assert.deepEqual(readdirSync(own), []);
   standIn(join(own, `v26.15.0-${HERE}`, 'bin/node'), { version: '26.15.0', exit: 134 });
   await fetchNode({ pin: '26.15.0', sum: makers.sum, folder: own, from: makers.from });
-  assert.equal(chosenNode({ pin: '26.15.0', home: own, env: { PATH: '/usr/bin:/bin', KONZILO_NODE_FOLDER: own } }).from, "in Konzilo's own folder");
+  assert.equal(installedNode({ pin: '26.15.0', home: own, env: { PATH: '/usr/bin:/bin', KONZILO_NODE_FOLDER: own } }).chosen, 'own');
 }));
 
 // A command as the core's own are, which takes its Node in one line at its start, from the
@@ -271,6 +271,21 @@ test('a command stops at a wrong checksum, saying both, and goes on with the Nod
   assert.equal(away.stdout.match(/^went on, on /gm).length, 2);
 }));
 
+test('a command stops at a versions.env that its one reader refuses, or that pins no Node, in that reader\'s words', () => inFolder((folder) => {
+  const checkout = checkoutIn(join(folder, 'checkout'), { 'a.test.js': "import { test } from 'node:test';\ntest('ran', () => {});\n" });
+  const env = { PATH: process.env.PATH, HOME: folder, TMPDIR: folder, KONZILO_NODE_FOLDER: join(folder, 'own') };
+  for (const [text, says] of [
+    [`NODE_RELEASE=${VERSION}\nNODE RELEASE\n`, /versions\.env:2: not KEY=value: NODE RELEASE/],
+    [`NODE_RELEASE=${VERSION}\nNODE_RELEASE=${VERSION}\n`, /versions\.env:2: NODE_RELEASE is pinned twice/],
+    ['FORGEJO=16.0.0\n', /versions\.env pins no NODE_RELEASE/],
+  ]) {
+    writeFileSync(join(checkout, 'versions.env'), text);
+    const { status, stdout, stderr } = run(process.execPath, ['scripts/test.js'], { cwd: checkout, env });
+    assert.deepEqual([status, stdout], [2, ''], stderr);
+    assert.match(stderr, says);
+  }
+}));
+
 test('a Node too old to hand its own process over runs the command as another, and ends as it ends', () => inFolder((folder) => {
   const other = nodeIn(join(folder, 'other'));
   const command = join(folder, 'command.js');
@@ -309,6 +324,38 @@ test('runs any other command on the Node the tests run on, and ends as it ends',
   assert.equal(on('no-such-program').status, 127);
   assert.match(on().stderr, /^usage: node scripts\/pinned-node\.js <command>/);
 }));
+
+// Here, where this process holds the Node as it is, and where it hands it over to one of its own.
+for (const [how, before] of [['', []], [', also through a Node too old to hand its own process over', ['--import=data:text/javascript,delete process.execve']]]) {
+  test(`a signal to it reaches the command it runs, whose end is its own${how}`, () => inFolder(async (folder) => {
+    const env = { PATH: process.env.PATH, HOME: folder, KONZILO_NODE: how ? nodeIn(join(folder, 'other')) : process.execPath };
+    // The command says that it is there, then waits, and tells of each signal it gets.
+    const signalled = async (signal, command) => {
+      const child = spawn(process.execPath, [...before, join(core, 'scripts/pinned-node.js'), process.execPath, '-e', `${command}; console.log('there', process.pid); setInterval(() => {}, 1000);`], { env, stdio: ['ignore', 'pipe', 'ignore'] });
+      let said = '';
+      const closed = once(child, 'close');
+      child.stdout.on('data', (chunk) => {
+        if (!said.includes('there') && `${said}${chunk}`.includes('there')) child.kill(signal);
+        said += chunk;
+      });
+      const late = setTimeout(() => {
+        try {
+          process.kill(Number(/there (\d+)/.exec(said)?.[1]), 'SIGKILL');
+        } catch {}
+      }, 10_000);
+      const [status] = await once(child, 'exit');
+      const ended = Date.now();
+      // Its output closes with the last process that holds it, the command's.
+      await closed;
+      clearTimeout(late);
+      return { status, said: said.split('\n').slice(2).join(' ').trim(), left: Date.now() - ended > 1000 };
+    };
+    for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+      assert.deepEqual(await signalled(signal, `process.on('${signal}', () => { console.log('${signal}'); setTimeout(() => process.exit(7), 100); })`), { status: 7, said: signal, left: false });
+    }
+    assert.deepEqual(await signalled('SIGTERM', ''), { status: 143, said: '', left: false });
+  }));
+}
 
 // The checksums beside the pin, one for each system a Node is fetched for, each named by the
 // release it is of, so that a raised pin without them fails here and not at a contributor's.

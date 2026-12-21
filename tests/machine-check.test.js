@@ -7,7 +7,12 @@
 // never restarts, cleans or reconfigures anything by itself.
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { driftOf, NAMES, readinessOf } from '../scripts/machine-check.js';
 
@@ -34,6 +39,21 @@ test('finds a machine ready for a gate, and notes a Node apart from the pin that
   assert.match(ready.notes[0], /v26\.15\.1.*26\.15\.0/);
 });
 
+test('stops at a versions.env that its one reader refuses, in that reader\'s words', () => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-machine-check-')));
+  try {
+    cpSync(fileURLToPath(new URL('../scripts', import.meta.url)), join(folder, 'scripts'), { recursive: true });
+    writeFileSync(join(folder, 'package.json'), '{ "type": "module" }\n');
+    writeFileSync(join(folder, 'versions.env'), 'NODE RELEASE\n');
+    const { status, stdout, stderr } = spawnSync(process.execPath, [join(folder, 'scripts/machine-check.js'), 'gate'], { encoding: 'utf8' });
+    assert.equal(status, 1, stderr);
+    assert.match(stdout, /^machine: not ready for a gate: versions\.env/);
+    assert.match(stdout, /^ {2}stop, versions\.env: versions: .*versions\.env:1: not KEY=value: NODE RELEASE; /m);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test('stops where Docker does not answer, and leaves starting it to a person', () => {
   const ready = readinessOf(facts({ docker: null }), { purpose: 'gate' });
   assert.equal(ready.ready, false);
@@ -43,7 +63,7 @@ test('stops where Docker does not answer, and leaves starting it to a person', (
 });
 
 const BREWED = { version: 'v26.15.1', path: '/opt/homebrew/bin/node', real: '/opt/homebrew/Cellar/node/26.15.1_1/bin/node' };
-const OWN = { version: 'v26.15.0', path: '/home/me/.konzilo/node/v26.15.0-linux-x64/bin/node', from: "in Konzilo's own folder" };
+const OWN = { version: 'v26.15.0', path: '/home/me/.konzilo/node/v26.15.0-linux-x64/bin/node', chosen: 'own' };
 
 test('finds no fault in a computer whose own Node is an updater\'s or of another major, where a run takes the pin, and says which that is', () => {
   for (const onPath of [BREWED, { version: 'v27.0.0', path: '/usr/local/bin/node', real: '/usr/local/bin/node' }, null]) {
@@ -75,8 +95,9 @@ test('stops on a Node of another major than the pin, or none, where the pin is n
 });
 
 test('stops a gate on a Node of another major that KONZILO_NODE names, or one that does not run, and runs one of the pin\'s major', () => {
-  const named = (version) => readinessOf(facts({ node: { running: version, onPath: BREWED, run: { version, path: '/home/me/other/bin/node', from: 'named by KONZILO_NODE' } } }), { purpose: 'gate' });
+  const named = (version) => readinessOf(facts({ node: { running: version, onPath: BREWED, run: { version, path: '/home/me/other/bin/node', chosen: 'setting' } } }), { purpose: 'gate' });
   assert.deepEqual(whats(named('v27.0.0').stops), ['Node']);
+  assert.match(named('v27.0.0').stops[0].found, /^v27\.0\.0 named by KONZILO_NODE, of another major than the pin/);
   assert.match(named('v27.0.0').stops[0].next, /npm test and npm run acceptance/);
   assert.deepEqual([named('v26.16.0').stops, named('v26.16.0').warnings], [[], []]);
   const refused = readinessOf(facts({ node: { running: 'v26.15.1', onPath: BREWED, run: null, refused: 'KONZILO_NODE names nothing, which is no Node that runs' } }), { purpose: 'gate' });
@@ -87,7 +108,7 @@ test('warns of a Node an unattended updater may replace, where the run goes on w
   const names = { ...facts().names, 'nodejs.org': false };
   for (const node of [
     { running: 'v26.15.1', onPath: BREWED, run: null, fetched: '/home/me/.konzilo/node' },
-    { running: 'v26.15.1', onPath: BREWED, run: { version: 'v26.15.1', path: BREWED.real, from: 'which started it', why: 'one could not be fetched (ENOTFOUND)' } },
+    { running: 'v26.15.1', onPath: BREWED, run: { version: 'v26.15.1', path: BREWED.real, chosen: 'started', why: 'one could not be fetched (ENOTFOUND)' } },
   ]) {
     const brew = readinessOf(facts({ node, names }), { purpose: 'gate' });
     assert.equal(brew.ready, true);
