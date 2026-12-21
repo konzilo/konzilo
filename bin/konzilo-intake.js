@@ -49,14 +49,15 @@
 // host no such service may name either.
 //
 // It prints what the build reports, as JSON: { refusals, warnings, unconfirmed, posts, termPages,
-// written, removed, next, granted, grantedLeft, sourcesBehind }, `unconfirmed` each change still
-// waited for, as unconfirmedApart() gives it (src/intake/unconfirmed.js), `granted` what of
-// --granted this build removes and `grantedLeft` what of it is still to be removed
-// (src/intake/granted-left.js), both in its shape, and `sourcesBehind` the data sources whose last
-// run the site does not show (src/intake/source-accounts.js); with --foresee, { foreseen }, each
-// waiting post's foreseen refusals by its source file (src/intake/foresee.js); when the guard stops
-// it, { stopped, refusals, warnings, posts, next }, `stopped` what would go and the deletion's code
-// (src/intake/guard.js).
+// written, removed, next, granted, grantedLeft, sourcesBehind, keptOfSources }, `unconfirmed` each
+// change still waited for, as unconfirmedApart() gives it (src/intake/unconfirmed.js), `granted`
+// what of --granted this build removes and `grantedLeft` what of it is still to be removed
+// (src/intake/granted-left.js), both in its shape, `sourcesBehind` the data sources whose last
+// run the site does not show (src/intake/source-accounts.js), and `keptOfSources` what the site
+// still shows of what they wrote, whatever their source files say (src/intake/kept-of-sources.js);
+// with --foresee, { foreseen }, each waiting post's foreseen refusals by its source file
+// (src/intake/foresee.js); when the guard stops it, { stopped, refusals, warnings, posts, next },
+// `stopped` what would go and the deletion's code (src/intake/guard.js).
 // A refusal is data, and exits 0, with other posts published. It exits 3 when the guard
 // stops it, having written and removed nothing; 1 when the check itself breaks, with
 // nothing written; 2 for a wrong call, a --granted file of another shape among them.
@@ -278,7 +279,7 @@ try {
   }
 
   const { written, removed } = writeContent(content, site, result);
-  console.log(JSON.stringify({ refusals: result.refusals, warnings: result.warnings, unconfirmed: result.unconfirmed, posts: result.posts, termPages: result.termPages, written, removed, next: result.next, granted: guard.granted, grantedLeft: grantedLeft(granted, { present, datasets, files, result, site }), sourcesBehind: result.sourcesBehind }, null, 2));
+  console.log(JSON.stringify({ refusals: result.refusals, warnings: result.warnings, unconfirmed: result.unconfirmed, posts: result.posts, termPages: result.termPages, written, removed, next: result.next, granted: guard.granted, grantedLeft: grantedLeft(granted, { present, datasets, files, result, site }), sourcesBehind: result.sourcesBehind, keptOfSources: result.keptOfSources }, null, 2));
 } catch (error) {
   console.error(`konzilo-intake: the check broke, and nothing was written: ${error.stack ?? error.message}`);
   await exitOnceWritten(1);

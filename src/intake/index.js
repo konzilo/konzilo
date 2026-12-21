@@ -35,6 +35,7 @@ import { aboutPost, groupBy, inBody, ofPost, ownOf, refuse, stateOf } from './ru
 import { chosenIn } from './settings.js';
 import { consentFile, menuFiles, notFoundFiles, redirectsFile, settingsFiles } from './site-files.js';
 import { readSource, sha256 } from './source.js';
+import { keptOfSources } from './kept-of-sources.js';
 import { heldChange, heldReason, NO_PUSHES, ownersNamed, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, sourcesBehind, withSourceAccounts } from './source-accounts.js';
 import { nameIn, readTerms, termFiles, termSourceIn } from './terms.js';
 import { facesOf, reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
@@ -797,6 +798,8 @@ function assemble(run, datasets) {
     datasets: datasets.datasets,
     // The data sources whose last run the site does not show (source-accounts.js).
     sourcesBehind: sourcesBehind(run, datasets.datasets),
+    // What the site still shows of what they wrote, whatever their source files say (kept-of-sources.js).
+    keptOfSources: keptOfSources(run, datasets.datasets),
     termPages: [...(run.termPages ?? [])].map(([key, { term, tag, address }]) => ({ file: termSourceIn(term, tag), title: tag ? nameIn(term, tag) || term.label : term.label, address, ...(run.termOld?.get(key) ? { oldAddresses: [...run.termOld.get(key)].sort() } : {}) })),
     next,
   };

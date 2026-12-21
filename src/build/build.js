@@ -14,6 +14,7 @@ import { grantedWithin, grantsAny, mergedGranted, NOTHING_GRANTED } from '../gra
 import { stopReason, STOPPED_BY_GUARD } from '../intake/guard.js';
 import { failure } from '../intake/words.js';
 import { commandWithin, TookTooLong } from './command.js';
+import { keptInRelease } from './kept.js';
 import { SHARE_PATH } from '../share-builds.js';
 import { SOURCE_SUCCESSES, successesShown } from '../source-successes.js';
 import { FOR_THE_WEB_SERVER } from './release.js';
@@ -337,6 +338,9 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
     const successes = successesShown(succeeded, { before: previous?.release?.fingerprint?.sources, behind: report.sourcesBehind });
 
     let fingerprint;
+    // What the release shows that the source, as this build read it, no longer says, by which the
+    // service counts what a data source's run removes (kept.js, ADR 0028).
+    let shown;
     try {
       fingerprint = { content: await content.commit(`Publish ${head.slice(0, 12)}`), code, origin, ...(launched ? { launched } : {}), sources: successes };
       // A yes whose commit this build read is spent but for what of its removal is still to be made,
@@ -349,11 +353,14 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
         if (grantsAny(left)) control.grantLeft(name, id, commit, left);
         else control.ungrant(name, id);
       }
+      const kept = await keptInRelease(report.keptOfSources, { source, previous: previous?.release });
+      shown = { held: heldBy(postsFrom(report, versions)), ...(kept ? { kept } : {}) };
       const same = !purged && previous?.release && live.current() === previous.release.name && JSON.stringify(previous.release.fingerprint) === JSON.stringify(fingerprint);
       if (same) {
         const unindexed = indexed ? false : await indexing();
         await pushing();
-        const record = finish({ source: head, report, versions, release: { ...previous.release, source: head, held: heldBy(postsFrom(report, versions)) }, unindexed });
+        const { kept: _before, ...release } = previous.release;
+        const record = finish({ source: head, report, versions, release: { ...release, source: head, ...shown }, unindexed });
         await bringingIn({ report, versions, pushers: held.pushers });
         return record;
       }
@@ -386,7 +393,7 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
     const unindexed = await indexing();
     await pushing();
     if (purged) purges.done();
-    const record = finish({ source: head, report, versions, release: { name, at: now().toISOString(), source: head, fingerprint, held: heldBy(postsFrom(report, versions)) }, unindexed });
+    const record = finish({ source: head, report, versions, release: { name, at: now().toISOString(), source: head, fingerprint, ...shown }, unindexed });
     await bringingIn({ report, versions, pushers: held.pushers });
     return record;
   };

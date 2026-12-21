@@ -439,8 +439,8 @@ describe('the data sources\' duty', () => {
     await later();
     const { held: holding } = records.of('exchange');
     assert.equal(commits.length, 2, 'a third of five, after two, is held');
-    assert.deepEqual(holding.posts, { count: 3, total: 5, titles: ['Release r1', 'Release r2', 'Release r3'] }, 'each title as the source wrote it, or as the last build published it');
-    assert.deepEqual(holding.datasets, [{ name: 'share-price', label: 'Share price', count: 3, total: 5 }]);
+    assert.deepEqual(holding.posts, { count: 3, total: 5, titles: ['Release r1', 'Release r2', 'Release r3'], earlier: 2 }, 'each title as the source wrote it, or as the last build published it');
+    assert.deepEqual(holding.datasets, [{ name: 'share-price', label: 'Share price', count: 3, total: 5, earlier: 2 }]);
     await duty.confirm('exchange', 'anna', holding.at);
     const [yes] = control.grants();
     assert.equal(yes.posts.length, 3, 'the yes names each post the build would remove');

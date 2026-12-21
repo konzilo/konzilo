@@ -1,14 +1,16 @@
 // A data source's run held back, from the duty to the release: the run is held, an Admin confirms
 // it through the duty, which writes it to a real source repository through a stand-in for Forgejo's
 // contents API, and a real build, with the real intake command, passes the deletion guard on exactly
-// what that run removes (ADR 0028, ADR 0079).
+// what that run removes (ADR 0028, ADR 0079). A run is counted by what the site shows, so that one
+// made while an earlier removal waits for Forgejo to name its push, or is refused, is held where the
+// two together take most, and the guard then stops no build on them.
 
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { after, before, test } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -34,13 +36,21 @@ const declared = {
   sources: { exchange: { label: 'Stock exchange', module: 'sources/exchange.js', types: ['release'], datasets: ['share-price'], every: 15, staleAfter: 60 } },
 };
 
-let root;
-before(() => {
-  root = mkdtempSync(join(tmpdir(), 'konzilo-sources-chain-'));
-});
-after(() => rmSync(root, { recursive: true, force: true }));
+const EXCHANGE = 'source-exchange';
+const PRICES = 'datasets/share-price.csv';
 
-test('a run held back and confirmed through the duty passes a real build\'s deletion guard on exactly what it removes', async () => {
+let folder;
+let sites = 0;
+before(() => {
+  folder = mkdtempSync(join(tmpdir(), 'konzilo-sources-chain-'));
+});
+after(() => rmSync(folder, { recursive: true, force: true }));
+
+// A site with its source repository, its build and its duty, which reads the build's record.
+const newSite = () => {
+  let described = declared;
+  const root = join(folder, `site-${(sites += 1)}`);
+  mkdirSync(root);
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, env: ENV, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
   const remote = join(root, 'source.git');
   mkdirSync(remote);
@@ -52,11 +62,17 @@ test('a run held back and confirmed through the duty passes a real build\'s dele
   mkdirSync(writing);
   git(writing, 'init', '--quiet', '--initial-branch=main');
   git(writing, 'remote', 'add', 'origin', remote);
-  const commit = (message) => {
+  // Who pushed each commit, null for one Forgejo has not named, and whether the builder waits for it
+  // to: a save made while `naming.late` is one of those.
+  const pushers = new Map();
+  const naming = { late: false, over: false };
+  const commit = (message, by = EXCHANGE) => {
     git(writing, 'add', '--all');
     git(writing, '-c', 'user.name=source-exchange', '-c', 'user.email=source-exchange@localhost', 'commit', '--quiet', '--allow-empty', `--message=${message}`);
     git(writing, 'push', '--quiet', 'origin', 'main');
-    return git(writing, 'rev-parse', 'HEAD').toString().trim();
+    const sha = git(writing, 'rev-parse', 'HEAD').toString().trim();
+    pushers.set(sha, { by, named: !naming.late });
+    return sha;
   };
   commit('The site begins');
 
@@ -96,10 +112,14 @@ test('a run held back and confirmed through the duty passes a real build\'s dele
     throw new Error(`nothing to say of ${url}`);
   };
 
-  // The build, every commit pushed by the source's own account.
+  // The build, which is told who pushed each commit Forgejo has named.
   const siteFolder = join(root, 'site');
   mkdirSync(siteFolder);
-  writeFileSync(join(siteFolder, 'site-description.json'), JSON.stringify(declared));
+  const describe = (site) => {
+    described = site;
+    writeFileSync(join(siteFolder, 'site-description.json'), JSON.stringify(site));
+  };
+  describe(declared);
   const access = { user: 'builder', token: 'a-token', home: root };
   const control = buildControl(join(root, 'control'));
   mkdirSync(join(root, 'public'));
@@ -107,11 +127,13 @@ test('a run held back and confirmed through the duty passes a real build\'s dele
     read: async () => {
       const folder = join(root, 'roles');
       mkdirSync(folder, { recursive: true });
-      const hashes = git(remote, 'log', '--format=%H', 'main').toString().trim().split('\n');
+      const named = [...pushers].filter(([, push]) => push.named);
+      const waited = naming.over ? [] : [...pushers].filter(([, push]) => !push.named).map(([sha]) => sha);
       writeFileSync(join(folder, 'admins.json'), '[]');
       writeFileSync(join(folder, 'reviewers.json'), '[]');
-      writeFileSync(join(folder, 'pushers.json'), JSON.stringify(Object.fromEntries(hashes.map((hash) => [hash, 'source-exchange']))));
-      return { admins: join(folder, 'admins.json'), reviewers: join(folder, 'reviewers.json'), pushers: join(folder, 'pushers.json') };
+      writeFileSync(join(folder, 'pushers.json'), JSON.stringify(Object.fromEntries(named.map(([sha, { by }]) => [sha, by]))));
+      writeFileSync(join(folder, 'unconfirmed.json'), JSON.stringify(waited));
+      return { admins: join(folder, 'admins.json'), reviewers: join(folder, 'reviewers.json'), pushers: join(folder, 'pushers.json'), unconfirmed: join(folder, 'unconfirmed.json') };
     },
   };
   const contentRepo = contentRepository({ remote: `file://${content}`, folder: join(siteFolder, 'content'), access, command: noLfs });
@@ -142,14 +164,59 @@ test('a run held back and confirmed through the duty passes a real build\'s dele
   const records = sourceRecords(store);
   const answers = [];
   let clock = new Date('2026-12-01T10:00:00Z');
-  const duty = sourceDuty({ store, site: () => siteDescription(declared), forgejo: 'http://forgejo', repository: 'org/source', tokenOf: () => 'token', control: { run: async () => answers.shift() }, build: control, get, now: () => clock, warn: () => {}, pause: async () => {} });
+  const duty = sourceDuty({ store, site: () => siteDescription(described), forgejo: 'http://forgejo', repository: 'org/source', tokenOf: () => 'token', control: { run: async () => answers.shift() }, build: control, get, now: () => clock, warn: () => {}, pause: async () => {} });
   const later = async () => {
     clock = new Date(clock.getTime() + 15 * 60_000);
     await duty.run();
   };
-  const release = (key) => ({ key, type: 'release', title: `Release ${key}`, date: '2026-12-01T07:00:00Z', body: `Text of ${key}.` });
   const published = () => git(content, 'ls-tree', '-r', '--name-only', 'main').toString().trim().split('\n').filter((path) => path.startsWith('releases/'));
+  return {
+    answers,
+    build,
+    control,
+    describe,
+    duty,
+    git,
+    later,
+    naming,
+    published,
+    records,
+    remote,
+    siteFolder,
+    store,
+    // The source's next run, which gives `answer`: whether it was held, and what it wrote.
+    run: async (answer) => {
+      const before = pushers.size;
+      answers.push({ answer });
+      await later();
+      const { held, failure } = records.of('exchange');
+      return { held: held && { posts: held.posts, datasets: held.datasets }, wrote: pushers.size > before, failure: failure?.kind ?? null };
+    },
+    confirm: () => duty.confirm('exchange', 'anna', records.of('exchange').held.at),
+    // A save of `changes`, a file's text by its path, null for one it deletes, by the account `by`.
+    save: (changes, by = EXCHANGE) => {
+      for (const [path, text] of Object.entries(changes)) {
+        if (text === null) rmSync(join(writing, path));
+        else {
+          mkdirSync(dirname(join(writing, path)), { recursive: true });
+          writeFileSync(join(writing, path), text);
+        }
+      }
+      return commit('A save', by);
+    },
+    // Forgejo names who pushed every commit made so far.
+    nameAll: () => {
+      for (const push of pushers.values()) push.named = true;
+      Object.assign(naming, { late: false, over: false });
+    },
+    shownRows: () => readFileSync(join(siteFolder, 'content', PRICES), 'utf8').trim().split('\n').slice(1),
+  };
+};
 
+const release = (key) => ({ key, type: 'release', title: `Release ${key}`, date: '2026-12-01T07:00:00Z', body: `Text of ${key}.` });
+
+test('a run held back and confirmed through the duty passes a real build\'s deletion guard on exactly what it removes', async () => {
+  const { answers, build, control, duty, git, later, published, records, remote, siteFolder, store } = newSite();
   try {
     answers.push({ answer: { posts: ['r1', 'r2', 'r3'].map(release), rows: { 'share-price': { put: [{ date: '2026-12-01', close: 1 }, { date: '2026-12-02', close: 2 }, { date: '2026-12-03', close: 3 }] } } } });
     await duty.run();
@@ -182,4 +249,162 @@ test('a run held back and confirmed through the duty passes a real build\'s dele
   } finally {
     store.close();
   }
+});
+
+describe('a removal made while an earlier one has not reached the site', () => {
+  const KEYS = ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'];
+  const day = (at) => `2026-12-0${at}`;
+  const file = (...days) => `date,close\n${days.map((at) => `${day(at)},${at}\n`).join('')}`;
+  const removing = (...days) => ({ rows: { 'share-price': { remove: days.map((at) => ({ date: day(at) })) } } });
+  const putting = (...days) => ({ rows: { 'share-price': { put: days.map((at) => ({ date: day(at), close: at })) } } });
+  const withdrawing = (...keys) => ({ posts: keys.map((key) => ({ key, withdrawn: true })) });
+  const giving = (...posts) => ({ posts });
+  const rowsHeld = (count, earlier) => [{ name: 'share-price', label: 'Share price', count, total: 6, ...(earlier ? { earlier } : {}) }];
+  const postsHeld = (keys, earlier) => ({ count: keys.length, total: 6, titles: keys.map((key) => `Release ${key}`), ...(earlier ? { earlier } : {}) });
+
+  // A site that shows six posts and six rows of the source's, each by a build.
+  const settled = async (work) => {
+    const site = newSite();
+    try {
+      assert.equal((await site.run({ ...giving(...KEYS.map(release)), ...putting(1, 2, 3, 4, 5, 6) })).wrote, true);
+      assert.equal((await site.build()).outcome, 'live');
+      assert.equal(site.published().length, 6);
+      assert.equal(site.shownRows().length, 6);
+      await work(site);
+    } finally {
+      site.store.close();
+    }
+  };
+  const small = async (site, answer) => assert.deepEqual(await site.run(answer), { held: null, wrote: true, failure: null }, 'a removal under the share asks no one');
+  // What the site ends with once an Admin has confirmed the run held and Forgejo has named every
+  // push: no build is stopped, and the yes is spent.
+  const confirmed = async (site, { rows, posts }) => {
+    assert.deepEqual(await site.confirm(), { written: true });
+    await site.build();
+    site.nameAll();
+    const record = await site.build();
+    assert.equal(record.stopped, null, 'the deletion guard stops no build on what an Admin was asked');
+    assert.equal(record.outcome, 'live');
+    assert.equal(site.shownRows().length, rows);
+    assert.equal(site.published().length, posts);
+    assert.deepEqual(site.control.grants(), [], 'and the yes is spent');
+  };
+
+  test('of rows, while the first waits for its push to be named, is counted with it', () => settled(async (site) => {
+    site.naming.late = true;
+    await small(site, removing(1, 2));
+    await site.build();
+    assert.equal(site.shownRows().length, 6, 'the first waits');
+    const { held, wrote } = await site.run(removing(3, 4));
+    assert.equal(wrote, false);
+    assert.deepEqual(held.datasets, rowsHeld(4, 2));
+    await confirmed(site, { rows: 2, posts: 6 });
+  }));
+
+  test('of posts, while the first waits for its push to be named, is counted with it', () => settled(async (site) => {
+    site.naming.late = true;
+    await small(site, withdrawing('r1', 'r2'));
+    await site.build();
+    assert.equal(site.published().length, 6, 'the first waits');
+    const { held, wrote } = await site.run(withdrawing('r3', 'r4'));
+    assert.equal(wrote, false);
+    assert.deepEqual(held.posts, postsHeld(['r1', 'r2', 'r3', 'r4'], 2));
+    await confirmed(site, { rows: 6, posts: 2 });
+  }));
+
+  test('of rows and posts, while the first is refused since no one was named for it in time, is counted with it', () => settled(async (site) => {
+    Object.assign(site.naming, { late: true, over: true });
+    await small(site, { ...removing(1, 2), ...withdrawing('r1', 'r2') });
+    const refused = await site.build();
+    assert.deepEqual(refused.refusals.map(({ name }) => name).sort(), ['refusal.source-dataset-unconfirmed', 'refusal.source-post-gone-unconfirmed', 'refusal.source-post-gone-unconfirmed']);
+    const { held, wrote } = await site.run({ ...removing(3, 4), ...withdrawing('r3', 'r4') });
+    assert.equal(wrote, false);
+    assert.deepEqual(held, { posts: postsHeld(['r1', 'r2', 'r3', 'r4'], 2), datasets: rowsHeld(4, 2) });
+    await confirmed(site, { rows: 2, posts: 2 });
+  }));
+
+  test('of rows, while the dataset is refused as an Editor changed it, is counted with the rows the Editor took', () => settled(async (site) => {
+    site.save({ [PRICES]: file(3, 4, 5, 6) }, 'edith');
+    const refused = await site.build();
+    assert.deepEqual(refused.refusals.map(({ name }) => name), ['refusal.source-dataset']);
+    const { held, wrote } = await site.run(removing(3, 4));
+    assert.equal(wrote, false);
+    assert.deepEqual(held.datasets, rowsHeld(4, 2));
+    await confirmed(site, { rows: 2, posts: 6 });
+  }));
+
+  // The site declares one more column, so that the dataset is refused for what its file holds, which
+  // no run of the source can read, until someone takes the file away and the source gives it anew.
+  test('of rows, while the dataset is refused for what it holds, is written by no run, and is counted once the source gives the file anew', () => settled(async (site) => {
+    const { columns, ...rest } = declared.datasets['share-price'];
+    site.describe({ ...declared, datasets: { 'share-price': { ...rest, columns: [...columns, { name: 'volume', type: 'number', required: true, label: 'Volume' }] } } });
+    const refused = await site.build();
+    assert.deepEqual(refused.refusals.map(({ dataset }) => dataset?.name), ['share-price']);
+    assert.equal(refused.outcome, 'failed');
+    assert.deepEqual(await site.run(removing(3, 4)), { held: null, wrote: false, failure: 'not-saved' });
+    site.save({ [PRICES]: null }, 'anna');
+    await site.build();
+    assert.equal(site.shownRows().length, 6);
+    const { held, wrote } = await site.run({ rows: { 'share-price': { put: [5, 6].map((at) => ({ date: day(at), close: at, volume: 100 })) } } });
+    assert.equal(wrote, false);
+    assert.deepEqual(held.datasets, rowsHeld(4, 4));
+    await confirmed(site, { rows: 2, posts: 6 });
+  }));
+
+  test('of rows, whose dataset someone else left with few, is asked about only by a run that changes the dataset', () => settled(async (site) => {
+    site.save({ [PRICES]: file(5, 6) }, 'edith');
+    await site.build();
+    assert.deepEqual(await site.run(putting(5, 6)), { held: null, wrote: false, failure: null });
+    const { held, wrote } = await site.run(putting(7));
+    assert.equal(wrote, false, 'the run would make the rows the source\'s, and so take the four off the site');
+    assert.deepEqual(held.datasets, rowsHeld(4, 4));
+  }));
+
+  test('of posts, whose withdrawal waits, is asked about only by a run that withdraws more', () => settled(async (site) => {
+    site.naming.late = true;
+    await small(site, withdrawing('r1', 'r2', 'r3'));
+    await site.build();
+    assert.deepEqual(await site.run(giving(release('r7'))), { held: null, wrote: true, failure: null });
+    assert.deepEqual((await site.run(withdrawing('r4'))).held.posts, postsHeld(['r1', 'r2', 'r3', 'r4'], 3));
+  }));
+
+  test('of a dataset\'s rows none of which the site shows yet asks no one', () => settled(async (site) => {
+    const { 'share-price': prices } = declared.datasets;
+    site.describe({ ...declared, datasets: { 'share-price': prices, turnover: { ...prices, label: 'Turnover' } }, sources: { exchange: { ...declared.sources.exchange, datasets: ['share-price', 'turnover'] } } });
+    site.naming.late = true;
+    const days = [1, 2, 3, 4].map((at) => ({ date: day(at), close: at }));
+    await small(site, { rows: { turnover: { put: days } } });
+    await site.build();
+    assert.equal(site.control.record().release.kept.datasets.turnover, null);
+    await small(site, { rows: { turnover: { remove: days.slice(0, 3).map(({ date }) => ({ date })) } } });
+  }));
+
+  test('is counted by a record written before it said what the site keeps, and by the next build\'s, which finds the rows in the history', () => settled(async (site) => {
+    site.naming.late = true;
+    const first = site.control.record().release.source;
+    await small(site, { ...removing(1, 2), ...withdrawing('r1', 'r2') });
+    const { release: { kept, ...release }, ...record } = await site.build();
+    assert.equal(kept.datasets['share-price'], first);
+    assert.deepEqual(Object.values(kept.posts).sort((one, other) => one.title.localeCompare(other.title)), ['r1', 'r2'].map((key) => ({ source: 'exchange', title: `Release ${key}` })));
+    site.control.writeRecord({ ...record, release });
+    await small(site, putting(7));
+    await site.build();
+    assert.deepEqual(site.control.record().release.kept, kept);
+    // One whose commit the history holds no longer, as after a purge, is found again too.
+    site.control.writeRecord({ ...record, release: { ...release, kept: { ...kept, datasets: { 'share-price': '0'.repeat(40) } } } });
+    await site.build();
+    assert.deepEqual(site.control.record().release.kept, kept);
+    assert.deepEqual((await site.run(removing(3, 4))).held.datasets, rowsHeld(4, 2));
+  }));
+
+  test('of posts, while a change of theirs waits and visitors see them as they were, is counted by what visitors see', () => settled(async (site) => {
+    site.naming.late = true;
+    await small(site, giving(...KEYS.map((key) => ({ ...release(key), body: 'Corrected.' }))));
+    const waits = await site.build();
+    assert.deepEqual(Object.values(waits.posts).map(({ state }) => state), KEYS.map(() => 'unconfirmed'));
+    const { held, wrote } = await site.run(withdrawing('r1', 'r2', 'r3', 'r4'));
+    assert.equal(wrote, false);
+    assert.deepEqual(held.posts, postsHeld(['r1', 'r2', 'r3', 'r4']));
+    await confirmed(site, { rows: 6, posts: 2 });
+  }));
 });

@@ -45,9 +45,10 @@ const blank = (name) => ({ name, runAt: null, successAt: null, changeAt: null, f
 // - `of(name)`: the source's record, { name, runAt, successAt, changeAt, failure, state, settings,
 //   held, off }, as kept, else blank: each moment null, `failure` { at, kind, message, reasons } or
 //   null, `state` the last success's, null before one, `settings` by name, `held` the run held back,
-//   { at, answer, posts: { count, total, titles }, datasets: [ { name, label, count, total } ] },
-//   `answer` the run's checked answer and `titles` those of the posts it withdraws, or null, and
-//   `off` whether an Admin turned it off.
+//   { at, answer, posts: { count, total, titles, earlier }, datasets: [ { name, label, count, total,
+//   earlier } ] }, `answer` the run's checked answer, `titles` those of the posts that would be gone,
+//   and `earlier` how many of those gone were removed before the run, left out where none was, or
+//   null, and `off` whether an Admin turned it off.
 // - `all()`: every source a record is kept of, by name.
 // - `items(name)`: the posts the source wrote, a Map by its key for each, { path, version, slug,
 //   title, documents }, `documents` each { field, name, entry, original, slug }: the field and the name the
