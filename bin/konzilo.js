@@ -38,7 +38,7 @@ import { commandHandOver, handedArgs } from '../src/update/hand-over.js';
 import { markedWhile } from '../src/update/restore-mark.js';
 import { shellWord } from '../src/update/shell-word.js';
 import { mustOwn } from '../src/update/site-account.js';
-import { holdSite } from '../src/update/site-lock.js';
+import { holdSite } from '../src/update/site-hold.js';
 import { checkImages, holdsCredentials, serverOf, startSite, UpdateFailure, updateSite } from '../src/update/update.js';
 import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
 import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
@@ -60,7 +60,7 @@ const own = () => {
   if (onServer) mustOwn(folder, args.some(holdsCredentials) ? [command] : args);
 };
 // On a server, a command that changes the site holds it against any other until it ends
-// (src/update/site-lock.js); one handed on runs by another release than the site's.
+// (src/update/site-hold.js); one handed on runs by another release than the site's.
 const hold = async () => {
   if (onServer) held = await holdSite(folder, `konzilo ${command}`, { log, release: process.env.KONZILO_HANDED_ON ? undefined : process.env.KONZILO_RELEASE });
 };

@@ -48,8 +48,8 @@ readonly UNSHOWN=$root/var/lib/konzilo-install/unshown
 readonly RESTORE_MARK=$HOME_FOLDER/restore-unfinished
 readonly UPDATE_MARK=$HOME_FOLDER/update-unfinished
 # The file one command at a time holds as it changes the site, the line among them (hold_site), as
-# src/update/site-lock.js holds it.
-readonly SITE_LOCK=$HOME_FOLDER/command-lock
+# src/update/site-hold.js holds it.
+readonly SITE_HOLD=$HOME_FOLDER/site-hold
 
 # The public half of the key the core's maintainers sign each release's images by, the same as
 # compose/image-signing-key.pub, which a test holds it to.
@@ -360,7 +360,7 @@ export async function releaseToRun({ site, asked = null, store, address, key, sa
 }
 
 // What names the open file by which a server's site is held for the command run here
-// (src/update/site-lock.js), a descriptor of this program's, and the descriptor a release's command
+// (src/update/site-hold.js), a descriptor of this program's, and the descriptor a release's command
 // is handed it as.
 export const HOLDS_SITE = 'KONZILO_HOLDS_SITE';
 export const HANDED = 3;
@@ -834,10 +834,10 @@ function heldReleases(store) {
 }
 
 // Removes each release that no site's folder runs or ran before, nor an update of it that has not
-// finished took, and that no launcher or update still running holds, that is older than one of its major a folder runs, or, where no folder runs one of its major,
-// that was taken an hour ago or more, so that one another run has just taken stays; a record of a
-// site's folder that is gone; the hold of a process that has ended; and on a server, Node of a
-// release removed.
+// finished took, and that no launcher or update still running holds, that is older than one of its
+// major a folder runs, or, where no folder runs one of its major, that was taken an hour ago or
+// more, so that one another run has just taken stays; a record of a site's folder that is gone; the
+// hold of a process that has ended; and on a server, Node of a release removed.
 export function removeUnused(store) {
   const staying = heldReleases(store);
   const sites = join(store, 'sites');
@@ -1523,9 +1523,9 @@ owner_account() {
 
 as_owner() { runuser -u "$OWNER" -- env HOME="$HOME_FOLDER" "$@"; }
 
-# Holds the site against any other command that changes it, until the line ends, by the lock the
-# kernel keeps on SITE_LOCK, open as this shell's descriptor 9, and refuses while one runs, saying
-# which, and since when, as src/update/site-lock.js does. The commands the line runs are told by
+# Holds the site against any other command that changes it, until the line ends, by the hold the
+# kernel keeps on SITE_HOLD, open as this shell's descriptor 9, and refuses while one runs, saying
+# which, and since when, as src/update/site-hold.js does. The commands the line runs are told by
 # KONZILO_HOLDS_SITE that the site is held for them, by that open file, which they have too. A run
 # that was killed leaves none, once what it asked of Docker has ended.
 hold_site() {
@@ -1536,8 +1536,8 @@ hold_site() {
 }
 take_hold() {
 	local held tries=20
-	as_owner touch "$SITE_LOCK"
-	exec 9<"$SITE_LOCK"
+	as_owner touch "$SITE_HOLD"
+	exec 9<"$SITE_HOLD"
 	if ! flock -n 9; then
 		# The command that has just taken it writes its words once it has it, so those of a command
 		# whose process has ended are waited over.
@@ -1547,15 +1547,15 @@ take_hold() {
 		done
 		fail "$held still runs on this site, so the line changes nothing meanwhile: run it again once that has ended"
 	fi
-	printf 'the install line\n%s\n%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$$" | as_owner tee "$SITE_LOCK" >/dev/null
+	printf 'the install line\n%s\n%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$$" | as_owner tee "$SITE_HOLD" >/dev/null
 }
 
-# What holds the site, by the words in SITE_LOCK: the command, where its process runs; else, with a
+# What holds the site, by the words in SITE_HOLD: the command, where its process runs; else, with a
 # status of 1, what a command that was stopped started, or, where there are no words, another
 # command.
 holder_said() {
 	local other='' since='' pid=''
-	{ read -r other && read -r since && read -r pid; } <"$SITE_LOCK" || true
+	{ read -r other && read -r since && read -r pid; } <"$SITE_HOLD" || true
 	if [ -z "$pid" ]; then
 		printf 'another command'
 		return 1

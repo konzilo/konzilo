@@ -2,10 +2,11 @@
 // is out (src/update/hand-over.js), and are handed to another one, taken into the release store,
 // only where what they bring back needs it, before anything is changed: where a site's folder that
 // holds nothing but what `konzilo new-site` made takes an archive's files of another major, or a
-// later release made the archive; and where the release in use did not come up on the site. The releases are stand-ins a test makes
-// and signs, at an address it serves on the loopback (tests/lib/launcher-releases.js), each printing
-// what it was given; the command itself, bin/konzilo.js, runs as Konzilo's command runs it, with a
-// stand-in for Docker, so that what the store then records for the site is the command's own.
+// later release made the archive; and where the release in use did not come up on the site. The
+// releases are stand-ins a test makes and signs, at an address it serves on the loopback
+// (tests/lib/launcher-releases.js), each printing what it was given; the command itself,
+// bin/konzilo.js, runs as Konzilo's command runs it, with a stand-in for Docker, so that what the
+// store then records for the site is the command's own.
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -281,7 +282,7 @@ test('refuses each command that changes the site while another runs, changing no
     const running = run(first, ...args);
     // Asked of Docker, so that it holds the site.
     await until(() => existsSync(join(bin, 'asked')));
-    const since = readFileSync(join(site, '..', 'command-lock'), 'utf8').split('\n')[1];
+    const since = readFileSync(join(site, '..', 'site-hold'), 'utf8').split('\n')[1];
     const seconds = await Promise.all(Object.entries(commands).map(async ([second, given]) => [second, await run(second, ...given)]));
     for (const [second, refused] of seconds) {
       assert.equal(refused.status, 1, refused.stderr);
@@ -311,7 +312,7 @@ test('refuses each command that changes the site by another account than the one
     assert.equal(refused.stderr, `konzilo: konzilo ${args[0]} runs as the account that owns the site's folder, ${userInfo().username}, so nothing is changed: run it so:\n  sudo -u ${userInfo().username} -i sh -c 'cd ${site} && konzilo ${args.join(' ')}'\n`);
   }
   assert.equal(existsSync(join(bin, 'log')), false, 'Docker was asked nothing');
-  assert.equal(existsSync(join(site, '..', 'command-lock')), false);
+  assert.equal(existsSync(join(site, '..', 'site-hold')), false);
 });
 
 // What the store records of a site brought back at the release `release`, by `by`, from what the
@@ -540,7 +541,7 @@ test('holds the site through the whole of a command handed on to another release
   await until(() => said.includes('\n'));
   const { version, pid } = JSON.parse(said);
   assert.equal(version, '0.1.0');
-  const since = readFileSync(join(site, '..', 'command-lock'), 'utf8').split('\n')[1];
+  const since = readFileSync(join(site, '..', 'site-hold'), 'utf8').split('\n')[1];
   const refused = async (why, runs = 'still runs') => {
     const done = await run('start');
     assert.equal(done.status, 1, why);

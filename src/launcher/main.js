@@ -161,7 +161,7 @@ export async function releaseToRun({ site, asked = null, store, address, key, sa
 }
 
 // What names the open file by which a server's site is held for the command run here
-// (src/update/site-lock.js), a descriptor of this program's, and the descriptor a release's command
+// (src/update/site-hold.js), a descriptor of this program's, and the descriptor a release's command
 // is handed it as.
 export const HOLDS_SITE = 'KONZILO_HOLDS_SITE';
 export const HANDED = 3;

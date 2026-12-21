@@ -180,10 +180,10 @@ function heldReleases(store) {
 }
 
 // Removes each release that no site's folder runs or ran before, nor an update of it that has not
-// finished took, and that no launcher or update still running holds, that is older than one of its major a folder runs, or, where no folder runs one of its major,
-// that was taken an hour ago or more, so that one another run has just taken stays; a record of a
-// site's folder that is gone; the hold of a process that has ended; and on a server, Node of a
-// release removed.
+// finished took, and that no launcher or update still running holds, that is older than one of its
+// major a folder runs, or, where no folder runs one of its major, that was taken an hour ago or
+// more, so that one another run has just taken stays; a record of a site's folder that is gone; the
+// hold of a process that has ended; and on a server, Node of a release removed.
 export function removeUnused(store) {
   const staying = heldReleases(store);
   const sites = join(store, 'sites');

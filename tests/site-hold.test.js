@@ -1,4 +1,4 @@
-// How one command that changes a server's site holds it against any other (src/update/site-lock.js,
+// How one command that changes a server's site holds it against any other (src/update/site-hold.js,
 // ADR 0013): a lock the kernel keeps on a file beside the site's folder, which goes with the process
 // that holds it, however it ends, and which a command hands on to the release that takes it over.
 // Which commands take it, and what each says, tests/hand-over.test.js holds, by the commands.
@@ -12,14 +12,14 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { recordUse } from '../src/launcher/store.js';
-import { SiteHeld, holdSite, siteLockOf } from '../src/update/site-lock.js';
+import { SiteHeld, holdSite, siteHoldOf } from '../src/update/site-hold.js';
 import { flockIn } from './lib/flock.js';
 
-const MODULE = fileURLToPath(new URL('../src/update/site-lock.js', import.meta.url));
+const MODULE = fileURLToPath(new URL('../src/update/site-hold.js', import.meta.url));
 let folder;
 let bin;
 before(() => {
-  folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-site-lock-')));
+  folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-site-hold-')));
   bin = flockIn(join(folder, 'bin'));
 });
 // Each holder a test that failed left running.
@@ -68,10 +68,10 @@ async function holder(at, command, { code = '' } = {}) {
 test('refuses a second command while one runs, saying which and since when, and changes nothing', async () => {
   const at = site();
   const first = await holder(at, 'konzilo update');
-  const [command, since] = readFileSync(siteLockOf(at), 'utf8').split('\n');
+  const [command, since] = readFileSync(siteHoldOf(at), 'utf8').split('\n');
   assert.equal(command, 'konzilo update');
   await assert.rejects(holdSite(at, 'konzilo start', { env: env() }), (error) => error instanceof SiteHeld && error.message === `konzilo update, begun at ${since}, still runs on this site, so konzilo start changes nothing meanwhile: run it again once that has ended`);
-  assert.equal(readFileSync(siteLockOf(at), 'utf8'), `konzilo update\n${since}\n${first.child.pid}\n`, 'the first is still what is said');
+  assert.equal(readFileSync(siteHoldOf(at), 'utf8'), `konzilo update\n${since}\n${first.child.pid}\n`, 'the first is still what is said');
   // Another site's is not held.
   assert.ok(await holdSite(site(), 'konzilo start', { env: env() }) > 2);
   await first.end();
@@ -81,25 +81,25 @@ test('lets the next command go on where the one before it was killed, or the ser
   const at = site();
   const first = await holder(at, 'konzilo update');
   await first.end('SIGKILL');
-  assert.match(readFileSync(siteLockOf(at), 'utf8'), /^konzilo update\n/, 'its words are left there, which hold nothing');
+  assert.match(readFileSync(siteHoldOf(at), 'utf8'), /^konzilo update\n/, 'its words are left there, which hold nothing');
   const next = await holder(at, 'konzilo start');
-  assert.match(readFileSync(siteLockOf(at), 'utf8'), /^konzilo start\n/);
+  assert.match(readFileSync(siteHoldOf(at), 'utf8'), /^konzilo start\n/);
   await next.end('SIGTERM');
   // After a restart the file is all that is left, and no process holds it: that this process has
   // the number the killed one had tells nothing, since no number is asked.
-  writeFileSync(siteLockOf(at), `konzilo update\n2026-12-17T12:00:00Z\n${process.pid}\n`);
+  writeFileSync(siteHoldOf(at), `konzilo update\n2026-12-17T12:00:00Z\n${process.pid}\n`);
   assert.ok(await holdSite(at, 'konzilo update', { env: env() }) > 2);
 });
 
-// The holder writes its words once it has the lock, so that for a moment those of an earlier command
+// The holder writes its words once it has the hold, so that for a moment those of an earlier command
 // are there, and on a disk where it can write none, they stay.
-test('shows no words older than the lock\'s holder as its own', async () => {
+test('shows no words older than the hold\'s taker as its own', async () => {
   const at = site();
-  const first = await holder(at, 'konzilo update', { code: `const { writeFileSync } = await import('node:fs'); writeFileSync(${JSON.stringify(siteLockOf(at))}, 'konzilo restore\\n2026-12-16T12:00:00Z\\n99999999\\n');` });
+  const first = await holder(at, 'konzilo update', { code: `const { writeFileSync } = await import('node:fs'); writeFileSync(${JSON.stringify(siteHoldOf(at))}, 'konzilo restore\\n2026-12-16T12:00:00Z\\n99999999\\n');` });
   const refused = holdSite(at, 'konzilo start', { env: env() });
-  setTimeout(() => writeFileSync(siteLockOf(at), `konzilo update\n2026-12-17T12:00:00Z\n${first.child.pid}\n`), 400);
+  setTimeout(() => writeFileSync(siteHoldOf(at), `konzilo update\n2026-12-17T12:00:00Z\n${first.child.pid}\n`), 400);
   await assert.rejects(refused, (error) => error instanceof SiteHeld && error.message.startsWith('konzilo update, begun at 2026-12-17T12:00:00Z, still runs on this site, so konzilo start changes nothing meanwhile'));
-  writeFileSync(siteLockOf(at), '');
+  writeFileSync(siteHoldOf(at), '');
   await assert.rejects(holdSite(at, 'konzilo start', { env: env() }), (error) => error instanceof SiteHeld && error.message === 'another command still runs on this site, so konzilo start changes nothing meanwhile: run it again once that has ended');
   await first.end();
 });
@@ -121,7 +121,7 @@ test('holds the site for as long as a Docker command it runs works, though the c
   });
   const pid = Number(readFileSync(asked, 'utf8'));
   try {
-    const [, since] = readFileSync(siteLockOf(at), 'utf8').split('\n');
+    const [, since] = readFileSync(siteHoldOf(at), 'utf8').split('\n');
     await assert.rejects(holdSite(at, 'konzilo start', { env: env() }), (error) => error instanceof SiteHeld && error.message === `konzilo update, begun at ${since}, was stopped, but what it started still runs on this site, so konzilo start changes nothing meanwhile: run it again once that has ended`);
   } finally {
     process.kill(pid);
@@ -162,15 +162,15 @@ test('refuses a command that began by the release in use before another took the
   await assert.rejects(holdSite(other, 'konzilo start', { env: env({ KONZILO_STORE: store }), release: '0.43.0' }), (error) => error instanceof SiteHeld && error.message === 'another command took the site from Konzilo 0.43.0 to Konzilo 0.43.1 just before this one, so konzilo start changes nothing: run it again');
 });
 
-test('keeps the lock\'s file one any account reads, and says why where it cannot take it', async () => {
+test('keeps the hold\'s file one any account reads, and says why where it cannot take it', async () => {
   const at = site();
   await holdSite(at, 'konzilo start', { env: env() });
-  assert.equal(statSync(siteLockOf(at)).mode & 0o644, 0o644);
+  assert.equal(statSync(siteHoldOf(at)).mode & 0o644, 0o644);
   // One that may not write there is told whom to run it as.
   const closed = site();
   chmodSync(join(closed, '..'), 0o555);
   try {
-    if (process.getuid() !== 0) await assert.rejects(holdSite(closed, 'konzilo start', { env: env() }), (error) => error instanceof SiteHeld && /^cannot hold the site against another command, by .*\/command-lock: EACCES.*, so konzilo start changes nothing: let \S+, the account that owns the site's folder, write in the folder it lies in, and run it again$/.test(error.message));
+    if (process.getuid() !== 0) await assert.rejects(holdSite(closed, 'konzilo start', { env: env() }), (error) => error instanceof SiteHeld && /^cannot hold the site against another command, by .*\/site-hold: EACCES.*, so konzilo start changes nothing: let \S+, the account that owns the site's folder, write in the folder it lies in, and run it again$/.test(error.message));
   } finally {
     chmodSync(join(closed, '..'), 0o755);
   }
@@ -178,7 +178,7 @@ test('keeps the lock\'s file one any account reads, and says why where it cannot
   const broken = join(folder, 'broken');
   mkdirSync(broken);
   writeFileSync(join(broken, 'flock'), '#!/bin/sh\necho "flock: 3: No locks available" >&2\nexit 71\n', { mode: 0o755 });
-  await assert.rejects(holdSite(site(), 'konzilo start', { env: { PATH: `${broken}:${process.env.PATH}` } }), (error) => error instanceof SiteHeld && /^cannot hold the site against another command, by .*\/command-lock: flock: 3: No locks available, so konzilo start changes nothing: run it again once that is put right$/.test(error.message));
+  await assert.rejects(holdSite(site(), 'konzilo start', { env: { PATH: `${broken}:${process.env.PATH}` } }), (error) => error instanceof SiteHeld && /^cannot hold the site against another command, by .*\/site-hold: flock: 3: No locks available, so konzilo start changes nothing: run it again once that is put right$/.test(error.message));
   // A machine with no flock, which no server is, holds nothing, and says so.
   const said = [];
   assert.equal(await holdSite(site(), 'konzilo start', { env: { PATH: join(folder, 'nothing') }, log: (line) => said.push(line) }), null);

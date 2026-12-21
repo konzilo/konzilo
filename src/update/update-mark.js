@@ -1,6 +1,6 @@
-// The mark of an update on a server that has not finished (ADR 0013): a file beside the site's
-// folder, `update-unfinished`, written before the site's files are taken and gone once the update
-// has passed or the version before it is back, with what finishing it or bringing that version back
+// The unfinished mark of an update on a server (ADR 0013): a file beside the site's folder,
+// `update-unfinished`, written before the site's files are taken and gone once the update has
+// passed or the version before it is back, with what finishing it or bringing that version back
 // needs. A computer's site has none.
 
 import { closeSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';

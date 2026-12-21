@@ -1,14 +1,14 @@
-// The mark of a restore or an import on a server that has not finished (ADR 0013, ADR 0099): a file
-// beside the site's folder, `restore-unfinished`, as the folder `updates` is beside it, written as
-// the command begins to change the project, once it has read all it takes in, or, for a restore, at
-// its start where the project holds nothing yet, as the backup's program's first run then fills it
-// with empty volumes, and removed once it has finished. It holds when that was, and the command
-// that brings the site back over what was left, a line each. One that failed after that leaves the
-// site stopped, and half replaced, or, a restore, holding what a purge made since the backup took,
-// so while the mark is there `konzilo start`, `konzilo update` and the line that installs a site
-// start nothing, and the command, or any other import or restore, run to its end, takes the mark
-// away. One that failed before changed nothing, and leaves no mark. `docker compose up` by hand
-// reads no mark.
+// The unfinished mark of a restore or an import on a server (ADR 0013, ADR 0099): a file beside the
+// site's folder, `restore-unfinished`, as the folder `updates` is beside it, written as the command
+// begins to change the project, once it has read all it takes in, or, for a restore, at its start
+// where the project holds nothing yet, as the backup's program's first run then fills it with empty
+// volumes, and removed once it has finished. It holds when that was, and the command that brings
+// the site back over what was left, a line each. One that failed after that leaves the site
+// stopped, and half replaced, or, a restore, holding what a purge made since the backup took, so
+// while the mark is there `konzilo start`, `konzilo update` and the line that installs a site start
+// nothing, and the command, or any other import or restore, run to its end, takes the mark away.
+// One that failed before changed nothing, and leaves no mark. `docker compose up` by hand reads no
+// mark.
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

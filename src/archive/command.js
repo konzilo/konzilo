@@ -47,7 +47,9 @@ const USAGES = {
          archive opens with the secret key in the file --identity names, or with its passphrase,
          typed when asked. On a server it runs at the release in use, and hands itself to another,
          saying which and why, only where the archive or the site's files need one, or the one in
-         use did not come up on the site.`,
+         use did not come up on the site. It marks the import beside the site's folder while it has
+         begun to replace what the site holds and not finished, while which neither start nor
+         update starts the site.`,
   },
   restore: {
     lines: [
@@ -70,12 +72,13 @@ const USAGES = {
     text: `start    checks the signatures of the images of the release the site runs against the core's
          maintainers' public key, /etc/konzilo/image-signing-key.pub, where the install line puts
          it, unless --key names another file, and starts the site, waiting until every container
-         is up. It starts nothing while a restore on the server has not finished. Where an update
-         was stopped before it had passed, it finishes it where the new version came up, and else,
-         or where bringing the version before it back failed, brings that version back first, and
-         exits 4 where that fails. It refuses where that would lose files changed by hand since,
-         naming them, or what was saved since, the backup taken before the update in its place,
-         unless given --replace, which lets what was saved go, saying from when and how to keep it.`,
+         is up. It starts nothing while a restore or an import on the server has not finished.
+         Where an update was stopped before it had passed, it finishes it where the new version
+         came up, and else, or where bringing the version before it back failed, brings that
+         version back first, and exits 4 where that fails. Where that would lose files changed by
+         hand since, it always refuses, naming them. Where it would lose what was saved on the site
+         since, by the backup taken before the update, it refuses too, saying from when, and how to
+         keep it, unless given --replace, which lets what was saved go.`,
   },
   update: {
     lines: ['konzilo update [--key <file>] [--replace] [--release-only | --major <major> | --repository <address>]'],

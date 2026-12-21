@@ -8,7 +8,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { isLocalName } from '../local-names.js';
-import { heldSite } from '../update/site-lock.js';
+import { heldSite } from '../update/site-hold.js';
 import { siteCompose, siteComposeEnvironment } from '../site-compose.js';
 import { Refusal } from './refusal.js';
 

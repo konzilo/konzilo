@@ -4,11 +4,11 @@
 // runs, and since when. What only reads the site takes no hold and is not held up, nor is the
 // backup's program, nor `konzilo compose`, a person's own word to Compose.
 //
-// The hold is flock(2)'s lock on an open file, `command-lock` beside the site's folder, as the marks
+// The hold is flock(2)'s lock on an open file, `site-hold` beside the site's folder, as the marks
 // of an update and a restore are beside it. The kernel keeps it for as long as a process has that
 // open file, and lets it go as the last of them ends, however it ends, so a command that was killed,
 // or a server that was restarted, leaves none, and no process's number is ever asked. The file
-// itself says nothing by being there; it holds the command that took the lock last, when, and the
+// itself says nothing by being there; in it stands the command that took the hold last, when, and the
 // number of its process, a line each, for the words of the one that is refused alone: the number
 // tells words of the command that holds the site from those an earlier one left.
 //
@@ -30,8 +30,8 @@ import { HANDED, HOLDS_SITE } from '../launcher/main.js';
 import { siteRecord, storeOf } from '../launcher/store.js';
 import { ownerOf, shownAccount } from './site-account.js';
 
-// The lock's file for the site in `folder`.
-export const siteLockOf = (folder) => join(dirname(folder), 'command-lock');
+// The hold's file for the site in `folder`.
+export const siteHoldOf = (folder) => join(dirname(folder), 'site-hold');
 
 // The descriptor of the open file by which this process holds a site, or null while it holds none.
 let holding = null;
@@ -40,7 +40,7 @@ export const heldSite = () => holding;
 // That another command holds the site, or that it cannot be held, nothing changed.
 export class SiteHeld extends Refusal {}
 
-// How long the words of the command that has just taken the lock are waited for, in ms, since it
+// How long the words of the command that has just taken the hold are waited for, in ms, since it
 // writes them once it has it.
 const WORDS = 2000;
 
@@ -54,9 +54,10 @@ function runs(pid) {
   }
 }
 
-// What holds the site by the lock's file `file`, said: the command whose words are there, where its
+// What holds the site by the hold's file `file`, said: the command whose words are there, where its
 // process runs, which are waited for; else what a command that was stopped started, such as a Docker
-// command, or the release it was handed to; or, where there are none, as on a full disk, another command.
+// command, or the release it was handed to; or, where there are none, as on a full disk, another
+// command.
 async function holderSaid(file) {
   const until = Date.now() + WORDS;
   for (;;) {
@@ -76,7 +77,7 @@ async function holderSaid(file) {
 // this one began.
 export async function holdSite(folder, command, { env = process.env, log = () => {}, release } = {}) {
   if (env[HOLDS_SITE]) return (holding = env[HOLDS_SITE] === String(HANDED) ? HANDED : null);
-  const file = siteLockOf(folder);
+  const file = siteHoldOf(folder);
   let held;
   try {
     held = openSync(file, constants.O_RDONLY | constants.O_CREAT, 0o644);

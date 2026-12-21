@@ -13,7 +13,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { written } from '../scripts/install-script.js';
-import { siteLockOf } from '../src/update/site-lock.js';
+import { siteHoldOf } from '../src/update/site-hold.js';
 import { bySsh, holdsCredentials } from '../src/update/update.js';
 import { shellWords } from '../acceptance/lib/own-server.js';
 import { flockIn } from './lib/flock.js';
@@ -710,15 +710,15 @@ test('is given in the guide with the release it is of and its SHA-256, which the
   }
 });
 
-// One command at a time changes a server's site (src/update/site-lock.js), the line among them: it
+// One command at a time changes a server's site (src/update/site-hold.js), the line among them: it
 // holds the site as Konzilo's commands do, from before it changes anything, by the same file.
 const owner = 'as_owner() { "$@"; }; id() { return 0; }';
 test('holds the site while it runs, and refuses, changing nothing, while a command that changes the site does', () => inFolder((root) => {
   mkdirSync(join(root, 'srv/konzilo/site'), { recursive: true });
-  const file = siteLockOf(join(root, 'srv/konzilo/site'));
+  const file = siteHoldOf(join(root, 'srv/konzilo/site'));
   const env = { PATH: `${flockIn(join(root, 'bin'))}:${process.env.PATH}` };
   // A second run while the first goes on, and a command that asks for the site as Konzilo's do.
-  const both = line([], `${owner}; hold_site; hold_site; echo "held=$KONZILO_HOLDS_SITE"; exec 8<"$SITE_LOCK"; flock -n 8 || echo refused; KONZILO_INSTALL_SOURCED=1 bash -c 'source "$0"; ${owner}; hold_site; echo changed' "$0"`, { root, env });
+  const both = line([], `${owner}; hold_site; hold_site; echo "held=$KONZILO_HOLDS_SITE"; exec 8<"$SITE_HOLD"; flock -n 8 || echo refused; KONZILO_INSTALL_SOURCED=1 bash -c 'source "$0"; ${owner}; hold_site; echo changed' "$0"`, { root, env });
   assert.equal(both.out, 'held=9\nrefused\n');
   const [command, since] = readFileSync(file, 'utf8').split('\n');
   assert.equal(command, 'the install line');
@@ -727,7 +727,7 @@ test('holds the site while it runs, and refuses, changing nothing, while a comma
   assert.equal(both.status, 1);
   // Words older than the holder, whose process has ended, are not shown as its own, while what a
   // command that was stopped started is said to be that.
-  const refused = (words) => line([], `${owner}; exec 8<>"$SITE_LOCK"; flock -n 8; printf '%s' '${words}' >"$SITE_LOCK"; KONZILO_INSTALL_SOURCED=1 bash -c 'source "$0"; ${owner}; hold_site' "$0"`, { root, env }).err;
+  const refused = (words) => line([], `${owner}; exec 8<>"$SITE_HOLD"; flock -n 8; printf '%s' '${words}' >"$SITE_HOLD"; KONZILO_INSTALL_SOURCED=1 bash -c 'source "$0"; ${owner}; hold_site' "$0"`, { root, env }).err;
   assert.equal(refused(''), 'konzilo-install: another command still runs on this site, so the line changes nothing meanwhile: run it again once that has ended\n');
   assert.equal(refused('konzilo update\n2026-12-17T12:00:00Z\n99999999\n'), 'konzilo-install: konzilo update, begun at 2026-12-17T12:00:00Z, was stopped, but what it started still runs on this site, so the line changes nothing meanwhile: run it again once that has ended\n');
   // Its words left there hold nothing, once it has ended.
