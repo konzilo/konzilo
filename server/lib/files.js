@@ -43,7 +43,7 @@ export async function runFiles({ files, production, signal, say = () => {}, out 
       break;
     }
     if (production && !(all.success && all.counts.skipped === 0)) {
-      all.held = 'the site test did not pass whole, so this run can certify no release, and the budgets are not measured: no server is made for them, and no production certificate taken';
+      all.held = 'the site test did not pass whole, so this run can certify no release, and the budgets are not measured: no server is made for them, and no certificate taken for their names';
       say(all.held);
       break;
     }

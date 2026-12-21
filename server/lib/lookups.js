@@ -115,7 +115,8 @@ export function lookupsLine(marks) {
   const names = grouped(failed, ({ name }) => name).map(([name, ofName], at) => {
     const by = at === 0 ? 'the zone\'s own servers' : 'they';
     const count = ofName.filter(answered).length;
-    return `${ofName.length} of ${name}, which ${count === 0 ? `${by} never answered` : `${by} answered once asked again${count < ofName.length ? `, ${count} of ${ofName.length} times` : ''}`}`;
+    const times = count > 0 && count < ofName.length ? `, ${count} of ${ofName.length} times` : '';
+    return `${ofName.length} of ${name}, which ${by} ${count === 0 ? 'never answered' : 'answered once asked again'}${times}`;
   });
   return `${lookups(failed.length)} failed, and held the run ${duration(span(failed))} in all: ${names.join('; ')}`;
 }

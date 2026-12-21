@@ -49,7 +49,7 @@ test('makes no budgets\' server after a red site file in a run with the producti
   const { made, held, counts, success, first, said, printed } = ran(RED, { production: true });
   assert.equal(made, false);
   assert.match(printed, /updates the site/, 'the site file is run, and what its tests did printed');
-  assert.equal(held, 'the site test did not pass whole, so this run can certify no release, and the budgets are not measured: no server is made for them, and no production certificate taken');
+  assert.equal(held, 'the site test did not pass whole, so this run can certify no release, and the budgets are not measured: no server is made for them, and no certificate taken for their names');
   assert.deepEqual(said, [held]);
   assert.deepEqual(counts, { passed: 1, failed: 1, skipped: 1 });
   assert.equal(success, false);
