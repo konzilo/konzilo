@@ -56,7 +56,7 @@ const before = (run, label) => {
 // samples as they and the interval ask; end(outcome) samples a last time and sums the run up.
 export function createSampler({ run, commit = null, label = 'gate', readHost: read = readHost, readContainers: readDocker, now = () => new Date(), print = (line) => process.stderr.write(`${line}\n`), interval = INTERVAL, heartbeat = HEARTBEAT }) {
   const own = new Set();
-  const context = { phase: null, profile: null };
+  const context = { phase: null };
   let previous = null;
   let docker = {};
   let last = null;
@@ -109,7 +109,7 @@ export function createSampler({ run, commit = null, label = 'gate', readHost: re
         containers = { record: read.record };
       } else containers = { missing: 'Docker did not answer' };
     }
-    const { record, state } = sampleOf({ at, ...host, containers, previous, context: { why, commit, phase: context.phase, profile: context.profile } });
+    const { record, state } = sampleOf({ at, ...host, containers, previous, context: { why, commit, phase: context.phase } });
     const used = process.cpuUsage(cpu);
     record.took = { ms: Date.now() - began, cpuMs: Math.round((used.user + used.system) / 1000) };
     if (!run.append('samples.jsonl', record) && !full) {
@@ -175,10 +175,8 @@ export function createSampler({ run, commit = null, label = 'gate', readHost: re
         file = mark.step === 'start' ? mark.file : null;
         fileSince = mark.step === 'start' ? now().getTime() : null;
         said = 'file';
-      } else if (mark.mark === 'site' && mark.step === 'made') {
-        own.add(mark.project);
-        context.profile = mark.profile ?? context.profile;
-      } else if (mark.mark === 'failure') said = 'failure';
+      } else if (mark.mark === 'site' && mark.step === 'made') own.add(mark.project);
+      else if (mark.mark === 'failure') said = 'failure';
       if (said && (why === null || ORDER.indexOf(said) > ORDER.indexOf(why))) why = said;
     }
     if (why === 'end') {

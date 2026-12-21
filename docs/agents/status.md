@@ -13,7 +13,7 @@ State at 2026-12-21. Overwrite when it changes; this is not a history. What was 
 
 ## Running
 
-Nothing is recorded as running. A run says here what it builds as it starts, and its close brings this file up to what is so.
+Package 04B2, #386, every fault known or suspected, since 2026-12-21, on `package-386`, to go out as one core release. A run says here what it builds as it starts, and its close brings this file up to what is so.
 
 ## Waiting
 

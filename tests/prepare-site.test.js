@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('../compose/builder/prepare-site.sh', import.meta.url));
@@ -35,11 +35,18 @@ if [ -f "$(dirname "$0")/astro" ]; then mkdir -p node_modules/astro && echo anot
 const CHECKOUT = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const ASTRO = realpathSync(join(CHECKOUT, 'node_modules/astro'));
 
+// Each fixture's folder, which goes once the file's tests have run.
+const roots = [];
+after(() => {
+  for (const root of roots) rmSync(root, { recursive: true, force: true });
+});
+
 // A site with a package.json, which lists a package of its own and, where `pin` names one, a package
 // of its own pinned by a path, FOLDER standing for a folder beside the site, and a lock; that
 // folder, a work folder and the stand-in.
 function fixture({ pin } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'prepare-site-'));
+  roots.push(root);
   const site = join(root, 'site');
   const folder = join(root, 'folder');
   const work = join(root, 'work');

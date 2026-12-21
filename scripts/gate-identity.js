@@ -8,7 +8,7 @@
 //             the builder's image installs them for every site, whose own files list neither
 //   images    the digests of the five images a site builds, by their layers and configuration
 //   packages  the distribution's packages those images hold, by their package managers' records
-//   node, docker, browsers, system, profile
+//   node, docker, browsers, system
 //
 // The images are read from a site `konzilo new-site` makes in the clone, its images built and
 // removed by name, which needs the machine's turn (scripts/turn.js); the rest needs no Docker.
@@ -154,12 +154,6 @@ export function systemOf() {
   return version && build ? `macOS ${version} (${build}) ${process.arch}` : null;
 }
 
-// The profile the clone's harness makes a site in where neither its file nor its test names one
-// (acceptance/lib/failure-watch.js); a file's own is in its own text (acceptance/lib/site.js).
-export function profileOf(clone) {
-  return read(process.execPath, ['--input-type=module', '-e', `const { PROFILE } = await import(${JSON.stringify(join(clone, 'acceptance/lib/failure-watch.js'))}); process.stdout.write(String(PROFILE ?? ''))`]) || null;
-}
-
 const ROLES = ['web', 'builder', 'service', 'typesense', 'backup'];
 
 // What an image holds, from what `docker image inspect` says of it: its layers and its
@@ -248,7 +242,6 @@ export function identityOf(clone, { probe = true, say, keep } = {}) {
       docker: dockerOf(),
       browsers: browsersOf(clone),
       system: systemOf(),
-      profile: profileOf(clone),
     },
   };
 }

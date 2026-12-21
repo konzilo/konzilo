@@ -4,11 +4,7 @@
 // only what it made, by name, and says what it could not (ADR 0002). Making one takes the
 // machine's one turn first, where the run has none (scripts/turn.js, ADR 0014).
 //
-// A site runs under a profile: `ceilings`, the product's limits as it ships them, where neither its
-// file nor its test names another, or `free`, the same with each processor's ceiling lifted by the
-// harness's own override (acceptance/lib/profile-free.yaml), which lifts none while the product
-// names none (ADR 0005), so that the two run a site alike. A file says its profile once, with
-// runUnder(); a test, for a site of its own, with makeSite()'s `profile`.
+// Every site runs the product's own Compose files, with its limits as it ships them (ADR 0005).
 //
 // Each step of a site's start is timed, and noted in the run's report where the run has one
 // (scripts/gate-report.js): its creation, its image build, Forgejo, the seed, search, the
@@ -27,12 +23,12 @@ import { removeByName } from '../../scripts/teardown.js';
 import { takeTurn } from '../../scripts/turn.js';
 import { candidateOf, takenFrom } from './candidate-images.js';
 import { freshCode, openEditor, seeded, signIn as signInThrough, throughForgejo, usedCode } from './editor.js';
-import { PROFILE, watchSite } from './failure-watch.js';
+import { watchSite } from './failure-watch.js';
 import { readReach, withReach } from './reach.js';
-import { BUILDER_FILES, PROFILES, profileNamed, profiling, stepsOfStart } from './start-steps.js';
+import { BUILDER_FILES, namingFiles, stepsOfStart } from './start-steps.js';
 import { freePort, freePortNow, startOnFreePorts } from './taken-port.js';
 
-export { freshCode, openEditor, PROFILES, seeded, throughForgejo, usedCode };
+export { freshCode, openEditor, seeded, throughForgejo, usedCode };
 
 const core = fileURLToPath(new URL('../../', import.meta.url));
 // The checkout, which a site of the suite runs as the release in use, its images built from it.
@@ -53,18 +49,10 @@ export const fileIn = (site, service, path) => (SERVICE_IMAGE.has(service)
   ? site.compose('exec', '-T', service, 'node', '-e', 'process.stdout.write(require("node:fs").readFileSync(process.argv[1], "utf8"))', path)
   : site.compose('exec', '-T', service, 'cat', path));
 
-let fileProfile = PROFILE;
-
-// The profile each site of this test file runs under where its test names none, said once, at
-// the file's top. Each file runs in a process of its own, so it is the file's alone.
-export function runUnder(profile) {
-  fileProfile = profileNamed(profile);
-}
-
 // `step` of `site`, { step, ms, from, to, ... }, noted in the site's steps and in the run's report.
 const note = (site, step) => {
   site.steps.push(step);
-  givenRun()?.mark({ mark: 'step', project: site.project, profile: site.profile, ...step, from: new Date(step.from).toISOString(), to: new Date(step.to).toISOString() });
+  givenRun()?.mark({ mark: 'step', project: site.project, ...step, from: new Date(step.from).toISOString(), to: new Date(step.to).toISOString() });
 };
 
 const timed = (site, name, work, more = {}) => {
@@ -75,7 +63,7 @@ const timed = (site, name, work, more = {}) => {
 };
 
 // The steps of `site`, said in a line of its own, as a run's log keeps them.
-const stepsSaid = (site) => `steps of ${site.project}, ${site.profile}: ${site.steps.map(({ step, login, taken, ms }) => `${step}${login ? ` ${login}` : ''}${taken ? `, taken from the ${taken}` : ''} ${(ms / 1000).toFixed(1)} s`).join(', ')}`;
+const stepsSaid = (site) => `steps of ${site.project}: ${site.steps.map(({ step, login, taken, ms }) => `${step}${login ? ` ${login}` : ''}${taken ? `, taken from the ${taken}` : ''} ${(ms / 1000).toFixed(1)} s`).join(', ')}`;
 
 // What Compose reads of `site`'s files, its services and how each is built, or null where it cannot.
 const configOf = (site) => {
@@ -142,9 +130,8 @@ export function newSiteIn(within, name, { templates = 'own' } = {}) {
 // `name`: the site's, which names its Compose project and its images, one per site at once.
 // `people`: the site's people, as its `.env` lists them in `KONZILO_PEOPLE`, else the one Admin.
 // `localHost`: the local name the copy goes by, as its `.env` sets it in `KONZILO_LOCAL_HOST`,
-// else none, and `localhost` (ADR 0002). `profile`: the one it runs under, else its file's.
-// `templates`: its templates, as newSiteIn() takes them.
-export async function makeSite({ name = `accept-${process.pid}`, people, localHost, profile, templates = 'own' } = {}) {
+// else none, and `localhost` (ADR 0002). `templates`: its templates, as newSiteIn() takes them.
+export async function makeSite({ name = `accept-${process.pid}`, people, localHost, templates = 'own' } = {}) {
   await takeTurn();
   const from = Date.now();
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-acceptance-')));
@@ -153,7 +140,7 @@ export async function makeSite({ name = `accept-${process.pid}`, people, localHo
   const set = (setting, value) => appendFileSync(join(directory, '.env'), `${setting}=${value}\n`);
   if (people) set('KONZILO_PEOPLE', people);
   if (localHost) set('KONZILO_LOCAL_HOST', localHost);
-  const site = await siteIn({ folder, directory, name, localHost, profile });
+  const site = await siteIn({ folder, directory, name, localHost });
   note(site, { step: 'creation', ms: Date.now() - from, from, to: Date.now() });
   return site;
 }
@@ -162,10 +149,8 @@ export async function makeSite({ name = `accept-${process.pid}`, people, localHo
 // clone of a site repository, in a Compose project named `project`, else the site's own name,
 // so that a second copy of one site runs beside the first. `images`: whether its images are its
 // own, built at its first start and taken at its removal, which a second copy shares with the first.
-// `profile`: the one it runs under, else its file's.
-export async function siteIn({ folder, directory, name, project, localHost, images = true, profile = fileProfile }) {
+export async function siteIn({ folder, directory, name, project, localHost, images = true }) {
   await takeTurn();
-  profileNamed(profile);
   const set = (setting, value) => appendFileSync(join(directory, '.env'), `${setting}=${value}\n`);
   const host = localHost ?? 'localhost';
   const ports = { site: await freePort(), admin: await freePort(), git: await freePort(), preview: await freePort(), mail: await freePort(), dev: await freePort() };
@@ -211,9 +196,8 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
   // What the site's containers reach, where the gate records it (reach.js).
   withReach({ env, directory, folder });
 
-  // The profile's Compose files, in the site's environment, set again before each of its commands.
-  const profiled = profiling(env, {
-    profile,
+  // The site's Compose files, in its environment, named again before each of its commands.
+  const naming = namingFiles(env, {
     directory,
     read: (file) => {
       try {
@@ -226,7 +210,7 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
   });
 
   const compose = (...args) => {
-    profiled();
+    naming();
     const run = spawnSync('docker', siteCompose(directory, args), { cwd: directory, env, encoding: 'utf8' });
     if (run.status !== 0) throw new Error(`docker compose ${args.join(' ')}: ${run.status}\n${run.stdout}\n${run.stderr}`);
     return run.stdout;
@@ -256,7 +240,6 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     directory,
     env,
     origin,
-    profile,
     steps: [],
     built: false,
     compose,

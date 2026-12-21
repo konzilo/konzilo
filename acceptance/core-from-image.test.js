@@ -14,10 +14,7 @@ import { after, before, describe, test } from 'node:test';
 
 import { ENGINES } from './lib/editor.js';
 import { handIn, serviceRuns } from './lib/own-server.js';
-import { makeSite, runUnder, throughForgejo } from './lib/site.js';
-
-// Free of the product's ceilings, which are not what this file proves (ADR 0014).
-runUnder('free');
+import { makeSite, throughForgejo } from './lib/site.js';
 
 // Where the image keeps the core, and the Astro its dependencies hold.
 const CORE = '/konzilo';

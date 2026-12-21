@@ -29,5 +29,5 @@
 - **A controlled clock in the browser** (Playwright's `page.clock`). It replaces every timer of the page, Sveltia's and the core's alike, so an editor's form would no longer meet the timers a person's does.
 - **The images shared by their digests alone**, a site taking any image whose digest is the candidate's. A site's build is told by what it is built from, and Compose reads that from the site's files without building; a digest is known only once built.
 - **A look for the newest *Entry saved.*** Sveltia keeps one notice and shows it again, so there is no newer one to find.
-- **Each of the feeds' stories on a site of its own.** Each site takes about a minute to start under the ceilings, and its people would sign in again, where the stories need only feeds that no other story reads.
+- **Each of the feeds' stories on a site of its own.** Each site takes about a minute to start, and its people would sign in again, where the stories need only feeds that no other story reads.
 - **A further read after the one that left the state**, for an item withdrawn and a read that fails. The read that would have deleted a post is seen to have run by what it kept with it, and another read of the same feed proves nothing more, at a minute of the wall clock.
