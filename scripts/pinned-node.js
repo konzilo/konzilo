@@ -22,7 +22,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { constants, homedir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Node's makers, and how a choice says that the setting made it.
@@ -186,6 +186,8 @@ export async function fetchNode({ pin, sum, folder, from = MAKERS }) {
     }
     if (got !== sum) throw Object.assign(new Error(`the archive of Node ${pin} for ${process.platform}-${process.arch} has the SHA-256 ${got}, where versions.env holds ${sum}, so nothing of it is run or kept`), { refused: true });
     const unpacked = spawnSync('tar', ['-xzf', archive, '-C', work], { encoding: 'utf8' });
+    // A signal that came while tar held this process is answered here.
+    await new Promise((go) => setImmediate(go));
     if (unpacked.status !== 0) throw new Error(`tar could not unpack it: ${(unpacked.error?.message ?? unpacked.stderr).trim()}`);
     try {
       renameSync(join(work, name), place);
@@ -283,4 +285,16 @@ export async function onPinnedNode({ from = MAKERS, pins } = {}) {
   }
   const { path, version, from: source, why } = held;
   return { path, version, from: source, ...(why ? { why } : {}) };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [program, ...args] = process.argv.slice(2);
+  if (!program) {
+    console.error('usage: node scripts/pinned-node.js <command> [<argument>…]');
+    process.exit(2);
+  }
+  await onPinnedNode();
+  const { status, signal, error } = spawnSync(program, args, { stdio: 'inherit' });
+  if (error) console.error(`node: ${error.message}`);
+  process.exit(status ?? (signal ? 128 + constants.signals[signal] : 127));
 }

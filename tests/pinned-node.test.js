@@ -299,6 +299,17 @@ test('each of the commands takes its Node first of all, and says which where a s
   }
 }));
 
+test('runs any other command on the Node the tests run on, and ends as it ends', () => inFolder((folder) => {
+  const other = nodeIn(join(folder, 'other'));
+  const env = { PATH: process.env.PATH, HOME: folder, KONZILO_NODE: other };
+  const on = (...args) => run(process.execPath, [join(core, 'scripts/pinned-node.js'), ...args], { env });
+  const npm = on('npm');
+  assert.deepEqual([npm.status, npm.stdout.split('\n')[1]], [0, other]);
+  assert.equal(on('sh', '-c', 'exit 5').status, 5);
+  assert.equal(on('no-such-program').status, 127);
+  assert.match(on().stderr, /^usage: node scripts\/pinned-node\.js <command>/);
+}));
+
 // The checksums beside the pin, one for each system a Node is fetched for, each named by the
 // release it is of, so that a raised pin without them fails here and not at a contributor's.
 test('versions.env holds the checksum of the pinned release\'s archive for macOS and Linux, on arm64 and x64', () => {
