@@ -20,7 +20,8 @@ import { markedRestore, restoreUnfinished } from '../src/update/restore-mark.js'
 import { dataVersions } from '../src/update/data-versions.js';
 import { hostChecks, untilAnswering } from '../src/update/hosts.js';
 import { failedReleases, holdRelease, recordFailed, recordUse, removeUnused, siteRecord, storedReleases } from '../src/launcher/store.js';
-import { backupTaken, bySsh, endUnfinishedUpdate, gitOf, holdsCredentials, imagesIn, readingSite, releaseOf, serverOf, serverSettings, startSite, unfinishedUpdate, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
+import { backupTaken, bySsh, endUnfinishedUpdate, gitOf, holdsCredentials, imagesIn, readingSite, releaseOf, serverOf, serverSettings, startSite, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
+import { unfinishedUpdate } from '../src/update/update-mark.js';
 import { flockIn } from './lib/flock.js';
 
 const FORGEJO = { version: 305, forgejo_version: 44, migrations: 120 };
@@ -360,6 +361,7 @@ function standIn(script = {}) {
       runs: () => script.runs ?? true,
       restoreUnfinished: () => script.unfinished ?? null,
       unfinishedUpdate: () => marked,
+      folder: '/srv/konzilo/site',
       updateMark: '/srv/konzilo/update-unfinished',
       markUpdate: (state) => {
         steps.push('mark');
@@ -404,6 +406,14 @@ test('takes the commit the site repository\'s branch moved to and the newest rel
   assert.ok(said.includes('Konzilo 0.44.0, of a newer major, 0.44, is out: the site\'s files name 0.43, so it waits for the site\'s developer, who names it in them, as engines.konzilo in package.json'), said.join('\n'));
   assert.deepEqual(said.slice(said.indexOf('taking a backup first'), said.indexOf('taking a backup first') + 3), ['taking a backup first', 'the backup was not taken at destination 1, sftp:backup@example.net:/site, cannot reach the server', 'took the snapshot ffffffff of backup destination 2']);
   assert.equal(said.at(-1), 'updated the site from Konzilo 0.43.0, at aaaaaaaa, to Konzilo 0.43.1, at bbbbbbbb');
+});
+
+test('marks an update with what it was asked, by which it is taken again', async () => {
+  for (const [options, asked] of [[{}, []], [{ releaseOnly: true }, ['--release-only']], [{ repository: 'https://git.example.org/later.git' }, ['--repository', 'https://git.example.org/later.git']], [{ major: '0.44' }, ['--major', '0.44']]]) {
+    const updating = standIn(options.major ? { remote: null, upstream: null, up: new Error('docker compose up failed (1)'), stop: new Error('the daemon is gone') } : { up: new Error('docker compose up failed (1)'), stop: new Error('the daemon is gone') });
+    await updated(updating.server, options);
+    assert.deepEqual(updating.marked?.asked, asked, JSON.stringify(options));
+  }
 });
 
 test('takes the release alone where asked, the site\'s files left as they are, or where the site\'s folder has no repository to take them from', async () => {
@@ -629,7 +639,23 @@ test('brings the previous version back at the next start or update, where an upd
 
 test('refuses to bring the previous version back where that would lose what was saved since, changing nothing, says from when, and names the option that lets it go and the way to keep it', async () => {
   const moved = { updating: UPDATING, after: { forgejo: FORGEJO, service: 24 }, down: ['editors is unhealthy', 'preview has not started'] };
-  const words = (command) => `an update to Konzilo 0.43.1, at bbbbbbbb, begun on this server, did not finish, and is not up: editors is unhealthy; preview has not started. Bringing Konzilo 0.43.0, at aaaaaaaa, back would put the backup taken before the update in place of what was saved since ${TAKEN}, since the service's data had moved forward, which Konzilo 0.43.0 cannot read, so nothing is changed. To keep what was saved since, put right what is not up, such as by konzilo compose start where a container has only stopped, and run ${command} again, which then finishes the update; or, where that cannot be put right, back the site up as it stands, and restore that backup once a release that comes up is out, as the Compose guide says under Updating a site on a server. To let it go, run ${command} --replace, which brings the previous version back`;
+  const words = (command, asked = '') => [
+    `an update to Konzilo 0.43.1, at bbbbbbbb, begun on this server, did not finish, and its new version is not up: editors is unhealthy; preview has not started. Nothing is changed. The service's data has moved forward, which Konzilo 0.43.0, the version before, cannot read, so bringing that back puts the backup taken before the update, at ${TAKEN}, in place of everything saved on the site after it.`,
+    '',
+    'To finish the update, and keep everything, put right what is not up, such as by konzilo compose start where a container has only stopped, and run:',
+    `  ${command}`,
+    '',
+    'To bring Konzilo 0.43.0 back, and let go of what was saved, run:',
+    `  ${command} --replace`,
+    '',
+    'To bring Konzilo 0.43.0 back, and keep what was saved for a later release, run in turn:',
+    '  konzilo export --whole --unlocked /srv/konzilo/kept-20261217T120000Z.konzilo',
+    '  konzilo start --replace',
+    `  konzilo update${asked}  # once a release after Konzilo 0.43.1 is out`,
+    '  konzilo import --replace /srv/konzilo/kept-20261217T120000Z.konzilo',
+    '  konzilo start',
+    'The import then takes the place of what is saved on the site meanwhile.',
+  ].join('\n');
   const starting = standIn(moved);
   const start = await started(starting.server);
   assert.ok(start.error instanceof UpdateRefusal, start.error?.stack);
@@ -643,9 +669,12 @@ test('refuses to bring the previous version back where that would lose what was 
   assert.ok(update.error instanceof UpdateRefusal, update.error?.stack);
   assert.equal(update.error.message, words('konzilo update'));
   assert.deepEqual(updating.steps, [`look at 0.43.1 since ${TAKEN}`, 'verify', 'data']);
+  // The update is taken again as it was asked.
+  const major = await started(standIn({ ...moved, updating: { ...UPDATING, asked: ['--major', '0.44'] } }).server);
+  assert.equal(major.error.message, words('konzilo start', ' --major 0.44'));
   // A host that answered before the update and does not now is as little up.
   const silent = await started(standIn({ ...moved, down: [], unanswered: ['cms.example.org did not answer: connect ECONNREFUSED 127.0.0.1:443'] }).server);
-  assert.match(silent.error.message, /did not finish, and is not up: cms\.example\.org did not answer: connect ECONNREFUSED 127\.0\.0\.1:443\. Bringing/);
+  assert.match(silent.error.message, /did not finish, and its new version is not up: cms\.example\.org did not answer: connect ECONNREFUSED 127\.0\.0\.1:443\. Nothing is changed\./);
   // With the option, the previous version comes back.
   assert.deepEqual((await started(standIn(moved).server, { replace: true })).done, { release: '0.43.0' });
   const back = await updated(standIn(moved).server, { replace: true });
@@ -657,7 +686,8 @@ test('refuses likewise where the new version had failed and still runs, whatever
   const refusing = standIn(failed);
   const { error } = await started(refusing.server);
   assert.ok(error instanceof UpdateRefusal, error?.stack);
-  assert.equal(error.message, `Konzilo 0.43.1, at bbbbbbbb, did not come up on this server, and bringing the previous version back did not finish. Bringing Konzilo 0.43.0, at aaaaaaaa, back would put the backup taken before the update in place of what was saved since ${TAKEN}, since the service's data had moved forward, which Konzilo 0.43.0 cannot read, so nothing is changed. To keep what was saved since, back the site up as it stands, and restore that backup once a release that comes up is out, as the Compose guide says under Updating a site on a server. To let it go, run konzilo start --replace, which brings the previous version back`);
+  assert.ok(error.message.startsWith(`Konzilo 0.43.1, at bbbbbbbb, did not come up on this server, and bringing the previous version back did not finish. Nothing is changed. The service's data has moved forward, which Konzilo 0.43.0, the version before, cannot read, so bringing that back puts the backup taken before the update, at ${TAKEN}, in place of everything saved on the site after it.\n\nTo bring Konzilo 0.43.0 back, and let go of what was saved, run:\n  konzilo start --replace\n\nTo bring Konzilo 0.43.0 back, and keep what was saved for a later release, run in turn:\n`), error.message);
+  assert.doesNotMatch(error.message, /finish the update/, 'one that failed, which nothing finishes');
   assert.deepEqual(refusing.steps, ['verify', 'data']);
   const stopped = standIn({ ...failed, updating: { ...UPDATING, failed: true, stopped: true }, runs: false });
   assert.deepEqual((await started(stopped.server)).done, { release: '0.43.0' });
@@ -835,9 +865,7 @@ test('refuses to take a backup it had begun to take in again over a site that ru
   const running = standIn({ updating: half, unfinished: '/srv/konzilo/restore-unfinished' });
   const { error } = await started(running.server);
   assert.ok(error instanceof UpdateRefusal, error?.stack);
-  assert.match(error.message, /had begun to take the backup in again, which did not finish, and the site runs, so it may have been saved on since: what was cannot be told/);
-  assert.match(error.message, /[Nn]othing is changed/);
-  assert.match(error.message, /konzilo start --replace/);
+  assert.ok(error.message.startsWith(`Konzilo 0.43.1, at bbbbbbbb, did not come up on this server, and bringing the previous version back did not finish. Nothing is changed. The backup taken before the update, at ${TAKEN}, was being taken in again when that stopped, and the site runs now, so people may have saved on it since: what they saved cannot be told. Bringing Konzilo 0.43.0, the version before, back puts that backup in place of everything on the site.\n\nTo bring Konzilo 0.43.0 back, and let go of what was saved, run:\n  konzilo start --replace\n\nTo bring Konzilo 0.43.0 back, and keep what was saved for a later release, run in turn:\n  konzilo export `), error.message);
   assert.deepEqual(running.steps, ['verify']);
   assert.equal(running.marked, half);
   // A person's word takes it in, whole.

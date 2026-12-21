@@ -35,7 +35,8 @@ import { commandOf, coreOf, failedReleases, FetchFailure, fetchRelease, nodeFrom
 import { Refusal } from '../archive/refusal.js';
 import { coreVersion } from '../archive/version.js';
 import { HANDED, HOLDS_SITE } from './site-lock.js';
-import { endUnfinishedUpdate, unfinishedUpdate } from './update.js';
+import { endUnfinishedUpdate } from './update.js';
+import { unfinishedUpdate } from './update-mark.js';
 
 // What keeps a command from the release it is to be handed to, said in plain words, nothing of the
 // site's changed.

@@ -34,6 +34,8 @@ import { Refusal } from './refusal.js';
 import { leaveVisitorsOut, scrubForgejoDatabase, scrubServiceData } from './scrub.js';
 import { trackedChanges } from './site-repository.js';
 import { coreVersion } from './version.js';
+import { forgejoVersions, serviceVersion } from '../update/data-versions.js';
+import { madeDataOf } from '../update/update-mark.js';
 
 // What an export will not do, said in plain words.
 export class ExportRefusal extends Refusal {}
@@ -171,7 +173,7 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
       ...(site ? { visitorsLeftOnServer } : {}),
       site: project.site,
       made,
-      core: coreVersion(),
+      core: site ? madeDataOf(folder, { core: coreVersion(), versions: () => ({ forgejo: forgejoVersions(join(parts, 'forgejo/forgejo.db')), service: serviceVersion(join(parts, 'service/service.sqlite')) }) }) : coreVersion(),
       forgejo: project.forgejo,
       hosts: project.hosts,
       instruction: instructionOf,

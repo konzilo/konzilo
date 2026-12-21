@@ -9,9 +9,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -26,6 +24,7 @@ import { coreOf, fetchRelease, recordFailed, recordUp, recordUse, removeUnused, 
 import { handedArgs, handOver, HandOverRefusal, newerOfMajor, releaseForFiles } from '../src/update/hand-over.js';
 import { flockIn } from './lib/flock.js';
 import { makeRelease, releaseAddress, signingKey, silentAddress } from './lib/launcher-releases.js';
+import { ATTESTED, imageRegistry } from './lib/signed-images.js';
 
 let folder;
 let key;
@@ -156,24 +155,15 @@ const major = majorOf(inUse);
 const NEWER = '99.0.1';
 const SNAPSHOT = 'f'.repeat(64);
 
-// The core's image the release in use's Compose files name, an index of a platform's image each, at
-// a registry the suite serves on the loopback, and what cosign prints of a list of each one's
-// contents: the check of the images before a restore runs any of them asks for both.
-const PLATFORMS = ['amd64', 'arm64'].map((architecture, at) => ({ digest: `sha256:${String(at + 1).repeat(64)}`, platform: { os: 'linux', architecture } }));
-const INDEX = JSON.stringify({ schemaVersion: 2, manifests: PLATFORMS });
-const ATTESTED = PLATFORMS.map(({ digest }) => JSON.stringify({ payload: Buffer.from(JSON.stringify({ predicateType: 'https://spdx.dev/Document', subject: [{ digest: { sha256: digest.slice('sha256:'.length) } }] })).toString('base64') })).join('\n');
+// The core's image the release in use's Compose files name, which the check of the images before a
+// restore runs any of them asks for (tests/lib/signed-images.js).
 let core;
 before(async () => {
-  const registry = createServer((request, response) => response.end(INDEX));
-  await new Promise((done) => registry.listen(0, '127.0.0.1', done));
-  listings.push({ close: () => new Promise((done) => {
-    registry.closeAllConnections();
-    registry.close(done);
-  }) });
+  const { image, close } = await imageRegistry(inUse);
+  listings.push({ close });
   core = join(folder, 'core');
   for (const at of ['compose', 'scripts']) mkdirSync(join(core, at), { recursive: true });
   for (const file of ['versions.env', 'scripts/versions']) copyFileSync(join(CHECKOUT, file), join(core, file));
-  const image = `127.0.0.1:${registry.address().port}/konzilo/konzilo-web:${inUse}@sha256:${createHash('sha256').update(INDEX).digest('hex')}`;
   writeFileSync(join(core, 'compose/compose.yaml'), `# The Compose file of Konzilo ${inUse}'s release: a stand-in.\nservices:\n  web:\n    image: ${image}\n`);
   writeFileSync(join(core, 'compose/server.yaml'), '# The server overlay: a stand-in.\nservices: {}\n');
 });
@@ -252,7 +242,7 @@ async function serverSite({ listed = [failed], named = major } = {}) {
     ' /konzilo/bin/konzilo-backup.js purges ': 'purges',
     ' /konzilo/bin/konzilo-backup.js dump ': 'site.konzilo',
   };
-  writeFileSync(join(bin, 'attested'), `${ATTESTED}\n`);
+  writeFileSync(join(bin, 'attested'), ATTESTED);
   writeFileSync(join(bin, 'snapshots'), JSON.stringify({ destination: 'sftp:backup@example.net:/site', snapshots: [{ id: SNAPSHOT, short: SNAPSHOT.slice(0, 8), time: '2026-12-17T03:00:01Z' }] }));
   writeFileSync(join(bin, 'purges'), JSON.stringify({ purges: [] }));
   // While the file `wait` is there, it answers nothing, so that the command that asked runs on.
