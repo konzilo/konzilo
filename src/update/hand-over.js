@@ -121,11 +121,11 @@ export async function releaseInstead({ store, major, running, before = null, fai
 // The newest release of `major`, the major an archive's files name, which a server's site takes in
 // place of its own, that is none that did not come up, taken into the store: its version, what is
 // passed over said; a HandOverRefusal where there is none, or it cannot be taken.
-export async function releaseForFiles({ major, say = () => {}, ...given }) {
+export async function releaseForFiles({ major, what = 'archive', say = () => {}, ...given }) {
   const { version, passed } = await takenOr({ ...given, major }, newest, (error) => {
     throw new HandOverRefusal(`${error.message}, so nothing is taken`);
   });
-  if (version === null) throw new HandOverRefusal(`the release address ${given.address} lists no release of ${major}${passed.length > 0 ? ` but ${passed.join(' and ')}, which did not come up on this site` : ''}, which the archive's site files name as engines.konzilo in package.json, so nothing is taken`);
+  if (version === null) throw new HandOverRefusal(`the release address ${given.address} lists no release of ${major}${passed.length > 0 ? ` but ${passed.join(' and ')}, which did not come up on this site` : ''}, which the ${what}'s site files name as engines.konzilo in package.json, so nothing is taken`);
   if (passed.length > 0) say(passedSaid(passed));
   return version;
 }
@@ -201,7 +201,7 @@ export function commandHandOver({ folder, args, env = process.env, running = cor
       return await handOver({ store, version, args: handed, cwd: folder, env, held: held(), run });
     } catch (error) {
       if (!(error instanceof LauncherRefusal)) throw error;
-      log(`${error.message}, so Konzilo ${version} cannot take the ${command}: run konzilo ${handed.join(' ')} again once that is put right`);
+      log(`${error.message}, so Konzilo ${version} cannot take the ${command}. Once that is put right, run:\n  ${['konzilo', ...handed].map(shellWord).join(' ')}`);
       return { status: 1, signal: null };
     }
   };
@@ -242,7 +242,7 @@ export function commandHandOver({ folder, args, env = process.env, running = cor
       return to(instead.version, args);
     },
     files: released ? {
-      releaseOf: (major) => orRefused(() => releaseForFiles({ ...taking(), major })),
+      releaseOf: (major) => orRefused(() => releaseForFiles({ ...taking(), major, what })),
       async laterOf({ core, takesFiles }) {
         const why = `the ${what} was made by Konzilo ${core}, whose data Konzilo ${running}, the release in use, cannot read`;
         const { major: named } = await orRefused(() => siteOf(folder));

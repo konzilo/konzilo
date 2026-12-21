@@ -140,7 +140,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     await backupSays(docker.backup(['dump', String(destination), chosen.id]), { output: createWriteStream(file, { mode: 0o600 }) });
     let manifest;
     try {
-      manifest = await importArchive({ folder, file, replace: true, keep: ['purges-made'], ...files, changing: () => {
+      manifest = await importArchive({ folder, file, source: 'backup', replace: true, keep: ['purges-made'], ...files, changing: () => {
         purgesLetGo();
         changing();
       }, docker, log });

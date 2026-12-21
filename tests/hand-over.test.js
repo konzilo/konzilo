@@ -531,6 +531,21 @@ test('hands an import whose files name another major to the newest release of th
   assert.deepEqual(siteRecord(store, site), { folder: site, release: inUse, before: null });
 });
 
+test('says what a restore takes from a backup as a backup, the files it brings and the release they need', async () => {
+  const { site, bin, publicKey, run } = await serverSite({ listed: ['0.1.0'] });
+  const other = await anotherArchive('0.1');
+  copyFileSync(other.archive, join(bin, 'site.konzilo'));
+  const handed = await run('restore', '--key', publicKey, '--replace');
+  assert.equal(handed.took?.version, '0.1.0', handed.stderr);
+  assert.match(handed.stderr, new RegExp(`^konzilo: the backup's site files name 0\\.1, another major than that of Konzilo ${inUse}: Konzilo 0\\.1\\.0 takes the restore from here$`, 'm'));
+  // A folder whose files are another site's takes none, and says so of the backup.
+  git(site, 'commit', '--quiet', '--allow-empty', '--message=Ours');
+  const refused = await run('restore', '--key', publicKey, '--replace');
+  assert.equal(refused.status, 1, refused.stderr);
+  assert.match(refused.stderr, /^konzilo: this folder's site repository is not the one the backup was made of: it lacks the commit the backup's is at\. /m);
+  assert.doesNotMatch(refused.stderr, /archive/);
+});
+
 test('holds the site through the whole of a command handed on to another release, though the one that handed it on is killed', async () => {
   const { site, bin, run, runIn, start } = await serverSite({ listed: ['0.1.0'] });
   const { archive } = await anotherArchive('0.1');

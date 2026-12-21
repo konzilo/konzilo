@@ -877,8 +877,8 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     const restored = await install(second.remote, core, [...answers(), '--backup-key', `${PLACES.test}/backup-key`, '--restore'], { publicKey });
     assert.equal(restored.status, 0, restored.said);
     assert.match(restored.said, new RegExp(`konzilo-install: the site runs Konzilo ${dots(NEXT)}\n`), 'the folder made for the newest release');
-    assert.match(restored.said, new RegExp(`konzilo: taking the site's files from the archive, at ${backedUp.slice(0, 8)}, in place of this folder's, which follows no repository\n`));
-    assert.match(restored.said, new RegExp(`konzilo: the archive's site files name ${dots(MAJOR)}, another major than that of Konzilo ${dots(NEXT)}: Konzilo ${dots(PATCH)} takes the restore from here\n`));
+    assert.match(restored.said, new RegExp(`konzilo: taking the site's files from the backup, at ${backedUp.slice(0, 8)}, in place of this folder's, which follows no repository\n`));
+    assert.match(restored.said, new RegExp(`konzilo: the backup's site files name ${dots(MAJOR)}, another major than that of Konzilo ${dots(NEXT)}: Konzilo ${dots(PATCH)} takes the restore from here\n`));
     assert.match(restored.said, new RegExp(`konzilo: restored the site ${SITE} from the snapshot ${snapshot.slice(0, 8)} of destination 1, taken `));
     assert.match(restored.said, /konzilo: made again the purge of a passage, asked for by /);
     assert.doesNotMatch(restored.said, new RegExp(PASSAGE), 'the passage is never said');
