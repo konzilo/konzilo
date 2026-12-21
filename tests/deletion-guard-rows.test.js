@@ -8,6 +8,7 @@ import { describe, test } from 'node:test';
 import { deletion } from '../src/intake/index.js';
 import { rowKey } from '../src/format/datasets.js';
 import { siteDescription } from '../src/site-description.js';
+import { mostOf } from '../src/service/source-writes.js';
 import { run } from './lib/intake.js';
 
 const page = { label: 'Page', plural: 'Pages', collection: 'pages', address: '/{slug}/', elements: ['paragraph'] };
@@ -114,6 +115,25 @@ describe('the deletion guard\'s rows', () => {
     assert.deepEqual(more.datasets.map(({ count, total }) => ({ count, total })), [{ count: 1, total: 5 }], 'one row more, of five');
     const none = guard({ [PRICES]: priceFile(five) }, { [PRICES]: priceFile(five) }, { granted });
     assert.deepEqual(none.granted, { posts: [], rows: {} }, 'a build that removes none of it uses none of it');
+  });
+
+  // The service counts a data source's run against what is left once what the yes covers is gone, and
+  // the guard against all the site still shows, which is never fewer.
+  test('stops on no removal beside a yes that the service would not have asked an Admin about', () => {
+    let stops = 0;
+    for (let shown = 1; shown <= 9; shown += 1) {
+      for (let yes = 0; yes <= shown; yes += 1) {
+        for (let more = 0; yes + more <= shown; more += 1) {
+          const dates = days(shown);
+          const granted = { rows: { 'share-price': dates.slice(0, yes).map((date) => rowKey(site.datasets['share-price'], { date, close: 1 })) } };
+          const { stop } = guard({ [PRICES]: priceFile(dates) }, { [PRICES]: priceFile(dates.slice(yes + more)) }, { granted });
+          if (!stop) continue;
+          stops += 1;
+          assert.equal(mostOf(more, shown - yes), true, `${more} removed beside a yes to ${yes}, of ${shown}`);
+        }
+      }
+    }
+    assert.ok(stops > 0);
   });
 
   test('a post a person has said yes to removing in another way, by its key, is no deletion here', () => {

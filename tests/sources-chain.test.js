@@ -391,6 +391,20 @@ describe('a removal made while an earlier one has not reached the site', () => {
     await confirmed(site, { rows: 2, posts: 2 });
   }));
 
+  test('of what an Admin said yes to, while that waits, asks again about a run that removes most of what is left, by what is left', () => settled(async (site) => {
+    site.naming.late = true;
+    assert.equal((await site.run({ ...removing(1, 2, 3), ...withdrawing('r1', 'r2') })).wrote, true);
+    assert.equal((await site.run({ ...removing(4), ...withdrawing('r3', 'r4') })).wrote, false);
+    await confirmedOnly(site);
+    await site.build();
+    assert.deepEqual([site.shownRows().length, site.published().length, site.control.grants().length], [6, 6, 1], 'what the Admin said yes to waits');
+    const { held, wrote } = await site.run({ ...removing(5, 6), ...withdrawing('r5', 'r6') });
+    assert.equal(wrote, false);
+    const [posts, [rows]] = [postsHeld(['r5', 'r6']), rowsHeld(2)];
+    assert.deepEqual(held, { posts: { ...posts, total: 2 }, datasets: [{ ...rows, total: 2 }] });
+    await confirmed(site, { rows: 0, posts: 0 });
+  }));
+
   test('of posts, of which an Editor deleted some before the source withdrew them, takes all an Admin was asked about off the site, and spends the yes', () => settled(async (site) => {
     const fileOf = (key) => site.records.items('exchange').get(key).path;
     site.save(Object.fromEntries(['r1', 'r2', 'r3'].map((key) => [fileOf(key), null])), 'edith');
