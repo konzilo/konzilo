@@ -115,3 +115,33 @@ test('ends the tab as its page is closed, by a call that outlives the page, with
   await client.end();
   assert.deepEqual(inits, [{ address: '/_konzilo/locks?tab=tab-aaaaaaaa', method: 'DELETE', keepalive: true, signal: undefined }]);
 });
+
+test('ends the tab by a call made ready before its page goes, by the sign-in of its last call, with nothing asked then', async () => {
+  const sent = [];
+  let signedIn = 'token first';
+  let going = false;
+  const client = lockClient({
+    tab: 'tab-aaaaaaaa',
+    credential: () => {
+      if (going) throw new Error('the sign-in was read as the page went');
+      return signedIn;
+    },
+    ask: async (address, init) => {
+      sent.push({ address, method: init.method, authorization: init.headers.authorization, keepalive: init.keepalive ?? false, cache: init.cache });
+      return answer(200, {});
+    },
+  });
+  await client.hold('a/b');
+  signedIn = 'token renewed';
+  await client.hold('a/b');
+  sent.length = 0;
+  going = true;
+  client.end();
+  assert.deepEqual(sent, [{ address: '/_konzilo/locks?tab=tab-aaaaaaaa', method: 'DELETE', authorization: 'token renewed', keepalive: true, cache: 'no-store' }], 'sent before anything is waited for');
+});
+
+test('ends no tab where nothing is signed in', () => {
+  const { asked, client } = asking([], { credential: null });
+  client.end();
+  assert.deepEqual(asked, []);
+});
