@@ -275,14 +275,14 @@ An update that was stopped, such as by a reboot or a lost SSH connection, or who
 
 - Where the new version came up all the same, every container of it up and each host that answered before the update answering again, it finishes the update. The site stays on the new version, with everything saved since. After a restart of the server the builder is down, which Docker does not start again by itself, so the new version is started again first, and must build.
 - Else it brings the previous version back, where nothing is lost by that.
-- Where Forgejo's or the service's data had moved forward, bringing the previous version back would put the backup taken before the update in place of what was saved since. It then changes nothing, says from when that is, and gives three ways on, each with its commands:
-  - to finish the update and keep everything, put right what it names as not up, such as by `konzilo compose start` where a container has only stopped, and run it again;
+- Where Forgejo's or the service's data had moved forward, bringing the previous version back would put the backup taken before the update in place of what was saved since. It then changes nothing, says from when that is, and gives each way on, with its commands:
+  - to finish the update and keep everything, where the new version's files are still to be had, put right what it names as not up, such as by `konzilo compose start` where a container has only stopped, and run it again;
   - to let go of what was saved, run `konzilo start --replace`, or `konzilo update --replace`;
   - to bring the previous version back and keep what was saved for a later release, where the new version cannot be put right, run in turn:
 
     1. `konzilo export --whole --unlocked <file>`, which writes the site as it stands to a file only `konzilo` reads, an archive that no release before the one the update took reads, since that one has moved its data;
     2. `konzilo start --replace`, which brings the previous version back, with the backup taken before the update;
-    3. `konzilo update`, once a release after the one that did not come up is out;
+    3. `konzilo update`, with the options the update was given, such as `--major <major>`, once a release after the one that did not come up is out;
     4. `konzilo import --replace <file>`, which puts the archive's site in place of what is saved on the site meanwhile;
     5. `konzilo start`.
 - Where the site's files were changed by hand since the update began, or have commits of their own on the update's files, it changes nothing and names them, `--replace` or not. Set them aside, by `git stash`, and run it again; `git stash pop` brings them back.
