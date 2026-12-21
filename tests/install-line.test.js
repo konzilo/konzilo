@@ -13,7 +13,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { written } from '../scripts/install-script.js';
+import { siteLockOf } from '../src/update/site-lock.js';
 import { bySsh, holdsCredentials } from '../src/update/update.js';
+import { flockIn } from './lib/flock.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const LINE = join(core, 'compose/konzilo-install.sh');
@@ -686,3 +688,30 @@ test('is given in the guide with the release it is of and its SHA-256, which the
     assert.match(sum, /^[0-9a-f]{64}$/);
   }
 });
+
+// One command at a time changes a server's site (src/update/site-lock.js), the line among them: it
+// holds the site as Konzilo's commands do, from before it changes anything, by the same file.
+const owner = 'as_owner() { "$@"; }; id() { return 0; }';
+test('holds the site while it runs, and refuses, changing nothing, while a command that changes the site does', () => inFolder((root) => {
+  mkdirSync(join(root, 'srv/konzilo/site'), { recursive: true });
+  const file = siteLockOf(join(root, 'srv/konzilo/site'));
+  const env = { PATH: `${flockIn(join(root, 'bin'))}:${process.env.PATH}` };
+  // A second run while the first goes on, and a command that asks for the site as Konzilo's do.
+  const both = line([], `${owner}; hold_site; hold_site; echo "held=$KONZILO_HOLDS_SITE"; exec 8<"$SITE_LOCK"; flock -n 8 || echo refused; KONZILO_INSTALL_SOURCED=1 bash -c 'source "$0"; ${owner}; hold_site; echo changed' "$0"`, { root, env });
+  assert.equal(both.out, 'held=line\nrefused\n');
+  const [command, since] = readFileSync(file, 'utf8').split('\n');
+  assert.equal(command, 'the install line');
+  assert.match(since, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+  assert.equal(both.err, `konzilo-install: the install line, begun at ${since}, still runs on this site, so the line changes nothing meanwhile: run it again once that has ended\n`);
+  assert.equal(both.status, 1);
+  // Its words left there hold nothing, once it has ended.
+  assert.equal(line([], `${owner}; hold_site; echo goes on`, { root, env }).out, 'goes on\n');
+}));
+
+test('holds the site before it asks or changes anything, and on a new server as soon as it has the account that owns it', () => inFolder((root) => {
+  const steps = ['check_system', 'restore_key', 'kept_files', 'gather', 'system_packages', 'owner_account', 'docker_engine', 'firewall', 'konzilo_command', 'site_folder', 'server_settings', 'site_release', 'read_settings', 'secrets', 'restore_site', 'start_site', 'tell'];
+  const ran = (there) => line([], `for one in ${steps.join(' ')}; do eval "$one() { echo $one; }"; done; as_owner() { :; }; id() { ${there ? ':' : 'false'}; }; take_hold() { echo hold; }; main`, { root }).out.split('\n').filter(Boolean);
+  mkdirSync(join(root, 'srv/konzilo'), { recursive: true });
+  assert.deepEqual(ran(true), ['check_system', 'hold', ...steps.slice(1)]);
+  assert.deepEqual(ran(false), [...steps.slice(0, 6), 'hold', ...steps.slice(6)]);
+}));

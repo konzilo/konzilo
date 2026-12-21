@@ -47,6 +47,9 @@ readonly UNSHOWN=$root/var/lib/konzilo-install/unshown
 # (restore_site), and the one `konzilo update` leaves while an update has not (start_site).
 readonly RESTORE_MARK=$HOME_FOLDER/restore-unfinished
 readonly UPDATE_MARK=$HOME_FOLDER/update-unfinished
+# The file one command at a time holds as it changes the site, the line among them (hold_site), as
+# src/update/site-lock.js holds it.
+readonly SITE_LOCK=$HOME_FOLDER/command-lock
 
 # The public half of the key the core's maintainers sign each release's images by, the same as
 # compose/image-signing-key.pub, which a test holds it to.
@@ -356,12 +359,13 @@ export async function releaseToRun({ site, asked = null, store, address, key, sa
   return version;
 }
 
-// Runs `command` by `node` with `args` in `cwd` and `env`, its standard streams this one's: how it
-// ended, { status, signal }. A signal to end, given to this one, is handed on; an interrupt from the
+// Runs `command` by `node` with `args` in `cwd` and `env`, its standard streams this one's, and
+// `held`, an open file of this one's, where it is given, its descriptor 3: how it ended, { status,
+// signal }. A signal to end, given to this one, is handed on; an interrupt from the
 // terminal reaches it by itself.
-export function runCommand({ node, command, args, cwd, env }) {
+export function runCommand({ node, command, args, cwd, env, held = null }) {
   return new Promise((done, fail) => {
-    const child = spawn(node, [command, ...args], { cwd, env, stdio: 'inherit' });
+    const child = spawn(node, [command, ...args], { cwd, env, stdio: ['inherit', 'inherit', 'inherit', ...(held === null ? [] : [held])] });
     const handOn = (signal) => () => child.kill(signal);
     const handlers = { SIGINT: () => {}, SIGTERM: handOn('SIGTERM'), SIGHUP: handOn('SIGHUP') };
     for (const [signal, handler] of Object.entries(handlers)) process.on(signal, handler);
@@ -1485,6 +1489,29 @@ owner_account() {
 
 as_owner() { runuser -u "$OWNER" -- env HOME="$HOME_FOLDER" "$@"; }
 
+# Holds the site against any other command that changes it, until the line ends, by the lock the
+# kernel keeps on SITE_LOCK, open as this shell's descriptor 9, and refuses while one runs, saying
+# which, and since when, as src/update/site-lock.js does, whose commands the line runs are told, by
+# KONZILO_HOLDS_SITE, that the site is held for them. A run that was killed leaves none.
+hold_site() {
+	[ -z "${site_held:-}" ] || return 0
+	take_hold
+	site_held=1
+	export KONZILO_HOLDS_SITE=line
+}
+take_hold() {
+	local other='' since=''
+	as_owner touch "$SITE_LOCK"
+	exec 9<"$SITE_LOCK"
+	if ! flock -n 9; then
+		# The command that has just taken it writes its words once it has it.
+		sleep 0.2
+		{ read -r other && read -r since; } <"$SITE_LOCK" || true
+		fail "${other:-another command}${since:+, begun at $since,} still runs on this site, so the line changes nothing meanwhile: run it again once that has ended"
+	fi
+	printf 'the install line\n%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" | as_owner tee "$SITE_LOCK" >/dev/null
+}
+
 # Compose in the site's folder, as the account that owns it, by Konzilo's command, which names the
 # release's Compose files and the site's settings, the server's after the site's, since the site's
 # files hold none.
@@ -2069,6 +2096,8 @@ tell() {
 main() {
 	read_options "$@"
 	check_system
+	# On a server that has the account already, before anything is asked or changed.
+	if id "$OWNER" >/dev/null 2>&1 && [ -d "$HOME_FOLDER" ]; then hold_site; fi
 	restore_key
 	kept_files
 	if [ -f "$SETTINGS" ]; then
@@ -2078,6 +2107,7 @@ main() {
 	fi
 	system_packages
 	owner_account
+	hold_site
 	docker_engine
 	firewall
 	konzilo_command

@@ -25,6 +25,7 @@ import { LauncherRefusal, siteOf } from '../launcher/site.js';
 import { commandOf, coreOf, failedReleases, FetchFailure, fetchRelease, nodeFromImage, recordUse, storeOf } from '../launcher/store.js';
 import { Refusal } from '../archive/refusal.js';
 import { coreVersion } from '../archive/version.js';
+import { HANDED, HOLDS_SITE } from './site-lock.js';
 import { endUnfinishedUpdate, unfinishedUpdate } from './update.js';
 
 // What keeps a command from the release it is to be handed to, said in plain words, nothing of the
@@ -93,14 +94,16 @@ export const handedArgs = ([command, ...rest]) => [command, ...(rest.includes('-
 // Runs the command `args` by the release `version` the store `store` holds, in `cwd`, with `env`
 // and the release's own settings, KONZILO_RELEASE and KONZILO_CORE, and KONZILO_HANDED_ON, by which
 // it hands the command on to no newer one, on Node from its image where `server` is set, by `run`,
-// as runCommand() runs one: how it ended, { status, signal }.
-export function handOver({ store, version, args, cwd, env, server = true, run = runCommand }) {
+// as runCommand() runs one, with `held`, the open file that holds the site, where this process has
+// it, so that the release holds the site too (site-lock.js): how it ended, { status, signal }.
+export function handOver({ store, version, args, cwd, env, server = true, held = null, run = runCommand }) {
   const core = coreOf(store, version);
-  return run({ node: server ? nodeFromImage(store, core) : process.execPath, command: commandOf(store, version), args, cwd, env: { ...env, KONZILO_RELEASE: version, KONZILO_CORE: core, KONZILO_HANDED_ON: '1' } });
+  return run({ node: server ? nodeFromImage(store, core) : process.execPath, command: commandOf(store, version), args, cwd, env: { ...env, KONZILO_RELEASE: version, KONZILO_CORE: core, KONZILO_HANDED_ON: '1', ...(held === null ? {} : { [HOLDS_SITE]: String(HANDED) }) }, held });
 }
 
 // The hand-over of one run of the command `args`, an import or a restore, in the site's folder
-// `folder` with `env`, by the release `running`, each step said by `log`; on a server, by a release
+// `folder` with `env`, by the release `running`, each step said by `log`, `held()` the open file by
+// which this process holds the site, or null; on a server, by a release
 // Konzilo's command runs, rather than a checkout, and nothing of it elsewhere:
 //
 //   toNewest()        hands the command to a newer release of the site's major, where one is to be
@@ -112,7 +115,7 @@ export function handOver({ store, version, args, cwd, env, server = true, run = 
 //   done()            records this release as the one in use, once the command has passed, and ends
 //                     an update begun on the server that has not finished, since the site is now
 //                     what the archive or the backup held
-export function commandHandOver({ folder, args, env = process.env, running = coreVersion(), log = () => {}, run = runCommand }) {
+export function commandHandOver({ folder, args, env = process.env, running = coreVersion(), log = () => {}, held = () => null, run = runCommand }) {
   const [command] = args;
   const onServer = existsSync(join(folder, 'server.env'));
   const released = onServer && Boolean(env.KONZILO_RELEASE);
@@ -120,7 +123,7 @@ export function commandHandOver({ folder, args, env = process.env, running = cor
   const taking = () => ({ store, address: env.KONZILO_RELEASE_ADDRESS, key: readFileSync(keyFileOf(env), 'utf8'), failed: failedReleases(store, folder), say: log });
   const to = async (version, handed) => {
     try {
-      return await handOver({ store, version, args: handed, cwd: folder, env, run });
+      return await handOver({ store, version, args: handed, cwd: folder, env, held: held(), run });
     } catch (error) {
       if (!(error instanceof LauncherRefusal)) throw error;
       log(`${error.message}, so Konzilo ${version} cannot take the ${command}: run konzilo ${handed.join(' ')} again once that is put right`);

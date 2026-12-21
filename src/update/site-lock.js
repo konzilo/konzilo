@@ -1,0 +1,84 @@
+// One command at a time changes a server's site (ADR 0013): `konzilo update`, `start`, `import`,
+// `restore` and `eject`, and the line that installs a site (compose/konzilo-install.sh), each hold
+// the site while they run, and any of them met meanwhile refuses, changes nothing, and says which
+// runs, and since when. What only reads the site takes no hold and is not held up, nor is the
+// backup's program, nor `konzilo compose`, a person's own word to Compose.
+//
+// The hold is flock(2)'s lock on an open file, `command-lock` beside the site's folder, as the marks
+// of an update and a restore are beside it. The kernel keeps it for as long as a process has that
+// open file, and lets it go as the last of them ends, however it ends, so a command that was killed,
+// or a server that was restarted, leaves none, and no process's number is ever asked. The file
+// itself says nothing by being there; it holds the command that took the lock last and when, a line
+// each, for the words of the one that is refused.
+//
+// Node takes no such lock itself: `flock` of util-linux, which every Debian and Ubuntu has, takes it
+// on the open file handed to it, where it stays once `flock` has ended. A command that hands itself
+// on to another release hands that open file on too (hand-over.js), as descriptor 3, with
+// KONZILO_HOLDS_SITE naming it, so that the site is held through the whole of it; the install line
+// sets KONZILO_HOLDS_SITE=line for the commands it runs, and holds the site itself.
+
+import { spawnSync } from 'node:child_process';
+import { chownSync, constants, openSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+import { Refusal } from '../archive/refusal.js';
+import { momentOf } from '../format/moment.js';
+import { siteRecord, storeOf } from '../launcher/store.js';
+
+// The lock's file for the site in `folder`.
+export const siteLockOf = (folder) => join(dirname(folder), 'command-lock');
+
+// What names the open file a command was handed the site's hold on, or `line` where the install
+// line holds it.
+export const HOLDS_SITE = 'KONZILO_HOLDS_SITE';
+
+// The descriptor a command is handed the open file as.
+export const HANDED = 3;
+
+// That another command holds the site, or that it cannot be held, nothing changed.
+export class SiteHeld extends Refusal {}
+
+// How long the words of the command that has just taken the lock are waited for, in ms, since it
+// writes them once it has it.
+const WORDS = 200;
+
+// Holds the site in `folder` for `command`, as a person writes it, such as `konzilo start`, until
+// this process ends: the descriptor of the open file that holds it, or null where the install line
+// holds it, or where the machine has no `flock`, which `log` says. A SiteHeld where another command
+// holds it, or where the site no longer runs `release`, the release Konzilo's command picked to run
+// this one by before it could hold the site, since another command took the site to a newer one as
+// this one began.
+export async function holdSite(folder, command, { env = process.env, log = () => {}, release } = {}) {
+  if (env[HOLDS_SITE]) return env[HOLDS_SITE] === String(HANDED) ? HANDED : null;
+  const file = siteLockOf(folder);
+  let held;
+  try {
+    held = openSync(file, constants.O_RDONLY | constants.O_CREAT, 0o644);
+  } catch (error) {
+    throw new SiteHeld(`cannot hold the site against another command, by ${file}: ${error.message}: run it as the account that owns the site's folder, which writes beside it`);
+  }
+  const taken = spawnSync('flock', ['-n', String(HANDED)], { stdio: ['ignore', 'ignore', 'pipe', held], env, encoding: 'utf8' });
+  if (taken.error?.code === 'ENOENT') {
+    log('finds no flock, so nothing keeps another command from changing the site meanwhile');
+    return null;
+  }
+  if (taken.status === 1) {
+    await new Promise((go) => setTimeout(go, WORDS));
+    const [other, since] = readFileSync(file, 'utf8').split('\n');
+    throw new SiteHeld(`${other || 'another command'}${since ? `, begun at ${since},` : ''} still runs on this site, so ${command} changes nothing meanwhile: run it again once that has ended`);
+  }
+  if (taken.status !== 0) throw new SiteHeld(`cannot hold the site against another command, by ${file}: ${taken.error?.message ?? (taken.stderr.trim() || `flock ended with ${taken.status}`)}`);
+  // Taken by root, such as by sudo, it stays the account's to take and to write.
+  if (process.getuid?.() === 0) {
+    const { uid, gid } = statSync(folder);
+    chownSync(file, uid, gid);
+  }
+  try {
+    writeFileSync(file, `${command}\n${momentOf(new Date())}\n`);
+  } catch {
+    // The site is held all the same, on a full disk too, and the one refused says `another command`.
+  }
+  const runs = release && siteRecord(storeOf(env), folder)?.release;
+  if (runs && runs !== release) throw new SiteHeld(`the site was taken to Konzilo ${runs} as this command began by Konzilo ${release}, so ${command} changes nothing: run it again`);
+  return held;
+}

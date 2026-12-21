@@ -160,12 +160,13 @@ export async function releaseToRun({ site, asked = null, store, address, key, sa
   return version;
 }
 
-// Runs `command` by `node` with `args` in `cwd` and `env`, its standard streams this one's: how it
-// ended, { status, signal }. A signal to end, given to this one, is handed on; an interrupt from the
+// Runs `command` by `node` with `args` in `cwd` and `env`, its standard streams this one's, and
+// `held`, an open file of this one's, where it is given, its descriptor 3: how it ended, { status,
+// signal }. A signal to end, given to this one, is handed on; an interrupt from the
 // terminal reaches it by itself.
-export function runCommand({ node, command, args, cwd, env }) {
+export function runCommand({ node, command, args, cwd, env, held = null }) {
   return new Promise((done, fail) => {
-    const child = spawn(node, [command, ...args], { cwd, env, stdio: 'inherit' });
+    const child = spawn(node, [command, ...args], { cwd, env, stdio: ['inherit', 'inherit', 'inherit', ...(held === null ? [] : [held])] });
     const handOn = (signal) => () => child.kill(signal);
     const handlers = { SIGINT: () => {}, SIGTERM: handOn('SIGTERM'), SIGHUP: handOn('SIGHUP') };
     for (const [signal, handler] of Object.entries(handlers)) process.on(signal, handler);

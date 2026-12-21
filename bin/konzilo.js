@@ -36,6 +36,7 @@ import { coreVersion } from '../src/archive/version.js';
 import { momentOf } from '../src/format/moment.js';
 import { commandHandOver } from '../src/update/hand-over.js';
 import { markedRestore } from '../src/update/restore-mark.js';
+import { holdSite } from '../src/update/site-lock.js';
 import { checkImages, serverOf, startSite, UpdateFailure, updateSite } from '../src/update/update.js';
 import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
 import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
@@ -48,7 +49,14 @@ const folder = process.cwd();
 const onServer = existsSync(join(folder, 'server.env'));
 // On a server, `import` and `restore` are handed to the release that is to run them, which records
 // itself as the one in use (src/update/hand-over.js), and end as it ended.
-const handing = commandHandOver({ folder, args, log });
+let held = null;
+const handing = commandHandOver({ folder, args, log, held: () => held });
+// On a server, a command that changes the site holds it against any other until it ends, once what
+// it was asked is one it can take (src/update/site-lock.js); one handed on runs by another release
+// than the site's.
+const hold = async () => {
+  if (onServer) held = await holdSite(folder, `konzilo ${command}`, { log, release: process.env.KONZILO_HANDED_ON ? undefined : process.env.KONZILO_RELEASE });
+};
 const endAs = ({ status, signal }) => {
   if (signal) process.kill(process.pid, signal);
   process.exit(status ?? 1);
@@ -87,6 +95,7 @@ try {
     process.stdout.write(`${made.file}\n`);
   } else if (command === 'import') {
     const { file, replace, identities } = importRequest(rest);
+    await hold();
     await toNewest();
     const unlock = await unlockFor(file, identities);
     const manifest = await importSite({ folder, file, unlock, replace, log, ...handing.files });
@@ -96,7 +105,10 @@ try {
     if (manifest.kind === 'scrubbed') log('the archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
   } else if (command === 'restore') {
     const request = restoreRequest(rest);
-    if (!request.list) await toNewest();
+    if (!request.list) {
+      await hold();
+      await toNewest();
+    }
     // On a server, the core's images the site pins are checked before the backup's runs, and the
     // restore is marked until it has finished, so that nothing starts a site it left half made.
     if (onServer) await checkImages(serverOf({ folder, key: request.key }), { log });
@@ -113,10 +125,12 @@ try {
     }
   } else if (command === 'start') {
     const { key, replace } = serverRequest(command, rest);
+    await hold();
     await startSite(serverOf({ folder, key }), { log, replace });
     log('the site is started');
   } else if (command === 'update') {
     const { key, replace, releaseOnly, major, repository } = serverRequest(command, rest);
+    await hold();
     const { updated } = await updateSite(serverOf({ folder, key }), { log, replace, releaseOnly, major, repository });
     process.stdout.write(`${updated ? 'updated' : 'up to date'}\n`);
   } else if (command === 'first-password') {
@@ -127,6 +141,7 @@ try {
   } else if (DEVELOPER_COMMANDS.includes(command)) {
     // A site's folder as Konzilo's command names it (src/launcher), else the working folder; the
     // release in use as it names it, else this one's.
+    if (command === 'eject') await hold();
     const gitConfig = (key) => {
       try {
         return execFileSync('git', ['config', key], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();

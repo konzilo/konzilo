@@ -21,6 +21,7 @@ import { dataVersions } from '../src/update/data-versions.js';
 import { hostChecks, untilAnswering } from '../src/update/hosts.js';
 import { failedReleases, holdRelease, recordFailed, recordUse, removeUnused, siteRecord, storedReleases } from '../src/launcher/store.js';
 import { backupTaken, bySsh, endUnfinishedUpdate, gitOf, holdsCredentials, imagesIn, readingSite, releaseOf, serverOf, serverSettings, startSite, unfinishedUpdate, UpdateFailure, UpdateRefusal, updateSite } from '../src/update/update.js';
+import { flockIn } from './lib/flock.js';
 
 const FORGEJO = { version: 305, forgejo_version: 44, migrations: 120 };
 
@@ -1088,7 +1089,7 @@ test('checks the signatures of the core\'s images on a server before a restore r
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-restore-check-'));
   try {
     // Docker, which says it was asked, and Compose's settings, which are none.
-    mkdirSync(join(folder, 'bin'));
+    flockIn(join(folder, 'bin'));
     writeFileSync(join(folder, 'bin/docker'), `#!/bin/sh\nprintf '%s\\n' "$*" >>"${join(folder, 'asked')}"\n`);
     chmodSync(join(folder, 'bin/docker'), 0o755);
     mkdirSync(join(folder, 'site'));

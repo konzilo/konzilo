@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - An update that was stopped after its new version had come up, such as by a lost connection, is finished by the next `konzilo start` or `konzilo update`, and no longer undone, however much later: the site stays on the new version, with everything saved since. Where the new version is not up, and bringing the previous one back would put the backup taken before the update in place of what was saved since, both refuse, change nothing, say from when, and name what to do to keep it; `--replace`, on both, lets it go. Where the site's files were changed by hand since, both refuse and name them, instead of dropping the changes.
+- Two commands that change a server's site no longer work on it at the same time. While `konzilo update`, `start`, `import`, `restore` or `eject`, or the install line, runs, another refuses at once, changes nothing, and says which runs and since when; a second `konzilo start` or `konzilo update` took an update that was still running for one that had stopped, and began to undo it. A command that was killed, or a server that was restarted, leaves nothing locked, and what only reads the site is not held up.
 
 ## [0.42.0] – 2026-12-21
 

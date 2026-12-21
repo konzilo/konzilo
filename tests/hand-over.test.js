@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +25,7 @@ import { listedReleases } from '../src/launcher/address.js';
 import { majorOf, versionOf } from '../src/launcher/pick.js';
 import { fetchRelease, recordFailed, recordUse, siteRecord, stored } from '../src/launcher/store.js';
 import { handedArgs, handOver, HandOverRefusal, newerOfMajor, releaseForFiles } from '../src/update/hand-over.js';
+import { flockIn } from './lib/flock.js';
 import { makeRelease, releaseAddress, signingKey, silentAddress } from './lib/launcher-releases.js';
 
 let folder;
@@ -195,10 +196,10 @@ async function archiveOf(at, file) {
 // already, and Node from their image, so that nothing asks Docker for either; and in `bin` a
 // stand-in for Docker, which says how Compose resolves the project, what cosign attests and what the
 // backup holds, the archive its one snapshot, and otherwise takes what it is handed:
-// { store, site, archive, listing, publicKey, run(...args), runIn(env, ...args) }, `publicKey` the
-// file of the key the releases and the images check against, `run` the command's run,
-// { status, stdout, stderr, took }, `took` the stand-in that ran it, as it says of itself, or null,
-// and `runIn` the same with `env` beside its environment.
+// { store, site, archive, listing, bin, publicKey, run(...args), runIn(env, ...args), start(env,
+// ...args) }, `publicKey` the file of the key the releases and the images check against, `run` the
+// command's run, { status, stdout, stderr, took }, `took` the stand-in that ran it, as it says of
+// itself, or null, `runIn` the same with `env` beside its environment, and `start` its process.
 async function serverSite({ listed = [failed], named = major } = {}) {
   const { store, site } = place({ inUse });
   siteIn(site, named);
@@ -212,8 +213,7 @@ async function serverSite({ listed = [failed], named = major } = {}) {
   for (const version of [failed, later, '0.1.0']) if (!listed.includes(version)) listing.withdraw(`v${version}`);
   mkdirSync(join(store, 'node/26.15.0-444444444444'), { recursive: true });
   symlinkSync(process.execPath, join(store, 'node/26.15.0-444444444444/node'));
-  const bin = join(store, 'bin');
-  mkdirSync(bin);
+  const bin = flockIn(join(store, 'bin'));
   writeFileSync(join(bin, 'password'), 'instance password\n');
   writeFileSync(join(bin, 'signing.pub'), key.publicKey);
   writeFileSync(join(bin, 'config.json'), JSON.stringify({
@@ -233,13 +233,15 @@ async function serverSite({ listed = [failed], named = major } = {}) {
   writeFileSync(join(bin, 'attested'), `${ATTESTED}\n`);
   writeFileSync(join(bin, 'snapshots'), JSON.stringify({ destination: 'sftp:backup@example.net:/site', snapshots: [{ id: SNAPSHOT, short: SNAPSHOT.slice(0, 8), time: '2026-12-17T03:00:01Z' }] }));
   writeFileSync(join(bin, 'purges'), JSON.stringify({ purges: [] }));
-  writeFileSync(join(bin, 'docker'), ['#!/bin/sh', 'case " $* " in', ...Object.entries(says).map(([asked, file]) => `  *"${asked}"*) cat '${join(bin, file)}' ;;`), '  *) cat >/dev/null ;;', 'esac', ''].join('\n'));
+  // While the file `wait` is there, it answers nothing, so that the command that asked runs on.
+  writeFileSync(join(bin, 'docker'), ['#!/bin/sh', `[ ! -e '${join(bin, 'wait')}' ] || touch '${join(bin, 'asked')}'`, `while [ -e '${join(bin, 'wait')}' ]; do sleep 0.05; done`, 'case " $* " in', ...Object.entries(says).map(([asked, file]) => `  *"${asked}"*) cat '${join(bin, file)}' ;;`), '  *) cat >/dev/null ;;', 'esac', ''].join('\n'));
   chmodSync(join(bin, 'docker'), 0o755);
+  const start = (env, ...args) => spawn(process.execPath, [join(CHECKOUT, 'bin/konzilo.js'), ...args], { cwd: site, env: {
+    PATH: `${bin}:${process.env.PATH}`, HOME: bin, GIT_CONFIG_NOSYSTEM: '1', KONZILO_ON_SERVER: '1', KONZILO_STORE: store, KONZILO_RELEASE: inUse, KONZILO_CORE: core, KONZILO_RELEASE_ADDRESS: listing.address, KONZILO_SIGNING_PUBLIC_KEY: join(bin, 'signing.pub'),
+    ...env,
+  } });
   const runIn = (env, ...args) => new Promise((done, fail) => {
-    const child = spawn(process.execPath, [join(CHECKOUT, 'bin/konzilo.js'), ...args], { cwd: site, env: {
-      PATH: `${bin}:${process.env.PATH}`, HOME: bin, GIT_CONFIG_NOSYSTEM: '1', KONZILO_ON_SERVER: '1', KONZILO_STORE: store, KONZILO_RELEASE: inUse, KONZILO_CORE: core, KONZILO_RELEASE_ADDRESS: listing.address, KONZILO_SIGNING_PUBLIC_KEY: join(bin, 'signing.pub'),
-      ...env,
-    } });
+    const child = start(env, ...args);
     const said = { stdout: '', stderr: '' };
     for (const stream of ['stdout', 'stderr']) child[stream].on('data', (chunk) => (said[stream] += chunk));
     child.on('error', fail);
@@ -249,8 +251,42 @@ async function serverSite({ listed = [failed], named = major } = {}) {
     });
     child.stdin.end();
   });
-  return { store, site, archive, listing, publicKey: join(bin, 'signing.pub'), runIn, run: (...args) => runIn({}, ...args) };
+  return { store, site, archive, listing, bin, publicKey: join(bin, 'signing.pub'), start, runIn, run: (...args) => runIn({}, ...args) };
 }
+
+const until = async (there) => {
+  while (!there()) await new Promise((go) => setTimeout(go, 10));
+};
+
+test('refuses each command that changes the site while another runs, changing nothing, and holds up none that reads it', async () => {
+  const { site, archive, publicKey, bin, run } = await serverSite({ listed: [] });
+  const commands = { start: ['--key', publicKey], update: ['--key', publicKey], import: ['--replace', archive], restore: ['--key', publicKey, '--replace'], eject: [] };
+  const head = git(site, 'rev-parse', 'HEAD');
+  for (const [first, args] of Object.entries(commands)) {
+    if (first === 'eject') continue;
+    writeFileSync(join(bin, 'wait'), '');
+    const running = run(first, ...args);
+    // Asked of Docker, so that it holds the site.
+    await until(() => existsSync(join(bin, 'asked')));
+    const since = readFileSync(join(site, '..', 'command-lock'), 'utf8').split('\n')[1];
+    const seconds = await Promise.all(Object.entries(commands).map(async ([second, given]) => [second, await run(second, ...given)]));
+    for (const [second, refused] of seconds) {
+      assert.equal(refused.status, 1, refused.stderr);
+      assert.equal(refused.stderr, `konzilo: konzilo ${first}, begun at ${since}, still runs on this site, so konzilo ${second} changes nothing meanwhile: run it again once that has ended\n`);
+    }
+    // One that only reads waits for Docker alone, and is refused by nothing.
+    const reading = run('restore', '--list', '--key', publicKey);
+    rmSync(join(bin, 'asked'));
+    await until(() => existsSync(join(bin, 'asked')));
+    rmSync(join(bin, 'wait'));
+    const read = await reading;
+    assert.equal(read.status, 0, read.stderr);
+    assert.match(read.stdout, /^ffffffff {2}/);
+    await running;
+    rmSync(join(bin, 'asked'));
+    assert.equal(git(site, 'rev-parse', 'HEAD'), head);
+  }
+});
 
 test('runs an import at the release in use, and records it, where the newest of the major did not come up on the site, and takes a later one', async () => {
   const { store, site, archive, listing, run } = await serverSite();
@@ -323,6 +359,43 @@ test('hands an import whose files name another major to the newest release of th
   assert.match(handed.stderr, new RegExp(`^konzilo: the archive's site files name 0\\.1, another major than that of Konzilo ${inUse}: Konzilo 0\\.1\\.0 takes the import from here$`, 'm'));
   assert.equal(git(site, 'rev-parse', 'HEAD'), head, 'the files as they were, which the release it is handed to takes');
   assert.deepEqual(siteRecord(store, site), { folder: site, release: inUse, before: null });
+});
+
+test('holds the site through the whole of a command handed on to another release, though the one that handed it on is killed', async () => {
+  const { site, bin, run, runIn, start } = await serverSite({ listed: ['0.1.0'] });
+  const { archive } = await anotherArchive('0.1');
+  const waits = join(bin, 'handed-on');
+  const handed = start({ STAND_IN_WAITS: waits }, 'import', archive);
+  let said = '';
+  handed.stdout.on('data', (chunk) => (said += chunk));
+  await until(() => said.includes('\n'));
+  const { version, pid } = JSON.parse(said);
+  assert.equal(version, '0.1.0');
+  const since = readFileSync(join(site, '..', 'command-lock'), 'utf8').split('\n')[1];
+  const refused = async (why) => {
+    const done = await run('start');
+    assert.equal(done.status, 1, why);
+    assert.equal(done.stderr, `konzilo: konzilo import, begun at ${since}, still runs on this site, so konzilo start changes nothing meanwhile: run it again once that has ended\n`, why);
+  };
+  try {
+    await refused('while the release it was handed to runs');
+    const gone = new Promise((done) => handed.once('exit', done));
+    handed.kill('SIGKILL');
+    await gone;
+    process.kill(pid, 0);
+    await refused('that release still at work, the one before it gone');
+  } finally {
+    writeFileSync(waits, '');
+  }
+  await until(() => {
+    try {
+      return !process.kill(pid, 0);
+    } catch {
+      return true;
+    }
+  });
+  // Handed on by the install line's command, or by one that holds it, it takes nothing anew.
+  assert.equal((await runIn({ KONZILO_HOLDS_SITE: 'line' }, 'import', archive)).took?.version, '0.1.0');
 });
 
 test('takes an archive\'s files, and records the release that takes them, on a server\'s site new-site alone has made, whatever newer release of the major the address lists where it was handed on', async () => {
