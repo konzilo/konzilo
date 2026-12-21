@@ -8,6 +8,7 @@
 
 import { dirname, join } from 'node:path';
 
+import { compareVersions } from '../launcher/pick.js';
 import { restoreChoice } from './choice.js';
 import { lastWords, UpdateFailure, UpdateRefusal } from './refusals.js';
 import { checkImages } from './release-images.js';
@@ -19,8 +20,9 @@ import { forgetUnfinishedUpdate, unfinishedUpdate } from './update-mark.js';
 import { way } from './way.js';
 
 // Whether the update `state`, as markUpdate() marked it, had passed before it stopped, on a site
-// that runs the release `inUse`: the release it took is the one in use.
-const hadPassed = (state, inUse) => inUse === state.version && state.version !== state.inUse;
+// that runs the release `inUse`: the release it took is the one in use, or an import or a restore
+// has taken a later one since, which runs the files the update took as well.
+const hadPassed = (state, inUse) => state.version !== state.inUse && compareVersions(inUse, state.version) >= 0;
 
 // Ends the update begun on the server in the site's folder `folder` that has not finished, where
 // there is one, as an import or a restore by the release `running` has made the site anew after it:
@@ -50,8 +52,8 @@ export function endUnfinishedUpdate(folder, { running, log = () => {}, failed = 
       }
     }
     if (state.repository) git.unname();
-    if (![state.inUse, running].includes(state.version)) failed(state.version);
   }
+  if (![state.inUse, running].includes(state.version)) failed(state.version);
   forgetUnfinishedUpdate(folder);
 }
 

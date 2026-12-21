@@ -1225,10 +1225,11 @@ test('puts the files an update that did not finish had taken back once an import
       const mark = join(folder, 'update-unfinished');
       const state = { ...UPDATING, from, to, version: '0.44.0', repository: true };
       const said = [];
+      const failed = [];
       const end = (running) => {
         writeFileSync(mark, JSON.stringify(state));
         git.name('/srv/site.git');
-        endUnfinishedUpdate(site, { running, log: (line) => said.push(line) });
+        endUnfinishedUpdate(site, { running, log: (line) => said.push(line), failed: (version) => failed.push(version) });
         assert.equal(existsSync(mark), false);
       };
       end('0.43.0');
@@ -1255,8 +1256,13 @@ test('puts the files an update that did not finish had taken back once an import
       // One that had passed before it stopped keeps what it took.
       git.reset(to);
       state.repository = false;
+      failed.length = 0;
       end('0.44.0');
-      assert.equal(git.head(), to);
+      assert.deepEqual([git.head(), failed], [to, []]);
+      // So does one whose files a later release than it took now runs, as an import of an archive
+      // that release made is handed to it.
+      end('0.44.1');
+      assert.deepEqual([git.head(), failed], [to, ['0.44.0']]);
     });
   } finally {
     rmSync(folder, { recursive: true, force: true });
