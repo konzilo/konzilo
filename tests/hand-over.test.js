@@ -360,6 +360,30 @@ test('starts no site an import left half replaced, naming the import to run agai
   assert.equal(existsSync(mark), false);
 });
 
+// The release that is to run what was brought back is the store's to say, so an import or a restore
+// whose release is on no record has not finished, though the data is in.
+test('starts no site whose release an import or a restore could not record, naming the command to run again', async () => {
+  if (process.getuid() === 0) return;
+  const { store, site, archive, publicKey, run } = await serverSite({ listed: [] });
+  const mark = join(site, '..', 'restore-unfinished');
+  for (const args of [['import', '--replace', archive], ['restore', '--key', publicKey, '--replace']]) {
+    chmodSync(join(store, 'sites'), 0o555);
+    try {
+      const { status, stderr } = await run(...args);
+      assert.notEqual(status, 0);
+      assert.match(stderr, /EACCES/);
+    } finally {
+      chmodSync(join(store, 'sites'), 0o755);
+    }
+    assert.equal(existsSync(mark), true, args[0]);
+    assert.match((await run('start', '--key', publicKey)).stderr, new RegExp(`^konzilo: an? ${args[0]} begun on this server did not finish, so the site is not started`));
+    const whole = await run(...args);
+    assert.equal(whole.status, 0, whole.stderr);
+    assert.equal(existsSync(mark), false);
+    assert.equal(siteRecord(store, site).brought.by, args[0]);
+  }
+});
+
 test('says that it builds the core\'s image as it brings a site back only where the Compose files build one, as a release\'s do not', async () => {
   const { archive, bin, run } = await serverSite({ listed: [] });
   const asked = () => readFileSync(join(bin, 'log'), 'utf8').split('\n').filter((line) => / build /.test(` ${line} `));
