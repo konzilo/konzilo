@@ -28,14 +28,15 @@ import { join } from 'node:path';
 import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
 import { firstPassword } from '../src/archive/first-password.js';
-import { importSite, LaterRelease, OtherMajor } from '../src/archive/import.js';
+import { ImportBroke, importSite, LaterRelease, OtherMajor } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
 import { Refusal } from '../src/archive/refusal.js';
 import { restoreSaid, restoreSite, snapshotsOf } from '../src/archive/restore.js';
 import { coreVersion } from '../src/archive/version.js';
 import { momentOf } from '../src/format/moment.js';
 import { commandHandOver, handedArgs } from '../src/update/hand-over.js';
-import { markedRestore } from '../src/update/restore-mark.js';
+import { markedWhile } from '../src/update/restore-mark.js';
+import { shellWord } from '../src/update/shell-word.js';
 import { mustOwn } from '../src/update/site-account.js';
 import { holdSite } from '../src/update/site-lock.js';
 import { checkImages, holdsCredentials, serverOf, startSite, UpdateFailure, updateSite } from '../src/update/update.js';
@@ -105,7 +106,10 @@ try {
     await hold();
     await atFitting();
     const unlock = await unlockFor(file, identities);
-    const manifest = await importSite({ folder, file, unlock, replace, log, ...handing.files });
+    // On a server, marked while it has begun to replace the site's data and not finished, as a
+    // restore is.
+    const bring = (changing) => importSite({ folder, file, unlock, replace, log, changing, ...handing.files });
+    const manifest = await (onServer ? markedWhile(folder, bring, handedArgs(args)) : bring());
     handing.done(manifest, handedArgs(args));
     log(`imported the site ${manifest.site}, as made ${manifest.made}. Start it with: ${onServer ? 'konzilo start' : 'docker compose up --wait'}`);
     if (manifest.visitorsLeftOnServer) log('the archive held no visitors\' data, no form\'s submission and no consent record: the export left it on the server. Changes made here go back to the live site as code, through the site repository, never as an archive');
@@ -126,7 +130,7 @@ try {
       for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${momentOf(time)}\n`);
     } else {
       const restore = (changing) => restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing, files: handing.files, server: onServer });
-      const restored = await (onServer ? markedRestore(folder, restore) : restore());
+      const restored = await (onServer ? markedWhile(folder, restore) : restore());
       handing.done(restored.manifest, ['restore', '--replace', ...(request.destination === 1 ? [] : ['--destination', String(request.destination)]), ...(request.key ? ['--key', request.key] : []), restored.snapshot.short ?? restored.snapshot.id.slice(0, 8)]);
       for (const line of restoreSaid(restored, request.destination, { server: onServer })) log(line);
       process.stdout.write(`${restored.snapshot.id}\n`);
@@ -176,6 +180,10 @@ try {
   if (error instanceof UpdateFailure) {
     log(error.message);
     process.exit(error.broughtBack ? 3 : 4);
+  }
+  if (error instanceof ImportBroke) {
+    log(`the import broke while ${error.step}: ${error.message.replace(/\.$/, '')}. The site holds neither what it held nor the archive's site whole, so it is not to be started. Once that is put right, run:\n  ${['konzilo', ...handedArgs(args)].map(shellWord).join(' ')}\n  ${onServer ? 'konzilo start' : 'docker compose up --wait'}`);
+    process.exit(1);
   }
   if (error instanceof Refusal) {
     log(error.message);

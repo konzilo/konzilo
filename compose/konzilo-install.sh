@@ -2029,7 +2029,10 @@ secrets() {
 
 # `konzilo $1` as root types it, since whoever runs the line is root, and every command that changes
 # the site runs as the account that owns it (src/update/site-account.js).
-as_typed() { printf "sudo -u %s -i sh -c 'cd site && konzilo %s'" "$OWNER" "$1"; }
+as_typed() {
+	local quote="'"
+	printf "sudo -u %s -i sh -c 'cd site && konzilo %s'" "$OWNER" "${1//$quote/$quote\\$quote$quote}"
+}
 
 # The site, brought back from the newest backup at its destination, where --restore asks for it and
 # the project holds nothing yet, by `konzilo restore`, which checks the signatures of the core's
@@ -2037,11 +2040,12 @@ as_typed() { printf "sudo -u %s -i sh -c 'cd site && konzilo %s'" "$OWNER" "$1";
 # finished, RESTORE_MARK, since one that failed leaves the site stopped, and half made where the
 # purges made since the backup could not all be made again, so that it may hold what they took
 # (ADR 0099): while the mark is there, no run of the line starts the site, nor `konzilo start` or
-# `konzilo update`, and a run with --restore restores it again, over what the restore left. One an
-# update left as it took its backup in again is left to start_site().
+# `konzilo update`, and a run with --restore restores it again, over what the restore left. So it is
+# with an import that has not finished, which leaves the same mark. One an update left as it took
+# its backup in again is left to start_site().
 restore_site() {
 	if [ -f "$RESTORE_MARK" ] && { [ "$restore" = 1 ] || ! update_takes_backup_in; }; then
-		[ "$restore" = 1 ] || fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by konzilo import, remove $RESTORE_MARK and run the line again"
+		[ "$restore" = 1 ] || restore_left
 		let_in_first
 		say "bringing the site back from its newest backup again, over what the restore begun before left, once its images' signatures are checked"
 		(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore --replace) || fail "the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore"
@@ -2058,6 +2062,17 @@ restore_site() {
 		(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore) || fail "the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore"
 	fi
 	changed=1
+}
+
+# Refuses over the mark of a restore or an import that has not finished, whose second line is the
+# command that brings the site back over what that one left (src/update/restore-mark.js).
+restore_left() {
+	local again
+	again=$(sed -n '2s/^konzilo //p' "$RESTORE_MARK")
+	case $again in
+	import\ *) fail "an import begun on this server did not finish, so the site is not started, since it holds neither what it held nor the archive's site whole. To import it again, over what that one left, run this, and then the line again: $(as_typed "$again")" ;;
+	*) fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by hand, remove $RESTORE_MARK and run the line again" ;;
+	esac
 }
 
 # The public half of the SSH key the line made for an SFTP destination, where it has not shown it,

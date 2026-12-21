@@ -245,8 +245,9 @@ async function serverSite({ listed = [failed], named = major } = {}) {
   writeFileSync(join(bin, 'attested'), ATTESTED);
   writeFileSync(join(bin, 'snapshots'), JSON.stringify({ destination: 'sftp:backup@example.net:/site', snapshots: [{ id: SNAPSHOT, short: SNAPSHOT.slice(0, 8), time: '2026-12-17T03:00:01Z' }] }));
   writeFileSync(join(bin, 'purges'), JSON.stringify({ purges: [] }));
-  // While the file `wait` is there, it answers nothing, so that the command that asked runs on.
-  writeFileSync(join(bin, 'docker'), ['#!/bin/sh', `printf '%s\\n' "$*" >>'${join(bin, 'log')}'`, `[ ! -e '${join(bin, 'wait')}' ] || touch '${join(bin, 'asked')}'`, `while [ -e '${join(bin, 'wait')}' ]; do sleep 0.05; done`, 'case " $* " in', ...Object.entries(says).map(([asked, file]) => `  *"${asked}"*) cat '${join(bin, file)}' ;;`), '  *) cat >/dev/null ;;', 'esac', ''].join('\n'));
+  // While the file `wait` is there, it answers nothing, so that the command that asked runs on; and
+  // while `fails` is, it fails what holds the words there.
+  writeFileSync(join(bin, 'docker'), ['#!/bin/sh', `printf '%s\\n' "$*" >>'${join(bin, 'log')}'`, `[ ! -e '${join(bin, 'wait')}' ] || touch '${join(bin, 'asked')}'`, `while [ -e '${join(bin, 'wait')}' ]; do sleep 0.05; done`, `[ ! -e '${join(bin, 'fails')}' ] || case " $* " in *"$(cat '${join(bin, 'fails')}')"*) cat >/dev/null; echo 'no space left on device' >&2; exit 1 ;; esac`, 'case " $* " in', ...Object.entries(says).map(([asked, file]) => `  *"${asked}"*) cat '${join(bin, file)}' ;;`), '  *) cat >/dev/null ;;', 'esac', ''].join('\n'));
   chmodSync(join(bin, 'docker'), 0o755);
   const start = (env, ...args) => spawn(process.execPath, [join(CHECKOUT, 'bin/konzilo.js'), ...args], { cwd: site, env: {
     PATH: `${bin}:${process.env.PATH}`, HOME: bin, GIT_CONFIG_NOSYSTEM: '1', KONZILO_ON_SERVER: '1', KONZILO_STORE: store, KONZILO_RELEASE: inUse, KONZILO_CORE: core, KONZILO_RELEASE_ADDRESS: listing.address, KONZILO_SIGNING_PUBLIC_KEY: join(bin, 'signing.pub'),
@@ -331,6 +332,31 @@ test('stays at the release in use as it brings a site back, whatever later relea
   assert.equal(restored.status, 0, restored.stderr);
   assert.doesNotMatch(restored.stderr, new RegExp(`Konzilo (${failed}|${later})`));
   assert.deepEqual(siteRecord(store, site), broughtAt(site, inUse, { by: 'restore', again: ['restore', '--replace', '--key', publicKey, SNAPSHOT.slice(0, 8)] }));
+});
+
+// An import that broke, or was killed, once it had begun to replace the site's data leaves a site
+// that holds neither what it held nor the archive's whole.
+test('starts no site an import left half replaced, naming the import to run again, which lets it start once it has finished', async () => {
+  const { site, archive, bin, publicKey, run } = await serverSite({ listed: [] });
+  const mark = join(site, '..', 'restore-unfinished');
+  writeFileSync(join(bin, 'fails'), 'service-data:/service-data');
+  const broke = await run('import', '--replace', archive);
+  assert.equal(broke.status, 1, broke.stderr);
+  const again = `  konzilo import --replace ${archive}\n  konzilo start\n`;
+  assert.ok(broke.stderr.endsWith(`konzilo: the import broke while putting the service's data back: Putting the service's data back failed (1): no space left on device. The site holds neither what it held nor the archive's site whole, so it is not to be started. Once that is put right, run:\n${again}`), broke.stderr);
+  assert.equal(existsSync(mark), true);
+  for (const command of ['start', 'update']) {
+    const refused = await run(command, '--key', publicKey);
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.equal(refused.stderr, `konzilo: an import begun on this server did not finish, so ${command === 'start' ? 'the site is not started' : 'nothing is updated'}, since the site holds neither what it held nor the archive's site whole. To import it again, over what that one left, run:\n${again}Where the site was brought back otherwise since, such as by hand, remove ${join(site, '..', 'restore-unfinished')}\n`);
+  }
+  rmSync(join(bin, 'fails'));
+  const whole = await run('import', '--replace', archive);
+  assert.equal(whole.status, 0, whole.stderr);
+  assert.equal(existsSync(mark), false);
+  // One refused before it changed anything leaves no mark.
+  assert.equal((await run('import', archive.replace('site.konzilo', 'none.konzilo'))).status !== 0, true);
+  assert.equal(existsSync(mark), false);
 });
 
 test('says that it builds the core\'s image as it brings a site back only where the Compose files build one, as a release\'s do not', async () => {

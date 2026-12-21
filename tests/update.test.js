@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 import { restoreRequest, serverRequest, usageOf, UsageError } from '../src/archive/command.js';
 import { movedParts, restoreChoice } from '../src/update/choice.js';
-import { markedRestore, restoreUnfinished } from '../src/update/restore-mark.js';
+import { markedWhile, restoreUnfinished } from '../src/update/restore-mark.js';
 import { dataVersions } from '../src/update/data-versions.js';
 import { hostChecks, untilAnswering } from '../src/update/hosts.js';
 import { failedReleases, holdRelease, recordFailed, recordUse, removeUnused, siteRecord, storedReleases } from '../src/launcher/store.js';
@@ -1360,7 +1360,7 @@ test('checks the signatures of the core\'s images on a server before a restore r
 
 test('starts and updates no site a restore on the server left unfinished, and says what to do', async () => {
   const mark = '/srv/konzilo/restore-unfinished';
-  const said = `a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Restore it again, over what that one left, by konzilo restore --replace, which removes the mark once it has finished, and start it then; or, where the site was brought back otherwise since, such as by konzilo import, remove ${mark}`;
+  const said = 'a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. To restore it again, over what that one left, run:\n  konzilo restore --replace\n  konzilo start\nWhere the site was brought back otherwise since, such as by hand, remove /srv/konzilo/restore-unfinished';
   const starting = standIn({ unfinished: mark });
   await assert.rejects(startSite(starting.server), (error) => error instanceof UpdateRefusal && error.message === said);
   assert.deepEqual(starting.steps, []);
@@ -1376,23 +1376,23 @@ test('marks a restore on a server beside the site\'s folder from when it begins 
     mkdirSync(site);
     const mark = join(folder, 'restore-unfinished');
     assert.equal(restoreUnfinished(site), null);
-    assert.equal(await markedRestore(site, async (changing) => {
+    assert.equal(await markedWhile(site, async (changing) => {
       assert.equal(restoreUnfinished(site), null, 'not while it only reads');
       changing();
       assert.equal(restoreUnfinished(site), mark, 'marked once it changes the project');
       return 'restored';
     }), 'restored');
     assert.equal(existsSync(mark), false);
-    await assert.rejects(markedRestore(site, async () => {
+    await assert.rejects(markedWhile(site, async () => {
       throw new Error('restic failed (1): unable to open the repository');
     }), /unable to open the repository/);
     assert.equal(restoreUnfinished(site), null, 'a restore that changed nothing leaves no mark');
-    await assert.rejects(markedRestore(site, async (changing) => {
+    await assert.rejects(markedWhile(site, async (changing) => {
       changing();
       throw new Error('Making Forgejo\'s data failed (1): no space left on device');
     }), /no space left/);
     assert.equal(restoreUnfinished(site), mark);
-    await assert.rejects(markedRestore(site, async () => {
+    await assert.rejects(markedWhile(site, async () => {
       throw new Error('restic failed (1): unable to open the repository');
     }), /unable to open the repository/);
     assert.equal(restoreUnfinished(site), mark, 'nor takes away the mark one before it left');

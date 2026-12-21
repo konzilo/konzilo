@@ -59,7 +59,7 @@ import { SignatureRefusal } from '../launcher/signatures.js';
 import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, holdRelease, recordFailed, recordUp, recordUse, siteRecord, stored, storeOf, updateMarkOf } from '../launcher/store.js';
 import { restoreChoice } from './choice.js';
 import { isNewHere, waysOn } from './failed-start.js';
-import { markedRestore, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
+import { markedWhile, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
 import { shellWord } from './shell-word.js';
 import { ownerOf, shownAccount } from './site-account.js';
@@ -475,7 +475,7 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     // snapshot's restore marked until it has finished (restore-mark.js).
     restore: (backup, log) => (backup.file
       ? importSite({ folder, file: backup.file, replace: true, docker: current, log })
-      : markedRestore(folder, (changing) => restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker: current, log, changing, server: true }))),
+      : markedWhile(folder, (changing) => restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker: current, log, changing, server: true }))),
     // The mark of a restore on the server that has not finished, or null.
     restoreUnfinished: () => restoreUnfinished(folder),
     // The update begun on the server that has not finished, as markUpdate() marked it, or null.
