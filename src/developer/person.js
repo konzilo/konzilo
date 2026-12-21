@@ -23,8 +23,9 @@ const WORK = '/work';
 // The folder of the work volume for the user of number `uid` in the container.
 export const workFolderOf = (uid) => (uid === IMAGE_USER ? WORK : `${WORK}/${uid}`);
 
-// Compose's arguments by which the image's user makes that folder, or finds it made.
-export const makingWorkFolder = (uid) => ['run', '--rm', '--entrypoint', 'mkdir', 'develop', '--parents', '--mode=1777', workFolderOf(uid)];
+// Compose's options and the container's arguments by which the image's user makes that folder, or
+// finds it made (one-off.js).
+export const makingWorkFolder = (uid) => ({ options: ['--entrypoint', 'mkdir'], args: ['--parents', '--mode=1777', workFolderOf(uid)] });
 
 // The person who runs this: { platform, uid, gid }.
 export const thisPerson = () => ({ platform: process.platform, uid: process.getuid(), gid: process.getgid() });

@@ -57,19 +57,19 @@ describe('a developer\'s commands in Konzilo\'s image', () => {
     for (const name of ['calls', 'fails']) rmSync(join(bin, name), { force: true });
   });
 
-  // What Compose is asked for `command` with `args`, on a computer whose Docker says `security` of
-  // itself, by `person`: { status, asked }.
-  const run = ([command, ...args], person, security = ORDINARY) => {
+  // What Compose is asked for `command` with `args`, but for its containers' names, on a computer
+  // whose Docker says `security` of itself, by `person`: { status, asked }.
+  const run = async ([command, ...args], person, security = ORDINARY) => {
     writeFileSync(join(bin, 'security'), security);
     const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, KONZILO_CORE: core };
-    const status = develop(command, args, { folder: site, site, env, say: () => {}, person });
+    const status = await develop(command, args, { folder: site, site, env, say: () => {}, person });
     const calls = existsSync(join(bin, 'calls')) ? readFileSync(join(bin, 'calls'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
-    return { status, asked: calls.map((call) => call.slice(call.indexOf('run')).join(' ')) };
+    return { status, asked: calls.map((call) => call.slice(call.indexOf('run')).join(' ').replace(/ --name lantern-develop-run-[0-9a-f]{12}\b/, '')) };
   };
 
-  test('run as the image\'s own user on macOS, and for user 1000 on Linux', () => {
+  test('run as the image\'s own user on macOS, and for user 1000 on Linux', async () => {
     for (const person of [{ platform: 'darwin', uid: 501, gid: 20 }, { platform: 'linux', uid: 1000, gid: 1000 }]) {
-      assert.deepEqual(run(['build'], person), { status: 0, asked: ['run --rm develop build'] }, person.platform);
+      assert.deepEqual(await run(['build'], person), { status: 0, asked: ['run --rm develop build'] }, person.platform);
       rmSync(join(bin, 'calls'));
     }
   });
@@ -78,30 +78,30 @@ describe('a developer\'s commands in Konzilo\'s image', () => {
   // may write in, `made`, and which is there already the next time.
   const made = (uid) => `run --rm --entrypoint mkdir develop --parents --mode=1777 /work/${uid}`;
 
-  test('run as the person on Linux, by the numbers of the person and of their group, in a folder of their own in the work volume', () => {
-    assert.deepEqual(run(['build', '--verbose'], { platform: 'linux', uid: 1001, gid: 1001 }), { status: 0, asked: [made(1001), 'run --rm --user 1001:1001 develop build --verbose'] });
+  test('run as the person on Linux, by the numbers of the person and of their group, in a folder of their own in the work volume', async () => {
+    assert.deepEqual(await run(['build', '--verbose'], { platform: 'linux', uid: 1001, gid: 1001 }), { status: 0, asked: [made(1001), 'run --rm --user 1001:1001 develop build --verbose'] });
     rmSync(join(bin, 'calls'));
-    assert.deepEqual(run(['run', 'check', '--', '--quick'], { platform: 'linux', uid: 1002, gid: 1500 }), { status: 0, asked: [made(1002), 'run --rm --user 1002:1500 develop run check --quick'] });
+    assert.deepEqual(await run(['run', 'check', '--', '--quick'], { platform: 'linux', uid: 1002, gid: 1500 }), { status: 0, asked: [made(1002), 'run --rm --user 1002:1500 develop run check --quick'] });
     rmSync(join(bin, 'calls'));
-    assert.deepEqual(run(['dev'], { platform: 'linux', uid: 1001, gid: 1001 }), { status: 0, asked: [made(1001), 'run --rm --user 1001:1001 --service-ports develop dev'] });
+    assert.deepEqual(await run(['dev'], { platform: 'linux', uid: 1001, gid: 1001 }), { status: 0, asked: [made(1001), 'run --rm --user 1001:1001 --service-ports develop dev'] });
   });
 
-  test('run no further where that folder cannot be made, with Compose\'s exit status', () => {
+  test('run no further where that folder cannot be made, with Compose\'s exit status', async () => {
     writeFileSync(join(bin, 'fails'), 'mkdir');
-    assert.deepEqual(run(['build'], { platform: 'linux', uid: 1001, gid: 1001 }), { status: 5, asked: [made(1001)] });
+    assert.deepEqual(await run(['build'], { platform: 'linux', uid: 1001, gid: 1001 }), { status: 5, asked: [made(1001)] });
   });
 
   // Where Docker runs as the person, with no root, its containers' root is the person on the
   // computer, with no more right than theirs, and any other number, 1000 among them, is nobody there.
-  test('run as the container\'s root where Docker runs rootless, whatever the person\'s number', () => {
+  test('run as the container\'s root where Docker runs rootless, whatever the person\'s number', async () => {
     for (const uid of [1000, 1001, 1234567]) {
-      assert.deepEqual(run(['build'], { platform: 'linux', uid, gid: uid }, ROOTLESS).asked, [made(0), 'run --rm --user 0:0 develop build'], String(uid));
+      assert.deepEqual((await run(['build'], { platform: 'linux', uid, gid: uid }, ROOTLESS)).asked, [made(0), 'run --rm --user 0:0 develop build'], String(uid));
       rmSync(join(bin, 'calls'));
     }
   });
 
-  test('run as the image\'s own user under user namespaces, as on a server, where no number of a container\'s is the person\'s', () => {
-    assert.deepEqual(run(['build'], { platform: 'linux', uid: 1001, gid: 1001 }, NAMESPACES).asked, ['run --rm develop build']);
+  test('run as the image\'s own user under user namespaces, as on a server, where no number of a container\'s is the person\'s', async () => {
+    assert.deepEqual((await run(['build'], { platform: 'linux', uid: 1001, gid: 1001 }, NAMESPACES)).asked, ['run --rm develop build']);
   });
 });
 

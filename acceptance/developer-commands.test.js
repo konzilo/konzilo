@@ -4,8 +4,8 @@
 // the site's port and follows the site's folder; `konzilo eject` writes the built-in templates out,
 // and the dev server and the next build take a change to one of them; `konzilo run` runs a script
 // of the site's own that imports the core, and gives back files that are the person's own, whatever
-// their number on Linux. Chromium alone, since the editor is proved in every engine elsewhere (ADR
-// 0014).
+// their number on Linux; and a command that a signal ends takes its container with it. Chromium
+// alone, since the editor is proved in every engine elsewhere (ADR 0014).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -48,6 +48,9 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     process.kill(-dev.pid, 'SIGINT');
     await ended;
   };
+
+  // The containers of the developer's own commands that are there, by their names.
+  const developing = () => execFileSync('docker', ['ps', '--all', '--filter', `label=com.docker.compose.project=${site.project}`, '--filter', 'label=com.docker.compose.service=develop', '--format', '{{.Names}} {{.State}}'], { encoding: 'utf8' }).trim();
 
   // Konzilo's command, as a developer runs it in the site's folder.
   const konzilo = (...args) => spawnSync(process.execPath, [join(core, 'bin/konzilo.js'), ...args], { cwd: site.directory, env: { ...site.env }, encoding: 'utf8', maxBuffer: 1 << 26 });
@@ -161,6 +164,8 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
   test('konzilo build writes the site\'s pages, the changed component among them, into its dist/', async () => {
     stopHearing();
     await stopDev();
+    assert.equal(dev.signalCode, 'SIGINT', said);
+    assert.equal(developing(), '', 'the dev server\'s container went with it');
     const built = konzilo('build');
     assert.equal(built.status, 0, built.stderr);
     assert.match(readFileSync(file(`dist${PAGE}index.html`), 'utf8'), /Changed by the developer/);
@@ -174,6 +179,26 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     assert.equal(ran.status, 0, ran.stderr);
     assert.match(ran.stdout, /the parts are read/);
     assert.ok(JSON.parse(readFileSync(file('parts.json'), 'utf8')).length > 0, 'written into the site\'s folder');
+  });
+
+  // As a program stops a command, and as a terminal window that is closed ends what runs in it.
+  test('a command that SIGTERM or SIGHUP ends takes its container with it, and ends by that signal', async () => {
+    const manifest = JSON.parse(readFileSync(file('package.json'), 'utf8'));
+    writeFileSync(file('package.json'), `${JSON.stringify({ ...manifest, scripts: { ...manifest.scripts, wait: 'node wait.mjs' } }, null, 2)}\n`);
+    writeFileSync(file('wait.mjs'), "console.log('the script waits');\nsetTimeout(() => {}, 600_000);\n");
+    for (const signal of ['SIGTERM', 'SIGHUP']) {
+      const waiting = spawn(process.execPath, [join(core, 'bin/konzilo.js'), 'run', 'wait'], { cwd: site.directory, env: { ...site.env }, stdio: ['ignore', 'pipe', 'pipe'] });
+      const ended = new Promise((resolve) => waiting.once('exit', (status, by) => resolve(by ?? status)));
+      let words = '';
+      for (const stream of [waiting.stdout, waiting.stderr]) stream.on('data', (chunk) => { words += chunk; });
+      for (const deadline = Date.now() + 60_000; !words.includes('the script waits') && Date.now() < deadline;) await new Promise((go) => setTimeout(go, 100));
+      assert.match(words, /the script waits/);
+      waiting.kill(signal);
+      const late = setTimeout(() => waiting.kill('SIGKILL'), 30_000);
+      assert.equal(await ended, signal, words);
+      clearTimeout(late);
+      assert.equal(developing(), '', signal);
+    }
   });
 
   // On Linux a file is its number's, and a Mac's folder, as Docker mounts it, is anyone's who writes
@@ -192,7 +217,7 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
       writeFileSync(override, `services:\n  develop:\n    volumes: ["person:/site"]\nvolumes:\n  person:\n    name: ${volume}\n    external: true\n`);
       const program = `import { develop } from '${new URL('../src/developer/develop.js', import.meta.url).href}';
         const folder = process.cwd();
-        process.exitCode = develop('run', ['parts'], { folder, site: folder, env: process.env, say: () => {}, person: { platform: 'linux', uid: 1001, gid: 1500 } });`;
+        process.exitCode = await develop('run', ['parts'], { folder, site: folder, env: process.env, say: () => {}, person: { platform: 'linux', uid: 1001, gid: 1500 } });`;
       for (const time of ['first', 'second']) {
         const ran = spawnSync(process.execPath, ['--input-type=module', '--eval', program], { cwd: site.directory, env: { ...site.env, COMPOSE_FILE: override }, encoding: 'utf8' });
         assert.equal(ran.status, 0, `the ${time} run: ${ran.stderr}`);

@@ -54,11 +54,14 @@ export function addressesOf(settings) {
   ];
 }
 
+// Why nothing runs where the computer has no Docker.
+export const noDocker = () => new LocalCopyRefusal('Docker is not installed here, or not on the PATH, and runs the local copy: Konzilo\'s script for a computer says how to install it');
+
 // Compose's command `args` on the site at `site`, in the environment `env`, its streams this
 // process's: its exit status.
 export function composeOn(site, args, env) {
   const done = spawnSync('docker', siteCompose(site, args), { cwd: site, env: siteComposeEnvironment({ site, env }), stdio: 'inherit' });
-  if (done.error?.code === 'ENOENT') throw new LocalCopyRefusal('Docker is not installed here, or not on the PATH, and runs the local copy: Konzilo\'s script for a computer says how to install it');
+  if (done.error?.code === 'ENOENT') throw noDocker();
   if (done.error) throw done.error;
   return done.status ?? 1;
 }
