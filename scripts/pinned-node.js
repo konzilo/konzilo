@@ -23,6 +23,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { constants, homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
+import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 
 // Node's makers, and how a choice says that the setting made it.
@@ -32,6 +33,8 @@ const HELD = 'KONZILO_RUN_NODE';
 // How many times a fetch that the network cuts short is made, and how long one may stand still.
 const TRIES = 3;
 const STILL_MS = 30_000;
+// The signals that end a run.
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
 // Folders an unattended updater replaces a program in, by name.
 const UPDATERS = [[/\/Cellar\/|\/homebrew\/|\/\.?linuxbrew\//i, 'Homebrew']];
@@ -169,7 +172,7 @@ export async function fetchNode({ pin, sum, folder, from = MAKERS }) {
   }
   const work = mkdtempSync(join(folder, `fetching-${process.pid}-`));
   const remove = () => rmSync(work, { recursive: true, force: true });
-  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'].map((signal) => [signal, () => {
+  const signals = SIGNALS.map((signal) => [signal, () => {
     remove();
     process.exit(128 + constants.signals[signal]);
   }]);
@@ -248,15 +251,26 @@ function take(node) {
   env[HELD] = JSON.stringify(node);
 }
 
+// Runs `program` with `args` in this process's stead: a signal to this one goes on to it, and its
+// end is this one's, 127 where it does not start. At a terminal, Ctrl-C reaches it by itself.
+function inStead(program, args) {
+  const child = spawn(program, args, { stdio: 'inherit' });
+  const atTerminal = [0, 1, 2].some((stream) => isatty(stream));
+  for (const signal of SIGNALS) process.on(signal, () => (signal !== 'SIGINT' || !atTerminal) && child.kill(signal));
+  child.on('error', (error) => {
+    console.error(`node: ${error.message}`);
+    process.exit(127);
+  });
+  child.on('exit', (status, signal) => process.exit(status ?? 128 + constants.signals[signal]));
+  return new Promise(() => {});
+}
+
 // Has the Node at `path` run this command from its start, in this process where the Node that
-// started it can (Node 22.15 and later), else in one of its own, whose end is this one's.
+// started it can (Node 22.15 and later), else in one of its own.
 function handOver(path) {
   const args = [...process.execArgv, ...process.argv.slice(1)];
   if (process.execve) process.execve(path, [path, ...args], process.env);
-  const child = spawn(path, args, { stdio: 'inherit' });
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => signal !== 'SIGINT' && child.kill(signal));
-  child.on('exit', (status, signal) => process.exit(status ?? 128 + constants.signals[signal]));
-  return new Promise(() => {});
+  return inStead(path, args);
 }
 
 // Has the command that calls it, before anything else it does, run on the Node the tests run on,
@@ -294,7 +308,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(2);
   }
   await onPinnedNode();
-  const { status, signal, error } = spawnSync(program, args, { stdio: 'inherit' });
-  if (error) console.error(`node: ${error.message}`);
-  process.exit(status ?? (signal ? 128 + constants.signals[signal] : 127));
+  await inStead(program, args);
 }

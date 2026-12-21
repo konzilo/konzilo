@@ -310,6 +310,38 @@ test('runs any other command on the Node the tests run on, and ends as it ends',
   assert.match(on().stderr, /^usage: node scripts\/pinned-node\.js <command>/);
 }));
 
+// Here, where this process holds the Node as it is, and where it hands it over to one of its own.
+for (const [how, before] of [['', []], [', also through a Node too old to hand its own process over', ['--import=data:text/javascript,delete process.execve']]]) {
+  test(`a signal to it reaches the command it runs, whose end is its own${how}`, () => inFolder(async (folder) => {
+    const env = { PATH: process.env.PATH, HOME: folder, KONZILO_NODE: how ? nodeIn(join(folder, 'other')) : process.execPath };
+    // The command says that it is there, then waits, and tells of each signal it gets.
+    const signalled = async (signal, command) => {
+      const child = spawn(process.execPath, [...before, join(core, 'scripts/pinned-node.js'), process.execPath, '-e', `${command}; console.log('there', process.pid); setInterval(() => {}, 1000);`], { env, stdio: ['ignore', 'pipe', 'ignore'] });
+      let said = '';
+      const closed = once(child, 'close');
+      child.stdout.on('data', (chunk) => {
+        if (!said.includes('there') && `${said}${chunk}`.includes('there')) child.kill(signal);
+        said += chunk;
+      });
+      const late = setTimeout(() => {
+        try {
+          process.kill(Number(/there (\d+)/.exec(said)?.[1]), 'SIGKILL');
+        } catch {}
+      }, 10_000);
+      const [status] = await once(child, 'exit');
+      const ended = Date.now();
+      // Its output closes with the last process that holds it, the command's.
+      await closed;
+      clearTimeout(late);
+      return { status, said: said.split('\n').slice(2).join(' ').trim(), left: Date.now() - ended > 1000 };
+    };
+    for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+      assert.deepEqual(await signalled(signal, `process.on('${signal}', () => { console.log('${signal}'); setTimeout(() => process.exit(7), 100); })`), { status: 7, said: signal, left: false });
+    }
+    assert.deepEqual(await signalled('SIGTERM', ''), { status: 143, said: '', left: false });
+  }));
+}
+
 // The checksums beside the pin, one for each system a Node is fetched for, each named by the
 // release it is of, so that a raised pin without them fails here and not at a contributor's.
 test('versions.env holds the checksum of the pinned release\'s archive for macOS and Linux, on arm64 and x64', () => {
