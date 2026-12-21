@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
-import { PassThrough, Readable } from 'node:stream';
+import { PassThrough, Readable, Writable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
 
@@ -70,16 +70,17 @@ const SNAPSHOT = { id: 'a1b2c3d4e5f6', short: 'a1b2c3d4', time: '2026-12-17T03:0
 // its command, or failing, saying `fails`, each read as the call is made, the services `running`
 // as `compose ps` lists them, and the purge's `again` by `again(record)`. `beforeEach(call)`: what
 // happens beside the restore before each call of the backup's program or Compose is answered.
-function dockerOf({ held = [], answers = {}, fails = {}, running = ['purge'], again = () => ({ made: [], found: [] }), beforeEach = () => {} }) {
+// Where `ended`, each program has ended before it is written to.
+function dockerOf({ held = [], answers = {}, fails = {}, running = ['purge'], again = () => ({ made: [], found: [] }), beforeEach = () => {}, ended = false }) {
   const calls = [];
   const program = (service) => (args) => {
     beforeEach({ service, args });
     const answer = answers[args[0]] ?? '';
     const failure = fails[args[0]] ?? '';
     const child = new EventEmitter();
-    child.stdin = new PassThrough();
+    child.stdin = ended ? endedInput() : new PassThrough();
     child.stderr = new PassThrough();
-    const input = text(child.stdin);
+    const input = ended ? Promise.resolve('') : text(child.stdin);
     calls.push({ service, args, input });
     child.stdout = Readable.from((async function* written() {
       yield Buffer.from(failure ? '' : answer);
@@ -107,6 +108,13 @@ function dockerOf({ held = [], answers = {}, fails = {}, running = ['purge'], ag
       return `${JSON.stringify(again(JSON.parse(input)))}\n`;
     },
   };
+}
+
+// A program's standard input once the program has ended: each write fails, as one to a pipe whose
+// reader has gone does.
+function endedInput() {
+  const gone = () => Object.assign(new Error('write EPIPE'), { code: 'EPIPE', syscall: 'write' });
+  return new Writable({ write: (chunk, encoding, done) => done(gone()), final: (done) => done(gone()) });
 }
 
 const answering = (record, unsent = { purges: [] }) => ({
@@ -339,6 +347,19 @@ test('reads the whole snapshot before it takes anything of the project\'s in, an
   } }), /unable to open repository/);
   assert.equal(taken, false, 'nothing taken down or in');
   assert.deepEqual(order(docker.calls).filter((call) => IN_ORDER.test(call)), ['backup snapshots', 'compose stop purge', 'collect unsent', 'backup purges', 'backup dump', 'compose start purge']);
+});
+
+test('answers a backup\'s program that ended before it was written to by its status and its words, as any other of its failures, and goes on where it ended well', async () => {
+  const failed = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }), fails: { dump: 'Fatal: unable to open repository at sftp:backup@example.net:/site\n' }, ended: true });
+  await assert.rejects(restoreSite({ folder: '/srv/acme', replace: true, docker: failed, importArchive: imported }), /unable to open repository/);
+  assert.deepEqual(order(failed.calls).filter((call) => IN_ORDER.test(call)), ['backup snapshots', 'compose stop purge', 'collect unsent', 'backup purges', 'backup dump', 'compose start purge']);
+  const done = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }), ended: true });
+  let taken = false;
+  await restoreSite({ folder: '/srv/acme', replace: true, docker: done, importArchive: async () => {
+    taken = true;
+    return { site: 'acme' };
+  } });
+  assert.equal(taken, true, 'the snapshot taken in');
 });
 
 test('says which snapshot it restored and each purge it made again, each moment as an archive\'s manifest says one', () => {

@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { PassThrough, Readable } from 'node:stream';
+import { PassThrough, Readable, Writable } from 'node:stream';
 import { after, test } from 'node:test';
 
 import { ExportRefusal, exportSite } from '../src/archive/export.js';
@@ -74,6 +74,29 @@ test('refuses an archive whose parts lack one it cannot be without, and writes n
 test('refuses an archive whose collection was stopped, whatever it handed back', async () => {
   const target = mkdtempSync(join(folder, 'target-'));
   await assert.rejects(exportSite({ folder: site, file: target, holds: ['site', 'release'], kind: 'whole', docker: dockerHanding(WHOLE, 143) }), /Collecting the site's parts failed \(143\)/);
+  assert.deepEqual(readdirSync(target), []);
+});
+
+test('answers a collection that ended before it was written to by its status, as any other of its failures, and writes nothing', async () => {
+  const target = mkdtempSync(join(folder, 'target-'));
+  const gone = () => Object.assign(new Error('write EPIPE'), { code: 'EPIPE', syscall: 'write' });
+  const docker = {
+    ...dockerHanding({}),
+    collect() {
+      // It says that it holds the saves, and has ended before the line it waits for is written.
+      const child = new EventEmitter();
+      child.stdin = new Writable({ write: (chunk, encoding, done) => done(gone()), final: (done) => done(gone()) });
+      child.stderr = new PassThrough();
+      child.stdout = Readable.from([]);
+      child.stderr.write('konzilo-backup: held\n');
+      setTimeout(() => {
+        child.stderr.end('Fatal: the saves could not be held\n');
+        child.emit('close', 1);
+      }, 20);
+      return child;
+    },
+  };
+  await assert.rejects(exportSite({ folder: site, file: target, holds: ['site', 'release'], kind: 'whole', docker }), /Collecting the site's parts failed \(1\): Fatal: the saves could not be held/);
   assert.deepEqual(readdirSync(target), []);
 });
 

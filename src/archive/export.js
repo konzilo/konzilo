@@ -65,6 +65,9 @@ export const steps = {
   // there is none yet, and why, else null; an archive of the release alone is then refused.
   async parts({ docker, parts, holds, kind, onHeld = async () => {}, log = () => {} }) {
     const child = docker.collect(['parts', ...holds.map((part) => `--${part}`), ...(kind === 'whole' ? ['--whole'] : []), '--go']);
+    // A collection that ended before the line it waits for has closed its input: what it said and
+    // its status answer for it below, as for any other of its failures.
+    child.stdin.on('error', () => {});
     let refused = null;
     let withoutRelease = null;
     const said = [];

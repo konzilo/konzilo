@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `konzilo restore` and `konzilo export` no longer end in a stack trace where the backup's program has ended before the command writes to it: they say what the program said and its status, as for any other failure of it.
+
 ## [0.43.0] – 2026-12-21
 
 ### Added

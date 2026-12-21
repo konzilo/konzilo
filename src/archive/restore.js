@@ -40,6 +40,9 @@ export class RestoreRefusal extends Refusal {}
 // input, and its standard output into `output`, a stream, or gathered; gives what it wrote, or
 // throws a RestoreRefusal with what it refused.
 async function backupSays(child, { output = null, input = '' } = {}) {
+  // A program that ended before it read its input has closed it: what it said and its status
+  // answer for it below, as for any other of its failures.
+  child.stdin.on('error', () => {});
   child.stdin.end(input);
   const said = [];
   const out = [];
