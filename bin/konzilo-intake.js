@@ -21,7 +21,8 @@
 // --granted   a JSON file of what a person has said yes to removing in another way, an Admin's
 //             yes to a data source's run held back, { posts, rows }, the posts by the ledger's
 //             key for each and the rows by their dataset's name and key, which the guard neither
-//             counts nor puts in the code (src/intake/guard.js)
+//             counts nor puts in the code (src/intake/guard.js); a deletion of such a post stands,
+//             whoever pushed it (src/intake/index.js)
 // --now       the moment it runs at, an ISO 8601 date and time with its offset or Z, as
 //             2026-11-03T12:00:00Z; the clock's by default. What it writes follows the
 //             moment, which posts are published and the service registry's `revised`
@@ -264,7 +265,7 @@ try {
   const asking = !parsed.values.foresee && parsed.values.share === undefined && process.env.KONZILO_VIDEO_SERVICES !== 'off';
   const asked = asking ? await askVideoFacts(videosToAsk({ files, site, ledger, changes })) : new Map();
   const videos = (key) => asked.get(key) ?? null;
-  const given = { files, site, now, ledger, changes, pushes, images, documents: documentsIn(checkout), videos, adminHost, publicHosts, components, datasetFiles: datasets };
+  const given = { files, site, now, ledger, changes, pushes, granted, images, documents: documentsIn(checkout), videos, adminHost, publicHosts, components, datasetFiles: datasets };
   if (parsed.values.foresee) {
     console.log(JSON.stringify({ foreseen: foresee(given) }, null, 2));
     await exitOnceWritten(0);

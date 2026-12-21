@@ -391,6 +391,18 @@ describe('a removal made while an earlier one has not reached the site', () => {
     await confirmed(site, { rows: 2, posts: 2 });
   }));
 
+  test('of posts, of which an Editor deleted some before the source withdrew them, takes all an Admin was asked about off the site, and spends the yes', () => settled(async (site) => {
+    const fileOf = (key) => site.records.items('exchange').get(key).path;
+    site.save(Object.fromEntries(['r1', 'r2', 'r3'].map((key) => [fileOf(key), null])), 'edith');
+    const refused = await site.build();
+    assert.deepEqual(refused.refusals.map(({ name }) => name), ['r1', 'r2', 'r3'].map(() => 'refusal.source-post-gone'));
+    assert.equal(site.published().length, 6);
+    const { held, wrote } = await site.run(withdrawing('r1', 'r2', 'r3', 'r4'));
+    assert.equal(wrote, false);
+    assert.deepEqual(held.posts, postsHeld(['r1', 'r2', 'r3', 'r4']));
+    await confirmed(site, { rows: 6, posts: 2 });
+  }));
+
   test('of rows, while the dataset is refused as an Editor changed it, is counted with the rows the Editor took', () => settled(async (site) => {
     site.save({ [PRICES]: file(3, 4, 5, 6) }, 'edith');
     const refused = await site.build();
