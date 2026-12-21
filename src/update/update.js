@@ -177,6 +177,9 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     docker: current,
     server: settings !== null,
     address,
+    // The file of the key the release's files and images are checked against, where it is another
+    // than the server's own, or null.
+    ownKey: key === SERVER_KEY ? null : key,
     // The account that owns the site's folder: { uid, name }.
     owner: () => ownerOf(folder),
     inUse: () => inUse,

@@ -135,7 +135,8 @@ async function stoppedUpdate({ failed, later, asked = '' }) {
   const made = await server({ folder, failed, later });
   const { state, start, heard, say, save } = made;
   const key = join(folder, 'signing.pub');
-  const typed = (line) => line.replace(/^konzilo (start|update)/, `$& --key ${key}`);
+  // The refusal's own commands name the key already, as the one before them was given it.
+  const typed = (line) => (line.includes(' --key ') ? line : line.replace(/^konzilo (start|update)/, `$& --key ${key}`));
   const konzilo = (line) => made.konzilo(typed(line));
   const run = async (line) => {
     const done = await konzilo(line);

@@ -75,6 +75,10 @@ export function untilAnswered(server, hosts, log) {
   return server.untilAnswering(hosts);
 }
 
+// `command` as it is typed on the server of `server`, with the key it checks releases by, where that
+// is another than the server's own.
+const keyed = (server, command) => (server.ownKey ? `${command} --key ${shellWord(server.ownKey)}` : command);
+
 // What whatIsDown() gives of a new version whose files are nowhere to be had, which nothing finishes.
 const NO_FILES = ['neither the release store nor the release address holds its files any longer'];
 
@@ -167,19 +171,20 @@ function lossRefused(server, state, { opening, command, down }) {
 // The way to keep what was saved on the site of `server` since the update `state` moved its data,
 // where that update cannot be finished: an archive of the site as it stands, whose data only a
 // release from the update's on reads (export.js), the version before brought back, a later release
-// taken once it is out, as the update was asked, and that archive.
+// taken once it is out, as the update was asked, and that archive, which is to go then.
 function keptWay(server, { at, inUse, version, asked = [] }) {
+  const start = keyed(server, 'konzilo start');
   const file = shellWord(join(dirname(server.folder), `kept-${at.replaceAll(/[-:]/g, '')}.konzilo`));
   return [
     way(
       `To bring Konzilo ${inUse} back, and keep what was saved for a later release, run in turn:`,
       `konzilo export --whole --unlocked ${file}`,
-      'konzilo start --replace',
-      `${['konzilo update', ...asked.map(shellWord)].join(' ')}  # once a release after Konzilo ${version} is out`,
+      `${start} --replace`,
+      `${[keyed(server, 'konzilo update'), ...asked.map(shellWord)].join(' ')}  # once a release after Konzilo ${version} is out`,
       `konzilo import --replace ${file}`,
-      'konzilo start',
+      start,
     ),
-    'The import then takes the place of what is saved on the site meanwhile.',
+    `The import then takes the place of what is saved on the site meanwhile. Then remove ${file}, which holds every secret of the site.`,
   ].join('\n');
 }
 
@@ -192,9 +197,10 @@ function keptWay(server, { at, inUse, version, asked = [] }) {
 // brings the files back; or a refusal, nothing changed, where that would lose what was saved or
 // changed since, what was saved lost only where `replace` says that it may be. The release of one to
 // be brought back is recorded as one that did not come up on the site, whatever stopped it.
-export async function resumeUpdate(server, { log, command, replace }) {
+export async function resumeUpdate(server, { log, command: name, replace }) {
   const state = server.unfinishedUpdate();
   if (!state) return null;
+  const command = keyed(server, name);
   const tried = `Konzilo ${state.version}, at ${state.to.slice(0, 8)}`;
   const passed = hadPassed(state, server.inUse());
   const opening = state.failed ? `${tried}, did not come up on this server, and bringing the previous version back did not finish` : `an update to ${tried}, begun on this server, did not finish`;

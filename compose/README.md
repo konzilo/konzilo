@@ -284,7 +284,7 @@ An update that was stopped, such as by a reboot or a lost SSH connection, or who
     2. `konzilo start --replace`, which brings the previous version back, with the backup taken before the update;
     3. `konzilo update`, with the options the update was given, such as `--major <major>`, once a release after the one that did not come up is out;
     4. `konzilo import --replace <file>`, which puts the archive's site in place of what is saved on the site meanwhile;
-    5. `konzilo start`.
+    5. `konzilo start`, and then remove `<file>`, which holds every secret of the site.
 - Where the site's files were changed by hand since the update began, or have commits of their own on the update's files, it changes nothing and names them, `--replace` or not. Set them aside, by `git stash`, and run it again; `git stash pop` brings them back.
 - Where the mark itself cannot be read, as after a fault of the disk, how far the update came is not known, so nothing is changed: it says so, and what to run then.
 

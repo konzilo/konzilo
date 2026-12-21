@@ -655,22 +655,22 @@ test('brings the previous version back where nothing can be written down of it, 
 
 test('refuses to bring the previous version back where that would lose what was saved since, changing nothing, says from when, and names the option that lets it go and the way to keep it', async () => {
   const moved = { updating: UPDATING, after: { forgejo: FORGEJO, service: 24 }, down: ['editors is unhealthy', 'preview has not started'] };
-  const words = (command, asked = '') => [
+  const words = (command, asked = '', key = '') => [
     `an update to Konzilo 0.43.1, at bbbbbbbb, begun on this server, did not finish, and its new version is not up: editors is unhealthy; preview has not started. Nothing is changed. The service's data has moved forward, which Konzilo 0.43.0, the version before, cannot read, so bringing that back puts the backup taken before the update, at ${TAKEN}, in place of everything saved on the site after it.`,
     '',
     'To finish the update, and keep everything, put right what is not up, such as by konzilo compose start where a container has only stopped, and run:',
-    `  ${command}`,
+    `  ${command}${key}`,
     '',
     'To bring Konzilo 0.43.0 back, and let go of what was saved, run:',
-    `  ${command} --replace`,
+    `  ${command}${key} --replace`,
     '',
     'To bring Konzilo 0.43.0 back, and keep what was saved for a later release, run in turn:',
     '  konzilo export --whole --unlocked /srv/konzilo/kept-20261217T120000Z.konzilo',
-    '  konzilo start --replace',
-    `  konzilo update${asked}  # once a release after Konzilo 0.43.1 is out`,
+    `  konzilo start${key} --replace`,
+    `  konzilo update${key}${asked}  # once a release after Konzilo 0.43.1 is out`,
     '  konzilo import --replace /srv/konzilo/kept-20261217T120000Z.konzilo',
-    '  konzilo start',
-    'The import then takes the place of what is saved on the site meanwhile.',
+    `  konzilo start${key}`,
+    'The import then takes the place of what is saved on the site meanwhile. Then remove /srv/konzilo/kept-20261217T120000Z.konzilo, which holds every secret of the site.',
   ].join('\n');
   const starting = standIn(moved);
   const start = await started(starting.server);
@@ -688,6 +688,9 @@ test('refuses to bring the previous version back where that would lose what was 
   // The update is taken again as it was asked.
   const major = await started(standIn({ ...moved, updating: { ...UPDATING, asked: ['--major', '0.44'] } }).server);
   assert.equal(major.error.message, words('konzilo start', ' --major 0.44'));
+  // By the key the command was given, where it is another than the server's.
+  const keyed = await started(Object.assign(standIn(moved).server, { ownKey: '/srv/konzilo/own key.pub' }));
+  assert.equal(keyed.error.message, words('konzilo start', '', ' --key \'/srv/konzilo/own key.pub\''));
   // A host that answered before the update and does not now is as little up.
   const silent = await started(standIn({ ...moved, down: [], unanswered: ['cms.example.org did not answer: connect ECONNREFUSED 127.0.0.1:443'] }).server);
   assert.match(silent.error.message, /did not finish, and its new version is not up: cms\.example\.org did not answer: connect ECONNREFUSED 127\.0\.0\.1:443\. Nothing is changed\./);
