@@ -41,12 +41,22 @@ export class SavesPaused extends Error {
 export function forgejoWriter({ forgejo, repository, token, who, get = fetch, pause, paused = () => false }) {
   const asked = (path, init = {}) => get(`${forgejo}/api/v1/repos/${repository}${path}`, { ...init, headers: { ...init.headers, authorization: `token ${token}` } });
 
+  // The text of a file larger than Forgejo's contents API gives, 10,485,760 bytes unless its
+  // `DEFAULT_MAX_BLOB_SIZE` says otherwise: of such a one it gives the size, and an empty content.
+  const wholeOf = async (path, ref) => {
+    const answer = await asked(`/raw/${encodedPath(path)}?ref=${encodeURIComponent(ref)}`);
+    if (!answer.ok) await answer.arrayBuffer().catch(() => {});
+    if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} for the whole of ${path}`);
+    return Buffer.from(await answer.arrayBuffer()).toString('utf8');
+  };
+
   const fileOf = async (path, ref = BRANCH) => {
     const answer = await asked(`/contents/${encodedPath(path)}?ref=${encodeURIComponent(ref)}`);
     if (!answer.ok) await answer.arrayBuffer().catch(() => {});
     if (answer.status === 404) return null;
     if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} for ${path}`);
-    const { content, sha } = await answer.json();
+    const { content, size, sha } = await answer.json();
+    if (!content && size > 0) return { text: await wholeOf(path, ref), sha };
     return { text: Buffer.from(content ?? '', 'base64').toString('utf8'), sha };
   };
 

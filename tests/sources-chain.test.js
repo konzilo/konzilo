@@ -408,3 +408,23 @@ describe('a removal made while an earlier one has not reached the site', () => {
     await confirmed(site, { rows: 6, posts: 2 });
   }));
 });
+
+// The limits of a dataset are one rule for the intake and the service, so that a file one refuses,
+// as a source left it before the service held it to them, the other writes again at its largest.
+test('a dataset left larger than the build takes is taken again once a run of its source makes it fit', async () => {
+  const site = newSite();
+  try {
+    site.describe({ ...declared, datasets: { ...declared.datasets, log: { label: 'Log', columns: [{ name: 'number', type: 'integer', required: true, label: 'Number' }], key: 'number', source: 'exchange' } }, sources: { exchange: { ...declared.sources.exchange, datasets: ['share-price', 'log'] } } });
+    const numbers = (from, count) => Array.from({ length: count }, (_, at) => ({ number: from + at }));
+    await site.run({ rows: { log: { put: numbers(1, 3) } } });
+    assert.equal((await site.build()).outcome, 'live');
+    site.save({ 'datasets/log.csv': `number\n${numbers(1, 100_001).map(({ number }) => `${number}\n`).join('')}` });
+    assert.deepEqual((await site.build()).refusals.map(({ name }) => name), ['refusal.dataset-rows']);
+    assert.deepEqual(await site.run({ rows: { log: { put: numbers(200_000, 1) } } }), { held: null, wrote: false, failure: 'dataset-too-large' });
+    assert.equal((await site.run({ rows: { log: { remove: numbers(100_001, 1) } } })).wrote, true);
+    assert.equal((await site.build()).outcome, 'live');
+    assert.equal(readFileSync(join(site.siteFolder, 'content/datasets/log.csv'), 'utf8').trim().split('\n').length, 100_001);
+  } finally {
+    site.store.close();
+  }
+});
