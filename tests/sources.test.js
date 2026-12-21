@@ -447,7 +447,7 @@ describe('a source\'s answer, as checkAnswer() checks it', () => {
   });
 
   test('names each reason whole in its modules, and the catalogues hold every reason it names and no other', () => {
-    const modules = ['sources.js', 'column-types.js'].map((name) => readFileSync(new URL(`../src/format/${name}`, import.meta.url), 'utf8')).join('\n');
+    const modules = ['format/sources.js', 'format/column-types.js', 'service/sources.js'].map((name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')).join('\n');
     const named = new Set([...modules.matchAll(/'(sourceAnswer\.[a-zA-Z0-9]+)'/g)].map(([, name]) => name));
     const catalogue = Object.keys(JSON.parse(readFileSync(new URL('../src/catalogues/en.json', import.meta.url), 'utf8'))).filter((key) => key.startsWith('sourceAnswer.'));
     assert.deepEqual([...named].sort(), catalogue.sort());
