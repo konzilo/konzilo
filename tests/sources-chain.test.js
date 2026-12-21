@@ -163,9 +163,8 @@ const newSite = () => {
   const store = openStore(join(root, 'service.sqlite'));
   const records = sourceRecords(store);
   const answers = [];
-  const warned = [];
   let clock = new Date('2026-12-01T10:00:00Z');
-  const duty = sourceDuty({ store, site: () => siteDescription(described), forgejo: 'http://forgejo', repository: 'org/source', tokenOf: () => 'token', control: { run: async () => answers.shift() }, build: control, get, now: () => clock, warn: (line) => warned.push(line), pause: async () => {} });
+  const duty = sourceDuty({ store, site: () => siteDescription(described), forgejo: 'http://forgejo', repository: 'org/source', tokenOf: () => 'token', control: { run: async () => answers.shift() }, build: control, get, now: () => clock, warn: () => {}, pause: async () => {} });
   const later = async () => {
     clock = new Date(clock.getTime() + 15 * 60_000);
     await duty.run();
@@ -185,7 +184,6 @@ const newSite = () => {
     remote,
     siteFolder,
     store,
-    warned,
     // The source's next run, which gives `answer`: whether it was held, and what it wrote.
     run: async (answer) => {
       const before = pushers.size;
@@ -211,8 +209,6 @@ const newSite = () => {
       for (const push of pushers.values()) push.named = true;
       Object.assign(naming, { late: false, over: false });
     },
-    inSource: (path) => git(writing, 'show', `HEAD:${path}`).toString(),
-    postsInSource: () => git(writing, 'ls-tree', '-r', '--name-only', 'HEAD').toString().trim().split('\n').filter((path) => path.startsWith('releases/')),
     shownRows: () => readFileSync(join(siteFolder, 'content', PRICES), 'utf8').trim().split('\n').slice(1),
   };
 };
