@@ -640,7 +640,9 @@ services:
     profiles: [tools]
     init: true
     networks: [develop]
-    stop_grace_period: 2s
+    # A script a signal ends has ten seconds to end by itself, and what it wrote is then given back
+    # (src/developer/script-end.js, src/developer/one-off.js).
+    stop_grace_period: 20s
     cpu_shares: 1024
     mem_limit: 3g
     entrypoint: ["node", "/konzilo/bin/konzilo-develop.js"]

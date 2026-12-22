@@ -167,6 +167,15 @@ describe('a site\'s Compose environment', () => {
       }
     });
 
+    // The archive's commands copy the site's folder first where a person is named, by a service that
+    // only the overlay has (src/archive/compose-project.js).
+    test('names no person where it takes no overlay, whatever the shell names', () => {
+      const shell = { KONZILO_CORE: core, KONZILO_PERSON_USER: '5:5', KONZILO_SITE_STATE: 'x' };
+      const env = environmentFor({ site, env: shell, user: null });
+      assert.deepEqual([env.KONZILO_PERSON_USER, env.KONZILO_SITE_STATE], [undefined, undefined]);
+      assert.equal(environmentFor({ site, env: shell, user: { uid: 1001, gid: 1001 } }).KONZILO_PERSON_USER, '1001:1001');
+    });
+
     // As under `sudo`, where only Docker's own user may reach Docker: a container's root reads no more
     // of another's files than their owner lets it, and a file's owner reads them all.
     test('starts the copy for whoever the site\'s folder is, where root does', () => {
