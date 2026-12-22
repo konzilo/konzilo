@@ -157,7 +157,9 @@ function take() {
   const written = [];
   walk(install, (path, kind, given) => {
     if (given === undefined) {
-      if (kind !== 'folder') files.push(path);
+      // A folder is there by what is in it; one with nothing in it, which a script made for a build
+      // to write in, by itself.
+      if (kind !== 'folder' || readdirSync(join(install, path)).length === 0) files.push(path);
     } else if (given !== kind || (kind !== 'folder' && lstatSync(join(install, path)).ctimeMs > begun)) written.push(path);
   });
   mkdirSync(join(install, 'node_modules'), { recursive: true });

@@ -35,10 +35,12 @@ import { LauncherRefusal, siteOf } from '../launcher/site.js';
 import { commandOf, coreOf, failedReleases, FetchFailure, fetchRelease, nodeFromImage, holdRelease, recordFailed, recordUse, siteRecord, stored, storeOf } from '../launcher/store.js';
 import { stashAsPatch } from '../archive/changes-aside.js';
 import { restoreArguments, restoreRequest } from '../archive/command.js';
+import { intoNewFolder } from '../archive/new-folder.js';
 import { Refusal } from '../archive/refusal.js';
 import { trackedChanges } from '../archive/site-repository.js';
 import { coreVersion } from '../archive/version.js';
 import { holdsOwnTemplates } from '../built-in-templates.js';
+import { lastWords } from './refusals.js';
 import { gitOf } from './site-git.js';
 import { endUnfinishedUpdate } from './stopped-update.js';
 import { unfinishedUpdate } from './update-mark.js';
@@ -279,12 +281,21 @@ export function commandHandOver({ folder, args, env = process.env, running = cor
           // A site that runs is updated to the major first, which takes its files too. One that does not
           // has it named in its files alone, by which the command is handed to a release of it: a start
           // would give it data of its own, and the update's backup of that would be the newest at the
-          // site's destinations.
+          // site's destinations. It is named in the very commit an update by --major makes, which the
+          // backup may be of; until the command is typed, no branch holds that.
           let steps;
           if (runs) steps = [typed('update', ...keyOf(args), ...(developers ? [] : ['--major', major]))];
           else if (repository) steps = ['git pull --ff-only'];
           else if (developers) steps = [];
-          else steps = [`sed -i 's/"konzilo": *"${named.replaceAll('.', '\\.')}"/"konzilo": "${major}"/' package.json`, `git commit --quiet --message 'Name Konzilo ${major}' package.json`];
+          else {
+            try {
+              steps = [`git merge --quiet --ff-only ${gitOf(folder).writeMajor(major)}`];
+            } catch (error) {
+              // As where the folder is no repository.
+              const anew = intoNewFolder(folder);
+              throw said(`No commit can name ${major} in this folder's files: ${lastWords(error)}. If the ${what} is this site's, to ${anew.what}, run:`, ...anew.commands);
+            }
+          }
           const take = runs ? `take the site to ${major} first` : `name ${major} in the site's files, as engines.konzilo in package.json, so that the newest release of ${major} takes the ${command}`;
           const naming = `Once the site's developer has named ${major}${repository ? ' in its repository' : ''}, as engines.konzilo in package.json${repository ? '' : ', in a commit'}`;
           // Changes no commit holds, which stand in the way of each step before the last. A folder Git

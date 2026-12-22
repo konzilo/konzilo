@@ -89,10 +89,11 @@ export function gitOf(folder, { home = homedir() } = {}) {
     reset: (commit) => run('reset', '--hard', '--quiet', commit),
     // Makes a commit on the folder's own that names `major` as engines.konzilo in the site's
     // package.json, and gives it, the folder's branch and files as they were until it is taken, so
-    // that an update marks it as its own before it is there. It is the same commit each time it is
-    // made on the same one, whoever makes it and when, so that an archive made at it is still of
-    // this site once the update has been brought back and made again: by Konzilo's own name, of the
-    // moment of the commit it stands on, and in UTF-8. A release that writes another breaks that.
+    // that an update marks it as its own before it is there, and a refused import or restore gives the
+    // command that takes it (hand-over.js). It is the same commit each time it is made on the same
+    // one, whoever makes it and when, so that an archive made at it is still of this site once the
+    // update has been brought back and made again: by Konzilo's own name, of the moment of the commit
+    // it stands on, and in UTF-8. A release that writes another breaks that.
     writeMajor: (major) => {
       const manifest = JSON.parse(run('show', 'HEAD:package.json'));
       manifest.engines = { ...manifest.engines, konzilo: major };

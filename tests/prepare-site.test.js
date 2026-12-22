@@ -23,9 +23,10 @@ const SCRIPT = fileURLToPath(new URL('../compose/builder/prepare-site.sh', impor
 // way, leaving a node_modules behind, where the file `fail` beside it exists. It writes a lock where
 // the copy has none, as npm does. Where one of these is beside it, it makes the file at the path that
 // one holds, as npm and what npm runs do: `makes` at every install, as a script of the site's own or
-// of a workspace does; `package-makes` only as it puts the site's package in place, as that package's
-// postinstall does; `nests` where it is not there, as a package npm keeps in a workspace's folder;
-// and `links`, at every install, a link to the site's assets/icon.svg by the whole path it runs at.
+// of a workspace does; `makes-folder` a folder so, with nothing in it; `package-makes` only as it
+// puts the site's package in place, as that package's postinstall does; `nests` where it is not
+// there, as a package npm keeps in a workspace's folder; and `links`, at every install, a link to the
+// site's assets/icon.svg by the whole path it runs at.
 // Where the file `optional` is beside it, it writes npm's own account of what it installed, with a
 // package for this platform alone where that file says `reached`: npm ends well where it cannot have
 // one, and leaves it out.
@@ -51,6 +52,7 @@ if [ "$new" ] && [ -f "$beside/package-makes" ]; then make package-makes; fi
 if [ -f "$beside/nests" ] && [ ! -f "$(cat "$beside/nests")" ]; then make nests; fi
 if [ -f "$(dirname "$0")/astro" ]; then mkdir -p node_modules/astro && echo another > node_modules/astro/package.json; fi
 if [ -f "$beside/makes" ]; then make makes; fi
+if [ -f "$beside/makes-folder" ]; then mkdir -p "$(cat "$beside/makes-folder")"; fi
 if [ -f "$beside/optional" ]; then
 	tree=
 	if [ "$(cat "$beside/optional")" = reached ]; then
@@ -407,6 +409,10 @@ const SITES = {
   'a site with a postinstall of its own': {
     given: ({ bin }) => writeFileSync(join(bin, 'makes'), 'src/made/icons.js'),
     made: ['src/made/icons.js'],
+  },
+  'a site with a postinstall that makes a folder its build writes in': {
+    given: ({ bin }) => writeFileSync(join(bin, 'makes-folder'), 'src/generated'),
+    made: ['src/generated'],
   },
   'a site with no lock': {
     given: ({ site }) => rmSync(join(site, 'package-lock.json')),
