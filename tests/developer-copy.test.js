@@ -46,13 +46,14 @@ describe('several commands in the one copy of a site\'s code', () => {
     work = join(root, 'work');
     bin = flockIn(join(root, 'bin'));
     mkdirSync(work);
-    // `waits` writes, then waits for a signal, which it takes no notice of; `quick` only ends; and
-    // `edits` writes a new file, waits until the file it is given is there, and then changes a post,
+    // `waits` writes, then waits for a signal, which it takes no notice of; `quick` only ends; `early`
+    // writes a new file, changes a post, and ends once the file it is given is there; and `edits` writes a new file, waits until the file it is given is there, and then changes a post,
     // removes another and writes a second new one, each by the name it is given.
-    write('package.json', `${JSON.stringify({ name: 'lantern', private: true, scripts: { waits: 'node waits.mjs', quick: 'node quick.mjs', edits: 'node edits.mjs', many: 'node many.mjs' } }, null, 2)}\n`);
+    write('package.json', `${JSON.stringify({ name: 'lantern', private: true, scripts: { waits: 'node waits.mjs', quick: 'node quick.mjs', early: 'node early.mjs', edits: 'node edits.mjs', many: 'node many.mjs' } }, null, 2)}\n`);
     write('waits.mjs', "import { writeFileSync } from 'node:fs';\nwriteFileSync('first.txt', 'by the first');\nfor (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(signal, () => {});\nconsole.log('the script waits');\nsetTimeout(() => {}, 60_000);\n");
     write('many.mjs', `import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('out');\nfor (let i = 0; i < ${MANY}; i += 1) writeFileSync(\`out/\${i}.txt\`, 'whole');\nfor (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(signal, () => {});\nconsole.log('the script waits');\nsetTimeout(() => {}, 60_000);\n`);
     write('quick.mjs', "import { existsSync } from 'node:fs';\nconsole.log(`the first's file: ${existsSync('first.txt')}`);\n");
+    write('early.mjs', "import { existsSync, writeFileSync } from 'node:fs';\nwriteFileSync('early.txt', 'early');\nwriteFileSync('content/notes/n1.md', 'changed early\\n');\nconsole.log('the script works');\nwhile (!existsSync(process.argv[2])) await new Promise((done) => setTimeout(done, 20));\n");
     write('edits.mjs', "import { existsSync, rmSync, writeFileSync } from 'node:fs';\nconst [go, name, changed, removed] = process.argv.slice(2);\nwriteFileSync(`${name}-early.txt`, name);\nconsole.log('the script edits');\nwhile (!existsSync(go)) await new Promise((done) => setTimeout(done, 20));\nwriteFileSync(`content/notes/${changed}`, `changed by ${name}\\n`);\nrmSync(`content/notes/${removed}`);\nwriteFileSync(`${name}-late.txt`, name);\n");
     for (let i = 0; i < POSTS; i += 1) write(`content/notes/n${i}.md`, `Note ${i}\n`);
   });
@@ -178,7 +179,9 @@ describe('several commands in the one copy of a site\'s code', () => {
     for (const file of ['one-late.txt', 'two-early.txt', 'two-late.txt']) assert.ok(more.includes(file), more.join());
     for (const n of [1, 2, 3, 4]) assert.equal(text(`content/notes/n${n}.md`), `Note ${n}\n`);
     assert.match(second.said(), /did not give back .* since konzilo run edits worked in the same copy of the site's code; run edits again once no other script of the site's runs: content\/notes\/n3\.md, content\/notes\/n4\.md/);
-    assert.match(first.said(), /did not give back .* since konzilo run edits made the same copy of the site's code ready again while edits ran; run it again: content\/notes\/n1\.md.*content\/notes\/n2\.md/);
+    assert.match(first.said(), /konzilo run edits made the same copy of the site's code ready again while edits ran, .* may be lost: run it again/);
+    assert.match(first.said(), /did not give back .* as they are: content\/notes\/n1\.md.*content\/notes\/n2\.md/);
+    assert.doesNotMatch(second.said(), /may be lost/, 'which made the copy last');
   });
 
   test('a run gives back all it did once the one before it has ended, however that ended', async () => {
@@ -240,7 +243,26 @@ describe('several commands in the one copy of a site\'s code', () => {
     assert.equal(await one.ended, 1, one.said());
     assert.deepEqual(changes(before), { gone: [], more: ['one-late.txt'] });
     assert.equal(text('content/notes/n1.md'), 'Note 1\n');
-    assert.match(one.said(), /since konzilo dev made the same copy of the site's code ready again while edits ran; run it again: content\/notes\/n1\.md, content\/notes\/n2\.md/);
+    assert.match(one.said(), /konzilo dev made the same copy of the site's code ready again while edits ran, .* may be lost: run it again/);
+    assert.match(one.said(), /did not give back what edits changed or removed of these, left in the site's folder as they are: content\/notes\/n1\.md, content\/notes\/n2\.md/);
+  });
+
+  // The command that starts makes the copy as the site's folder is, so that nothing is left there of what
+  // the script had done, for the run to find or to name.
+  test('a run says that what its script had written may be gone where any command has made its copy ready again', async () => {
+    for (const [next, what] of [[dev, 'konzilo dev'], [() => run(['quick']), 'konzilo run quick'], [() => build(site), 'konzilo build']]) {
+      const before = files();
+      const go = join(root, `go after ${what}`);
+      const one = run(['early', go]);
+      await one.says('the script works');
+      const other = next();
+      await (what === 'konzilo dev' ? other.says('the dev server is ready') : other.ended);
+      writeFileSync(go, '');
+      assert.equal(await one.ended, 1, `${what}: ${one.said()}`);
+      assert.deepEqual(changes(before).gone, []);
+      assert.match(one.said(), new RegExp(`${what} made the same copy of the site's code ready again while early ran, so that what early had written, changed or removed by then may be lost: run it again`));
+      if (what === 'konzilo dev') process.kill(-other.child.pid, 'SIGKILL');
+    }
   });
 
   test('konzilo dev and konzilo build wait for a run that is ending, as a run does', async () => {
@@ -276,7 +298,11 @@ describe('several commands in the one copy of a site\'s code', () => {
   test('commands begun at once make the copy one after the other, and each works in a whole one', async () => {
     const before = files();
     const all = ['one', 'two', 'three'].map(() => run(['quick']));
-    for (const one of all) assert.equal(await one.ended, 0, one.said());
+    for (const one of all) {
+      const status = await one.ended;
+      assert.match(one.said(), /the first's file: false/, 'its script ran');
+      assert.equal(status, one.said().includes('may be lost') ? 1 : 0, one.said());
+    }
     assert.deepEqual(changes(before), { gone: [], more: [] });
   });
 });

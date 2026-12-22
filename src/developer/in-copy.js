@@ -63,7 +63,8 @@ export async function buildInCopy(args, { work, site, env, log, builds = astroIn
 
 // Runs the site's own script that `args` ask for, as `konzilo run <args>` does, in the copy in `work`
 // of the site's folder `site`, in the environment `env`, and gives back what it wrote: its exit status,
-// or 1 where the script gave 0 and not all it did is given back. A signal ends the script, once it has
+// or 1 where the script gave 0 and not all it did is given back, or may not be, since another command
+// has made the copy again. A signal ends the script, once it has
 // had its time, and a second one ends it at once; what it wrote is given back all the same, until a
 // third ends this process too. `log(line)` says what a person is told, `terminal` is whether the
 // script's streams are a terminal's, `saidAfter` is giveBack()'s own, and `more` runScript()'s.
@@ -85,20 +86,23 @@ export async function runInCopy(args, { work, site, env, log, terminal = process
   const lasts = (count) => log(`giving back to the site's folder what ${script} did to ${count} files${asked.hurried ? '; press Ctrl-C again to leave out the rest' : ''}`);
   const { given, left, failed } = await giveBack({ copy, site, before, stood, laid, id: shared.id, sole: () => alone(shared.met()), still, lasts, saidAfter });
   if (given.length > 0) log(`gave back to the site's folder what ${script} wrote, changed or removed: ${given.join(', ')}`);
-  if (left.length > 0) log(leftSaid(script, shared.met(), left));
+  const met = shared.met();
+  // The copy was then made as the site's folder is, which leaves nothing there to tell what is lost by.
+  if (met.since !== null) log(`${met.since} made the same copy of the site's code ready again while ${script} ran, so that what ${script} had written, changed or removed by then may be lost: run it again`);
+  if (left.length > 0) log(leftSaid(script, met, left));
   for (const { path, why } of failed) log(`could not give back ${path}: ${why}`);
   shared.leaves();
-  return status === 0 && left.length + failed.length > 0 ? 1 : status;
+  return status === 0 && (met.since !== null || left.length + failed.length > 0) ? 1 : status;
 }
 
 const alone = ({ beside, since }) => beside.length === 0 && since === null;
 
-// Why what `script` did to the files `left` is not given back, by the commands it `met` in the copy.
+// What is said of the files `left`, which `script` did something to that is not given back, and why,
+// where the commands it `met` in the copy have not been said to have made it again.
 function leftSaid(script, met, left) {
-  const did = `did not give back what ${script} changed or removed of these, left in the site's folder as they are, since`;
-  const why = alone(met) ? `they were changed there while ${script} ran; run it again` : [
-    ...(met.since === null ? [] : [`${met.since} made the same copy of the site's code ready again while ${script} ran; run it again`]),
-    ...(met.beside.length === 0 ? [] : [`${met.beside.join(' and ')} worked in the same copy of the site's code; run ${script} again once no other script of the site's runs`]),
-  ].at(-1);
-  return `${did} ${why}: ${left.join(', ')}`;
+  const did = `did not give back what ${script} changed or removed of these, left in the site's folder as they are`;
+  let why = '';
+  if (alone(met)) why = `, since they were changed there while ${script} ran; run it again`;
+  else if (met.since === null) why = `, since ${met.beside.join(' and ')} worked in the same copy of the site's code; run ${script} again once no other script of the site's runs`;
+  return `${did}${why}: ${left.join(', ')}`;
 }
