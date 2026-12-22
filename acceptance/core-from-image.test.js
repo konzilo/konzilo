@@ -5,10 +5,11 @@
 // that import the core. The build, the live preview, which is Astro's dev server and reloads after a
 // change to a component, the data source and the script each take the image's core and Astro, all
 // of them find one Astro, the image's, npm installs no second one in any work copy, and a second
-// start with nothing changed installs nothing.
+// start with nothing changed installs nothing. What is taken out of the site's code is gone from
+// the site at the next start.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
@@ -58,6 +59,11 @@ const FILES = {
     '',
   ].join('\n'),
   'src/pages/one-astro.astro': "---\nimport OneAstro from '../components/OneAstro.astro';\n---\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>One Astro</title></head><body><h1>One Astro</h1><OneAstro /></body></html>\n",
+  // What a person takes out of the site's code later: a page, a file it links to and the component
+  // it is drawn by.
+  'src/pages/going.astro': "---\nimport Going from '../components/Going.astro';\n---\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Going</title></head><body><Going /></body></html>\n",
+  'src/components/Going.astro': '<h1>Soon gone</h1><a href="/going.txt">The same as text</a>\n',
+  'public/going.txt': 'Soon gone\n',
   // A script of the site's own that imports the core.
   'scripts/core-check.mjs': [
     "import { createRequire } from 'node:module';",
@@ -201,5 +207,29 @@ describe('a site that takes the core and Astro from the image', () => {
       assert.equal(inCopy(service, record), made, service);
       assert.equal(inCopy(service, 'readlink node_modules/astro'), `${dirname(ASTRO)}\n`, service);
     }
+  });
+
+  test('has nothing public of what is taken out of the site\'s code, from the next start on, and installs nothing for it', async () => {
+    const GOING = Object.keys(FILES).filter((path) => /going/i.test(path));
+    const services = ['builder', 'preview', 'sources'];
+    const statuses = async () => Promise.all(['/going/', '/going.txt', '/one-astro/'].map(async (path) => (await fetch(`${site.origin.site}${path}`)).status));
+    const installs = () => services.map((service) => inCopy(service, 'stat -c %Y node_modules/.konzilo-installed-from'));
+    const held = (service) => inCopy(service, `ls ${GOING.join(' ')} 2>/dev/null || true`).trim().split('\n').filter(Boolean).sort();
+    assert.deepEqual(await statuses(), [200, 200, 200]);
+    for (const service of services) assert.deepEqual(held(service), [...GOING].sort(), service);
+    const before = installs();
+    for (const path of GOING) rmSync(join(site.directory, path));
+    site.compose('stop', ...services);
+    site.up();
+    assert.deepEqual(await statuses(), [404, 404, 200]);
+    const [sitemap, found] = await Promise.all(['/sitemap.xml', '/_konzilo/search?q=gone'].map(async (path) => (await fetch(`${site.origin.site}${path}`)).text()));
+    assert.match(sitemap, /<urlset/);
+    assert.doesNotMatch(sitemap, /\/going/);
+    assert.ok(JSON.parse(found).found >= 0, found);
+    assert.doesNotMatch(found, /\/going/);
+    for (const service of services) {
+      for (const deadline = Date.now() + 60_000; held(service).length > 0; await new Promise((go) => setTimeout(go, 1000))) assert.ok(Date.now() < deadline, `${service} holds what was taken away`);
+    }
+    assert.deepEqual(installs(), before);
   });
 });

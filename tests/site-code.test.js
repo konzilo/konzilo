@@ -102,6 +102,31 @@ describe('a program\'s copy of a site\'s code', () => {
     assert.deepEqual(filesIn(join(work, 'site')), [...templateFiles(), 'package.json'].sort());
   });
 
+  // The builder, the live preview and the data sources each have such a copy at every start, and
+  // `konzilo dev` one with the site's content. A page left there would be built, and be public.
+  for (const [who, options] of [['the builder, the live preview and the data sources', {}], ['konzilo dev', { content: true }]]) {
+    test(`leaves in the copy of ${who} nothing the site's folder no longer holds`, async () => {
+      const name = options.content ? 'developer' : 'programs';
+      const own = site(`gone-${name}`);
+      ejectTemplates(own);
+      const taken = ['src/pages/prices.astro', 'src/layouts/Prices.astro', 'public/price-list.pdf', 'sources/prices.js'];
+      for (const path of taken) {
+        mkdirSync(join(own, path, '..'), { recursive: true });
+        writeFileSync(join(own, path), '<p>Prices</p>\n');
+      }
+      const work = join(root, `work-gone-${name}`);
+      await prepareSiteCode(work, own, options);
+      for (const path of taken) assert.ok(existsSync(join(work, 'site', path)), path);
+      mkdirSync(join(work, 'site/content/posts'), { recursive: true });
+      writeFileSync(join(work, 'site/content/posts/a.md'), 'a post\n');
+      for (const path of taken) rmSync(join(own, path));
+      await prepareSiteCode(work, own, options);
+      for (const path of taken) assert.equal(existsSync(join(work, 'site', path)), false, path);
+      assert.deepEqual(filesIn(join(work, 'site')).filter((path) => !path.startsWith('content/')), [...templateFiles(), 'package.json'].sort());
+      assert.equal(existsSync(join(work, 'site/content/posts/a.md')), !options.content, 'the content a program is given stays, and that of the site\'s own folder is as the folder has it');
+    });
+  }
+
   test('refuses a site that lists the core or Astro, naming the line, and copies nothing', async () => {
     const folder = site('listed');
     writeFileSync(join(folder, 'package.json'), '{\n  "name": "lantern",\n  "dependencies": {\n    "@kntnt/konzilo": "file:vendor/kntnt-konzilo-1.0.0.tgz"\n  }\n}\n');

@@ -6,18 +6,23 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, test } from 'node:test';
+import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+
+// What prepare-site.sh notes of what an install made in the copy, beside the record of it.
+const NOTE = '.konzilo-made-by-install';
 
 const SCRIPT = fileURLToPath(new URL('../compose/builder/prepare-site.sh', import.meta.url));
 
 // A stand-in for npm that records each call, with whether the copy had its lock then and what it
 // met in node_modules of the image's, and installs the site's own package, and Astro too where the
 // file `astro` beside it exists, as a package that depends on Astro would have it, or fails half
-// way, leaving a node_modules behind, where the file `fail` beside it exists.
+// way, leaving a node_modules behind, where the file `fail` beside it exists. Where the file `makes`
+// beside it exists, it writes a lock where the copy has none, as npm does, and the file at the path
+// `makes` holds, as an install script of the site's own does.
 const NPM = `#!/bin/sh
 if [ -f package-lock.json ]; then lock=with-lock; else lock=without-lock; fi
 met=
@@ -29,6 +34,11 @@ mkdir -p node_modules/own-package
 if [ -f "$(dirname "$0")/fail" ]; then exit 1; fi
 echo installed > node_modules/own-package/package.json
 if [ -f "$(dirname "$0")/astro" ]; then mkdir -p node_modules/astro && echo another > node_modules/astro/package.json; fi
+if [ -f "$(dirname "$0")/makes" ]; then
+	[ -f package-lock.json ] || echo '{"by":"npm"}' > package-lock.json
+	made=$(cat "$(dirname "$0")/makes")
+	mkdir -p "$(dirname "$made")" && echo made > "$made"
+fi
 `;
 
 // This checkout, which stands in for the image's core, and the Astro its dependencies hold.
@@ -275,6 +285,120 @@ test('copies the site\'s code as it now is at every start, without what it is to
   assert.equal(readFileSync(join(work, 'site/node_modules/own-package/package.json'), 'utf8'), 'installed\n');
 });
 
+// What a person takes off their site must be gone from what is built, or it stays public (ADR 0011).
+test('takes out of the copy what the site\'s code no longer holds, and runs no npm for it', () => {
+  const { site, work, prepare, installs } = fixture();
+  const copied = (path) => existsSync(join(work, 'site', path));
+  for (const path of ['src/pages/old.astro', 'src/pages/notes/one.astro', 'src/layouts/Old.astro', 'public/price-list.pdf', '.npmrc']) {
+    mkdirSync(join(site, path, '..'), { recursive: true });
+    writeFileSync(join(site, path), 'here');
+  }
+  symlinkSync('page.astro', join(site, 'src/linked.astro'));
+  assert.equal(prepare(), 0);
+  assert.ok(['src/pages/old.astro', 'src/pages/notes/one.astro', 'src/layouts/Old.astro', 'public/price-list.pdf', 'src/linked.astro'].every(copied));
+  rmSync(join(site, 'src/pages'), { recursive: true });
+  for (const path of ['src/layouts/Old.astro', 'public/price-list.pdf', 'src/linked.astro']) rmSync(join(site, path));
+  assert.equal(prepare(), 0);
+  for (const path of ['src/pages', 'src/layouts/Old.astro', 'public/price-list.pdf']) assert.equal(copied(path), false, path);
+  assert.ok(!readdirSync(join(work, 'site/src')).includes('linked.astro'));
+  assert.ok(copied('src/page.astro') && copied('src/layouts') && copied('node_modules/own-package'));
+  assert.equal(installs(), 1);
+});
+
+test('copies a file where the site\'s code held a folder, a folder where it held a file, and neither through a link that was there', () => {
+  const { site, work, prepare } = fixture();
+  mkdirSync(join(site, 'src/one'));
+  writeFileSync(join(site, 'src/one/inner.js'), 'one');
+  writeFileSync(join(site, 'src/two'), 'two');
+  symlinkSync('one', join(site, 'src/three'));
+  prepare();
+  for (const path of ['one', 'two', 'three']) rmSync(join(site, 'src', path), { recursive: true });
+  writeFileSync(join(site, 'src/one'), 'a file');
+  for (const path of ['two', 'three']) mkdirSync(join(site, 'src', path));
+  writeFileSync(join(site, 'src/two/inner.js'), 'two');
+  writeFileSync(join(site, 'src/three/inner.js'), 'three');
+  assert.equal(prepare(), 0);
+  assert.equal(readFileSync(join(work, 'site/src/one'), 'utf8'), 'a file');
+  assert.equal(readFileSync(join(work, 'site/src/two/inner.js'), 'utf8'), 'two');
+  assert.ok(lstatSync(join(work, 'site/src/three')).isDirectory());
+  assert.equal(readFileSync(join(work, 'site/src/three/inner.js'), 'utf8'), 'three');
+});
+
+// The content of a program that is given it as source is a checkout of its own, whose last commits
+// Forgejo may not have yet, and a build's caches make the next one quicker.
+test('leaves in the copy what the program that has it makes there: its content, its pages and Astro\'s files', () => {
+  const { work, prepare } = fixture();
+  prepare();
+  for (const path of ['content/.git/HEAD', 'content/posts/a.md', 'dist/index.html', '.astro/types.d.ts', 'node_modules/.astro/data-store.json']) {
+    mkdirSync(join(work, 'site', path, '..'), { recursive: true });
+    writeFileSync(join(work, 'site', path), 'made');
+  }
+  prepare();
+  for (const path of ['content/.git/HEAD', 'content/posts/a.md', 'dist/index.html', '.astro/types.d.ts', 'node_modules/.astro/data-store.json']) assert.equal(readFileSync(join(work, 'site', path), 'utf8'), 'made', path);
+});
+
+// npm writes the lock of a site that has none, and runs the site's own install scripts, which may
+// write among its code; neither comes back at a start that runs no npm.
+test('leaves in the copy what the install made there, the lock of a site with none among it, until the next install', () => {
+  const { site, bin, work, manifest, prepare, installs, locks } = fixture();
+  rmSync(join(site, 'package-lock.json'));
+  writeFileSync(join(bin, 'makes'), 'src/made/icons.js');
+  prepare();
+  prepare();
+  assert.equal(installs(), 1);
+  assert.equal(readFileSync(join(work, 'site/src/made/icons.js'), 'utf8'), 'made\n');
+  assert.equal(readFileSync(join(work, 'site/package-lock.json'), 'utf8'), '{"by":"npm"}\n');
+  writeFileSync(join(site, 'package.json'), manifest('1.0.1'));
+  writeFileSync(join(bin, 'makes'), 'src/made/others.js');
+  prepare();
+  prepare();
+  assert.equal(installs(), 2);
+  assert.deepEqual(readdirSync(join(work, 'site/src/made')), ['others.js'], 'what the install before made is gone');
+  assert.deepEqual(locks(), [false, true], 'npm goes on from the lock it wrote');
+});
+
+test('gives npm no lock that the site\'s code no longer holds', () => {
+  const { site, prepare, locks } = fixture();
+  prepare();
+  rmSync(join(site, 'package-lock.json'));
+  prepare();
+  assert.deepEqual(locks(), [true, false]);
+});
+
+// A copy from a release that took nothing away, and noted nothing of what an install made.
+describe('a copy made before what an install makes was noted', () => {
+  const older = (given) => {
+    const made = fixture();
+    given?.(made);
+    made.prepare();
+    rmSync(join(made.work, 'site/node_modules', NOTE));
+    writeFileSync(join(made.work, 'site/src/old.astro'), '<p>Taken away long ago</p>');
+    assert.equal(made.prepare(), 0);
+    assert.equal(existsSync(join(made.work, 'site/src/old.astro')), false);
+    return made;
+  };
+
+  test('loses what the site\'s code no longer holds, and keeps the lock npm wrote, with no npm run', () => {
+    const { work, installs } = older(({ site, bin }) => {
+      rmSync(join(site, 'package-lock.json'));
+      writeFileSync(join(bin, 'makes'), 'node_modules/made.js');
+    });
+    assert.equal(installs(), 1);
+    assert.ok(existsSync(join(work, 'site/package-lock.json')));
+  });
+
+  test('is installed once more where the site has an install script of its own, since nothing says what that made', () => {
+    const { work, prepare, installs } = older(({ site, bin }) => {
+      writeFileSync(join(site, 'package.json'), '{"name":"a-site","scripts":{"postinstall":"node make-icons.js"}}');
+      writeFileSync(join(bin, 'makes'), 'src/made/icons.js');
+    });
+    assert.equal(installs(), 2);
+    assert.ok(existsSync(join(work, 'site/src/made/icons.js')));
+    prepare();
+    assert.equal(installs(), 2);
+  });
+});
+
 // What a site's folder holds beside its code: a local copy's settings and passwords, and on a
 // server its settings file, which Compose reads, readable by its owner alone (ADR 0087).
 test('copies none of the settings and passwords beside the site\'s code, and copies past a file it may not read', () => {
@@ -285,6 +409,10 @@ test('copies none of the settings and passwords beside the site\'s code, and cop
   writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
   assert.equal(prepare(), 0);
   for (const left of ['local-secrets', '.env', 'server.env']) assert.equal(existsSync(join(work, 'site', left)), false, left);
+  // Nor does one stay that a copy was once given.
+  writeFileSync(join(work, 'site/server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+  assert.equal(prepare(), 0);
+  assert.equal(existsSync(join(work, 'site/server.env')), false);
   assert.equal(readFileSync(join(work, 'site/src/page.astro'), 'utf8'), '<p>One</p>');
   chmodSync(join(site, 'server.env'), 0o000);
   try {
@@ -312,5 +440,5 @@ test('has the builder count none of what the copy leaves out as the site\'s code
 // beside it must be there too.
 test('is copied into the builder\'s image with what it runs beside it', () => {
   const dockerfile = readFileSync(fileURLToPath(new URL('../compose/builder/Dockerfile', import.meta.url)), 'utf8');
-  for (const file of ['prepare-site.sh', 'installed-from.js', 'image-packages.js']) assert.match(dockerfile, new RegExp(`^COPY compose/builder/${file} compose/builder/${file}$`, 'm'), file);
+  for (const file of ['prepare-site.sh', 'installed-from.js', 'image-packages.js', 'site-copy.js']) assert.match(dockerfile, new RegExp(`^COPY compose/builder/${file} compose/builder/${file}$`, 'm'), file);
 });

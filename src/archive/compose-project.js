@@ -7,6 +7,8 @@
 // `.env`, as the server's own `docker compose` does.
 
 import { spawn, spawnSync } from 'node:child_process';
+import { letContainersRead } from '../developer/person-overlay.js';
+import { thisPerson, userOn } from '../developer/person.js';
 import { isLocalName } from '../local-names.js';
 import { heldSite } from '../update/site-hold.js';
 import { siteCompose, siteComposeEnvironment } from '../site-compose.js';
@@ -56,16 +58,21 @@ const failed = (what, { status, stderr }) => new Error(`${what} failed (${status
 // The environment `environment` Compose is run in from the site's folder `folder`: the release's
 // Compose file, the site's folder, and the site's `.env`, its `server.env` after it where the folder
 // holds a server's settings, and the release's pins, as every Compose command of a site has them
-// (src/site-compose.js, compose/README.md, A site on a server of its own).
-export function composeEnvironment(folder, environment = process.env) {
-  return siteComposeEnvironment({ site: folder, env: environment });
+// (src/site-compose.js, compose/README.md, A site on a server of its own); for `person`, whose files
+// a local copy's services may be given a copy of (ADR 0011).
+export function composeEnvironment(folder, environment = process.env, { person = thisPerson() } = {}) {
+  return siteComposeEnvironment({ site: folder, env: environment, user: userOn({ site: folder, env: environment, person }) });
 }
 
 // Docker, as the command uses it, from the site's folder `folder` with the environment `given`, a
-// server's settings read as composeEnvironment() says: the project's own commands, and throwaway
-// containers.
-export function dockerOf({ folder, env: given = process.env }) {
-  const env = composeEnvironment(folder, given);
+// server's settings read as composeEnvironment() says, for `person`: the project's own commands, and
+// throwaway containers.
+export function dockerOf({ folder, env: given = process.env, person }) {
+  const env = composeEnvironment(folder, given, { person });
+  // Before anything is done, since an import or a restore takes the site's data away before the
+  // first container that reads one of the release's files.
+  const copied = Boolean(env.KONZILO_PERSON_USER);
+  if (copied) letContainersRead(env);
   // Docker's arguments, a Compose command's with the site's folder as its project's.
   const full = (args) => (args[0] === 'compose' ? siteCompose(folder, args.slice(1)) : args);
   // Its standard streams, with the open file by which this process holds the site, where it does, so
@@ -82,8 +89,16 @@ export function dockerOf({ folder, env: given = process.env }) {
     if (done.status !== 0) throw failed(`docker ${args.slice(0, 2).join(' ')}`, done);
     return done.stdout.toString();
   };
-  // The backup's program with `args` in a container of `service`'s own.
-  const programIn = (service, args) => spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env, stdio: stdio() });
+  // The backup's program with `args` in a container of `service`'s own, which starts nothing it
+  // depends on: where the services read a copy of the site's folder, that is brought up to now first
+  // (compose/person.yaml).
+  const programIn = (service, args) => {
+    if (copied) {
+      const copying = sync(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', 'person']);
+      if (copying.status !== 0) throw failed('copying the site\'s folder for the services', copying);
+    }
+    return spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env, stdio: stdio() });
+  };
   // The arguments of a throwaway container: removed when it ends, with no network, with each of
   // `volumes`, by its name in Docker, at its path.
   const throwaway = ({ image, volumes = {}, user, entrypoint, interactive = false, command }) => [

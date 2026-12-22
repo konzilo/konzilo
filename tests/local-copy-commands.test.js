@@ -27,6 +27,10 @@ if (process.argv[2] === 'ps') {
   if (ours && existsSync(developing)) process.stdout.write(readFileSync(developing, 'utf8'));
   process.exit(0);
 }
+// Asked on Linux alone: a Docker by which the image's own user is every person's, so that these tests
+// are of the same commands whoever runs them there (person-up.test.js has the others).
+if (process.argv[2] === 'info') console.log('[name=userns]');
+if (['info', 'volume'].includes(process.argv[2])) process.exit(0);
 if (process.argv.includes('--remove-orphans')) rmSync(developing, { force: true });
 const pick = ['KONZILO_CORE', 'KONZILO_SITE_DIR', 'COMPOSE_FILE', 'COMPOSE_ENV_FILES'];
 appendFileSync(join(__dirname, 'calls'), JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), env: Object.fromEntries(pick.map((name) => [name, process.env[name]])) }) + '\\n');

@@ -63,7 +63,7 @@ const references = {
 };
 
 test('names each image of the release\'s Compose file by its digest, and builds none', () => {
-  const { compose, server } = releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), references, version: '1.2.3' });
+  const { compose, server, person } = releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), person: read('compose/person.yaml'), references, version: '1.2.3' });
   const services = parse(compose, { merge: true }).services;
   assert.equal(services.visitors.image, references['konzilo-service']);
   assert.equal(services.editors.image, references['konzilo-service']);
@@ -76,10 +76,12 @@ test('names each image of the release\'s Compose file by its digest, and builds 
     assert.match(service.image, /@sha256:(\$\{[A-Z_]+_DIGEST\}|[0-9a-f]{64})$/, `${name}: ${service.image}`);
   }
   assert.equal(parse(server, { customTags: OVERRIDE }).services.settings.image, references['konzilo-builder']);
+  assert.equal(parse(person, { customTags: OVERRIDE }).services.person.image, references['konzilo-builder']);
   // Each says which release it is, above what the core's says, and where it is kept and read.
   assert.match(compose.split('\n')[0], /^# The Compose file of Konzilo 1\.2\.3's release/);
   assert.match(server.split('\n')[0], /^# The server overlay of Konzilo 1\.2\.3's release/);
-  for (const text of [compose, server]) {
+  assert.match(person.split('\n')[0], /^# The overlay for a person's own files of Konzilo 1\.2\.3's release/);
+  for (const text of [compose, server, person]) {
     const header = text.slice(0, text.indexOf('\n#\n')).replace(/\n# /g, ' ');
     assert.match(header, /The release store keeps it, with the files of the core it names, as the release's core\/, and Konzilo's command runs every Compose command on a site with it, so that a site holds no Compose file of Konzilo's \(compose\/README\.md, Konzilo's command on a computer\)\.$/);
     assert.doesNotMatch(header, /vendor/);
@@ -89,16 +91,17 @@ test('names each image of the release\'s Compose file by its digest, and builds 
 // What a server checks the signatures of before it starts a release's images: the core's, each
 // once, by the reference the release's Compose file names it by; never a vendor's, such as Forgejo.
 test('names the core\'s images in a release\'s Compose file, each once, for a server to check their signatures', () => {
-  const { compose, server } = releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), references, version: '1.2.3' });
+  const { compose, server, person } = releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), person: read('compose/person.yaml'), references, version: '1.2.3' });
   assert.deepEqual(coreImagesIn(compose), Object.values(references).sort());
   assert.deepEqual(coreImagesIn(server), [references['konzilo-builder']]);
+  assert.deepEqual(coreImagesIn(person), [references['konzilo-builder']], 'none a server has not checked');
   assert.throws(() => coreImagesIn(read('compose/compose.yaml')), /builds/);
 });
 
 // A release's core is the package and the Compose files in the release store, which Konzilo's
 // command runs a site with, so that nothing mounts a checkout of the core.
 test('mounts no checkout of the core, and changes nothing else of the core\'s Compose files', () => {
-  const { compose, server } = releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), references, version: '1.2.3' });
+  const { compose, server, person } = releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), person: read('compose/person.yaml'), references, version: '1.2.3' });
   assert.doesNotMatch(compose, /\$\{KONZILO_CORE\}:\$\{KONZILO_CORE\}/);
   assert.doesNotMatch(compose, /^\s+build:/m);
   assert.doesNotMatch(compose, /konzilo-[a-z]+:\$\{KONZILO_SITE\}/);
@@ -106,7 +109,7 @@ test('mounts no checkout of the core, and changes nothing else of the core\'s Co
   // its place, and a checkout's mount; the release's, after its own words above the source's.
   const args = [...new Set(imagesOf(read('compose/compose.yaml'), versions).flatMap((image) => Object.keys(image.args)))];
   const GONE = new RegExp(`^\\s+(build:|context:|dockerfile:|args:|${args.map((arg) => `${arg}:`).join('|')}|- \\$\\{KONZILO_CORE\\}:\\$\\{KONZILO_CORE\\}:ro$)`);
-  for (const [made, path] of [[compose, 'compose/compose.yaml'], [server, 'compose/server.yaml']]) {
+  for (const [made, path] of [[compose, 'compose/compose.yaml'], [server, 'compose/server.yaml'], [person, 'compose/person.yaml']]) {
     const source = read(path);
     const body = made.slice(made.indexOf(source.split('\n')[0]));
     const named = (line) => line.replace(/image: konzilo-([a-z]+):\$\{KONZILO_SITE\}$/, (_, role) => `image: ${references[`konzilo-${role}`]}`);
@@ -116,8 +119,8 @@ test('mounts no checkout of the core, and changes nothing else of the core\'s Co
 
 test('refuses to write a release\'s Compose file without the digest of an image it builds', () => {
   const { 'konzilo-service': _, ...fewer } = references;
-  assert.throws(() => releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), references: fewer, version: '1.2.3' }), /konzilo-service/);
-  assert.throws(() => releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), references: { ...references, 'konzilo-web': 'ghcr.io/konzilo/konzilo-web:1.2.3' }, version: '1.2.3' }), /digest/);
+  assert.throws(() => releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), person: read('compose/person.yaml'), references: fewer, version: '1.2.3' }), /konzilo-service/);
+  assert.throws(() => releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), person: read('compose/person.yaml'), references: { ...references, 'konzilo-web': 'ghcr.io/konzilo/konzilo-web:1.2.3' }, version: '1.2.3' }), /digest/);
 });
 
 // The release carries, beside its Compose files, every file of the core they name below
@@ -125,14 +128,15 @@ test('refuses to write a release\'s Compose file without the digest of an image 
 // pins a release runs with no checkout of the core, with scripts/versions, which reads it on a
 // server.
 test('carries every file of the core its Compose files name, and versions.env', () => {
-  const { compose, server } = releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), references, version: '1.2.3' });
+  const { compose, server, person } = releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), person: read('compose/person.yaml'), references, version: '1.2.3' });
   const files = releaseFiles(fileURLToPath(new URL('../', import.meta.url)));
   assert.ok(files.includes('versions.env'));
   assert.ok(files.includes('scripts/versions'), 'and its one reader');
   assert.ok(files.includes('package-lock.json'), 'and the lock of the package\'s dependencies, which the konzilo command on a server installs them by');
   assert.ok(files.includes('compose/compose.yaml'));
   assert.ok(files.includes('compose/server.yaml'));
-  const named = [...`${compose}\n${server}`.matchAll(/\$\{KONZILO_CORE\}\/([^\s:}]+)/g)].map(([, path]) => path);
+  assert.ok(files.includes('compose/person.yaml'), 'and the overlay of a local copy for a person of another user ID than the containers\' user\'s');
+  const named = [...`${compose}\n${server}\n${person}`.matchAll(/\$\{KONZILO_CORE\}\/([^\s:}]+)/g)].map(([, path]) => path);
   assert.ok(named.length >= 3, named.join(', '));
   for (const path of named) assert.ok(files.some((file) => file === path || file.startsWith(`${path}/`)), path);
   assert.ok(files.includes('compose/forgejo/templates/custom/footer.tmpl'));

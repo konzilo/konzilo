@@ -1,0 +1,140 @@
+# A local copy on a Linux computer for a person of another user ID than 1000, or whose Docker runs
+# rootless, whatever modes their files have (ADR 0011): the same files as any local copy, and this
+# overlay, which Konzilo's command runs each Compose command on the site with, after every other file
+# (src/developer/person.js, src/site-compose.js). It never runs on macOS, for user 1000 on Linux
+# where Docker runs as root, nor on a server. It takes Compose 2.24.4 or later, for `!override`
+# (src/developer/person-overlay.js).
+#
+# There a container reads a file by the IDs of its owner and group, and what a person keeps to
+# themselves, as under `umask 077`, the services, which run as 1000 on volumes that are 1000's, may
+# not read; where Docker runs rootless, that 1000 is none of the computer's users. So one container,
+# `person`, runs first at each start, by the person's own user, and copies the site's folder and the
+# local passwords into two volumes, which the services mount in their place. No service gets a right
+# it lacked, and nothing on the computer becomes another's to read. A change of the site reaches the
+# services at the next start, `konzilo up`, which makes those that run on and read the site anew
+# where it has changed. compose/README.md, A developer's day, says so.
+
+# The site's copy, where a service takes the site's folder.
+x-site: &site
+  type: volume
+  source: person-site
+  target: /site
+  read_only: true
+  volume: { nocopy: true }
+
+# The local passwords' copy, where Compose mounts a service's secrets.
+x-passwords: &passwords
+  type: volume
+  source: person-secrets
+  target: /run/secrets
+  read_only: true
+  volume: { nocopy: true }
+
+# How the site's files stand, which src/site-compose.js gives: another word where they have changed
+# since the containers were made, so that Compose makes them anew.
+x-made-anew: &made-anew
+  konzilo.site-state: ${KONZILO_SITE_STATE:-}
+
+services:
+  # Copies what has changed since the last start, as the person, with no network, and ends
+  # (bin/konzilo-person.js). It is in the group 1000 too, the containers', whose the two volumes'
+  # folders are, so that what it writes there is that group's to read and no one else's. It is given
+  # the two passwords as the services are, and the folder they are in, for each account's own. One
+  # that still runs from a start that was stopped is made anew too, where the site has changed since.
+  person:
+    labels: *made-anew
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:noexec,nosuid,size=16m"]
+    pids_limit: 64
+    image: konzilo-builder:${KONZILO_SITE}
+    network_mode: none
+    restart: "no"
+    cpu_shares: 1024
+    mem_limit: 256m
+    user: ${KONZILO_PERSON_USER:-}
+    group_add: ["1000"]
+    command: ["node", "/konzilo/bin/konzilo-person.js"]
+    secrets: [instance-password, account-password]
+    volumes:
+      - type: bind
+        source: ${KONZILO_SITE_DIR:-.}
+        target: /from/site
+        read_only: true
+      - type: bind
+        source: ${KONZILO_SECRETS:-${KONZILO_SITE_DIR}/local-secrets}
+        target: /from/secrets
+        read_only: true
+        bind: { create_host_path: false }
+      - type: volume
+        source: person-site
+        target: /person/site
+      - type: volume
+        source: person-secrets
+        target: /person/secrets
+
+  # Its one other secret, the password of the SMTP server Forgejo sends its mail through, stays
+  # Compose's, on a file of its name among the copied ones.
+  forgejo-init:
+    depends_on:
+      person: { condition: service_completed_successfully }
+    secrets: !override [forgejo-smtp-password]
+    volumes:
+      - *passwords
+
+  # Each account's own password is among the copied ones, from the folder of the site's passwords
+  # alone, and no other secret the site's own files give the seed reaches it: `konzilo up` refuses
+  # such a password that lies elsewhere (src/developer/person-overlay.js).
+  seed:
+    depends_on:
+      person: { condition: service_completed_successfully }
+    secrets: !override []
+    volumes:
+      - *passwords
+      - *site
+
+  builder:
+    labels: *made-anew
+    volumes:
+      - *site
+
+  editors:
+    labels: *made-anew
+    volumes:
+      - *site
+
+  visitors:
+    depends_on:
+      person: { condition: service_completed_successfully }
+    labels: *made-anew
+    volumes:
+      - *site
+
+  preview:
+    labels: *made-anew
+    volumes:
+      - *site
+
+  sources:
+    depends_on:
+      person: { condition: service_completed_successfully }
+    labels: *made-anew
+    volumes:
+      - *site
+
+  backup:
+    labels: *made-anew
+    volumes:
+      - *site
+
+  # Run by itself, by `konzilo export`, which has `person` bring the copy up to now first
+  # (src/archive/compose-project.js).
+  collect:
+    volumes:
+      - *site
+
+volumes:
+  # The site's folder and the local passwords, as `person` last copied them.
+  person-site:
+  person-secrets:

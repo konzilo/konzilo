@@ -675,6 +675,25 @@ export function releaseToTake({ releases, major, inUse }) {
   return taken;
 }
 KONZILO_FILE
+	cat >"$1/readable.js" <<'KONZILO_FILE'
+// The mode of a release's Compose files in the release store (ADR 0011): readable to every user of
+// the computer, whatever the umask of the person who took them, since they are public, and since a
+// local copy's containers read some of them where they lie, as a user who on Linux is another than
+// the person.
+
+import { chmodSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+// Gives `folder`, and each folder and file below it, that mode, an executable staying one.
+export function readableByAll(folder) {
+  chmodSync(folder, 0o755);
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) readableByAll(path);
+    else if (entry.isFile()) chmodSync(path, statSync(path).mode & 0o100 ? 0o755 : 0o644);
+  }
+}
+KONZILO_FILE
 	cat >"$1/shell-word.js" <<'KONZILO_FILE'
 // `word` as a shell takes it in a command a refusal gives to be typed: as it is where it holds no
 // more than a name, a path or an address does, else quoted.
@@ -829,6 +848,7 @@ import { dirname, join } from 'node:path';
 import { releaseFiles, whyUnfetched } from './address.js';
 import { writeWhole } from './files.js';
 import { compareVersions, majorOf, versionOf } from './pick.js';
+import { readableByAll } from './readable.js';
 import { LauncherRefusal } from './site.js';
 import { checkFile } from './signatures.js';
 
@@ -1082,9 +1102,10 @@ function installDependencies({ cli, core, server }) {
 
 // Fetches the release `release`, { version, files }, as the address lists it, into the store by
 // `fetch`, checks each file against the bundle of its signature and the public key `key`, in PEM,
-// before it reads it, and makes it whole there: its Compose files unpacked, and its package with its
-// dependencies, installed for a server where `server` is set. A FetchFailure where a file cannot be
-// fetched; a SignatureRefusal, naming the file, where one does not check; and nothing of it kept.
+// before it reads it, and makes it whole there: its Compose files unpacked, readable to any user's
+// container (readable.js), and its package with its dependencies, installed for a server where
+// `server` is set. A FetchFailure where a file cannot be fetched; a SignatureRefusal, naming the
+// file, where one does not check; and nothing of it kept.
 export async function fetchRelease({ store, release: { version, files }, key, server = false, fetch: get = globalThis.fetch }) {
   if (stored(store, version)) return releaseFolder(store, version);
   mkdirSync(join(store, 'releases'), { recursive: true });
@@ -1105,6 +1126,7 @@ export async function fetchRelease({ store, release: { version, files }, key, se
     const core = join(work, 'core');
     mkdirSync(core);
     ran('tar', ['-x', '-z', '-f', compose, '-C', core], `cannot unpack ${compose}`);
+    readableByAll(core);
     const header = existsSync(join(core, 'compose', 'compose.yaml')) ? readFileSync(join(core, 'compose', 'compose.yaml'), 'utf8').split('\n', 1)[0] : '';
     if (!header.includes(`of Konzilo ${version}'s release`) || !['versions.env', 'scripts/versions', 'package-lock.json'].every((file) => existsSync(join(core, file)))) {
       throw new LauncherRefusal(`konzilo-compose-${version}.tgz, though signed, is not the Compose files of Konzilo ${version}`);

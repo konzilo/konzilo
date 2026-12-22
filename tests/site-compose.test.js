@@ -5,15 +5,19 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { siteCompose, siteComposeEnvironment, siteComposeFiles } from '../src/site-compose.js';
+import { userOn } from '../src/developer/person.js';
+import { siteCompose, siteComposeEnvironment as environmentFor, siteComposeFiles } from '../src/site-compose.js';
 
 const checkout = fileURLToPath(new URL('../', import.meta.url)).replace(/\/$/, '');
+
+// As for a person who is the image's own user, whoever runs the tests, but where one is given.
+const siteComposeEnvironment = (options) => environmentFor({ user: null, ...options });
 
 describe('a site\'s Compose environment', () => {
   let site;
@@ -103,5 +107,116 @@ describe('a site\'s Compose environment', () => {
 
   test('runs from this checkout where Konzilo\'s command names no release, for the core\'s own development', () => {
     assert.equal(siteComposeEnvironment({ site, env: {} }).KONZILO_CORE, checkout);
+  });
+
+  // On a Linux computer the containers' user, 1000, is another than the person, who may keep their
+  // files to themselves: the overlay has the services take the site and its passwords from a copy.
+  describe('of a person of another user ID than the containers\' user\'s', () => {
+    let bin;
+    const says = (security) => writeFileSync(join(bin, 'security'), security);
+    // The environment for `person`, whose Docker is the stand-in.
+    const of = (person, more = {}) => {
+      const env = { PATH: `${bin}:${process.env.PATH}`, KONZILO_CORE: core, ...more };
+      return environmentFor({ site, env, user: userOn({ site, env, person }) });
+    };
+    const filesOf = ({ COMPOSE_FILE }) => COMPOSE_FILE.split(':');
+    before(() => {
+      bin = join(site, '../bin');
+      mkdirSync(bin);
+      writeFileSync(join(bin, 'docker'), '#!/bin/sh\necho asked >>"$(dirname "$0")/asked"\ncat "$(dirname "$0")/security"\n');
+      chmodSync(join(bin, 'docker'), 0o755);
+    });
+
+    test('takes the overlay on Linux for any user but 1000, and where Docker runs rootless for 1000 too, and says whom', () => {
+      for (const [person, security, user] of [
+        [{ platform: 'linux', uid: 1001, gid: 1001 }, '[name=seccomp]', '1001:1001'],
+        [{ platform: 'linux', uid: 1002, gid: 1500 }, '[name=seccomp]', '1002:1500'],
+        [{ platform: 'linux', uid: 1001, gid: 1001 }, '[name=seccomp name=rootless]', '0:0'],
+        [{ platform: 'linux', uid: 1000, gid: 1000 }, '[name=seccomp name=rootless]', '0:0'],
+      ]) {
+        says(security);
+        const env = of(person);
+        assert.deepEqual(filesOf(env), [join(core, 'compose/compose.yaml'), join(core, 'compose/person.yaml')], `${person.uid}, ${security}`);
+        assert.equal(env.KONZILO_PERSON_USER, user);
+      }
+    });
+
+    test('takes none on macOS, for user 1000 on Linux, under user namespaces, nor on a server, whose Docker is not even asked', () => {
+      for (const [person, security] of [
+        [{ platform: 'darwin', uid: 501, gid: 20 }, '[name=seccomp]'],
+        [{ platform: 'linux', uid: 1000, gid: 1000 }, '[name=seccomp]'],
+        [{ platform: 'linux', uid: 1001, gid: 1001 }, '[name=seccomp name=userns]'],
+      ]) {
+        says(security);
+        const env = of(person);
+        assert.deepEqual(filesOf(env), [join(core, 'compose/compose.yaml')], `${person.platform} ${person.uid}, ${security}`);
+        assert.equal(env.KONZILO_PERSON_USER, undefined);
+      }
+      writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=www.example.com\n');
+      rmSync(join(bin, 'asked'), { force: true });
+      says('[name=seccomp]');
+      try {
+        const release = [join(core, 'compose/compose.yaml'), join(core, 'compose/server.yaml')];
+        assert.deepEqual(filesOf(of({ platform: 'linux', uid: 1001, gid: 1001 })), release);
+        assert.equal(existsSync(join(bin, 'asked')), false);
+        const given = environmentFor({ site, env: { KONZILO_CORE: core }, user: { uid: 1001, gid: 1001 } });
+        assert.deepEqual(filesOf(given), release, 'whatever user is given');
+        assert.equal(given.KONZILO_PERSON_USER, undefined);
+      } finally {
+        rmSync(join(site, 'server.env'));
+      }
+    });
+
+    // As under `sudo`, where only Docker's own user may reach Docker: a container's root reads no more
+    // of another's files than their owner lets it, and a file's owner reads them all.
+    test('starts the copy for whoever the site\'s folder is, where root does', () => {
+      const env = { PATH: `${bin}:${process.env.PATH}` };
+      const root = { platform: 'linux', uid: 0, gid: 0 };
+      says('[name=seccomp]');
+      assert.equal(userOn({ site, env, person: root, owner: () => ({ uid: 1000, gid: 1000 }) }), null);
+      assert.deepEqual(userOn({ site, env, person: root, owner: () => ({ uid: 1001, gid: 1500 }) }), { uid: 1001, gid: 1500 });
+      assert.deepEqual(userOn({ site, env, person: root, owner: () => ({ uid: 0, gid: 0 }) }), { uid: 0, gid: 0 });
+    });
+
+    // To find it runs Docker, which a caller that only wants the settings has no need of.
+    test('is told whom by every caller', () => {
+      assert.throws(() => environmentFor({ site, env: { KONZILO_CORE: core } }), TypeError);
+    });
+
+    // Last, since a secret the site's own files give the seed is one more file of the person's.
+    test('names it once, after the site\'s own override and the files the environment names', () => {
+      says('[name=seccomp]');
+      writeFileSync(join(site, 'compose.override.yaml'), 'services: {}\n');
+      try {
+        const person = { platform: 'linux', uid: 1001, gid: 1001 };
+        const last = [join(core, 'compose/compose.yaml'), join(site, 'compose.override.yaml'), '/elsewhere/free.yaml', join(core, 'compose/person.yaml')];
+        const first = of(person, { COMPOSE_FILE: '/elsewhere/free.yaml' });
+        assert.deepEqual(filesOf(first), last);
+        assert.deepEqual(filesOf(of(person, first)), last, 'and of an environment that names it');
+      } finally {
+        rmSync(join(site, 'compose.override.yaml'));
+      }
+    });
+
+    // By which Compose makes the containers that read the site anew at a start, and no others.
+    test('says how the site\'s files stand, another once one is changed, new or gone, but none that no container reads', () => {
+      says('[name=seccomp]');
+      const state = () => of({ platform: 'linux', uid: 1001, gid: 1001 }).KONZILO_SITE_STATE;
+      const first = state();
+      assert.match(first, /^[0-9a-f]{16,}$/);
+      assert.equal(state(), first);
+      mkdirSync(join(site, 'src'));
+      writeFileSync(join(site, 'src/page.astro'), 'one');
+      const second = state();
+      assert.notEqual(second, first);
+      writeFileSync(join(site, 'src/page.astro'), 'more');
+      assert.notEqual(state(), second);
+      rmSync(join(site, 'src'), { recursive: true });
+      mkdirSync(join(site, 'dist'));
+      writeFileSync(join(site, 'dist/index.html'), 'built');
+      assert.equal(state(), first);
+      rmSync(join(site, 'dist'), { recursive: true });
+      assert.equal(siteComposeEnvironment({ site, env: { KONZILO_CORE: core } }).KONZILO_SITE_STATE, undefined, 'where the containers read the folder itself');
+    });
   });
 });

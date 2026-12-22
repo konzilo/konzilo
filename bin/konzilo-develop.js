@@ -14,7 +14,7 @@
 //   node konzilo-develop.js run <script> [<argument>...]
 
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,11 +37,10 @@ const REMAKES = new Set(['package.json', 'package-lock.json', ...CONFIG_FILES]);
 const log = (line) => console.error(`konzilo: ${line}`);
 const env = { ...process.env, HOME: join(WORK, 'home'), ASTRO_TELEMETRY_DISABLED: '1' };
 
-// The copy made again from the site's folder as it now is: what an earlier one left goes first, but
-// what was installed, so that a file gone from the site is gone from the copy.
+// The copy made again from the site's folder as it now is, a file gone from the site gone from the
+// copy, with nothing of an earlier build's in it.
 async function prepared() {
-  mkdirSync(COPY, { recursive: true });
-  for (const entry of readdirSync(COPY)) if (entry !== 'node_modules') rmSync(join(COPY, entry), { recursive: true, force: true });
+  for (const built of ['dist', '.astro']) rmSync(join(COPY, built), { recursive: true, force: true });
   await prepareSiteCode(WORK, SITE, { content: true });
   return holdsOwnTemplates(SITE) ? [] : templateEntries();
 }

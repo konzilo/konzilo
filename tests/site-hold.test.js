@@ -105,13 +105,14 @@ test('shows no words older than the hold\'s taker as its own', async () => {
 });
 
 // Docker, asked by a command that is killed, such as one whose SSH connection was lost, works on:
-// `docker compose up`, for one, goes on starting the site.
+// `docker compose up`, for one, goes on starting the site. How Docker runs, which a command asks first
+// on Linux, does nothing to the site, and is answered at once.
 test('holds the site for as long as a Docker command it runs works, though the command itself is killed', async () => {
   const at = site();
   const asked = join(folder, `asked-${made}`);
   const docker = join(folder, `docker-${made}`);
   mkdirSync(docker);
-  writeFileSync(join(docker, 'docker'), `#!/bin/sh\necho $$ >'${asked}.new'\nmv '${asked}.new' '${asked}'\nexec sleep 60\n`, { mode: 0o755 });
+  writeFileSync(join(docker, 'docker'), `#!/bin/sh\n[ "$1" = info ] && exit\necho $$ >'${asked}.new'\nmv '${asked}.new' '${asked}'\nexec sleep 60\n`, { mode: 0o755 });
   const code = `import { holdSite } from ${JSON.stringify(MODULE)}; import { dockerOf } from ${JSON.stringify(fileURLToPath(new URL('../src/archive/compose-project.js', import.meta.url)))}; await holdSite(${JSON.stringify(at)}, 'konzilo update'); dockerOf({ folder: ${JSON.stringify(at)} }).compose('up', '--wait');`;
   const child = spawn(process.execPath, ['--input-type=module', '-e', code], { env: env({ PATH: `${docker}:${bin}:${process.env.PATH}` }), stdio: 'ignore' });
   while (!existsSync(asked)) await new Promise((go) => setTimeout(go, 20));

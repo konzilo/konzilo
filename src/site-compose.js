@@ -8,12 +8,22 @@
 // release's whatever the site sets. The site's own override, `compose.override.yaml`, goes after
 // the release's file, as Compose takes one beside its file by itself; a server's own Compose files,
 // which its `server.env` names as COMPOSE_FILE, after that, since Compose takes the environment's
-// COMPOSE_FILE before any that a file of settings names; and any file the environment names last.
+// COMPOSE_FILE before any that a file of settings names; and then any file the environment names.
+//
+// On a Linux computer the containers' user, 1000, may not read what a person of another user ID keeps
+// to themselves, and is nobody of the computer's where Docker runs rootless. For whom userOn() gives a user of their own (src/developer/person.js),
+// the release's overlay `person.yaml` goes last of all, by which a container of the person's own
+// copies the site and its passwords into volumes the services mount in place of the folder: every
+// Compose command of the site has it, so that each finds one project, with the user,
+// KONZILO_PERSON_USER, and how the site's files stand, KONZILO_SITE_STATE, by which a start makes the
+// containers that read them anew where they have changed. A server never has it.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
+
+import { stateOf } from './developer/site-standing.js';
 
 // This checkout, or the package this module is in.
 const HERE = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
@@ -60,18 +70,24 @@ export const siteCompose = (site, args) => ['compose', '--project-directory', si
 
 // The environment `env` every Compose command of the site at `site` runs in, from its folder:
 // as it is, with the release's files, the site's folder and the settings Compose reads named, as
-// above, the files and the env files `env` names kept after them.
-export function siteComposeEnvironment({ site, env = process.env, exists = existsSync, read }) {
+// above, the files and the env files `env` names kept after them. `user`: the user the person has in
+// a container, { uid, gid }, or null where the image's own reads their files, as userOn() gives it,
+// which every caller says, since to ask it runs Docker.
+export function siteComposeEnvironment({ site, env = process.env, exists = existsSync, read, user }) {
+  if (user === undefined) throw new TypeError('siteComposeEnvironment() is told the user the person has in a container, or null');
   const core = coreOf(env);
   const own = siteComposeFiles({ site, core, exists, ...(read ? { read } : {}) });
-  const named = (env.COMPOSE_FILE ?? '').split(':').filter((file) => file !== '' && !own.includes(file));
+  const overlay = join(core, 'compose/person.yaml');
+  const inContainer = exists(join(site, 'server.env')) ? null : user;
+  const named = (env.COMPOSE_FILE ?? '').split(':').filter((file) => file !== '' && file !== overlay && !own.includes(file));
   const pins = pinsOf(env);
   const settings = env.COMPOSE_ENV_FILES ? env.COMPOSE_ENV_FILES.split(',').filter(Boolean) : ['.env', 'server.env'].filter((file) => exists(join(site, file)));
   return {
     ...env,
     KONZILO_CORE: core,
     KONZILO_SITE_DIR: site,
-    COMPOSE_FILE: [...own, ...named].join(':'),
+    COMPOSE_FILE: [...own, ...named, ...(inContainer ? [overlay] : [])].join(':'),
     COMPOSE_ENV_FILES: [...settings.filter((file) => file !== pins), pins].join(','),
+    ...(inContainer ? { KONZILO_PERSON_USER: `${inContainer.uid}:${inContainer.gid}`, KONZILO_SITE_STATE: stateOf(site) } : {}),
   };
 }

@@ -4,9 +4,11 @@
 // the site's port and follows the site's folder; `konzilo eject` writes the built-in templates out,
 // and the dev server and the next build take a change to one of them; `konzilo run` runs a script
 // of the site's own that imports the core, and gives back files that are the person's own, whatever
-// their number on Linux; a command that a signal ends takes its container with it; and `konzilo
-// down --volumes` leaves nothing, but for a command that still runs, of which it says so. Chromium
-// alone, since the editor is proved in every engine elsewhere (ADR 0014).
+// their user ID on Linux; a command that a signal ends takes its container with it; and `konzilo
+// down --volumes` leaves nothing, but for a command that still runs, of which it says so; and
+// `konzilo up` starts it all again for a person on Linux of another user ID, whose files the
+// services read a copy of. Chromium alone, since the editor is proved in every engine elsewhere (ADR
+// 0014).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -16,6 +18,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { thisPerson } from '../src/developer/person.js';
 import { hearReloads } from '../src/preview/dev-server.js';
 import { saveSeen } from './lib/saved.js';
 import { buildImages, makeSite, openEditor, signIn } from './lib/site.js';
@@ -209,10 +212,10 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     }
   });
 
-  // On Linux a file is its number's, and a Mac's folder, as Docker mounts it, is anyone's who writes
-  // there, so the site's folder is here a volume, whose files have the numbers Linux gives them, all
+  // On Linux a file is its user ID's, and a Mac's folder, as Docker mounts it, is anyone's who writes
+  // there, so the site's folder is here a volume, whose files have the IDs Linux gives them, all
   // the person's, 1001 of the group 1500, and none of them another's to read.
-  test('gives back what a script wrote as the own files of a person of another number on Linux, and takes them again', () => {
+  test('gives back what a script wrote as the own files of a person of another user ID on Linux, and takes them again', () => {
     const image = `konzilo-builder:${site.name}`;
     const volume = `${site.name}-person`;
     const folder = mkdtempSync(join(tmpdir(), 'konzilo-person-'));
@@ -239,9 +242,11 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     }
   });
 
-  // Last, since it takes the copy down.
+  // What Docker still has of the copy, `kind` 'network' or 'volume', by its names.
+  const left = (kind) => execFileSync('docker', [kind, 'ls', '--filter', `label=com.docker.compose.project=${site.project}`, '--format', '{{.Name}}'], { encoding: 'utf8' }).trim();
+
+  // After the rest, since it takes the copy down.
   test('konzilo down --volumes leaves a developer\'s command that runs, saying so, and nothing once it has ended', async () => {
-    const left = (kind) => execFileSync('docker', [kind, 'ls', '--filter', `label=com.docker.compose.project=${site.project}`, '--format', '{{.Name}}'], { encoding: 'utf8' }).trim();
     const { command: waiting, ended } = await waitingScript();
     const [container] = developing().split(' ');
     const first = konzilo('down', '--volumes');
@@ -253,6 +258,36 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     const second = konzilo('down', '--volumes');
     assert.equal(second.status, 0, second.stderr);
     assert.doesNotMatch(second.stderr, /still runs|ended with it/);
+    assert.deepEqual([left('network'), left('volume')], ['', '']);
+  });
+
+  // The volumes are Linux's own on every system, where a file is its user ID's, so that the services,
+  // which run as 1000, read what the person's container copied only where it is given to them. On
+  // Linux the person is whoever runs this, whose own files these are.
+  const person = process.platform === 'linux' ? thisPerson() : { platform: 'linux', uid: 1001, gid: 1500 };
+  test('konzilo up starts the whole local copy for a person of another user ID on Linux, and takes a change to the site at the next', { skip: person.uid === 1000 && 'user 1000\'s files the services read' }, async () => {
+    const command = (name, ...args) => {
+      const program = `import { ${name} } from '${new URL('../src/developer/local-copy.js', import.meta.url).href}';
+        process.exitCode = ${name}(process.cwd(), ${JSON.stringify(args)}, { env: process.env, log: console.error, say: () => {}, person: ${JSON.stringify(person)} });`;
+      const ran = spawnSync(process.execPath, ['--input-type=module', '--eval', program], { cwd: site.directory, env: { ...site.env }, encoding: 'utf8', maxBuffer: 1 << 26 });
+      assert.equal(ran.status, 0, `${name}: ${ran.stderr.slice(-3000)}`);
+    };
+    const container = (service) => execFileSync('docker', ['ps', '--all', '--filter', `label=com.docker.compose.project=${site.project}`, '--filter', `label=com.docker.compose.service=${service}`, '--format', '{{.ID}}'], { encoding: 'utf8' }).trim();
+    const inBuilder = (script) => execFileSync('docker', ['exec', container('builder'), 'sh', '-c', script], { encoding: 'utf8' }).trim();
+    writeFileSync(file('gone.txt'), 'first');
+    command('up', '--wait-timeout', '300');
+    assert.match(await answering(`${site.origin.site}${PAGE}`, ARTICLE), new RegExp(ARTICLE));
+    assert.equal(inBuilder('cat /site/gone.txt'), 'first');
+    assert.equal(inBuilder('find /site -perm /007 ! -type l | wc -l'), '0', 'no file of the copy is another\'s to read');
+    assert.equal(inBuilder('find /site ! -uid 1000 -name package.json -exec stat -c %u:%g {} +'), `${person.uid}:1000`);
+    const web = container('web');
+    rmSync(file('gone.txt'));
+    writeFileSync(file('src/layouts/Site.astro'), readFileSync(file('src/layouts/Site.astro'), 'utf8').replace('Changed by the developer', 'Changed for the next start'));
+    command('up', '--wait-timeout', '300');
+    assert.match(await answering(`${site.origin.site}${PAGE}`, 'Changed for the next start'), /Changed for the next start/);
+    assert.equal(inBuilder('ls /site/gone.txt 2>/dev/null || echo gone'), 'gone');
+    assert.equal(container('web'), web, 'a container that reads nothing of the site is not made anew');
+    command('down', '--volumes');
     assert.deepEqual([left('network'), left('volume')], ['', '']);
   });
 });
