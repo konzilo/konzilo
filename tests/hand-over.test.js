@@ -257,12 +257,13 @@ async function serverSite({ listed = [failed], named = major } = {}) {
   writeFileSync(join(bin, 'version'), '29.1.0\n');
   writeFileSync(join(bin, 'snapshots'), JSON.stringify({ destination: 'sftp:backup@example.net:/site', snapshots: [{ id: SNAPSHOT, short: SNAPSHOT.slice(0, 8), time: '2026-12-17T03:00:01Z' }] }));
   writeFileSync(join(bin, 'purges'), JSON.stringify({ purges: [] }));
+  // The project is named after the site, as the folder's .env has it, acme where it has none.
   // While the file `wait` is there, it answers nothing, so that the command that asked runs on; and
   // while `fails` is, it fails what holds the words there. The backup's program makes the project's
   // volumes as it first runs, those `makes` holds.
   const [volumes, makes] = [join(bin, 'volumes'), join(bin, 'makes')];
   writeFileSync(makes, '');
-  writeFileSync(join(bin, 'docker'), ['#!/bin/sh', `case " $* " in *" run "*konzilo-backup.js*) [ -s '${volumes}' ] || cat '${makes}' >'${volumes}' ;; *" volume rm "*) grep -vx "$3" '${volumes}' >'${volumes}.new'; mv '${volumes}.new' '${volumes}' ;; esac`, `printf '%s\\n' "$*" >>'${join(bin, 'log')}'`, `[ ! -e '${join(bin, 'wait')}' ] || touch '${join(bin, 'asked')}'`, `while [ -e '${join(bin, 'wait')}' ]; do sleep 0.05; done`, `[ ! -e '${join(bin, 'fails')}' ] || case " $* " in *"$(cat '${join(bin, 'fails')}')"*) cat >/dev/null; echo 'no space left on device' >&2; exit 1 ;; esac`, 'case " $* " in', ...Object.entries(says).map(([asked, file]) => `  *"${asked}"*) cat '${join(bin, file)}' ;;`), '  *) cat >/dev/null ;;', 'esac', ''].join('\n'));
+  writeFileSync(join(bin, 'docker'), ['#!/bin/sh', `case " $* " in *" run "*konzilo-backup.js*) [ -s '${volumes}' ] || cat '${makes}' >'${volumes}' ;; *" volume rm "*) grep -vx "$3" '${volumes}' >'${volumes}.new'; mv '${volumes}.new' '${volumes}' ;; esac`, `printf '%s\\n' "$*" >>'${join(bin, 'log')}'`, `[ ! -e '${join(bin, 'wait')}' ] || touch '${join(bin, 'asked')}'`, `while [ -e '${join(bin, 'wait')}' ]; do sleep 0.05; done`, `[ ! -e '${join(bin, 'fails')}' ] || case " $* " in *"$(cat '${join(bin, 'fails')}')"*) cat >/dev/null; echo 'no space left on device' >&2; exit 1 ;; esac`, 'case " $* " in', ...Object.entries(says).map(([asked, file]) => `  *"${asked}"*) ${file === 'config.json' ? `name=$(sed -n 's/^KONZILO_SITE=//p' .env 2>/dev/null); sed "s/acme/\${name:-acme}/g"` : 'cat'} '${join(bin, file)}' ;;`), '  *) cat >/dev/null ;;', 'esac', ''].join('\n'));
   chmodSync(join(bin, 'docker'), 0o755);
   const start = ({ cwd = site, ...env }, ...args) => spawn(process.execPath, [join(CHECKOUT, 'bin/konzilo.js'), ...args], { cwd, env: {
     PATH: `${bin}:${process.env.PATH}`, HOME: bin, GIT_CONFIG_NOSYSTEM: '1', KONZILO_ON_SERVER: '1', KONZILO_STORE: store, KONZILO_RELEASE: inUse, KONZILO_CORE: core, KONZILO_RELEASE_ADDRESS: listing.address, KONZILO_SIGNING_PUBLIC_KEY: join(bin, 'signing.pub'),
@@ -746,46 +747,46 @@ test('brings a later major\'s backup back by the commands of the refused restore
   }
 });
 
-// No commit made on the folder's own is the backup's, and there is no repository to clone.
-test('says how a backup is brought back into a new folder where the folder of a site with no repository cannot come to its commit', async () => {
+// No commit made on the folder's own is the backup's, and none can be made in one that is no repository.
+// The site is named otherwise than its folder, so its project is no other folder's.
+test('says of a folder that cannot come to a backup\'s commit which commit a copy of it must hold, and leads into no other Compose project', async () => {
   const place = await serverSite({ listed: [later, NEWER] });
-  const { site, bin, publicKey, run } = place;
+  const { site, bin, publicKey, run, runIn } = place;
+  writeFileSync(join(site, '.env'), 'KONZILO_SITE=acme\n');
+  git(site, 'add', '.env');
   const { named, backup } = await backupPastItsCopy(place);
-  const within = join(site, '..');
-  const restoring = `konzilo restore --key ${publicKey} ${SNAPSHOT.slice(0, 8)}`;
-  writeFileSync(join(site, 'server.env'), 'KONZILO_SITE=acme\n');
-  // Its own files kept, the new folder takes the backup's by the release their major needs.
-  const anew = async (commands, holds) => {
-    const [, kept] = /^mv site (site-\d{8}T\d{6}Z)$/.exec(commands[1]) ?? [];
-    assert.deepEqual(commands, [`cd ${within}`, `mv site ${kept}`, 'konzilo new-site site', `cp -p ${kept}/server.env site/`, 'cd site', restoring]);
-    const taken = await type(commands, place);
-    assert.equal(taken.took?.version, NEWER, taken.stderr);
-    assert.deepEqual(taken.took.args, ['restore', '--replace', '--key', publicKey, SNAPSHOT.slice(0, 8)]);
-    assert.equal(readFileSync(join(site, 'server.env'), 'utf8'), 'KONZILO_SITE=acme\n');
-    assert.equal(existsSync(join(within, kept, holds)), true);
-    return join(within, kept);
-  };
-
   git(site, 'commit', '--quiet', '--allow-empty', '--message=Later than the backup\'s');
-  const own = git(site, 'rev-parse', 'HEAD');
+  const project = () => JSON.parse(spawnSync(join(bin, 'docker'), ['compose', 'config', '--format', 'json'], { cwd: site, encoding: 'utf8' }).stdout).name;
+  // The words `refused` ends with, no command after them, and the folder and its project as they were.
+  const says = async (refused, words, why) => {
+    assert.equal(refused.status, 1, `${why}: ${refused.stderr}`);
+    const commands = commandsOf(refused.stderr);
+    await type(commands, place);
+    assert.equal(project(), 'acme', `${why}: the project the site is started as`);
+    assert.deepEqual(commands, [], why);
+    assert.ok(refused.stderr.endsWith(`${words}\n`), `${why}: ${refused.stderr}`);
+  };
+  const lacks = `konzilo: this folder's site repository is not the one the backup was made of: it lacks the commit the backup's is at. Nothing is changed. Restore it in a copy of the site's folder whose Git holds that commit, ${named.slice(0, 8)}`;
+
   const commands = commandsOf((await run('restore', '--key', publicKey)).stderr);
   assert.notEqual(commands[0], `git merge --quiet --ff-only ${named}`);
   await backup();
-  const refused = await type(commands, place, { KONZILO_HANDED_ON: '1' });
-  assert.equal(refused.status, 1, refused.stderr);
-  assert.match(refused.stderr, /^konzilo: this folder's site repository is not the one the backup was made of: it lacks the commit the backup's is at\. Nothing is changed\. If the backup is this site's, /m);
-  await backup({ core: '99.0.0' });
-  const kept = await anew([...commandsOf(refused.stderr), restoring], '.git');
+  await says(await type(commands, place, { KONZILO_HANDED_ON: '1' }), lacks, 'later commits of its own');
+  const restore = () => runIn({ KONZILO_HANDED_ON: '1' }, 'restore', '--replace', '--key', publicKey);
+  writeFileSync(join(bin, 'running'), 'forgejo\nweb\n');
+  await says(await restore(), lacks, 'a site that runs');
+  git(site, 'remote', 'add', 'origin', 'https://git.example.org/site.git');
+  await says(await restore(), `${lacks}, such as a clone of its repository`, 'a site with a repository');
 
-  // A copy of the site's files alone, which can hold no commit.
-  renameSync(site, join(bin, 'taken'));
-  renameSync(kept, site);
-  git(site, 'reset', '--hard', '--quiet', own);
+  // A copy of the site's files alone.
+  await backup({ core: '99.0.0' });
+  writeFileSync(join(bin, 'running'), '');
+  git(site, 'reset', '--hard', '--quiet', 'HEAD~2');
   renameSync(join(site, '.git'), join(bin, 'site.git'));
   const none = await run('restore', '--key', publicKey);
-  assert.equal(none.status, 1, none.stderr);
-  assert.match(none.stderr, /so nothing is changed\. No commit can name 99 in this folder's files: \S.*\. If the backup is this site's, to take its files into a new folder/);
-  await anew(commandsOf(none.stderr), 'package.json');
+  assert.match(none.stderr, /, 99, so nothing is changed\. No commit can name 99 in this folder's files: \S/);
+  await says(none, '. Restore it in a copy of the site\'s folder that is a Git repository', 'no repository');
+  await says(await run('import', '--replace', join(bin, 'site.konzilo')), '. Import it in a copy of the site\'s folder that is a Git repository', 'an import there');
 });
 
 // Its update takes a backup too, which is then the newest, so the restore after it names the one the
