@@ -4,11 +4,11 @@
 // the site's port and follows the site's folder; `konzilo eject` writes the built-in templates out,
 // and the dev server and the next build take a change to one of them; `konzilo run` runs a script
 // of the site's own that imports the core, and gives back files that are the person's own, whatever
-// their number on Linux; a command that a signal ends takes its container with it; and `konzilo
-// down --volumes` leaves nothing, but for a command that still runs, of which it says so; and
-// `konzilo up` starts it all again for a person on Linux whose files the services may not read, who
-// read a copy of them. Chromium alone, since the editor is proved in every engine elsewhere (ADR
-// 0014).
+// their number on Linux; a command that a signal ends takes its container with it, once a script has
+// had its time to end and what it wrote is given back; `konzilo down --volumes` leaves nothing, but
+// for a command that still runs, of which it says so; and `konzilo up` starts it all again for a
+// person on Linux whose files the services may not read, who read a copy of them. Chromium alone,
+// since the editor is proved in every engine elsewhere (ADR 0014).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -185,31 +185,50 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     assert.ok(JSON.parse(readFileSync(file('parts.json'), 'utf8')).length > 0, 'written into the site\'s folder');
   });
 
-  // `konzilo run` of a script that waits until it is ended, once it waits: the command, how it ends,
-  // its status or its signal, and what it has said.
-  const waitingScript = async () => {
+  // `konzilo run` of a script that waits until it is ended, `ends` what it does at a signal, once it
+  // waits: the command, how it ends, its status or its signal, and what it has said.
+  const waitingScript = async (ends = '') => {
     const manifest = JSON.parse(readFileSync(file('package.json'), 'utf8'));
     writeFileSync(file('package.json'), `${JSON.stringify({ ...manifest, scripts: { ...manifest.scripts, wait: 'node wait.mjs' } }, null, 2)}\n`);
-    writeFileSync(file('wait.mjs'), "console.log('the script waits');\nsetTimeout(() => {}, 600_000);\n");
+    writeFileSync(file('wait.mjs'), `import { writeFileSync } from 'node:fs';\nwriteFileSync('begun.txt', String(Date.now()));\nfor (const signal of ['SIGTERM', 'SIGHUP']) process.on(signal, () => { ${ends || 'process.exit(0);'} });\nconsole.log('the script waits');\nsetTimeout(() => {}, 600_000);\n`);
     const waiting = spawn(process.execPath, [join(core, 'bin/konzilo.js'), 'run', 'wait'], { cwd: site.directory, env: { ...site.env }, stdio: ['ignore', 'pipe', 'pipe'] });
-    const ended = new Promise((resolve) => waiting.once('exit', (status, by) => resolve(by ?? status)));
+    const ended = new Promise((resolve) => waiting.once('close', (status, by) => resolve(by ?? status)));
     let words = '';
     for (const stream of [waiting.stdout, waiting.stderr]) stream.on('data', (chunk) => { words += chunk; });
     for (const deadline = Date.now() + 60_000; !words.includes('the script waits') && Date.now() < deadline;) await new Promise((go) => setTimeout(go, 100));
     assert.match(words, /the script waits/);
     return { command: waiting, ended, words: () => words };
   };
+  const written = (name) => (existsSync(file(name)) ? readFileSync(file(name), 'utf8') : null);
 
   // As a program stops a command, and as a terminal window that is closed ends what runs in it.
-  test('a command that SIGTERM or SIGHUP ends takes its container with it, and ends by that signal', async () => {
+  test('a script that SIGTERM or SIGHUP ends has time to clean up, and what it wrote is given back; its container goes, and the command ends by that signal', async () => {
     for (const signal of ['SIGTERM', 'SIGHUP']) {
-      const { command: waiting, ended, words } = await waitingScript();
+      const { command: waiting, ended, words } = await waitingScript("setTimeout(() => { writeFileSync('cleaned.txt', signal); process.exit(0); }, 700);");
       waiting.kill(signal);
       const late = setTimeout(() => waiting.kill('SIGKILL'), 30_000);
       assert.equal(await ended, signal, words());
       clearTimeout(late);
+      assert.equal(written('cleaned.txt'), signal, words());
+      assert.match(words(), /gave back to the site's folder what wait wrote: begun\.txt, cleaned\.txt/);
       assert.equal(developing(), '', signal);
     }
+  });
+
+  test('a script that takes no notice of a signal is killed at the next, and what it wrote is given back', async () => {
+    rmSync(file('begun.txt'));
+    const { command: waiting, ended, words } = await waitingScript('console.log("told");');
+    waiting.kill('SIGTERM');
+    await new Promise((go) => setTimeout(go, 1500));
+    assert.equal(waiting.signalCode, null, 'it has its time');
+    const from = Date.now();
+    waiting.kill('SIGTERM');
+    const late = setTimeout(() => waiting.kill('SIGKILL'), 30_000);
+    assert.equal(await ended, 'SIGTERM', words());
+    clearTimeout(late);
+    assert.ok(Date.now() - from < 8000, 'the wait is over at once');
+    assert.ok(written('begun.txt'), words());
+    assert.equal(developing(), '');
   });
 
   // On Linux a file is its number's, and a Mac's folder, as Docker mounts it, is anyone's who writes

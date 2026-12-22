@@ -7,7 +7,9 @@
 // `dev` is Astro's dev server at KONZILO_PORT_DEV, the copy following the site's folder, so that a
 // save there reloads its pages, and the copy made again where the site's packages or its Astro
 // configuration change; `build` Astro's build, its pages given back to the site's dist/; `run` the
-// site's own script, what it wrote given back to the site's folder.
+// site's own script, what it wrote given back to the site's folder, also where a signal ends it,
+// once it has had its time to end (src/developer/script-end.js). A signal ends the rest at once, and
+// gives nothing back.
 //
 //   node konzilo-develop.js dev [<option of astro dev>...]
 //   node konzilo-develop.js build [<option of astro build>...]
@@ -21,9 +23,11 @@ import { fileURLToPath } from 'node:url';
 import { CONFIG_FILES } from '../src/astro/site-config.js';
 import { holdsOwnTemplates, templateEntries } from '../src/built-in-templates.js';
 import { filesOf, followSite, writeBack } from '../src/developer/follow.js';
-import { astroIn, scriptIn } from '../src/developer/in-image.js';
+import { astroIn } from '../src/developer/in-image.js';
 import { DEV_PORT, runRequest } from '../src/developer/develop.js';
+import { ENDS } from '../src/developer/ending.js';
 import { workFolderOf } from '../src/developer/person.js';
+import { runScript } from '../src/developer/script-end.js';
 import { prepareSiteCode } from '../src/site-code.js';
 
 const SITE = '/site';
@@ -75,7 +79,10 @@ if (command === 'run') {
   }
   const { script, rest } = request;
   const before = filesOf(COPY);
-  const status = scriptIn(COPY, script, rest, env);
+  // From here to the end no signal ends this program itself, which has what the script wrote to give
+  // back, whole.
+  for (const signal of ENDS) process.on(signal, () => {});
+  const { status } = await runScript(COPY, script, rest, env, { log });
   const given = writeBack({ copy: COPY, site: SITE, before, laid });
   if (given.length > 0) log(`gave back to the site's folder what ${script} wrote: ${given.join(', ')}`);
   process.exit(status);

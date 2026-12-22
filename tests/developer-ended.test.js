@@ -3,30 +3,50 @@
 // command's container with it, so that no dev server goes on unseen and holds the site's port, and
 // the command ends by that signal, as its exit status says. A stand-in Docker plays Compose both as
 // it is in a terminal, where it goes on until its container is gone, and as it is without one, where
-// it ends at the signal and leaves its container running.
+// it ends at the signal and leaves its container running. A script of `konzilo run`'s is asked to end,
+// and has time to (script-end.js), before its container is removed.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { parse } from 'yaml';
+
 const core = fileURLToPath(new URL('../', import.meta.url)).replace(/\/$/, '');
 
 // It keeps its containers as files in `containers` beside it: `docker compose run` makes one of the
 // name it is given and stays until that is gone, exiting 137 then, or with the status in the file
-// `status`, where one is, at once; `docker rm --force <name>` removes one.
+// `status`, where one is, at once; `docker rm --force <name>` removes one. `docker stop` waits until the
+// one it names has ended, which it does after the ms in the file `ends`, where that is, and not by
+// itself where it is not; `docker kill` ends one at once where the file `hurries` is. A container that
+// ends by itself has given back what its script wrote, which Compose, still there, says. What Docker
+// is asked is in the file `asked`.
 const DOCKER = `#!/usr/bin/env node
-const { existsSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const beside = (name) => join(__dirname, name);
 const args = process.argv.slice(2);
+if (args[0] !== 'info') appendFileSync(beside('asked'), (args[0] === 'compose' ? 'run' : args.slice(0, -1).join(' ')) + '\\n');
+const named = join(beside('containers'), args.at(-1));
+const endsByItself = () => { writeFileSync(beside('given'), ''); rmSync(named, { force: true }); };
 if (args[0] === 'info') {
   console.log('[name=userns]');
 } else if (args[0] === 'rm') {
-  rmSync(join(beside('containers'), args.at(-1)), { force: true });
+  if (existsSync(beside('going'))) {
+    rmSync(beside('going'));
+    process.exit(1);
+  }
+  rmSync(named, { force: true });
+} else if (args[0] === 'stop') {
+  if (!existsSync(named)) process.exit(1);
+  if (existsSync(beside('ends'))) setTimeout(endsByItself, Number(readFileSync(beside('ends'), 'utf8')));
+  setInterval(() => { if (!existsSync(named)) process.exit(0); }, 20);
+} else if (args[0] === 'kill') {
+  if (existsSync(beside('hurries'))) endsByItself();
 } else {
   const container = join(beside('containers'), args[args.indexOf('--name') + 1]);
   const leaves = existsSync(beside('leaves'));
@@ -36,7 +56,11 @@ if (args[0] === 'info') {
     rmSync(container);
     process.exit(Number(readFileSync(beside('status'), 'utf8')));
   }
-  setInterval(() => { if (!existsSync(container)) process.exit(137); }, 20);
+  setInterval(() => {
+    if (existsSync(container)) return;
+    if (existsSync(beside('given'))) console.error('gave back what the script wrote');
+    process.exit(137);
+  }, 20);
 }
 `;
 
@@ -59,20 +83,25 @@ describe('a developer\'s command that a signal ends', () => {
   });
   after(() => rmSync(root, { recursive: true, force: true }));
   beforeEach(() => {
-    for (const name of ['leaves', 'status']) rmSync(join(bin, name), { force: true });
+    for (const name of ['leaves', 'going', 'status', 'ends', 'hurries', 'given', 'asked']) rmSync(join(bin, name), { force: true });
     rmSync(join(bin, 'containers'), { recursive: true });
     mkdirSync(join(bin, 'containers'));
   });
 
   const containers = () => readdirSync(join(bin, 'containers'));
-  // Konzilo's command `args`, sent `signal` once its container runs: { status, signal }, how it ended.
-  const run = async (args, signal = null) => {
-    const child = spawn(process.execPath, [join(core, 'bin/konzilo.js'), ...args], { cwd: site, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, KONZILO_CORE: core, KONZILO_SITE_DIR: site }, stdio: 'ignore' });
-    const ended = new Promise((resolve) => child.once('exit', (status, by) => resolve({ status, signal: by })));
+  const asked = () => readFileSync(join(bin, 'asked'), 'utf8').trim().split('\n');
+  // Konzilo's command `args`, sent `signal` once its container runs, or its whole group where `group`
+  // is set, and `later`, { after, signal }, that long after it: { status, signal }, how it ended.
+  const run = async (args, signal = null, { group = false, later = null, says = () => {} } = {}) => {
+    const child = spawn(process.execPath, [join(core, 'bin/konzilo.js'), ...args], { cwd: site, detached: group, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, KONZILO_CORE: core, KONZILO_SITE_DIR: site }, stdio: ['ignore', 'ignore', 'pipe'] });
+    child.stderr.on('data', says);
+    const ended = new Promise((resolve) => child.once('close', (status, by) => resolve({ status, signal: by })));
     if (signal !== null) {
       for (const by = Date.now() + 10_000; containers().length === 0 && Date.now() < by;) await new Promise((go) => setTimeout(go, 20));
       assert.equal(containers().length, 1, `${args.join(' ')} runs its container`);
-      child.kill(signal);
+      if (group) process.kill(-child.pid, signal);
+      else child.kill(signal);
+      if (later) setTimeout(() => (group ? process.kill(-child.pid, later.signal) : child.kill(later.signal)), later.after);
     }
     const late = setTimeout(() => child.kill('SIGKILL'), 10_000);
     try {
@@ -84,6 +113,7 @@ describe('a developer\'s command that a signal ends', () => {
 
   for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) {
     test(`takes its container with it, and ends by ${signal}`, async () => {
+      writeFileSync(join(bin, 'ends'), '0');
       for (const args of COMMANDS) {
         assert.deepEqual(await run(args, signal), { status: null, signal }, args.join(' '));
         assert.deepEqual(containers(), [], args.join(' '));
@@ -93,9 +123,85 @@ describe('a developer\'s command that a signal ends', () => {
 
   test('takes its container with it where Compose ends at the signal and leaves it running', async () => {
     writeFileSync(join(bin, 'leaves'), '');
+    writeFileSync(join(bin, 'ends'), '0');
     for (const args of COMMANDS) {
       assert.deepEqual(await run(args, 'SIGTERM'), { status: null, signal: 'SIGTERM' }, args.join(' '));
       assert.deepEqual(containers(), [], args.join(' '));
+    }
+  });
+
+  // The container is asked by the signal, with more than the ten seconds the script has in it, and
+  // Compose, whose words are the container's, is left to say what was given back.
+  for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) {
+    test(`asks a script's container to end by ${signal}, and waits until what the script wrote is given back`, async () => {
+      writeFileSync(join(bin, 'ends'), '1200');
+      let said = '';
+      const from = Date.now();
+      assert.deepEqual(await run(['run', 'check'], signal, { says: (chunk) => { said += chunk; } }), { status: null, signal });
+      assert.ok(Date.now() - from >= 1200);
+      assert.deepEqual(asked().slice(0, 2), ['run', `stop --signal ${signal} -t 20`]);
+      assert.match(said, /gave back what the script wrote/);
+      assert.deepEqual(containers(), []);
+    });
+  }
+
+  test('gives a script\'s container the same time whoever has Docker stop it', () => {
+    const { services } = parse(readFileSync(join(core, 'compose/compose.yaml'), 'utf8'), { merge: true });
+    assert.equal(services.develop.stop_grace_period, '20s');
+    assert.equal(services.develop.init, true, 'whose signals the image\'s program takes as the leader of its group');
+  });
+
+  // Compose hands on a signal to the whole group, as Ctrl-C with no terminal for the container is, and
+  // then ends: the script would be told twice, and what it says as it ends be lost.
+  test('keeps Compose from a signal to the whole group, where a script\'s container has no terminal', async () => {
+    writeFileSync(join(bin, 'leaves'), '');
+    writeFileSync(join(bin, 'ends'), '600');
+    let said = '';
+    assert.deepEqual(await run(['run', 'check'], 'SIGINT', { group: true, says: (chunk) => { said += chunk; } }), { status: null, signal: 'SIGINT' });
+    assert.match(said, /gave back what the script wrote/);
+    assert.deepEqual(containers(), []);
+  });
+
+  test('hands a second signal on, which ends the wait at once', async () => {
+    writeFileSync(join(bin, 'hurries'), '');
+    const from = Date.now();
+    assert.deepEqual(await run(['run', 'check'], 'SIGINT', { later: { after: 800, signal: 'SIGTERM' } }), { status: null, signal: 'SIGINT' });
+    assert.ok(Date.now() - from < 5000, 'waits no longer');
+    assert.deepEqual(asked().slice(0, 3), ['run', 'stop --signal SIGINT -t 20', 'kill --signal SIGTERM']);
+    assert.ok(existsSync(join(bin, 'given')));
+    assert.deepEqual(containers(), []);
+  });
+
+  // As Ctrl-C twice where the output goes to another program: Docker's own command, which waits for
+  // the container, is not ended by it, so that the container still gives back what it has.
+  test('keeps Docker\'s own command from a second signal to the whole group', async () => {
+    writeFileSync(join(bin, 'ends'), '1500');
+    assert.deepEqual(await run(['run', 'check'], 'SIGINT', { group: true, later: { after: 800, signal: 'SIGINT' } }), { status: null, signal: 'SIGINT' });
+    assert.ok(existsSync(join(bin, 'given')));
+    assert.deepEqual(asked().filter((line) => line.startsWith('rm')).length, 1, 'removed once, after it has ended');
+  });
+
+  test('removes a script\'s container by force where Docker does not end it', async () => {
+    assert.deepEqual(await run(['run', 'check'], 'SIGTERM', { later: { after: 800, signal: 'SIGTERM' } }), { status: null, signal: 'SIGTERM' });
+    assert.ok(asked().includes('rm --force'));
+    assert.deepEqual(containers(), []);
+  });
+
+  // Docker removes a container that has ended by itself, and refuses a removal while it does: file
+  // `going`, once.
+  test('ends only once Docker says that the container is gone', async () => {
+    writeFileSync(join(bin, 'ends'), '0');
+    writeFileSync(join(bin, 'going'), '');
+    await run(['run', 'check'], 'SIGTERM');
+    assert.equal(asked().filter((line) => line.startsWith('rm')).length, 2);
+  });
+
+  test('ends konzilo dev and konzilo build at once, whose container is asked nothing', async () => {
+    writeFileSync(join(bin, 'ends'), '5000');
+    for (const args of [['dev'], ['build']]) {
+      rmSync(join(bin, 'asked'), { force: true });
+      await run(args, 'SIGTERM');
+      assert.deepEqual([...new Set(asked())], ['run', 'rm --force'], args.join(' '));
     }
   });
 
