@@ -932,6 +932,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
       await session.browser.close();
     }
   });
+
   // Another account than the one that owns the site (ADR 0013), while a newer release than the one
   // the site runs is out: the launcher refuses it each command that changes the site before it takes
   // any release, and the command it gives, typed as it stands, lists the backups as that account
@@ -945,8 +946,11 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     // What the store holds, each file with its size and when it was written, and what root's home does.
     const stored = async () => live.run(`find ${PLACES.store} -type f -printf '%p %s %T@\\n' | sort | sha256sum`, { quiet: true });
     const inRootsHome = async () => live.run('find /root/.local /root/.config -path "*konzilo*" 2>/dev/null || true', { quiet: true });
+    // The snapshots listed in what a command said, whatever the signatures' check says beside them.
+    const listed = (said) => said.split('\n').filter((line) => /^[0-9a-f]{8} {2}/.test(line));
     const list = 'konzilo restore --list';
-    const before = [await headOn(), await inUse(), await stored()];
+    const runs = [await headOn(), await inUse()];
+    const store = await stored();
     for (const command of ['konzilo start', 'konzilo update', 'konzilo import --replace site.konzilo', 'konzilo restore --replace']) {
       const { status, said } = await as(command);
       assert.equal(status, 1, said);
@@ -954,14 +958,16 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     }
     const { status, said } = await as(list);
     assert.equal(status, 0, said);
-    assert.match(said, new RegExp(`^${snapshot.slice(0, 8)} `, 'm'));
+    assert.ok(listed(said).some((line) => line.startsWith(snapshot.slice(0, 8))), said);
     assert.equal(await inRootsHome(), '');
     const other = await as(list, 'site-backup');
     assert.equal(other.status, 1, other.said);
     assert.match(other.said, /^konzilo: konzilo restore --list cannot list the site's backups as this account: \S+ cannot be (read|run), permission denied\. Nothing of the site is changed\. Run it as the account that owns the site's folder, konzilo:\n/);
+    // Neither wrote in the owner's store, which the owner's own commands do.
+    assert.equal(await stored(), store);
     // The command each is given, as it stands, by root, who may use sudo.
-    assert.equal(await live.run(other.said.split('\n')[1], { quiet: true }), said);
-    assert.deepEqual([await headOn(), await inUse(), await stored()], before);
+    assert.deepEqual(listed(await live.run(other.said.split('\n')[1], { quiet: true })), listed(said));
+    assert.deepEqual([await headOn(), await inUse()], runs);
   });
 
   // A newer major (ADR 0011, ADR 0013), on the second server, which the restore brought the site
