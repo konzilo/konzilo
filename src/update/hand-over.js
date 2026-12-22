@@ -35,7 +35,6 @@ import { LauncherRefusal, siteOf } from '../launcher/site.js';
 import { commandOf, coreOf, failedReleases, FetchFailure, fetchRelease, nodeFromImage, holdRelease, recordFailed, recordUse, siteRecord, stored, storeOf } from '../launcher/store.js';
 import { stashAsPatch } from '../archive/changes-aside.js';
 import { restoreArguments, restoreRequest } from '../archive/command.js';
-import { intoNewFolder } from '../archive/new-folder.js';
 import { Refusal } from '../archive/refusal.js';
 import { trackedChanges } from '../archive/site-repository.js';
 import { coreVersion } from '../archive/version.js';
@@ -272,8 +271,9 @@ export function commandHandOver({ folder, args, env = process.env, running = cor
           // The refused command as it was asked, but a restore of the snapshot it had chosen, since any
           // backup taken meanwhile, an update's own among them, is newer.
           const again = typed(...(command === 'restore' ? restoreArguments({ ...restoreRequest(args.slice(1)), snapshot }) : args));
+          const unlike = `${why}, and the site's files name ${named}, another major than that of Konzilo ${core}, ${major}, so nothing is changed`;
           const said = (what, ...commands) => new HandOverRefusal([
-            `${why}, and the site's files name ${named}, another major than that of Konzilo ${core}, ${major}, so nothing is changed. ${way(what, ...commands, again)}`,
+            `${unlike}. ${way(what, ...commands, again)}`,
             ...(commands[0] === 'git stash' ? ['The changes come back by git stash pop'] : []),
             ...(runs && command === 'restore' ? [`The next backup at its time may let go of the snapshot ${snapshot}, so run them before it.`] : []),
           ].join('\n'));
@@ -292,8 +292,7 @@ export function commandHandOver({ folder, args, env = process.env, running = cor
               steps = [`git merge --quiet --ff-only ${gitOf(folder).writeMajor(major)}`];
             } catch (error) {
               // As where the folder is no repository.
-              const anew = intoNewFolder(folder);
-              throw said(`No commit can name ${major} in this folder's files: ${lastWords(error)}. If the ${what} is this site's, to ${anew.what}, run:`, ...anew.commands);
+              throw new HandOverRefusal(`${unlike}. No commit can name ${major} in this folder's files: ${lastWords(error)}. ${command === 'restore' ? 'Restore' : 'Import'} it in a copy of the site's folder that is a Git repository`);
             }
           }
           const take = runs ? `take the site to ${major} first` : `name ${major} in the site's files, as engines.konzilo in package.json, so that the newest release of ${major} takes the ${command}`;

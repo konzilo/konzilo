@@ -36,13 +36,11 @@ import { SCRUBBED_IMPORT } from '../imported-people.js';
 import { compareMajors, majorOf } from '../launcher/pick.js';
 import { isLocalName } from '../local-names.js';
 import { gitOf } from '../update/site-git.js';
-import { way } from '../update/way.js';
 import { changesAsPatch } from './changes-aside.js';
 import { CARRIED, dockerOf, ended } from './compose-project.js';
 import { folderTar } from './files.js';
 import { forgejoVolume, IMPORT_FOLDER } from './forgejo-data.js';
 import { readArchive } from './index.js';
-import { intoNewFolder } from './new-folder.js';
 import { ownFolder } from './own-folder.js';
 import { ArchiveRefusal, Refusal } from './refusal.js';
 import { archiveFiles, bundleHead, holdsCommit, holdsNewSiteAlone, madeByNewSite, takeArchiveFiles, trackedChanges } from './site-repository.js';
@@ -147,13 +145,14 @@ export const steps = {
 // whether the folder holds the commit the archive's site repository is at, which tells the site
 // the archive was made of from another, whatever either is named, or may take the archive's files.
 // `changed`: the files changed by hand that alone keep a server's folder from taking them, and
-// `aside` how they are set aside, for the words. `anew`: the way into a new folder, as
-// intoNewFolder() gives it, where the site has no repository to clone, or null. An archive that
-// names no host is no local copy's. `source`: what the person gave, an archive or a backup.
-export function refusalOf(manifest, project, { bundled, changed = [], aside = 'Set those changes aside by git stash, which git stash pop brings back, and run it again', anew = null, source = 'archive' }) {
+// `aside` how they are set aside, for the words. `commit`: the first of the ID of the commit the
+// archive's site repository is at, and `repository` whether the folder's site has one to clone. An
+// archive that names no host is no local copy's. `source`: what the person gave, an archive or a
+// backup.
+export function refusalOf(manifest, project, { bundled, changed = [], aside = 'Set those changes aside by git stash, which git stash pop brings back, and run it again', commit = '', repository = false, source = 'archive' }) {
   if (!manifest.holds.includes('site')) return 'this archive holds the release in use alone, the site\'s published pages, and cannot be imported. Put release/pages on any static web host, as its README.md says';
   if (!bundled && changed.length > 0) return `this folder's site repository is not the one the ${source} was made of. The ${source}'s files would take the place of this folder's, which konzilo new-site made, but these have been changed by hand since: ${changed.join(', ')}. Nothing is changed. ${aside}`;
-  if (!bundled) return `this folder's site repository is not the one the ${source} was made of: it lacks the commit the ${source}'s is at. ${anew ? `Nothing is changed. ${way(`If the ${source} is this site's, to ${anew.what}, run this, and then run it again:`, ...anew.commands)}` : source === 'backup' ? 'Nothing is changed. Restore it in a clone of that site\'s own repository' : 'Clone the archive\'s own, git clone site.bundle, and import it there'}`;
+  if (!bundled) return `this folder's site repository is not the one the ${source} was made of: it lacks the commit the ${source}'s is at. ${source === 'backup' ? `Nothing is changed. Restore it in a copy of the site's folder whose Git holds that commit, ${commit}${repository ? ', such as a clone of its repository' : ''}` : 'Clone the archive\'s own, git clone site.bundle, and import it there'}`;
   if (manifest.kind === 'whole' && manifest.hosts.length > 0 && manifest.hosts.every(isLocalName) && !project.local) {
     return `this whole archive is of a local copy, whose passwords are in its site repository for anyone to read, and this site answers on ${project.hosts.join(', ')}, which is no local copy. Export the local copy scrubbed, so that people set new passwords here`;
   }
@@ -205,7 +204,6 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
       if (existing.length === 0 || replace) return existing;
       throw new ImportRefusal(`this site's Compose project, ${project.name}, holds data already, in ${existing.join(', ')}. Give --replace to stop it and replace its data with the archive's, or import into a project of its own`);
     };
-    const runs = () => docker.compose('ps', '--services', '--status', 'running').trim() !== '';
     let manifest;
     try {
       manifest = await readArchive(resolve(file), { into: unpacked, core: coreVersion(), forgejo: project.forgejo, unlock });
@@ -213,17 +211,16 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
       if (!laterOf || !(error instanceof ArchiveRefusal) || error.core === null) throw error;
       // Asked here, since the release it is handed to is told to replace what is there.
       holding();
-      throw new LaterRelease(await laterOf({ core: error.core, takesFiles: await mayTakeFiles(), changedAlone: await changedAlone(), runs: runs() }));
+      throw new LaterRelease(await laterOf({ core: error.core, takesFiles: await mayTakeFiles(), changedAlone: await changedAlone(), runs: docker.compose('ps', '--services', '--status', 'running').trim() !== '' }));
     }
     const bundle = join(unpacked, 'site.bundle');
     const site = manifest.holds.includes('site');
-    const bundled = site && await holdsCommit(folder, await bundleHead(bundle, work));
+    const commit = site ? await bundleHead(bundle, work) : '';
+    const bundled = site && await holdsCommit(folder, commit);
     const takesFiles = site && !bundled && await mayTakeFiles();
     // An archive of an earlier major is handed to a release of it, as its files name it.
     const earlier = compareMajors(majorOf(manifest.core), majorOf(coreVersion())) < 0;
-    // A server's site that does not run, of no repository, which a backup may be brought back to anew.
-    const mayGoAnew = () => serversOwn && source === 'backup' && gitOf(folder).remote() === null && !runs();
-    const refusal = refusalOf(manifest, project, { source, bundled: bundled || takesFiles, changed: site && !bundled && !takesFiles ? await changedAlone() : [], anew: site && !bundled && !takesFiles && mayGoAnew() ? intoNewFolder(folder) : null, ...(earlier ? { aside: changesAsPatch(folder, { source }) } : {}) });
+    const refusal = refusalOf(manifest, project, { source, bundled: bundled || takesFiles, changed: site && !bundled && !takesFiles ? await changedAlone() : [], commit: commit.slice(0, 8), repository: gitOf(folder).remote() !== null, ...(earlier ? { aside: changesAsPatch(folder, { source }) } : {}) });
     if (refusal) throw new ImportRefusal(refusal);
     const existing = holding();
     if (!project.instancePassword) throw new ImportRefusal('this site\'s Compose project names no instance password, instance-password, among its secrets');
