@@ -27,7 +27,9 @@
 //   dependencies are installed from something else than they were; or `unsure`, for they are not, but
 //   nothing tells what the copy should hold, as in one an earlier release made.
 // - `begin`, once the site's code is in the install's folder, readies that for npm.
-// - `take`, once npm has ended there, notes what it made and what it was installed from, and puts it
+// - `check`, once npm has ended there, refuses an install that lacks what a copy nothing has changed
+//   for has.
+// - `take`, after that, notes what it made and what it was installed from, and puts it
 //   in the copy's place.
 // - `clear`, before the site's code is copied into a copy that is kept, takes away what is no longer
 //   to be there; from a copy without a note, nothing.
@@ -42,7 +44,7 @@ const LOCK = 'package-lock.json';
 const RECORD = 'node_modules/.konzilo-installed-from';
 const NOTE = 'node_modules/.konzilo-made-by-install';
 
-const COMMANDS = { standing, begin, take, clear };
+const COMMANDS = { standing, begin, check, take, clear };
 const [command, siteFolder, workFolder, installedFrom, ...options] = process.argv.slice(2);
 if (!Object.hasOwn(COMMANDS, command) || !installedFrom) {
   console.error(`usage: site-copy.js ${Object.keys(COMMANDS).join('|')} <the site's folder> <the work folder> <what it is installed from> [--exclude=./<name>]...`);
@@ -122,6 +124,31 @@ function begin() {
   const npms = note === null ? record !== null : note.files.includes(LOCK);
   if (npms && !there(join(site, LOCK)) && existsSync(join(copy, LOCK))) copyFileSync(join(copy, LOCK), join(install, LOCK));
   writeFileSync(BEGUN, '');
+}
+
+// The packages the lock at `path` names, each by its folder, or null where there is no such lock.
+function packagesOf(path) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')).packages ?? {};
+  } catch {
+    return null;
+  }
+}
+
+// Each optional package in `folder`, by npm's own account of what it installed there.
+const optionalIn = (folder) => Object.entries(packagesOf(join(folder, 'node_modules/.package-lock.json')) ?? {}).filter(([, { optional }]) => optional).map(([path]) => path);
+
+// npm ends well where it could not fetch an optional package, as many hold a program for one
+// platform, and leaves it out. Installed from the same, a copy has the same, so one that the site
+// still names is missing for that alone.
+function check() {
+  if (record !== installedFrom) return;
+  const named = packagesOf(join(install, LOCK));
+  const has = new Set(optionalIn(install));
+  const lacks = optionalIn(copy).filter((path) => !has.has(path) && (named === null || Object.hasOwn(named, path)));
+  if (lacks.length === 0) return;
+  console.error(`npm could not fetch ${lacks.join(', ')}, which the copy has`);
+  process.exitCode = 1;
 }
 
 function take() {

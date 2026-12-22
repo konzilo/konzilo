@@ -5,8 +5,10 @@
 // that import the core. The build, the live preview, which is Astro's dev server and reloads after a
 // change to a component, the data source and the script each take the image's core and Astro, all
 // of them find one Astro, the image's, npm installs no second one in any work copy, and a second
-// start with nothing changed installs nothing. What is taken out of the site's code is gone from
-// the site at the next start.
+// start with nothing changed installs nothing. What an install makes among the site's code, in a
+// workspace's folder and in public/, stays there from start to start. What is taken out of the site's
+// code is gone from the site at the next start, also from a copy that an earlier release made, which
+// is installed once more.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -28,7 +30,23 @@ const ARTICLE_TITLE = 'Golden harbours and the harbour';
 const ASTRO_FILE = "import { fileURLToPath } from 'node:url';\n\nexport const astroFile = () => fileURLToPath(import.meta.resolve('astro/package.json'));\n";
 const PACKAGES = { 'peer-required': {}, 'peer-optional': { peerDependenciesMeta: { astro: { optional: true } } } };
 
+// What npm and install scripts make among the site's code: a workspace that needs another version of
+// a package than the site, which npm keeps in the workspace's folder, and whose dist/ its `prepare`
+// writes; and a package whose postinstall writes a file into the site's public/.
+const INSTALLED = {
+  'packages/tint-1/package.json': JSON.stringify({ name: 'tint', version: '1.0.0', type: 'module', exports: './index.js' }),
+  'packages/tint-1/index.js': "export default 'one';\n",
+  'packages/tint-2/package.json': JSON.stringify({ name: 'tint', version: '2.0.0', type: 'module', exports: './index.js' }),
+  'packages/tint-2/index.js': "export default 'two';\n",
+  'workspaces/mark/package.json': JSON.stringify({ name: 'mark', version: '1.0.0', type: 'module', exports: './dist/index.js', scripts: { prepare: 'node make.js' }, dependencies: { tint: 'file:../../packages/tint-1' } }),
+  'workspaces/mark/make.js': "import { mkdirSync, writeFileSync } from 'node:fs';\n\nmkdirSync('dist', { recursive: true });\nwriteFileSync('dist/index.js', \"import tint from 'tint';\\n\\nexport default `made with ${tint}`;\\n\");\n",
+  'packages/worker/package.json': JSON.stringify({ name: 'worker', version: '1.0.0', scripts: { postinstall: 'node put.js' } }),
+  'packages/worker/put.js': "const { mkdirSync, writeFileSync } = require('node:fs');\n\nmkdirSync(`${process.env.INIT_CWD}/public`, { recursive: true });\nwriteFileSync(`${process.env.INIT_CWD}/public/worker.txt`, 'put there by a package\\n');\n",
+};
+const MADE = ['public/worker.txt', 'workspaces/mark/dist/index.js', 'workspaces/mark/node_modules/tint/package.json'];
+
 const FILES = {
+  ...INSTALLED,
   ...Object.fromEntries(Object.entries(PACKAGES).flatMap(([name, meta]) => [
     [`packages/${name}/package.json`, JSON.stringify({ name, version: '1.0.0', type: 'module', exports: { '.': './index.js', './Badge.astro': './Badge.astro' }, files: ['index.js', 'Badge.astro'], peerDependencies: { astro: '>=6' }, ...meta })],
     [`packages/${name}/index.js`, ASTRO_FILE],
@@ -43,6 +61,8 @@ const FILES = {
     "import { astroFile as optional } from 'peer-optional';",
     "import RequiredBadge from 'peer-required/Badge.astro';",
     "import OptionalBadge from 'peer-optional/Badge.astro';",
+    "import mark from 'mark';",
+    "import tint from 'tint';",
     '',
     'const fromSite = createRequire(`${process.cwd()}/package.json`);',
     'const files = {',
@@ -55,6 +75,7 @@ const FILES = {
     '<p id="component-mark">first</p>',
     '<RequiredBadge text="drawn" />',
     '<OptionalBadge text="drawn" />',
+    '<p>The mark is {mark}, the site {tint}.</p>',
     '<pre id="astro-files">{JSON.stringify(files)}</pre>',
     '',
   ].join('\n'),
@@ -107,7 +128,8 @@ describe('a site that takes the core and Astro from the image', () => {
     };
     for (const [path, text] of Object.entries(FILES)) write(path, text);
     const manifest = JSON.parse(readFileSync(join(site.directory, 'package.json'), 'utf8'));
-    manifest.dependencies = Object.fromEntries(Object.keys(PACKAGES).map((name) => [name, `file:./packages/${name}`]));
+    manifest.dependencies = { ...Object.fromEntries([...Object.keys(PACKAGES), 'worker'].map((name) => [name, `file:./packages/${name}`])), tint: 'file:./packages/tint-2' };
+    manifest.workspaces = ['workspaces/*'];
     write('package.json', `${JSON.stringify(manifest, null, 2)}\n`);
     const description = JSON.parse(readFileSync(join(site.directory, 'site-description.json'), 'utf8'));
     description.sources = { proof: { label: 'Proof', module: 'sources/proof.js', types: ['report'], every: 1440, staleAfter: 1440 } };
@@ -134,6 +156,7 @@ describe('a site that takes the core and Astro from the image', () => {
     const html = await answer.text();
     assert.deepEqual(filesOf(html), ONE);
     for (const name of Object.keys(PACKAGES)) assert.ok(html.includes(`${name}-badge`), name);
+    assert.ok(html.includes('The mark is made with one, the site two.'));
   });
 
   test('installs only the site\'s own packages in each work copy, with no Astro and no core but the links to the image\'s', async () => {
@@ -198,7 +221,10 @@ describe('a site that takes the core and Astro from the image', () => {
     });
   });
 
-  test('installs nothing at a second start with nothing changed, and keeps the links', () => {
+  // What an install made that is not in the copy of `service`.
+  const lost = (service) => MADE.filter((path) => inCopy(service, `test -f ${path} && echo yes || true`).trim() !== 'yes');
+
+  test('installs nothing at a second start with nothing changed, and keeps the links and what the install made among the code', () => {
     const record = 'stat -c %Y node_modules/.konzilo-installed-from';
     const before = Object.fromEntries(['builder', 'preview'].map((service) => [service, inCopy(service, record)]));
     site.compose('stop', 'builder', 'preview');
@@ -206,22 +232,29 @@ describe('a site that takes the core and Astro from the image', () => {
     for (const [service, made] of Object.entries(before)) {
       assert.equal(inCopy(service, record), made, service);
       assert.equal(inCopy(service, 'readlink node_modules/astro'), `${dirname(ASTRO)}\n`, service);
+      assert.deepEqual(lost(service), [], service);
     }
   });
 
-  test('has nothing public of what is taken out of the site\'s code, from the next start on, and installs nothing for it', async () => {
+  // The builder's copy is here as an earlier release made it, with no word of what an install made
+  // there: it is installed once more, and the others are not.
+  test('has nothing public of what is taken out of the site\'s code, from the next start on, and all that an install made', async () => {
     const GOING = Object.keys(FILES).filter((path) => /going/i.test(path));
     const services = ['builder', 'preview', 'sources'];
     const statuses = async () => Promise.all(['/going/', '/going.txt', '/one-astro/'].map(async (path) => (await fetch(`${site.origin.site}${path}`)).status));
     const installs = () => services.map((service) => inCopy(service, 'stat -c %Y node_modules/.konzilo-installed-from'));
     const held = (service) => inCopy(service, `ls ${GOING.join(' ')} 2>/dev/null || true`).trim().split('\n').filter(Boolean).sort();
+    const worker = async () => (await fetch(`${site.origin.site}/worker.txt`)).text();
     assert.deepEqual(await statuses(), [200, 200, 200]);
+    assert.equal(await worker(), 'put there by a package\n');
     for (const service of services) assert.deepEqual(held(service), [...GOING].sort(), service);
     const before = installs();
+    inCopy('builder', 'rm node_modules/.konzilo-made-by-install');
     for (const path of GOING) rmSync(join(site.directory, path));
     site.compose('stop', ...services);
     site.up();
     assert.deepEqual(await statuses(), [404, 404, 200]);
+    assert.equal(await worker(), 'put there by a package\n');
     const [sitemap, found] = await Promise.all(['/sitemap.xml', '/_konzilo/search?q=gone'].map(async (path) => (await fetch(`${site.origin.site}${path}`)).text()));
     assert.match(sitemap, /<urlset/);
     assert.doesNotMatch(sitemap, /\/going/);
@@ -230,6 +263,9 @@ describe('a site that takes the core and Astro from the image', () => {
     for (const service of services) {
       for (const deadline = Date.now() + 60_000; held(service).length > 0; await new Promise((go) => setTimeout(go, 1000))) assert.ok(Date.now() < deadline, `${service} holds what was taken away`);
     }
-    assert.deepEqual(installs(), before);
+    const after = installs();
+    assert.notEqual(after[0], before[0]);
+    assert.deepEqual(after.slice(1), before.slice(1));
+    for (const service of services) assert.deepEqual(lost(service), [], service);
   });
 });

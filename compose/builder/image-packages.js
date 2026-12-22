@@ -8,13 +8,11 @@
 // folder's own node_modules, beside the copy, a link to the image's, so that Node, and Vite in a
 // build, find the core's own dependencies from the site's code as they find them from the core's:
 // a build bundles the core's code into the site's, as a linked package's, and finds what it imports
-// from the site's folder up. `unlink` takes away the links in the copy before npm installs the
-// site's own packages, so that npm never meets a package its lock does not name. Each replaces only
-// what is the image's to hold there.
+// from the site's folder up. It replaces only what is the image's to hold there, and npm never meets
+// the links, since it installs in a folder without them (prepare-site.sh).
 //
 //   node image-packages.js check <the site's folder>   refuses a site that lists either, exiting 1
 //   node image-packages.js link <the work copy>
-//   node image-packages.js unlink <the work copy>
 
 import { lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -75,23 +73,16 @@ export function linkImagePackages(site, packages = imagePackages()) {
   }
 }
 
-// Takes away from `site`, the work copy, each link that `linkImagePackages()` makes, and nothing npm
-// put there.
-export function unlinkImagePackages(site, packages = imagePackages()) {
-  for (const { path } of linksOf(site, packages)) if (kindOf(path) === 'link') rmSync(path, { force: true });
-}
-
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [command, folder] = process.argv.slice(2);
   try {
-    if (!folder) throw new Error('usage: image-packages.js check|link|unlink <a folder>');
+    if (!folder) throw new Error('usage: image-packages.js check|link <a folder>');
     const site = resolve(folder);
     if (command === 'check') {
       const refused = packagesRefusal(readFileSync(join(site, 'package.json'), 'utf8'));
       if (refused) throw new Error(refused);
     } else if (command === 'link') linkImagePackages(site);
-    else if (command === 'unlink') unlinkImagePackages(site);
-    else throw new Error(`no command ${command}: check, link or unlink`);
+    else throw new Error(`no command ${command}: check or link`);
   } catch (error) {
     console.error(`image-packages: ${error.message}`);
     process.exitCode = 1;

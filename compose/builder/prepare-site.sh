@@ -58,6 +58,9 @@ end_install() {
 	ln -s ../site "$work/install/site"
 }
 
+# What a start left that was stopped once the new copy was in place.
+if [ -d "$work/install" ] && [ ! -L "$work/install/site" ]; then end_install; fi
+
 standing=$(site_copy standing "$@")
 if [ "$standing" != installed ]; then
 	# A start is given ten minutes (compose.yaml), and one that needs no install waits for none so long.
@@ -66,7 +69,8 @@ if [ "$standing" != installed ]; then
 	status=0
 	{
 		rm -rf "$work/install" && mkdir -p "$work/install/site" && code_into "$work/install/site" "$@" && site_copy begin "$@" &&
-			(cd "$work/install/site" && $limit npm install --install-links --omit=peer --no-audit --no-fund --loglevel=error)
+			(cd "$work/install/site" && $limit npm install --install-links --omit=peer --no-audit --no-fund --loglevel=error) &&
+			site_copy check "$@"
 	} || status=$?
 	if [ "$status" -eq 0 ]; then
 		site_copy take "$@"
@@ -76,7 +80,7 @@ if [ "$standing" != installed ]; then
 	fi
 	end_install
 	if [ "$standing" = changed ]; then exit "$status"; fi
-	echo "prepare-site: the site's packages could not be installed anew (npm ended with $status), so the program goes on with them as they were, and tries again at its next start. Until then, what was taken out of the site's code before may still be there." >&2
+	echo "prepare-site: the site's packages could not be installed anew (status $status), so the program goes on with them as they were, and tries again at its next start. Until then, what was taken out of the site's code before may still be there." >&2
 fi
 site_copy clear "$@"
 code_into "$work/site" "$@"

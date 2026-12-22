@@ -26,6 +26,9 @@ const SCRIPT = fileURLToPath(new URL('../compose/builder/prepare-site.sh', impor
 // of a workspace does; `package-makes` only as it puts the site's package in place, as that package's
 // postinstall does; `nests` where it is not there, as a package npm keeps in a workspace's folder;
 // and `links`, at every install, a link to the site's assets/icon.svg by the whole path it runs at.
+// Where the file `optional` is beside it, it writes npm's own account of what it installed, with a
+// package for this platform alone where that file says `reached`: npm ends well where it cannot have
+// one, and leaves it out.
 const NPM = `#!/bin/sh
 if [ -f package-lock.json ]; then lock=with-lock; else lock=without-lock; fi
 met=
@@ -48,6 +51,15 @@ if [ "$new" ] && [ -f "$beside/package-makes" ]; then make package-makes; fi
 if [ -f "$beside/nests" ] && [ ! -f "$(cat "$beside/nests")" ]; then make nests; fi
 if [ -f "$(dirname "$0")/astro" ]; then mkdir -p node_modules/astro && echo another > node_modules/astro/package.json; fi
 if [ -f "$beside/makes" ]; then make makes; fi
+if [ -f "$beside/optional" ]; then
+	tree=
+	if [ "$(cat "$beside/optional")" = reached ]; then
+		mkdir -p node_modules/for-this-platform && echo '{}' > node_modules/for-this-platform/package.json
+		tree='"node_modules/for-this-platform":{"optional":true}'
+	fi
+	printf '{"packages":{%s}}' "$tree" > node_modules/.package-lock.json
+	echo '{"packages":{"node_modules/for-this-platform":{"optional":true},"node_modules/for-another-platform":{"optional":true}}}' > package-lock.json
+fi
 if [ -f "$beside/links" ]; then ln -sf "$(pwd -P)/assets/icon.svg" "$(cat "$beside/links")"; fi
 `;
 
@@ -138,7 +150,7 @@ test('runs no npm at a second start with nothing changed, and links again what t
 });
 
 // npm takes away what its lock does not name, and would meet the links as packages of its own.
-test('takes the links away before npm installs the site\'s own packages again, and makes them after', () => {
+test('has npm meet none of the links as it installs the site\'s own packages again, and makes them after', () => {
   const { site, work, manifest, prepare, calls } = fixture();
   prepare();
   writeFileSync(join(site, 'package.json'), manifest('1.0.1'));
@@ -570,6 +582,16 @@ test('leaves the copy as it was where the packages have changed and their instal
   assert.equal(readFileSync(join(work, 'site/package.json'), 'utf8'), manifest());
 });
 
+test('removes at the next start what a start left that was stopped as the new copy had taken the old one\'s place', () => {
+  const { work, prepare, installs } = fixture();
+  prepare();
+  rmSync(join(work, 'install'), { recursive: true });
+  mkdirSync(join(work, 'install/replaced/node_modules'), { recursive: true });
+  assert.equal(prepare(), 0);
+  assert.deepEqual(readdirSync(join(work, 'install')), ['site']);
+  assert.equal(installs(), 1);
+});
+
 // An install starts from the site's code alone, and Astro's cache of the images it has made spares a
 // build minutes.
 test('keeps through an install what the program that has the copy made there, and Astro\'s caches', () => {
@@ -613,7 +635,27 @@ test('gives an install that nothing has changed for five minutes, and one the si
   assert.equal(prepare(), 0);
   assert.equal(limits().length, 1);
   assert.match(limits()[0], /^--kill-after=\d+ 300 npm install /);
-  assert.match(stderr(), /npm ended with 124/);
+  assert.match(stderr(), /installed anew \(status 124\)/);
+});
+
+// A program for one platform, as many packages hold theirs, is an optional package, and npm ends well
+// where it cannot be fetched.
+test('puts no install that lacks an optional package in place of a copy that has it, where nothing has changed', () => {
+  const { work, bin, prepare, installs, stderr } = fixture();
+  const held = () => existsSync(join(work, 'site/node_modules/for-this-platform/package.json'));
+  writeFileSync(join(bin, 'optional'), 'reached');
+  prepare();
+  rmSync(join(work, 'site/node_modules', NOTE));
+  writeFileSync(join(bin, 'optional'), 'out of reach');
+  assert.equal(prepare(), 0);
+  assert.ok(held());
+  assert.match(stderr(), /npm could not fetch node_modules\/for-this-platform, which the copy has/);
+  writeFileSync(join(bin, 'optional'), 'reached');
+  for (let start = 0; start < 2; start += 1) {
+    assert.equal(prepare(), 0);
+    assert.ok(held());
+  }
+  assert.equal(installs(), 3);
 });
 
 // What a site's folder holds beside its code: a local copy's settings and passwords, and on a
