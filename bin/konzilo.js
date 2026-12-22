@@ -34,6 +34,7 @@ import { Refusal } from '../src/archive/refusal.js';
 import { restoreSaid, restoreSite, snapshotsOf } from '../src/archive/restore.js';
 import { coreVersion } from '../src/archive/version.js';
 import { momentOf } from '../src/format/moment.js';
+import { doesToSite } from '../src/launcher/owner.js';
 import { shellWord } from '../src/launcher/shell-word.js';
 import { commandHandOver, handedArgs } from '../src/update/hand-over.js';
 import { markedWhile } from '../src/update/restore-mark.js';
@@ -56,15 +57,16 @@ const onServer = existsSync(join(folder, 'server.env'));
 // ended.
 let held = null;
 const handing = commandHandOver({ folder, args, log, held: () => held });
-// On a server, a command runs as the account that owns the site's folder (src/update/site-account.js),
-// once what it was asked is one it can take.
-const own = () => {
-  if (onServer) mustOwn(folder, args);
-};
-// On a server, a command that changes the site holds it against any other until it ends
+// A site's folder as Konzilo's command names it (src/launcher), for a command that runs from below it.
+const site = process.env.KONZILO_SITE_DIR || folder;
+// On a server, a command that changes the site, one of the launcher's table (src/launcher/owner.js),
+// runs as the account that owns the site's folder `at` (src/update/site-account.js), once what it was
+// asked is one it can take, and holds the site against any other until it ends
 // (src/update/site-hold.js); one handed on runs by another release than the site's.
-const hold = async () => {
-  if (onServer) held = await holdSite(folder, `konzilo ${command}`, { log, release: process.env.KONZILO_HANDED_ON ? undefined : process.env.KONZILO_RELEASE });
+const changing = async (at = folder) => {
+  if (!existsSync(join(at, 'server.env')) || doesToSite(args) !== 'changes') return;
+  mustOwn(at, args);
+  held = await holdSite(at, `konzilo ${command}`, { log, release: process.env.KONZILO_HANDED_ON ? undefined : process.env.KONZILO_RELEASE });
 };
 const endAs = ({ status, signal }) => {
   if (signal) process.kill(process.pid, signal);
@@ -104,14 +106,13 @@ try {
     process.stdout.write(`${made.file}\n`);
   } else if (command === 'import') {
     const { file, replace, identities } = importRequest(rest);
-    own();
-    await hold();
+    await changing();
     await atFitting();
     const unlock = await unlockFor(file, identities);
     // On a server, marked while it has begun to replace the site's data and not finished, the release
     // that is to run it recorded, as a restore is.
-    const bring = async (changing) => {
-      const imported = await importSite({ folder, file, unlock, replace, log, changing, ...handing.files });
+    const bring = async (begins) => {
+      const imported = await importSite({ folder, file, unlock, replace, log, changing: begins, ...handing.files });
       handing.done(imported, handedArgs(args));
       return imported;
     };
@@ -125,8 +126,7 @@ try {
     if (request.list) {
       if (onServer) mustRead(folder, args, { key: request.key });
     } else {
-      own();
-      await hold();
+      await changing();
       await atFitting();
     }
     // On a server, the core's images the site pins are checked before the backup's runs, and the
@@ -137,8 +137,8 @@ try {
       log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? ', oldest first, each by its ID and when it was taken' : ''}`);
       for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${momentOf(time)}\n`);
     } else {
-      const restore = async (changing) => {
-        const brought = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing, files: handing.files, server: onServer });
+      const restore = async (begins) => {
+        const brought = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing: begins, files: handing.files, server: onServer });
         handing.done(brought.manifest, ['restore', '--replace', ...(request.destination === 1 ? [] : ['--destination', String(request.destination)]), ...(request.key ? ['--key', request.key] : []), brought.snapshot.short ?? brought.snapshot.id.slice(0, 8)]);
         return brought;
       };
@@ -148,14 +148,12 @@ try {
     }
   } else if (command === 'start') {
     const { key, replace } = serverRequest(command, rest);
-    own();
-    await hold();
+    await changing();
     await startSite(serverOf({ folder, key }), { log, replace });
     log('the site is started');
   } else if (command === 'update') {
     const { key, replace, releaseOnly, major, repository } = serverRequest(command, rest);
-    own();
-    await hold();
+    await changing();
     const { updated } = await updateSite(serverOf({ folder, key }), { log, replace, releaseOnly, major, repository });
     process.stdout.write(`${updated ? 'updated' : 'up to date'}\n`);
   } else if (command === 'first-password') {
@@ -164,9 +162,7 @@ try {
     log(`${given.login} signs in with this password once, then chooses their own and sets up a second factor:`);
     process.stdout.write(`${given.password}\n`);
   } else if (DEVELOPER_COMMANDS.includes(command)) {
-    // A site's folder as Konzilo's command names it (src/launcher), else the working folder; the
-    // release in use as it names it, else this one's.
-    if (command === 'eject') await hold();
+    await changing(site);
     const gitConfig = (key) => {
       try {
         return execFileSync('git', ['config', key], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -174,7 +170,8 @@ try {
         return '';
       }
     };
-    process.exitCode = await developerCommand(command, rest, { folder, site: process.env.KONZILO_SITE_DIR || folder, release: process.env.KONZILO_RELEASE || coreVersion(), env: process.env, log, say: (text) => process.stdout.write(text), gitConfig });
+    // The release in use as Konzilo's command names it, else this one's.
+    process.exitCode = await developerCommand(command, rest, { folder, site, release: process.env.KONZILO_RELEASE || coreVersion(), env: process.env, log, say: (text) => process.stdout.write(text), gitConfig });
   } else {
     throw new Error(`konzilo lists the command ${command}, and takes it nowhere`);
   }

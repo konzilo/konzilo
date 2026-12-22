@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { writeArchive } from '../src/archive/index.js';
 import { coreVersion } from '../src/archive/version.js';
 import { listedReleases } from '../src/launcher/address.js';
+import { CHANGING } from '../src/launcher/owner.js';
 import { majorOf, versionOf } from '../src/launcher/pick.js';
 import { coreOf, fetchRelease, recordFailed, recordUp, recordUse, removeUnused, siteRecord, stored } from '../src/launcher/store.js';
 import { handedArgs, handOver, HandOverRefusal, newerOfMajor, releaseForFiles } from '../src/update/hand-over.js';
@@ -257,7 +258,7 @@ async function serverSite({ listed = [failed], named = major } = {}) {
   // while `fails` is, it fails what holds the words there.
   writeFileSync(join(bin, 'docker'), ['#!/bin/sh', `printf '%s\\n' "$*" >>'${join(bin, 'log')}'`, `[ ! -e '${join(bin, 'wait')}' ] || touch '${join(bin, 'asked')}'`, `while [ -e '${join(bin, 'wait')}' ]; do sleep 0.05; done`, `[ ! -e '${join(bin, 'fails')}' ] || case " $* " in *"$(cat '${join(bin, 'fails')}')"*) cat >/dev/null; echo 'no space left on device' >&2; exit 1 ;; esac`, 'case " $* " in', ...Object.entries(says).map(([asked, file]) => `  *"${asked}"*) cat '${join(bin, file)}' ;;`), '  *) cat >/dev/null ;;', 'esac', ''].join('\n'));
   chmodSync(join(bin, 'docker'), 0o755);
-  const start = (env, ...args) => spawn(process.execPath, [join(CHECKOUT, 'bin/konzilo.js'), ...args], { cwd: site, env: {
+  const start = ({ cwd = site, ...env }, ...args) => spawn(process.execPath, [join(CHECKOUT, 'bin/konzilo.js'), ...args], { cwd, env: {
     PATH: `${bin}:${process.env.PATH}`, HOME: bin, GIT_CONFIG_NOSYSTEM: '1', KONZILO_ON_SERVER: '1', KONZILO_STORE: store, KONZILO_RELEASE: inUse, KONZILO_CORE: core, KONZILO_RELEASE_ADDRESS: listing.address, KONZILO_SIGNING_PUBLIC_KEY: join(bin, 'signing.pub'),
     ...env,
   } });
@@ -280,8 +281,10 @@ const until = async (there) => {
 };
 
 test('refuses each command that changes the site while another runs, changing nothing, and holds up none that reads it', async () => {
-  const { site, archive, publicKey, bin, run } = await serverSite({ listed: [] });
+  const { site, archive, publicKey, bin, run, runIn } = await serverSite({ listed: [] });
+  mkdirSync(join(site, 'src'));
   const commands = { start: ['--key', publicKey], update: ['--key', publicKey], import: ['--replace', archive], restore: ['--key', publicKey, '--replace'], eject: [] };
+  assert.deepEqual(Object.keys(commands).sort(), [...CHANGING].sort(), 'each command that changes a server\'s site');
   const head = git(site, 'rev-parse', 'HEAD');
   for (const [first, args] of Object.entries(commands)) {
     if (first === 'eject') continue;
@@ -295,6 +298,9 @@ test('refuses each command that changes the site while another runs, changing no
       assert.equal(refused.status, 1, refused.stderr);
       assert.equal(refused.stderr, `konzilo: konzilo ${first}, begun at ${since}, still runs on this site, so konzilo ${second} changes nothing meanwhile: run it again once that has ended\n`);
     }
+    // As Konzilo's command runs it from a folder below the site's.
+    const below = await runIn({ cwd: join(site, 'src'), KONZILO_SITE_DIR: site }, 'eject');
+    assert.match(below.stderr, new RegExp(`^konzilo: konzilo ${first}, begun at .* still runs on this site, so konzilo eject changes nothing meanwhile`));
     // One that only reads waits for Docker alone, and is refused by nothing.
     const reading = run('restore', '--list', '--key', publicKey);
     rmSync(join(bin, 'asked'));
@@ -313,7 +319,10 @@ test('refuses each command that changes the site while another runs, changing no
 // before it.
 test('refuses each command that changes the site by another account than the one that owns its folder, changing nothing, and gives the whole command to run', async () => {
   const { site, archive, bin, runIn } = await serverSite({ listed: [] });
-  for (const args of [['start', '--replace'], ['update', '--release-only'], ['import', '--replace', archive], ['restore', '--replace']]) {
+  const commands = [['start', '--replace'], ['update', '--release-only'], ['import', '--replace', archive], ['restore', '--replace'], ['eject']];
+  assert.deepEqual(commands.map(([command]) => command).sort(), [...CHANGING].sort(), 'each command that changes a server\'s site');
+  const head = git(site, 'rev-parse', 'HEAD');
+  for (const args of commands) {
     const refused = await runIn({ NODE_OPTIONS: '--import=data:text/javascript,process.getuid=()=>4242' }, ...args);
     assert.equal(refused.status, 1, refused.stderr);
     assert.equal(refused.stderr, `konzilo: konzilo ${args[0]} runs as the account that owns the site's folder, ${userInfo().username}, so nothing is changed: run it so:\n  sudo -u ${userInfo().username} -i sh -c 'cd ${site} && konzilo ${args.join(' ')}'\n`);
@@ -327,6 +336,7 @@ test('refuses each command that changes the site by another account than the one
   }
   assert.equal(existsSync(join(bin, 'log')), false, 'Docker was asked nothing');
   assert.equal(existsSync(join(site, '..', 'site-hold')), false);
+  assert.deepEqual([git(site, 'rev-parse', 'HEAD'), git(site, 'status', '--porcelain')], [head, '?? server.env']);
 });
 
 // Konzilo's command runs it by the owner's store then (src/launcher/owners-release.js).
