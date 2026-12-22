@@ -17,8 +17,9 @@
 //   the save to the        from a save of an article, a commit by Forgejo's API, as the editor
 //   public page            saves, until its public page shows it, here; the median of three
 //   the first byte of a    the time to the first byte of the article's page over a new HTTPS
-//   page                   connection, on the server, once the idle memory is measured, with
-//                          nothing else asked of it; the median of 21
+//   page                   connection, on the server, once the idle memory is measured and the
+//                          live preview has made its first run over the site since the last start,
+//                          with nothing else asked of it; the median of 21
 //
 // and reports each beside its limit. Around each sample of each measure, outside its time, it reads
 // what each container's cgroup says of it, the processor it took, in how many periods its ceiling
@@ -185,6 +186,13 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
   const curl = (path, format) => `curl -s -o /dev/null --compressed ${CURL_ROOTS} --resolve ${names.site}:443:127.0.0.1 -w '${format}' https://${names.site}${path}`;
   // What curl wrote, asking for `path` on the server once for each of `times`, a line each.
   const onServer = (path, format, times = 1) => remote.run(`for n in $(seq ${times}); do ${curl(path, `${format}\\n`)}; done`, { quiet: true });
+  // Whether the live preview has made its first run over the site since its container last started,
+  // as it says in its log (firstRun() in src/preview/runner.js).
+  const previewRan = async () => Number((await remote.run([
+    `cd ${site}`,
+    `preview=$(${COMPOSE} ps -q preview)`,
+    'docker logs --since "$(docker inspect --format \'{{.State.StartedAt}}\' "$preview")" "$preview" 2>&1 | grep -c "The preview made its first run over the site" || true',
+  ].join('\n'), { quiet: true })).trim()) > 0;
   // The memory each of the site's containers holds, as `docker stats` says it, in MiB, but the test's
   // own stand-in SMTP server's: { total, each }.
   const memory = async () => {
@@ -394,18 +402,34 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     holds('idleMemoryMebibytes');
   }, { timeout: 600_000 });
 
-  // Last, once the site has been left alone a while, so that no work a save left behind moves it.
+  // Last, once the site is at rest: left alone a while, so that no work a save left behind moves it,
+  // and the live preview done with its first run over the site, which it begins anew at each start
+  // and which makes a master of every photograph, for minutes with 1,000 articles, on every
+  // processor the server has free. What a page takes while that run goes on is asked too, and said
+  // beside the measure, which has the budget.
   test('holds the first byte of a page to its budget', async () => {
-    const before = await reading();
-    const times = (await onServer(saved.address, '%{http_code} %{time_starttransfer}', 21)).trim().split('\n').map((line) => {
+    const asked = async () => (await onServer(saved.address, '%{http_code} %{time_starttransfer}', 21)).trim().split('\n').map((line) => {
       const [status, seconds] = line.split(' ');
       assert.equal(status, '200', line);
       return Number(seconds) * 1000;
     });
-    say(`the first byte of ${saved.address} on the server: ${times.map((ms) => ms.toFixed(1)).join(', ')} ms`);
+    const listed = (times) => times.map((ms) => ms.toFixed(1)).join(', ');
+    if (!await previewRan()) {
+      const busy = await asked();
+      // Said of the run only where it still went on once the last was answered.
+      if (!await previewRan()) say(`the first byte of ${saved.address} while the preview makes its first run: ${median(busy).toFixed(1)} ms, which no budget holds: ${listed(busy)} ms`);
+    }
+    const begun = performance.now();
+    await until('first run of the preview over the site', previewRan, 1_800_000, 5000);
+    say(`the preview had made its first run over the site after ${((performance.now() - begun) / 1000).toFixed(0)} s more`);
+    // What its end leaves behind, such as the content folder it writes, is let settle.
+    await wait(30_000);
+    const before = await reading();
+    const times = await asked();
+    say(`the first byte of ${saved.address} on the server: ${listed(times)} ms`);
     measured.firstByteMilliseconds = median(times);
     await sampled('the first byte', 1, measured.firstByteMilliseconds, before);
     taken('firstByteMilliseconds', measured.firstByteMilliseconds, times.length, 21);
     holds('firstByteMilliseconds');
-  });
+  }, { timeout: 2_400_000 });
 });
