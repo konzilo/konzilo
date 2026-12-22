@@ -285,7 +285,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   });
 
   before(async () => {
-    lab = labFrom(process.env);
+    lab = labFrom(process.env, 'site');
     run?.mark({ mark: 'lab', file: 'site', label: lab.label });
     say(`the log is ${log}; making ${lab.label} below ${lab.names.zone}, ${lab.servers.where}, with ${PRODUCTION ? 'Let\'s Encrypt\'s production' : 'Let\'s Encrypt\'s staging'} CA`);
     making = makings(lab, { log: say });

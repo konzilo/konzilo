@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 import { cloudnsNames } from '../server/lib/cloudns.js';
 import { hetznerServers } from '../server/lib/hetzner.js';
-import { labFrom, leftOf, made } from '../server/lib/lab.js';
+import { labFrom, leftOf, made, namesTaken } from '../server/lib/lab.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -34,6 +34,20 @@ describe('the lab', () => {
     assert.match(given.label, /^t308-[0-9a-f]{6}$/);
     assert.deepEqual(given.labels, { 'konzilo-run': '147', 'konzilo-ticket': '308' });
     assert.throws(() => labFrom({ ...environment, KONZILO_TEST_PREFIX: 'Not a label' }), /KONZILO_TEST_PREFIX/);
+  });
+
+  test('takes an earlier run\'s label again for the file given one, each file its own, and a fresh one for a file given none', () => {
+    const environment = { KONZILO_TEST_SERVERS: 'hetzner', HCLOUD_TOKEN: 't', KONZILO_TEST_DNS: 'cloudns', KONZILO_TEST_ZONE: 'example.org', CLOUDNS_AUTH_PASSWORD: 'p', CLOUDNS_SUB_AUTH_USER: 'u', KONZILO_TEST_PREFIX: 't308' };
+    const again = { ...environment, KONZILO_TEST_NAMES: 'site=t308-abc123, budgets=t308-def456' };
+    assert.equal(labFrom(again, 'site').label, 't308-abc123');
+    assert.equal(labFrom(again, 'budgets').label, 't308-def456');
+    assert.match(labFrom(again).label, /^t308-[0-9a-f]{6}$/, 'a lab asked for no file has a label of its own');
+    assert.match(labFrom({ ...environment, KONZILO_TEST_NAMES: 'site=t308-abc123' }, 'budgets').label, /^t308-[0-9a-f]{6}$/);
+    assert.deepEqual(namesTaken(again), { site: 't308-abc123', budgets: 't308-def456' });
+    assert.deepEqual(namesTaken(environment), {});
+    for (const wrong of ['t308-abc123', 'site=', 'other=t308-abc123', 'site=Not a label', 'site=t308-abc123.example', 'site=t308-abc123,budgets=t308-abc123', 'site=t308-abc123,budgets=t308-abc123-b', 'site=t308-abc123,site=t308-def456']) {
+      assert.throws(() => labFrom({ ...environment, KONZILO_TEST_NAMES: wrong }, 'site'), /KONZILO_TEST_NAMES/, wrong);
+    }
   });
 
   // A lab of stand-ins, which notes what each is asked, and fails `failing` of its removals.

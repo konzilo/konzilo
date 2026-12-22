@@ -222,7 +222,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
   });
 
   before(async () => {
-    lab = labFrom(process.env);
+    lab = labFrom(process.env, 'budgets');
     run?.mark({ mark: 'lab', file: 'budgets', label: lab.label });
     say(`the log is ${log}; making ${lab.label} below ${lab.names.zone}, ${wanted.type} alone, with ${PRODUCTION ? 'Let\'s Encrypt\'s production' : 'Let\'s Encrypt\'s staging'} CA, and ${wanted.content}`);
     making = makings(lab, { log: say });

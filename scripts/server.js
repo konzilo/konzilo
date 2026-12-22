@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { handOver, inputOf, ROLES, THIS, unlikeMade, VERSIONS } from '../server/lib/candidate.js';
 import { certificatesOf, countedLine } from '../server/lib/certificates.js';
 import { runFiles } from '../server/lib/files.js';
-import { labFrom, leftOf } from '../server/lib/lab.js';
+import { labFrom, leftOf, namesTaken } from '../server/lib/lab.js';
 import { lookupsLine } from '../server/lib/lookups.js';
 import { certificatesLine, summaryOf, timerOf, verdictOf } from '../server/lib/record.js';
 import { makeReleases } from '../server/lib/release.js';
@@ -93,6 +93,16 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 
 let ran = null;
 try {
+  // The names of an ended run taken again (KONZILO_TEST_NAMES, server/lib/lab.js) hold nothing of
+  // that run, or of one still under way, before anything is made.
+  const again = Object.values(namesTaken(process.env));
+  if (again.length > 0) {
+    const lab = labFrom(process.env);
+    const held = [];
+    for (const label of again) held.push(...await leftOf({ ...lab, label }));
+    if (held.length > 0) throw new Error(`the names to take again are in use: ${held.join(', ')}`);
+    say(`taking the names of an ended run again, below ${again.join(' and ')}`);
+  }
   const wanted = wantedReleases({ focus, versions: VERSIONS });
   say(`making ${wanted.map(({ version, role, scan }) => `${version}, ${ROLES[role]}${scan ? ', scanned' : ''}`).join('; ')}${focus ? '' : ', once for both files'}`);
   releases = await makeReleases({ core, name, versions: wanted, say, timer });

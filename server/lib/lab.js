@@ -12,9 +12,14 @@
 //                          KONZILO_TEST_MOST_AMONG names, key=value apart by commas, this run's
 //                          among them; a server is made once there is room, and with neither set,
 //                          at once
+//   KONZILO_TEST_NAMES     the label of an ended run each file takes again in place of a fresh one,
+//                          `site=<label>,budgets=<label>`, either or both: Let's Encrypt counts a
+//                          certificate for a name it has issued one for as a renewal, against that
+//                          name's 5 a week and not the zone's 50 (server/lib/certificates.js)
 //
-// A run makes a fresh label below the zone, and every name it sets is below that label, so that it
-// touches no record it did not make. What it makes it remembers as soon as it is made, and removes
+// A run makes a fresh label below the zone, or takes an ended run's again, of which nothing may be
+// left (scripts/server.js), and every name it sets is below that label, so that it touches no
+// record it did not make. What it makes it remembers as soon as it is made, and removes
 // by ID whatever happened, a server by its name where no ID is known: the server, its key, and each
 // record.
 
@@ -31,21 +36,37 @@ const labelsOf = (text) => Object.fromEntries((text || 'konzilo-test=server').sp
   return [key.trim(), value.trim()];
 }));
 
-// The lab the environment names: { servers, names, labels, label }, `label` the run's fresh one.
-export function labFrom(environment) {
+const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,40}[a-z0-9])?$/;
+const FILES = ['site', 'budgets'];
+
+// The label of an ended run each file takes again, by the file, as KONZILO_TEST_NAMES gives them;
+// nothing for a file given none. Two files never share names, nor may one's hold the other's, since
+// each file removes what is at its own label or below it.
+export function namesTaken(environment) {
+  const pairs = (environment.KONZILO_TEST_NAMES || '').split(',').map((pair) => pair.trim()).filter(Boolean).map((pair) => pair.split('='));
+  const taken = Object.fromEntries(pairs);
+  const labels = Object.values(taken);
+  const apart = labels.every((one, at) => labels.every((other, beside) => at === beside || (one !== other && !one.startsWith(`${other}-`))));
+  if (pairs.some((pair) => pair.length !== 2 || !FILES.includes(pair[0]) || !LABEL.test(pair[1])) || labels.length !== pairs.length || !apart) throw new Error(`KONZILO_TEST_NAMES gives a file the label of an ended run, site=<label>,budgets=<label>, a label of its own for each: ${environment.KONZILO_TEST_NAMES}`);
+  return taken;
+}
+
+// The lab the environment names: { servers, names, labels, label }, `label` the run's fresh one, or
+// the ended run's that `file`, `site` or `budgets`, takes again.
+export function labFrom(environment, file = null) {
   const servers = SERVERS[environment.KONZILO_TEST_SERVERS];
   const names = NAMES[environment.KONZILO_TEST_DNS];
   if (!servers) throw new Error(`KONZILO_TEST_SERVERS names the adapter that makes the test's server, one of: ${Object.keys(SERVERS).join(', ')}`);
   if (!names) throw new Error(`KONZILO_TEST_DNS names the adapter that sets the test's records, one of: ${Object.keys(NAMES).join(', ')}`);
   const prefix = environment.KONZILO_TEST_PREFIX || 'server';
-  if (!/^[a-z0-9](?:[a-z0-9-]{0,40}[a-z0-9])?$/.test(prefix)) throw new Error(`KONZILO_TEST_PREFIX is a label's start, lowercase letters, digits and inner hyphens: ${prefix}`);
+  if (!LABEL.test(prefix)) throw new Error(`KONZILO_TEST_PREFIX is a label's start, lowercase letters, digits and inner hyphens: ${prefix}`);
   const most = environment.KONZILO_TEST_MOST_SERVERS ? Number(environment.KONZILO_TEST_MOST_SERVERS) : null;
   if (most !== null && !(Number.isInteger(most) && most > 0 && environment.KONZILO_TEST_MOST_AMONG)) throw new Error('KONZILO_TEST_MOST_SERVERS is a whole number from 1, with KONZILO_TEST_MOST_AMONG naming the labels of the servers it counts');
   return {
     servers: servers(environment),
     names: names(environment),
     labels: labelsOf(environment.KONZILO_TEST_LABELS),
-    label: `${prefix}-${randomBytes(3).toString('hex')}`,
+    label: namesTaken(environment)[file] ?? `${prefix}-${randomBytes(3).toString('hex')}`,
     room: most === null ? null : { most, among: labelsOf(environment.KONZILO_TEST_MOST_AMONG) },
   };
 }

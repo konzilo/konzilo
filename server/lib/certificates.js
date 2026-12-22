@@ -5,7 +5,8 @@
 // exactly the names of one it has issued already as a renewal, which counts against the 5 a week
 // of those names rather than the 50 new certificates a week of the zone's registered domain
 // (letsencrypt.org/docs/rate-limits); each run's names are fresh, so each counts once against the
-// zone's limit, and every time against its own.
+// zone's limit, and every time against its own, but for a run that takes an ended run's names again
+// (KONZILO_TEST_NAMES, server/lib/lab.js), which takes none of the zone's.
 //
 // A scenario that makes a web server's data anew, or a site with names of its own, says so by its
 // mark in server/lib/scenarios.js, from which OBTAINED is made, and release.md's count and the site
