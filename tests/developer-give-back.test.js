@@ -4,13 +4,13 @@
 // command has had its hands in.
 
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 
-import { filesOf, partOf } from '../src/developer/follow.js';
-import { clearParts, giveBack, standingOf } from '../src/developer/give-back.js';
+import { partOf } from '../src/developer/follow.js';
+import { clearParts, entriesOf, giveBack, standingOf } from '../src/developer/give-back.js';
 
 const ID = '0123456789ab';
 let root;
@@ -42,7 +42,7 @@ beforeEach(() => {
   }
   write(copy, 'src/pages/index.astro', 'built-in\n');
   stood = standingOf(site);
-  before = filesOf(copy);
+  before = entriesOf(copy);
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -89,9 +89,63 @@ test('removes no file the copy has again by then', async () => {
   assert.equal(read(site, 'notes.txt'), 'kept\n');
 });
 
+// The site's own file is all there is of what the link took the place of.
+test('leaves what a script put a link in the place of, and names the link, which it does not give', async () => {
+  const posts = files(site);
+  mkdirSync(join(copy, 'kept'));
+  renameSync(join(copy, 'content/posts/a.md'), join(copy, 'kept/a.md'));
+  symlinkSync('../../kept/a.md', join(copy, 'content/posts/a.md'));
+  rmSync(join(copy, 'content/posts/b.md'));
+  symlinkSync('a.md', join(copy, 'content/posts/b.md'));
+  symlinkSync('notes.txt', join(copy, 'latest.txt'));
+  const { given, left, links, failed } = await back();
+  assert.deepEqual({ given, left, links, failed }, { given: ['kept/a.md'], left: [], links: ['content/posts/a.md', 'content/posts/b.md', 'latest.txt'], failed: [] });
+  assert.deepEqual(files(site), [...posts, 'kept/a.md'].sort());
+  assert.equal(read(site, 'content/posts/b.md'), 'second\n');
+});
+
+test('leaves every file of a folder that a script moved, and put a link to in its place', async () => {
+  const posts = files(site);
+  renameSync(join(copy, 'content/posts'), join(copy, 'content/2026'));
+  write(copy, 'content/2026/a.md', 'changed\n');
+  symlinkSync('2026', join(copy, 'content/posts'));
+  const { given, left, links } = await back();
+  assert.deepEqual({ given, left, links }, { given: ['content/2026/a.md', 'content/2026/b.md'], left: [], links: ['content/posts'] });
+  assert.deepEqual(files(site), ['content/2026/a.md', 'content/2026/b.md', ...posts].sort());
+});
+
+test('says nothing of a link of the site\'s own, and names it where the script removed it or wrote a file there', async () => {
+  for (const folder of [site, copy]) for (const name of ['one', 'two', 'three']) symlinkSync('notes.txt', join(folder, name));
+  stood = standingOf(site);
+  before = entriesOf(copy);
+  assert.deepEqual(await back(), { given: [], left: [], links: [], failed: [] });
+  rmSync(join(copy, 'one'));
+  rmSync(join(copy, 'two'));
+  write(copy, 'two', 'a file\n');
+  assert.deepEqual(await back(), { given: [], left: [], links: ['one', 'two'], failed: [] });
+  assert.ok(lstatSync(join(site, 'two')).isSymbolicLink());
+});
+
+// No right to list it, and none to reach what is in it.
+test('leaves the files of a folder that cannot be read, and names the folder', { skip: process.getuid() === 0 && 'root reads every folder' }, async () => {
+  const posts = files(site);
+  for (const mode of [0o300, 0o000]) {
+    chmodSync(join(copy, 'content/posts'), mode);
+    try {
+      const { given, left, links, failed } = await back();
+      assert.deepEqual({ given, left, links }, { given: [], left: [], links: [] });
+      assert.deepEqual(failed.map(({ path }) => path), ['content/posts']);
+      assert.match(failed[0].why, /the folder cannot be read/);
+    } finally {
+      chmodSync(join(copy, 'content/posts'), 0o755);
+    }
+    assert.deepEqual(files(site), posts);
+  }
+});
+
 test('names what a script removed too, where another worked in the copy and none makes it now', async () => {
   rmSync(join(copy, 'notes.txt'));
-  assert.deepEqual(await back({ sole: () => false }), { given: [], left: ['notes.txt'], failed: [] });
+  assert.deepEqual(await back({ sole: () => false }), { given: [], left: ['notes.txt'], links: [], failed: [] });
   assert.equal(read(site, 'notes.txt'), 'kept\n');
 });
 
@@ -117,7 +171,7 @@ test('says nothing of a save that konzilo dev has not yet brought to the copy, a
   write(copy, 'content/posts/a.md', 'a save\n');
   write(site, 'content/posts/a.md', 'the save after it\n');
   setTimeout(() => write(copy, 'content/posts/a.md', 'the save after it\n'), 300);
-  assert.deepEqual(await back(), { given: [], left: [], failed: [] });
+  assert.deepEqual(await back(), { given: [], left: [], links: [], failed: [] });
   assert.equal(read(site, 'content/posts/a.md'), 'the save after it\n');
 });
 
@@ -126,7 +180,7 @@ test('removes no file a person moved away and back, whose copy is gone', async (
   rmSync(join(copy, 'notes.txt'));
   await new Promise((go) => setTimeout(go, 20));
   renameSync(join(site, 'aside.txt'), join(site, 'notes.txt'));
-  assert.deepEqual(await back(), { given: [], left: ['notes.txt'], failed: [] });
+  assert.deepEqual(await back(), { given: [], left: ['notes.txt'], links: [], failed: [] });
   assert.equal(read(site, 'notes.txt'), 'kept\n');
 });
 
@@ -181,4 +235,16 @@ test('clears away the parts that a run killed as it gave back has left, and noth
   write(site, `content/posts/${partOf('ba9876543210', 3)}`, 'half');
   clearParts(site, [ID]);
   assert.deepEqual(files(site), [...mine, `content/posts/${partOf('ba9876543210', 3)}`].sort(), 'another run\'s stay, which may be writing them');
+});
+
+test('clears those away past a folder that cannot be read', { skip: process.getuid() === 0 && 'root reads every folder' }, () => {
+  mkdirSync(join(site, 'closed'));
+  write(site, `posts/${partOf(ID, 1)}`, 'half');
+  chmodSync(join(site, 'closed'), 0o000);
+  try {
+    clearParts(site, [ID]);
+  } finally {
+    chmodSync(join(site, 'closed'), 0o755);
+  }
+  assert.deepEqual(files(site).filter((path) => path.endsWith('.part')), []);
 });

@@ -7,12 +7,13 @@
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 
 import { workFolderOf } from '../src/developer/person.js';
+import { sharedCopy } from '../src/developer/shared-copy.js';
 import { flockIn } from './lib/flock.js';
 import { PROCESSES } from './lib/processes.js';
 
@@ -185,6 +186,32 @@ describe('several commands in the one copy of a site\'s code', () => {
     assert.doesNotMatch(second.said(), /may be lost/, 'which made the copy last');
   });
 
+  // The first finds half a file there, and cannot tell that it is another's.
+  test('a run that ends while another\'s script still works there says whose what it gives back may be', async () => {
+    const [go, on] = [join(root, 'go'), join(root, 'on')];
+    const first = run(['edits', go, 'one', 'n1.md', 'n2.md']);
+    await first.says('the script edits');
+    const second = run(['early', on]);
+    await second.says('the script works');
+    writeFileSync(on, '');
+    await second.ended;
+    assert.match(second.said(), /gave back to the site's folder what was new in the copy of its code: early\.txt; konzilo run edits still works there, so that some of it may be its, and not whole yet/);
+    writeFileSync(go, '');
+    await first.ended;
+    assert.match(first.said(), /gave back .*one-late\.txt/);
+    assert.doesNotMatch(first.said(), /still works there/, 'the second has ended');
+  });
+
+  test('a run whose script made a link names it, and exits with 1', async () => {
+    write('links.mjs', "import { chmodSync, renameSync, symlinkSync } from 'node:fs';\nrenameSync('content/notes/n1.md', 'n1.md');\nsymlinkSync('../../n1.md', 'content/notes/n1.md');\nsymlinkSync('n1.md', 'latest.md');\n");
+    write('package.json', text('package.json').replace('"waits"', '"links": "node links.mjs",\n    "waits"'));
+    const before = files();
+    const one = run(['links']);
+    assert.equal(await one.ended, 1, one.said());
+    assert.deepEqual(changes(before), { gone: [], more: ['n1.md'] });
+    assert.match(one.said(), /did not give back these links, which links made, changed or removed, since konzilo run gives back files alone: content\/notes\/n1\.md, latest\.md/);
+  });
+
   test('a run gives back all it did once the one before it has ended, however that ended', async () => {
     const killed = run(['waits']);
     await killed.says('the script waits');
@@ -322,4 +349,31 @@ describe('several commands in the one copy of a site\'s code', () => {
     }
     assert.deepEqual(changes(before), { gone: [], more: [] });
   });
+});
+
+// A command looks at another's file by locking it for an instant, which may be the one in which the other
+// locks its own; and may find it before a word is written there.
+test('a command that has just begun is taken for one that lives, and whose script writes', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-begun-')));
+  const { PATH } = process.env;
+  const bin = flockIn(join(root, 'bin'));
+  try {
+    // The second lock asked for with no wait, the first command's on its own file, after the copy's, is
+    // another's at that instant.
+    renameSync(join(bin, 'flock'), join(bin, 'flock-itself'));
+    writeFileSync(join(bin, 'flock'), `#!/bin/sh\nif [ "$1" = -n ]; then\n  echo x >>'${root}/asked'\n  if [ "$(wc -l <'${root}/asked')" -eq 2 ]; then exit 1; fi\nfi\nexec '${bin}/flock-itself' "$@"\n`);
+    chmodSync(join(bin, 'flock'), 0o755);
+    process.env.PATH = `${bin}:${PATH}`;
+    const [one, two, three] = ['one', 'two', 'three'].map((name) => sharedCopy(root, { what: `konzilo run ${name}`, writes: true }));
+    await one.makes(async () => {});
+    await two.makes(async () => {});
+    assert.deepEqual(two.met().beside, ['konzilo run one']);
+    writeFileSync(join(root, 'commands', two.id), '');
+    await three.makes(async () => {});
+    assert.deepEqual(three.met().beside.sort(), ['another command', 'konzilo run one']);
+    for (const command of [one, two, three]) command.leaves();
+  } finally {
+    process.env.PATH = PATH;
+    rmSync(root, { recursive: true, force: true });
+  }
 });

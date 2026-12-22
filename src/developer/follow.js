@@ -5,7 +5,7 @@
 // they wrote (give-back.js). Looked at by each file's size and moment, every so often, since a folder
 // mounted from another machine's file system tells of no change.
 
-import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readlinkSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
 // What is never the site's own code or content: what a program installs, makes or keeps, and the
@@ -20,23 +20,25 @@ const PART = /^\.konzilo-[0-9a-f]{12}-\d+\.part$/;
 // What tells that a file has changed, by what lstat() says of it.
 export const stampOf = ({ size, mtimeMs }) => `${size}:${mtimeMs}`;
 
-// `folder`'s files, each by its path within it, to what `tells` says of it.
-export function filesOf(folder, { never = NEVER, tells = stampOf } = {}) {
+// `folder`'s files, each by its path within it, to what `tells` says of it. Where they are given, `link`
+// says of each link where it leads, and `unread` of each folder that cannot be read by what error.
+export function filesOf(folder, { never = NEVER, tells = stampOf, link = null, unread = null } = {}) {
   const files = new Map();
   const walk = (at) => {
     let entries;
     try {
       entries = readdirSync(at, { withFileTypes: true });
-    } catch {
+    } catch (error) {
+      if (unread !== null && !['ENOENT', 'ENOTDIR'].includes(error.code)) files.set(relative(folder, at), unread(error));
       return;
     }
     for (const entry of entries) {
       const path = join(at, entry.name);
       if ((at === folder && never.includes(entry.name)) || PART.test(entry.name)) continue;
       if (entry.isDirectory()) walk(path);
-      else if (entry.isFile()) {
+      else if (entry.isFile() || (link !== null && entry.isSymbolicLink())) {
         try {
-          files.set(relative(folder, path), tells(statSync(path)));
+          files.set(relative(folder, path), entry.isFile() ? tells(statSync(path)) : link(readlinkSync(path)));
         } catch {
           // Gone while looked at: the next look sees it so.
         }
@@ -54,11 +56,18 @@ function copyInto(from, to, path) {
 
 // Keeps `copy` following `site`, looking every `every` ms: a file changed or new is copied, one gone
 // removed, and `changed` hears the paths of each look that found any. A file of the copy's own,
-// never in the site's folder, stays. Gives what stops it.
-export function followSite({ site, copy, every = 300, changed = () => {} }) {
+// never in the site's folder, stays. While `paused()` holds, as while the copy is made again, nothing is
+// brought there, since what is laid in then may be older; the look after it brings all of it. Gives
+// what stops it.
+export function followSite({ site, copy, every = 300, changed = () => {}, paused = () => false }) {
   let seen = filesOf(site);
   const look = () => {
     const now = filesOf(site);
+    if (paused()) {
+      // A file made meanwhile may be laid in the copy, and be gone again by the look after.
+      for (const path of now.keys()) if (!seen.has(path)) seen.set(path, null);
+      return;
+    }
     const paths = [];
     for (const [path, stamp] of now) {
       if (seen.get(path) === stamp) continue;

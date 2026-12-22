@@ -64,3 +64,30 @@ test('follows a save, a new file and a removal in the site\'s folder, and leaves
     stop();
   }
 });
+
+// As `konzilo dev` does while it makes the copy again, which lays in what the site's folder held as that
+// began, a file that is gone since among it.
+test('looks on while it is paused, and then brings the copy all that was changed, made or removed meanwhile', async () => {
+  const { site, copy } = pair('paused');
+  write(site, 'content/posts/b.md', 'second\n');
+  write(copy, 'content/posts/b.md', 'second\n');
+  let paused = true;
+  const stop = followSite({ site, copy, every: 20, paused: () => paused });
+  try {
+    write(site, 'content/posts/a.md', 'saved\n');
+    write(site, 'content/posts/c.md', 'made\n');
+    write(site, 'content/posts/d.md', 'made, and removed\n');
+    rmSync(join(site, 'content/posts/b.md'));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(read(copy, 'content/posts/a.md'), 'first\n', 'nothing is brought there meanwhile');
+    write(copy, 'content/posts/d.md', 'made, and removed\n');
+    rmSync(join(site, 'content/posts/d.md'));
+    paused = false;
+    await until(() => !existsSync(join(copy, 'content/posts/b.md')), 'the look after it');
+    assert.equal(read(copy, 'content/posts/a.md'), 'saved\n');
+    assert.equal(read(copy, 'content/posts/c.md'), 'made\n');
+    assert.equal(existsSync(join(copy, 'content/posts/d.md')), false);
+  } finally {
+    stop();
+  }
+});

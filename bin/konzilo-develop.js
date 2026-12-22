@@ -94,6 +94,7 @@ start();
 const stop = followSite({
   site: SITE,
   copy: COPY,
+  paused: () => remaking !== null,
   changed: (paths) => {
     const remakes = paths.filter((path) => REMAKES.has(path));
     if (remakes.length === 0 || remaking) return;

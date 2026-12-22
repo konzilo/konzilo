@@ -71,7 +71,8 @@ export function sharedCopy(work, { what, writes = false, log = () => {} }) {
   let ends = null;
   let holding = null;
 
-  // Each other command, { id, lives, what, writes, state }, `lives` whether it still runs.
+  // Each other command, { id, lives, what, writes, state }, `lives` whether it still runs. One that has
+  // written nothing of itself yet has just begun, and is taken for one whose script writes.
   const others = () => readdirSync(commands).filter((name) => name !== id).flatMap((name) => {
     let file;
     try {
@@ -82,7 +83,7 @@ export function sharedCopy(work, { what, writes = false, log = () => {} }) {
       throw error;
     }
     try {
-      return [{ id: name, lives: !locks(file), ...read(join(commands, name)) }];
+      return [{ id: name, lives: !locks(file), ...(read(join(commands, name)) ?? { what: 'another command', writes: true }) }];
     } finally {
       closeSync(file);
     }
@@ -110,7 +111,8 @@ export function sharedCopy(work, { what, writes = false, log = () => {} }) {
         renameSync(`${mark}.new`, mark);
         if (lives === null) {
           lives = opened(own);
-          locks(lives);
+          // Another that looks whether this one lives holds it for an instant.
+          if (!locks(lives)) await waitsFor(lives);
         }
         says('makes');
         const made = await make(dead.filter((one) => one.writes && one.state === 'ends').map((one) => one.id));
@@ -148,6 +150,9 @@ export function sharedCopy(work, { what, writes = false, log = () => {} }) {
 
     // Whether this command made the copy last.
     isMine,
+
+    // The other runs, by what they are, whose scripts work in the copy now.
+    working: () => others().filter((one) => one.lives && one.writes && one.state !== 'ends').map((one) => one.what),
 
     // The commands whose doing in the copy cannot be told from this one's, by what they are: `beside`,
     // each other run whose script worked there when this one made it, and `since`, the command that

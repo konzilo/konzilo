@@ -23,6 +23,14 @@ const standing = (stat) => ({ stamp: stat.isFile() ? stampOf(stat) : 'no file', 
 // with; taken before the copy is made, so that whatever a person does from then on is seen.
 export const standingOf = (site) => filesOf(site, { tells: standing });
 
+// The entries of the copy `copy`, for giveBack() to compare with: its files, its links, which are not
+// given back, and the folders in it that cannot be read, whose files nothing is known of.
+const LINK = 'a link to ';
+const UNREAD = 'the folder cannot be read';
+export const entriesOf = (copy) => filesOf(copy, { link: (to) => `${LINK}${to}`, unread: ({ code }) => `${UNREAD}: ${code}` });
+const isLink = (stamp) => stamp?.startsWith(LINK) === true;
+const isUnread = (stamp) => stamp?.startsWith(UNREAD) === true;
+
 async function standsAt(path) {
   try {
     return standing(await lstat(path));
@@ -64,23 +72,35 @@ const SAID_AFTER = 1000;
 // One name for those that a Mac's file system, as most are set up, takes for one.
 const folded = (path) => path.normalize('NFC').toLowerCase();
 
-// Gives back to `site` what a script did in `copy` since `before`, the copy's files as filesOf() gave
+// Gives back to `site` what a script did in `copy` since `before`, the copy's entries as entriesOf() gave
 // them, the site's then standing as `stood`, by standingOf(). `laid`: the entries the copy holds that
 // are not the site's, such as the built-in templates; `id`: the run's own; `sole()`: whether nothing
 // but this run's script has written in the copy; `still`: whether no command makes the copy now, so
 // that what is gone from it was removed; `lasts(count)`: called with how many files it is about, where
-// that takes more than `saidAfter`, in ms. Gives { given, left, failed }: the paths given back; those the
-// script did something to that is not, the site's folder left as it is; and { path, why } for each that
-// could not be.
+// that takes more than `saidAfter`, in ms. Gives { given, left, links, failed }: the paths given back;
+// those the script did something to that is not, the site's folder left as it is; the links it made,
+// changed or removed, or put something in the place of, which are not either; and { path, why } for each
+// that could not be, a folder that cannot be read among them.
 export async function giveBack({ copy, site, before, stood, laid = [], id, sole = () => true, still = true, lasts = () => {}, saidAfter = SAID_AFTER }) {
   const trusted = sole();
-  const now = filesOf(copy);
+  const now = entriesOf(copy);
   const whole = trusted && sole();
-  const ours = (path) => !laid.some((entry) => path === entry || path.startsWith(`${entry}/`));
-  const gone = new Set([...before.keys()].filter((path) => ours(path) && !now.has(path)));
+  const within = (entries) => (path) => entries.some((entry) => path === entry || path.startsWith(`${entry}/`));
+  const isLaid = within(laid);
+  const changed = [...now].filter(([path, stamp]) => !isLaid(path) && before.get(path) !== stamp);
+  const missing = [...before].filter(([path]) => !isLaid(path) && !now.has(path));
+  const links = [
+    ...changed.filter(([path, stamp]) => isLink(stamp) || isLink(before.get(path))),
+    // Of a link missing it may be known no more than of a file: see take().
+    ...missing.filter(([, stamp]) => still && isLink(stamp)),
+  ].map(([path]) => path).sort();
+  const failed = changed.filter(([, stamp]) => isUnread(stamp)).map(([path, why]) => ({ path, why }));
+  // What was in a folder that is named so far, as a link to it or for one that cannot be read, is not
+  // named besides, nor looked for.
+  const isNamed = within([...links, ...failed.map(({ path }) => path)]);
+  const gone = new Set(missing.filter(([path, stamp]) => !isNamed(path) && !isLink(stamp) && !isUnread(stamp)).map(([path]) => path));
   const given = [];
   const left = [];
-  const failed = [];
   let parts = 0;
   // The parts being written, which go too where this process ends before they are moved into place.
   const writing = new Set();
@@ -150,21 +170,28 @@ export async function giveBack({ copy, site, before, stood, laid = [], id, sole 
       }
     }));
   };
-  const changed = [...now].filter(([path, stamp]) => ours(path) && before.get(path) !== stamp);
-  const long = setTimeout(lasts, saidAfter, changed.length + gone.size);
-  await all(changed, place);
+  const written = changed.filter(([path]) => !isNamed(path));
+  const long = setTimeout(lasts, saidAfter, written.length + gone.size);
+  await all(written, place);
   await all([...gone].map((path) => [path]), take);
   clearTimeout(long);
   process.off('exit', clears);
   if (left.length > 0) await pause(FOLLOWS);
-  return { given: given.sort(), left: left.filter((path) => !alike(join(copy, path), join(site, path))).sort(), failed };
+  return { given: given.sort(), left: left.filter((path) => !alike(join(copy, path), join(site, path))).sort(), links, failed };
 }
 
-// Removes from `site` the files that the runs `ids`, killed as they gave back, had not moved into place.
+// Removes from `site` the files that the runs `ids`, killed as they gave back, had not moved into place,
+// but in a folder that cannot be read, where no run can have written one.
 export function clearParts(site, ids) {
   const theirs = ids.map((id) => partOf(id, 0).replace(/0\.part$/, ''));
   const walk = (at) => {
-    for (const entry of readdirSync(at, { withFileTypes: true })) {
+    let entries;
+    try {
+      entries = readdirSync(at, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
       if (at === site && NEVER.includes(entry.name)) continue;
       const path = join(at, entry.name);
       if (entry.isDirectory()) walk(path);
