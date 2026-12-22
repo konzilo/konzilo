@@ -49,13 +49,15 @@ describe('several commands in the one copy of a site\'s code', () => {
     bin = flockIn(join(root, 'bin'));
     mkdirSync(work);
     // `waits` writes, then waits for a signal, which it takes no notice of; `quick` only ends; `early`
-    // writes a new file, changes a post, and ends once the file it is given is there; and `edits` writes a new file, waits until the file it is given is there, and then changes a post,
+    // writes a new file, changes a post, and ends once the file it is given is there; `idle` writes
+    // nothing, and ends so; and `edits` writes a new file, waits until the file it is given is there, and then changes a post,
     // removes another and writes a second new one, each by the name it is given.
-    write('package.json', `${JSON.stringify({ name: 'lantern', private: true, scripts: { waits: 'node waits.mjs', quick: 'node quick.mjs', early: 'node early.mjs', edits: 'node edits.mjs', many: 'node many.mjs' } }, null, 2)}\n`);
+    write('package.json', `${JSON.stringify({ name: 'lantern', private: true, scripts: { waits: 'node waits.mjs', quick: 'node quick.mjs', early: 'node early.mjs', idle: 'node idle.mjs', edits: 'node edits.mjs', many: 'node many.mjs' } }, null, 2)}\n`);
     write('waits.mjs', "import { writeFileSync } from 'node:fs';\nwriteFileSync('first.txt', 'by the first');\nfor (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(signal, () => {});\nconsole.log('the script waits');\nsetTimeout(() => {}, 60_000);\n");
     write('many.mjs', `import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('out');\nfor (let i = 0; i < ${MANY}; i += 1) writeFileSync(\`out/\${i}.txt\`, 'whole');\nfor (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(signal, () => {});\nconsole.log('the script waits');\nsetTimeout(() => {}, 60_000);\n`);
     write('quick.mjs', "import { existsSync } from 'node:fs';\nconsole.log(`the first's file: ${existsSync('first.txt')}`);\n");
     write('early.mjs', "import { existsSync, writeFileSync } from 'node:fs';\nwriteFileSync('early.txt', 'early');\nwriteFileSync('content/notes/n1.md', 'changed early\\n');\nconsole.log('the script works');\nwhile (!existsSync(process.argv[2])) await new Promise((done) => setTimeout(done, 20));\n");
+    write('idle.mjs', "import { existsSync } from 'node:fs';\nconsole.log('the script idles');\nwhile (!existsSync(process.argv[2])) await new Promise((done) => setTimeout(done, 5));\n");
     write('edits.mjs', "import { existsSync, rmSync, writeFileSync } from 'node:fs';\nconst [go, name, changed, removed] = process.argv.slice(2);\nwriteFileSync(`${name}-early.txt`, name);\nconsole.log('the script edits');\nwhile (!existsSync(go)) await new Promise((done) => setTimeout(done, 20));\nwriteFileSync(`content/notes/${changed}`, `changed by ${name}\\n`);\nrmSync(`content/notes/${removed}`);\nwriteFileSync(`${name}-late.txt`, name);\n");
     for (let i = 0; i < POSTS; i += 1) write(`content/notes/n${i}.md`, `Note ${i}\n`);
   });
@@ -90,8 +92,9 @@ describe('several commands in the one copy of a site\'s code', () => {
   // `konzilo run <args>`, `time` how long its script has to end, and `saidAfter` how long the giving back
   // lasts before it is said, both in ms.
   const run = (args, { time = 1500, saidAfter = 60_000 } = {}) => command(`process.exit(await runInCopy(${JSON.stringify(args)}, { work, site, env: process.env, time: ${time}, saidAfter: ${saidAfter}, terminal: false, log, ...(process.platform === 'linux' ? {} : { processes: ${PROCESSES} }) }));`);
-  // `konzilo dev`, but for its dev server: its copy, which follows the site's folder.
-  const dev = () => command("await makeCopy(work, site, sharedCopy(work, { what: 'konzilo dev', log }));\nfollowSite({ site, copy: copyIn(work), every: 50 });\nconsole.log('the dev server is ready');");
+  // `konzilo dev`, but for its dev server: its copy, which follows the site's folder, looked at every
+  // `every` ms.
+  const dev = ({ every = 50 } = {}) => command(`await makeCopy(work, site, sharedCopy(work, { what: 'konzilo dev', follows: true, log }));\nfollowSite({ site, copy: copyIn(work), every: ${every} });\nconsole.log('the dev server is ready');`);
   // `konzilo build`, its pages made by a stand-in for Astro that waits until the file `go` is there.
   const build = (go) => command(`process.exit(await buildInCopy([], { work, site, env: process.env, log, builds: async (copy) => {
       const { existsSync } = await import('node:fs');
@@ -242,23 +245,52 @@ describe('several commands in the one copy of a site\'s code', () => {
     assert.match(one.said(), /did not give back what edits changed or removed of these, .* changed there while edits ran; run it again: content\/notes\/n1\.md, content\/notes\/n2\.md/);
   });
 
-  test('a run beside a konzilo dev begun before it gives back all it did, and a save meanwhile stays', async () => {
-    const server = dev();
+  test('a run beside a konzilo dev begun before it gives back what it wrote, names what it removed, and a save meanwhile stays', async () => {
+    for (const ends of [false, true]) {
+      const server = dev();
+      await server.says('the dev server is ready');
+      const go = join(root, `go ${ends}`);
+      const one = run(['edits', go, 'one', 'n1.md', 'n2.md']);
+      await one.says('the script edits');
+      write('content/notes/n5.md', 'saved by the person\n');
+      rmSync(join(site, 'content/notes/n6.md'), { force: true });
+      await new Promise((done) => setTimeout(done, 400));
+      write('content/notes/n5.md', 'saved again\n');
+      if (ends) process.kill(-server.child.pid, 'SIGKILL');
+      writeFileSync(go, '');
+      assert.equal(await one.ended, 1, one.said());
+      assert.equal(text('content/notes/n1.md'), 'changed by one\n');
+      assert.equal(text('content/notes/n2.md'), 'Note 2\n');
+      assert.equal(text('content/notes/n5.md'), 'saved again\n');
+      assert.equal(text('content/notes/n6.md'), null);
+      assert.match(one.said(), /edits removed these, which are still in the site's folder, since a konzilo dev that worked in the same copy may have taken them out of it too: remove them there yourself, or end konzilo dev and run edits again: content\/notes\/n2\.md\n/);
+      if (!ends) {
+        assert.equal(server.child.exitCode, null);
+        process.kill(-server.child.pid, 'SIGKILL');
+      }
+    }
+  });
+
+  // `konzilo dev` takes the posts out of the copy while they are away, and puts them back at a later look.
+  // Nothing in the site's folder tells it, since to move a folder leaves its files' own moments as they
+  // were.
+  test('a folder a person moves away and back beside a konzilo dev stays whole, whenever the script ends', async () => {
+    const server = dev({ every: 300 });
     await server.says('the dev server is ready');
-    const go = join(root, 'go');
-    const one = run(['edits', go, 'one', 'n1.md', 'n2.md']);
-    await one.says('the script edits');
-    write('content/notes/n5.md', 'saved by the person\n');
-    rmSync(join(site, 'content/notes/n6.md'));
-    await new Promise((done) => setTimeout(done, 400));
-    write('content/notes/n5.md', 'saved again\n');
-    writeFileSync(go, '');
-    assert.equal(await one.ended, 0, one.said());
-    assert.equal(text('content/notes/n1.md'), 'changed by one\n');
-    assert.equal(text('content/notes/n2.md'), null);
-    assert.equal(text('content/notes/n5.md'), 'saved again\n');
-    assert.equal(text('content/notes/n6.md'), null);
-    assert.equal(server.child.exitCode, null);
+    const before = files();
+    for (const after of [0, 100, 200, 300]) {
+      const go = join(root, `go ${after}`);
+      const one = run(['idle', go]);
+      await one.says('the script idles');
+      renameSync(join(site, 'content/notes'), join(root, 'aside'));
+      await new Promise((done) => setTimeout(done, 1200));
+      renameSync(join(root, 'aside'), join(site, 'content/notes'));
+      await new Promise((done) => setTimeout(done, after));
+      writeFileSync(go, '');
+      await one.ended;
+      assert.deepEqual(changes(before), { gone: [], more: [] }, `${after} ms after`);
+      assert.doesNotMatch(one.said(), /gave back/);
+    }
   });
 
   test('a run whose copy konzilo dev has made ready again gives back what is new alone, and says why', async () => {

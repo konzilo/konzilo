@@ -118,11 +118,11 @@ test('says nothing of a link of the site\'s own, and names it where the script r
   for (const folder of [site, copy]) for (const name of ['one', 'two', 'three']) symlinkSync('notes.txt', join(folder, name));
   stood = standingOf(site);
   before = entriesOf(copy);
-  assert.deepEqual(await back(), { given: [], left: [], links: [], failed: [] });
+  assert.deepEqual(await back(), { given: [], left: [], kept: [], links: [], failed: [] });
   rmSync(join(copy, 'one'));
   rmSync(join(copy, 'two'));
   write(copy, 'two', 'a file\n');
-  assert.deepEqual(await back(), { given: [], left: [], links: ['one', 'two'], failed: [] });
+  assert.deepEqual(await back(), { given: [], left: [], kept: [], links: ['one', 'two'], failed: [] });
   assert.ok(lstatSync(join(site, 'two')).isSymbolicLink());
 });
 
@@ -145,7 +145,7 @@ test('leaves the files of a folder that cannot be read, and names the folder', {
 
 test('names what a script removed too, where another worked in the copy and none makes it now', async () => {
   rmSync(join(copy, 'notes.txt'));
-  assert.deepEqual(await back({ sole: () => false }), { given: [], left: ['notes.txt'], links: [], failed: [] });
+  assert.deepEqual(await back({ sole: () => false }), { given: [], left: ['notes.txt'], kept: [], links: [], failed: [] });
   assert.equal(read(site, 'notes.txt'), 'kept\n');
 });
 
@@ -171,7 +171,7 @@ test('says nothing of a save that konzilo dev has not yet brought to the copy, a
   write(copy, 'content/posts/a.md', 'a save\n');
   write(site, 'content/posts/a.md', 'the save after it\n');
   setTimeout(() => write(copy, 'content/posts/a.md', 'the save after it\n'), 300);
-  assert.deepEqual(await back(), { given: [], left: [], links: [], failed: [] });
+  assert.deepEqual(await back(), { given: [], left: [], kept: [], links: [], failed: [] });
   assert.equal(read(site, 'content/posts/a.md'), 'the save after it\n');
 });
 
@@ -180,17 +180,32 @@ test('removes no file a person moved away and back, whose copy is gone', async (
   rmSync(join(copy, 'notes.txt'));
   await new Promise((go) => setTimeout(go, 20));
   renameSync(join(site, 'aside.txt'), join(site, 'notes.txt'));
-  assert.deepEqual(await back(), { given: [], left: ['notes.txt'], links: [], failed: [] });
+  assert.deepEqual(await back(), { given: [], left: ['notes.txt'], kept: [], links: [], failed: [] });
   assert.equal(read(site, 'notes.txt'), 'kept\n');
 });
 
-// A Mac's file system, as most are set up, takes the two names for one, and Linux's for two.
-test('gives a file the new name a script gave it, by its case alone too', async () => {
-  renameSync(join(copy, 'content/posts/a.md'), join(copy, 'content/posts/A.md'));
+// `konzilo dev` brings the other text to the copy, and the person's own a look later. The file moved back
+// has its size and its time of writing as before.
+test('overwrites no file a person put another in the place of for a while', async () => {
+  renameSync(join(site, 'content/posts/a.md'), join(site, 'aside.md'));
+  write(copy, 'content/posts/a.md', 'a trial\n');
+  await new Promise((go) => setTimeout(go, 20));
+  renameSync(join(site, 'aside.md'), join(site, 'content/posts/a.md'));
+  assert.deepEqual(await back(), { given: [], left: ['content/posts/a.md'], kept: [], links: [], failed: [] });
+  assert.equal(read(site, 'content/posts/a.md'), 'first\n');
+});
+
+// A Mac's file system, as most are set up, takes the two names of each pair for one, and Linux's for two.
+test('gives a file the new name a script gave it, by its case alone or in another spelling of the same', async () => {
+  const pairs = [['a.md', 'A.md'], ['stra\u00dfe.md', 'strasse.md'], ['gro\u00df.md', 'GROSS.md'], ['\ufb01n.md', 'fin.md'], ['caf\u00e9.md', 'cafe\u0301.md']];
+  for (const folder of [site, copy]) for (const [old] of pairs) write(folder, `names/${old}`, `${old}\n`);
+  stood = standingOf(site);
+  before = entriesOf(copy);
+  for (const [old, now] of pairs) renameSync(join(copy, 'names', old), join(copy, 'names', now));
   const { left, failed } = await back();
   assert.deepEqual({ left, failed }, { left: [], failed: [] });
-  assert.deepEqual(files(site), ['content/posts/A.md', 'content/posts/b.md', 'notes.txt', 'package.json']);
-  assert.equal(read(site, 'content/posts/A.md'), 'first\n');
+  assert.deepEqual(files(join(site, 'names')), pairs.map(([, now]) => now).sort());
+  for (const [old, now] of pairs) assert.equal(read(site, `names/${now}`), `${old}\n`, now);
 });
 
 test('names a file it cannot write, gives back the rest, and leaves no part of any', async (t) => {

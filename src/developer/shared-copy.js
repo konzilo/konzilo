@@ -57,22 +57,23 @@ const DOES = {
 };
 
 // This command's part in the copy in the work folder `work`: `what` it is, as a person writes it, such
-// as `konzilo run check`; `writes`, whether a script of the site's works in the copy; `log(line)`, by
-// which it says what it waits for.
-export function sharedCopy(work, { what, writes = false, log = () => {} }) {
+// as `konzilo run check`; `writes`, whether a script of the site's works in the copy; `follows`, whether
+// it keeps the copy following the site's folder; `log(line)`, by which it says what it waits for.
+export function sharedCopy(work, { what, writes = false, follows = false, log = () => {} }) {
   const id = randomBytes(6).toString('hex');
   const hold = join(work, 'copy-hold');
   const mark = join(work, 'copy-made-by');
   const commands = join(work, 'commands');
   const own = join(commands, id);
-  const says = (state) => writeFileSync(own, JSON.stringify({ what, writes, state }));
+  const says = (state) => writeFileSync(own, JSON.stringify({ what, writes, follows, state }));
   let lives = null;
   let beside = [];
+  let followed = false;
   let ends = null;
   let holding = null;
 
-  // Each other command, { id, lives, what, writes, state }, `lives` whether it still runs. One that has
-  // written nothing of itself yet has just begun, and is taken for one whose script writes.
+  // Each other command, { id, lives, what, writes, follows, state }, `lives` whether it still runs. One
+  // that has written nothing of itself yet has just begun, and is taken for one that does both.
   const others = () => readdirSync(commands).filter((name) => name !== id).flatMap((name) => {
     let file;
     try {
@@ -83,7 +84,7 @@ export function sharedCopy(work, { what, writes = false, log = () => {} }) {
       throw error;
     }
     try {
-      return [{ id: name, lives: !locks(file), ...(read(join(commands, name)) ?? { what: 'another command', writes: true }) }];
+      return [{ id: name, lives: !locks(file), ...(read(join(commands, name)) ?? { what: 'another command', writes: true, follows: true }) }];
     } finally {
       closeSync(file);
     }
@@ -107,6 +108,7 @@ export function sharedCopy(work, { what, writes = false, log = () => {} }) {
         const there = others();
         const dead = there.filter((one) => !one.lives);
         beside = there.filter((one) => one.lives && one.writes).map((one) => one.what);
+        followed = there.some((one) => one.lives && one.follows);
         writeFileSync(`${mark}.new`, JSON.stringify({ id, what }));
         renameSync(`${mark}.new`, mark);
         if (lives === null) {
@@ -155,8 +157,9 @@ export function sharedCopy(work, { what, writes = false, log = () => {} }) {
     working: () => others().filter((one) => one.lives && one.writes && one.state !== 'ends').map((one) => one.what),
 
     // The commands whose doing in the copy cannot be told from this one's, by what they are: `beside`,
-    // each other run whose script worked there when this one made it, and `since`, the command that
-    // has made it since, or null.
-    met: () => ({ beside, since: isMine() ? null : read(mark)?.what ?? 'another command' }),
+    // each other run whose script worked there when this one made it; `followed`, whether a `konzilo dev`
+    // lived then, one that has ended since too; and `since`, the command that has made it since, or null,
+    // as a `konzilo dev` begun later has.
+    met: () => ({ beside, followed, since: isMine() ? null : read(mark)?.what ?? 'another command' }),
   };
 }

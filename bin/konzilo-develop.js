@@ -63,7 +63,7 @@ if (command !== 'dev') {
 
 // Astro's dev server, on every address of the container, whose port Compose publishes on this
 // machine's alone; made again, with the copy, where the site's packages or configuration change.
-const shared = sharedCopy(WORK, { what: 'konzilo dev', log });
+const shared = sharedCopy(WORK, { what: 'konzilo dev', follows: true, log });
 const made = () => orEnd(() => makeCopy(WORK, SITE, shared));
 await made();
 const port = process.env.KONZILO_PORT_DEV || DEV_PORT;

@@ -69,19 +69,24 @@ const AT_ONCE = 8;
 // How long the giving back lasts before anything is said of it, in ms.
 const SAID_AFTER = 1000;
 
-// One name for those that a Mac's file system, as most are set up, takes for one.
-const folded = (path) => path.normalize('NFC').toLowerCase();
+// Whether `there`, a file as it stands now, or null, is the one that stood as `was`, untouched since: by
+// its last moment too, and as the same file, since one moved away and back, whose place another had
+// meanwhile, has its size and its time of writing as before.
+const isAsItStood = (there, was) => ['stamp', 'moment', 'node'].every((what) => there?.[what] === was?.[what]);
 
 // Gives back to `site` what a script did in `copy` since `before`, the copy's entries as entriesOf() gave
 // them, the site's then standing as `stood`, by standingOf(). `laid`: the entries the copy holds that
 // are not the site's, such as the built-in templates; `id`: the run's own; `sole()`: whether nothing
 // but this run's script has written in the copy; `still`: whether no command makes the copy now, so
-// that what is gone from it was removed; `lasts(count)`: called with how many files it is about, where
-// that takes more than `saidAfter`, in ms. Gives { given, left, links, failed }: the paths given back;
-// those the script did something to that is not, the site's folder left as it is; the links it made,
-// changed or removed, or put something in the place of, which are not either; and { path, why } for each
-// that could not be, a folder that cannot be read among them.
-export async function giveBack({ copy, site, before, stood, laid = [], id, sole = () => true, still = true, lasts = () => {}, saidAfter = SAID_AFTER }) {
+// that what is gone from it was removed; `followed`: whether a `konzilo dev` has kept the copy following
+// the site's folder since, which takes files out of it too, so that none is taken out of the site's
+// folder; `lasts(count)`: called with how many files it is about, where that takes more than
+// `saidAfter`, in ms. Gives { given, left, kept, links, failed }: the paths given back; those the script
+// did something to that is not, the site's folder left as it is; those it removed that are kept there
+// for `followed` alone; the links it made, changed or removed, or put something in the place of, which
+// are not given back either; and { path, why } for each that could not be, a folder that cannot be read
+// among them.
+export async function giveBack({ copy, site, before, stood, laid = [], id, sole = () => true, still = true, followed = false, lasts = () => {}, saidAfter = SAID_AFTER }) {
   const trusted = sole();
   const now = entriesOf(copy);
   const whole = trusted && sole();
@@ -101,17 +106,19 @@ export async function giveBack({ copy, site, before, stood, laid = [], id, sole 
   const gone = new Set(missing.filter(([path, stamp]) => !isNamed(path) && !isLink(stamp) && !isUnread(stamp)).map(([path]) => path));
   const given = [];
   const left = [];
+  const kept = [];
   let parts = 0;
   // The parts being written, which go too where this process ends before they are moved into place.
   const writing = new Set();
   const clears = () => writing.forEach((part) => rmSync(part, { force: true }));
   process.once('exit', clears);
 
-  // The name by which a file the script gave another name, by its case alone, stands in the site's
-  // folder at `path` as `there`, where the file system takes the two names for one.
+  // The name by which a file the script gave another name, such as one of another case, stands in the
+  // site's folder at `path` as `there`, where the file system takes the two names for one: found by the
+  // file itself, since only the file system knows which names those are.
   const renamed = async (path, there) => {
     if (!whole || there === null || stood.has(path)) return undefined;
-    const old = [...gone].find((one) => folded(one) === folded(path));
+    const old = [...gone].find((one) => stood.get(one)?.node === there.node);
     return old !== undefined && (await standsAt(join(site, old)))?.node === there.node ? old : undefined;
   };
 
@@ -122,7 +129,11 @@ export async function giveBack({ copy, site, before, stood, laid = [], id, sole 
     const to = join(site, path);
     const there = await standsAt(to);
     const old = await renamed(path, there);
-    if ((!whole && there !== null) || there?.stamp !== stood.get(old ?? path)?.stamp) return alike(from, to) ? null : left;
+    const was = stood.get(old ?? path);
+    const stays = (!whole && there !== null) || !isAsItStood(there, was);
+    // What `konzilo dev` has brought to the copy again is as the site's folder has it.
+    if ((stays || (followed && old === undefined)) && alike(from, to)) return null;
+    if (stays) return left;
     const part = join(dirname(to), partOf(id, parts += 1));
     writing.add(part);
     try {
@@ -130,7 +141,7 @@ export async function giveBack({ copy, site, before, stood, laid = [], id, sole 
       await copyFile(from, part);
       // Whole only where the copy's file still stands as it did; and a save of a person's meanwhile is
       // theirs.
-      if ((await standsAt(from))?.stamp !== stamp || (await standsAt(to))?.stamp !== there?.stamp) return left;
+      if ((await standsAt(from))?.stamp !== stamp || !isAsItStood(await standsAt(to), was)) return left;
       if (old !== undefined) {
         await rename(join(site, old), to);
         gone.delete(old);
@@ -149,10 +160,8 @@ export async function giveBack({ copy, site, before, stood, laid = [], id, sole 
   const take = async (path) => {
     const there = await standsAt(join(site, path));
     if (there === null) return null;
-    const was = stood.get(path);
-    // By its last moment too, since a file moved away and back, which `konzilo dev` may have taken out
-    // of the copy in between, has its size and its time of writing as before.
-    if (!whole || there.stamp !== was?.stamp || there.moment !== was.moment || await standsAt(join(copy, path)) !== null) return still ? left : null;
+    if (!whole || !isAsItStood(there, stood.get(path)) || await standsAt(join(copy, path)) !== null) return still ? left : null;
+    if (followed) return kept;
     await rm(join(site, path));
     return given;
   };
@@ -176,8 +185,9 @@ export async function giveBack({ copy, site, before, stood, laid = [], id, sole 
   await all([...gone].map((path) => [path]), take);
   clearTimeout(long);
   process.off('exit', clears);
-  if (left.length > 0) await pause(FOLLOWS);
-  return { given: given.sort(), left: left.filter((path) => !alike(join(copy, path), join(site, path))).sort(), links, failed };
+  if (left.length + kept.length > 0) await pause(FOLLOWS);
+  const unlike = (paths) => paths.filter((path) => !alike(join(copy, path), join(site, path))).sort();
+  return { given: given.sort(), left: unlike(left), kept: unlike(kept), links, failed };
 }
 
 // Removes from `site` the files that the runs `ids`, killed as they gave back, had not moved into place,

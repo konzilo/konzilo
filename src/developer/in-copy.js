@@ -85,7 +85,7 @@ export async function runInCopy(args, { work, site, env, log, terminal = process
   const lasts = (count) => log(`giving back to the site's folder what ${script} did to ${count} files${asked.hurried ? '; press Ctrl-C again to leave out the rest' : ''}`);
   // Whose script may be in the middle of a file that is new there.
   const working = alone(shared.met()) ? [] : shared.working();
-  const { given, left, links, failed } = await giveBack({ copy, site, before, stood, laid, id: shared.id, sole: () => alone(shared.met()), still, lasts, saidAfter });
+  const { given, left, kept, links, failed } = await giveBack({ copy, site, before, stood, laid, id: shared.id, sole: () => alone(shared.met()), still, followed: shared.met().followed, lasts, saidAfter });
   if (given.length > 0) {
     log(working.length === 0
       ? `gave back to the site's folder what ${script} wrote, changed or removed: ${given.join(', ')}`
@@ -95,10 +95,11 @@ export async function runInCopy(args, { work, site, env, log, terminal = process
   // The copy was then made as the site's folder is, which leaves nothing there to tell what is lost by.
   if (met.since !== null) log(`${met.since} made the same copy of the site's code ready again while ${script} ran, so that what ${script} had written, changed or removed by then may be lost: run it again`);
   if (left.length > 0) log(leftSaid(script, met, left));
+  if (kept.length > 0) log(`${script} removed these, which are still in the site's folder, since a konzilo dev that worked in the same copy may have taken them out of it too: remove them there yourself, or end konzilo dev and run ${script} again: ${kept.join(', ')}`);
   if (links.length > 0) log(`did not give back these links, which ${script} made, changed or removed, since konzilo run gives back files alone: ${links.join(', ')}`);
   for (const { path, why } of failed) log(`could not give back ${path}: ${why}`);
   shared.leaves();
-  return status === 0 && (met.since !== null || left.length + links.length + failed.length > 0) ? 1 : status;
+  return status === 0 && (met.since !== null || left.length + kept.length + links.length + failed.length > 0) ? 1 : status;
 }
 
 const alone = ({ beside, since }) => beside.length === 0 && since === null;
