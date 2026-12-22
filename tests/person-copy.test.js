@@ -3,7 +3,7 @@
 // passwords, for the containers' group to read and no one else.
 
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
@@ -53,6 +53,26 @@ describe('the copy of a person\'s own', () => {
       '.git': '770', '.git/HEAD': '640', 'package.json': '640', pages: '-> src/pages', scripts: '770', 'scripts/check.sh': '750', src: '770', 'src/pages': '770', 'src/pages/index.astro': '640',
     });
     assert.equal(readFileSync(join(to, 'src/pages/index.astro'), 'utf8'), 'a page');
+  });
+
+  // Linux gives a file made by a copy the group of the one it copies, whatever folder it is in.
+  const other = process.getuid() === 0 ? 1000 : process.getgroups().find((gid) => gid !== process.getgid());
+  test('gives all it holds the group of the folder it is in, the containers\', and not the person\'s', { skip: other === undefined && 'whoever runs this is in one group alone' }, () => {
+    const passwords = join(root, 'passwords');
+    mkdirSync(passwords);
+    for (const folder of [to, passwords]) {
+      chownSync(folder, -1, other);
+      chmodSync(folder, 0o2770);
+    }
+    write('src/page.astro', 'a page');
+    symlinkSync('src', join(site, 'link'));
+    const given = join(root, 'given');
+    mkdirSync(given);
+    writeFileSync(join(given, 'account-password'), 'one', { mode: 0o600 });
+    copySite({ from: site, to });
+    copyPasswords({ given, folder: join(root, 'none'), to: passwords });
+    const groups = [...['src', 'src/page.astro', 'link'].map((path) => join(to, path)), ...['account-password', 'forgejo-smtp-password'].map((name) => join(passwords, name))].map((path) => lstatSync(path).gid);
+    assert.deepEqual(groups, groups.map(() => other));
   });
 
   test('leaves out what no service reads, the settings and the passwords among it', () => {

@@ -3,7 +3,7 @@
 // into two volumes, which the services mount in their place. What it writes is the person's own, of
 // the containers' group, for that group to read and for no one else.
 
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 
@@ -13,10 +13,18 @@ import { NEVER } from './follow.js';
 const LEFT_OUT = NEVER.filter((name) => name !== '.git');
 
 // The modes of the copy's folders and files. What is made in a folder has that folder's group, the
-// containers', as the volume's own folder is set to give it (compose/builder/Dockerfile).
+// containers', as the volume's own folder is set to give it (compose/builder/Dockerfile); a file
+// copied is given it, since on Linux Node's copy has the group of the one it copies.
 const FOLDER = 0o2770;
 const FILE = 0o640;
 const EXECUTABLE = 0o750;
+
+// Copies the file `from` to `path`, a new one, of the group `group`, with the mode `mode`.
+function copyFile(from, path, { group, mode }) {
+  copyFileSync(from, path);
+  chownSync(path, -1, group);
+  chmodSync(path, mode);
+}
 
 // What is at `path`, no link followed, or null.
 function at(path) {
@@ -37,6 +45,7 @@ const same = (one, other) => one.size === other.size && moment(one) === moment(o
 // it was last copied is put in place, each file whole, and what is gone taken away. An error that
 // names the file where one of the site's cannot be read.
 export function copySite({ from, to }) {
+  const group = statSync(to).gid;
   const reading = (path, read) => {
     try {
       return read(join(from, path));
@@ -49,8 +58,7 @@ export function copySite({ from, to }) {
   const put = (path, stat) => {
     const beside = join(to, `.konzilo-${randomBytes(6).toString('hex')}`);
     try {
-      if (reading(path, (file) => (copyFileSync(file, beside), true)) === null) return;
-      chmodSync(beside, executable(stat) ? EXECUTABLE : FILE);
+      if (reading(path, (file) => (copyFile(file, beside, { group, mode: executable(stat) ? EXECUTABLE : FILE }), true)) === null) return;
       utimesSync(beside, new Date(moment(stat)), new Date(moment(stat)));
       renameSync(beside, join(to, path));
     } finally {
@@ -95,6 +103,7 @@ const MOUNTED_THERE = 'forgejo-smtp-password';
 // Has the folder `to` hold the passwords the services are given, each file of the folder `given`,
 // and each person's of their own in the folder of a local copy's secrets, `folder`, and nothing else.
 export function copyPasswords({ given, folder, to }) {
+  const group = statSync(to).gid;
   const from = new Map([
     ...(existsSync(folder) ? readdirSync(folder) : []).filter((name) => OWN_PASSWORD.test(name)).map((name) => [name, join(folder, name)]),
     ...readdirSync(given).map((name) => [name, join(given, name)]),
@@ -103,11 +112,10 @@ export function copyPasswords({ given, folder, to }) {
   for (const [name, file] of from) {
     const beside = join(to, `.konzilo-${name}`);
     try {
-      copyFileSync(file, beside);
+      copyFile(file, beside, { group, mode: FILE });
     } catch (error) {
       throw new Error(`the password file ${name} cannot be read: ${error.code ?? error.message}`);
     }
-    chmodSync(beside, FILE);
     renameSync(beside, join(to, name));
   }
   if (!existsSync(join(to, MOUNTED_THERE))) {

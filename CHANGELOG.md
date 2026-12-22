@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - `konzilo restore` and `konzilo export` no longer end in a stack trace where the backup's program has ended before the command writes to it: they say what the program said and its status, as for any other failure of it.
+- `konzilo up` starts the whole local copy on a Linux computer for a person whose files only they may read, as under `umask 077`, whatever their user ID, and where Docker runs rootless. It stopped with `Permission denied` at Forgejo's first start, at the local passwords or at the site's files. For a person of another user ID than 1000, and for everyone where Docker runs rootless, a container that runs as the person now copies the site's folder and the local passwords into two volumes, which the services read, so that nothing becomes readable to others on the computer. For them a change to the site's files therefore reaches the local copy at the next `konzilo up`, and no longer at `konzilo compose restart`. Nothing changes on macOS, for user 1000 on Linux where Docker runs as root, nor on a server. (ADR 0011)
 
 ## [0.43.0] – 2026-12-21
 

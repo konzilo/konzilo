@@ -32,6 +32,12 @@ A developer's computer runs Konzilo's command, which the computer's script insta
 
 Each runs Compose from the site's folder, as its project's folder, `--project-directory`, so that a relative path in the site's own files is the site's, with the release's `compose.yaml`, by `COMPOSE_FILE`, the site's own `compose.override.yaml` after it where the site has one, the site's settings and the release's `versions.env`, by `COMPOSE_ENV_FILES`, and the site's folder as `KONZILO_SITE_DIR`, which every service that mounts the site's folder mounts, and in which a local copy's secrets are, `local-secrets/`, unless `KONZILO_SECRETS` names another folder (`src/site-compose.js`). A setting in the shell goes before the site's.
 
+On Linux the services, which run as user 1000, may not read what another person keeps to themselves, such as all that is made under `umask 077`. So for a person of any other user ID, and for everyone where Docker Engine runs rootless, `konzilo up` first runs `person`, a container that runs as that person, which copies the site's folder and the local passwords into two volumes, `person-site` and `person-secrets`, and the services read them there (`compose/person.yaml`). Nothing on the computer becomes readable to anyone else. For these people, and no others, it follows:
+
+- **A change to the site's files reaches the local copy at the next `konzilo up`,** which makes the containers that read them anew where a file has changed, is new or is gone. It does not reach them at `konzilo compose restart`, nor while they run. `konzilo dev` follows the folder itself, as for everyone, and `konzilo export` copies the folder again before it reads it.
+- **A secret that lies in a file of your own, such as a backup destination's or the password of an SMTP server,** is mounted as it is, so user 1000 must be able to read that file. The local passwords, each person's `account-password-<name>` among them, are copied.
+- **A file `person` cannot read stops the start,** and `konzilo compose logs person` names it. Started by root, as under `sudo`, `person` runs as the user who owns the site's folder.
+
 `konzilo dev`, `konzilo build` and `konzilo run` run as `develop`, a container run only when asked, in the builder's image, with the site's folder mounted:
 
 - **What it runs.** It copies the site's code, its content and demo content included, into a volume of its own, `develop-work`, installs the site's own packages there, and takes the core and Astro from the image, and the built-in templates where the site has none of its own. The dev server's copy follows the site's folder, looked at every 300 ms, since a folder mounted from another machine tells of no change, so that a save there reloads its pages; a change to `package.json`, its lock or the Astro configuration makes the copy again. A build's pages are given back into the site's `dist/`, and what a script wrote, changed or removed into the site's folder.
@@ -411,7 +417,7 @@ The core's code names each folder below by its path, which no setting moves, and
 
 | Folder | Written by | Read by | What it is | In Compose |
 |---|---|---|---|---|
-| `/site` | `develop` | `seed`, `builder`, `editors`, `visitors`, `preview`, `sources`, `backup` and `collect` | The site's folder, read-only to every program but a developer's `konzilo dev`, `konzilo build` and `konzilo run`, which give back what a build or a script writes | The site's folder, `KONZILO_SITE_DIR` |
+| `/site` | `develop` | `seed`, `builder`, `editors`, `visitors`, `preview`, `sources`, `backup` and `collect` | The site's folder, read-only to every program but a developer's `konzilo dev`, `konzilo build` and `konzilo run`, which give back what a build or a script writes | The site's folder, `KONZILO_SITE_DIR`, or, for a person on Linux whose files user 1000 may not read, its copy in `person-site` ([A developer's day](#a-developers-day)) |
 | `/state` | `seed` | `code`, `backup` and `collect` | The people's and the instance's keys, which `code` prints a code from and the backup takes whole into each archive | `state` |
 | `/builder-secret` | `seed` | `builder`, at its `KONZILO_FOLDER_SECRET` | The builder's credentials | `builder-secret` |
 | `/preview-secret` | `seed` | `preview`, at its `KONZILO_FOLDER_SECRET` | The live preview's credential and its OAuth client's ID | `preview-secret` |
