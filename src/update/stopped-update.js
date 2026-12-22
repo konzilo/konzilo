@@ -141,14 +141,16 @@ function filesGoBack(server, state, { opening, command }) {
 // had moved forward, or where taking the backup in had begun, and not finished, on a site that has
 // run since. Not where the backup is taken in already, whole, nor where the site's web server has not
 // been up since the new version was stopped, since nothing is saved then (opened-since.js); where
-// that cannot be told, it refuses. `opening` is what is said of the update,
+// that cannot be told, it refuses, and says why it cannot. `opening` is what is said of the update,
 // `down` what of its new version is not up, or null where it failed, which nothing finishes, as
 // nothing does one whose files are nowhere to be had. It says each way on, with the commands of each
 // as they are typed.
 function lossRefused(server, state, { opening, command, down }) {
   const { backIn = null, stopped = false, web = null, at, inUse, version } = state;
-  const opened = stopped || backIn ? server.openedSince(web) : 'the site runs now';
-  if (backIn?.done || opened === null) return;
+  const wasStopped = stopped || Boolean(backIn);
+  const opened = wasStopped ? server.openedSince(web) : null;
+  if (backIn?.done || (wasStopped && !opened)) return;
+  const since = opened ? ` ${opened.told ? 'People may have saved on the site since' : 'Whether people have saved on the site since cannot be told'}: ${opened.why}.` : '';
   const refused = (why, ...first) => new UpdateRefusal([
     `${opening}. Nothing is changed. ${why}`,
     ...first,
@@ -157,17 +159,17 @@ function lossRefused(server, state, { opening, command, down }) {
     keptWay(server, state),
   ].map((part) => (Array.isArray(part) ? way(...part) : part)).join('\n\n'));
   // A site a restore left half replaced says nothing by its data.
-  if (backIn) throw refused(`The backup taken before the update, at ${at}, was being taken in again when that stopped, and ${opened}, so people may have saved on it since: what they saved cannot be told. Bringing Konzilo ${inUse}, the version before, back puts that backup in place of everything on the site.`);
+  if (backIn) throw refused(`The backup taken before the update, at ${at}, was being taken in again when that stopped.${since} Bringing Konzilo ${inUse}, the version before, back puts that backup in place of everything on the site.`);
   let after;
   try {
     after = server.dataVersions();
   } catch (error) {
-    throw refused(`How far forward Forgejo's and the service's data has moved could not be read: ${lastWords(error).replace(/\.$/, '')}. Where it has moved, Konzilo ${inUse}, the version before, cannot read it, and bringing that back puts the backup taken before the update, at ${at}, in place of everything saved on the site after it.`, ['To have it read again, put that right, and run:', command]);
+    throw refused(`How far forward Forgejo's and the service's data has moved could not be read: ${lastWords(error).replace(/\.$/, '')}.${since} Where it has moved, Konzilo ${inUse}, the version before, cannot read it, and bringing that back puts the backup taken before the update, at ${at}, in place of everything saved on the site after it.`, ['To have it read again, put that right, and run:', command]);
   }
   const { restore, moved } = restoreChoice({ before: state.data, after });
   if (!restore) return;
   const parts = partsSaid(moved);
-  throw refused(`${parts[0].toUpperCase()}${parts.slice(1)} data has moved forward, which Konzilo ${inUse}, the version before, cannot read, so bringing that back puts the backup taken before the update, at ${at}, in place of everything saved on the site after it.`);
+  throw refused(`${parts[0].toUpperCase()}${parts.slice(1)} data has moved forward, which Konzilo ${inUse}, the version before, cannot read, so bringing that back puts the backup taken before the update, at ${at}, in place of everything saved on the site after it.${since}`);
 }
 
 // The way to keep what was saved on the site of `server` since the update `state` moved its data,

@@ -337,7 +337,7 @@ function standIn(script = {}) {
       dataVersions: () => {
         steps.push('data');
         versions += 1;
-        if (versions > 1 && script.dataAgain instanceof Error) throw script.dataAgain;
+        if ((versions > 1 || script.updating) && script.dataAgain instanceof Error) throw script.dataAgain;
         // Where an update did not finish, its mark holds how far forward the data was before it.
         return versions === 1 && !script.updating ? { forgejo: FORGEJO, service: 23 } : (script.after ?? { forgejo: FORGEJO, service: 23 });
       },
@@ -375,7 +375,7 @@ function standIn(script = {}) {
       },
       openedSince: (web) => {
         asked.push(web);
-        return script.runs ?? true ? 'the site runs now' : null;
+        return script.opened ?? (script.runs ?? true ? { told: true, why: 'it runs now' } : null);
       },
       restoreUnfinished: () => script.unfinished ?? null,
       unfinishedUpdate: () => marked,
@@ -784,7 +784,7 @@ test('finishes an update begun on the server that had passed before it stopped, 
 });
 
 test('brings the previous commit and the previous release back together where the new version does not come up, with no backup taken in where no data moved, and says why', async () => {
-  const { server, steps, ups } = standIn({ up: new Error('docker compose failed (1): container site-editors-1 exited (1)'), failing: [{ service: 'editors', said: 'editors stopped with status 1: the service cannot start' }] });
+  const { server, steps, ups } = standIn({ up: new Error('docker compose up failed (1): container site-editors-1 exited (1)'), failing: [{ service: 'editors', said: 'editors stopped with status 1: the service cannot start' }] });
   const { error } = await updated(server);
   assert.ok(error instanceof UpdateFailure);
   assert.equal(error.message, 'Konzilo 0.43.1, at bbbbbbbb, did not come up: editors stopped with status 1: the service cannot start. Konzilo 0.43.0, at aaaaaaaa, runs again, with its data as it was, which had not moved forward; the backup taken before the update is the snapshot ffffffff of backup destination 1');
@@ -832,13 +832,13 @@ test('brings the previous version back where a host that answered before does no
 });
 
 test('says so where the previous version does not come up again either, and names the backup', async () => {
-  const { server } = standIn({ up: new Error('failed'), upAgain: new Error('docker compose failed (1): container site-web-1 is unhealthy'), failing: [], backup: { file: '/srv/konzilo/updates/site-2026-12-17T12-00-00Z.konzilo' } });
+  const { server } = standIn({ up: new Error('failed'), upAgain: new Error('docker compose up failed (1): container site-web-1 is unhealthy'), failing: [], backup: { file: '/srv/konzilo/updates/site-2026-12-17T12-00-00Z.konzilo' } });
   const { error } = await updated(server);
   assert.ok(error instanceof UpdateFailure && /did not come up again either: container site-web-1 is unhealthy\. The backup taken before the update is the archive \/srv\/konzilo\/updates\/site-2026-12-17T12-00-00Z\.konzilo\. Once that is put right/.test(error.message), error.message);
 });
 
 test('leaves the site as it was where the new images cannot be pulled', async () => {
-  const { server, steps } = standIn({ pull: new Error('docker compose failed (1): manifest unknown') });
+  const { server, steps } = standIn({ pull: new Error('docker compose pull failed (1): manifest unknown') });
   refused((await updated(server)).error, /^the images of Konzilo 0\.43\.1 could not be pulled, so the site runs as it was, Konzilo 0\.43\.0 at aaaaaaaa: manifest unknown$/);
   assert.deepEqual(steps.slice(-5), ['forward', 'pull', 'reset', 'unmark', 'forget']);
   assert.equal(server.inUse(), '0.43.0');
@@ -849,7 +849,7 @@ test('starts a site once the signatures of the images of the release in use chec
   assert.deepEqual(await startSite(server), { release: '0.43.0' });
   assert.deepEqual(steps, ['verify', 'up']);
   await assert.rejects(startSite({ ...server, composeFiles: () => ['', ''] }), /^UpdateRefusal: the release at \/store\/releases\/0\.43\.0\/core names no image of the core's that a server pulls/);
-  const failing = standIn({ up: new Error('docker compose failed (1): dependency failed to start'), failing: [{ service: 'sources', said: 'sources is unhealthy: EACCES' }] });
+  const failing = standIn({ up: new Error('docker compose up failed (1): dependency failed to start'), failing: [{ service: 'sources', said: 'sources is unhealthy: EACCES' }] });
   await assert.rejects(startSite(failing.server), (error) => error instanceof UpdateRefusal && error.message === 'the site did not start: sources is unhealthy: EACCES\n\nOnce that is put right, run:\n  konzilo start');
 });
 
@@ -870,11 +870,11 @@ test('leaves the mark where a step of bringing the previous version back fails, 
   // A step before it, each with what is left to do, the new version stopped by the release in use,
   // the previous one, which Konzilo's command runs.
   const ends = ({ said: words }, step, commands) => assert.ok(words.endsWith(`back failed as it ${step}. ${again}${commands}`), words);
-  ends(await failing({ stop: new Error('docker compose failed (1): Cannot connect to the Docker daemon') }), 'stopped the new version: Cannot connect to the Docker daemon', `konzilo compose stop, then git reset --hard ${AT}, then konzilo restore --replace --destination 1 ${snapshot}, then konzilo start`);
-  ends(await failing({ dataAgain: new Error('docker compose failed (1): no space left on device') }), 'read how far forward Forgejo\'s and the service\'s data had moved: no space left on device', `konzilo restore --replace --destination 1 ${snapshot}, then konzilo start`);
+  ends(await failing({ stop: new Error('docker compose stop failed (1): Cannot connect to the Docker daemon') }), 'stopped the new version: Cannot connect to the Docker daemon', `konzilo compose stop, then git reset --hard ${AT}, then konzilo restore --replace --destination 1 ${snapshot}, then konzilo start`);
+  ends(await failing({ dataAgain: new Error('docker run --rm failed (1): no space left on device') }), 'read how far forward Forgejo\'s and the service\'s data had moved: no space left on device', `konzilo restore --replace --destination 1 ${snapshot}, then konzilo start`);
   ends(await failing({ backup: { file: '/srv/konzilo/updates/site.konzilo' }, after: { forgejo: FORGEJO, service: 24 }, restore: new Error('the archive cannot be read') }), 'took the backup in again: the archive cannot be read', 'konzilo import --replace /srv/konzilo/updates/site.konzilo, then konzilo start');
   // The previous version that does not come up again either.
-  assert.match((await failing({ failing: [], upAgain: new Error('docker compose failed (1): container site-web-1 is unhealthy') })).said, /did not come up again either: container site-web-1 is unhealthy\. The backup taken before the update is the snapshot ffffffff of backup destination 1\. Once that is put right, run konzilo start, as konzilo in the site's folder, which tries again from the mark the update left, \/srv\/konzilo\/update-unfinished$/);
+  assert.match((await failing({ failing: [], upAgain: new Error('docker compose up failed (1): container site-web-1 is unhealthy') })).said, /did not come up again either: container site-web-1 is unhealthy\. The backup taken before the update is the snapshot ffffffff of backup destination 1\. Once that is put right, run konzilo start, as konzilo in the site's folder, which tries again from the mark the update left, \/srv\/konzilo\/update-unfinished$/);
 });
 
 test('tries again at the next start to bring the previous version back, from the step that failed, a backup half taken in taken in whole, whatever the data then says', async () => {
@@ -933,13 +933,34 @@ test('refuses to take a backup it had begun to take in again over a site that ru
   const running = standIn({ updating: half, unfinished: '/srv/konzilo/restore-unfinished' });
   const { error } = await started(running.server);
   assert.ok(error instanceof UpdateRefusal, error?.stack);
-  assert.ok(error.message.startsWith(`Konzilo 0.43.1, at bbbbbbbb, did not come up on this server, and bringing the previous version back did not finish. Nothing is changed. The backup taken before the update, at ${TAKEN}, was being taken in again when that stopped, and the site runs now, so people may have saved on it since: what they saved cannot be told. Bringing Konzilo 0.43.0, the version before, back puts that backup in place of everything on the site.\n\nTo bring Konzilo 0.43.0 back, and let go of what was saved, run:\n  konzilo start --replace\n\nTo bring Konzilo 0.43.0 back, and keep what was saved for a later release, run in turn:\n  konzilo export `), error.message);
+  assert.ok(error.message.startsWith(`Konzilo 0.43.1, at bbbbbbbb, did not come up on this server, and bringing the previous version back did not finish. Nothing is changed. The backup taken before the update, at ${TAKEN}, was being taken in again when that stopped. People may have saved on the site since: it runs now. Bringing Konzilo 0.43.0, the version before, back puts that backup in place of everything on the site.\n\nTo bring Konzilo 0.43.0 back, and let go of what was saved, run:\n  konzilo start --replace\n\nTo bring Konzilo 0.43.0 back, and keep what was saved for a later release, run in turn:\n  konzilo export `), error.message);
   assert.deepEqual(running.steps, ['verify']);
   assert.equal(running.marked, half);
   // A person's word takes it in, whole.
   const told = standIn({ updating: half, unfinished: '/srv/konzilo/restore-unfinished' });
   assert.deepEqual((await started(told.server, { replace: true })).done, { release: '0.43.0' });
   assert.ok(told.steps.includes('restore'), told.steps.join(' '));
+});
+
+test('says why people may have saved since the new version was stopped, or why that cannot be told, wherever it refuses to take the backup in over it', async () => {
+  const removed = { told: false, why: 'the container of its web server has been removed' };
+  const has = { told: true, why: 'it has run since the new version was stopped' };
+  const stopped = { ...UPDATING, failed: true, stopped: true, web: WEB };
+  const moved = { after: { forgejo: FORGEJO, service: 24 } };
+  const unread = { dataAgain: new Error('docker run --rm failed (1): Cannot connect to the Docker daemon') };
+  const half = { updating: { ...stopped, backIn: { moved: ['service'], done: false } }, unfinished: '/srv/konzilo/restore-unfinished' };
+  for (const [name, script] of Object.entries({ moved: { updating: stopped, ...moved }, unread: { updating: stopped, ...unread }, half })) {
+    const said = async (opened) => {
+      const { error } = await started(standIn({ ...script, opened }).server);
+      assert.ok(error instanceof UpdateRefusal, error?.stack);
+      return error.message.split('\n\n')[0];
+    };
+    assert.match(await said(removed), / Whether people have saved on the site since cannot be told: the container of its web server has been removed\./, name);
+    assert.match(await said(has), / People may have saved on the site since: it has run since the new version was stopped\./, name);
+  }
+  // Nothing of it where the new version was never stopped: the site ran all along.
+  const { error } = await started(standIn({ updating: { ...UPDATING, failed: true }, ...moved }).server);
+  assert.doesNotMatch(error.message, /People may have|people have saved/);
 });
 
 test('records a release that did not come up, which an update tries again, saying so, and not one whose files alone were new', async () => {
@@ -1123,13 +1144,13 @@ test('asks the containers of a release whether it is up, by its own Compose file
     assert.deepEqual(stood, [{ id: 'web-1', startedAt: '2026-12-17T12:00:01.5Z' }]);
     assert.equal(server.openedSince(stood), null);
     startedAt = '2026-12-17T11:00:00Z';
-    assert.equal(server.openedSince(stood), 'the site has run since');
+    assert.deepEqual(server.openedSince(stood), { told: true, why: 'it has run since the new version was stopped' });
     startedAt = '0001-01-01T00:00:00Z';
     web = { ...web, ID: 'web-2', State: 'created' };
-    assert.equal(server.openedSince(stood), 'whether the site has run since cannot be told: the container of its web server has been made anew');
+    assert.deepEqual(server.openedSince(stood), { told: false, why: 'the container of its web server has been made anew' });
     // Its container is removed by hand, as docker compose down does; and with its data, by a restore.
     web = null;
-    assert.equal(server.openedSince(stood), 'whether the site has run since cannot be told: the container of its web server has been removed');
+    assert.deepEqual(server.openedSince(stood), { told: false, why: 'the container of its web server has been removed' });
     volumes = ['acme_state'];
     assert.equal(server.openedSince(stood), null);
   } finally {
