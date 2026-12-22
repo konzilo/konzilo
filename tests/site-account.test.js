@@ -1,6 +1,8 @@
 // The account a command that changes a server's site runs as, the one that owns the site's folder
-// (src/update/site-account.js): any other is refused, root among them, with the whole command to
-// run instead. That each command asks, before it changes anything, tests/hand-over.test.js holds.
+// (src/launcher/owner.js, src/update/site-account.js): any other is refused, root among them, with
+// the whole command to run instead. That each command asks, before it changes anything,
+// tests/hand-over.test.js holds, and that the launcher does, before it takes a release,
+// tests/launcher.test.js.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -9,7 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { asOwner, mustOwn, WrongAccount } from '../src/update/site-account.js';
+import { asOwner } from '../src/launcher/owner.js';
+import { mustOwn, WrongAccount } from '../src/update/site-account.js';
 
 const konzilo = { uid: 999, name: 'konzilo' };
 

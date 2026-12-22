@@ -213,10 +213,12 @@ KONZILO_FILE
 // On a computer, the release's command runs on the computer's own Node, the one that runs this; on a
 // server, a site's folder that holds server.env, on Node from the release's image, and there the
 // release in use runs until `konzilo update` takes another (ADR 0013), the address asked only where
-// the site runs none yet. A server has no Node or npm of its own: the command the install line
-// installs there runs this on Node from the image its release pins, and says so by
-// KONZILO_ON_SERVER=1, so that a release taken outside a site's folder, as for `konzilo new-site`,
-// installs and runs on Node and npm from the release's image too (compose/konzilo-install.sh).
+// the site runs none yet. There a command that changes the site runs only as the account that owns
+// its folder, and another is refused before any release is taken (owner.js). A server has no Node or
+// npm of its own: the command the install line installs there runs this on Node from the image its
+// release pins, and says so by KONZILO_ON_SERVER=1, so that a release taken outside a site's folder,
+// as for `konzilo new-site`, installs and runs on Node and npm from the release's image too
+// (compose/konzilo-install.sh).
 //
 // Settings, from the environment: KONZILO_RELEASE_ADDRESS, the release address, by default GitHub's
 // list of Konzilo's releases, and in a server's site, where the environment names none, the one its
@@ -239,6 +241,7 @@ import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 
 import { AddressSilence, listedReleases, RELEASE_ADDRESS } from './address.js';
+import { changesSite, refusedToOther } from './owner.js';
 import { compareMajors, majorOf, releaseToTake } from './pick.js';
 import { SignatureRefusal } from './signatures.js';
 import { LauncherRefusal, MAJOR, siteOf } from './site.js';
@@ -406,6 +409,9 @@ export async function launch({ args, cwd, env, say }) {
   const store = storeOf(env);
   const site = siteOf(cwd);
   const server = Boolean(site?.server || env.KONZILO_ON_SERVER === '1');
+  // Asked before anything of a release's is taken into this account's own store, or run.
+  const refused = site?.server && changesSite(args) ? refusedToOther(site.folder, args) : null;
+  if (refused) throw new LauncherRefusal(refused);
   const given = { ...env, KONZILO_STORE: store };
   if (site) given.KONZILO_SITE_DIR = site.folder;
   if (env.KONZILO_CHECKOUT) {
@@ -455,6 +461,53 @@ if (process.argv[1] && realpathSync(resolve(process.argv[1])) === fileURLToPath(
     say(error instanceof SignatureRefusal ? `${error.message}; nothing of the release is read, and nothing runs` : error.message);
     process.exitCode = 1;
   }
+}
+KONZILO_FILE
+	cat >"$1/owner.js" <<'KONZILO_FILE'
+// The account that owns a server's site's folder, `konzilo` on a server the install line made, and
+// what it alone runs: each command that changes the site. Another account, root among them, has a
+// release store of its own (store.js), which knows neither the release the site runs nor the one
+// before it, so that such a command would run by the newest release out, and take an update that did
+// not finish for one that had passed.
+
+import { spawnSync } from 'node:child_process';
+import { statSync } from 'node:fs';
+
+import { shellWord } from './shell-word.js';
+import { shownArgument } from './shown-address.js';
+
+// The commands that change a server's site, but for `restore --list`, which reads its backups alone.
+const CHANGING = ['start', 'update', 'import', 'restore'];
+
+// The account that owns the site's folder `folder`: { uid, name }, `name` null where it has none.
+export function ownerOf(folder) {
+  const { uid } = statSync(folder);
+  const done = spawnSync('id', ['-nu', String(uid)], { encoding: 'utf8' });
+  return { uid, name: done.status === 0 && done.stdout.trim() ? done.stdout.trim() : null };
+}
+
+// An account, as ownerOf() gives it, said: by its name, or `the user <uid>`.
+export const shownAccount = ({ uid, name }) => name ?? `the user ${uid}`;
+
+// `konzilo` with `args` in the site's folder `folder` as `owner`, its account, as another account
+// types it: by sudo, which takes one with no name by `#<uid>`.
+export const asOwner = (folder, owner, args) => `sudo -u ${shellWord(owner.name ?? `#${owner.uid}`)} -i sh -c ${shellWord(`cd ${shellWord(folder)} && ${['konzilo', ...args].map(shellWord).join(' ')}`)}`;
+
+// Whether `konzilo` with `args` changes a server's site, rather than list its backups or say how it
+// is run, each of which it does by an option, before `--`.
+export function changesSite(args) {
+  const options = args.includes('--') ? args.slice(0, args.indexOf('--')) : args;
+  if (['-h', '--help', '--version'].some((option) => options.includes(option))) return false;
+  return CHANGING.includes(args[0]) && !(args[0] === 'restore' && options.includes('--list'));
+}
+
+// What refuses `konzilo` with `args`, which changes the site, in its folder `folder` to a process of
+// the user `uid`, where that is another account's than `owner`, the one that owns it: the words,
+// with the whole command to run instead, an address in it without its password, as an update takes
+// one; or null where it is the owner's.
+export function refusedToOther(folder, args, { uid = process.getuid?.(), owner = ownerOf(folder) } = {}) {
+  if (owner.uid === uid) return null;
+  return `konzilo ${args[0]} runs as the account that owns the site's folder, ${shownAccount(owner)}, so nothing is changed: run it so:\n  ${asOwner(folder, owner, args.map(shownArgument))}`;
 }
 KONZILO_FILE
 	cat >"$1/pick.js" <<'KONZILO_FILE'
@@ -548,6 +601,26 @@ export function releaseToTake({ releases, major, inUse }) {
   }
   return taken;
 }
+KONZILO_FILE
+	cat >"$1/shell-word.js" <<'KONZILO_FILE'
+// `word` as a shell takes it in a command a refusal gives to be typed: as it is where it holds no
+// more than a name, a path or an address does, else quoted.
+export const shellWord = (word) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll('\'', '\'\\\'\'')}'`);
+KONZILO_FILE
+	cat >"$1/shown-address.js" <<'KONZILO_FILE'
+// A repository's address as Konzilo says it again, on a terminal or in a command it gives to be
+// typed.
+
+// The address `address` as an update shows it: a password in it, set by hand, left out, and over
+// HTTP or HTTPS the name too, which may be a token.
+export const shownAddress = (address) => address.replace(/^(https?:\/\/)[^/]*@/i, '$1').replace(/^([a-z][a-z0-9+.-]*:\/\/[^/:@]*):[^/]*@/i, '$1@');
+
+// The argument `argument` of a command as it is said again: an address, on its own or after an
+// option and `=`, as shownAddress() shows it.
+export const shownArgument = (argument) => {
+  const [option] = /^--[a-z-]+=/.exec(argument) ?? [''];
+  return `${option}${shownAddress(argument.slice(option.length))}`;
+};
 KONZILO_FILE
 	cat >"$1/signatures.js" <<'KONZILO_FILE'
 // A core release's file checked before anything of it is read (ADR 0011): against the bundle of its

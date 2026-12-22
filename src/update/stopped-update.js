@@ -8,12 +8,12 @@
 
 import { dirname, join } from 'node:path';
 
+import { shownAccount } from '../launcher/owner.js';
 import { compareVersions } from '../launcher/pick.js';
+import { shellWord } from '../launcher/shell-word.js';
 import { restoreChoice } from './choice.js';
 import { lastWords, UpdateFailure, UpdateRefusal } from './refusals.js';
 import { checkImages } from './release-images.js';
-import { shellWord } from './shell-word.js';
-import { shownAccount } from './site-account.js';
 import { gitOf } from './site-git.js';
 import { STARTING } from './up.js';
 import { forgetUnfinishedUpdate, unfinishedUpdate } from './update-mark.js';

@@ -13,7 +13,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { shellWord } from './shell-word.js';
+import { shellWord } from '../launcher/shell-word.js';
 
 // The mark's file for the site in `folder`.
 export const restoreMarkOf = (folder) => join(dirname(folder), 'restore-unfinished');

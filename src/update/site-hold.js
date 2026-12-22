@@ -27,8 +27,8 @@ import { dirname, join } from 'node:path';
 import { Refusal } from '../archive/refusal.js';
 import { momentOf } from '../format/moment.js';
 import { HANDED, HOLDS_SITE } from '../launcher/main.js';
+import { ownerOf, shownAccount } from '../launcher/owner.js';
 import { siteRecord, storeOf } from '../launcher/store.js';
-import { ownerOf, shownAccount } from './site-account.js';
 
 // The hold's file for the site in `folder`.
 export const siteHoldOf = (folder) => join(dirname(folder), 'site-hold');

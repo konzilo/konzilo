@@ -53,6 +53,8 @@ import { AddressSilence, listedReleases, RELEASE_ADDRESS } from '../launcher/add
 import { SERVER_KEY } from '../launcher/main.js';
 import { compareMajors, MAJOR_FORM, majorOf, releaseToTake } from '../launcher/pick.js';
 import { LauncherRefusal, MAJOR } from '../launcher/site.js';
+import { ownerOf, shownAccount } from '../launcher/owner.js';
+import { shownAddress } from '../launcher/shown-address.js';
 import { SignatureRefusal } from '../launcher/signatures.js';
 import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, holdRelease, recordFailed, recordUp, recordUse, siteRecord, stored, storeOf, updateMarkOf } from '../launcher/store.js';
 import { isNewHere, waysOn } from './failed-start.js';
@@ -61,8 +63,7 @@ import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
 import { openedSince } from './opened-since.js';
 import { lastWords, UpdateFailure, UpdateRefusal } from './refusals.js';
 import { checkedImages, checkImages, RELEASE_COMPOSE_FILES, releaseOf } from './release-images.js';
-import { ownerOf, shownAccount } from './site-account.js';
-import { bySsh, gitOf, holdsCredentials, NAMED, shownAddress } from './site-git.js';
+import { bySsh, gitOf, holdsCredentials, NAMED } from './site-git.js';
 import { bringBack, noteDown, noteFailed, restoreLeft, resumeUpdate, shownBackup, untilAnswered } from './stopped-update.js';
 import { containersIn, stateSaid, untilUp } from './up.js';
 import { forgetUnfinishedUpdate, markUpdate, unfinishedUpdate } from './update-mark.js';

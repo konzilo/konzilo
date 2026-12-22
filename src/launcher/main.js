@@ -14,10 +14,12 @@
 // On a computer, the release's command runs on the computer's own Node, the one that runs this; on a
 // server, a site's folder that holds server.env, on Node from the release's image, and there the
 // release in use runs until `konzilo update` takes another (ADR 0013), the address asked only where
-// the site runs none yet. A server has no Node or npm of its own: the command the install line
-// installs there runs this on Node from the image its release pins, and says so by
-// KONZILO_ON_SERVER=1, so that a release taken outside a site's folder, as for `konzilo new-site`,
-// installs and runs on Node and npm from the release's image too (compose/konzilo-install.sh).
+// the site runs none yet. There a command that changes the site runs only as the account that owns
+// its folder, and another is refused before any release is taken (owner.js). A server has no Node or
+// npm of its own: the command the install line installs there runs this on Node from the image its
+// release pins, and says so by KONZILO_ON_SERVER=1, so that a release taken outside a site's folder,
+// as for `konzilo new-site`, installs and runs on Node and npm from the release's image too
+// (compose/konzilo-install.sh).
 //
 // Settings, from the environment: KONZILO_RELEASE_ADDRESS, the release address, by default GitHub's
 // list of Konzilo's releases, and in a server's site, where the environment names none, the one its
@@ -40,6 +42,7 @@ import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 
 import { AddressSilence, listedReleases, RELEASE_ADDRESS } from './address.js';
+import { changesSite, refusedToOther } from './owner.js';
 import { compareMajors, majorOf, releaseToTake } from './pick.js';
 import { SignatureRefusal } from './signatures.js';
 import { LauncherRefusal, MAJOR, siteOf } from './site.js';
@@ -207,6 +210,9 @@ export async function launch({ args, cwd, env, say }) {
   const store = storeOf(env);
   const site = siteOf(cwd);
   const server = Boolean(site?.server || env.KONZILO_ON_SERVER === '1');
+  // Asked before anything of a release's is taken into this account's own store, or run.
+  const refused = site?.server && changesSite(args) ? refusedToOther(site.folder, args) : null;
+  if (refused) throw new LauncherRefusal(refused);
   const given = { ...env, KONZILO_STORE: store };
   if (site) given.KONZILO_SITE_DIR = site.folder;
   if (env.KONZILO_CHECKOUT) {

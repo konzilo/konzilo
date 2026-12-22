@@ -7,7 +7,7 @@
 
 import { compareVersions, majorOf, releaseToTake } from '../launcher/pick.js';
 import { Refusal } from '../archive/refusal.js';
-import { shellWord } from './shell-word.js';
+import { shellWord } from '../launcher/shell-word.js';
 import { way } from './way.js';
 
 const START = 'konzilo start';

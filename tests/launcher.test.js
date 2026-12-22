@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -479,6 +479,36 @@ esac
     writeFileSync(join(bare, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
     assert.match((await launch(['start'], { cwd: bare, env: { PATH: `${docker}:${process.env.PATH}`, KONZILO_STORE: join(folder, 'store-server-none'), KONZILO_RELEASE_ADDRESS: address.address } })).stderr, /^konzilo: the site's folder, .*\/live-bare, holds no package\.json, whose engines\.konzilo names the major/);
     assert.equal(address.asked.length, asked);
+  });
+});
+
+// A process that says it is another account's than the one that owns the site's folder, as root's is.
+const ANOTHER = { NODE_OPTIONS: '--import=data:text/javascript,process.getuid=()=>4242' };
+
+describe('in a server\'s site, by another account than the one that owns its folder', () => {
+  let address;
+  let live;
+  const { username } = userInfo();
+  before(async () => {
+    address = await releaseAddress({ folder: releases, published: ['v0.43.0', 'v0.43.1'] });
+    live = site('live-another', { konzilo: '0.43' });
+    writeFileSync(join(live, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+  });
+  after(() => address.close());
+
+  test('refuses each command that changes the site before it takes a release, writing nothing in the account\'s home, and gives the whole command to run', async () => {
+    const home = join(folder, 'home-another');
+    mkdirSync(home);
+    for (const args of [['start', '--replace'], ['update'], ['import', '--replace', 'site.konzilo'], ['restore', '--replace'], ['restore', '--', '--list']]) {
+      const refused = await launch(args, { cwd: live, env: { ...ANOTHER, HOME: home, KONZILO_RELEASE_ADDRESS: address.address } });
+      assert.equal(refused.status, 1, refused.stderr);
+      assert.equal(refused.stderr, `konzilo: konzilo ${args[0]} runs as the account that owns the site's folder, ${username}, so nothing is changed: run it so:\n  sudo -u ${username} -i sh -c 'cd ${live} && konzilo ${args.join(' ')}'\n`);
+    }
+    // From a folder below it too, and with no password an address held.
+    const below = await launch(['update', '--repository', 'https://anna:hemligt@git.example.org/site.git'], { cwd: join(live, 'src'), env: { ...ANOTHER, HOME: home, KONZILO_RELEASE_ADDRESS: address.address } });
+    assert.equal(below.stderr, `konzilo: konzilo update runs as the account that owns the site's folder, ${username}, so nothing is changed: run it so:\n  sudo -u ${username} -i sh -c 'cd ${live} && konzilo update --repository https://git.example.org/site.git'\n`);
+    assert.deepEqual(address.asked, []);
+    assert.deepEqual(filesIn(home), []);
   });
 });
 
