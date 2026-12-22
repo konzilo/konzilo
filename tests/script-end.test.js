@@ -77,6 +77,7 @@ describe('a site\'s script that a signal ends', () => {
       },
     };
   };
+  // One that has ended is taken for alive until the system has taken it away, an instant later.
   const alive = (pid) => {
     try {
       process.kill(pid, 0);
@@ -146,7 +147,7 @@ describe('a site\'s script that a signal ends', () => {
     const { status, by, took, said } = await script.ended();
     assert.deepEqual({ status, by }, { status: 143, by: 'SIGTERM' });
     assert.ok(took >= 1500 && took < 5000, `${took} ms`);
-    assert.equal(alive(pid), false);
+    await until(() => !alive(pid), 'the script is gone', 2000);
     assert.equal(there('cleaned'), false);
     assert.match(said, /check has 1\.5 s to end; press Ctrl-C again to end it at once\n.*check did not end in 1\.5 s, and was stopped/s);
   });
@@ -165,7 +166,7 @@ describe('a site\'s script that a signal ends', () => {
     const { by, took, said } = await script.ended();
     assert.equal(by, 'SIGHUP', 'the first');
     assert.ok(took < 5000, `${took} ms`);
-    assert.equal(alive(pid), false);
+    await until(() => !alive(pid), 'the script is gone', 2000);
     assert.equal(text('told'), 'SIGHUP\n');
     assert.doesNotMatch(said, /did not end in/, 'as whoever ended it knows');
   });

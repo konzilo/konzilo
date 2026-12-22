@@ -82,9 +82,14 @@ describe('several commands in the one copy of a site\'s code', () => {
     children.add(child);
     let words = '';
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => { words += chunk; });
-    const ended = new Promise((resolve) => child.once('close', (status, signal) => resolve(signal ?? status)));
+    // Its last words may come after it has ended, and all have come once it is closed.
+    let closed = false;
+    const ended = new Promise((resolve) => child.once('close', (status, signal) => {
+      closed = true;
+      resolve(signal ?? status);
+    }));
     const says = async (what) => {
-      for (const by = Date.now() + 30_000; !words.includes(what) && Date.now() < by && child.exitCode === null;) await new Promise((go) => setTimeout(go, 10));
+      for (const by = Date.now() + 30_000; !words.includes(what) && Date.now() < by && !closed;) await new Promise((go) => setTimeout(go, 10));
       assert.ok(words.includes(what), `never said ${what}: ${words}`);
     };
     return { child, said: () => words, says, ended };
