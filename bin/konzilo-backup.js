@@ -7,9 +7,11 @@
 // `docker compose exec`, as `konzilo update` takes a backup first, and each of the rest in a
 // container of its own, by `docker compose run`, in the site's folder:
 //
-//   now [<n>…]             backs up now to the destinations numbered, every one where none is,
+//   now [--keep] [<n>…]    backs up now to the destinations numbered, every one where none is,
 //                          whatever their times, and says how each stands, as JSON on its
-//                          standard output
+//                          standard output; with --keep it lets go of no snapshot, which the next
+//                          backup at its time does, so that the one `konzilo update` takes first
+//                          never costs a snapshot somebody means to bring back
 //   parts [--site] [--release] [--whole] [--go]
 //                          collects the site's parts, the site, the release in use or both, with
 //                          Forgejo's keys and `state` where whole, and writes them as a tar on its
@@ -202,9 +204,10 @@ try {
   if (command === 'run') {
     await program().run();
   } else if (command === 'now') {
-    const chosen = rest.length > 0 ? rest.map(numbered) : destinations;
+    const numbers = rest.filter((one) => one !== '--keep');
+    const chosen = numbers.length > 0 ? numbers.map(numbered) : destinations;
     if (chosen.length === 0) refused('the site names no backup destination to back up to');
-    const state = await program().now(chosen);
+    const state = await program().now(chosen, { keep: rest.includes('--keep') });
     await rm(own, { recursive: true, force: true });
     process.stdout.write(`${JSON.stringify(state)}\n`);
     if (state.destinations.some(({ number, failing }) => failing && chosen.some((one) => one.number === number))) process.exit(1);

@@ -25,13 +25,13 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
+import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreArguments, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
 import { firstPassword } from '../src/archive/first-password.js';
 import { ImportBroke, importSite, LaterRelease, OtherMajor } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
 import { Refusal } from '../src/archive/refusal.js';
-import { restoreSaid, restoreSite, snapshotsOf } from '../src/archive/restore.js';
+import { restoreSaid, restoreSite, shortOf, snapshotsOf } from '../src/archive/restore.js';
 import { coreVersion } from '../src/archive/version.js';
 import { momentOf } from '../src/format/moment.js';
 import { doesToSite } from '../src/launcher/owner.js';
@@ -139,7 +139,7 @@ try {
     } else {
       const restore = async (begins, unchanged) => {
         const brought = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing: begins, unchanged, files: handing.files, server: onServer });
-        handing.done(brought.manifest, ['restore', '--replace', ...(request.destination === 1 ? [] : ['--destination', String(request.destination)]), ...(request.key ? ['--key', request.key] : []), brought.snapshot.short ?? brought.snapshot.id.slice(0, 8)]);
+        handing.done(brought.manifest, restoreArguments({ ...request, replace: true, snapshot: shortOf(brought.snapshot) }));
         return brought;
       };
       const restored = await (onServer ? markedWhile(folder, restore, handedArgs(args)) : restore());

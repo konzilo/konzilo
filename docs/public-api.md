@@ -258,7 +258,7 @@ What `konzilo` does in a site's folder, and `new-site` where the site's folder g
 | Command | What it does | Detail |
 |---|---|---|
 | `konzilo-install.sh`, with the options its `--help` prints | Prepares a fresh Ubuntu server and installs a site on it | [Installing a site by one line](../compose/README.md#installing-a-site-by-one-line) |
-| `konzilo-computer.sh` | Checks a developer's computer for Docker, running, with Compose v2, Node, npm and Git, says how to install what is missing, installs none of them, and installs Konzilo's command, the launcher, for the person, without sudo | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer) |
+| `konzilo-computer.sh` | Checks a developer's computer for Docker, running, with Compose v2 (on Linux, for another user ID than 1000 or where Docker runs rootless, 2.24.4 or later), Node, npm and Git, says how to install what is missing, installs none of them, and installs Konzilo's command, the launcher, for the person, without sudo | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer) |
 
 ### The launcher's settings
 

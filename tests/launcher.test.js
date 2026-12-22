@@ -552,7 +552,7 @@ describe('in a server\'s site, by another account than the one that owns its fol
     const refused = async (why, env = {}) => {
       const done = await list(['--key', 'the key.pub'], { env, home: join(folder, 'home-refused') });
       assert.equal(done.status, 1, why);
-      assert.equal(done.stderr, `konzilo: konzilo restore --list cannot list the site's backups as this account: ${why}. Nothing of the site is changed. Run it as the account that owns the site's folder, ${username}:\n  sudo -u ${username} -i sh -c 'cd ${live} && konzilo restore --list --key '\\''the key.pub'\\'''\n`);
+      assert.equal(done.stderr, `konzilo: konzilo restore --list cannot list the site's backups as this account: ${why}. Nothing is changed. Run it as the account that owns the site's folder, ${username}:\n  sudo -u ${username} -i sh -c 'cd ${live} && konzilo restore --list --key '\\''the key.pub'\\'''\n`);
       assert.deepEqual(filesIn(join(folder, 'home-refused')), [], why);
     };
     // Unreadable to root none is.
