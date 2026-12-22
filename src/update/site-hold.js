@@ -1,8 +1,8 @@
-// One command at a time changes a server's site (ADR 0013): `konzilo update`, `start`, `import`,
-// `restore` and `eject`, and the line that installs a site (compose/konzilo-install.sh), each hold
-// the site while they run, and any of them met meanwhile refuses, changes nothing, and says which
-// runs, and since when. What only reads the site takes no hold and is not held up, nor is the
-// backup's program, nor `konzilo compose`, a person's own word to Compose.
+// One command at a time changes a server's site (ADR 0013): each command that changes it, as the
+// launcher's table lists them (src/launcher/owner.js), and the line that installs a site
+// (compose/konzilo-install.sh), holds the site while it runs, and any of them met meanwhile refuses,
+// changes nothing, and says which runs, and since when. What only reads the site takes no hold and
+// is not held up, nor is the backup's program, nor `konzilo compose`, a person's own word to Compose.
 //
 // The hold is flock(2)'s lock on an open file, `site-hold` beside the site's folder, as the marks
 // of an update and a restore are beside it. The kernel keeps it for as long as a process has that
@@ -27,8 +27,8 @@ import { dirname, join } from 'node:path';
 import { Refusal } from '../archive/refusal.js';
 import { momentOf } from '../format/moment.js';
 import { HANDED, HOLDS_SITE } from '../launcher/main.js';
+import { ownerOf, shownAccount } from '../launcher/owner.js';
 import { siteRecord, storeOf } from '../launcher/store.js';
-import { ownerOf, shownAccount } from './site-account.js';
 
 // The hold's file for the site in `folder`.
 export const siteHoldOf = (folder) => join(dirname(folder), 'site-hold');

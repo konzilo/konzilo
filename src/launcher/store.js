@@ -56,7 +56,7 @@ export function storedReleases(store) {
 }
 
 // The file of what the site's folder `folder` runs, or of what runs outside a site's folder, null.
-const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 'outside' : createHash('sha256').update(folder).digest('hex').slice(0, 16)}.json`);
+export const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 'outside' : createHash('sha256').update(folder).digest('hex').slice(0, 16)}.json`);
 
 // What the site's folder `folder` runs, null outside one: { folder, release, before, failed,
 // untried, brought }, `release` the release in use, `before` the one it ran before, or null, and,
@@ -159,6 +159,10 @@ function nodeImage(core) {
   return { image: `node:${release}-bookworm-slim@sha256:${digest}`, kept: `${release}-${digest.slice(0, 12)}` };
 }
 
+// Where the store keeps Node from the image the release's Compose files in `core` pin, whether it is
+// there or not.
+export const keptNode = (store, core) => join(store, 'node', nodeImage(core).kept, 'node');
+
 // The releases launchers still running run, by their holds, each hold of a process that has ended
 // removed.
 function heldReleases(store) {
@@ -238,10 +242,10 @@ function ran(program, args, what, options = {}) {
 // Node from the image the release's Compose files in `core` pin, kept in the store: its path. Docker
 // gives it, as a server has no Node of its own (compose/konzilo-install.sh).
 export function nodeFromImage(store, core) {
-  const { image, kept } = nodeImage(core);
-  const folder = join(store, 'node', kept);
-  const node = join(folder, 'node');
+  const node = keptNode(store, core);
   if (existsSync(node)) return node;
+  const { image } = nodeImage(core);
+  const folder = dirname(node);
   mkdirSync(join(store, 'node'), { recursive: true });
   const work = mkdtempSync(join(store, 'node', '.new-'));
   const name = `konzilo-node-${process.pid}`;

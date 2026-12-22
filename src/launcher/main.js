@@ -14,8 +14,11 @@
 // On a computer, the release's command runs on the computer's own Node, the one that runs this; on a
 // server, a site's folder that holds server.env, on Node from the release's image, and there the
 // release in use runs until `konzilo update` takes another (ADR 0013), the address asked only where
-// the site runs none yet. A server has no Node or npm of its own: the command the install line
-// installs there runs this on Node from the image its release pins, and says so by
+// the site runs none yet. There a command that changes the site runs only as the account that owns
+// its folder, and another is refused before any release is taken (owner.js), while one that lists the
+// site's backups runs as any that reads what it needs, by the release the site runs, out of its
+// owner's store (owners-release.js). A server has no Node or npm of its own: the command the install
+// line installs there runs this on Node from the image its release pins, and says so by
 // KONZILO_ON_SERVER=1, so that a release taken outside a site's folder, as for `konzilo new-site`,
 // installs and runs on Node and npm from the release's image too (compose/konzilo-install.sh).
 //
@@ -40,6 +43,8 @@ import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 
 import { AddressSilence, listedReleases, RELEASE_ADDRESS } from './address.js';
+import { doesToSite, ownerOf, refusedToOther } from './owner.js';
+import { ownersRelease } from './owners-release.js';
 import { compareMajors, majorOf, releaseToTake } from './pick.js';
 import { SignatureRefusal } from './signatures.js';
 import { LauncherRefusal, MAJOR, siteOf } from './site.js';
@@ -207,6 +212,10 @@ export async function launch({ args, cwd, env, say }) {
   const store = storeOf(env);
   const site = siteOf(cwd);
   const server = Boolean(site?.server || env.KONZILO_ON_SERVER === '1');
+  // Asked before anything of a release's is taken into this account's own store, or run.
+  const does = site?.server ? doesToSite(args) : null;
+  const refused = does === 'changes' ? refusedToOther(site.folder, args) : null;
+  if (refused) throw new LauncherRefusal(refused);
   const given = { ...env, KONZILO_STORE: store };
   if (site) given.KONZILO_SITE_DIR = site.folder;
   if (env.KONZILO_CHECKOUT) {
@@ -224,6 +233,11 @@ export async function launch({ args, cwd, env, say }) {
   }
   const address = env.KONZILO_RELEASE_ADDRESS || serverAddressOf(site) || RELEASE_ADDRESS;
   given.KONZILO_RELEASE_ADDRESS = address;
+  const owner = does === 'lists' ? ownerOf(site.folder) : null;
+  if (owner && owner.uid !== process.getuid?.()) {
+    const { store: owners, version, core, command, node } = ownersRelease({ folder: site.folder, args, owner, env });
+    return { node, command, args, env: { ...given, KONZILO_STORE: owners, KONZILO_RELEASE: version, KONZILO_CORE: core } };
+  }
   const key = readFileSync(keyFileOf(env), 'utf8');
   const version = await releaseToRun({ site, asked: site ? null : majorAsked(args), store, address, key, say, server });
   recordUse(store, site?.folder ?? null, version, { untried: Boolean(site?.server) });

@@ -8,9 +8,9 @@ import { dirname, join } from 'node:path';
 
 import { Refusal } from '../archive/refusal.js';
 import { momentOf } from '../format/moment.js';
+import { shellWord } from '../launcher/shell-word.js';
 import { updateMarkOf } from '../launcher/store.js';
 import { restoreChoice } from './choice.js';
-import { shellWord } from './shell-word.js';
 
 // That the mark there cannot be read, as after a fault of the disk, nothing changed: how far the
 // update came is for a person to see, and what to run then, what is lost by it and how it is kept.
