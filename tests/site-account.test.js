@@ -52,7 +52,7 @@ test('lists no backups by a release out of another store than that of the accoun
   try {
     const owner = { uid: process.getuid() + 1, name: 'konzilo' };
     const docker = { silent: () => assert.fail('asked'), lacking: () => assert.fail('asked') };
-    assert.throws(() => mustRead('/srv/konzilo/site', ['restore', '--list'], { uid: 0, owner, store, docker }), (error) => error instanceof WrongAccount && error.message === `konzilo restore --list cannot list the site's backups as this account: it runs a release out of ${store}, which does not know the release the site runs. Nothing of the site is changed. Run it as the account that owns the site's folder, konzilo:\n  sudo -u konzilo -i sh -c 'cd /srv/konzilo/site && konzilo restore --list'`);
+    assert.throws(() => mustRead('/srv/konzilo/site', ['restore', '--list'], { uid: 0, owner, store, docker }), (error) => error instanceof WrongAccount && error.message === `konzilo restore --list cannot list the site's backups as this account: it runs a release out of ${store}, which does not know the release the site runs. Nothing is changed. Run it as the account that owns the site's folder, konzilo:\n  sudo -u konzilo -i sh -c 'cd /srv/konzilo/site && konzilo restore --list'`);
     assert.equal(mustRead('/srv/konzilo/site', ['restore', '--list'], { uid: owner.uid, owner, store, docker }), undefined);
   } finally {
     rmSync(store, { recursive: true, force: true });

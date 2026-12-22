@@ -291,7 +291,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     hosts: () => checks().map(({ name }) => name),
     untilAnswering: (names) => untilAnswering(checks(), names, { ca }),
     // A backup to each of the site's backup destinations, by the backup's own program in its
-    // container, as `now` takes it: { destination, snapshot, said, withoutRelease }, as
+    // container, as `now` takes it, which lets go of no snapshot there, since one of the same day may
+    // be what the site is to be brought back from: { destination, snapshot, said, withoutRelease }, as
     // backupTaken() gives it. Where the site names no destination, a whole archive of the site,
     // unlocked, in `updates` beside the site's folder, a folder only the account reads, mode 700
     // whatever it was, as a file only the account reads: { file, withoutRelease }, the last, where
@@ -306,7 +307,7 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
         chmodSync(file, 0o600);
         return { file, withoutRelease };
       }
-      return backupTaken(current.composeDone('exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now'));
+      return backupTaken(current.composeDone('exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now', '--keep'));
     },
     // Takes `backup` in again, over the data the project holds, by the release in use, marked until
     // it has finished (restore-mark.js), which takes the mark of any that broke before it away.

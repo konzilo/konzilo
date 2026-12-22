@@ -6,10 +6,11 @@
 #
 #   sh konzilo-computer.sh
 #
-# It checks what the computer needs: Docker, that it runs, with Compose v2, `docker compose`; Node
-# at the major the release pins or later; npm; and Git. Where one is missing or too old, it names
-# it, says how to install it, by its makers' page or the system's package manager, installs nothing,
-# and exits 1, so that the person installs it and runs the script again. Where all are there, it
+# It checks what the computer needs: Docker, that it runs, with Compose v2, `docker compose`, 2.24.4
+# or later on Linux for a person of another user ID than 1000 or whose Docker runs rootless; Node at
+# the major the release pins or later; npm; and Git. Where one is missing or too old, it names it,
+# says how to install it, by its makers' page or the system's package manager, installs nothing, and
+# exits 1, so that the person installs it and runs the script again. Where all are there, it
 # installs Konzilo's command, `konzilo`, the launcher (src/launcher/), for the person alone, without
 # sudo, in a folder of theirs on their PATH; where no folder on the PATH is theirs to write, it says
 # which line to add, and exits 1, to be run again. The launcher goes into the release store, beside
@@ -505,7 +506,7 @@ import { commandOf, coreOf, keptNode, recordFile, releaseFolder } from './store.
 
 // What refuses `konzilo restore --list`, given as `args`, in the site's folder `folder`, which the
 // account `owner` owns, to another that cannot read what it needs, `why` what that is: the words.
-export const cannotList = (folder, args, owner, why) => `konzilo restore --list cannot list the site's backups as this account: ${why}. Nothing of the site is changed. Run it as the account that owns the site's folder, ${shownAccount(owner)}:\n  ${asOwner(folder, owner, args)}`;
+export const cannotList = (folder, args, owner, why) => `konzilo restore --list cannot list the site's backups as this account: ${why}. Nothing is changed. Run it as the account that owns the site's folder, ${shownAccount(owner)}:\n  ${asOwner(folder, owner, args)}`;
 
 // Why the file `path` cannot be read, or `done` to it, for `error`, said.
 const whyNot = (path, error, done = 'read') => (error.code === 'ENOENT' ? `${path} is not there` : `${path} cannot be ${done}, ${error.code === 'EACCES' ? 'permission denied' : error.message}`);
@@ -1224,6 +1225,18 @@ elif ! compose=$(docker compose version --short 2>/dev/null) || ! whole "$(major
 	lacks "Docker's Compose v2, docker compose, is not installed. Install $docker_what, $docker_how"
 elif [ "$(major_of "$compose")" -lt 2 ]; then
 	lacks "Docker's Compose is $compose, older than v2. Install a newer one, $docker_what, $docker_how"
+elif [ -z "$macos" ]; then
+	# A local copy for a person of another user ID than 1000, or whose Docker runs rootless, takes
+	# Compose 2.24.4 or later (src/developer/person-overlay.js), told as src/developer/person.js tells it.
+	case "$(id -u) $(docker info --format '{{.SecurityOptions}}' 2>/dev/null)" in
+	*name=rootless*) copied=1 ;;
+	'1000 '* | *name=userns*) copied='' ;;
+	*) copied=1 ;;
+	esac
+	# awk takes the number a field begins with, 3 for 3-desktop.1.
+	if [ -n "$copied" ] && printf '%s\n' "${compose#v}" | awk -F. '{ exit !(/^[0-9]+\.[0-9]+\.[0-9]/ && $1 * 1000000 + $2 * 1000 + $3 < 2024004) }'; then
+		lacks "Docker's Compose is $compose, and a local copy for your user on this computer takes 2.24.4 or later. Install a newer one, $docker_what, $docker_how"
+	fi
 fi
 
 # Node, at the major the release pins or later.

@@ -543,7 +543,7 @@ import { commandOf, coreOf, keptNode, recordFile, releaseFolder } from './store.
 
 // What refuses `konzilo restore --list`, given as `args`, in the site's folder `folder`, which the
 // account `owner` owns, to another that cannot read what it needs, `why` what that is: the words.
-export const cannotList = (folder, args, owner, why) => `konzilo restore --list cannot list the site's backups as this account: ${why}. Nothing of the site is changed. Run it as the account that owns the site's folder, ${shownAccount(owner)}:\n  ${asOwner(folder, owner, args)}`;
+export const cannotList = (folder, args, owner, why) => `konzilo restore --list cannot list the site's backups as this account: ${why}. Nothing is changed. Run it as the account that owns the site's folder, ${shownAccount(owner)}:\n  ${asOwner(folder, owner, args)}`;
 
 // Why the file `path` cannot be read, or `done` to it, for `error`, said.
 const whyNot = (path, error, done = 'read') => (error.code === 'ENOENT' ? `${path} is not there` : `${path} cannot be ${done}, ${error.code === 'EACCES' ? 'permission denied' : error.message}`);

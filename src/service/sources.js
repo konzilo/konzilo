@@ -245,8 +245,8 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     // yes to removing already. The guard counts by the content repository, so the commit that is made
     // from is counted by too, where it is not both the release's and the last build's: a build that
     // failed may have left there what the site does not show, and the record of one the guard stopped
-    // names none of the posts withdrawn before it, which are there still. Each commit is counted by
-    // once, in the order they come.
+    // names none of the posts withdrawn before it, which are there still. The run is
+    // counted by each commit once, in the order they come.
     const last = build.record();
     const release = last?.release ?? null;
     const contentCommit = build.contentSource() ?? release?.source ?? null;

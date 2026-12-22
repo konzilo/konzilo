@@ -30,19 +30,18 @@
 // making again the purge of a passage made after the backup, where the first Admin signs in with
 // the same second factor (ADR 0099); there, root refused each command that changes the site, with
 // nothing written in its home, and given the list of its backups by the release the site runs; a
-// newer major said to be out, taken by the owner's
-// --major, and an older one refused, and the site's files from a repository named later, and a
-// commit of it that names an older major refused; and a data source held to public addresses, by
-// fetch and by node:http, but a private host the settings name, and to its own settings. It
-// removes the servers and their names whatever happened.
+// newer major said to be out, taken by the owner's --major, and an older one refused, and the
+// site's files from a repository named later, and a commit of it that names an older major refused;
+// and a data source held to public addresses, by fetch and by node:http, but a private host the
+// settings name, and to its own settings. It removes the servers and their names whatever happened.
 //
 // A test that stands on one that failed, or that was skipped for one, is skipped, saying which, and
 // makes nothing: no release is published, no server installed and no name moved for it. What each
 // stands on is told beside the stages, in server/lib/scenarios.js: from the update on, each test on
-// those before it, but none on the check of another account, and in the install only what reads the first Admin or the post published in
-// Chromium. Every other test runs, so that it gives evidence of its own. In a run with the
-// production CA, a red here ends the run before the budgets' server is made
-// (server/lib/files.js).
+// those before it, but none on the check of another account, and in the install only what reads the
+// first Admin or the post published in Chromium. Every other test runs, so that it gives evidence
+// of its own. In a run with the production CA, a red here ends the run before the budgets' server
+// is made (server/lib/files.js).
 //
 //   npm run server                              with server/budgets.test.js after it
 //   npm run server -- --focus <scenario>        its stages up to one, a focused check, which
@@ -965,7 +964,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.equal(await inRootsHome(), '');
     const other = await as(list, 'site-backup');
     assert.equal(other.status, 1, other.said);
-    assert.match(other.said, /^konzilo: konzilo restore --list cannot list the site's backups as this account: \S+ cannot be (read|run), permission denied\. Nothing of the site is changed\. Run it as the account that owns the site's folder, konzilo:\n/);
+    assert.match(other.said, /^konzilo: konzilo restore --list cannot list the site's backups as this account: \S+ cannot be (read|run), permission denied\. Nothing is changed\. Run it as the account that owns the site's folder, konzilo:\n/);
     // Neither wrote in the owner's store, which the owner's own commands do.
     assert.equal(await stored(), store);
     // The command each is given, as it stands, by root, who may use sudo.

@@ -1199,7 +1199,7 @@ test('takes the backup by the backup\'s own program through Compose, and reads w
       },
     });
     assert.deepEqual(await server.backup(() => {}), { destination: 2, snapshot: 'e'.repeat(64), said: ['destination 1, sftp:backup@example.net:/site, cannot reach the server'], withoutRelease: null });
-    assert.deepEqual(asked, ['exec -T backup node /konzilo/bin/konzilo-backup.js now']);
+    assert.deepEqual(asked, ['exec -T backup node /konzilo/bin/konzilo-backup.js now --keep']);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

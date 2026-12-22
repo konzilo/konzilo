@@ -10,13 +10,14 @@
 // which its `server.env` names as COMPOSE_FILE, after that, since Compose takes the environment's
 // COMPOSE_FILE before any that a file of settings names; and then any file the environment names.
 //
-// On a Linux computer the containers' user, 1000, may not read what a person of another user ID keeps
-// to themselves, and is nobody of the computer's where Docker runs rootless. For whom userOn() gives a user of their own (src/developer/person.js),
-// the release's overlay `person.yaml` goes last of all, by which a container of the person's own
-// copies the site and its passwords into volumes the services mount in place of the folder: every
-// Compose command of the site has it, so that each finds one project, with the user,
-// KONZILO_PERSON_USER, and how the site's files stand, KONZILO_SITE_STATE, by which a start makes the
-// containers that read them anew where they have changed. A server never has it.
+// On a Linux computer the containers' user, 1000, may not read what a person of another user ID
+// keeps to themselves, and is nobody of the computer's where Docker runs rootless. For whom
+// userOn() gives a user of their own (src/developer/person.js), the release's overlay `person.yaml`
+// goes last of all, by which a container of the person's own copies the site and its passwords into
+// volumes the services mount in place of the folder: every Compose command of the site has it, so
+// that each finds one project, with the user, KONZILO_PERSON_USER, and how the site's files stand,
+// KONZILO_SITE_STATE, by which a start makes the containers that read them anew where they have
+// changed. A server never has it.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

@@ -65,6 +65,8 @@ const DOCKER = {
   'without Compose': 'case "$1 $2" in "info "*) exit 0 ;; "compose version") echo "docker: unknown command: docker compose" >&2; exit 1 ;; esac',
   'with Compose v1': 'case "$1 $2" in "info "*) exit 0 ;; "compose version") echo 1.29.2 ;; esac',
 };
+// Docker as it says how it runs, `options`, with the Compose `compose`.
+const dockerWith = (compose, options = '[name=seccomp,profile=builtin name=cgroupns]') => `case "$1 $2" in "info --format") echo '${options}' ;; "info "*) exit 0 ;; "compose version") echo '${compose}' ;; esac`;
 
 // A computer of the test's own, `name`: its home, and a PATH of `tools` beside the system's, each
 // absent where `false`, a stand-in where a shell body, and this machine's where `true`; `system`
@@ -186,6 +188,33 @@ for (const system of ['Darwin', 'Linux']) {
     }
   });
 }
+
+// The local copy these people get takes 2.24.4 (src/developer/person-overlay.js), and `konzilo up`
+// refuses an older one.
+test('names a Compose older than a local copy takes for this person, and for no other', async () => {
+  const ROOTLESS = '[name=seccomp,profile=builtin name=rootless name=cgroupns]';
+  const wants = (compose) => `konzilo-computer: Docker's Compose is ${compose}, and a local copy for your user on this computer takes 2.24.4 or later. Install a newer one, Docker Engine with its Compose plugin, as its makers' page for your distribution says: https://docs.docker.com/engine/install/\n`;
+  const cases = [
+    ['Linux', 1001, dockerWith('2.24.3'), '2.24.3'],
+    ['Linux', 1001, dockerWith('v2.20.2+ds1'), 'v2.20.2+ds1'],
+    ['Linux', 1001, dockerWith('2.24.4'), null],
+    ['Linux', 1001, dockerWith('v2.24.10-desktop.1'), null],
+    ['Linux', 1001, dockerWith('5.7.1'), null],
+    ['Linux', 1001, dockerWith('2.dev'), null],
+    ['Linux', 1000, dockerWith('2.24.3'), null],
+    ['Linux', 1000, dockerWith('2.24.3', ROOTLESS), '2.24.3'],
+    ['Linux', 1001, dockerWith('2.24.3', '[name=userns]'), null],
+    ['Darwin', 501, dockerWith('2.24.3'), null],
+  ];
+  for (const [at, [system, uid, docker, refused]] of cases.entries()) {
+    // Without Git each stops all the same, before it installs anything.
+    const ran = await runScript(computer(`compose-${at}`, { system, docker, git: false, more: { id: `echo ${uid}` } }));
+    const said = JSON.stringify(cases[at]);
+    assert.equal(ran.status, 1, said);
+    if (refused) assert.ok(ran.stderr.includes(wants(refused)), `${said}: ${ran.stderr}`);
+    else assert.doesNotMatch(ran.stderr, /Compose/, said);
+  }
+});
 
 test('on Linux, names the system\'s package manager for Git and npm where it has one', async () => {
   const machine = computer('linux-apt', { system: 'Linux', npm: false, git: false, more: { 'apt-get': 'exit 0' } });

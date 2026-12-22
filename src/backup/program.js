@@ -126,8 +126,9 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
     await restic.forgetPurges(new Date(Math.min(Date.parse(oldest.time), collectingSince()?.valueOf() ?? Infinity)));
   };
 
-  // Backs the site up to `due`, the destinations whose time has come.
-  const backUp = async (due) => {
+  // Backs the site up to `due`, the destinations whose time has come, and lets go of the snapshots
+  // their levels no longer keep, but where `keep` says that every one stays until the next backup.
+  const backUp = async (due, { keep = false } = {}) => {
     const at = now().toISOString();
     let archived;
     try {
@@ -145,7 +146,7 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
           const restic = resticFor(destination);
           await restic.ready();
           const sent = await restic.send(archived.file, { time: archived.at });
-          await restic.forget(destination.level.keep);
+          if (!keep) await restic.forget(destination.level.keep);
           await prune(restic);
           Object.assign(one, { last: { at, snapshot: sent.snapshot, added: sent.added }, failing: null });
           log(`backed up to ${destination.setting}, ${destination.repository}: the snapshot ${sent.snapshot?.slice(0, 8) ?? 'made'}, ${sent.added ?? 0} bytes added`);
@@ -162,11 +163,11 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
   };
 
   return {
-    // Backs up now to `chosen`, every destination where none is named, whatever its time, and
-    // gives the state.
-    async now(chosen = destinations) {
+    // Backs up now to `chosen`, every destination where none is named, whatever its time, letting go
+    // of no snapshot where `keep` says so, and gives the state.
+    async now(chosen = destinations, { keep = false } = {}) {
       recalled();
-      await backUp(chosen);
+      await backUp(chosen, { keep });
       return told();
     },
 

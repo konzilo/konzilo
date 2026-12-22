@@ -211,13 +211,13 @@ What a site's `.env` and a server's `server.env` set, which the core's Compose f
 | Setting | What it sets | Detail |
 |---|---|---|
 | `KONZILO_SITE`, `KONZILO_CORE` | The site's name, and where the release's Compose files are, which Konzilo's command names | [The site template's `.env`](../site-template/files/.env), [A developer's day](../compose/README.md#a-developers-day) |
-| `KONZILO_PERSON_USER`, `KONZILO_SITE_STATE` | Which user reads the site's files for a local copy on Linux, and how those files stand, which Konzilo's command alone sets, at each of its commands; a value given is not kept | [A developer's day](../compose/README.md#a-developers-day) |
 | `KONZILO_PORT_SITE`, `KONZILO_PORT_ADMIN`, `KONZILO_PORT_GIT`, `KONZILO_PORT_PREVIEW`, `KONZILO_PORT_DEV` | A local copy's port of each host, and of a developer's dev server | [The site template's `.env`](../site-template/files/.env), [A developer's day](../compose/README.md#a-developers-day) |
 | `KONZILO_LOCAL_HOST`, `KONZILO_WEB_HOSTS` | The name a local copy goes by, and the names the web server answers for | [The name a local copy goes by](../compose/README.md#the-name-a-local-copy-goes-by), [What the web server answers for](../compose/README.md#what-the-web-server-answers-for) |
 | `KONZILO_ACCOUNT`, `KONZILO_PEOPLE` | A local copy's people | [A local copy's people](../compose/README.md#a-local-copys-people) |
 | `COMPOSE_PROFILES`, `KONZILO_PORT_MAIL` | A local copy's mailbox, and its page's port | [A local copy's mailbox](../compose/README.md#a-local-copys-mailbox) |
 | `KONZILO_FORGEJO_MAIL`, `KONZILO_FORGEJO_MAIL_PROTOCOL`, `KONZILO_FORGEJO_MAIL_FROM`, `KONZILO_FORGEJO_SMTP_ADDR`, `KONZILO_FORGEJO_SMTP_PORT`, `KONZILO_FORGEJO_SMTP_USER`, `KONZILO_FORGEJO_SMTP_PASSWORD_FILE` | How Forgejo sends its mail | [What a server sets](../compose/README.md#what-a-server-sets) |
 | `KONZILO_SITE_DIR`, `KONZILO_SECRETS`, `KONZILO_CONTAINER_UID` | The site's folder, the folder of the first passwords, and which user of the host the containers' user is | [What a server sets](../compose/README.md#what-a-server-sets) |
+| `KONZILO_PERSON_USER`, `KONZILO_SITE_STATE` | On a local copy on Linux whose services read a copy of the site's folder, the user who makes the copy, and how the site's files stand, which Konzilo's command alone sets, at each command: a value given is not kept | [A developer's day](../compose/README.md#a-developers-day) |
 | `KONZILO_FEED_PRIVATE_HOSTS`, `KONZILO_SOURCE_PRIVATE_HOSTS` | The private hosts a feed may be read from, and a data source may reach | [What a server sets](../compose/README.md#what-a-server-sets) |
 | `KONZILO_SHARE_LINKS`, `KONZILO_SHARE_DAYS_CEILING`, `KONZILO_SHARE_RECORD_DAYS_CEILING` | Which share links the site has, and how long they and their records last at most | [What a server sets](../compose/README.md#what-a-server-sets), [ADR 0032](adr/0032-preview-live-beside-the-form-and-share-a-draft-through-a-secret-link.md) |
 | `KONZILO_VIDEO_SERVICES` | Whether a build asks a video's service what it says of the video | [What a server sets](../compose/README.md#what-a-server-sets) |
@@ -258,7 +258,7 @@ What `konzilo` does in a site's folder, and `new-site` where the site's folder g
 | Command | What it does | Detail |
 |---|---|---|
 | `konzilo-install.sh`, with the options its `--help` prints | Prepares a fresh Ubuntu server and installs a site on it | [Installing a site by one line](../compose/README.md#installing-a-site-by-one-line) |
-| `konzilo-computer.sh` | Checks a developer's computer for Docker, running, with Compose v2, Node, npm and Git, says how to install what is missing, installs none of them, and installs Konzilo's command, the launcher, for the person, without sudo | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer) |
+| `konzilo-computer.sh` | Checks a developer's computer for Docker, running, with Compose v2 (on Linux, for another user ID than 1000 or where Docker runs rootless, 2.24.4 or later), Node, npm and Git, says how to install what is missing, installs none of them, and installs Konzilo's command, the launcher, for the person, without sudo | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer) |
 
 ### The launcher's settings
 

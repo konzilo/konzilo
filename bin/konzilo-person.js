@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// What the container `person` of a local copy runs (ADR 0011, compose/person.yaml), as the person, on
-// Linux, of another user ID than the containers' user's, or whose Docker runs rootless: it brings the
-// copy of the site's folder and of the local passwords, which the services mount in their place, up
-// to what the person's folder now holds, and ends. Where it cannot read one, it says which, and exits 1, so that nothing starts
-// on half a copy.
+// What the container `person` of a local copy runs (ADR 0011, compose/person.yaml), as the person,
+// on Linux, of another user ID than the containers' user's, or whose Docker runs rootless: it
+// brings the copy of the site's folder and of the local passwords, which the services mount in
+// their place, up to what the person's folder now holds, and ends. Where it cannot read one, it
+// says which, and exits 1, so that nothing starts on half a copy.
 //
 //   node konzilo-person.js
 
