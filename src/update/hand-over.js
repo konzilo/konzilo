@@ -268,8 +268,8 @@ export function commandHandOver({ folder, args, env = process.env, running = cor
           const said = (what, ...commands) => new HandOverRefusal(`${why}, and the site's files name ${named}, another major than that of Konzilo ${core}, ${major}, so nothing is changed. ${way(what, ...commands)}${commands[0] === 'git stash' ? '\nThe changes come back by git stash pop' : ''}`);
           if (changedAlone.length > 0) throw said(`The ${what}'s own files would take the place of this folder's, which konzilo new-site made, but these have been changed by hand since: ${changedAlone.join(', ')}. To set those changes aside, and have the ${what}'s files taken, run:`, 'git stash', typed(...(command === 'restore' ? handedArgs(args) : args)));
           // The update it is first to take refuses over changes no commit holds, and on a site that does
-          // not run, which a start gives data of its own.
-          const changed = await trackedChanges(folder);
+          // not run, which a start gives data of its own. A folder Git cannot read has none to name.
+          const changed = await trackedChanges(folder).catch(() => []);
           const start = runs ? [] : [typed('start', ...keyOf(args))];
           const update = [...start, typed('update', ...keyOf(args), ...(developers ? [] : ['--major', major])), typed(...(runs && command === 'import' ? args : handedArgs(args)))];
           const take = `${runs ? 'take the site' : 'start the site, since an update takes a backup of a site that runs, and take it'} to ${major} first`;

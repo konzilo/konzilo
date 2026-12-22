@@ -10,7 +10,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -374,6 +374,9 @@ test('lists a site\'s backups for another account that can read what it needs, a
   }
   writeFileSync(join(bin, 'fails'), ' version ');
   await refused('Docker cannot be asked, no space left on device');
+  // Such as over a Compose file that server.env names and this account may not read.
+  writeFileSync(join(bin, 'fails'), ' config ');
+  await refused('the site\'s Compose project cannot be read, no space left on device');
 });
 
 // What the store records of a site brought back at the release `release`, by `by`, from what the
@@ -579,6 +582,17 @@ test('says of a later major\'s archive that the update it is to take first refus
   await refused('Once the site\'s developer has named 99, as engines.konzilo in package.json, in a commit, run this, which sets those changes aside:', 'konzilo update');
   git(site, 'remote', 'add', 'origin', 'https://git.example.org/site.git');
   await refused('Once the site\'s developer has named 99 in its repository, as engines.konzilo in package.json, run this, which sets those changes aside:', 'konzilo update');
+});
+
+// As a copy of the site's files without its repository.
+test('refuses a later major\'s archive in a folder that is no repository as in any that holds work of its own', async () => {
+  const { site, bin, run } = await serverSite({ listed: [later, NEWER] });
+  writeFileSync(join(bin, 'running'), 'forgejo\nweb\n');
+  const archive = await archiveOf(site, join(bin, 'other.konzilo'), { core: '99.0.0' });
+  renameSync(join(site, '.git'), join(bin, 'site.git'));
+  const refused = await run('import', '--replace', archive);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /so nothing is changed\. To take the site to 99 first, run:\n {2}konzilo update --major 99\n {2}konzilo import --replace \S+\n$/);
 });
 
 // Each command of the refusal is one the next run of it is to take, and the server is as it was.
