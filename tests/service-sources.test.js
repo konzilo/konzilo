@@ -72,6 +72,8 @@ describe('the data sources\' duty', () => {
   let described;
   // What is done as the source repository is asked anything.
   let reached;
+  // Whether Forgejo fails as it is asked for `path` at `ref`, a commit or the branch.
+  let fails;
   // How many seconds were waited, and what is done in each, by its number.
   let waited;
   let inSecond;
@@ -93,6 +95,7 @@ describe('the data sources\' duty', () => {
     if (pathname.startsWith('/api/v1/repos/org/source/contents/')) {
       const ref = searchParams.get('ref');
       const path = decodeURIComponent(pathname.slice('/api/v1/repos/org/source/contents/'.length));
+      if (fails(path, ref)) return answerOf({ message: 'something broke' }, 500);
       if (ref !== 'main') assert.ok(Object.hasOwn(atCommit, ref), `a commit made: ${ref}`);
       const then = ref === 'main' ? files : atCommit[ref];
       if (Object.hasOwn(then, path)) return givenOf(then[path]);
@@ -141,6 +144,7 @@ describe('the data sources\' duty', () => {
     answers = [];
     warned = [];
     reached = () => {};
+    fails = () => false;
     waited = 0;
     inSecond = () => {};
     ids = 0;
@@ -789,6 +793,43 @@ describe('the data sources\' duty', () => {
       });
     }
 
+    test('reads each commit once, also while the build that has read it makes the site\'s pages', async () => {
+      await started();
+      answers.push(taking(['n0', 'n1'], daysOf('11', 10, 2)));
+      await later();
+      control.building(true);
+      control.buildingFrom('commit-2');
+      control.noteContent('commit-2');
+      asked.length = 0;
+      assert.deepEqual(await ran(taking(['r1'], daysOf('12', 1, 1))), { waited: 0, ...WRITTEN });
+      const then = asked.filter((url) => url.endsWith('ref=commit-2'));
+      assert.ok(then.length > 0);
+      assert.deepEqual(then, [...new Set(then)]);
+    });
+
+    for (const { what, taken } of [{ what: 'posts', taken: [keysOf('n', 0, 10), []] }, { what: 'rows', taken: [[], daysOf('11', 10, 10)] }]) {
+      test(`changes nothing, and is tried again, where the ${what} that build brings cannot be read`, async () => {
+        await started();
+        control.building(true);
+        control.buildingFrom('commit-2');
+        fails = (path, ref) => ref === 'commit-2';
+        assert.equal((await ran(taking(...taken))).written, false);
+        assert.deepEqual([records.of('exchange').failure?.kind, records.of('exchange').held], ['not-saved', null]);
+        fails = () => false;
+        assert.equal((await ran(taking(...taken))).written, false);
+        assert.notEqual(records.of('exchange').held, null);
+      });
+    }
+
+    test('is counted by the rows a build asked for brings, where the site shows none of the dataset\'s, as while their push is not named', async () => {
+      await started();
+      const { release: shown, ...record } = control.record();
+      control.writeRecord({ ...record, release: { ...shown, keptOfSources: { posts: {}, datasets: { 'share-price': null } } } });
+      control.request();
+      const { rows, written } = await ran(taking([], daysOf('11', 10, 10)));
+      assert.deepEqual([rows, written], [[[10, 18]], false]);
+    });
+
     test('is counted by what the one asked for after it brings too', async () => {
       await started();
       control.building(true);
@@ -874,6 +915,69 @@ describe('the data sources\' duty', () => {
       control.buildingFrom('commit-3');
       assert.deepEqual(await ran(MOST), { waited: 180, ...asks(10, 18) });
     });
+  });
+
+  // A build the guard stopped read the first withdrawal, and left the site as `commit-1` holds it.
+  describe('made after a build the deletion guard stopped', () => {
+    const KEYS = ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'];
+    const dayOf = (at) => `2026-12-0${at}`;
+    const taking = (...numbers) => ({ answer: { posts: numbers.map((at) => ({ key: `r${at}`, withdrawn: true })), rows: { 'share-price': { remove: numbers.map((at) => ({ date: dayOf(at) })) } } } });
+    const stopped = async () => {
+      answers.push({ answer: { posts: KEYS.map((key) => release(key)), rows: { 'share-price': { put: KEYS.map((_, at) => price(dayOf(at + 1), 1)) } } } });
+      await duty.run();
+      const shown = posts();
+      answers.push(taking(1, 2));
+      await later();
+      const live = (paths) => Object.fromEntries(paths.map((path) => [path, { source: 'exchange', state: 'live', title: path }]));
+      control.writeRecord({ source: 'commit-2', posts: live(posts()), release: { name: 'r', source: 'commit-1', held: Object.fromEntries(shown.map((path) => [path, 'v'])) } });
+      asked.length = 0;
+    };
+    const holding = () => {
+      const { held } = records.of('exchange');
+      return held && [held.posts.count, held.posts.total, held.posts.earlier, held.datasets.map(({ count, total, earlier }) => [count, total, earlier])];
+    };
+
+    test('is counted with the withdrawal that build would have made, reading each commit once', async () => {
+      await stopped();
+      control.noteContent('commit-1');
+      answers.push(taking(3, 4));
+      await later();
+      assert.deepEqual(holding(), [4, 6, 2, [[4, 6, 2]]]);
+      const then = asked.filter((url) => !url.endsWith('ref=main'));
+      assert.ok(then.length > 0);
+      assert.deepEqual(then, [...new Set(then)]);
+    });
+
+    test('asks no one of few posts where the site\'s first builds have published nothing at all', async () => {
+      answers.push({ answer: { posts: KEYS.map((key) => release(key)) } });
+      await duty.run();
+      control.writeRecord({ source: 'commit-1', posts: {}, release: null });
+      answers.push({ answer: { posts: ['r1', 'r2'].map((key) => ({ key, withdrawn: true })) } });
+      await later();
+      assert.deepEqual([holding(), commits.length], [null, 2]);
+    });
+
+    test('is counted so too where that build\'s release was made by a builder that never said what the content repository is made from', async () => {
+      await stopped();
+      answers.push(taking(3, 4));
+      await later();
+      assert.deepEqual(holding(), [4, 6, 2, [[4, 6, 2]]]);
+    });
+
+    for (const { what, takes } of [{ what: 'posts', takes: ({ answer: { posts } }) => ({ answer: { posts } }) }, { what: 'rows', takes: ({ answer: { rows } }) => ({ answer: { rows } }) }]) {
+      test(`changes nothing, and is tried again, where the ${what} of the commit the site is made from cannot be read`, async () => {
+        await stopped();
+        fails = (path, ref) => ref === 'commit-1';
+        answers.push(takes(taking(3, 4)));
+        await later();
+        assert.deepEqual([commits.length, records.of('exchange').failure?.kind, holding()], [2, 'not-saved', null]);
+        fails = () => false;
+        answers.push(takes(taking(3, 4)));
+        await later();
+        assert.equal(commits.length, 2);
+        assert.notEqual(records.of('exchange').held, null);
+      });
+    }
   });
 
   test('runs no source while an Admin\'s purge waits or runs, and catches up once it has ended', async () => {

@@ -9,7 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - `konzilo restore` and `konzilo export` no longer end in a stack trace where the backup's program has ended before the command writes to it: they say what the program said and its status, as for any other failure of it.
-- A data source's run made while a build takes longer than three minutes, or after one that failed as it made the site's pages, no longer stops the site's builds without a question. Where such a run took away most of the posts or rows that build was bringing, no Admin was asked, and the deletion guard stopped the next build, and everything else saved with it, until an operator confirmed the deletion. An Admin is now asked on the *Sources* page before anything of the run is written. Where that build is still under way, the question may turn out not to have been needed. (ADR 0028)
+- A data source's run made while a build takes longer than three minutes, or after one that failed as it made the site's pages or that the deletion guard stopped, no longer stops the site's builds without a question. Where such a run took away most of the posts or rows that build was bringing, or, with what was withdrawn before a stopped build, most of the source's posts, no Admin was asked, and the deletion guard stopped the next build, and everything else saved with it, until an operator confirmed the deletion. An Admin is now asked on the *Sources* page before anything of the run is written. Where that build is still under way, the question may turn out not to have been needed. (ADR 0028)
+- The *Sources* page no longer says that the site still shows the posts and rows that went before a run held back, which the site may never have shown. It says that their removal is a change not published yet. (ADR 0028)
 
 ## [0.43.0] – 2026-12-21
 
