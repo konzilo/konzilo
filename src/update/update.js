@@ -58,6 +58,7 @@ import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, holdR
 import { isNewHere, waysOn } from './failed-start.js';
 import { markedWhile, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
+import { openedSince } from './opened-since.js';
 import { lastWords, UpdateFailure, UpdateRefusal } from './refusals.js';
 import { checkedImages, checkImages, RELEASE_COMPOSE_FILES, releaseOf } from './release-images.js';
 import { ownerOf, shownAccount } from './site-account.js';
@@ -273,6 +274,9 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     },
     // Whether any container of the project runs, whatever release it is of.
     runs: () => containersIn(current.compose('ps', '--all', '--format', 'json')).some(({ State }) => State === 'running' || State === 'restarting'),
+    // Why people may have saved on the site since the moment `since`, at which nothing of it ran, or
+    // null where nobody can have (opened-since.js).
+    openedSince: (since) => openedSince({ look: () => containersIn(current.compose('ps', '--all', '--format', 'json')), since, startedAt: ({ ID }) => current.startedAt(ID) }),
     dataVersions: (at = core) => JSON.parse(projectAt(at).runService('backup', ['node', '/konzilo/bin/konzilo-data-versions.js']).trim().split('\n').at(-1)),
     answering: () => answering(checks(), { ca }),
     // The names of the site's hosts, each that an update may check.

@@ -220,3 +220,20 @@ test('leaves no mark of an import by hand that broke once a start has taken the 
   await run('konzilo start');
   assert.deepEqual(saved(), ['before the update', 'weeks later']);
 });
+
+// Bringing the previous version back was stopped as its restore had Forgejo alone up, to make purges
+// again, and the server restarted, which starts Forgejo again and nothing else. No one saves on a
+// site whose web server has not been up.
+test('brings the previous version back where a restart of the server started Forgejo alone, as the restore stopped then left it', async () => {
+  const [failed, later] = PATCHES;
+  const { site, state, konzilo, saved } = await stoppedUpdate({ failed, later });
+  const beside = (name) => join(dirname(site), name);
+  const mark = JSON.parse(readFileSync(beside('update-unfinished'), 'utf8'));
+  writeFileSync(beside('update-unfinished'), JSON.stringify({ ...mark, failed: true, stopped: true, backIn: { moved: ['service'], done: false } }));
+  writeFileSync(beside('restore-unfinished'), `2026-12-21T12:00:00.000Z\nkonzilo import --replace ${mark.backup.file}\n`);
+  writeFileSync(join(state, 'containers.json'), JSON.stringify([{ ID: 'forgejo-1', Service: 'forgejo', Image: 'forgejo:17.0.3', State: 'running', ExitCode: 0, Health: 'healthy' }]));
+  const { status, said } = await konzilo('konzilo start');
+  assert.equal(status, 0, said);
+  assert.deepEqual(saved(), ['before the update']);
+  assert.deepEqual(['update-unfinished', 'restore-unfinished'].filter((name) => existsSync(beside(name))), []);
+});

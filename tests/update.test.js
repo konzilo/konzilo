@@ -246,9 +246,12 @@ function standIn(script = {}) {
   let came = false;
   const failed = [...(script.failed ?? [])];
   let versions = 0;
+  // The moments the site was asked whether it has run since.
+  const asked = [];
   return {
     steps,
     ups,
+    asked,
     get remote() {
       return remote;
     },
@@ -363,6 +366,11 @@ function standIn(script = {}) {
         return (script.down ?? ['editors has not started']).map((said) => ({ said, again: false }));
       },
       runs: () => script.runs ?? true,
+      // Why people may have saved since a moment, by default since the site runs.
+      openedSince: (since) => {
+        asked.push(since);
+        return script.runs ?? true ? 'the site runs now' : null;
+      },
       restoreUnfinished: () => script.unfinished ?? null,
       unfinishedUpdate: () => marked,
       folder: '/srv/konzilo/site',
@@ -708,9 +716,10 @@ test('refuses likewise where the new version had failed and still runs, whatever
   assert.ok(error.message.startsWith(`Konzilo 0.43.1, at bbbbbbbb, did not come up on this server, and bringing the previous version back did not finish. Nothing is changed. The service's data has moved forward, which Konzilo 0.43.0, the version before, cannot read, so bringing that back puts the backup taken before the update, at ${TAKEN}, in place of everything saved on the site after it.\n\nTo bring Konzilo 0.43.0 back, and let go of what was saved, run:\n  konzilo start --replace\n\nTo bring Konzilo 0.43.0 back, and keep what was saved for a later release, run in turn:\n`), error.message);
   assert.doesNotMatch(error.message, /finish the update/, 'one that failed, which nothing finishes');
   assert.deepEqual(refusing.steps, ['verify', 'data']);
-  const stopped = standIn({ ...failed, updating: { ...UPDATING, failed: true, stopped: true }, runs: false });
+  const stopped = standIn({ ...failed, updating: { ...UPDATING, failed: true, stopped: true, stoppedAt: TAKEN }, runs: false });
   assert.deepEqual((await started(stopped.server)).done, { release: '0.43.0' });
-  assert.deepEqual(stopped.steps, ['verify', 'failed 0.43.1', 'stop', 'reset', 'data', 'mark', 'restore', 'mark', 'up', 'unmark']);
+  assert.deepEqual(stopped.asked, [TAKEN]);
+  assert.deepEqual(stopped.steps, ['verify', 'failed 0.43.1', 'stop', 'mark', 'reset', 'data', 'mark', 'restore', 'mark', 'up', 'unmark']);
   // Started again by hand since, it may hold what was saved.
   assert.ok((await started(standIn({ ...failed, updating: { ...UPDATING, failed: true, stopped: true } }).server)).error instanceof UpdateRefusal);
 });
@@ -860,12 +869,18 @@ test('tries again at the next start to bring the previous version back, from the
   const { server, steps } = standIn({ updating: half, runs: false, unfinished: '/srv/konzilo/restore-unfinished', after: { forgejo: null, service: null } });
   const said = [];
   assert.deepEqual(await startSite(server, { log: (line) => said.push(line) }), { release: '0.43.0' });
-  assert.deepEqual(steps, ['verify', 'failed 0.43.1', 'stop', 'reset', 'mark', 'restore', 'mark', 'up', 'unmark']);
+  assert.deepEqual(steps, ['verify', 'failed 0.43.1', 'stop', 'mark', 'reset', 'mark', 'restore', 'mark', 'up', 'unmark']);
   assert.ok(said.includes(`${opening}: bringing Konzilo 0.43.0, at aaaaaaaa, back`), said.join('\n'));
+  // When the new version stopped is marked anew each time, since what was saved before was let go of.
+  const again = standIn({ updating: { ...half, stoppedAt: TAKEN }, restore: new Error('the destination did not answer') });
+  const before = Date.now();
+  assert.ok((await started(again.server, { replace: true })).error instanceof UpdateFailure);
+  assert.deepEqual(again.marked, { ...half, stoppedAt: again.marked.stoppedAt });
+  assert.ok(Date.parse(again.marked.stoppedAt) >= before, again.marked.stoppedAt);
   // One whose backup was taken in, and which then did not come up, is only started.
   const whole = standIn({ updating: { ...half, backIn: { moved: ['service'], done: true } } });
   assert.deepEqual(await startSite(whole.server), { release: '0.43.0' });
-  assert.deepEqual(whole.steps, ['verify', 'failed 0.43.1', 'stop', 'reset', 'up', 'unmark']);
+  assert.deepEqual(whole.steps, ['verify', 'failed 0.43.1', 'stop', 'mark', 'reset', 'up', 'unmark']);
   // An update brings it back too, and says that the version did not come up, not to take it again.
   const { error } = await updated(standIn({ updating: half, runs: false }).server);
   assert.ok(error instanceof UpdateFailure && error.broughtBack, error?.stack);
@@ -1076,10 +1091,10 @@ test('asks the containers of a release whether it is up, by its own Compose file
     mkdirSync(join(core, 'compose'), { recursive: true });
     writeFileSync(join(core, 'compose/compose.yaml'), COMPOSE);
     writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
-    let web = { Service: 'web', Image: 'web:1', State: 'running', ExitCode: 0, Health: 'healthy', CreatedAt: '2026-12-17 13:00:01 +0100 CET' };
+    let web = { ID: 'web-1', Service: 'web', Image: 'web:1', State: 'running', ExitCode: 0, Health: 'healthy', CreatedAt: '2026-12-17 13:00:01 +0100 CET' };
     const config = { services: { web: { image: 'web:1', restart: 'unless-stopped', volumes: [{ type: 'bind', source: site, target: '/site' }] } } };
     const answers = { 'config --environment': () => 'KONZILO_PUBLIC_HOST=example.org\n', 'config --format json': () => JSON.stringify(config), 'ps --all --format json': () => `${JSON.stringify(web)}\n` };
-    const docker = { compose: (...args) => (answers[args.join(' ')] ?? (() => assert.fail(args.join(' '))))() };
+    const docker = { compose: (...args) => (answers[args.join(' ')] ?? (() => assert.fail(args.join(' '))))(), startedAt: (id) => (id === 'web-1' ? '2026-12-17T12:00:01.5Z' : assert.fail(id)) };
     const server = serverOf({ folder: site, env: { KONZILO_STORE: join(folder, 'store'), KONZILO_CORE: core, KONZILO_RELEASE: '0.43.1' }, docker, git: {} });
     assert.deepEqual(await server.notUp(core, { since: TAKEN }), []);
     assert.deepEqual(await server.notUp(core, { since: '2026-12-17T12:00:02Z' }), [{ said: 'web has not read the site\'s files since they moved', again: false }]);
@@ -1087,6 +1102,9 @@ test('asks the containers of a release whether it is up, by its own Compose file
     web = { ...web, State: 'exited', Health: '' };
     assert.deepEqual(await server.notUp(core), [{ said: 'web stopped with status 0', again: false }]);
     assert.equal(server.runs(), false);
+    // It has been up since a moment before it was started, and not since one after.
+    assert.equal(server.openedSince('2026-12-17T12:00:01.000Z'), 'the site has run since');
+    assert.equal(server.openedSince('2026-12-17T12:00:02.000Z'), null);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

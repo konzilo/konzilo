@@ -107,6 +107,8 @@ export function dockerOf({ folder, env: given = process.env }) {
     composeDone: (...args) => sync(['compose', ...args]),
     // The project's command `args`, `input` its standard input.
     composeWith: ({ input }, ...args) => must(['compose', ...args], { input }),
+    // When Docker last started the container `id`, a moment, its year 1 where it never did.
+    startedAt: (id) => must(['inspect', '--type', 'container', '--format', '{{.State.StartedAt}}', id]).trim(),
     // The volumes of `names` that Docker has.
     existing(names) {
       const listed = new Set(must(['volume', 'ls', '--format', '{{.Name}}']).split('\n'));
