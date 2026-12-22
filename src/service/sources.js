@@ -34,7 +34,7 @@ import { forgejoWriter, SavesPaused } from './forgejo-writer.js';
 import { SOURCE_FAILURES } from '../sources/failures.js';
 import { goneOf } from './source-gone.js';
 import { sourceRecords } from './source-records.js';
-import { postsAt } from './source-then.js';
+import { postsAt, rowsAt } from './source-then.js';
 import { documentEntryText, mostOf, postKey, postVersion, sourcePostFile, withRows } from './source-writes.js';
 
 const folderOf = (path) => path.slice(0, path.lastIndexOf('/'));
@@ -122,15 +122,15 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
   // is held once. What the site shows is what the last release published, and what it keeps though
   // the source no longer says it, as while a removal waits for Forgejo to name its push or is refused
   // (build/kept.js); that is counted only where this run withdraws a post, or changes the dataset,
-  // itself, and so is what the site does not show yet: what a build that failed left in the content
-  // repository, by which the guard counts, and what each build not over yet brings, `coming`, as
-  // coming() of build/record.js gives it. Where most goes by one of those, the count is by that one
-  // (source-gone.js). `coming` is asked for before the record is read here, so that a build that ends
-  // in between is counted by the one or the other. `ahead` says that the run removes something an
-  // earlier one added that the site does not show yet, and which a build under way may be bringing to
-  // it. Or { failure }, `dataset-too-large`, where the run would make a dataset larger than the build
-  // takes, so that nothing of it is to be written. Throws where the source repository cannot be read,
-  // or holds a dataset's file that cannot be read.
+  // itself, and so is what the content repository holds, by which the guard counts, where a build that
+  // failed or that the guard stopped left it other than the last record says, and what each build not
+  // over yet brings, `coming`, as coming() of build/record.js gives it. Where most goes by one of
+  // those, the count is by that one (source-gone.js). `coming` is asked for before the record is read
+  // here, so that a build that ends in between is counted by the one or the other. `ahead` says that
+  // the run removes something an earlier one added that the site does not show yet, and which a build
+  // under way may be bringing to it. Or { failure }, `dataset-too-large`, where the run would make a
+  // dataset larger than the build takes, so that nothing of it is to be written. Throws where the
+  // source repository cannot be read, or holds a dataset's file that cannot be read.
   const planOf = async (name, answer, described, coming) => {
     const writer = writerOf(name);
     writer.forget();
@@ -242,11 +242,16 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     }
 
     // What the last build published, what of it the source no longer says, and what an Admin has said
-    // yes to removing already.
+    // yes to removing already. The guard counts by the content repository, so the commit that is made
+    // from is counted by too, where it is not both the release's and the last build's: a build that
+    // failed may have left there what the site does not show, and the record of one the guard stopped
+    // names none of the posts withdrawn before it, which are there still. Each commit is counted by
+    // once, in the order they come.
     const last = build.record();
     const release = last?.release ?? null;
-    const publishedAt = build.contentSource();
-    const unshown = [...(publishedAt !== null && publishedAt !== release?.source ? [publishedAt] : []), ...coming];
+    const contentCommit = build.contentSource() ?? release?.source ?? null;
+    const recorded = release?.source === contentCommit && last?.source === contentCommit;
+    const unshown = [...new Set([...(contentCommit === null || recorded ? [] : [contentCommit]), ...coming])];
     const kept = { posts: {}, datasets: {}, ...release?.keptOfSources };
     const yes = mergedGranted(build.grants().filter((one) => one.name === name));
     const yesPosts = new Set(yes.posts);
@@ -258,22 +263,26 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     const posted = last?.posts ?? {};
     const keptPosts = gone.length > 0 ? Object.keys(kept.posts).filter((path) => kept.posts[path].source === name || wrote.has(path)) : [];
     const published = release?.held ? [...Object.keys(release.held).filter((path) => posted[path]?.source === name || wrote.has(path)), ...keptPosts] : [...wrote];
-    // The source's posts by each of those: of the posts that stay, not those the last build read and
-    // did not publish, as one whose moment has not come, since the build to come may not either, and
-    // a run counted by more than the site then shows would ask no one.
-    const onSite = new Set(published);
-    const unseen = (path) => Object.hasOwn(posted, path) && posted[path].state !== 'live' && !onSite.has(path);
+    // The source's posts by each of those, counted twice: first with only those the site shows or the
+    // last build published among the posts that stay, since a new one may be refused, or wait for its
+    // moment or for its push to be named, which only the build that reads it tells, and a run counted
+    // by more than the site then shows would ask no one; and then with every one but those the last
+    // build read and did not publish, so that the Admin is told of as many as there may be where most
+    // goes by that too.
+    const onSite = new Set(release?.held ? published : []);
+    const isPublished = (path) => onSite.has(path) || posted[path]?.state === 'live';
+    const mayBePublished = (path) => isPublished(path) || !Object.hasOwn(posted, path);
     const folders = new Set([...described.sources[name].types.map((type) => `${described.types[type].collection}${tag ? `/${tag}` : ''}`), ...[...wrote].map(folderOf)]);
     const titlesThen = new Map();
     const brought = [];
     for (const commit of gone.length > 0 ? unshown : []) {
       const then = await postsAt(commit, { name, writer, folders, wrote, pathsIn });
       for (const [path, title] of then) if (title !== null) titlesThen.set(path, title);
-      brought.push([...then.keys()].filter((path) => !after.has(path) || !unseen(path)));
+      for (const counts of [isPublished, mayBePublished]) brought.push([...then.keys()].filter((path) => !after.has(path) || counts(path)));
     }
     // What is gone counts against what is left once what an Admin has said yes to is gone: else a
     // run could take that away, few as it is against all the site still shows, with no one asked.
-    const { gone: pathsGone, total: pathsLeft } = goneOf([published, ...brought], { stays: (path) => after.has(path), granted: (path) => yesPosts.has(postKey(path)) });
+    const { gone: pathsGone, total: postsTotal } = goneOf([published, ...brought], { stays: (path) => after.has(path), granted: (path) => yesPosts.has(postKey(path)) });
     const postsGone = pathsGone.map(postKey);
     const withdrawn = new Set(gone.map((key) => known.get(key).path));
     // The title of each post gone, as the source last wrote it, or as the site shows it, in the
@@ -296,35 +305,26 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
         continue;
       }
       changes.push({ path, text: written.text });
-      // The commit the site's rows are of, null where it shows none of the dataset's.
       const stays = Object.hasOwn(kept.datasets, dataset);
       if (stays && written.text === file?.text) continue;
-      const shownAt = stays ? kept.datasets[dataset] : release?.source;
-      const rowsAt = async (commit) => {
-        let then = null;
-        if (commit) {
-          try {
-            then = await writer.fileOf(path, commit);
-          } catch {
-            // A commit no longer held, as after a purge, tells nothing, nor does one that held no such
-            // file: the file as it stands does.
-          }
-        }
-        return rowKeysIn((then ?? file)?.text ?? null, declared, described.languages);
-      };
-      const rowsThen = stays && shownAt === null ? [] : await rowsAt(shownAt);
+      // The commit the site's rows are of, null for the source as it stands where the site has no
+      // release, and whether the site shows none of the dataset's.
+      const shownAt = (stays ? kept.datasets[dataset] : release?.source) ?? null;
+      const none = stays && shownAt === null;
+      const rowsOf = (commit) => rowsAt(commit, { writer, path, file, keysOf: (text) => rowKeysIn(text, declared, described.languages) });
+      const rowsThen = none ? [] : await rowsOf(shownAt);
       const rowsBrought = [];
-      for (const commit of written.text === file?.text ? [] : unshown) rowsBrought.push(await rowsAt(commit));
+      for (const commit of written.text === file?.text ? [] : unshown) rowsBrought.push(commit === shownAt && !none ? rowsThen : await rowsOf(commit));
       const yesRows = new Set(yes.rows[dataset] ?? []);
-      const { gone: rowsGone, total: rowsLeft } = goneOf([rowsThen, ...rowsBrought], { stays: (key) => written.after.has(key), granted: (key) => yesRows.has(key) });
+      const { gone: rowsGone, total: rowsTotal } = goneOf([rowsThen, ...rowsBrought], { stays: (key) => written.after.has(key), granted: (key) => yesRows.has(key) });
       const removed = new Set(written.keys);
       const shown = new Set(rowsThen);
       ahead ||= written.keys.some((key) => !shown.has(key));
-      datasets.push({ name: dataset, label: declared.label, count: rowsGone.length, total: rowsLeft, ...earlierOf(rowsGone.filter((key) => !removed.has(key))) });
+      datasets.push({ name: dataset, label: declared.label, count: rowsGone.length, total: rowsTotal, ...earlierOf(rowsGone.filter((key) => !removed.has(key))) });
       if (rowsGone.length > 0) granted.rows[dataset] = rowsGone;
     }
     if (past.length > 0) return { failure: { kind: SOURCE_FAILURES.DATASET_TOO_LARGE, reasons: past } };
-    return { changes, items, gone, posts: { count: postsGone.length, total: pathsLeft, titles, ...earlierOf(pathsGone.filter((path) => !withdrawn.has(path))) }, datasets, granted, ahead };
+    return { changes, items, gone, posts: { count: postsGone.length, total: postsTotal, titles, ...earlierOf(pathsGone.filter((path) => !withdrawn.has(path))) }, datasets, granted, ahead };
   };
 
   // What planOf() gives, asked again once the build under way, or the one asked for, is over, where
@@ -332,8 +332,8 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
   // run would look small, and the guard would stop the build after it with no Admin asked (ADR 0028).
   // A build that takes too long is waited for no more, and is counted by what it brings, as it is for
   // a run that waits for none. Gives { paused } where a purge or a backup came first, which ends the
-  // wait at once, so that the run is made again once that is over rather than an Admin asked by a
-  // build no one waited for.
+  // wait at once: the run is then made again once that is over, so that no Admin is asked on a count
+  // by a build whose end was not waited for.
   const planned = async (name, answer, described) => {
     const plan = await planOf(name, answer, described, build.coming());
     if (!plan.ahead) return plan;
