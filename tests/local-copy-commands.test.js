@@ -15,13 +15,19 @@ import { fileURLToPath } from 'node:url';
 const command = fileURLToPath(new URL('../bin/konzilo.js', import.meta.url));
 
 // A stand-in for Docker that writes each call, its arguments, folder and Compose's settings, as a
-// line of JSON, and exits with the status in the file `status` beside it, else 0. Asked which of the
-// developer's own containers run, it gives the file `developing` beside it, and Compose's down with
-// --remove-orphans empties that.
+// line of JSON, and exits with the status in the file `status` beside it, else 0. Asked how it runs,
+// as on Linux, it says so in the way by which the image's own user reads the site's files whoever
+// runs this (src/developer/person.js), and writes no call. Asked which of the developer's own
+// containers run, it gives the file `developing` beside it, and Compose's down with --remove-orphans
+// empties that.
 const DOCKER = `#!/usr/bin/env node
 const { appendFileSync, existsSync, readFileSync, rmSync } = require('node:fs');
 const { join } = require('node:path');
 const developing = join(__dirname, 'developing');
+if (process.argv[2] === 'info') {
+  process.stdout.write('[name=userns]\\n');
+  process.exit(0);
+}
 if (process.argv[2] === 'ps') {
   const ours = ['label=com.docker.compose.project=lantern', 'label=com.docker.compose.service=develop'].every((label) => process.argv.includes(label));
   if (ours && existsSync(developing)) process.stdout.write(readFileSync(developing, 'utf8'));

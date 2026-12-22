@@ -211,6 +211,7 @@ What a site's `.env` and a server's `server.env` set, which the core's Compose f
 | Setting | What it sets | Detail |
 |---|---|---|
 | `KONZILO_SITE`, `KONZILO_CORE` | The site's name, and where the release's Compose files are, which Konzilo's command names | [The site template's `.env`](../site-template/files/.env), [A developer's day](../compose/README.md#a-developers-day) |
+| `KONZILO_PERSON`, `KONZILO_SITE_STATE` | Which user reads the site's files for a local copy on Linux, and how those files stand, which Konzilo's command alone sets, at each of its commands; a value given is not kept | [A developer's day](../compose/README.md#a-developers-day) |
 | `KONZILO_PORT_SITE`, `KONZILO_PORT_ADMIN`, `KONZILO_PORT_GIT`, `KONZILO_PORT_PREVIEW`, `KONZILO_PORT_DEV` | A local copy's port of each host, and of a developer's dev server | [The site template's `.env`](../site-template/files/.env), [A developer's day](../compose/README.md#a-developers-day) |
 | `KONZILO_LOCAL_HOST`, `KONZILO_WEB_HOSTS` | The name a local copy goes by, and the names the web server answers for | [The name a local copy goes by](../compose/README.md#the-name-a-local-copy-goes-by), [What the web server answers for](../compose/README.md#what-the-web-server-answers-for) |
 | `KONZILO_ACCOUNT`, `KONZILO_PEOPLE` | A local copy's people | [A local copy's people](../compose/README.md#a-local-copys-people) |

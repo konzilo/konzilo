@@ -204,8 +204,9 @@ export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n
       say('gate: konzilo new-site failed, so what a site builds cannot be told');
       return { resolved: null, images: null, packages: null, ms: Date.now() - began };
     }
-    // The site's settings, which name its project and its images, are read once its folder holds them.
-    const env = siteComposeEnvironment({ site: directory, env: shell });
+    // The site's settings, which name its project and its images, are read once its folder holds
+    // them. The images are the same whoever builds them, so the person is not asked after.
+    const env = siteComposeEnvironment({ site: directory, env: shell, user: null });
     try {
       resolved = resolvedFrom(JSON.parse(readFileSync(join(clone, 'package-lock.json'), 'utf8')));
     } catch {

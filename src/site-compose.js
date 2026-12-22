@@ -77,7 +77,8 @@ const stateOf = (site) => createHash('sha256').update(JSON.stringify([...filesOf
 // The environment `env` every Compose command of the site at `site` runs in, from its folder:
 // as it is, with the release's files, the site's folder and the settings Compose reads named, as
 // above, the files and the env files `env` names kept after them. `user`: the user the person has in
-// a container, { uid, gid }, or null where the image's own reads their files, as userOn() gives it.
+// a container, { uid, gid }, or null where the image's own reads their files, as userOn() gives it,
+// and which alone says whether a person is named: one that `env` names is not kept.
 export function siteComposeEnvironment({ site, env = process.env, exists = existsSync, read, user = userOn({ site, env, exists }) }) {
   const core = coreOf(env);
   const own = siteComposeFiles({ site, core, exists, ...(read ? { read } : {}) });
@@ -85,9 +86,10 @@ export function siteComposeEnvironment({ site, env = process.env, exists = exist
   const person = exists(join(site, 'server.env')) ? null : user;
   const named = (env.COMPOSE_FILE ?? '').split(':').filter((file) => file !== '' && file !== overlay && !own.includes(file));
   const pins = pinsOf(env);
+  const { KONZILO_PERSON, KONZILO_SITE_STATE, ...given } = env;
   const settings = env.COMPOSE_ENV_FILES ? env.COMPOSE_ENV_FILES.split(',').filter(Boolean) : ['.env', 'server.env'].filter((file) => exists(join(site, file)));
   return {
-    ...env,
+    ...given,
     KONZILO_CORE: core,
     KONZILO_SITE_DIR: site,
     COMPOSE_FILE: [...own, ...named, ...(person ? [overlay] : [])].join(':'),
