@@ -124,14 +124,15 @@ export async function giveBack({ copy, site, before, stood, laid = [], id, sole 
     }
   };
 
-  // Takes the site's file at `path` away, as the script did the copy's, where it stands as it stood.
+  // Takes the site's file at `path` away, as the script did the copy's, where it stands as it stood and
+  // the copy still has none.
   const take = async (path) => {
     const there = await standsAt(join(site, path));
     if (there === null) return null;
     const was = stood.get(path);
     // By its last moment too, since a file moved away and back, which `konzilo dev` may have taken out
     // of the copy in between, has its size and its time of writing as before.
-    if (!whole || there.stamp !== was?.stamp || there.moment !== was.moment) return still ? left : null;
+    if (!whole || there.stamp !== was?.stamp || there.moment !== was.moment || await standsAt(join(copy, path)) !== null) return still ? left : null;
     await rm(join(site, path));
     return given;
   };

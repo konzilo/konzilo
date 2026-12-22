@@ -76,6 +76,19 @@ test('removes and overwrites nothing where another command has made the copy, be
   }
 });
 
+// As where a file is moved away and back, which `konzilo dev` takes out of the copy and puts there again.
+test('removes no file the copy has again by then', async () => {
+  rmSync(join(copy, 'notes.txt'));
+  let asked = 0;
+  const { given, left } = await back({ sole: () => {
+    asked += 1;
+    if (asked === 2) write(copy, 'notes.txt', 'kept\n');
+    return true;
+  } });
+  assert.deepEqual({ given, left }, { given: [], left: [] });
+  assert.equal(read(site, 'notes.txt'), 'kept\n');
+});
+
 test('names what a script removed too, where another worked in the copy and none makes it now', async () => {
   rmSync(join(copy, 'notes.txt'));
   assert.deepEqual(await back({ sole: () => false }), { given: [], left: ['notes.txt'], failed: [] });

@@ -9,9 +9,10 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 
+import { workFolderOf } from '../src/developer/person.js';
 import { flockIn } from './lib/flock.js';
 import { PROCESSES } from './lib/processes.js';
 
@@ -263,6 +264,22 @@ describe('several commands in the one copy of a site\'s code', () => {
       assert.match(one.said(), new RegExp(`${what} made the same copy of the site's code ready again while early ran, so that what early had written, changed or removed by then may be lost: run it again`));
       if (what === 'konzilo dev') process.kill(-other.child.pid, 'SIGKILL');
     }
+  });
+
+  // As a `konzilo dev` of an earlier release does that was left open while the site went to this one: it
+  // makes its copy, in the volume it shares with this release's commands, and knows of no hold.
+  test('a command that shares the copy in another way, of an earlier release, takes nothing from a run, nor from the site', async () => {
+    const volume = work;
+    work = join(volume, relative('/work', workFolderOf(1000)));
+    const before = files();
+    const go = join(root, 'go');
+    const one = run(['early', go]);
+    await one.says('the script works');
+    for (const entry of existsSync(join(volume, 'site')) ? readdirSync(join(volume, 'site')) : []) if (entry !== 'node_modules') rmSync(join(volume, 'site', entry), { recursive: true });
+    writeFileSync(go, '');
+    assert.equal(await one.ended, 0, one.said());
+    assert.deepEqual(changes(before), { gone: [], more: ['early.txt'] });
+    assert.equal(text('content/notes/n1.md'), 'changed early\n');
   });
 
   test('konzilo dev and konzilo build wait for a run that is ending, as a run does', async () => {

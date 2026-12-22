@@ -20,8 +20,14 @@ import { join } from 'node:path';
 
 // The user every program of the image runs as (compose/builder/Dockerfile).
 const IMAGE_USER = 1000;
-// Where Compose mounts `develop`'s work volume (compose/compose.yaml).
-const WORK = '/work';
+// The folder of `develop`'s work volume, which Compose mounts at /work (compose/compose.yaml), that
+// every copy this release's commands make lies in. A release whose commands share a copy in another way
+// (shared-copy.js) gives it another name, here and nowhere else. A person may leave a `konzilo dev` of an
+// earlier release open while their site goes to a later one, and neither knows by what the other tells
+// who is in the copy: in one folder, a script that ends while the other empties the copy would seem to
+// have removed the whole site. The folder of an earlier release, or the volume itself, where the first
+// had their copies, is read by nobody, and costs its disk until `konzilo down --volumes`.
+const WORK = '/work/shared-1';
 
 // The folder of the work volume for the user of ID `uid` in the container.
 export const workFolderOf = (uid) => (uid === IMAGE_USER ? WORK : `${WORK}/${uid}`);
