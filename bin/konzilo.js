@@ -37,7 +37,7 @@ import { momentOf } from '../src/format/moment.js';
 import { shellWord } from '../src/launcher/shell-word.js';
 import { commandHandOver, handedArgs } from '../src/update/hand-over.js';
 import { markedWhile } from '../src/update/restore-mark.js';
-import { mustOwn } from '../src/update/site-account.js';
+import { mustOwn, mustRead } from '../src/update/site-account.js';
 import { holdSite } from '../src/update/site-hold.js';
 import { UpdateFailure } from '../src/update/refusals.js';
 import { checkImages } from '../src/update/release-images.js';
@@ -121,8 +121,11 @@ try {
     if (manifest.kind === 'scrubbed') log('the archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
   } else if (command === 'restore') {
     const request = restoreRequest(rest);
-    own();
-    if (!request.list) {
+    // What only lists the backups runs as any account that can read what it needs.
+    if (request.list) {
+      if (onServer) mustRead(folder, args, { key: request.key });
+    } else {
+      own();
       await hold();
       await atFitting();
     }

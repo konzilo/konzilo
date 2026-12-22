@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { asOwner } from '../src/launcher/owner.js';
-import { mustOwn, WrongAccount } from '../src/update/site-account.js';
+import { mustOwn, mustRead, WrongAccount } from '../src/update/site-account.js';
 
 const konzilo = { uid: 999, name: 'konzilo' };
 
@@ -42,5 +42,19 @@ test('gives the command so that a shell runs it with the words it was given, wha
     assert.deepEqual(execFileSync('sh', ['-c', line], { encoding: 'utf8', env: { PATH: `${bin}:${process.env.PATH}` } }).trimEnd().split('\n'), ['/', ...words]);
   } finally {
     rmSync(bin, { recursive: true, force: true });
+  }
+});
+
+// A launcher of an earlier release, which the install line alone renews, takes a release into the
+// store of whoever runs it, the newest out, whose Compose files may not be those the site runs by.
+test('lists no backups by a release out of another store than that of the account that owns the site\'s folder', () => {
+  const store = mkdtempSync(join(tmpdir(), 'konzilo-site-account-store-'));
+  try {
+    const owner = { uid: process.getuid() + 1, name: 'konzilo' };
+    const docker = { silent: () => assert.fail('asked'), lacking: () => assert.fail('asked') };
+    assert.throws(() => mustRead('/srv/konzilo/site', ['restore', '--list'], { uid: 0, owner, store, docker }), (error) => error instanceof WrongAccount && error.message === `konzilo restore --list cannot list the site's backups as this account: it runs a release out of ${store}, which does not know the release the site runs. Nothing of the site is changed. Run it as the account that owns the site's folder, konzilo:\n  sudo -u konzilo -i sh -c 'cd /srv/konzilo/site && konzilo restore --list'`);
+    assert.equal(mustRead('/srv/konzilo/site', ['restore', '--list'], { uid: owner.uid, owner, store, docker }), undefined);
+  } finally {
+    rmSync(store, { recursive: true, force: true });
   }
 });

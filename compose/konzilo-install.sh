@@ -214,7 +214,9 @@ KONZILO_FILE
 // server, a site's folder that holds server.env, on Node from the release's image, and there the
 // release in use runs until `konzilo update` takes another (ADR 0013), the address asked only where
 // the site runs none yet. There a command that changes the site runs only as the account that owns
-// its folder, and another is refused before any release is taken (owner.js). A server has no Node or
+// its folder, and another is refused before any release is taken (owner.js), while one that lists the
+// site's backups runs as any that reads what it needs, by the release the site runs, out of its
+// owner's store (owners-release.js). A server has no Node or
 // npm of its own: the command the install line installs there runs this on Node from the image its
 // release pins, and says so by KONZILO_ON_SERVER=1, so that a release taken outside a site's folder,
 // as for `konzilo new-site`, installs and runs on Node and npm from the release's image too
@@ -241,7 +243,8 @@ import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 
 import { AddressSilence, listedReleases, RELEASE_ADDRESS } from './address.js';
-import { changesSite, refusedToOther } from './owner.js';
+import { doesToSite, ownerOf, refusedToOther } from './owner.js';
+import { ownersRelease } from './owners-release.js';
 import { compareMajors, majorOf, releaseToTake } from './pick.js';
 import { SignatureRefusal } from './signatures.js';
 import { LauncherRefusal, MAJOR, siteOf } from './site.js';
@@ -410,7 +413,8 @@ export async function launch({ args, cwd, env, say }) {
   const site = siteOf(cwd);
   const server = Boolean(site?.server || env.KONZILO_ON_SERVER === '1');
   // Asked before anything of a release's is taken into this account's own store, or run.
-  const refused = site?.server && changesSite(args) ? refusedToOther(site.folder, args) : null;
+  const does = site?.server ? doesToSite(args) : null;
+  const refused = does === 'changes' ? refusedToOther(site.folder, args) : null;
   if (refused) throw new LauncherRefusal(refused);
   const given = { ...env, KONZILO_STORE: store };
   if (site) given.KONZILO_SITE_DIR = site.folder;
@@ -429,6 +433,11 @@ export async function launch({ args, cwd, env, say }) {
   }
   const address = env.KONZILO_RELEASE_ADDRESS || serverAddressOf(site) || RELEASE_ADDRESS;
   given.KONZILO_RELEASE_ADDRESS = address;
+  const owner = does === 'lists' ? ownerOf(site.folder) : null;
+  if (owner && owner.uid !== process.getuid?.()) {
+    const { store: owners, version, core, command, node } = ownersRelease({ folder: site.folder, args, owner, env });
+    return { node, command, args, env: { ...given, KONZILO_STORE: owners, KONZILO_RELEASE: version, KONZILO_CORE: core } };
+  }
   const key = readFileSync(keyFileOf(env), 'utf8');
   const version = await releaseToRun({ site, asked: site ? null : majorAsked(args), store, address, key, say, server });
   recordUse(store, site?.folder ?? null, version, { untried: Boolean(site?.server) });
@@ -493,12 +502,12 @@ export const shownAccount = ({ uid, name }) => name ?? `the user ${uid}`;
 // types it: by sudo, which takes one with no name by `#<uid>`.
 export const asOwner = (folder, owner, args) => `sudo -u ${shellWord(owner.name ?? `#${owner.uid}`)} -i sh -c ${shellWord(`cd ${shellWord(folder)} && ${['konzilo', ...args].map(shellWord).join(' ')}`)}`;
 
-// Whether `konzilo` with `args` changes a server's site, rather than list its backups or say how it
-// is run, each of which it does by an option, before `--`.
-export function changesSite(args) {
+// Whether `konzilo` with `args` changes a server's site, `changes`, lists its backups, `lists`, or
+// does neither, null, as where it says how it is run: each of the last two by an option, before `--`.
+export function doesToSite(args) {
   const options = args.includes('--') ? args.slice(0, args.indexOf('--')) : args;
-  if (['-h', '--help', '--version'].some((option) => options.includes(option))) return false;
-  return CHANGING.includes(args[0]) && !(args[0] === 'restore' && options.includes('--list'));
+  if (!CHANGING.includes(args[0]) || ['-h', '--help', '--version'].some((option) => options.includes(option))) return null;
+  return args[0] === 'restore' && options.includes('--list') ? 'lists' : 'changes';
 }
 
 // What refuses `konzilo` with `args`, which changes the site, in its folder `folder` to a process of
@@ -508,6 +517,99 @@ export function changesSite(args) {
 export function refusedToOther(folder, args, { uid = process.getuid?.(), owner = ownerOf(folder) } = {}) {
   if (owner.uid === uid) return null;
   return `konzilo ${args[0]} runs as the account that owns the site's folder, ${shownAccount(owner)}, so nothing is changed: run it so:\n  ${asOwner(folder, owner, args.map(shownArgument))}`;
+}
+KONZILO_FILE
+	cat >"$1/owners-release.js" <<'KONZILO_FILE'
+// The release a server's site runs, for a command by which another account than the one that owns the
+// site's folder only reads the site, `konzilo restore --list`: read out of the owner's own release
+// store, the only one that knows it (store.js), and run out of it, with nothing written there or in
+// the store of the account that asks. Where that account cannot read it, or nobody but its owner is
+// to run what it holds, the command is refused, saying which, with the whole command to run instead.
+//
+// What is run is thus of the owner's making, by an account that may be root. That gives the owner
+// nothing it has not already only where it may use Docker, as the install line's account may, since
+// whoever may use Docker may do all root does there. Else a folder made to look like a site's would
+// have whoever lists its backups run what its owner put in a store.
+
+import { spawnSync } from 'node:child_process';
+import { accessSync, constants, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { asOwner, shownAccount } from './owner.js';
+import { LauncherRefusal } from './site.js';
+import { commandOf, coreOf, keptNode, recordFile, releaseFolder } from './store.js';
+
+// What refuses `konzilo restore --list`, given as `args`, in the site's folder `folder`, which the
+// account `owner` owns, to another that cannot read what it needs, `why` what that is: the words.
+export const unread = (folder, args, owner, why) => `konzilo restore --list cannot list the site's backups as this account: ${why}. Nothing of the site is changed. Run it as the account that owns the site's folder, ${shownAccount(owner)}:\n  ${asOwner(folder, owner, args)}`;
+
+// Why the file `path` cannot be read, or `done` to it, for `error`, said.
+const unreadable = (path, error, done = 'read') => (error.code === 'ENOENT' ? `${path} is not there` : `${path} cannot be ${done}, ${error.code === 'EACCES' ? 'permission denied' : error.message}`);
+
+// The first of `paths` this process cannot read, or, where `run` is set, run, said; or null.
+export function unreadOf(paths, { run = false } = {}) {
+  for (const path of paths) {
+    try {
+      accessSync(path, run ? constants.X_OK : constants.R_OK);
+    } catch (error) {
+      return unreadable(path, error, run ? 'run' : 'read');
+    }
+  }
+  return null;
+}
+
+// Whether the release store `store` is the account `owner`'s.
+export function isOwners(store, owner) {
+  try {
+    return statSync(store).uid === owner.uid;
+  } catch {
+    return false;
+  }
+}
+
+// The release store of the account `owner`, in its home, as the system's list of accounts has it, or
+// the one `env` names; null where it has no home.
+function storeOfOwner(owner, env) {
+  if (env.KONZILO_STORE) return env.KONZILO_STORE;
+  const found = spawnSync('getent', ['passwd', String(owner.uid)], { encoding: 'utf8' });
+  const home = found.status === 0 ? found.stdout.trim().split(':')[5] : null;
+  return home ? join(home, '.local', 'share', 'konzilo') : null;
+}
+
+// Whether the account `owner` may use Docker, by the socket `env` or Docker's own setting names.
+function usesDocker(owner, env) {
+  const socket = env.DOCKER_HOST ? /^unix:\/\/(\/.*)$/.exec(env.DOCKER_HOST)?.[1] : '/var/run/docker.sock';
+  try {
+    const { uid, gid } = statSync(socket);
+    if ([0, uid].includes(owner.uid)) return true;
+    return owner.name !== null && spawnSync('id', ['-G', owner.name], { encoding: 'utf8' }).stdout.trim().split(' ').includes(String(gid));
+  } catch {
+    return false;
+  }
+}
+
+// The release the site in `folder`, which the account `owner` owns, runs, for `konzilo` with `args`
+// by another account: { store, version, core, command, node }, each out of the owner's store; or a
+// LauncherRefusal.
+export function ownersRelease({ folder, args, owner, env }) {
+  const refused = (why) => new LauncherRefusal(unread(folder, args, owner, why));
+  const store = storeOfOwner(owner, env);
+  if (store === null) throw refused(`the release the site runs is in the release store of ${shownAccount(owner)}, which has no home on this server`);
+  let version;
+  try {
+    ({ release: version } = JSON.parse(readFileSync(recordFile(store, folder), 'utf8')));
+  } catch (error) {
+    throw refused(error.code === 'ENOENT' ? `the release store ${store} does not say which release the site runs` : unreadable(recordFile(store, folder), error));
+  }
+  if (!isOwners(store, owner) || !usesDocker(owner, env)) throw refused(`the release the site runs is in ${store}, which is not the store of an account that owns the site and may use Docker, so nothing out of it is run by another`);
+  const core = coreOf(store, version);
+  const command = commandOf(store, version);
+  const files = unreadOf([join(releaseFolder(store, version), 'ready'), command, join(core, 'versions.env'), join(core, 'scripts', 'versions'), join(core, 'compose', 'compose.yaml')]);
+  if (files) throw refused(files);
+  const node = keptNode(store, core);
+  const program = unreadOf([node], { run: true });
+  if (program) throw refused(program);
+  return { store, version, core, command, node };
 }
 KONZILO_FILE
 	cat >"$1/pick.js" <<'KONZILO_FILE'
@@ -783,7 +885,7 @@ export function storedReleases(store) {
 }
 
 // The file of what the site's folder `folder` runs, or of what runs outside a site's folder, null.
-const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 'outside' : createHash('sha256').update(folder).digest('hex').slice(0, 16)}.json`);
+export const recordFile = (store, folder) => join(store, 'sites', `${folder === null ? 'outside' : createHash('sha256').update(folder).digest('hex').slice(0, 16)}.json`);
 
 // What the site's folder `folder` runs, null outside one: { folder, release, before, failed,
 // untried, brought }, `release` the release in use, `before` the one it ran before, or null, and,
@@ -886,6 +988,10 @@ function nodeImage(core) {
   return { image: `node:${release}-bookworm-slim@sha256:${digest}`, kept: `${release}-${digest.slice(0, 12)}` };
 }
 
+// Where the store keeps Node from the image the release's Compose files in `core` pin, whether it is
+// there or not.
+export const keptNode = (store, core) => join(store, 'node', nodeImage(core).kept, 'node');
+
 // The releases launchers still running run, by their holds, each hold of a process that has ended
 // removed.
 function heldReleases(store) {
@@ -965,10 +1071,10 @@ function ran(program, args, what, options = {}) {
 // Node from the image the release's Compose files in `core` pin, kept in the store: its path. Docker
 // gives it, as a server has no Node of its own (compose/konzilo-install.sh).
 export function nodeFromImage(store, core) {
-  const { image, kept } = nodeImage(core);
-  const folder = join(store, 'node', kept);
-  const node = join(folder, 'node');
+  const node = keptNode(store, core);
   if (existsSync(node)) return node;
+  const { image } = nodeImage(core);
+  const folder = dirname(node);
   mkdirSync(join(store, 'node'), { recursive: true });
   const work = mkdtempSync(join(store, 'node', '.new-'));
   const name = `konzilo-node-${process.pid}`;

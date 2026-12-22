@@ -27,12 +27,12 @@ export const shownAccount = ({ uid, name }) => name ?? `the user ${uid}`;
 // types it: by sudo, which takes one with no name by `#<uid>`.
 export const asOwner = (folder, owner, args) => `sudo -u ${shellWord(owner.name ?? `#${owner.uid}`)} -i sh -c ${shellWord(`cd ${shellWord(folder)} && ${['konzilo', ...args].map(shellWord).join(' ')}`)}`;
 
-// Whether `konzilo` with `args` changes a server's site, rather than list its backups or say how it
-// is run, each of which it does by an option, before `--`.
-export function changesSite(args) {
+// Whether `konzilo` with `args` changes a server's site, `changes`, lists its backups, `lists`, or
+// does neither, null, as where it says how it is run: each of the last two by an option, before `--`.
+export function doesToSite(args) {
   const options = args.includes('--') ? args.slice(0, args.indexOf('--')) : args;
-  if (['-h', '--help', '--version'].some((option) => options.includes(option))) return false;
-  return CHANGING.includes(args[0]) && !(args[0] === 'restore' && options.includes('--list'));
+  if (!CHANGING.includes(args[0]) || ['-h', '--help', '--version'].some((option) => options.includes(option))) return null;
+  return args[0] === 'restore' && options.includes('--list') ? 'lists' : 'changes';
 }
 
 // What refuses `konzilo` with `args`, which changes the site, in its folder `folder` to a process of

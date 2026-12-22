@@ -231,14 +231,17 @@ async function serverSite({ listed = [failed], named = major } = {}) {
   writeFileSync(join(bin, 'signing.pub'), key.publicKey);
   writeFileSync(join(bin, 'config.json'), JSON.stringify({
     name: 'acme',
-    services: { builder: { image: 'builder', environment: { KONZILO_SITE_ORIGIN: 'https://example.org' } }, forgejo: { image: 'forgejo:17.0.3' }, seed: { environment: { KONZILO_SITE: 'acme' } } },
-    volumes: { state: {}, 'forgejo-data': {}, 'service-data': {}, 'site-public': {} },
+    services: { builder: { image: 'builder', environment: { KONZILO_SITE_ORIGIN: 'https://example.org' } }, forgejo: { image: 'forgejo:17.0.3' }, seed: { environment: { KONZILO_SITE: 'acme' } }, backup: { networks: { backup: null }, volumes: [{ type: 'volume', source: 'forgejo-data', target: '/forgejo-data' }, { type: 'volume', source: 'elsewhere', target: '/destination' }, { type: 'bind', source: '/srv', target: '/srv' }] } },
+    volumes: { state: {}, 'forgejo-data': { name: 'acme_forgejo-data' }, 'service-data': {}, 'site-public': {}, elsewhere: { name: 'elsewhere', external: true } },
+    networks: { default: { name: 'acme_default' }, backup: { name: 'acme_backup' } },
     secrets: { 'instance-password': { file: join(bin, 'password') } },
   }));
   const archive = await archiveOf(site, join(bin, 'site.konzilo'));
   const says = {
     ' config ': 'config.json',
     ' volume ls ': 'volumes',
+    ' network ls ': 'networks',
+    ' version ': 'version',
     ' verify-attestation ': 'attested',
     ' /konzilo/bin/konzilo-backup.js snapshots ': 'snapshots',
     ' /konzilo/bin/konzilo-backup.js purges ': 'purges',
@@ -246,6 +249,8 @@ async function serverSite({ listed = [failed], named = major } = {}) {
   };
   writeFileSync(join(bin, 'attested'), ATTESTED);
   writeFileSync(join(bin, 'volumes'), '');
+  writeFileSync(join(bin, 'networks'), 'bridge\nacme_backup\n');
+  writeFileSync(join(bin, 'version'), '29.1.0\n');
   writeFileSync(join(bin, 'snapshots'), JSON.stringify({ destination: 'sftp:backup@example.net:/site', snapshots: [{ id: SNAPSHOT, short: SNAPSHOT.slice(0, 8), time: '2026-12-17T03:00:01Z' }] }));
   writeFileSync(join(bin, 'purges'), JSON.stringify({ purges: [] }));
   // While the file `wait` is there, it answers nothing, so that the command that asked runs on; and
@@ -308,7 +313,7 @@ test('refuses each command that changes the site while another runs, changing no
 // before it.
 test('refuses each command that changes the site by another account than the one that owns its folder, changing nothing, and gives the whole command to run', async () => {
   const { site, archive, bin, runIn } = await serverSite({ listed: [] });
-  for (const args of [['start', '--replace'], ['update', '--release-only'], ['import', '--replace', archive], ['restore', '--replace'], ['restore', '--list']]) {
+  for (const args of [['start', '--replace'], ['update', '--release-only'], ['import', '--replace', archive], ['restore', '--replace']]) {
     const refused = await runIn({ NODE_OPTIONS: '--import=data:text/javascript,process.getuid=()=>4242' }, ...args);
     assert.equal(refused.status, 1, refused.stderr);
     assert.equal(refused.stderr, `konzilo: konzilo ${args[0]} runs as the account that owns the site's folder, ${userInfo().username}, so nothing is changed: run it so:\n  sudo -u ${userInfo().username} -i sh -c 'cd ${site} && konzilo ${args.join(' ')}'\n`);
@@ -322,6 +327,38 @@ test('refuses each command that changes the site by another account than the one
   }
   assert.equal(existsSync(join(bin, 'log')), false, 'Docker was asked nothing');
   assert.equal(existsSync(join(site, '..', 'site-hold')), false);
+});
+
+// Konzilo's command runs it by the owner's store then (src/launcher/owners-release.js).
+test('lists a site\'s backups for another account that can read what it needs, and says what it cannot, changing nothing', async () => {
+  const { store, site, bin, publicKey, runIn } = await serverSite({ listed: [] });
+  const list = () => runIn({ NODE_OPTIONS: '--import=data:text/javascript,process.getuid=()=>4242' }, 'restore', '--list', '--key', publicKey);
+  const asked = () => readFileSync(join(bin, 'log'), 'utf8');
+  const refused = async (why) => {
+    const done = await list();
+    assert.equal(done.status, 1, done.stderr);
+    assert.equal(done.stderr, `konzilo: konzilo restore --list cannot list the site's backups as this account: ${why}. Nothing of the site is changed. Run it as the account that owns the site's folder, ${userInfo().username}:\n  sudo -u ${userInfo().username} -i sh -c 'cd ${site} && konzilo restore --list --key ${publicKey}'\n`);
+  };
+  // The backup's program runs in a container of its own, for which Compose would make what is not there.
+  await refused('it would make acme_forgejo-data, which the site\'s Compose project does not have yet');
+  writeFileSync(join(bin, 'networks'), 'bridge\n');
+  await refused('it would make acme_forgejo-data and acme_backup, which the site\'s Compose project does not have yet');
+  assert.doesNotMatch(asked(), / run /);
+  writeFileSync(join(bin, 'networks'), 'acme_backup\n');
+  writeFileSync(join(bin, 'volumes'), 'acme_forgejo-data\n');
+  const recorded = siteRecord(store, site);
+  const listed = await list();
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.match(listed.stdout, /^ffffffff {2}/);
+  assert.deepEqual(siteRecord(store, site), recorded);
+  assert.equal(existsSync(join(site, '..', 'site-hold')), false);
+  if (process.getuid() !== 0) {
+    chmodSync(join(site, 'server.env'), 0);
+    await refused(`${join(site, 'server.env')} cannot be read, permission denied`);
+    chmodSync(join(site, 'server.env'), 0o600);
+  }
+  writeFileSync(join(bin, 'fails'), ' version ');
+  await refused('Docker cannot be asked, no space left on device');
 });
 
 // What the store records of a site brought back at the release `release`, by `by`, from what the

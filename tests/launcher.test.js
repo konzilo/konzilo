@@ -8,13 +8,15 @@
 
 import assert from 'node:assert/strict';
 import { execFile, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { listedReleases } from '../src/launcher/address.js';
 import { keyFileOf } from '../src/launcher/main.js';
+import { fetchRelease, recordFile, recordUse } from '../src/launcher/store.js';
 import { makeRelease, releaseAddress, signingKey, silentAddress } from './lib/launcher-releases.js';
 
 const LAUNCHER = fileURLToPath(new URL('../src/launcher/main.js', import.meta.url));
@@ -509,6 +511,72 @@ describe('in a server\'s site, by another account than the one that owns its fol
     assert.equal(below.stderr, `konzilo: konzilo update runs as the account that owns the site's folder, ${username}, so nothing is changed: run it so:\n  sudo -u ${username} -i sh -c 'cd ${live} && konzilo update --repository https://git.example.org/site.git'\n`);
     assert.deepEqual(address.asked, []);
     assert.deepEqual(filesIn(home), []);
+  });
+
+  // Lists the site's backups as that account, from a home of its own, `home`, on a server whose list of
+  // accounts has the owner's home, and where the owner may use Docker, by its socket.
+  const list = (args, { env = {}, home = join(folder, 'home-lister') } = {}) => {
+    mkdirSync(home, { recursive: true });
+    return launch(['restore', '--list', ...args], { cwd: live, env: { ...ANOTHER, PATH: `${join(folder, 'accounts')}:${process.env.PATH}`, HOME: home, KONZILO_RELEASE_ADDRESS: address.address, DOCKER_HOST: `unix://${join(folder, 'docker.sock')}`, ...env } });
+  };
+  // Each file below `at`, with what it holds and when it was written.
+  const held = (at) => filesIn(at).map((name) => join(at, name)).filter((file) => statSync(file).isFile()).map((file) => [file, statSync(file).mtimeMs, readFileSync(file, 'utf8')]);
+
+  test('lists the site\'s backups by the release the site runs, out of the store of the account that owns its folder, which it leaves as it was, whatever newer one is out', async () => {
+    const store = join(folder, 'home-owner', '.local/share/konzilo');
+    for (const at of ['accounts', 'no-accounts']) mkdirSync(join(folder, at));
+    writeFileSync(join(folder, 'no-accounts', 'getent'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
+    writeFileSync(join(folder, 'docker.sock'), '');
+    writeFileSync(join(folder, 'accounts', 'getent'), `#!/bin/sh\n[ "$*" = 'passwd ${process.getuid()}' ] && echo 'owner:x:${process.getuid()}:20::${join(folder, 'home-owner')}:/bin/bash'\n`, { mode: 0o755 });
+    const listed = (await listedReleases({ address: address.address, store, maxAge: 0 })).releases.find(({ version }) => version === '0.43.0');
+    await fetchRelease({ store, release: listed, key: key.publicKey });
+    recordUse(store, live, '0.43.0');
+    mkdirSync(join(store, 'node/26.15.0-444444444444'), { recursive: true });
+    writeFileSync(join(store, 'node/26.15.0-444444444444/node'), `#!/bin/sh\ntouch '${join(folder, 'ran-on-the-owners-node')}'\nexec '${process.execPath}' "$@"\n`, { mode: 0o755 });
+    const [before, asked] = [held(store), address.asked.length];
+    const ran = await list(['--destination', '2']);
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.equal(ran.stderr, '');
+    assert.equal(ran.said.version, '0.43.0');
+    assert.deepEqual(ran.said.args, ['restore', '--list', '--destination', '2']);
+    assert.deepEqual(ran.said.env, { KONZILO_STORE: store, KONZILO_RELEASE: '0.43.0', KONZILO_CORE: join(store, 'releases/0.43.0/core'), KONZILO_SITE_DIR: live, KONZILO_SITE: null, KONZILO_RELEASE_ADDRESS: address.address });
+    assert.ok(existsSync(join(folder, 'ran-on-the-owners-node')));
+    assert.deepEqual(held(store), before);
+    assert.deepEqual(filesIn(join(folder, 'home-lister')), []);
+    assert.equal(address.asked.length, asked);
+  });
+
+  // The store of the test before.
+  test('says what it cannot read, and gives the whole command to run, where it cannot list them so', async () => {
+    const store = join(folder, 'home-owner', '.local/share/konzilo');
+    const refused = async (why, env = {}) => {
+      const done = await list(['--key', 'the key.pub'], { env, home: join(folder, 'home-refused') });
+      assert.equal(done.status, 1, why);
+      assert.equal(done.stderr, `konzilo: konzilo restore --list cannot list the site's backups as this account: ${why}. Nothing of the site is changed. Run it as the account that owns the site's folder, ${username}:\n  sudo -u ${username} -i sh -c 'cd ${live} && konzilo restore --list --key '\\''the key.pub'\\'''\n`);
+      assert.deepEqual(filesIn(join(folder, 'home-refused')), [], why);
+    };
+    // Unreadable to root none is.
+    const closed = async (path, mode, why) => {
+      if (process.getuid() === 0) return;
+      const { mode: was } = statSync(path);
+      chmodSync(path, mode);
+      try {
+        await refused(why);
+      } finally {
+        chmodSync(path, was);
+      }
+    };
+    const record = recordFile(store, live);
+    await closed(record, 0, `${record} cannot be read, permission denied`);
+    await closed(join(store, 'releases/0.43.0'), 0, `${join(store, 'releases/0.43.0/ready')} cannot be read, permission denied`);
+    await closed(join(store, 'node/26.15.0-444444444444/node'), 0o644, `${join(store, 'node/26.15.0-444444444444/node')} cannot be run, permission denied`);
+    await refused(`the release the site runs is in the release store of ${username}, which has no home on this server`, { PATH: `${join(folder, 'no-accounts')}:${process.env.PATH}` });
+    // Whoever may not use Docker could have others run what it could not do itself.
+    await refused(`the release the site runs is in ${store}, which is not the store of an account that owns the site and may use Docker, so nothing out of it is run by another`, { DOCKER_HOST: `unix://${join(folder, 'no.sock')}` });
+    rmSync(join(store, 'releases/0.43.0'), { recursive: true });
+    await refused(`${join(store, 'releases/0.43.0/ready')} is not there`);
+    rmSync(record);
+    await refused(`the release store ${store} does not say which release the site runs`);
   });
 });
 
