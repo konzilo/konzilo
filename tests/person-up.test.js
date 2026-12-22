@@ -1,7 +1,7 @@
-// `konzilo up` on a Linux computer for a person of another user ID than the
-// containers' user's, or whose Docker runs rootless (ADR 0011): Compose gets the overlay by which the services take the site from a copy, and each
-// command after it finds the same project, asking Docker how it runs once each. A stand-in Docker
-// says how it runs, and records what it is asked.
+// `konzilo up` on a Linux computer for a person of another user ID than the containers' user's, or
+// whose Docker runs rootless (ADR 0011): Compose gets the overlay by which the services take the
+// site from a copy, and each command after it finds the same project, asking Docker how it runs
+// once each. A stand-in Docker says how it runs, and records what it is asked.
 
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';

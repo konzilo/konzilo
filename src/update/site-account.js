@@ -26,13 +26,13 @@ export function mustOwn(folder, args, account) {
   if (refused) throw new WrongAccount(refused);
 }
 
-// Refuses `konzilo restore --list`, given as `args`, in the site's folder `folder` where this process,
-// of the user `uid`, is another account's than `owner`, the one that owns it, and cannot read what it
-// needs, saying what: the release the site runs, which the release store `store` holds only where it
-// is the owner's, as the launcher finds it, but for one of an earlier release; the site's settings and
-// the key `key` its images are checked against; Docker, by `docker`; and the site's Compose project. It is refused too where the
-// container the backup's program runs in would make a volume or a network of the project's, so that
-// no account but the owner makes any of it.
+// Refuses `konzilo restore --list`, given as `args`, in the site's folder `folder` where this
+// process, of the user `uid`, is another account's than `owner`, the one that owns it, and cannot
+// read what it needs, saying what: the release the site runs, which the release store `store` holds
+// only where it is the owner's, as the launcher finds it, but for one of an earlier release; the
+// site's settings and the key `key` its images are checked against; Docker, by `docker`; and the
+// site's Compose project. It is refused too where the container the backup's program runs in would
+// make a volume or a network of the project's, so that no account but the owner makes any of it.
 export function mustRead(folder, args, { key = SERVER_KEY, uid = process.getuid?.(), owner = ownerOf(folder), store = storeOf(), docker = dockerOf({ folder }) } = {}) {
   if (owner.uid === uid) return;
   const why = () => {

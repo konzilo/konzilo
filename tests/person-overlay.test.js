@@ -1,8 +1,8 @@
 // The overlay of a local copy for a person of another user ID than the containers' user's, or whose
-// Docker runs rootless, `compose/person.yaml` (ADR 0011): one container of the person's own copies the site's folder and
-// the local passwords into two volumes, and every service that reads either takes it from there,
-// with no right it lacked. Read as written, and as Compose itself resolves it, where it is here:
-// the gate's Linux part runs in a container that has none. The acceptance suite's
+// Docker runs rootless, `compose/person.yaml` (ADR 0011): one container of the person's own copies
+// the site's folder and the local passwords into two volumes, and every service that reads either
+// takes it from there, with no right it lacked. Read as written, and as Compose itself resolves it,
+// where it is here: the gate's Linux part runs in a container that has none. The acceptance suite's
 // developer-commands.test.js runs it.
 
 import assert from 'node:assert/strict';
