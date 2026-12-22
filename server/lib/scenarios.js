@@ -17,7 +17,8 @@
 //              and the release before it back together
 //   restore    and the backup, and the restore onto a second server by the line with no
 //              repository, whose files come from the backup, of an older major than the newest,
-//              at the newest release of theirs, making again a purge made after the backup
+//              at the newest release of theirs, making again a purge made after the backup; and
+//              there, what another account than the site's may run
 //   majors     and, on the second server, a newer major: said, taken by --major, an older one
 //              refused; a repository named later, whose files are taken, and a commit of it that
 //              names an older major, refused
@@ -34,7 +35,8 @@ const STAGES = ['install', 'update', 'rollback', 'restore', 'majors', 'rest'];
 // Chromium. Two start the whole site again, the second start and the tag manager, and leave it down
 // where it does not come up, so what follows each and needs the site stands on it. From the update
 // on, each test stands on the one before it, and so on all of them, since each goes on from the
-// release, the server and the files that one left.
+// release, the server and the files that one left; but on the check of another account, which
+// changes nothing, none stands.
 export const SITE_TESTS = Object.freeze({
   'the images by digest': { stage: 'install', on: [] },
   'the server prepared': { stage: 'install', on: [] },
@@ -59,6 +61,7 @@ export const SITE_TESTS = Object.freeze({
   'the rollback': { stage: 'rollback', on: ['nothing newer to update to'] },
   'the backup': { stage: 'restore', on: ['the rollback'] },
   'the restore': { stage: 'restore', on: ['the backup'] },
+  'another account': { stage: 'restore', on: ['the restore'] },
   'the newer major': { stage: 'majors', on: ['the restore'] },
   'the repository named later': { stage: 'majors', on: ['the newer major'] },
   'the data source': { stage: 'rest', on: ['the repository named later'] },
