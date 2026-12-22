@@ -210,7 +210,7 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
       assert.equal(await ended, signal, words());
       clearTimeout(late);
       assert.equal(written('cleaned.txt'), signal, words());
-      assert.match(words(), /gave back to the site's folder what wait wrote: begun\.txt, cleaned\.txt/);
+      assert.match(words(), /gave back to the site's folder what wait wrote, changed or removed: begun\.txt, cleaned\.txt/);
       assert.equal(developing(), '', signal);
     }
   });
@@ -228,6 +228,19 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     clearTimeout(late);
     assert.ok(Date.now() - from < 8000, 'the wait is over at once');
     assert.ok(written('begun.txt'), words());
+    assert.equal(developing(), '');
+  });
+
+  test('a script that takes no notice of a signal is killed when its ten seconds are out, and what it wrote by then is given back', async () => {
+    const { command: waiting, ended, words } = await waitingScript("writeFileSync('late.txt', signal);");
+    const from = Date.now();
+    waiting.kill('SIGTERM');
+    const late = setTimeout(() => waiting.kill('SIGKILL'), 60_000);
+    assert.equal(await ended, 'SIGTERM', words());
+    clearTimeout(late);
+    assert.ok(Date.now() - from >= 10_000, 'it had its time');
+    assert.match(words(), /wait did not end in 10 s, and was stopped/);
+    assert.equal(written('late.txt'), 'SIGTERM', words());
     assert.equal(developing(), '');
   });
 
@@ -251,7 +264,7 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
       for (const time of ['first', 'second']) {
         const ran = spawnSync(process.execPath, ['--input-type=module', '--eval', program], { cwd: site.directory, env: { ...site.env, COMPOSE_FILE: override }, encoding: 'utf8' });
         assert.equal(ran.status, 0, `the ${time} run: ${ran.stderr}`);
-        assert.match(ran.stderr, /gave back to the site's folder what parts wrote: parts\.json/, `the ${time} run`);
+        assert.match(ran.stderr, /gave back to the site's folder what parts wrote, changed or removed: parts\.json/, `the ${time} run`);
       }
       assert.equal(inVolume('find /site ! -uid 1001 -o ! -gid 1500'), '', 'no file is another\'s');
       assert.ok(JSON.parse(inVolume('cat /site/parts.json')).length > 0);

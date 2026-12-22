@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { holdsOwnTemplates, templateEntries } from '../built-in-templates.js';
 import { prepareSiteCode } from '../site-code.js';
 import { runRequest } from './develop.js';
-import { ENDS } from './ending.js';
+import { askedToEnd, statusBy } from './ending.js';
 import { filesOf } from './follow.js';
 import { clearParts, giveBack, standingOf } from './give-back.js';
 import { astroIn } from './in-image.js';
@@ -63,19 +63,27 @@ export async function buildInCopy(args, { work, site, env, log, builds = astroIn
 
 // Runs the site's own script that `args` ask for, as `konzilo run <args>` does, in the copy in `work`
 // of the site's folder `site`, in the environment `env`, and gives back what it wrote: its exit status,
-// or 1 where the script gave 0 and not all it did is given back. `log(line)` says what a person is
-// told, and `more` is runScript()'s own.
-export async function runInCopy(args, { work, site, env, log, ...more }) {
+// or 1 where the script gave 0 and not all it did is given back. A signal ends the script, once it has
+// had its time, and a second one ends it at once; what it wrote is given back all the same, until a
+// third ends this process too. `log(line)` says what a person is told, `terminal` is whether the
+// script's streams are a terminal's, `saidAfter` is giveBack()'s own, and `more` runScript()'s.
+export async function runInCopy(args, { work, site, env, log, terminal = process.stdout.isTTY === true, saidAfter, ...more }) {
   const { script, rest } = runRequest(args, site);
   const copy = copyIn(work);
   const shared = sharedCopy(work, { what: `konzilo run ${script}`, writes: true, log });
   const { stood, laid, before } = await makeCopy(work, site, shared, { gives: true });
-  // From here to the end no signal ends this program itself, which has what the script wrote to give
-  // back, whole.
-  for (const signal of ENDS) process.on(signal, () => {});
-  const { status } = await runScript(copy, script, rest, env, { log, asked: () => shared.ending(), ...more });
+  const asked = askedToEnd({
+    terminal,
+    third() {
+      log(`ended before all that ${script} wrote was given back to the site's folder`);
+      process.exit(statusBy(asked.by ?? 'SIGTERM'));
+    },
+  });
+  asked.first.then(() => shared.ending());
+  const status = await runScript(copy, script, rest, env, { asked, terminal, log, ...more });
   const still = await shared.ending();
-  const { given, left, failed } = await giveBack({ copy, site, before, stood, laid, id: shared.id, sole: () => alone(shared.met()), still });
+  const lasts = (count) => log(`giving back to the site's folder what ${script} did to ${count} files${asked.hurried ? '; press Ctrl-C again to leave out the rest' : ''}`);
+  const { given, left, failed } = await giveBack({ copy, site, before, stood, laid, id: shared.id, sole: () => alone(shared.met()), still, lasts, saidAfter });
   if (given.length > 0) log(`gave back to the site's folder what ${script} wrote, changed or removed: ${given.join(', ')}`);
   if (left.length > 0) log(leftSaid(script, shared.met(), left));
   for (const { path, why } of failed) log(`could not give back ${path}: ${why}`);

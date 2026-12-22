@@ -1,7 +1,8 @@
 // How a site's own script, run by `konzilo run <script>` in Konzilo's image, ends where a signal
 // ends it (ADR 0011): each process of the script is told, and has time to end by itself; what has
-// not ended by then is killed, and a second signal ends the wait at once. A process of its own
-// stands in for the image's program, the leader of its group, as the container's init makes it.
+// not ended by then is killed, and a second signal ends the wait at once, which the command on the
+// computer tells by one of its own, and a terminal by its key. A process of its own stands in for the
+// image's program, the leader of its group, as the container's init makes it.
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -10,12 +11,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 
-const MODULE = new URL('../src/developer/script-end.js', import.meta.url).href;
+import { PROCESSES } from './lib/processes.js';
 
-// The processes of a group where the system has no /proc, as macOS has none, but the one that asks.
-const PS = `() => execFileSync('ps', ['-Ao', 'pid=,pgid=,stat=,comm='], { encoding: 'utf8' }).trim().split('\\n').map((line) => line.trim().split(/\\s+/)).filter(([, , state, name]) => !state.startsWith('Z') && !/(^|\\/)ps$/.test(name)).map(([pid, group]) => ({ pid: Number(pid), group: Number(group) }))`;
+const MODULES = new URL('../src/developer/', import.meta.url).href;
 
-// Writes what it is told in the file \`told\`, and \`cleaned\` once it has cleaned up, after \`ms\`.
+// Writes what it is told in the file `told`, and `cleaned` once it has cleaned up, after `ms`.
 const cleansUp = (ms) => `const { appendFileSync, writeFileSync } = require('node:fs');
 for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => {
   appendFileSync('told', signal + '\\n');
@@ -47,16 +47,19 @@ describe('a site\'s script that a signal ends', () => {
   // script waits, { signal(name), key(name), ended }: a signal to the program alone, as the init
   // hands one on, or to its whole group, as a key in a terminal is; and how it ended, with how long
   // that took from the first signal.
-  const run = async (line, files, { time = 10_000, terminal = false, npm = null } = {}) => {
-    writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: 'lantern', scripts: { check: line } }));
+  const run = async (line, files, { time = 10_000, terminal = false, npm = null, more = {} } = {}) => {
+    writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: 'lantern', scripts: { check: line, ...more } }));
     for (const [name, body] of Object.entries(files)) writeFileSync(join(folder, name), body);
     // An npm of the test's own, first on the PATH.
     if (npm) writeFileSync(join(folder, 'npm'), `#!/usr/bin/env node\n${npm}`, { mode: 0o755 });
     const program = `import { execFileSync } from 'node:child_process';
-      import { runScript } from '${MODULE}';
-      const more = process.platform === 'linux' ? {} : { processes: ${PS} };
-      const ended = await runScript(process.cwd(), 'check', ['given'], process.env, { time: ${time}, terminal: ${terminal}, log: console.error, ...more });
-      console.log(JSON.stringify(ended));`;
+      import { askedToEnd } from '${MODULES}ending.js';
+      import { runScript } from '${MODULES}script-end.js';
+      const other = process.platform === 'linux' ? {} : { processes: ${PROCESSES} };
+      const asked = askedToEnd({ terminal: ${terminal}, third: () => process.exit(9) });
+      const status = await runScript(process.cwd(), 'check', ['given'], process.env, { asked, time: ${time}, terminal: ${terminal}, log: console.error, ...other });
+      console.log(JSON.stringify({ status, by: asked.by }));
+      process.exit();`;
     child = spawn(process.execPath, ['--input-type=module', '--eval', program], { cwd: folder, env: { ...process.env, PATH: `${folder}:${process.env.PATH}` }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     let said = '';
@@ -101,6 +104,17 @@ describe('a site\'s script that a signal ends', () => {
     });
   }
 
+  // The shell of the inner script gives its place to what it runs, so that npm, which hands a signal on
+  // to its child, would tell the script itself.
+  test('tells a script that another calls by npm once, whatever its own npm would hand on', async () => {
+    const script = await run('npm run --silent inner', { 'check.js': cleansUp(700) }, { more: { inner: 'exec node check.js' } });
+    await until(() => there('waits'), 'the script waits');
+    script.signal('SIGTERM');
+    await script.ended();
+    assert.equal(text('told'), 'SIGTERM\n');
+    assert.ok(there('cleaned'));
+  });
+
   test('waits for every process of a script of several, whose shell and npm end before them', async () => {
     const script = await run('node check.js && node never.js', { 'check.js': cleansUp(700), 'never.js': 'require("node:fs").writeFileSync("ran", "x");' });
     await until(() => there('waits'), 'the script waits');
@@ -134,24 +148,49 @@ describe('a site\'s script that a signal ends', () => {
     assert.ok(took >= 1500 && took < 5000, `${took} ms`);
     assert.equal(alive(pid), false);
     assert.equal(there('cleaned'), false);
-    assert.match(said, /check has 1\.5 s to end; a second signal, such as Ctrl-C again, ends it at once\n.*check did not end in 1\.5 s, and was stopped/s);
+    assert.match(said, /check has 1\.5 s to end; press Ctrl-C again to end it at once\n.*check did not end in 1\.5 s, and was stopped/s);
   });
 
-  test('ends the wait at once at a second signal, but not at the same one come another way', async () => {
+  // The command on the computer alone decides which signals are one and which are two.
+  test('ends the wait at once where the command says that a second signal has come, and never by itself', async () => {
     const script = await run('node check.js', { 'check.js': cleansUp(60_000) }, { time: 30_000 });
     await until(() => there('waits'), 'the script waits');
     const pid = Number(text('waits'));
     script.signal('SIGHUP');
-    script.signal('SIGHUP');
-    await new Promise((go) => setTimeout(go, 1200));
+    await new Promise((go) => setTimeout(go, 700));
+    for (const signal of ['SIGHUP', 'SIGTERM', 'SIGINT']) script.signal(signal);
+    await new Promise((go) => setTimeout(go, 700));
     assert.ok(alive(pid), 'it still has its time');
-    script.signal('SIGTERM');
+    script.signal('SIGUSR2');
     const { by, took, said } = await script.ended();
     assert.equal(by, 'SIGHUP', 'the first');
     assert.ok(took < 5000, `${took} ms`);
     assert.equal(alive(pid), false);
     assert.equal(text('told'), 'SIGHUP\n');
     assert.doesNotMatch(said, /did not end in/, 'as whoever ended it knows');
+  });
+
+  // Two commands of Docker's bring them, which may overtake one another.
+  test('ends the script at once too where the word of a second signal comes before the first', async () => {
+    const script = await run('node check.js', { 'check.js': cleansUp(60_000) }, { time: 30_000 });
+    await until(() => there('waits'), 'the script waits');
+    script.signal('SIGUSR2');
+    await new Promise((go) => setTimeout(go, 100));
+    script.signal('SIGINT');
+    const { status, by, took } = await script.ended();
+    assert.deepEqual({ status, by }, { status: 130, by: 'SIGINT' });
+    assert.ok(took < 5000, `${took} ms`);
+  });
+
+  test('ends the wait at once at a key pressed again in its terminal, however soon', async () => {
+    const script = await run('node check.js; true', { 'check.js': cleansUp(60_000) }, { terminal: true, time: 30_000 });
+    await until(() => there('waits'), 'the script waits');
+    script.key('SIGINT');
+    await new Promise((go) => setTimeout(go, 200));
+    script.key('SIGINT');
+    const { by, took } = await script.ended();
+    assert.equal(by, 'SIGINT');
+    assert.ok(took < 5000, `${took} ms`);
   });
 
   // The kernel sends the signal of a key to every process of the terminal's group, npm among them,

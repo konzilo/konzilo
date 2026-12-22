@@ -38,6 +38,8 @@ if (args[0] === 'info') {
   console.log(readFileSync(beside('security'), 'utf8'));
   process.exit(0);
 }
+// The container is gone once Compose has ended.
+if (args[0] === 'inspect') process.exit(1);
 if (existsSync(beside('reads'))) appendFileSync(beside('inputs'), JSON.stringify(readFileSync(0, 'utf8')) + '\\n');
 appendFileSync(beside('calls'), JSON.stringify(args) + '\\n');
 process.exit(existsSync(beside('fails')) && args.includes(readFileSync(beside('fails'), 'utf8')) ? 5 : 0);

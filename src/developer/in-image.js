@@ -36,7 +36,10 @@ export function astroIn(folder, command, args, env) {
   return statusOf(spawnSync(join(folder, 'node_modules/.bin/astro'), [command, ...args], { cwd: folder, env, stdio: 'inherit' }));
 }
 
+// npm's arguments by which it runs the site's own script `script` with `args`.
+export const asNpmRuns = (script, args) => ['run', '--silent', script, ...(args.length > 0 ? ['--', ...args] : [])];
+
 // The site's own script `script` with `args`, in `folder`: its exit status.
 export function scriptIn(folder, script, args, env) {
-  return statusOf(spawnSync('npm', ['run', '--silent', script, ...(args.length > 0 ? ['--', ...args] : [])], { cwd: folder, env, stdio: 'inherit' }));
+  return statusOf(spawnSync('npm', asNpmRuns(script, args), { cwd: folder, env, stdio: 'inherit' }));
 }

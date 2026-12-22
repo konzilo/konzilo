@@ -17,6 +17,8 @@ import { PROCESSES } from './lib/processes.js';
 
 // Enough that a copy of them takes long enough to be met half made.
 const POSTS = 1500;
+// Enough that to give them back takes longer than a second signal does to come.
+const MANY = 6000;
 
 describe('several commands in the one copy of a site\'s code', () => {
   let root;
@@ -47,8 +49,9 @@ describe('several commands in the one copy of a site\'s code', () => {
     // `waits` writes, then waits for a signal, which it takes no notice of; `quick` only ends; and
     // `edits` writes a new file, waits until the file it is given is there, and then changes a post,
     // removes another and writes a second new one, each by the name it is given.
-    write('package.json', `${JSON.stringify({ name: 'lantern', private: true, scripts: { waits: 'node waits.mjs', quick: 'node quick.mjs', edits: 'node edits.mjs' } }, null, 2)}\n`);
+    write('package.json', `${JSON.stringify({ name: 'lantern', private: true, scripts: { waits: 'node waits.mjs', quick: 'node quick.mjs', edits: 'node edits.mjs', many: 'node many.mjs' } }, null, 2)}\n`);
     write('waits.mjs', "import { writeFileSync } from 'node:fs';\nwriteFileSync('first.txt', 'by the first');\nfor (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(signal, () => {});\nconsole.log('the script waits');\nsetTimeout(() => {}, 60_000);\n");
+    write('many.mjs', `import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('out');\nfor (let i = 0; i < ${MANY}; i += 1) writeFileSync(\`out/\${i}.txt\`, 'whole');\nfor (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(signal, () => {});\nconsole.log('the script waits');\nsetTimeout(() => {}, 60_000);\n`);
     write('quick.mjs', "import { existsSync } from 'node:fs';\nconsole.log(`the first's file: ${existsSync('first.txt')}`);\n");
     write('edits.mjs', "import { existsSync, rmSync, writeFileSync } from 'node:fs';\nconst [go, name, changed, removed] = process.argv.slice(2);\nwriteFileSync(`${name}-early.txt`, name);\nconsole.log('the script edits');\nwhile (!existsSync(go)) await new Promise((done) => setTimeout(done, 20));\nwriteFileSync(`content/notes/${changed}`, `changed by ${name}\\n`);\nrmSync(`content/notes/${removed}`);\nwriteFileSync(`${name}-late.txt`, name);\n");
     for (let i = 0; i < POSTS; i += 1) write(`content/notes/n${i}.md`, `Note ${i}\n`);
@@ -81,8 +84,9 @@ describe('several commands in the one copy of a site\'s code', () => {
     };
     return { child, said: () => words, says, ended };
   };
-  // `konzilo run <args>`, `time` how long its script has to end, in ms.
-  const run = (args, { time = 1500 } = {}) => command(`process.exit(await runInCopy(${JSON.stringify(args)}, { work, site, env: process.env, time: ${time}, terminal: false, log, ...(process.platform === 'linux' ? {} : { processes: ${PROCESSES} }) }));`);
+  // `konzilo run <args>`, `time` how long its script has to end, and `saidAfter` how long the giving back
+  // lasts before it is said, both in ms.
+  const run = (args, { time = 1500, saidAfter = 60_000 } = {}) => command(`process.exit(await runInCopy(${JSON.stringify(args)}, { work, site, env: process.env, time: ${time}, saidAfter: ${saidAfter}, terminal: false, log, ...(process.platform === 'linux' ? {} : { processes: ${PROCESSES} }) }));`);
   // `konzilo dev`, but for its dev server: its copy, which follows the site's folder.
   const dev = () => command("await makeCopy(work, site, sharedCopy(work, { what: 'konzilo dev', log }));\nfollowSite({ site, copy: copyIn(work), every: 50 });\nconsole.log('the dev server is ready');");
   // `konzilo build`, its pages made by a stand-in for Astro that waits until the file `go` is there.
@@ -109,6 +113,34 @@ describe('several commands in the one copy of a site\'s code', () => {
     assert.equal(text('first.txt'), 'by the first');
     assert.match(second.said(), /waiting for konzilo run waits, which is ending/);
     assert.match(second.said(), /the first's file: true/);
+  });
+
+  const out = () => files().filter((path) => path.startsWith('out/'));
+
+  test('a second signal ends the script at once, and what it wrote is given back whole', async () => {
+    const one = run(['many'], { time: 60_000, saidAfter: 1 });
+    await one.says('the script waits');
+    one.child.kill('SIGTERM');
+    await new Promise((go) => setTimeout(go, 200));
+    one.child.kill('SIGUSR2');
+    assert.equal(await one.ended, 143, one.said());
+    assert.equal(out().length, MANY);
+    assert.match(one.said(), new RegExp(`giving back to the site's folder what many did to ${MANY} files; press Ctrl-C again to leave out the rest`));
+  });
+
+  test('a third ends all at once, says so, and leaves no file half written', async () => {
+    const one = run(['many'], { time: 60_000 });
+    await one.says('the script waits');
+    one.child.kill('SIGTERM');
+    await new Promise((go) => setTimeout(go, 200));
+    one.child.kill('SIGUSR2');
+    for (const by = Date.now() + 10_000; out().length === 0 && Date.now() < by;) await new Promise((go) => setTimeout(go, 5));
+    one.child.kill('SIGUSR2');
+    assert.equal(await one.ended, 143, one.said());
+    const given = out();
+    assert.ok(given.length > 0 && given.length < MANY, `${given.length} given back`);
+    assert.ok(given.every((path) => /^out\/\d+\.txt$/.test(path) && text(path) === 'whole'));
+    assert.match(one.said(), /ended before all that many wrote was given back to the site's folder/);
   });
 
   test('a run that is killed as it ends holds up no command, one that waits for it among them', async () => {

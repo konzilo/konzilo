@@ -36,13 +36,13 @@ async function inImage(site, options, args, env, person) {
   const project = { user };
   // A script has time to end where a signal ends it, and what it wrote is given back; a build that
   // is not done, and a dev server, have nothing to give.
-  const gives = args[0] === 'run';
-  if (user === null) return oneOff(site, options, args, env, { ...project, gives });
+  const givesBack = args[0] === 'run';
+  if (user === null) return oneOff(site, options, args, env, { ...project, givesBack });
   // What is piped into the command is its own container's, which starts next.
   const { options: asImage, args: making } = makingWorkFolder(user.uid);
   const made = await oneOff(site, asImage, making, env, { ...project, input: 'ignore' });
   if (made !== 0) return made;
-  return oneOff(site, ['--user', `${user.uid}:${user.gid}`, ...options], args, env, { ...project, gives });
+  return oneOff(site, ['--user', `${user.uid}:${user.gid}`, ...options], args, env, { ...project, givesBack });
 }
 
 // Runs `command` with `args` in the working folder `folder`, of the site at `site`, in the
