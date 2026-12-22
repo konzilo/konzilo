@@ -9,7 +9,7 @@ import { dockerOf } from '../archive/compose-project.js';
 import { Refusal } from '../archive/refusal.js';
 import { SERVER_KEY } from '../launcher/main.js';
 import { ownerOf, refusedToOther } from '../launcher/owner.js';
-import { isOwners, unread, unreadOf } from '../launcher/owners-release.js';
+import { cannotList, firstUnreadable, isOwners } from '../launcher/owners-release.js';
 import { storeOf } from '../launcher/store.js';
 
 const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
@@ -36,7 +36,7 @@ export function mustRead(folder, args, { key = SERVER_KEY, uid = process.getuid?
   if (owner.uid === uid) return;
   const why = () => {
     if (!isOwners(store, owner)) return `it runs a release out of ${store}, which does not know the release the site runs`;
-    const files = unreadOf([join(folder, '.env'), join(folder, 'server.env'), key].filter(existsSync));
+    const files = firstUnreadable([join(folder, '.env'), join(folder, 'server.env'), key].filter(existsSync));
     if (files) return files;
     const silent = docker.silent();
     if (silent) return `Docker cannot be asked, ${silent}`;
@@ -44,5 +44,5 @@ export function mustRead(folder, args, { key = SERVER_KEY, uid = process.getuid?
     return lacking.length > 0 ? `it would make ${LIST.format(lacking)}, which the site's Compose project does not have yet` : null;
   };
   const refused = why();
-  if (refused) throw new WrongAccount(unread(folder, args, owner, refused));
+  if (refused) throw new WrongAccount(cannotList(folder, args, owner, refused));
 }

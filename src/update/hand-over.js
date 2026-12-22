@@ -252,11 +252,7 @@ export function commandHandOver({ folder, args, env = process.env, running = cor
           const repository = gitOf(folder).remote() !== null;
           const developers = repository || holdsOwnTemplates(folder);
           const again = ['konzilo', ...args].map(shellWord).join(' ');
-          const said = (way, ...commands) => new HandOverRefusal([
-            `${why}, and the site's files name ${named}, another major than that of Konzilo ${core}, ${major}, so nothing is changed. ${way}`,
-            ...commands.map((one) => `  ${one}`),
-            ...(commands[0] === 'git stash' ? ['The changes come back by git stash pop'] : []),
-          ].join('\n'));
+          const said = (what, ...commands) => new HandOverRefusal(`${why}, and the site's files name ${named}, another major than that of Konzilo ${core}, ${major}, so nothing is changed. ${way(what, ...commands)}${commands[0] === 'git stash' ? '\nThe changes come back by git stash pop' : ''}`);
           if (changedAlone.length > 0) throw said(`The ${what}'s own files would take the place of this folder's, which konzilo new-site made, but these have been changed by hand since: ${changedAlone.join(', ')}. To set those changes aside, and have the ${what}'s files taken, run:`, 'git stash', again);
           // The update it is first to take refuses over changes no commit holds.
           const changed = await trackedChanges(folder);

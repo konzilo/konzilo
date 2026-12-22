@@ -61,6 +61,13 @@ test('reads how far forward Forgejo\'s data and the service\'s are from their da
     service.exec('PRAGMA user_version = 23');
     service.close();
     assert.deepEqual(dataVersions({ forgejo: join(folder, 'forgejo'), service: join(folder, 'service') }), { forgejo: { version: 305, forgejo_version: 44, migrations: 2 }, service: 23 });
+    // One it cannot read, said by its last line, which an update gives as why.
+    const said = () => spawnSync(process.execPath, [fileURLToPath(new URL('../bin/konzilo-data-versions.js', import.meta.url)), join(folder, 'forgejo'), join(folder, 'service')], { encoding: 'utf8' });
+    assert.deepEqual(JSON.parse(said().stdout), { forgejo: { version: 305, forgejo_version: 44, migrations: 2 }, service: 23 });
+    writeFileSync(join(folder, 'service/service.sqlite'), 'no database, but as long as the header of one, and so read as one, is what this file is, whatever it is named.');
+    const unread = said();
+    assert.equal(unread.status, 1);
+    assert.equal(unread.stderr.trim().split('\n').at(-1), `${join(folder, 'service/service.sqlite')} cannot be read: file is not a database`);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

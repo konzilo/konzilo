@@ -17,11 +17,10 @@
 // the site runs none yet. There a command that changes the site runs only as the account that owns
 // its folder, and another is refused before any release is taken (owner.js), while one that lists the
 // site's backups runs as any that reads what it needs, by the release the site runs, out of its
-// owner's store (owners-release.js). A server has no Node or
-// npm of its own: the command the install line installs there runs this on Node from the image its
-// release pins, and says so by KONZILO_ON_SERVER=1, so that a release taken outside a site's folder,
-// as for `konzilo new-site`, installs and runs on Node and npm from the release's image too
-// (compose/konzilo-install.sh).
+// owner's store (owners-release.js). A server has no Node or npm of its own: the command the install
+// line installs there runs this on Node from the image its release pins, and says so by
+// KONZILO_ON_SERVER=1, so that a release taken outside a site's folder, as for `konzilo new-site`,
+// installs and runs on Node and npm from the release's image too (compose/konzilo-install.sh).
 //
 // Settings, from the environment: KONZILO_RELEASE_ADDRESS, the release address, by default GitHub's
 // list of Konzilo's releases, and in a server's site, where the environment names none, the one its

@@ -571,8 +571,14 @@ describe('in a server\'s site, by another account than the one that owns its fol
     await closed(join(store, 'releases/0.43.0'), 0, `${join(store, 'releases/0.43.0/ready')} cannot be read, permission denied`);
     await closed(join(store, 'node/26.15.0-444444444444/node'), 0o644, `${join(store, 'node/26.15.0-444444444444/node')} cannot be run, permission denied`);
     await refused(`the release the site runs is in the release store of ${username}, which has no home on this server`, { PATH: `${join(folder, 'no-accounts')}:${process.env.PATH}` });
-    // Whoever may not use Docker could have others run what it could not do itself.
-    await refused(`the release the site runs is in ${store}, which is not the store of an account that owns the site and may use Docker, so nothing out of it is run by another`, { DOCKER_HOST: `unix://${join(folder, 'no.sock')}` });
+    // Whoever may not use Docker could have others run what it could not do itself, and so could one
+    // who could name the store. A file that is root's, as Docker's socket is, and its group's.
+    if (process.getuid() !== 0 && !process.getgroups().includes(statSync('/etc/hosts').gid)) {
+      await refused(`${username} may not use Docker, as an account that owns a site may, so nothing out of its release store, ${store}, is run by another`, { DOCKER_HOST: 'unix:///etc/hosts' });
+      await refused(`the release store /etc is not ${username}'s, so nothing out of it is run by another`, { KONZILO_STORE: '/etc' });
+    }
+    await refused(`Docker is not running, since its socket, ${join(folder, 'no.sock')}, is not there: start Docker first`, { DOCKER_HOST: `unix://${join(folder, 'no.sock')}` });
+    for (const elsewhere of ['tcp://127.0.0.1:2375', 'ssh://docker@example.org']) await refused(`DOCKER_HOST names no socket of this server, so whether ${username} may use Docker cannot be told, and nothing out of its release store, ${store}, is run by another`, { DOCKER_HOST: elsewhere });
     rmSync(join(store, 'releases/0.43.0'), { recursive: true });
     await refused(`${join(store, 'releases/0.43.0/ready')} is not there`);
     rmSync(record);
