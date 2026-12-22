@@ -9,6 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - `konzilo restore` and `konzilo export` no longer end in a stack trace where the backup's program has ended before the command writes to it: they say what the program said and its status, as for any other failure of it.
+- On a server, `konzilo import <file>` without `--replace`, of an archive a later release made, is refused on a site that holds data, as any other import is. It took that release and put the archive in place of everything on the site, though nobody had said that it may. (ADR 0006)
+- `konzilo start`, `update`, `restore` and `import`, run on a server by another account than the one that owns the site's folder, are refused before any release is fetched, so that nothing is left in that account's home. The `konzilo` command that does so is the one the install line puts there: run the line again to have it. (ADR 0013)
+- `konzilo restore --list` runs on a server as any account that can read what it needs, such as `root`, and says which backups there are by the release the site runs. Where the account cannot, it says what could not be read, and gives the command that works. It too needs the install line run again. (ADR 0013)
+- An archive or a backup that needs another major than the site's files name, on a site whose files were changed by hand too, is refused with both reasons and the commands past both, in the order they are run. It named the major alone, and the update it gave was then refused for the changes. (ADR 0006)
+- Changes set aside by `git stash`, as a refused import says, no longer have the same import refused again as another site's. (ADR 0006)
+- An update that was stopped as the previous version was being brought back, with Forgejo alone up since, as after a restart of the server, is brought back by the next `konzilo start` or `konzilo update`, which took the site for one people may have saved on, and refused. A site whose web server has run since is still refused, also where it is down again, which was not asked before. (ADR 0013)
 
 ## [0.43.0] – 2026-12-21
 
