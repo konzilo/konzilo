@@ -7,12 +7,12 @@
 #
 # There a container reads a file by the IDs of its owner and group, and what a person keeps to
 # themselves, as under `umask 077`, the services, which run as 1000 on volumes that are 1000's, may
-# not read; where Docker runs rootless, that 1000 is none of the computer's users. So one container, `person`, runs first at each start, by the person's own user, and
-# copies the site's folder and the local passwords into two volumes, which the services mount in
-# their place. No service gets a right it lacked, and nothing on the computer becomes another's to
-# read. A change of the site reaches the services at the next start, `konzilo up`, which makes those
-# that run on and read the site anew where it has changed. compose/README.md, A developer's day,
-# says so.
+# not read; where Docker runs rootless, that 1000 is none of the computer's users. So one container,
+# `person`, runs first at each start, by the person's own user, and copies the site's folder and the
+# local passwords into two volumes, which the services mount in their place. No service gets a right
+# it lacked, and nothing on the computer becomes another's to read. A change of the site reaches the
+# services at the next start, `konzilo up`, which makes those that run on and read the site anew
+# where it has changed. compose/README.md, A developer's day, says so.
 
 # The site's copy, where a service takes the site's folder.
 x-site: &site

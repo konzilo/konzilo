@@ -1,6 +1,6 @@
 // As whom a developer's `konzilo dev`, `konzilo build` and `konzilo run <script>` run in Konzilo's
 // image (ADR 0011): what they read and write in the site's folder is the person's own, whatever
-// number the person has on a Linux computer, since Docker gives a container's user no other name
+// user ID the person has on a Linux computer, since Docker gives a container's user no other name
 // there, while on macOS, and for user 1000 on Linux, the image's own user is that already. A
 // stand-in Docker says how it runs, and records what it is asked.
 
@@ -84,7 +84,7 @@ describe('a developer\'s commands in Konzilo\'s image', () => {
   // may write in, `made`, and which is there already the next time.
   const made = (uid) => `run --rm --entrypoint mkdir develop --parents --mode=1777 /work/${uid}`;
 
-  test('run as the person on Linux, by the numbers of the person and of their group, in a folder of their own in the work volume', async () => {
+  test('run as the person on Linux, by the IDs of the person and of their group, in a folder of their own in the work volume', async () => {
     assert.deepEqual(await run(['build', '--verbose'], { platform: 'linux', uid: 1001, gid: 1001 }), { status: 0, asked: [made(1001), 'run --rm --user 1001:1001 develop build --verbose'] });
     rmSync(join(bin, 'calls'));
     assert.deepEqual(await run(['run', 'check', '--', '--quick'], { platform: 'linux', uid: 1002, gid: 1500 }), { status: 0, asked: [made(1002), 'run --rm --user 1002:1500 develop run check --quick'] });
@@ -117,8 +117,8 @@ process.exitCode = await develop('run', ['check'], { folder: site, site, env: pr
   });
 
   // Where Docker runs as the person, with no root, its containers' root is the person on the
-  // computer, with no more right than theirs, and any other number, 1000 among them, is nobody there.
-  test('run as the container\'s root where Docker runs rootless, whatever the person\'s number', async () => {
+  // computer, with no more right than theirs, and any other user ID, 1000 among them, is nobody's there.
+  test('run as the container\'s root where Docker runs rootless, whatever the person\'s user ID', async () => {
     for (const uid of [1000, 1001, 1234567]) {
       assert.deepEqual((await run(['build'], { platform: 'linux', uid, gid: uid }, ROOTLESS)).asked, [made(0), 'run --rm --user 0:0 develop build'], String(uid));
       rmSync(join(bin, 'calls'));
@@ -133,7 +133,7 @@ process.exitCode = await develop('run', ['check'], { folder: site, site, env: pr
     assert.equal(userFor({ platform: 'linux', uid: 1000, gid: 1000 }, env, { patience: 300 }), null);
   });
 
-  test('run as the image\'s own user under user namespaces, as on a server, where no number of a container\'s is the person\'s', async () => {
+  test('run as the image\'s own user under user namespaces, as on a server, where no user ID of a container\'s is the person\'s', async () => {
     assert.deepEqual((await run(['build'], { platform: 'linux', uid: 1001, gid: 1001 }, NAMESPACES)).asked, ['run --rm develop build']);
   });
 });

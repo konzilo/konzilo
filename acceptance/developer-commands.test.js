@@ -4,10 +4,10 @@
 // the site's port and follows the site's folder; `konzilo eject` writes the built-in templates out,
 // and the dev server and the next build take a change to one of them; `konzilo run` runs a script
 // of the site's own that imports the core, and gives back files that are the person's own, whatever
-// their number on Linux; a command that a signal ends takes its container with it; and `konzilo
+// their user ID on Linux; a command that a signal ends takes its container with it; and `konzilo
 // down --volumes` leaves nothing, but for a command that still runs, of which it says so; and
-// `konzilo up` starts it all again for a person on Linux whose files the services may not read, who
-// read a copy of them. Chromium alone, since the editor is proved in every engine elsewhere (ADR
+// `konzilo up` starts it all again for a person on Linux of another user ID, whose files the
+// services read a copy of. Chromium alone, since the editor is proved in every engine elsewhere (ADR
 // 0014).
 
 import assert from 'node:assert/strict';
@@ -212,10 +212,10 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     }
   });
 
-  // On Linux a file is its number's, and a Mac's folder, as Docker mounts it, is anyone's who writes
-  // there, so the site's folder is here a volume, whose files have the numbers Linux gives them, all
+  // On Linux a file is its user ID's, and a Mac's folder, as Docker mounts it, is anyone's who writes
+  // there, so the site's folder is here a volume, whose files have the IDs Linux gives them, all
   // the person's, 1001 of the group 1500, and none of them another's to read.
-  test('gives back what a script wrote as the own files of a person of another number on Linux, and takes them again', () => {
+  test('gives back what a script wrote as the own files of a person of another user ID on Linux, and takes them again', () => {
     const image = `konzilo-builder:${site.name}`;
     const volume = `${site.name}-person`;
     const folder = mkdtempSync(join(tmpdir(), 'konzilo-person-'));
@@ -261,11 +261,11 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     assert.deepEqual([left('network'), left('volume')], ['', '']);
   });
 
-  // The volumes are Linux's own on every system, where a file is its number's, so that the services,
+  // The volumes are Linux's own on every system, where a file is its user ID's, so that the services,
   // which run as 1000, read what the person's container copied only where it is given to them. On
   // Linux the person is whoever runs this, whose own files these are.
   const person = process.platform === 'linux' ? thisPerson() : { platform: 'linux', uid: 1001, gid: 1500 };
-  test('konzilo up starts the whole local copy for a person on Linux whose files the services may not read, and takes a change to the site at the next', { skip: person.uid === 1000 && 'user 1000\'s files the services read' }, async () => {
+  test('konzilo up starts the whole local copy for a person of another user ID on Linux, and takes a change to the site at the next', { skip: person.uid === 1000 && 'user 1000\'s files the services read' }, async () => {
     const command = (name, ...args) => {
       const program = `import { ${name} } from '${new URL('../src/developer/local-copy.js', import.meta.url).href}';
         process.exitCode = ${name}(process.cwd(), ${JSON.stringify(args)}, { env: process.env, log: console.error, say: () => {}, person: ${JSON.stringify(person)} });`;

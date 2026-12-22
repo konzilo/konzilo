@@ -135,7 +135,7 @@ test('carries every file of the core its Compose files name, and versions.env', 
   assert.ok(files.includes('package-lock.json'), 'and the lock of the package\'s dependencies, which the konzilo command on a server installs them by');
   assert.ok(files.includes('compose/compose.yaml'));
   assert.ok(files.includes('compose/server.yaml'));
-  assert.ok(files.includes('compose/person.yaml'), 'and the overlay of a local copy for a person whose files the containers\' user may not read');
+  assert.ok(files.includes('compose/person.yaml'), 'and the overlay of a local copy for a person of another user ID than the containers\' user\'s');
   const named = [...`${compose}\n${server}\n${person}`.matchAll(/\$\{KONZILO_CORE\}\/([^\s:}]+)/g)].map(([, path]) => path);
   assert.ok(named.length >= 3, named.join(', '));
   for (const path of named) assert.ok(files.some((file) => file === path || file.startsWith(`${path}/`)), path);

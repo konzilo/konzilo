@@ -1,5 +1,5 @@
-// `konzilo up` on a Linux computer for a person whose files the containers' user may not read (ADR
-// 0011): Compose gets the overlay by which the services take the site from a copy, and each
+// `konzilo up` on a Linux computer for a person of another user ID than the
+// containers' user's, or whose Docker runs rootless (ADR 0011): Compose gets the overlay by which the services take the site from a copy, and each
 // command after it finds the same project, asking Docker how it runs once each. A stand-in Docker
 // says how it runs, and records what it is asked.
 
@@ -34,7 +34,7 @@ if (args.at(-1) === 'person' && existsSync(join(__dirname, 'unread'))) {
 
 const ANNA = { platform: 'linux', uid: 1001, gid: 1001 };
 
-describe('a local copy of a person whose files the containers\' user may not read', () => {
+describe('a local copy of a person of another user ID than the containers\' user\'s', () => {
   let root;
   let bin;
   let site;

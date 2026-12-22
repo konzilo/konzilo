@@ -87,7 +87,7 @@ test('mounts Forgejo one volume, its data folder, which holds its settings too',
 });
 
 test('says what every volume holds, and lists none that is gone', () => {
-  // The overlay's too, for a person whose files the containers' user may not read (ADR 0011).
+  // The overlay's too, for a person of another user ID than the containers' user's (ADR 0011).
   const declared = [compose, read('compose/person.yaml')].flatMap((text) => text.slice(text.indexOf('\nvolumes:\n')).split('\n').slice(2)
     .map((line) => /^ {2}([a-z-]+):/.exec(line)?.[1])
     .filter(Boolean));

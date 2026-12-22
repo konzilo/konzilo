@@ -111,7 +111,7 @@ describe('a site\'s Compose environment', () => {
 
   // On a Linux computer the containers' user, 1000, is another than the person, who may keep their
   // files to themselves: the overlay has the services take the site and its passwords from a copy.
-  describe('of a person whose files the containers\' user may not read', () => {
+  describe('of a person of another user ID than the containers\' user\'s', () => {
     let bin;
     const says = (security) => writeFileSync(join(bin, 'security'), security);
     // The environment for `person`, whose Docker is the stand-in.

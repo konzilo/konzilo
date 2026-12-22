@@ -10,8 +10,8 @@
 // which its `server.env` names as COMPOSE_FILE, after that, since Compose takes the environment's
 // COMPOSE_FILE before any that a file of settings names; and then any file the environment names.
 //
-// On a Linux computer the containers' user is another than most people, and may not read what a
-// person keeps to themselves. For whom userOn() gives a user of their own (src/developer/person.js),
+// On a Linux computer the containers' user, 1000, may not read what a person of another user ID keeps
+// to themselves, and is nobody of the computer's where Docker runs rootless. For whom userOn() gives a user of their own (src/developer/person.js),
 // the release's overlay `person.yaml` goes last of all, by which a container of the person's own
 // copies the site and its passwords into volumes the services mount in place of the folder: every
 // Compose command of the site has it, so that each finds one project, with the user,
