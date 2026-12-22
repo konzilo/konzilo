@@ -146,8 +146,8 @@ function filesGoBack(server, state, { opening, command }) {
 // nothing does one whose files are nowhere to be had. It says each way on, with the commands of each
 // as they are typed.
 function lossRefused(server, state, { opening, command, down }) {
-  const { backIn = null, stopped = false, stoppedAt = null, at, inUse, version } = state;
-  const opened = stopped || backIn ? server.openedSince(stoppedAt) : 'the site runs now';
+  const { backIn = null, stopped = false, web = null, at, inUse, version } = state;
+  const opened = stopped || backIn ? server.openedSince(web) : 'the site runs now';
   if (backIn?.done || opened === null) return;
   const refused = (why, ...first) => new UpdateRefusal([
     `${opening}. Nothing is changed. ${why}`,
@@ -243,11 +243,11 @@ export const noteFailed = (server, version, log) => noteDown(() => server.record
 
 // Brings the previous version back, as the update `state`, as markUpdate() marked it, left the
 // site, `opening` what a failure's words open with: stops the new version, by the Compose files of
-// the release in `next`, the previous one's where it is not given, and marks that it has, and when,
-// since nothing is saved from then on; puts the previous commit back where `resetsFiles` says so, as where
-// the update had moved the site's files, and the folder's repository; reads how far forward
-// Forgejo's and the service's data moved since `state.data`; takes the backup in again where they
-// had, marked in `state.backIn`, { moved, done }, the parts that moved and whether it is all in,
+// the release in `next`, the previous one's where it is not given, and marks that it has, and how
+// its web server then stands, by which a later start tells whether anything was saved from then on
+// (opened-since.js); puts the previous commit back where `resetsFiles` says so, as where the update had
+// moved the site's files, and the folder's repository; reads how far forward Forgejo's and the
+// service's data moved since `state.data`; takes the backup in again where they had, marked in `state.backIn`, { moved, done }, the parts that moved and whether it is all in,
 // since a project it is half taken into says nothing of its data; starts the previous version, and
 // takes the mark away; then gives `closing` what is said of the version that runs again. A step that
 // fails leaves the mark, so that the next start or update tries again, `resumed` where this one
@@ -276,11 +276,13 @@ export async function bringBack(server, state, { log, opening, closing, next = s
       throw new UpdateFailure(`${opening}; and bringing ${was}, back failed as it ${doing}: ${lastWords(error).replace(/\.$/, '')}. Once that is put right, konzilo start ${again}. Or finish it by hand, as ${account} in the site's folder: ${left.map((step) => byHand[step]).join(', then ')}`, { broughtBack: false });
     }
   };
-  // When it stopped, each time anew, since what was saved before that was let go of.
-  let stopped;
+  // How the web server stands, each time anew, since what was saved before that was let go of.
+  const stopped = { stopped: true, web: null };
   await stepBack('stopped the new version', () => {
     server.stop(next);
-    stopped = { stopped: true, stoppedAt: new Date().toISOString() };
+    noteDown(() => {
+      stopped.web = server.webStopped();
+    }, 'how the web server stands, now that it is stopped, could not be read, so where this is stopped too, a later start may ask about what was saved since the update', log);
     noteDown(() => server.markUpdate({ ...state, ...stopped }), `that Konzilo ${state.version} is stopped could not be marked, so where this is stopped too, a later start may ask about what was saved since the update`, log);
   }, ['stop', 'back', 'restore', 'up']);
   await stepBack('brought the previous commit back', () => {

@@ -1,35 +1,54 @@
-// Whether people may have saved on a server's site since a moment (src/update/opened-since.js), by
-// which bringing the previous version back after an update that did not finish asks before it puts a
-// backup in place of what is on the site: only where its web server, through which all is saved, has
-// been up since, or where that cannot be told.
+// Whether people may have saved on a server's site since the new version of an update was stopped
+// (src/update/opened-since.js), by which bringing the previous version back after an update that did
+// not finish asks before it puts a backup in place of what is on the site: only where its web
+// server, through which people save, has been up since, or where that cannot be told.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { openedSince } from '../src/update/opened-since.js';
+import { openedSince, webStopped } from '../src/update/opened-since.js';
 
-const STOPPED = '2026-12-17T12:10:00.500Z';
+const BEFORE = '2026-12-17T12:00:00.1Z';
 const NEVER = '0001-01-01T00:00:00Z';
-const container = (Service, State = 'running') => ({ ID: `${Service}-1`, Service, State, ExitCode: 0, Health: '' });
-// What is said of `containers`, each web server's started at `at`, and `kept` whether the volume of
-// its data is there.
-const said = (containers, { at = '2026-12-17T12:00:00.1Z', since = STOPPED, kept = false } = {}) => openedSince({ look: () => containers, since, startedAt: () => at, keptData: () => kept });
+const container = (Service, State = 'running', more = {}) => ({ ID: `${Service}-1`, Service, State, ExitCode: 0, Health: '', StartedAt: BEFORE, ...more });
+const startedAt = ({ StartedAt }) => StartedAt;
+// The web server as it was once the site was stopped.
+const STOPPED = [{ id: 'web-1', startedAt: BEFORE }];
+// What is said of `containers`, where the web server stood as `stopped`, and `kept` whether the
+// volume of its data is there.
+const said = (containers, { stopped = STOPPED, kept = false } = {}) => openedSince({ look: () => containers, stopped, startedAt, keptData: () => kept });
+
+test('marks each container of the web server once the site is stopped, by its ID and when Docker last started it, but one that is up all the same', () => {
+  const marked = (containers) => webStopped({ look: () => containers, startedAt });
+  assert.deepEqual(marked([container('web', 'exited'), container('forgejo', 'exited')]), STOPPED);
+  assert.deepEqual(marked([container('web', 'created', { StartedAt: NEVER })]), [{ id: 'web-1', startedAt: NEVER }]);
+  assert.deepEqual(marked([container('web'), container('forgejo', 'exited')]), []);
+  assert.deepEqual(marked([]), []);
+});
 
 test('takes nothing for saved where the web server has not been up since, whatever else Docker started again by itself', () => {
   assert.equal(said([]), null);
   assert.equal(said([container('forgejo')]), null);
   assert.equal(said([container('forgejo'), container('forgejo-init', 'exited')]), null);
   assert.equal(said([container('web', 'exited'), container('forgejo')]), null);
-  assert.equal(said([container('web', 'created'), container('forgejo')], { at: NEVER }), null, 'made, and never started');
+  assert.equal(said([container('web', 'created', { StartedAt: NEVER }), container('forgejo')], { stopped: [{ id: 'web-1', startedAt: NEVER }] }), null, 'there at the stop, and never started');
 });
 
 test('says that the site runs where its web server is up, however it stands and whenever it was started', () => {
   for (const state of ['running', 'restarting', 'paused', 'removing']) assert.equal(said([container('web', state)]), 'the site runs now', state);
-  assert.equal(said([{ ...container('web'), Health: 'unhealthy' }]), 'the site runs now');
+  assert.equal(said([container('web', 'running', { Health: 'unhealthy' })]), 'the site runs now');
 });
 
-test('says that it has run where its web server has been up since, though it is down again', () => {
-  for (const state of ['exited', 'dead']) assert.equal(said([container('web', state), container('forgejo')], { at: '2026-12-17T12:10:00.600123456Z' }), 'the site has run since', state);
+test('says that it has run where its web server has been started since, though it is down again, whatever the clock said', () => {
+  for (const state of ['exited', 'dead']) for (const StartedAt of ['2026-12-17T12:10:00.600123456Z', '2026-12-17T11:00:00Z']) assert.equal(said([container('web', state, { StartedAt }), container('forgejo')]), 'the site has run since', `${state}, ${StartedAt}`);
+  assert.equal(said([container('web', 'exited', { ID: 'web-2' })]), 'the site has run since', 'another container, which was started');
+  assert.equal(said([container('web', 'exited')], { stopped: [] }), 'the site has run since', 'one that was up as the site was stopped, or was made since');
+});
+
+// What the one that was there did before it was taken away is gone with it.
+test('takes it for opened where its web server was made anew since, though that has not been started', () => {
+  assert.equal(said([container('web', 'created', { ID: 'web-2', StartedAt: NEVER }), container('forgejo', 'restarting')]), 'whether the site has run since cannot be told: the container of its web server has been made anew');
+  assert.equal(said([container('web', 'created', { StartedAt: NEVER })], { stopped: [] }), 'whether the site has run since cannot be told: the container of its web server has been made anew');
 });
 
 // Taking a backup in removes the web server with its data, and bringing it up makes both, so that one
@@ -44,9 +63,15 @@ test('takes it for opened where it cannot be told', () => {
   assert.match(said([container('forgejo'), container('editors')]), /^whether the site has run since cannot be told: its web server has no container, though editors runs$/);
   assert.match(said([container('editors'), container('visitors')]), /though editors and visitors run$/);
   // Docker that does not say when it was started, or says no moment.
-  assert.match(openedSince({ look: () => [container('web', 'exited')], since: STOPPED, startedAt: () => { throw new Error('docker inspect failed (1): the daemon is gone'); }, keptData: () => false }), /^whether the site has run since cannot be told: the daemon is gone$/);
-  assert.match(openedSince({ look: () => { throw new Error('docker compose failed (1): the daemon is gone'); }, since: STOPPED, startedAt: () => NEVER, keptData: () => false }), /^whether the site has run since cannot be told: the daemon is gone$/);
-  assert.match(said([container('web', 'exited')], { at: '' }), /^whether the site has run since cannot be told: Docker does not say when its web server was started$/);
-  // An update marked with no moment it was stopped at.
-  assert.match(said([container('web', 'exited')], { since: null }), /^whether the site has run since cannot be told: the update's mark does not say when it was stopped$/);
+  assert.match(openedSince({ look: () => [container('web', 'exited')], stopped: STOPPED, startedAt: () => { throw new Error('docker inspect failed (1): the daemon is gone'); }, keptData: () => false }), /^whether the site has run since cannot be told: the daemon is gone$/);
+  assert.match(openedSince({ look: () => { throw new Error('docker compose failed (1): the daemon is gone'); }, stopped: STOPPED, startedAt, keptData: () => false }), /^whether the site has run since cannot be told: the daemon is gone$/);
+  assert.match(said([container('web', 'exited', { StartedAt: '' })], { stopped: [{ id: 'web-1', startedAt: '' }] }), /^whether the site has run since cannot be told: Docker does not say when its web server was started$/);
+  // A mark that holds nothing of it: Docker could not be asked as the site was stopped, or an earlier
+  // release made it.
+  assert.match(said([container('web', 'exited')], { stopped: null }), /^whether the site has run since cannot be told: the update's mark does not say how its web server stood when it was stopped$/);
+});
+
+// A restore took the web server and its data away, and nobody has started one since.
+test('takes nothing for saved where a restore took the web server away, though the mark holds nothing of it', () => {
+  for (const containers of [[], [container('forgejo')]]) assert.equal(said(containers, { stopped: null }), null);
 });

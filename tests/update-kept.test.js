@@ -80,6 +80,7 @@ async function server({ folder, failed, later }) {
   mkdirSync(site, { recursive: true });
   writeFileSync(join(site, 'package.json'), JSON.stringify({ name: 'acme', engines: { konzilo: majorOf(inUse) } }));
   writeFileSync(join(site, 'site-description.json'), '{}\n');
+  writeFileSync(join(site, '.env'), 'KONZILO_SITE=acme\n');
   writeFileSync(join(site, '.gitignore'), 'server.env\n');
   writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
   await git(site, 'init', '--quiet', '--initial-branch=main');
@@ -106,7 +107,7 @@ async function server({ folder, failed, later }) {
   writeFileSync(join(state, 'password'), 'instance password\n');
   writeFileSync(join(state, 'attested'), ATTESTED);
   writeFileSync(join(state, 'containers.json'), '[]');
-  const say = (script) => writeFileSync(join(state, 'script.json'), JSON.stringify({ schemas: { [inUse]: 23, [failed]: 24, [later]: 24 }, broken: [failed], hangs: false, ...script }));
+  const say = (script) => writeFileSync(join(state, 'script.json'), JSON.stringify({ schemas: { [inUse]: 23, [failed]: 24, [later]: 24 }, broken: [failed], ...script }));
   say({});
 
   for (const [name, run] of Object.entries({ docker: join(CHECKOUT, 'tests/lib/site-docker.mjs'), konzilo: join(CHECKOUT, 'src/launcher/main.js') })) {
@@ -127,13 +128,29 @@ const until = async (there) => {
   while (!there()) await new Promise((go) => setTimeout(go, 20));
 };
 
+// Runs `line` on the server `made`, as server() gives it, and stops it with all it started, as a
+// restart of the server does, once Docker waits on at its command `at`: what it said.
+async function stoppedAt({ state, start, heard, say }, line, at) {
+  rmSync(join(state, 'hanging'), { force: true });
+  say({ hangs: at });
+  const running = start(line);
+  const ended = heard(running);
+  await until(() => existsSync(join(state, 'hanging')) || running.exitCode !== null);
+  if (running.exitCode === null) process.kill(-running.pid, 'SIGKILL');
+  const { status, said } = await ended;
+  assert.equal(status, null, said);
+  say({});
+  return said;
+}
+
 // A server of its own whose update to `failed`, asked with `asked`, was stopped as it waited for the
 // new version, which has moved the data, with one text saved before it and one since: server()'s,
-// and { run }, `run(line)` how the line ended, which is to be well.
+// and { run, typed }, `run(line)` how the line ended, which is to be well, and `typed(line)` the line
+// with the key given.
 async function stoppedUpdate({ failed, later, asked = '' }) {
   const folder = mkdtempSync(join(root, 'server-'));
   const made = await server({ folder, failed, later });
-  const { state, start, heard, say, save } = made;
+  const { save } = made;
   const key = join(folder, 'signing.pub');
   // The refusal's own commands name the key already, as the one before them was given it.
   const typed = (line) => (line.includes(' --key ') ? line : line.replace(/^konzilo (start|update)/, `$& --key ${key}`));
@@ -146,16 +163,9 @@ async function stoppedUpdate({ failed, later, asked = '' }) {
   await run('konzilo start');
   save('before the update');
 
-  say({ hangs: true });
-  const updating = start(typed(`konzilo update${asked}`));
-  const ended = heard(updating);
-  await until(() => existsSync(join(state, 'hanging')) || updating.exitCode !== null);
-  if (updating.exitCode === null) process.kill(-updating.pid, 'SIGKILL');
-  const { status, said } = await ended;
-  assert.equal(status, null, said);
-  say({});
+  await stoppedAt(made, typed(`konzilo update${asked}`), 'up');
   save('since the update');
-  return { ...made, konzilo, run };
+  return { ...made, konzilo, run, typed };
 }
 
 // Walks the whole way on such a server, the update asked again once `later` is out; `between(site)`
@@ -213,6 +223,7 @@ test('leaves no mark of an import by hand that broke once a start has taken the 
   writeFileSync(beside('update-unfinished'), JSON.stringify({ ...mark, failed: true, stopped: true, backIn: { moved: ['service'], done: false } }));
   writeFileSync(beside('restore-unfinished'), `2026-12-21T12:00:00.000Z\nkonzilo import --replace ${mark.backup.file}\n`);
   writeFileSync(join(state, 'containers.json'), '[]');
+  rmSync(join(state, 'volumes/acme_caddy-data'), { recursive: true });
   await run('konzilo start');
   assert.deepEqual(saved(), ['before the update']);
   assert.deepEqual(['update-unfinished', 'restore-unfinished'].filter((name) => existsSync(beside(name))), []);
@@ -232,8 +243,52 @@ test('brings the previous version back where a restart of the server started For
   writeFileSync(beside('update-unfinished'), JSON.stringify({ ...mark, failed: true, stopped: true, backIn: { moved: ['service'], done: false } }));
   writeFileSync(beside('restore-unfinished'), `2026-12-21T12:00:00.000Z\nkonzilo import --replace ${mark.backup.file}\n`);
   writeFileSync(join(state, 'containers.json'), JSON.stringify([{ ID: 'forgejo-1', Service: 'forgejo', Image: 'forgejo:17.0.3', State: 'running', ExitCode: 0, Health: 'healthy' }]));
+  rmSync(join(state, 'volumes/acme_caddy-data'), { recursive: true });
   const { status, said } = await konzilo('konzilo start');
   assert.equal(status, 0, said);
   assert.deepEqual(saved(), ['before the update']);
   assert.deepEqual(['update-unfinished', 'restore-unfinished'].filter((name) => existsSync(beside(name))), []);
+});
+
+// A server whose previous version was being brought back over the update that did not finish, told
+// that what was saved may be lost, as the server was restarted before anything of the site was
+// taken away: the new version stopped, and nothing up.
+async function stoppedBack() {
+  const [failed, later] = PATCHES;
+  const made = await stoppedUpdate({ failed, later });
+  await stoppedAt(made, made.typed('konzilo start --replace'), 'down');
+  assert.deepEqual(made.saved(), ['before the update', 'since the update']);
+  return made;
+}
+const NOT_FORGOTTEN = ['before the update', 'since the update', 'on the site started by hand'];
+
+test('goes on bringing the previous version back, asking nothing, where nobody started the site again since the new version was stopped', async () => {
+  const { run, saved } = await stoppedBack();
+  await run('konzilo start');
+  assert.deepEqual(saved(), ['before the update']);
+});
+
+// Compose, by the files of the release in use, the previous one, makes each container of the new
+// version anew before it starts any, and the web server waits for a Forgejo that cannot read its data.
+test('asks before it takes the backup in where the site was started by hand and saved on, though its web server was made anew since and never started', async () => {
+  const { state, run, konzilo, saved, save } = await stoppedBack();
+  await run('konzilo compose start');
+  save('on the site started by hand');
+  await konzilo('konzilo compose up --detach');
+  assert.equal(JSON.parse(readFileSync(join(state, 'containers.json'), 'utf8')).find(({ Service }) => Service === 'web').State, 'created');
+  const { status, said } = await konzilo('konzilo start');
+  assert.deepEqual(saved(), NOT_FORGOTTEN, said);
+  assert.equal(status, 1, said);
+});
+
+test('asks likewise where the site was started by hand, saved on and stopped again, whatever the server\'s clock was set to meanwhile', async () => {
+  const { say, run, konzilo, saved, save } = await stoppedBack();
+  say({ clock: -300_000 });
+  await run('konzilo compose start');
+  save('on the site started by hand');
+  await run('konzilo compose stop');
+  say({});
+  const { status, said } = await konzilo('konzilo start');
+  assert.deepEqual(saved(), NOT_FORGOTTEN, said);
+  assert.equal(status, 1, said);
 });

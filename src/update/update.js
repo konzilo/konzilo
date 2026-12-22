@@ -60,7 +60,7 @@ import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, holdR
 import { isNewHere, waysOn } from './failed-start.js';
 import { markedWhile, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
-import { openedSince } from './opened-since.js';
+import { openedSince, webStopped } from './opened-since.js';
 import { lastWords, UpdateFailure, UpdateRefusal } from './refusals.js';
 import { checkedImages, checkImages, RELEASE_COMPOSE_FILES, releaseOf } from './release-images.js';
 import { bySsh, gitOf, holdsCredentials, NAMED } from './site-git.js';
@@ -176,6 +176,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     if (!existsSync(key)) throw new UpdateRefusal(`there is no public key at ${key} to check the release's signatures against: give --key <file>, the core's maintainers' public key, as compose/image-signing-key.pub holds it`);
     return readFileSync(key, 'utf8');
   };
+  // What the web server's containers are asked by.
+  const asked = { look: () => containersIn(current.compose('ps', '--all', '--format', 'json')), startedAt: ({ ID }) => current.startedAt(ID) };
   return {
     folder,
     git,
@@ -278,9 +280,11 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     },
     // Whether any container of the project runs, whatever release it is of.
     runs: () => containersIn(current.compose('ps', '--all', '--format', 'json')).some(({ State }) => State === 'running' || State === 'restarting'),
-    // Why people may have saved on the site since the moment `since`, at which nothing of it ran, or
-    // null where nobody can have (opened-since.js).
-    openedSince: (since) => openedSince({ look: () => containersIn(current.compose('ps', '--all', '--format', 'json')), since, startedAt: ({ ID }) => current.startedAt(ID), keptData: () => current.existing([current.project().volumes[WEB_DATA]].filter(Boolean)).length > 0 }),
+    // How the web server stands once the site is stopped, for the update's mark, and why people may
+    // have saved on the site since it stood as `web`, that, or null where nobody can have
+    // (opened-since.js).
+    webStopped: () => webStopped(asked),
+    openedSince: (web) => openedSince({ ...asked, stopped: web, keptData: () => current.existing([current.project().volumes[WEB_DATA]].filter(Boolean)).length > 0 }),
     dataVersions: (at = core) => JSON.parse(projectAt(at).runService('backup', ['node', '/konzilo/bin/konzilo-data-versions.js']).trim().split('\n').at(-1)),
     answering: () => answering(checks(), { ca }),
     // The names of the site's hosts, each that an update may check.
