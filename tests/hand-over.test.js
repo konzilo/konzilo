@@ -595,15 +595,35 @@ test('refuses a later major\'s archive in a folder that is no repository as in a
   assert.match(refused.stderr, /so nothing is changed\. To take the site to 99 first, run:\n {2}konzilo update --major 99\n {2}konzilo import --replace \S+\n$/);
 });
 
-// Each command of the refusal is one the next run of it is to take, and the server is as it was.
-test('refuses a later major\'s backup or archive on a server that holds nothing yet with commands that work as they are typed, and leaves nothing of a restore behind', async () => {
+// The commands a refusal gives below its words, each on a line of its own, and what types them as a
+// person does in the site's folder `site`, Konzilo's by `run`, as serverSite() gives it: the last
+// command's run. The sed of macOS, unlike a server's, takes the suffix of the file it keeps as an
+// argument of its own.
+const GNU_SED = spawnSync('sed', ['--version']).status === 0;
+const commandsOf = (said) => said.split('\n').filter((line) => line.startsWith('  ')).map((line) => line.trim());
+async function type(commands, { site, run }) {
+  let last;
+  for (const command of commands) {
+    if (command.startsWith('konzilo ')) last = await run(...command.split(' ').slice(1));
+    else {
+      last = spawnSync('sh', ['-c', GNU_SED ? command : command.replace(/^sed -i /, "sed -i '' ")], { cwd: site, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'konzilo', GIT_AUTHOR_EMAIL: 'konzilo@server', GIT_COMMITTER_NAME: 'konzilo', GIT_COMMITTER_EMAIL: 'konzilo@server' } });
+      assert.equal(last.status, 0, `${command}: ${last.stderr}`);
+    }
+  }
+  return last;
+}
+
+// An update takes a backup of the site it finds, here one of nothing, which the next restore would
+// take for the site's newest, so no command starts one: the release of the backup's major takes the
+// restore once the site's files name it.
+test('refuses a later major\'s backup or archive on a server that holds nothing yet with commands that bring that one back as they are typed, and start no site first', async () => {
   const { site, bin, publicKey, run } = await serverSite({ listed: [later, NEWER] });
   const at = join(folder, `other-${(made += 1)}`);
   siteIn(at, '99', 'The developer\'s own');
   rmSync(join(bin, 'site.konzilo'));
   const archive = await archiveOf(at, join(bin, 'site.konzilo'), { core: '99.0.0' });
   writeFileSync(join(bin, 'makes'), 'acme_forgejo-data\n');
-  // The commands a refusal gives, after its words, as a shell reads them.
+  // The server is as it was, so that the command after the refusal is not refused for it.
   const refused = async (words, ...args) => {
     const done = await run(...args);
     assert.equal(done.status, 1, done.stderr);
@@ -611,22 +631,88 @@ test('refuses a later major\'s backup or archive on a server that holds nothing 
     assert.match(done.stderr, words);
     assert.equal(readFileSync(join(bin, 'volumes'), 'utf8'), '', 'the volumes the backup\'s program made');
     assert.equal(existsSync(join(site, '..', 'restore-unfinished')), false);
-    return done.stderr.split('\n').filter((line) => line.startsWith('  ')).map((line) => line.trim());
+    return commandsOf(done.stderr);
   };
-  const restoring = `konzilo restore --replace --key ${publicKey}`;
-  writeFileSync(join(site, 'package.json'), `${JSON.stringify({ name: 'acme', engines: { konzilo: major }, private: true })}\n`);
-  assert.deepEqual(await refused(/have been changed by hand since: package\.json/, 'restore', '--key', publicKey), ['git stash', restoring]);
-  git(site, 'stash');
-  assert.equal((await run(...restoring.split(' ').slice(1))).took?.version, NEWER);
-  rmSync(join(site, '..', 'restore-unfinished'));
-  writeFileSync(join(bin, 'volumes'), '');
-  // An update takes a site that runs alone, and what it was started with is then there to replace.
-  git(site, 'commit', '--quiet', '--allow-empty', '--message=The developer\'s own');
-  const words = /To start the site, since an update takes a backup of a site that runs, and take it to 99 first, run:/;
-  assert.deepEqual(await refused(words, 'restore', '--key', publicKey), [`konzilo start --key ${publicKey}`, `konzilo update --key ${publicKey} --major 99`, restoring]);
-  assert.deepEqual(await refused(words, 'import', archive), ['konzilo start', 'konzilo update --major 99', `konzilo import --replace ${archive}`]);
-  git(site, 'remote', 'add', 'origin', 'https://git.example.org/site.git');
-  assert.deepEqual(await refused(/Once the site's developer has named 99 in its repository, as engines\.konzilo in package\.json, run:/, 'import', archive), ['konzilo start', 'konzilo update', `konzilo import --replace ${archive}`]);
+  const [short, restore] = [SNAPSHOT.slice(0, 8), ['restore', '--key', publicKey]];
+  const restoring = `konzilo restore --key ${publicKey} ${short}`;
+  // The refused command again, taken by the release of the major the files name, `took` its arguments.
+  const takes = async (commands, took) => {
+    const done = await type(commands, { site, run });
+    assert.equal(done.took?.version, NEWER, done.stderr);
+    assert.deepEqual(done.took.args, took);
+    rmSync(join(site, '..', 'restore-unfinished'), { force: true });
+    writeFileSync(join(bin, 'volumes'), '');
+  };
+  const change = () => writeFileSync(join(site, 'package.json'), `${JSON.stringify({ name: 'acme', engines: { konzilo: major }, private: true }, null, 2)}\n`);
+
+  // Files the backup's are to replace, but for what was changed by hand.
+  change();
+  const aside = await refused(/have been changed by hand since: package\.json/, ...restore);
+  assert.deepEqual(aside, ['git stash', restoring]);
+  await takes(aside, ['restore', '--replace', '--key', publicKey, short]);
+
+  // A site with no developer, on the built-in templates, whose folder holds commits of its own.
+  git(site, 'stash', 'drop', '--quiet');
+  git(site, 'commit', '--quiet', '--allow-empty', '--message=The owner\'s own');
+  const own = git(site, 'rev-parse', 'HEAD');
+  const naming = [`sed -i 's/"konzilo": *"${major.replace('.', '\\.')}"/"konzilo": "99"/' package.json`, 'git commit --quiet --message \'Name Konzilo 99\' package.json'];
+  const owners = /, 99, so nothing is changed\. To name 99 in the site's files, as engines\.konzilo in package\.json, so that the newest release of 99 takes the (?:restore|import), run:\n/;
+  const importing = await refused(owners, 'import', archive);
+  assert.deepEqual(importing, [...naming, `konzilo import ${archive}`]);
+  await takes(importing, ['import', archive]);
+  assert.equal(git(site, 'status', '--porcelain', '--untracked-files=no'), '');
+  // The commit `konzilo update --major` made of the same files, which the backup may be of.
+  assert.equal(git(site, 'show', 'HEAD:package.json'), JSON.stringify({ name: 'acme', engines: { konzilo: '99' } }, null, 2));
+  git(site, 'reset', '--hard', '--quiet', own);
+  const owner = await refused(owners, ...restore);
+  assert.deepEqual(owner, [...naming, restoring]);
+  await takes(owner, ['restore', '--key', publicKey, short]);
+  git(site, 'reset', '--hard', '--quiet', own);
+  change();
+  const changed = await refused(/ These files have been changed by hand too, in no commit: package\.json\. To set those changes aside, and name 99 in the site's files, as engines\.konzilo in package\.json, so that the newest release of 99 takes the restore, run:\n/, ...restore);
+  assert.deepEqual(changed, ['git stash', ...naming, restoring]);
+  await takes(changed, ['restore', '--key', publicKey, short]);
+  git(site, 'stash', 'drop', '--quiet');
+
+  // A site with templates of its own, whose developer names it, here or in its repository.
+  git(site, 'reset', '--hard', '--quiet', own);
+  writeFileSync(join(site, 'astro.config.mjs'), 'export default {};\n');
+  git(site, 'add', 'astro.config.mjs');
+  git(site, 'commit', '--quiet', '--message=Templates of its own');
+  assert.deepEqual(await refused(/Once the site's developer has named 99, as engines\.konzilo in package\.json, in a commit, run:/, ...restore), [restoring]);
+  const repository = join(folder, `repository-${made}.git`);
+  git(folder, 'clone', '--quiet', '--bare', site, repository);
+  git(site, 'remote', 'add', 'origin', repository);
+  git(site, 'fetch', '--quiet');
+  git(site, 'branch', '--quiet', '--set-upstream-to=origin/main');
+  const pulling = await refused(/Once the site's developer has named 99 in its repository, as engines\.konzilo in package\.json, run:/, ...restore);
+  assert.deepEqual(pulling, ['git pull --ff-only', restoring]);
+  const developer = join(folder, `developer-${made}`);
+  git(folder, 'clone', '--quiet', repository, developer);
+  writeFileSync(join(developer, 'package.json'), `${JSON.stringify({ name: 'acme', engines: { konzilo: '99' } }, null, 2)}\n`);
+  git(developer, 'commit', '--quiet', '--all', '--message=Name Konzilo 99');
+  git(developer, 'push', '--quiet');
+  await takes(pulling, ['restore', '--key', publicKey, short]);
+  assert.equal(git(site, 'rev-parse', 'HEAD'), git(developer, 'rev-parse', 'HEAD'));
+});
+
+// Its update takes a backup too, which is then the newest, so the restore after it names the one the
+// refused restore had chosen.
+test('refuses a later major\'s backup on a site that runs with commands that bring back the snapshot it had chosen, and no newer one', async () => {
+  const { site, bin, publicKey, run } = await serverSite({ listed: [later, NEWER] });
+  writeFileSync(join(bin, 'running'), 'forgejo\nweb\n');
+  writeFileSync(join(bin, 'volumes'), 'acme_forgejo-data\n');
+  git(site, 'commit', '--quiet', '--allow-empty', '--message=The owner\'s own');
+  rmSync(join(bin, 'site.konzilo'));
+  await archiveOf(site, join(bin, 'site.konzilo'), { core: '99.0.0' });
+  const refused = async (...args) => {
+    const done = await run('restore', '--replace', '--key', publicKey, ...args);
+    assert.equal(done.status, 1, done.stderr);
+    assert.ok(done.stderr.endsWith(`\nThe next backup at its time may let go of the snapshot ${SNAPSHOT.slice(0, 8)}, so run them before it.\n`), done.stderr);
+    return commandsOf(done.stderr);
+  };
+  assert.deepEqual(await refused(), [`konzilo update --key ${publicKey} --major 99`, `konzilo restore --replace --key ${publicKey} ${SNAPSHOT.slice(0, 8)}`]);
+  assert.deepEqual(await refused('--destination', '2', SNAPSHOT.slice(0, 12)), [`konzilo update --key ${publicKey} --major 99`, `konzilo restore --replace --destination 2 --key ${publicKey} ${SNAPSHOT.slice(0, 8)}`]);
 });
 
 test('takes the newest release of the major the site\'s files name where they name a later one than the release in use, saying so', async () => {

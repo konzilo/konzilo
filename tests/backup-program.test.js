@@ -100,6 +100,20 @@ test('wakes at a destination\'s time, sends the archive, lets go of what its lev
   assert.equal(last[1].next, '2026-12-17T04:00:00.000Z');
 });
 
+// An update's, taken just before the restore of an earlier snapshot of the same day, would let that go.
+test('lets go of no snapshot in a backup asked to keep each, and of those the level no longer keeps in the next at its time', async () => {
+  const restic = { 1: standIn() };
+  const { program } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic, rounds: 4 });
+  await program.now(undefined, { keep: true });
+  assert.deepEqual(restic[1].held.snapshots.map(({ id }) => id), ['s1']);
+  assert.deepEqual(restic[1].held.forgot, []);
+  await program.run();
+  assert.deepEqual(restic[1].held.snapshots.map(({ id }) => id), ['s1', 's2']);
+  assert.deepEqual(restic[1].held.forgot, [{ daily: 7 }]);
+  await program.now();
+  assert.deepEqual(restic[1].held.forgot, [{ daily: 7 }, { daily: 7 }], 'one asked for by hand');
+});
+
 test('says a destination failed, by its reason, while the others are backed up', async () => {
   const restic = { 1: standIn({ fails: new ResticFailure('key', 'Fatal: wrong password or no key found') }), 2: standIn() };
   const { program, said, states } = programOver({ KONZILO_BACKUP_1: 'sftp:b@example.org:/a', KONZILO_BACKUP_2: 's3:s3.example.com/b', KONZILO_BACKUP_SSH_KEY_FILE: '/k', KONZILO_BACKUP_KNOWN_HOSTS_FILE: '/h' }, { restic, rounds: 4 });
