@@ -181,6 +181,10 @@ export async function giveBack({ copy, site, before, stood, laid = [], id, sole 
   };
   const written = changed.filter(([path]) => !isNamed(path));
   const long = setTimeout(lasts, saidAfter, written.length + gone.size);
+  // Beside a `konzilo dev` a file that differs may be one it brought there from what stood in the place of
+  // the person's own for a while, which it lays over that at a later look. place() then finds it alike, or
+  // no longer the one that was listed; what the script wrote it leaves alone.
+  if (followed && written.some(([path]) => stood.has(path) && !alike(join(copy, path), join(site, path)))) await pause(FOLLOWS);
   await all(written, place);
   await all([...gone].map((path) => [path]), take);
   clearTimeout(long);

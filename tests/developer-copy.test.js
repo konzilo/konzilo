@@ -263,7 +263,7 @@ describe('several commands in the one copy of a site\'s code', () => {
       assert.equal(text('content/notes/n2.md'), 'Note 2\n');
       assert.equal(text('content/notes/n5.md'), 'saved again\n');
       assert.equal(text('content/notes/n6.md'), null);
-      assert.match(one.said(), /edits removed these, which are still in the site's folder, since a konzilo dev that worked in the same copy may have taken them out of it too: remove them there yourself, or end konzilo dev and run edits again: content\/notes\/n2\.md\n/);
+      assert.match(one.said(), /edits, or a konzilo dev that worked in the same copy of the site's code, took these out of it, and they are still in the site's folder; if edits was meant to remove them, remove them there yourself, or end konzilo dev and run edits again: content\/notes\/n2\.md\n/);
       if (!ends) {
         assert.equal(server.child.exitCode, null);
         process.kill(-server.child.pid, 'SIGKILL');
@@ -271,25 +271,35 @@ describe('several commands in the one copy of a site\'s code', () => {
     }
   });
 
-  // `konzilo dev` takes the posts out of the copy while they are away, and puts them back at a later look.
-  // Nothing in the site's folder tells it, since to move a folder leaves its files' own moments as they
-  // were.
-  test('a folder a person moves away and back beside a konzilo dev stays whole, whenever the script ends', async () => {
+  // `konzilo dev` takes the posts out of the copy while they are away, or brings those that stand in their
+  // place, and puts their own back at a later look. Nothing in the site's folder tells it, since to move
+  // a folder leaves its files' own moments as they were.
+  test('a folder a person moves away and back beside a konzilo dev stays as it was, whenever the script ends', async () => {
+    const other = join(root, 'other');
+    mkdirSync(other);
+    for (let i = 0; i < POSTS; i += 1) writeFileSync(join(other, `n${i}.md`), `Another ${i}\n`);
+    const notes = join(site, 'content/notes');
     const server = dev({ every: 300 });
     await server.says('the dev server is ready');
     const before = files();
-    for (const after of [0, 100, 200, 300]) {
-      const go = join(root, `go ${after}`);
-      const one = run(['idle', go]);
-      await one.says('the script idles');
-      renameSync(join(site, 'content/notes'), join(root, 'aside'));
-      await new Promise((done) => setTimeout(done, 1200));
-      renameSync(join(root, 'aside'), join(site, 'content/notes'));
-      await new Promise((done) => setTimeout(done, after));
-      writeFileSync(go, '');
-      await one.ended;
-      assert.deepEqual(changes(before), { gone: [], more: [] }, `${after} ms after`);
-      assert.doesNotMatch(one.said(), /gave back/);
+    for (const swapped of [false, true]) {
+      for (const after of swapped ? [0, 100] : [0, 100, 200, 300]) {
+        const go = join(root, `go ${swapped} ${after}`);
+        const one = run(['idle', go]);
+        await one.says('the script idles');
+        renameSync(notes, join(root, 'aside'));
+        if (swapped) renameSync(other, notes);
+        await new Promise((done) => setTimeout(done, 1200));
+        if (swapped) renameSync(notes, other);
+        renameSync(join(root, 'aside'), notes);
+        await new Promise((done) => setTimeout(done, after));
+        writeFileSync(go, '');
+        await one.ended;
+        const when = `${swapped ? 'another in its place, ' : ''}${after} ms after`;
+        assert.deepEqual(changes(before), { gone: [], more: [] }, when);
+        assert.deepEqual(before.filter((path) => text(path).startsWith('Another')), [], when);
+        assert.doesNotMatch(one.said(), /gave back/, when);
+      }
     }
   });
 

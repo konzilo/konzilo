@@ -95,7 +95,7 @@ export async function runInCopy(args, { work, site, env, log, terminal = process
   // The copy was then made as the site's folder is, which leaves nothing there to tell what is lost by.
   if (met.since !== null) log(`${met.since} made the same copy of the site's code ready again while ${script} ran, so that what ${script} had written, changed or removed by then may be lost: run it again`);
   if (left.length > 0) log(leftSaid(script, met, left));
-  if (kept.length > 0) log(`${script} removed these, which are still in the site's folder, since a konzilo dev that worked in the same copy may have taken them out of it too: remove them there yourself, or end konzilo dev and run ${script} again: ${kept.join(', ')}`);
+  if (kept.length > 0) log(`${script}, or a konzilo dev that worked in the same copy of the site's code, took these out of it, and they are still in the site's folder; if ${script} was meant to remove them, remove them there yourself, or end konzilo dev and run ${script} again: ${kept.join(', ')}`);
   if (links.length > 0) log(`did not give back these links, which ${script} made, changed or removed, since konzilo run gives back files alone: ${links.join(', ')}`);
   for (const { path, why } of failed) log(`could not give back ${path}: ${why}`);
   shared.leaves();
