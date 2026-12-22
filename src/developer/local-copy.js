@@ -11,8 +11,10 @@ import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 
 import { Refusal } from '../archive/refusal.js';
-import { pinsOf, siteCompose, siteComposeEnvironment } from '../site-compose.js';
+import { readableByAll } from '../launcher/readable.js';
+import { coreOf, pinsOf, siteCompose, siteComposeEnvironment } from '../site-compose.js';
 import { packagesRefusal } from '../site-packages.js';
+import { thisPerson, userOn } from './person.js';
 
 // What a site's local copy will not do, said in plain words.
 export class LocalCopyRefusal extends Refusal {}
@@ -38,6 +40,9 @@ export function settingsOf(site, env) {
   return settings;
 }
 
+// Those settings of the site at `site`, by the shell's environment `env`: the same for every person.
+const settingsIn = (site, env) => settingsOf(site, siteComposeEnvironment({ site, env, user: null }));
+
 // The copy's addresses, as lines to show, from its settings `settings`.
 export function addressesOf(settings) {
   const host = settings.KONZILO_LOCAL_HOST || 'localhost';
@@ -59,28 +64,42 @@ export const noDocker = () => new LocalCopyRefusal('Docker is not installed here
 
 // The Compose project of the site at `site`, in the environment `env`.
 export function projectOf(site, env) {
-  const { COMPOSE_PROJECT_NAME: project, KONZILO_SITE: name } = settingsOf(site, siteComposeEnvironment({ site, env }));
+  const { COMPOSE_PROJECT_NAME: project, KONZILO_SITE: name } = settingsIn(site, env);
   return project || name;
 }
 
 // Compose's command `args` on the site at `site`, in the environment `env`, its streams this
-// process's: its exit status.
-export function composeOn(site, args, env) {
-  const done = spawnSync('docker', siteCompose(site, args), { cwd: site, env: siteComposeEnvironment({ site, env }), stdio: 'inherit' });
+// process's, for `person`, or for their `user` in a container, as userOn() gives it: its exit status.
+export function composeOn(site, args, env, { person = thisPerson(), user = userOn({ site, env, person }) } = {}) {
+  const done = spawnSync('docker', siteCompose(site, args), { cwd: site, env: siteComposeEnvironment({ site, env, user }), stdio: 'inherit' });
   if (done.error?.code === 'ENOENT') throw noDocker();
   if (done.error) throw done.error;
   return done.status ?? 1;
 }
 
-// `konzilo up [<Compose's options>]`: starts the copy and waits for it, then says its addresses.
-// Gives the exit status.
-export function up(site, args, { env, log, say }) {
-  const status = composeOn(checkedSite(site, 'up'), ['up', '--wait', ...args], env);
+// Has the containers' user read the Compose files of the release in use, where a launcher that kept
+// them to the person took them. A checkout's stay as they are, and where the files are not the
+// person's to change, the container that cannot read one says so.
+function letContainersRead(env) {
+  if (!env.KONZILO_RELEASE) return;
+  try {
+    readableByAll(coreOf(env));
+  } catch (error) {
+    if (!['EPERM', 'EACCES', 'EROFS'].includes(error.code)) throw error;
+  }
+}
+
+// `konzilo up [<Compose's options>]`: starts the copy and waits for it, then says its addresses, for
+// `person`. Gives the exit status.
+export function up(site, args, { env, log, say, person = thisPerson() }) {
+  const user = userOn({ site: checkedSite(site, 'up'), env, person });
+  if (user) letContainersRead(env);
+  const status = composeOn(site, ['up', '--wait', ...args], env, { user });
   if (status !== 0) {
     log(`the local copy did not come up: docker compose up --wait exited ${status}; konzilo compose logs <service> says why`);
     return status;
   }
-  say(`${addressesOf(settingsOf(site, siteComposeEnvironment({ site, env }))).join('\n')}\n`);
+  say(`${addressesOf(settingsIn(site, env)).join('\n')}\n`);
   return 0;
 }
 
@@ -99,10 +118,10 @@ function developing(site, env) {
 // on, not the settings' own alone, since Compose leaves the network and the volume of a service
 // whose profile is off, as a developer's `develop` is. A developer's command that still runs on the
 // site, as `konzilo dev` in another terminal, goes on, as Compose has it unless asked otherwise,
-// and `log(line)` says so, or that it ended. Gives the exit status.
-export function down(site, args, { env, log }) {
+// and `log(line)` says so, or that it ended, for `person`. Gives the exit status.
+export function down(site, args, { env, log, person = thisPerson() }) {
   const before = developing(checkedSite(site, 'down'), env);
-  const status = composeOn(site, ['--profile', '*', 'down', ...args], env);
+  const status = composeOn(site, ['--profile', '*', 'down', ...args], env, { person });
   const still = before.length > 0 ? developing(site, env).map(({ container }) => container) : [];
   for (const { container, command } of before) {
     log(still.includes(container)

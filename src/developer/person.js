@@ -5,7 +5,8 @@
 // one would be refused each file, and the container runs by the person's user and group IDs instead.
 // Where Docker itself runs as the person, rootless, a container's root is the person, with no more
 // right than theirs, and 1000 is nobody of the computer's. Under user namespaces, as on a server, no
-// ID is the person's, and the image's own stays. Docker Desktop for Linux has not been tried.
+// ID is the person's, and the image's own stays. Docker Desktop for Linux has not been tried, so the
+// guide asks for Docker Engine there.
 //
 // The work volume, where the site's code is copied, is the image's user's. That user first makes a
 // folder there that anyone may write in, as /tmp is, for the person's copy, so that no container
@@ -14,6 +15,8 @@
 // that finds it empty.
 
 import { spawnSync } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
 // The user every program of the image runs as (compose/builder/Dockerfile).
 const IMAGE_USER = 1000;
@@ -43,4 +46,16 @@ export function userFor({ platform, uid, gid }, env, { patience = PATIENCE } = {
   if (/\bname=rootless\b/.test(docker)) return { uid: 0, gid: 0 };
   if (uid === IMAGE_USER || /\bname=userns\b/.test(docker)) return null;
   return { uid, gid };
+}
+
+// The user, as userFor() gives one, who reads the files of the site at `site` for the services of its
+// local copy that `person` starts, by the environment `env` (compose/person.yaml): the person, or,
+// where that is root, as under `sudo`, the folder's `owner`, whose files a container's root may not
+// read. Null on a server, a site's folder that holds `server.env`, whose Docker is not asked: none
+// of its containers is a person's. `exists` says whether a file is there.
+export function userOn({ site, env, person = thisPerson(), exists = existsSync, owner = () => statSync(site) }) {
+  if (exists(join(site, 'server.env'))) return null;
+  if (person.platform !== 'linux' || person.uid !== 0) return userFor(person, env);
+  const { uid, gid } = owner();
+  return userFor({ ...person, uid, gid }, env);
 }

@@ -87,9 +87,10 @@ test('mounts Forgejo one volume, its data folder, which holds its settings too',
 });
 
 test('says what every volume holds, and lists none that is gone', () => {
-  const declared = compose.slice(compose.indexOf('\nvolumes:\n')).split('\n').slice(2)
+  // The overlay's too, for a person whose files the containers' user may not read (ADR 0011).
+  const declared = [compose, read('compose/person.yaml')].flatMap((text) => text.slice(text.indexOf('\nvolumes:\n')).split('\n').slice(2)
     .map((line) => /^ {2}([a-z-]+):/.exec(line)?.[1])
-    .filter(Boolean);
+    .filter(Boolean));
   assert.ok(declared.length > 0);
   const readme = read('compose/README.md');
   // The volumes' own section, since another table may name what is no volume, such as a level.
@@ -522,16 +523,18 @@ test('holds no container to a ceiling on the processor, weighs the background be
   const services = (path) => parse(read(path), { merge: true, customTags: [{ tag: '!override', collection: 'seq', resolve: (seq) => seq }] }).services;
   const core = services('compose/compose.yaml');
   const overlay = services('compose/server.yaml');
-  const added = Object.fromEntries(Object.entries(overlay).filter(([name]) => !Object.hasOwn(core, name)));
-  assert.ok(Object.keys(added).length > 0, 'the server overlay adds its settings\' checker');
+  const person = services('compose/person.yaml');
+  const added = Object.fromEntries(Object.entries({ ...overlay, ...person }).filter(([name]) => !Object.hasOwn(core, name)));
+  assert.deepEqual(Object.keys(added).sort(), ['person', 'settings', 'sources-proxy'], 'the overlays add the checker of a server\'s settings, the data sources\' way out there, and the copy of a person\'s files');
   const all = { ...core, ...added };
   const CEILINGS = ['cpus', 'cpu_quota', 'cpu_period', 'cpu_count', 'cpu_percent', 'cpuset'];
-  for (const [name, service] of [...Object.entries(core), ...Object.entries(overlay)]) {
+  for (const [name, service] of [...Object.entries(core), ...Object.entries(overlay), ...Object.entries(person)]) {
     for (const key of CEILINGS) assert.ok(!Object.hasOwn(service, key), `${name} is held to no ceiling on the processor, but states ${key}:`);
     assert.equal(service.deploy?.resources?.limits?.cpus, undefined, `${name} is held to no ceiling on the processor, but states deploy.resources.limits.cpus`);
   }
   assert.doesNotMatch(read('compose/compose.yaml'), /^\s+(cpus|cpu_quota|cpuset):/m);
   assert.doesNotMatch(read('compose/server.yaml'), /^\s+(cpus|cpu_quota|cpuset):/m);
+  assert.doesNotMatch(read('compose/person.yaml'), /^\s+(cpus|cpu_quota|cpuset):/m);
   for (const [name, service] of Object.entries(all)) {
     assert.ok(Number.isInteger(service.cpu_shares), `${name} states cpu_shares: beside mem_limit:`);
     assert.ok(service.mem_limit, `${name} states mem_limit:`);
@@ -1146,7 +1149,7 @@ test('copies into the web image every file of the core the editor\'s bundle impo
 test('runs nothing in the builder\'s image that imports a package the image does not install', () => {
   const installed = new Set(Object.keys(JSON.parse(read('package.json')).dependencies));
   const root = fileURLToPath(new URL('../', import.meta.url));
-  const programs = ['compose/seed/seed.js', 'bin/konzilo-builder.js', 'bin/konzilo-service.js', 'bin/konzilo-preview.js', 'bin/konzilo-sources.js', 'src/sources/child.js', 'bin/konzilo-sources-proxy.js', 'bin/konzilo-code.js', 'bin/konzilo-intake.js', 'bin/konzilo-cms.js', 'bin/konzilo-develop.js', 'bin/konzilo.js', 'bin/konzilo-demo-content.js'];
+  const programs = ['compose/seed/seed.js', 'bin/konzilo-builder.js', 'bin/konzilo-service.js', 'bin/konzilo-preview.js', 'bin/konzilo-sources.js', 'src/sources/child.js', 'bin/konzilo-sources-proxy.js', 'bin/konzilo-code.js', 'bin/konzilo-intake.js', 'bin/konzilo-cms.js', 'bin/konzilo-develop.js', 'bin/konzilo-person.js', 'bin/konzilo.js', 'bin/konzilo-demo-content.js'];
   const seen = new Set();
   const outside = [];
   const walk = (file) => {

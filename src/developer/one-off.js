@@ -24,10 +24,11 @@ const pause = (ms) => new Promise((go) => setTimeout(go, ms));
 
 // Runs `develop` on the site at `site` in a container of its own, with Compose's `options` and the
 // container's `args`, in the environment `env`, its streams this process's, but its standard input
-// where `input` is 'ignore', which gives it none: its exit status. Where a signal ends this, the
+// where `input` is 'ignore', which gives it none, for a person whose user in a container is `user`,
+// or null where that is the image's own (person.js): its exit status. Where a signal ends this, the
 // container is removed first, and this process then ends by that signal.
-export async function oneOff(site, options, args, env, { input = 'inherit' } = {}) {
-  const composeEnv = siteComposeEnvironment({ site, env });
+export async function oneOff(site, options, args, env, { user, input = 'inherit' } = {}) {
+  const composeEnv = siteComposeEnvironment({ site, env, user });
   // As Compose names one by itself.
   const container = `${projectOf(site, env)}-develop-run-${randomBytes(6).toString('hex')}`;
   const run = (command, options) => spawn('docker', command, { cwd: site, env: composeEnv, ...options });

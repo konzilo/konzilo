@@ -78,4 +78,8 @@ COPY compose/builder/image-packages.js compose/builder/image-packages.js
 RUN mkdir -p /state /work /public /admin-config /control /thumbnails /preview-secret /builder-secret /editors-secret /typesense-secret /search-route /service-data /not-found /not-found-log /searches /searches-log /purge-secret /purge-control /accounts-secret /accounts-control /sources-control /share-releases /secret && chown 1000:1000 /state /work /public /admin-config /control /thumbnails /preview-secret /builder-secret /editors-secret /typesense-secret /search-route /service-data /not-found /not-found-log /searches /searches-log /purge-secret /purge-control /accounts-secret /accounts-control /sources-control /share-releases /secret
 # Where `purge` hands the backup each purge made (ADR 0099).
 RUN mkdir -p /purges-made && chown 1000:1000 /purges-made
+# Where a local copy's container of the person's own copies the site and its passwords for the
+# services, on Linux (compose/person.yaml): the containers' group writes there, and whatever is made
+# there is that group's, whoever's it is.
+RUN install -d -o 1000 -g 1000 -m 2770 /person/site /person/secrets
 USER 1000:1000

@@ -13,7 +13,7 @@ import { siteComposeEnvironment } from '../site-compose.js';
 import { astroIn, scriptIn, takesThisCore } from './in-image.js';
 import { checkedSite, LocalCopyRefusal, settingsOf } from './local-copy.js';
 import { oneOff } from './one-off.js';
-import { makingWorkFolder, thisPerson, userFor } from './person.js';
+import { makingWorkFolder, thisPerson, userFor, userOn } from './person.js';
 
 // Astro's dev server's port in a copy with no KONZILO_PORT_DEV, as compose/compose.yaml has it.
 export const DEV_PORT = '4321';
@@ -32,12 +32,14 @@ export function runRequest(args, folder) {
 // (person.js): its exit status.
 async function inImage(site, options, args, env, person) {
   const user = userFor(person, env);
-  if (user === null) return oneOff(site, options, args, env);
+  // The one project's files, as every command on the copy has them.
+  const project = { user: person.uid === 0 ? userOn({ site, env, person }) : user };
+  if (user === null) return oneOff(site, options, args, env, project);
   // What is piped into the command is its own container's, which starts next.
   const { options: asImage, args: making } = makingWorkFolder(user.uid);
-  const made = await oneOff(site, asImage, making, env, { input: 'ignore' });
+  const made = await oneOff(site, asImage, making, env, { ...project, input: 'ignore' });
   if (made !== 0) return made;
-  return oneOff(site, ['--user', `${user.uid}:${user.gid}`, ...options], args, env);
+  return oneOff(site, ['--user', `${user.uid}:${user.gid}`, ...options], args, env, project);
 }
 
 // Runs `command` with `args` in the working folder `folder`, of the site at `site`, in the
@@ -56,7 +58,7 @@ export async function develop(command, args, { folder, site, env, say, person = 
     return inImage(site, [], ['run', script, ...rest], env, person);
   }
   if (command === 'dev') {
-    const settings = settingsOf(site, siteComposeEnvironment({ site, env }));
+    const settings = settingsOf(site, siteComposeEnvironment({ site, env, user: null }));
     say(`The dev server: http://${settings.KONZILO_LOCAL_HOST || 'localhost'}:${settings.KONZILO_PORT_DEV || DEV_PORT}, reloading as the site's files change\n`);
   }
   return inImage(site, command === 'dev' ? ['--service-ports'] : [], [command, ...args], env, person);

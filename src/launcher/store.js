@@ -29,6 +29,7 @@ import { dirname, join } from 'node:path';
 import { releaseFiles, whyUnfetched } from './address.js';
 import { writeWhole } from './files.js';
 import { compareVersions, majorOf, versionOf } from './pick.js';
+import { readableByAll } from './readable.js';
 import { LauncherRefusal } from './site.js';
 import { checkFile } from './signatures.js';
 
@@ -278,9 +279,10 @@ function installDependencies({ cli, core, server }) {
 
 // Fetches the release `release`, { version, files }, as the address lists it, into the store by
 // `fetch`, checks each file against the bundle of its signature and the public key `key`, in PEM,
-// before it reads it, and makes it whole there: its Compose files unpacked, and its package with its
-// dependencies, installed for a server where `server` is set. A FetchFailure where a file cannot be
-// fetched; a SignatureRefusal, naming the file, where one does not check; and nothing of it kept.
+// before it reads it, and makes it whole there: its Compose files unpacked, readable to any user's
+// container (readable.js), and its package with its dependencies, installed for a server where
+// `server` is set. A FetchFailure where a file cannot be fetched; a SignatureRefusal, naming the
+// file, where one does not check; and nothing of it kept.
 export async function fetchRelease({ store, release: { version, files }, key, server = false, fetch: get = globalThis.fetch }) {
   if (stored(store, version)) return releaseFolder(store, version);
   mkdirSync(join(store, 'releases'), { recursive: true });
@@ -301,6 +303,7 @@ export async function fetchRelease({ store, release: { version, files }, key, se
     const core = join(work, 'core');
     mkdirSync(core);
     ran('tar', ['-x', '-z', '-f', compose, '-C', core], `cannot unpack ${compose}`);
+    readableByAll(core);
     const header = existsSync(join(core, 'compose', 'compose.yaml')) ? readFileSync(join(core, 'compose', 'compose.yaml'), 'utf8').split('\n', 1)[0] : '';
     if (!header.includes(`of Konzilo ${version}'s release`) || !['versions.env', 'scripts/versions', 'package-lock.json'].every((file) => existsSync(join(core, file)))) {
       throw new LauncherRefusal(`konzilo-compose-${version}.tgz, though signed, is not the Compose files of Konzilo ${version}`);

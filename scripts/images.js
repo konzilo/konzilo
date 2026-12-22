@@ -143,9 +143,15 @@ function released(text, references) {
   return out.join('\n');
 }
 
-// The release's Compose files, `compose.yaml` and the server overlay `server.yaml`, from the core's
-// texts `compose` and `server`, each image the core builds by `references`, for the release `version`.
-export function releaseCompose({ compose, server, references, version }) {
+// The core's own Compose files, by what releaseCompose() and writeComposeAsset() call each: the
+// file every site runs, the server overlay, and the overlay of a local copy for a person whose
+// files the containers' user may not read, which no server uses (ADR 0011).
+const COMPOSE_FILES = { compose: 'compose/compose.yaml', server: 'compose/server.yaml', person: 'compose/person.yaml' };
+
+// The release's Compose files, `compose.yaml`, `server.yaml` and `person.yaml`, from the core's
+// texts `compose`, `server` and `person`, each image the core builds by `references`, for the
+// release `version`.
+export function releaseCompose({ compose, server, person, references, version }) {
   const header = (what) => [
     `# ${what} of Konzilo ${version}'s release: the core's, with each image it builds named by the`,
     '# digest the release pushed, signed and scanned, and nothing built or mounted from a checkout of',
@@ -154,7 +160,11 @@ export function releaseCompose({ compose, server, references, version }) {
     '# no Compose file of Konzilo\'s (compose/README.md, Konzilo\'s command on a computer).',
     '#',
   ].join('\n');
-  const made = { compose: `${header('The Compose file')}\n${released(compose, references)}`, server: `${header('The server overlay')}\n${released(server, references)}` };
+  const made = {
+    compose: `${header('The Compose file')}\n${released(compose, references)}`,
+    server: `${header('The server overlay')}\n${released(server, references)}`,
+    person: `${header('The overlay for a person\'s own files')}\n${released(person, references)}`,
+  };
   for (const [name, service] of Object.entries(parse(made.compose, { merge: true }).services)) {
     if (service.build) throw new Error(`${name} still builds`);
   }
@@ -175,8 +185,8 @@ export function releaseFiles(root) {
       else if (entry.isFile()) files.push(path);
     }
   };
-  files.push('compose/compose.yaml', 'compose/server.yaml');
-  const text = `${readFileSync(join(root, 'compose/compose.yaml'), 'utf8')}\n${readFileSync(join(root, 'compose/server.yaml'), 'utf8')}`;
+  files.push(...Object.values(COMPOSE_FILES));
+  const text = Object.values(COMPOSE_FILES).map((path) => readFileSync(join(root, path), 'utf8')).join('\n');
   for (const [, path] of text.matchAll(/\$\{KONZILO_CORE\}\/([^\s:}]+)/g)) {
     if (files.includes(path) || files.some((file) => file.startsWith(`${path}/`))) continue;
     if (statSync(join(root, path)).isDirectory()) below(path);
@@ -459,7 +469,8 @@ export function signFiles({ files, key }) {
 // `out`/konzilo-compose-<version>.tgz, which Konzilo's command unpacks into the release store as
 // the release's core/.
 export function writeComposeAsset({ out, version, references }) {
-  const made = releaseCompose({ compose: readFileSync(join(ROOT, 'compose/compose.yaml'), 'utf8'), server: readFileSync(join(ROOT, 'compose/server.yaml'), 'utf8'), references, version });
+  const texts = Object.fromEntries(Object.entries(COMPOSE_FILES).map(([name, path]) => [name, readFileSync(join(ROOT, path), 'utf8')]));
+  const made = releaseCompose({ ...texts, references, version });
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-compose-'));
   try {
     const files = releaseFiles(ROOT);
@@ -467,8 +478,7 @@ export function writeComposeAsset({ out, version, references }) {
       mkdirSync(join(folder, dirname(file)), { recursive: true });
       copyFileSync(join(ROOT, file), join(folder, file));
     }
-    writeFileSync(join(folder, 'compose/compose.yaml'), made.compose);
-    writeFileSync(join(folder, 'compose/server.yaml'), made.server);
+    for (const [name, path] of Object.entries(COMPOSE_FILES)) writeFileSync(join(folder, path), made[name]);
     mkdirSync(out, { recursive: true });
     const asset = join(resolve(out), `konzilo-compose-${version}.tgz`);
     // macOS's tar, libarchive's, writes a file's own metadata as files of their own unless told not to.
