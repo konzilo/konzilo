@@ -89,10 +89,9 @@ export function snapshotChosen(snapshots, chosen) {
 // project, as the import begins to replace its data, once all is read, or, where it holds none
 // yet, at once (src/update/restore-mark.js). `unchanged()`: what runs where the import refused the
 // backup before it changed anything, and a project that held nothing holds nothing again.
-// `importArchive`: what takes the archive in, as
-// importSite(), and `files`, { releaseOf, laterOf, takingFiles }, what it is handed for a server's
-// site whose folder takes the snapshot's files, or that needs a later release to read it, as
-// importSite() takes each. `server`: whether the site is a
+// `importArchive`: what takes the archive in, as importSite(), and `files`, { releaseOf, laterOf,
+// takingFiles }, what it is handed for a server's site whose folder takes the snapshot's files, or
+// that needs a later release to read it, as importSite() takes each. `server`: whether the site is a
 // server's, which Konzilo's command starts. `signals` and `exit`: what tells of a signal that stops
 // the command, and what ends it then, as own-folder.js takes them.
 export async function restoreSite({ folder, destination = 1, snapshot, replace = false, docker = dockerOf({ folder }), log = () => {}, changing = () => {}, unchanged = () => {}, importArchive = importSite, files = {}, server = false, signals = process, exit = (status) => process.exit(status) }) {
