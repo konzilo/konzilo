@@ -68,8 +68,8 @@ readonly DOCKER_REPOSITORY_KEY=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
 # it installs, and Node's image, which it takes the Node that runs Konzilo's command from.
 readonly DOCKER=29.10.2
 readonly DOCKER_COMPOSE=5.8.1
-readonly NODE_RELEASE=26.15.0
-readonly NODE_DIGEST=4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+readonly NODE_RELEASE=26.15.1
+readonly NODE_DIGEST=91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 
 # Writes the launcher into the folder `$1`: src/launcher/, and a package.json that makes its files
 # modules.

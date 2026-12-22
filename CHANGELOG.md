@@ -28,6 +28,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `konzilo dev`, `konzilo build` and `konzilo run` no longer leave their container running where nobody reads what they write any more, as in `konzilo run <script> | head`. What the script wrote is given back then too. (ADR 0011)
 - `konzilo run` gives back the rest of what a script wrote where it cannot write one of the files into the site's folder, names that one and why, and exits with 1 where the script itself gave 0. It stopped at the first. (ADR 0011)
 
+### Security
+
+- Node is 26.15.1, with the fix of a known vulnerability rated critical, [CVE-2026-143945](https://github.com/advisories/GHSA-x786-6gw9-p85p). Malformed JSON could crash a program that reads it or, as Node's makers say, run code in it, and a site reads JSON from visitors who have not signed in, such as a choice of consent. Node 26.15.0, in Konzilo 0.43.0, has it, and Node's makers name every earlier Node 26, which Konzilo has run on since 0.7.1. Update every site. (ADR 0005)
+
 ## [0.43.0] – 2026-12-21
 
 ### Added
