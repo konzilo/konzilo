@@ -134,19 +134,25 @@ describe('several commands in the one copy of a site\'s code', () => {
     assert.match(one.said(), new RegExp(`giving back to the site's folder what many did to ${MANY} files; press Ctrl-C again to leave out the rest`));
   });
 
+  // What is being written beside its place at that moment is no file of the site's yet, and may stay until
+  // the next command, which takes it away.
   test('a third ends all at once, says so, and leaves no file half written', async () => {
+    const isWhole = (path) => /^out\/\d+\.txt$/.test(path);
     const one = run(['many'], { time: 60_000 });
     await one.says('the script waits');
     one.child.kill('SIGTERM');
     await new Promise((go) => setTimeout(go, 200));
     one.child.kill('SIGUSR2');
-    for (const by = Date.now() + 10_000; out().length === 0 && Date.now() < by;) await new Promise((go) => setTimeout(go, 5));
+    for (const by = Date.now() + 10_000; !out().some(isWhole) && Date.now() < by;) await new Promise((go) => setTimeout(go, 5));
     one.child.kill('SIGUSR2');
     assert.equal(await one.ended, 143, one.said());
-    const given = out();
+    const given = out().filter(isWhole);
     assert.ok(given.length > 0 && given.length < MANY, `${given.length} given back`);
-    assert.ok(given.every((path) => /^out\/\d+\.txt$/.test(path) && text(path) === 'whole'));
+    assert.ok(given.every((path) => text(path) === 'whole'));
     assert.match(one.said(), /ended before all that many wrote was given back to the site's folder/);
+    const next = run(['quick']);
+    assert.equal(await next.ended, 0, next.said());
+    assert.deepEqual(out(), given);
   });
 
   test('a run that is killed as it ends holds up no command, one that waits for it among them', async () => {
