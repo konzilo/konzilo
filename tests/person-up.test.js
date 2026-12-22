@@ -114,7 +114,7 @@ describe('a local copy of a person of another user ID than the containers\' user
       saying('version', version);
       rmSync(join(bin, 'calls'), { force: true });
       const start = () => up(site, [], { env, ...quiet, person: ANNA });
-      if (refused) assert.throws(start, { message: `Docker Compose here is ${version.trim()}, and a local copy for your user on this computer takes 2.24.4 or later. Update Compose, as Docker's guide says, and run konzilo up again. Nothing is started` });
+      if (refused) assert.throws(start, { message: `Docker Compose here is ${version.trim()}, and a local copy for your user on this computer takes 2.24.4 or later. Nothing is started. Update Compose, as Docker's guide says, and run konzilo up again` });
       else assert.equal(start(), 0, version);
       assert.equal(composed().length, refused ? 0 : 1, version);
     }
@@ -132,7 +132,7 @@ describe('a local copy of a person of another user ID than the containers\' user
     assert.ok(!calls().some(({ args }) => args.includes('config')));
     writeFileSync(override, 'services: {}\n');
     try {
-      const refusal = (from) => ({ message: `the site's Compose files give the seed account-password-ebba from ${from}, and on this computer it is taken from the folder of the site's passwords alone. Put the password in ${join(site, 'local-secrets/account-password-ebba')}, name that file in its place, and run konzilo up again. Nothing is started` });
+      const refusal = (from) => ({ message: `the site's Compose files give the seed account-password-ebba from ${from}, and on this computer it is taken from the folder of the site's passwords alone. Nothing is started. Put the password in ${join(site, 'local-secrets/account-password-ebba')}, name that file in its place, and run konzilo up again` });
       rmSync(join(bin, 'calls'));
       assert.throws(start, refusal('/elsewhere/ebba'));
       assert.deepEqual(composed(), []);

@@ -39,13 +39,13 @@ const MET = ['ENOENT', 'EEXIST', 'ENOTEMPTY', 'ENOTDIR', 'EISDIR'];
 const CLOSED = ['EACCES', 'EPERM'];
 function unread(what, error) {
   const why = CLOSED.includes(error.code)
-    ? `it belongs to another account, or its mode keeps you out (${error.code}). Make it yours to read, and run the command again`
+    ? `it belongs to another account, or its mode keeps you out (${error.code}). Make it yours to read, and run konzilo up, or konzilo export, again`
     : error.code ?? error.message;
   return new Error(`${what} cannot be read: ${why}`);
 }
 const ofSite = (path) => `the site's ${path || 'folder'}`;
 function unreadOfSite(path, error) {
-  if (error.code === 'ENOENT' && path !== '') return new Error(`${ofSite(path)} has a name that is not in UTF-8, so the services cannot be given it. Give it another name, and run the command again`);
+  if (error.code === 'ENOENT' && path !== '') return new Error(`${ofSite(path)} has a name that is not in UTF-8, so the services cannot be given it. Give it another name, and run konzilo up, or konzilo export, again`);
   return unread(ofSite(path), error);
 }
 
@@ -55,7 +55,7 @@ function writing(what, work) {
   try {
     return work();
   } catch (error) {
-    const why = FULL.includes(error.code) ? `Docker has no room left for it (${error.code}). Make room, and run the command again` : error.code ?? error.message;
+    const why = FULL.includes(error.code) ? `Docker has no room left for it (${error.code}). Make room, and run konzilo up, or konzilo export, again` : error.code ?? error.message;
     throw Object.assign(new Error(`${what} cannot be copied for the services: ${why}`), { met: MET.includes(error.code) });
   }
 }

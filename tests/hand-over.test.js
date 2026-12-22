@@ -352,7 +352,7 @@ test('lists a site\'s backups for another account that can read what it needs, a
   const refused = async (why) => {
     const done = await list();
     assert.equal(done.status, 1, done.stderr);
-    assert.equal(done.stderr, `konzilo: konzilo restore --list cannot list the site's backups as this account: ${why}. Nothing of the site is changed. Run it as the account that owns the site's folder, ${userInfo().username}:\n  sudo -u ${userInfo().username} -i sh -c 'cd ${site} && konzilo restore --list --key ${publicKey}'\n`);
+    assert.equal(done.stderr, `konzilo: konzilo restore --list cannot list the site's backups as this account: ${why}. Nothing is changed. Run it as the account that owns the site's folder, ${userInfo().username}:\n  sudo -u ${userInfo().username} -i sh -c 'cd ${site} && konzilo restore --list --key ${publicKey}'\n`);
   };
   // The backup's program runs in a container of its own, for which Compose would make what is not there.
   await refused('it would make acme_forgejo-data, which the site\'s Compose project does not have yet');

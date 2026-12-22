@@ -965,7 +965,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.equal(await inRootsHome(), '');
     const other = await as(list, 'site-backup');
     assert.equal(other.status, 1, other.said);
-    assert.match(other.said, /^konzilo: konzilo restore --list cannot list the site's backups as this account: \S+ cannot be (read|run), permission denied\. Nothing of the site is changed\. Run it as the account that owns the site's folder, konzilo:\n/);
+    assert.match(other.said, /^konzilo: konzilo restore --list cannot list the site's backups as this account: \S+ cannot be (read|run), permission denied\. Nothing is changed\. Run it as the account that owns the site's folder, konzilo:\n/);
     // Neither wrote in the owner's store, which the owner's own commands do.
     assert.equal(await stored(), store);
     // The command each is given, as it stands, by root, who may use sudo.
