@@ -6,7 +6,7 @@
 // Konzilo's image (compose/builder/prepare-site.sh), of this checkout.
 
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import { workFolderOf } from '../src/developer/person.js';
 import { sharedCopy } from '../src/developer/shared-copy.js';
 import { flockIn } from './lib/flock.js';
-import { PROCESSES } from './lib/processes.js';
+import { endGroup, PROCESSES } from './lib/processes.js';
 
 // Enough that a copy of them takes long enough to be met half made.
 const POSTS = 1500;
@@ -62,7 +62,7 @@ describe('several commands in the one copy of a site\'s code', () => {
     for (let i = 0; i < POSTS; i += 1) write(`content/notes/n${i}.md`, `Note ${i}\n`);
   });
   afterEach(() => {
-    for (const child of children) spawnSync('kill', ['-KILL', '--', `-${child.pid}`]);
+    for (const child of children) endGroup(child);
     children.clear();
     rmSync(root, { recursive: true, force: true });
   });

@@ -5,13 +5,13 @@
 // image's program, the leader of its group, as the container's init makes it.
 
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 
-import { PROCESSES } from './lib/processes.js';
+import { endGroup, PROCESSES } from './lib/processes.js';
 
 const MODULES = new URL('../src/developer/', import.meta.url).href;
 
@@ -32,7 +32,7 @@ describe('a site\'s script that a signal ends', () => {
     folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-script-end-')));
   });
   afterEach(() => {
-    if (child) spawnSync('kill', ['-KILL', '--', `-${child.pid}`]);
+    if (child) endGroup(child);
     child = null;
     rmSync(folder, { recursive: true, force: true });
   });
