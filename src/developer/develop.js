@@ -13,7 +13,7 @@ import { siteComposeEnvironment } from '../site-compose.js';
 import { astroIn, scriptIn, takesThisCore } from './in-image.js';
 import { checkedSite, LocalCopyRefusal, settingsOf } from './local-copy.js';
 import { oneOff } from './one-off.js';
-import { makingWorkFolder, thisPerson, userFor, userOn } from './person.js';
+import { makingWorkFolder, thisPerson, userFor, whoseFiles } from './person.js';
 
 // Astro's dev server's port in a copy with no KONZILO_PORT_DEV, as compose/compose.yaml has it.
 export const DEV_PORT = '4321';
@@ -31,9 +31,9 @@ export function runRequest(args, folder) {
 // Runs `develop` on the site at `site` with `args`, and Compose's `options`, for `person`
 // (person.js): its exit status.
 async function inImage(site, options, args, env, person) {
-  const user = userFor(person, env);
+  const user = userFor(whoseFiles({ site, person }), env);
   // The one project's files, as every command on the copy has them.
-  const project = { user: person.uid === 0 ? userOn({ site, env, person }) : user };
+  const project = { user };
   if (user === null) return oneOff(site, options, args, env, project);
   // What is piped into the command is its own container's, which starts next.
   const { options: asImage, args: making } = makingWorkFolder(user.uid);

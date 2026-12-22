@@ -48,14 +48,20 @@ export function userFor({ platform, uid, gid }, env, { patience = PATIENCE } = {
   return { uid, gid };
 }
 
-// The user, as userFor() gives one, who reads the files of the site at `site` for the services of its
-// local copy that `person` starts, by the environment `env` (compose/person.yaml): the person, or,
-// where that is root, as under `sudo`, the folder's `owner`, whose files a container's root may not
-// read. Null on a server, a site's folder that holds `server.env`, whose Docker is not asked: none
-// of its containers is a person's. `exists` says whether a file is there.
-export function userOn({ site, env, person = thisPerson(), exists = existsSync, owner = () => statSync(site) }) {
-  if (exists(join(site, 'server.env'))) return null;
-  if (person.platform !== 'linux' || person.uid !== 0) return userFor(person, env);
+// Whose the files of the site at `site` are, for `person`, who runs a command on it: theirs, or, where
+// that is root, as under `sudo`, the folder's `owner`'s, whose files a container's root may neither
+// read nor write.
+export function whoseFiles({ site, person, owner = () => statSync(site) }) {
+  if (person.platform !== 'linux' || person.uid !== 0) return person;
   const { uid, gid } = owner();
-  return userFor({ ...person, uid, gid }, env);
+  return { ...person, uid, gid };
+}
+
+// The user, as userFor() gives one, who reads the files of the site at `site` for the services of its
+// local copy that `person` starts, by the environment `env` (compose/person.yaml). Null on a server,
+// a site's folder that holds `server.env`, whose Docker is not asked: none of its containers is a
+// person's. `exists` says whether a file is there, and `owner` whose the folder is.
+export function userOn({ site, env, person = thisPerson(), exists = existsSync, owner }) {
+  if (exists(join(site, 'server.env'))) return null;
+  return userFor(whoseFiles({ site, person, owner }), env);
 }

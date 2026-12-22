@@ -1,12 +1,13 @@
-# A local copy on a Linux computer for a person whose files the containers' user may not read (ADR
-# 0011): the same files as any local copy, and this overlay, which Konzilo's command runs each
-# Compose command on the site with, after every other file, where the person's user in a container is
-# another than the image's own, 1000 (src/developer/person.js, src/site-compose.js). It never runs
-# on macOS, for user 1000 on Linux where Docker runs as root, nor on a server.
+# A local copy on a Linux computer for a person of another user ID than 1000, or whose Docker runs
+# rootless, whatever modes their files have (ADR 0011): the same files as any local copy, and this
+# overlay, which Konzilo's command runs each Compose command on the site with, after every other file
+# (src/developer/person.js, src/site-compose.js). It never runs on macOS, for user 1000 on Linux
+# where Docker runs as root, nor on a server. It takes Compose 2.24.4 or later, for `!override`
+# (src/developer/person-overlay.js).
 #
-# There a container reads a file by the numbers of its owner and group, and what a person keeps to
+# There a container reads a file by the IDs of its owner and group, and what a person keeps to
 # themselves, as under `umask 077`, the services, which run as 1000 on volumes that are 1000's, may
-# not read. So one container, `person`, runs first at each start, by the person's own user, and
+# not read; where Docker runs rootless, that 1000 is none of the computer's users. So one container, `person`, runs first at each start, by the person's own user, and
 # copies the site's folder and the local passwords into two volumes, which the services mount in
 # their place. No service gets a right it lacked, and nothing on the computer becomes another's to
 # read. A change of the site reaches the services at the next start, `konzilo up`, which makes those
@@ -38,9 +39,10 @@ services:
   # Copies what has changed since the last start, as the person, with no network, and ends
   # (bin/konzilo-person.js). It is in the group 1000 too, the containers', whose the two volumes'
   # folders are, so that what it writes there is that group's to read and no one else's. It is given
-  # the two passwords as the services are, and the folder they are in, for each person's of their
-  # own.
+  # the two passwords as the services are, and the folder they are in, for each account's own. One
+  # that still runs from a start that was stopped is made anew too, where the site has changed since.
   person:
+    labels: *made-anew
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -51,7 +53,7 @@ services:
     restart: "no"
     cpu_shares: 1024
     mem_limit: 256m
-    user: ${KONZILO_PERSON:-}
+    user: ${KONZILO_PERSON_USER:-}
     group_add: ["1000"]
     command: ["node", "/konzilo/bin/konzilo-person.js"]
     secrets: [instance-password, account-password]
@@ -81,8 +83,9 @@ services:
     volumes:
       - *passwords
 
-  # Every password of a person's own is among the copied ones, whichever file of the site's gives the
-  # seed its secret.
+  # Each account's own password is among the copied ones, from the folder of the site's passwords
+  # alone, and no other secret the site's own files give the seed reaches it: `konzilo up` refuses
+  # such a password that lies elsewhere (src/developer/person-overlay.js).
   seed:
     depends_on:
       person: { condition: service_completed_successfully }

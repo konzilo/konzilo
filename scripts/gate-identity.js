@@ -205,7 +205,7 @@ export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n
       return { resolved: null, images: null, packages: null, ms: Date.now() - began };
     }
     // The site's settings, which name its project and its images, are read once its folder holds them.
-    const env = siteComposeEnvironment({ site: directory, env: shell });
+    const env = siteComposeEnvironment({ site: directory, env: shell, user: null });
     try {
       resolved = resolvedFrom(JSON.parse(readFileSync(join(clone, 'package-lock.json'), 'utf8')));
     } catch {

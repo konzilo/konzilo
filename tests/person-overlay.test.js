@@ -65,10 +65,11 @@ test('gives the services a password is given the copied ones, and leaves them ev
 
 // Compose makes a container anew where its configuration has changed, so that what has changed of
 // the site reaches a service that read it as it started.
-test('makes every service that runs on and reads the site anew at a start where the site has changed', () => {
+// And `person` itself, which may still run from a start that was stopped, copying the site as it was.
+test('makes every service that runs on and reads the site anew at a start where the site has changed, and the person\'s container', () => {
   const runsOn = readsSite.filter((name) => name !== 'seed' && !(base[name].profiles ?? []).includes('tools'));
   assert.deepEqual([...runsOn].sort(), ['backup', 'builder', 'editors', 'preview', 'sources', 'visitors']);
-  for (const [name, service] of Object.entries(overlay)) assert.deepEqual(service.labels, runsOn.includes(name) ? { 'konzilo.site-state': '${KONZILO_SITE_STATE:-}' } : undefined, name);
+  for (const [name, service] of Object.entries(overlay)) assert.deepEqual(service.labels, [...runsOn, 'person'].includes(name) ? { 'konzilo.site-state': '${KONZILO_SITE_STATE:-}' } : undefined, name);
 });
 
 test('gives no service a right it lacked, and the person\'s container none but to read its files and write the two volumes', () => {
@@ -76,7 +77,7 @@ test('gives no service a right it lacked, and the person\'s container none but t
   for (const [name, service] of Object.entries(others)) {
     assert.deepEqual(Object.keys(service).filter((key) => !['depends_on', 'labels', 'secrets', 'volumes'].includes(key)), [], name);
   }
-  assert.equal(person.user, '${KONZILO_PERSON:-}');
+  assert.equal(person.user, '${KONZILO_PERSON_USER:-}');
   // The containers' group, whose the copy is, as the volumes' folders are (compose/builder/Dockerfile).
   assert.deepEqual(person.group_add, ['1000']);
   assert.deepEqual(person.cap_drop, ['ALL']);

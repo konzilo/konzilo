@@ -7,13 +7,13 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
 import { Refusal } from '../archive/refusal.js';
-import { readableByAll } from '../launcher/readable.js';
-import { coreOf, pinsOf, siteCompose, siteComposeEnvironment } from '../site-compose.js';
+import { pinsOf, siteCompose, siteComposeEnvironment } from '../site-compose.js';
 import { packagesRefusal } from '../site-packages.js';
+import { composeTooOld, hasOverlay, letContainersRead, passwordElsewhere } from './person-overlay.js';
 import { thisPerson, userOn } from './person.js';
 
 // What a site's local copy will not do, said in plain words.
@@ -71,35 +71,27 @@ export function projectOf(site, env) {
 // Compose's command `args` on the site at `site`, in the environment `env`, its streams this
 // process's, for `person`, or for their `user` in a container, as userOn() gives it: its exit status.
 export function composeOn(site, args, env, { person = thisPerson(), user = userOn({ site, env, person }) } = {}) {
+  if (user) letContainersRead(env);
   const done = spawnSync('docker', siteCompose(site, args), { cwd: site, env: siteComposeEnvironment({ site, env, user }), stdio: 'inherit' });
   if (done.error?.code === 'ENOENT') throw noDocker();
   if (done.error) throw done.error;
   return done.status ?? 1;
 }
 
-// Has the containers' user read the Compose files of the release in use, where a launcher that kept
-// them to the person took them. A checkout's stay as they are, and where the files are not the
-// person's to change, the container that cannot read one says so.
-function letContainersRead(env) {
-  if (!env.KONZILO_RELEASE) return;
-  try {
-    readableByAll(coreOf(env));
-  } catch (error) {
-    if (!['EPERM', 'EACCES', 'EROFS'].includes(error.code)) throw error;
-  }
-}
-
 // `konzilo up [<Compose's options>]`: starts the copy and waits for it, then says its addresses, for
-// `person`. Gives the exit status.
+// `person`. Where the services read a copy of the person's files, it refuses, with nothing started,
+// a Compose too old for that and a password the copy would not take. Gives the exit status.
 export function up(site, args, { env, log, say, person = thisPerson() }) {
   const user = userOn({ site: checkedSite(site, 'up'), env, person });
-  if (user) letContainersRead(env);
+  const settings = settingsIn(site, env);
+  const refused = user && (composeTooOld(env) ?? passwordElsewhere({ site, env, secrets: resolve(site, settings.KONZILO_SECRETS || 'local-secrets') }));
+  if (refused) throw new LocalCopyRefusal(refused);
   const status = composeOn(site, ['up', '--wait', ...args], env, { user });
   if (status !== 0) {
     log(`the local copy did not come up: docker compose up --wait exited ${status}; konzilo compose logs <service> says why`);
     return status;
   }
-  say(`${addressesOf(settingsIn(site, env)).join('\n')}\n`);
+  say(`${addressesOf(settings).join('\n')}\n`);
   return 0;
 }
 
@@ -118,10 +110,13 @@ function developing(site, env) {
 // on, not the settings' own alone, since Compose leaves the network and the volume of a service
 // whose profile is off, as a developer's `develop` is. A developer's command that still runs on the
 // site, as `konzilo dev` in another terminal, goes on, as Compose has it unless asked otherwise,
-// and `log(line)` says so, or that it ended, for `person`. Gives the exit status.
+// and `log(line)` says so, or that it ended, for `person`. The volumes of a person's own files are
+// the project's whoever stops it, as user 1000 who shares the site's folder and one Docker with them.
+// Gives the exit status.
 export function down(site, args, { env, log, person = thisPerson() }) {
   const before = developing(checkedSite(site, 'down'), env);
-  const status = composeOn(site, ['--profile', '*', 'down', ...args], env, { person });
+  const user = userOn({ site, env, person }) ?? (person.platform === 'linux' && hasOverlay(projectOf(site, env), env) ? { uid: person.uid, gid: person.gid } : null);
+  const status = composeOn(site, ['--profile', '*', 'down', ...args], env, { user });
   const still = before.length > 0 ? developing(site, env).map(({ container }) => container) : [];
   for (const { container, command } of before) {
     log(still.includes(container)

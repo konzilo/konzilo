@@ -3,12 +3,14 @@
 // passwords, for the containers' group to read and no one else.
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { chmodSync, chownSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 
 import { copyPasswords, copySite } from '../src/developer/person-copy.js';
+import { stateOf } from '../src/developer/site-standing.js';
 
 describe('the copy of a person\'s own', () => {
   let root;
@@ -121,9 +123,134 @@ describe('the copy of a person\'s own', () => {
     assert.notEqual(after[1], before[1], 'another file in its place');
   });
 
-  test('says which of the site\'s files it cannot read', { skip: process.getuid() === 0 && 'root reads every file' }, () => {
+  // As files unpacked from a package, which all have one moment, or put back with `cp -p`.
+  test('takes a file changed with the size and the moment it had', () => {
+    const moment = new Date('2020-01-01T00:00:00Z');
+    for (const [name, text] of [['kept.js', 'kept'], ['swapped.js', 'one']]) {
+      write(name, text);
+      utimesSync(join(site, name), moment, moment);
+    }
+    copySite({ from: site, to });
+    const kept = statSync(join(to, 'kept.js')).ino;
+    write('swapped.js', 'two');
+    utimesSync(join(site, 'swapped.js'), moment, moment);
+    copySite({ from: site, to });
+    assert.equal(readFileSync(join(to, 'swapped.js'), 'utf8'), 'two');
+    copySite({ from: site, to });
+    assert.equal(statSync(join(to, 'kept.js')).ino, kept, 'one that has not changed is left');
+  });
+
+  // The person's own fault to mend, a file that is not theirs to read, and Docker's, a volume that
+  // takes no more, are told apart, each with what to do.
+  const root0 = process.getuid() === 0 && 'root reads and writes every file';
+  const CLOSED = 'it belongs to another account, or its mode keeps you out (EACCES). Make it yours to read, and run the command again';
+  test('says which of the site\'s files it cannot read, whose it is, and what to do', { skip: root0 }, () => {
     write('src/private.js', 'x', 0o000);
-    assert.throws(() => copySite({ from: site, to }), { message: 'the site\'s src/private.js cannot be read: EACCES' });
+    assert.throws(() => copySite({ from: site, to }), { message: `the site's src/private.js cannot be read: ${CLOSED}` });
+    chmodSync(join(site, 'src/private.js'), 0o600);
+    chmodSync(join(site, 'src'), 0o000);
+    assert.throws(() => copySite({ from: site, to }), { message: `the site's src cannot be read: ${CLOSED}` });
+    chmodSync(join(site, 'src'), 0o700);
+    chmodSync(site, 0o000);
+    assert.throws(() => copySite({ from: site, to }), { message: `the site's folder cannot be read: ${CLOSED}` });
+    chmodSync(site, 0o700);
+  });
+
+  test('blames the copy, and not the site\'s file or password, where the volume takes none', { skip: root0 }, () => {
+    write('readable.js', 'x');
+    const given = join(root, 'given');
+    mkdirSync(given);
+    writeFileSync(join(given, 'account-password'), 'one');
+    chmodSync(to, 0o500);
+    try {
+      assert.throws(() => copySite({ from: site, to }), { message: 'the site\'s readable.js cannot be copied for the services: EACCES' });
+      assert.throws(() => copyPasswords({ given, folder: join(root, 'none'), to }), { message: 'the password file account-password cannot be copied for the services: EACCES' });
+      chmodSync(join(given, 'account-password'), 0o000);
+      assert.throws(() => copyPasswords({ given, folder: join(root, 'none'), to }), { message: `the password file account-password cannot be read: ${CLOSED}` });
+    } finally {
+      chmodSync(to, 0o700);
+    }
+  });
+
+  // Linux takes any bytes as a name, and Node gives one that is no UTF-8 changed, by which the file is
+  // not found. macOS takes no such name.
+  test('names a file whose name is not in UTF-8, rather than leave it out', { skip: process.platform !== 'linux' && 'this system takes no such name' }, () => {
+    write('public/ok.jpg', 'x');
+    writeFileSync(Buffer.concat([Buffer.from(join(site, 'public/bl')), Buffer.from([0xe5]), Buffer.from('.jpg')]), 'x');
+    assert.throws(() => copySite({ from: site, to }), { message: 'the site\'s public/bl\uFFFD.jpg has a name that is not in UTF-8, so the services cannot be given it. Give it another name, and run the command again' });
+  });
+
+  // `konzilo export` in one terminal while `konzilo up` copies in another.
+  test('leaves what another copy at work is writing, and takes away what one that was stopped left, once that is old', () => {
+    write('one.js', 'one');
+    const passwords = join(root, 'passwords');
+    const given = join(root, 'given');
+    for (const folder of [passwords, given]) mkdirSync(folder);
+    const beside = '.konzilo-0123456789ab';
+    for (const folder of [to, passwords]) writeFileSync(join(folder, beside), 'half');
+    const there = () => [to, passwords].map((folder) => existsSync(join(folder, beside)));
+    const copy = (now) => {
+      copySite({ from: site, to, now });
+      copyPasswords({ given, folder: join(root, 'none'), to: passwords, now });
+    };
+    copy();
+    assert.deepEqual(there(), [true, true]);
+    copy(() => Date.now() + 60 * 60 * 1000);
+    assert.deepEqual(there(), [false, false]);
+  });
+
+  test('ends with the whole site where two copy at once, neither failing the other', async () => {
+    for (let at = 0; at < 300; at += 1) write(`src/${at % 20}/${at}.js`, `file ${at}`);
+    const program = `import { copySite } from ${JSON.stringify(new URL('../src/developer/person-copy.js', import.meta.url).href)};
+      copySite(${JSON.stringify({ from: site, to })});`;
+    for (let turn = 0; turn < 5; turn += 1) {
+      const done = await Promise.all([0, 1, 2].map(() => new Promise((resolve) => {
+        const child = spawn(process.execPath, ['--input-type=module', '--eval', program], { stdio: ['ignore', 'ignore', 'pipe'] });
+        let said = '';
+        child.stderr.on('data', (chunk) => { said += chunk; });
+        child.on('close', (status) => resolve({ status, said }));
+      })));
+      assert.deepEqual(done, [0, 1, 2].map(() => ({ status: 0, said: '' })));
+      assert.equal(Object.keys(held()).length, 1 + 20 + 300);
+      assert.equal(readFileSync(join(to, 'src/7/27.js'), 'utf8'), 'file 27');
+      rmSync(join(to, 'src'), { recursive: true });
+    }
+  });
+
+  // What says how the site's files stand, by which Compose makes the services anew, and what the
+  // copy takes are one question, answered by one function.
+  test('takes a change wherever the site\'s state says another word, and none where it says the same', () => {
+    write('plain.js', 'one');
+    write('run.sh', 'x');
+    write('page.js', 'x');
+    symlinkSync('plain.js', join(site, 'link'));
+    const moment = new Date('2020-01-01T00:00:00Z');
+    utimesSync(join(site, 'plain.js'), moment, moment);
+    const stands = () => Object.fromEntries(Object.entries(held()).map(([path, mode]) => [path, mode.startsWith('->') || mode === '770' ? mode : `${mode} ${readFileSync(join(to, path), 'utf8')}`]));
+    const changes = {
+      'a file with the size and the moment it had': () => {
+        write('plain.js', 'two');
+        utimesSync(join(site, 'plain.js'), moment, moment);
+      },
+      'a link led elsewhere': () => {
+        rmSync(join(site, 'link'));
+        symlinkSync('page.js', join(site, 'link'));
+      },
+      'a file made executable': () => chmodSync(join(site, 'run.sh'), 0o700),
+      'a new folder with nothing in it': () => mkdirSync(join(site, 'empty')),
+      'a file gone': () => rmSync(join(site, 'page.js')),
+    };
+    copySite({ from: site, to });
+    for (const [what, change] of Object.entries(changes)) {
+      const [state, copy] = [stateOf(site), stands()];
+      assert.equal(stateOf(site), state, what);
+      copySite({ from: site, to });
+      assert.deepEqual(stands(), copy);
+      change();
+      assert.notEqual(stateOf(site), state, what);
+      copySite({ from: site, to });
+      assert.notDeepEqual(stands(), copy, what);
+    }
   });
 
   test('holds each password the services are given, and each person\'s of their own beside them, and no other file', () => {

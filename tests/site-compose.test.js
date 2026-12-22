@@ -137,7 +137,7 @@ describe('a site\'s Compose environment', () => {
         says(security);
         const env = of(person);
         assert.deepEqual(filesOf(env), [join(core, 'compose/compose.yaml'), join(core, 'compose/person.yaml')], `${person.uid}, ${security}`);
-        assert.equal(env.KONZILO_PERSON, user);
+        assert.equal(env.KONZILO_PERSON_USER, user);
       }
     });
 
@@ -150,7 +150,7 @@ describe('a site\'s Compose environment', () => {
         says(security);
         const env = of(person);
         assert.deepEqual(filesOf(env), [join(core, 'compose/compose.yaml')], `${person.platform} ${person.uid}, ${security}`);
-        assert.equal(env.KONZILO_PERSON, undefined);
+        assert.equal(env.KONZILO_PERSON_USER, undefined);
       }
       writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=www.example.com\n');
       rmSync(join(bin, 'asked'), { force: true });
@@ -161,7 +161,7 @@ describe('a site\'s Compose environment', () => {
         assert.equal(existsSync(join(bin, 'asked')), false);
         const given = environmentFor({ site, env: { KONZILO_CORE: core }, user: { uid: 1001, gid: 1001 } });
         assert.deepEqual(filesOf(given), release, 'whatever user is given');
-        assert.equal(given.KONZILO_PERSON, undefined);
+        assert.equal(given.KONZILO_PERSON_USER, undefined);
       } finally {
         rmSync(join(site, 'server.env'));
       }
@@ -176,6 +176,11 @@ describe('a site\'s Compose environment', () => {
       assert.equal(userOn({ site, env, person: root, owner: () => ({ uid: 1000, gid: 1000 }) }), null);
       assert.deepEqual(userOn({ site, env, person: root, owner: () => ({ uid: 1001, gid: 1500 }) }), { uid: 1001, gid: 1500 });
       assert.deepEqual(userOn({ site, env, person: root, owner: () => ({ uid: 0, gid: 0 }) }), { uid: 0, gid: 0 });
+    });
+
+    // To find it runs Docker, which a caller that only wants the settings has no need of.
+    test('is told whom by every caller', () => {
+      assert.throws(() => environmentFor({ site, env: { KONZILO_CORE: core } }), TypeError);
     });
 
     // Last, since a secret the site's own files give the seed is one more file of the person's.

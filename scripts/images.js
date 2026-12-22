@@ -144,8 +144,8 @@ function released(text, references) {
 }
 
 // The core's own Compose files, by what releaseCompose() and writeComposeAsset() call each: the
-// file every site runs, the server overlay, and the overlay of a local copy for a person whose
-// files the containers' user may not read, which no server uses (ADR 0011).
+// file every site runs, the server overlay, and the overlay of a local copy for a person on
+// Linux of another user ID than 1000, or whose Docker runs rootless, which no server uses (ADR 0011).
 const COMPOSE_FILES = { compose: 'compose/compose.yaml', server: 'compose/server.yaml', person: 'compose/person.yaml' };
 
 // The release's Compose files, `compose.yaml`, `server.yaml` and `person.yaml`, from the core's

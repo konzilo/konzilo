@@ -7,6 +7,7 @@
 // `.env`, as the server's own `docker compose` does.
 
 import { spawn, spawnSync } from 'node:child_process';
+import { letContainersRead } from '../developer/person-overlay.js';
 import { thisPerson, userOn } from '../developer/person.js';
 import { isLocalName } from '../local-names.js';
 import { heldSite } from '../update/site-hold.js';
@@ -68,6 +69,10 @@ export function composeEnvironment(folder, environment = process.env, { person =
 // throwaway containers.
 export function dockerOf({ folder, env: given = process.env, person }) {
   const env = composeEnvironment(folder, given, { person });
+  // Before anything is done, since an import or a restore takes the site's data away before the
+  // first container that reads one of the release's files.
+  const copied = Boolean(env.KONZILO_PERSON_USER);
+  if (copied) letContainersRead(env);
   // Docker's arguments, a Compose command's with the site's folder as its project's.
   const full = (args) => (args[0] === 'compose' ? siteCompose(folder, args.slice(1)) : args);
   // Its standard streams, with the open file by which this process holds the site, where it does, so
@@ -88,9 +93,9 @@ export function dockerOf({ folder, env: given = process.env, person }) {
   // depends on: where the services read a copy of the site's folder, that is brought up to now first
   // (compose/person.yaml).
   const programIn = (service, args) => {
-    if (env.KONZILO_PERSON) {
-      const copied = sync(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', 'person']);
-      if (copied.status !== 0) throw failed('copying the site\'s folder for the services', copied);
+    if (copied) {
+      const copying = sync(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', 'person']);
+      if (copying.status !== 0) throw failed('copying the site\'s folder for the services', copying);
     }
     return spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env, stdio: stdio() });
   };

@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
@@ -106,6 +106,14 @@ process.exitCode = await develop('run', ['check'], { folder: site, site, env: pr
   test('run no further where that folder cannot be made, with Compose\'s exit status', async () => {
     writeFileSync(join(bin, 'fails'), 'mkdir');
     assert.deepEqual(await run(['build'], { platform: 'linux', uid: 1001, gid: 1001 }), { status: 5, asked: [made(1001)] });
+  });
+
+  // As under `sudo`: what is given back is the folder's owner's, and a container's root, with no right
+  // of its own, could not write it.
+  test('run by whoever the site\'s folder is, where root starts them', async () => {
+    const { uid, gid } = statSync(site);
+    const asked = uid === 1000 ? ['run --rm develop build'] : [made(uid), `run --rm --user ${uid}:${gid} develop build`];
+    assert.deepEqual((await run(['build'], { platform: 'linux', uid: 0, gid: 0 })).asked, asked);
   });
 
   // Where Docker runs as the person, with no root, its containers' root is the person on the
