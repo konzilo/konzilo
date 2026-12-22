@@ -3,7 +3,8 @@
 // contents API, and a real build, with the real intake command, passes the deletion guard on exactly
 // what that run removes (ADR 0028, ADR 0079). A run is counted by what the site shows, so that one
 // made while an earlier removal waits for Forgejo to name its push, or is refused, is held where the
-// two together take most, and the guard then stops no build on them.
+// two together take most, and the guard then stops no build on them; and by what a build under way
+// brings to the site, also where that build takes longer than the run waits for it.
 
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
@@ -172,8 +173,11 @@ const newSite = () => {
   const store = openStore(join(root, 'service.sqlite'));
   const records = sourceRecords(store);
   const answers = [];
+  // What a second of a wait for a build is here.
+  const second = () => aMoment(20);
+  let pausing = second;
   let clock = new Date('2026-12-01T10:00:00Z');
-  const duty = sourceDuty({ store, site: () => siteDescription(described), forgejo: 'http://forgejo', repository: 'org/source', tokenOf: () => 'token', control: { run: async () => answers.shift() }, build: control, get, now: () => clock, warn: () => {}, pause: () => aMoment(20) });
+  const duty = sourceDuty({ store, site: () => siteDescription(described), forgejo: 'http://forgejo', repository: 'org/source', tokenOf: () => 'token', control: { run: async () => answers.shift() }, build: control, get, now: () => clock, warn: () => {}, pause: () => pausing() });
   const later = async () => {
     clock = new Date(clock.getTime() + 15 * 60_000);
     await duty.run();
@@ -193,19 +197,33 @@ const newSite = () => {
     remote,
     siteFolder,
     store,
-    // A build as the builder makes it, its mark standing meanwhile, with `work` done once it has read
-    // the source, or begun where it waits for the build to end.
-    buildDuring: async (work) => {
+    // A build as the builder makes it, its mark standing meanwhile, with `work` begun once it has read
+    // the source. It is over once `work` waits for it, or is done, and that wait lasts until it is;
+    // or, `longer` than any wait, only once `work` is done, every wait for it having run out. No
+    // clock says which, so that a loaded machine changes nothing. One that `fails` makes no site.
+    buildDuring: async (work, { longer = false, fails = false } = {}) => {
       let doing;
-      under.way = () => {
+      let waits;
+      let over;
+      const waiting = new Promise((go) => { waits = go; });
+      const ended = new Promise((go) => { over = go; });
+      pausing = longer ? async () => {} : () => {
+        waits();
+        return ended;
+      };
+      under.way = async () => {
         doing = work();
-        return Promise.race([doing, aMoment(300)]);
+        await (longer ? doing : Promise.race([doing, waiting]));
+        if (fails) throw new Error('no site was made');
       };
       control.building(true);
       const record = await build();
       under.way = async () => {};
       control.building(false);
-      return { record, did: await doing };
+      over();
+      const did = await doing;
+      pausing = second;
+      return { record, did };
     },
     // The source's next run, which gives `answer`: whether it was held, and what it wrote.
     run: async (answer) => {
@@ -531,6 +549,68 @@ describe('a removal made while an earlier one has not reached the site', () => {
       assert.equal(stopped, null, `the guard stops the build on what no Admin was asked: ${stopped?.reason}`);
       assert.equal(did.wrote, false);
       assert.deepEqual([count(did.held).count, count(did.held).total], [10, 18]);
+    }));
+
+    test(`of ${what} a build is bringing to the site that takes longer than the run waits for is counted by what that build brings`, () => settled(async (site) => {
+      await small(site, adding);
+      const { record, did } = await site.buildDuring(() => site.run(removes), { longer: true });
+      assert.equal(record.outcome, 'live');
+      assert.deepEqual([site.shownRows().length + site.published().length], [24], 'the build brought the twelve');
+      const { stopped } = await site.build();
+      assert.equal(stopped, null, `the guard stops the build on what no Admin was asked: ${stopped?.reason}`);
+      assert.equal(did.wrote, false);
+      assert.deepEqual([count(did.held).count, count(did.held).total], [10, 18]);
+      await confirmed(site, what === 'rows' ? { rows: 8, posts: 6 } : { rows: 6, posts: 8 });
+    }));
+  }
+
+  // Twelve posts and twelve rows more than the six of each the site shows, and a run that takes the
+  // first `count` of them away.
+  const twelve = { ...giving(...Array.from({ length: 12 }, (_, at) => release(`n${at}`))), rows: { 'share-price': { put: Array.from({ length: 12 }, (_, at) => ({ date: `2026-11-${10 + at}`, close: at })) } } };
+  const taking = (count) => ({ ...withdrawing(...Array.from({ length: count }, (_, at) => `n${at}`)), rows: { 'share-price': { remove: Array.from({ length: count }, (_, at) => ({ date: `2026-11-${10 + at}` })) } } });
+
+  test('of what a build that takes longer than any run waits for is bringing is counted with what an earlier run took of it, and an Admin\'s yes meanwhile holds for the build after', () => settled(async (site) => {
+    const NOTE = 'releases/0dd000000001.md';
+    site.save({ [NOTE]: '---\ntitle: A note\nslug: a-note\nstatus: draft\n---\nText.\n' }, 'edith');
+    await small(site, twelve);
+    const { record, did } = await site.buildDuring(async () => {
+      site.save({ [NOTE]: null }, 'edith');
+      await small(site, taking(8));
+      const asked = await site.run({ ...removing(1, 2), ...withdrawing('r1', 'r2') });
+      return { ...asked, confirmed: await site.confirm() };
+    }, { longer: true });
+    assert.equal(record.outcome, 'live');
+    const keys = [...Array.from({ length: 8 }, (_, at) => `n${at}`), 'r1', 'r2'];
+    assert.deepEqual(did, { held: { posts: { ...postsHeld(keys, 8), total: 18 }, datasets: [{ ...rowsHeld(10, 8)[0], total: 18 }] }, wrote: false, failure: null, confirmed: { written: true } }, 'the source\'s own posts, by the titles they had, and no one else\'s');
+    assert.deepEqual([site.shownRows().length, site.published().length], [18, 18]);
+    const { stopped, outcome } = await site.build();
+    assert.deepEqual([stopped, outcome], [null, 'live'], stopped?.reason);
+    assert.deepEqual([site.shownRows().length, site.published().length, site.control.grants()], [8, 8, []]);
+  }));
+
+  test('of posts a build that takes longer than the run waits for is bringing is counted with those whose withdrawal waits, which that build leaves on the site', () => settled(async (site) => {
+    site.naming.late = true;
+    await small(site, withdrawing('r1', 'r2'));
+    site.naming.late = false;
+    await small(site, { posts: twelve.posts });
+    const { did } = await site.buildDuring(() => site.run({ posts: taking(8).posts }), { longer: true });
+    assert.equal(site.published().length, 18);
+    assert.equal(did.wrote, false);
+    assert.deepEqual([did.held.posts.count, did.held.posts.total, did.held.posts.earlier], [10, 18, 2]);
+    await confirmed(site, { rows: 6, posts: 8 });
+  }));
+
+  // The content repository holds what a build that fails at the site's pages has published there, and
+  // the deletion guard counts by it, though visitors never saw it.
+  for (const { when, longer } of [{ when: 'while a build that then fails is under way for longer than it waits', longer: true }, { when: 'after a build that failed', longer: false }]) {
+    test(`of what that build was bringing, made ${when}, is asked about, and the build after it stopped by nothing`, () => settled(async (site) => {
+      await small(site, twelve);
+      const { record, did } = await site.buildDuring(async () => longer && site.run(taking(10)), { longer: true, fails: true });
+      assert.equal(record.outcome, 'failed');
+      const { held, wrote } = longer ? did : await site.run(taking(10));
+      assert.deepEqual([wrote, held?.posts.count, held?.posts.total, held?.datasets[0].count, held?.datasets[0].total], [false, 10, 18, 10, 18]);
+      await confirmed(site, { rows: 8, posts: 8 });
+      await small(site, removing(1));
     }));
   }
 });

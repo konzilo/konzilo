@@ -1,11 +1,11 @@
-// What a site's builds leave behind, in one folder that the builder and the service share:
-// the build request, the record of the last build, the code of a deletion an operator has
-// confirmed, an Admin's yes to each data source's run held back, when each data source last
-// succeeded, and the build log (ADR 0031); and what a purge needs of them, which the purge's own
-// program shares too (ADR 0078): two marks, one while a purge holds the builds back and one while
-// a build runs, so that neither runs while the other does, and when the last purge was done, by
-// which a backup tells a release built before it (ADR 0099). What the service asks of the purge's
-// program is in a folder the builder does not share (purge/control.js). Written whole and then
+// What a site's builds leave behind, in one folder that the builder and the service share: the build
+// request, the record of the last build, the code of a deletion an operator has confirmed, an Admin's
+// yes to each data source's run held back, the source commit the content repository is made from, when
+// each data source last succeeded, and the build log (ADR 0031); and what a purge needs of them, which
+// the purge's own program shares too (ADR 0078): two marks, one while a purge holds the builds back
+// and one while a build runs, so that neither runs while the other does, and when the last purge was
+// done, by which a backup tells a release built before it (ADR 0099). What the service asks of the
+// purge's program is in a folder the builder does not share (purge/control.js). Written whole and then
 // moved into place, so that a reader never meets half a file.
 
 import { randomBytes } from 'node:crypto';
@@ -19,6 +19,7 @@ const REQUEST = 'build-request';
 const RECORD = 'published.json';
 const CONFIRMED = 'confirmed-deletion';
 const GRANTED = 'granted';
+const CONTENT = 'content-source';
 const SUCCESSES = 'source-successes.json';
 const LOG = 'build-log.jsonl';
 const PURGING = 'purging';
@@ -123,6 +124,20 @@ export function buildControl(folder) {
       }
     },
 
+    // The source commit the content repository is made from, which a build notes as it commits there,
+    // before the release is made: the release's own, but where that build then failed, or was killed,
+    // and the site shows an earlier one. The deletion guard counts by the content repository, so the
+    // service counts a data source's run by both (ADR 0028). Null before a first.
+    noteContent: (commit) => whole(CONTENT, `${commit}\n`),
+    contentSource: () => {
+      try {
+        return readFileSync(place(CONTENT), 'utf8').trim() || null;
+      } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      }
+    },
+
     // When each data source last succeeded, as the service keeps it, { <name>: <moment> }, which the
     // service writes after each success, and which a build hands the site's build, so that a
     // template can say how new a source's data is (ADR 0079); {} before a first.
@@ -180,6 +195,28 @@ export function buildControl(folder) {
     },
     building: (now) => (now ? whole(BUILDING, '') : rmSync(place(BUILDING), { force: true })),
     isBuilding: () => existsSync(place(BUILDING)),
+    // The builder says which source commit the build under way has read, in the mark that says it
+    // builds, so that the one never outlives the other: a build that fails takes both away, and so
+    // does the builder's next start after one that was killed. It says so again where it reads the
+    // source again, and nothing where no mark stands.
+    buildingFrom: (commit) => {
+      if (existsSync(place(BUILDING))) whole(BUILDING, commit);
+    },
+    // What the builds not over yet bring to the site, in the order they come: the source commit the
+    // one under way has read, and null, for the source as it stands, where one is asked for or the
+    // one under way does not say what it has read; none where neither is so. The request is looked
+    // for first, since the builder marks that it builds before it takes the request, so that no
+    // build is missed between the two.
+    coming: () => {
+      const asked = existsSync(place(REQUEST));
+      let from = null;
+      try {
+        from = readFileSync(place(BUILDING), 'utf8').trim();
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+      return [...(from ? [from] : []), ...(asked || from === '' ? [null] : [])];
+    },
     // When the last purge was done, which the purge's program notes while it still holds the
     // builds, so that a collection of the site's parts tells a release in use built before it,
     // which may hold what it took (ADR 0099); null before a first.
