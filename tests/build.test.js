@@ -666,6 +666,37 @@ describe('a build', () => {
     assert.deepEqual(site.seen.warned, [`A command of the build took too long, so the build runs once more from the start: ${STOPPED_WORDS}`]);
   });
 
+  // The service counts a data source's run made meanwhile by it (ADR 0028).
+  test('says which source commit it has read, anew at its second try, for as long as the mark that it builds stands, and no longer', async () => {
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
+    const head = () => execFileSync('git', ['rev-parse', 'main'], { cwd: site.remote.source, encoding: 'utf8', env: ENV }).trim();
+    const coming = [];
+    let saved = null;
+    const astro = tooLong(async () => {
+      coming.push(site.control.coming());
+      return site.astro();
+    }, 1, () => {
+      coming.push(site.control.coming());
+      saved = site.save({ 'articles/aaaaaaaaaaaa.md': post('first', {}, 'New words.') });
+    });
+    const first = head();
+    assert.deepEqual(site.control.coming(), []);
+    site.control.request();
+    assert.deepEqual(site.control.coming(), [null], 'one asked for reads the source as it stands once it begins');
+    site.control.building(true);
+    site.control.takeRequest();
+    assert.deepEqual(site.control.coming(), [null], 'and so does one that has not read it yet');
+    await site.build({ astro })();
+    assert.deepEqual(coming, [[first], [saved]]);
+    site.control.request();
+    assert.deepEqual(site.control.coming(), [saved, null]);
+    site.control.takeRequest();
+    site.control.building(false);
+    assert.deepEqual(site.control.coming(), []);
+    await site.build()();
+    assert.equal(site.control.isBuilding(), false, 'a build no one marks leaves no mark');
+  });
+
   test('records a build whose site\'s build takes too long twice as failed, with a reason of its own, and keeps the release', async () => {
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
     await site.build()();

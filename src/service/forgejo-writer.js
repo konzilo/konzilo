@@ -27,17 +27,18 @@ export class SavesPaused extends Error {
 // `the feed reader`. `get`: what reaches Forgejo. `pause(ms)`: a wait before a save is made again.
 // `paused()`: whether an Admin's purge waits or runs, which a save would start again (ADR 0078).
 //
-// Gives { fileOf(path, ref), listed(folder), slugsIn(folder), textOf(entry), forget(), commit(changes,
-// message) }: `fileOf` a file as the branch holds it, or as the commit `ref` held it, { text, sha },
-// or null where it holds none; `listed` what a folder holds, each { type, path, sha } as Forgejo
-// lists it, none where there is no such folder; `slugsIn` the slugs the posts in a folder hold, each
-// file read once for each version of it; `textOf` the text of a file listed, read once for each
-// version of it until `forget` lets go of every text read, as each run does once it is over; and
-// `commit` one commit of `changes`, each { path, text } to write, { path, bytes } to make where the
-// branch holds no file there, as an original, whose name holds its hash, or { path, gone: true } to
-// delete, of which only those that change anything are sent, and none where none does: it gives
-// { sha }, the commit made, `sha` null where Forgejo's answer did not name it, or null where it made
-// none. It throws where it cannot, SavesPaused while a purge waits or runs.
+// Gives { fileOf(path, ref), listed(folder, ref), slugsIn(folder), textOf(entry), forget(),
+// commit(changes, message) }: `fileOf` a file as the branch holds it, or as the commit `ref` held
+// it, { text, sha }, or null where it holds none; `listed` what a folder holds, or held at `ref`,
+// each { type, path, sha } as Forgejo lists it, none where there is no such folder; `slugsIn` the
+// slugs the posts in a folder hold, each file read once for each version of it; `textOf` the text
+// of a file listed, as the branch holds it, read once for each version of it until `forget` lets go
+// of every text read, as each run does once it is over; and `commit` one commit of `changes`, each
+// { path, text } to write, { path, bytes } to make where the branch holds no file there, as an
+// original, whose name holds its hash, or { path, gone: true } to delete, of which only those that
+// change anything are sent, and none where none does: it gives { sha }, the commit made, `sha` null
+// where Forgejo's answer did not name it, or null where it made none. It throws where it cannot,
+// SavesPaused while a purge waits or runs.
 export function forgejoWriter({ forgejo, repository, token, who, get = fetch, pause, paused = () => false }) {
   const asked = (path, init = {}) => get(`${forgejo}/api/v1/repos/${repository}${path}`, { ...init, headers: { ...init.headers, authorization: `token ${token}` } });
 
@@ -60,8 +61,8 @@ export function forgejoWriter({ forgejo, repository, token, who, get = fetch, pa
     return { text: Buffer.from(content ?? '', 'base64').toString('utf8'), sha };
   };
 
-  const listed = async (folder) => {
-    const answer = await asked(`/contents/${encodedPath(folder)}?ref=${BRANCH}`);
+  const listed = async (folder, ref = BRANCH) => {
+    const answer = await asked(`/contents/${encodedPath(folder)}?ref=${encodeURIComponent(ref)}`);
     if (!answer.ok) await answer.arrayBuffer().catch(() => {});
     if (answer.status === 404) return [];
     if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} for ${folder}`);
