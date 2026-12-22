@@ -91,8 +91,9 @@ export function countShown(names, count, values = {}) {
   return wordsShown({ name, values: { ...values, number: { number: count } } });
 }
 
-// What a held run's count holds that went before that run and the site still shows, as while Forgejo
-// has not named who pushed an earlier one, so that the Admin is told of both.
+// What a held run's count holds that went before that run in a change not published yet, as while
+// Forgejo has not named who pushed an earlier one, or a build under way brings what it took away,
+// which the site may never have shown, so that the Admin is told of both.
 export const earlierPostsShown = (earlier) => countShown({ one: 'sources.heldEarlierPosts.one', other: 'sources.heldEarlierPosts.other' }, earlier);
 const earlierRowsShown = (earlier) => countShown({ one: 'sources.heldEarlierRows.one', other: 'sources.heldEarlierRows.other' }, earlier);
 

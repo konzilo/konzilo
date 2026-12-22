@@ -31,8 +31,8 @@ test('a run held back tells what went before it, below the posts and beside the 
   const titles = ['One', 'Two', 'Three', 'Four'];
   const both = await drawn({ posts: { count: 4, total: 6, titles, earlier: 2 }, datasets: [{ name: 'share-price', label: 'Share price', count: 4, total: 6, earlier: 1 }] });
   assert.ok(both.lines.includes('It would withdraw 4 of its 6 posts:'));
-  assert.ok(both.lines.includes('That includes 2 posts withdrawn before this run, which the site still shows.'));
-  assert.deepEqual(both.items, [...titles, 'Share price: it would remove 4 of the dataset’s 6 rows. That includes 1 row removed before this run, which the site still shows.']);
+  assert.ok(both.lines.includes('That includes 2 posts withdrawn before this run, a change not published yet.'));
+  assert.deepEqual(both.items, [...titles, 'Share price: it would remove 4 of the dataset’s 6 rows. That includes 1 row removed before this run, a change not published yet.']);
   const alone = await drawn({ posts: { count: 4, total: 6, titles }, datasets: [{ name: 'share-price', label: 'Share price', count: 4, total: 6 }] });
   assert.ok(!alone.lines.some((line) => /before this run/.test(line)));
   assert.equal(alone.items.at(-1), 'Share price: it would remove 4 of the dataset’s 6 rows.');

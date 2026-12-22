@@ -29,16 +29,19 @@ import { join } from 'node:path';
 import { AddressSilence, listedReleases } from '../launcher/address.js';
 import { HANDED, HOLDS_SITE, keyFileOf, runCommand } from '../launcher/main.js';
 import { compareMajors, compareVersions, majorOf, releaseToTake, versionOf } from '../launcher/pick.js';
+import { shellWord } from '../launcher/shell-word.js';
 import { SignatureRefusal } from '../launcher/signatures.js';
 import { LauncherRefusal, siteOf } from '../launcher/site.js';
 import { commandOf, coreOf, failedReleases, FetchFailure, fetchRelease, nodeFromImage, holdRelease, recordFailed, recordUse, siteRecord, stored, storeOf } from '../launcher/store.js';
+import { stashAsPatch } from '../archive/changes-aside.js';
 import { Refusal } from '../archive/refusal.js';
+import { trackedChanges } from '../archive/site-repository.js';
 import { coreVersion } from '../archive/version.js';
 import { holdsOwnTemplates } from '../built-in-templates.js';
-import { shellWord } from './shell-word.js';
 import { gitOf } from './site-git.js';
 import { endUnfinishedUpdate } from './stopped-update.js';
 import { unfinishedUpdate } from './update-mark.js';
+import { way } from './way.js';
 
 // What keeps a command from the release it is to be handed to, said in plain words, nothing of the
 // site's changed.
@@ -149,6 +152,13 @@ export async function releaseForData({ major, core, why, what, say = () => {}, .
 // which takes them.
 export const handedArgs = ([command, ...rest]) => [command, ...(rest.includes('--replace') ? [] : ['--replace']), ...rest];
 
+// The option `--key` of a restore's arguments `args`, as it was given, for the commands to be typed
+// before it, which check the same images.
+const keyOf = (args) => args.flatMap((one, index) => (one === '--key' ? args.slice(index, index + 2) : one.startsWith('--key=') ? [one] : []));
+
+// `konzilo` with `args`, as it is typed.
+const typed = (...args) => ['konzilo', ...args].map(shellWord).join(' ');
+
 // Runs the command `args` by the release `version` the store `store` holds, in `cwd`, with `env`
 // and the release's own settings, KONZILO_RELEASE and KONZILO_CORE, and KONZILO_HANDED_ON, by which
 // it hands the command on to no newer one, on Node from its image where `server` is set, by `run`,
@@ -170,7 +180,7 @@ export function handOver({ store, version, args, cwd, env, server = true, held =
 //                     use where the site's files name a newer major, or the one in use did not come
 //                     up on the site: how it ended there, or null where this release goes on
 //   files             what importSite() takes another release by: releaseOf(major), laterOf({ core,
-//                     takesFiles }) and takingFiles()
+//                     takesFiles, changedAlone, runs }) and takingFiles()
 //   toRelease(other)  hands the command to the release `other`, an OtherMajor or a LaterRelease,
 //                     names, nothing changed yet: how it ended there
 //   done(manifest, again)  records this release as the one in use, once the command has passed, and
@@ -242,19 +252,30 @@ export function commandHandOver({ folder, args, env = process.env, running = cor
       return to(instead.version, args);
     },
     files: released ? {
-      releaseOf: (major) => orRefused(() => releaseForFiles({ ...taking(), major, what })),
-      async laterOf({ core, takesFiles }) {
+      async releaseOf(major) {
+        const version = await orRefused(() => releaseForFiles({ ...taking(), major, what }));
+        const aside = compareVersions(version, running) < 0 ? await stashAsPatch(folder) : null;
+        if (aside) throw new HandOverRefusal(`Konzilo ${version}, an earlier release than this, takes the ${what}, whose site files name ${major}, and it counts what git stash keeps as work of the folder's own, which it does not replace. Nothing is changed. ${aside}`);
+        return version;
+      },
+      async laterOf({ core, takesFiles, changedAlone, runs }) {
         const why = `the ${what} was made by Konzilo ${core}, whose data Konzilo ${running}, the release in use, cannot read`;
         const { major: named } = await orRefused(() => siteOf(folder));
         const major = majorOf(core);
         if (!takesFiles && major !== named) {
           const repository = gitOf(folder).remote() !== null;
           const developers = repository || holdsOwnTemplates(folder);
-          throw new HandOverRefusal([
-            `${why}, and the site's files name ${named}, another major than that of Konzilo ${core}, ${major}, so nothing is changed. ${developers ? `Once the site's developer has named ${major}${repository ? ' in its repository' : ''}, as engines.konzilo in package.json, run:` : `To take the site to ${major} first, run:`}`,
-            `  konzilo update${developers ? '' : ` --major ${major}`}`,
-            `  ${['konzilo', ...args].map(shellWord).join(' ')}`,
-          ].join('\n'));
+          const said = (what, ...commands) => new HandOverRefusal(`${why}, and the site's files name ${named}, another major than that of Konzilo ${core}, ${major}, so nothing is changed. ${way(what, ...commands)}${commands[0] === 'git stash' ? '\nThe changes come back by git stash pop' : ''}`);
+          if (changedAlone.length > 0) throw said(`The ${what}'s own files would take the place of this folder's, which konzilo new-site made, but these have been changed by hand since: ${changedAlone.join(', ')}. To set those changes aside, and have the ${what}'s files taken, run:`, 'git stash', typed(...(command === 'restore' ? handedArgs(args) : args)));
+          // The update it is first to take refuses over changes no commit holds, and on a site that does
+          // not run, which a start gives data of its own. A folder Git cannot read has none to name.
+          const changed = await trackedChanges(folder).catch(() => []);
+          const start = runs ? [] : [typed('start', ...keyOf(args))];
+          const update = [...start, typed('update', ...keyOf(args), ...(developers ? [] : ['--major', major])), typed(...(runs && command === 'import' ? args : handedArgs(args)))];
+          const take = `${runs ? 'take the site' : 'start the site, since an update takes a backup of a site that runs, and take it'} to ${major} first`;
+          const naming = `Once the site's developer has named ${major}${repository ? ' in its repository' : ''}, as engines.konzilo in package.json`;
+          if (changed.length > 0) throw said(`These files have been changed by hand too, in no commit, which an update refuses: ${changed.join(', ')}. ${developers ? `${naming}${repository ? '' : ', in a commit'}, run this, which sets those changes aside:` : `To set those changes aside, ${runs ? 'and ' : ''}${take}, run:`}`, 'git stash', ...update);
+          throw said(developers ? `${naming}, run:` : `To ${take}, run:`, ...update);
         }
         return { version: await orRefused(() => releaseForData({ ...taking(), major, core, why, what: `${what === 'backup' ? 'a' : 'an'} ${what}` })), why };
       },

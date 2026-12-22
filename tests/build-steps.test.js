@@ -193,7 +193,10 @@ describe('a build with migration steps', () => {
       'stories/cccccccccccc.md': story('later', { status: 'scheduled', date: '2030-01-01T08:00:00Z', place: 'Turku, Finland' }),
     }, { '0001-split-place.js': SPLIT });
     const before = site.head();
+    site.control.building(true);
     const record = await site.build();
+    assert.deepEqual(site.control.coming(), [site.head()], 'the build says that it has read what the steps saved');
+    site.control.building(false);
     assert.equal(record.reason, null);
     assert.equal(site.saves.length, 1);
     assert.match(site.saves[0].message, /0001-split-place/);

@@ -72,13 +72,14 @@ const NEW_SITE_MESSAGE = new RegExp(`^${newSiteMessage('\\S+')}$`);
 
 // Whether the site's folder `folder` holds no commit but the one `konzilo new-site` made, whatever
 // its refs, and follows no repository, but one an update named and did not pass with, as the
-// install line makes one where no repository is named, whatever was changed in its files since.
+// install line makes one where no repository is named, whatever was changed in its files since, or
+// set aside by `git stash`, which keeps it whatever files the folder takes.
 export async function madeByNewSite(folder) {
   let remotes;
   let messages;
   try {
     ({ stdout: remotes } = await git(folder, ['remote']));
-    ({ stdout: messages } = await git(folder, ['log', '--format=%s', '--max-count=2', 'HEAD', `--exclude=refs/remotes/${UPDATE_REMOTE}/*`, '--all']));
+    ({ stdout: messages } = await git(folder, ['log', '--format=%s', '--max-count=2', 'HEAD', `--exclude=refs/remotes/${UPDATE_REMOTE}/*`, '--exclude=refs/stash', '--all']));
   } catch {
     // No repository, or one of no commit: nothing that command made.
     return false;
