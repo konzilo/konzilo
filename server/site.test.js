@@ -949,9 +949,12 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     // The snapshots listed in what a command said, whatever the signatures' check says beside them.
     const listed = (said) => said.split('\n').filter((line) => /^[0-9a-f]{8} {2}/.test(line));
     const list = 'konzilo restore --list';
-    const runs = [await headOn(), await inUse()];
+    // The commit the site is at, its files beside it, which eject would write its templates among, and
+    // the release it runs.
+    const changed = async () => live.run(`sudo -u konzilo git -C ${site} status --porcelain`, { quiet: true });
+    const runs = [await headOn(), await changed(), await inUse()];
     const store = await stored();
-    for (const command of ['konzilo start', 'konzilo update', 'konzilo import --replace site.konzilo', 'konzilo restore --replace']) {
+    for (const command of ['konzilo start', 'konzilo update', 'konzilo import --replace site.konzilo', 'konzilo restore --replace', 'konzilo eject']) {
       const { status, said } = await as(command);
       assert.equal(status, 1, said);
       assert.equal(said, `konzilo: ${command.split(' ').slice(0, 2).join(' ')} runs as the account that owns the site's folder, konzilo, so nothing is changed: run it so:\n  sudo -u konzilo -i sh -c 'cd ${site} && ${command}'\n`);
@@ -967,7 +970,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.equal(await stored(), store);
     // The command each is given, as it stands, by root, who may use sudo.
     assert.deepEqual(listed(await live.run(other.said.split('\n')[1], { quiet: true })), listed(said));
-    assert.deepEqual([await headOn(), await inUse()], runs);
+    assert.deepEqual([await headOn(), await changed(), await inUse()], runs);
   });
 
   // A newer major (ADR 0011, ADR 0013), on the second server, which the restore brought the site
