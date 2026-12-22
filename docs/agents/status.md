@@ -13,7 +13,7 @@ State at 2026-12-21. Overwrite when it changes; this is not a history. What was 
 
 ## Running
 
-Nothing. A run says here what it builds as it starts, and its close brings this file up to what is so.
+Package 04B3, #408, since 2026-12-22, on the branch `package-408`: #403 and #404 together, #405, #406 and #407 side by side, then one gate and one core release. A run says here what it builds as it starts, and its close brings this file up to what is so.
 
 ## Waiting
 
