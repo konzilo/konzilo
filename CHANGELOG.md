@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.43.1] – 2026-12-23
+
 ### Fixed
 
 - What people saved is no longer lost where an update was stopped as the previous version was being brought back, and the site was then opened again by hand, saved on, and taken down. The next `konzilo start` or `konzilo update` put the backup taken before the update in place of all of it, without a word. It now changes nothing, says why people may have saved since, or why that cannot be told, and gives the commands of each way on. This holds for updates made from this release on, since an update is made by the release the site ran before it. Where one from 0.43.0 was stopped, and the site has been opened since and is down, run `konzilo compose up --detach sources-proxy` before `konzilo start`, `konzilo update` or the install line: it starts one container, which reads none of the site's data, and they then change nothing either, and give the commands of each way on. (ADR 0013)
