@@ -1,0 +1,96 @@
+// What a developer's command does in Konzilo's image in its copy of the site's code (ADR 0011): makes
+// the copy, in the command's work folder, and builds the site's pages or runs a script of the site's
+// own there, what that wrote given back to the site's folder (bin/konzilo-develop.js). Several commands
+// may be in the one copy at a time (shared-copy.js): none makes it while a run is ending, and each
+// gives back only what it can tell for its own.
+
+import { cpSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { holdsOwnTemplates, templateEntries } from '../built-in-templates.js';
+import { prepareSiteCode } from '../site-code.js';
+import { runRequest } from './develop.js';
+import { ENDS } from './ending.js';
+import { filesOf } from './follow.js';
+import { clearParts, giveBack, standingOf } from './give-back.js';
+import { astroIn } from './in-image.js';
+import { runScript } from './script-end.js';
+import { sharedCopy } from './shared-copy.js';
+
+// The copy in the work folder `work`.
+export const copyIn = (work) => join(work, 'site');
+
+// That the copy could not be made, said in plain words.
+export class CopyNotReady extends Error {}
+
+// Makes the copy in `work` from the site's folder `site` as it now is, for the command whose part in it
+// is `shared` (shared-copy.js), a file gone from the site gone from the copy, with nothing of an earlier
+// build's in it. Gives { stood, laid, before }: how the site's files stood, as standingOf() gives them;
+// the entries the copy holds that are not the site's, Konzilo's built-in templates where the site has
+// none of its own; and the copy's files, as filesOf() gives them. The first and last where `gives` is
+// set alone, since only a run compares by them. A CopyNotReady where it could not be made.
+export function makeCopy(work, site, shared, { gives = false } = {}) {
+  return shared.makes(async (killed) => {
+    clearParts(site, killed);
+    const stood = gives ? standingOf(site) : null;
+    for (const built of ['dist', '.astro']) rmSync(join(copyIn(work), built), { recursive: true, force: true });
+    await prepareSiteCode(work, site, { content: true });
+    return { stood, laid: holdsOwnTemplates(site) ? [] : templateEntries(), before: gives ? filesOf(copyIn(work)) : null };
+  }).catch((error) => {
+    throw new CopyNotReady(`the site's code could not be made ready: ${error.message}`, { cause: error });
+  });
+}
+
+// Builds the site's pages by `builds`, Astro's build with `args`, in the copy in `work` of the site's
+// folder `site`, in the environment `env`, and gives them back to its `dist/`: the exit status.
+export async function buildInCopy(args, { work, site, env, log, builds = astroIn }) {
+  const shared = sharedCopy(work, { what: 'konzilo build', log });
+  await makeCopy(work, site, shared);
+  const status = await builds(copyIn(work), 'build', args, env);
+  if (status !== 0) return status;
+  await shared.ending();
+  const { since } = shared.met();
+  if (since !== null) {
+    log(`did not write the site's pages into its dist/, left as it is, since ${since} made the same copy of the site's code ready again while they were built, and some may lack: run konzilo build again`);
+    return 1;
+  }
+  rmSync(join(site, 'dist'), { recursive: true, force: true });
+  cpSync(join(copyIn(work), 'dist'), join(site, 'dist'), { recursive: true });
+  log('wrote the site\'s pages into its dist/');
+  shared.leaves();
+  return 0;
+}
+
+// Runs the site's own script that `args` ask for, as `konzilo run <args>` does, in the copy in `work`
+// of the site's folder `site`, in the environment `env`, and gives back what it wrote: its exit status,
+// or 1 where the script gave 0 and not all it did is given back. `log(line)` says what a person is
+// told, and `more` is runScript()'s own.
+export async function runInCopy(args, { work, site, env, log, ...more }) {
+  const { script, rest } = runRequest(args, site);
+  const copy = copyIn(work);
+  const shared = sharedCopy(work, { what: `konzilo run ${script}`, writes: true, log });
+  const { stood, laid, before } = await makeCopy(work, site, shared, { gives: true });
+  // From here to the end no signal ends this program itself, which has what the script wrote to give
+  // back, whole.
+  for (const signal of ENDS) process.on(signal, () => {});
+  const { status } = await runScript(copy, script, rest, env, { log, asked: () => shared.ending(), ...more });
+  const still = await shared.ending();
+  const { given, left, failed } = await giveBack({ copy, site, before, stood, laid, id: shared.id, sole: () => alone(shared.met()), still });
+  if (given.length > 0) log(`gave back to the site's folder what ${script} wrote, changed or removed: ${given.join(', ')}`);
+  if (left.length > 0) log(leftSaid(script, shared.met(), left));
+  for (const { path, why } of failed) log(`could not give back ${path}: ${why}`);
+  shared.leaves();
+  return status === 0 && left.length + failed.length > 0 ? 1 : status;
+}
+
+const alone = ({ beside, since }) => beside.length === 0 && since === null;
+
+// Why what `script` did to the files `left` is not given back, by the commands it `met` in the copy.
+function leftSaid(script, met, left) {
+  const did = `did not give back what ${script} changed or removed of these, left in the site's folder as they are, since`;
+  const why = alone(met) ? `they were changed there while ${script} ran; run it again` : [
+    ...(met.since === null ? [] : [`${met.since} made the same copy of the site's code ready again while ${script} ran; run it again`]),
+    ...(met.beside.length === 0 ? [] : [`${met.beside.join(' and ')} worked in the same copy of the site's code; run ${script} again once no other script of the site's runs`]),
+  ].at(-1);
+  return `${did} ${why}: ${left.join(', ')}`;
+}

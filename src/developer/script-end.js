@@ -49,8 +49,9 @@ const tell = (pid, signal) => {
 // its streams this process's, which is the leader of its group: { status, by }, its exit status, and
 // null, or the signal that asked for its end, whose status it then is. `time`: how long, in ms, it
 // has to end from then; `terminal`: whether its streams are a terminal's; `log(line)`: what is said
-// of a wait that lasts; `processes()`: every process there is, as processesHere() gives them.
-export async function runScript(folder, script, args, env, { time = TIME_TO_END, terminal = process.stdout.isTTY === true, log = () => {}, processes = processesHere } = {}) {
+// of a wait that lasts; `asked()`: called as a signal first asks for the end; `processes()`: every
+// process there is, as processesHere() gives them.
+export async function runScript(folder, script, args, env, { time = TIME_TO_END, terminal = process.stdout.isTTY === true, log = () => {}, asked: told = () => {}, processes = processesHere } = {}) {
   const npm = spawn('npm', ['run', '--silent', script, ...(args.length > 0 ? ['--', ...args] : [])], { cwd: folder, env, stdio: 'inherit' });
   const others = () => processes().filter(({ pid, group }) => group === process.pid && pid !== process.pid).map(({ pid }) => pid);
   let by = null;
@@ -63,6 +64,7 @@ export async function runScript(folder, script, args, env, { time = TIME_TO_END,
       by = signal;
       out = Date.now() + time;
       ask();
+      told();
       if (terminal && signal === 'SIGINT') return;
       const pids = others().filter((pid) => pid !== npm.pid);
       if (pids.length === 0) npm.kill(signal);

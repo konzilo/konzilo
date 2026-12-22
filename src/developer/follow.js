@@ -2,8 +2,8 @@
 // with the core and Astro from the image and, for a site with no templates of its own, Konzilo's
 // built-in templates laid in. `konzilo dev` keeps the copy following the site's folder, so that a
 // save reaches Astro's dev server, which reloads; `konzilo run` and `konzilo build` give back what
-// they wrote. Looked at by each file's size and moment, every so often, since a folder mounted from
-// another machine's file system tells of no change.
+// they wrote (give-back.js). Looked at by each file's size and moment, every so often, since a folder
+// mounted from another machine's file system tells of no change.
 
 import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -12,8 +12,16 @@ import { dirname, join, relative } from 'node:path';
 // local copy's settings and secrets, as the copy is made without them (compose/builder/prepare-site.sh).
 export const NEVER = ['node_modules', '.git', 'dist', '.astro', '.env', 'server.env', 'local-secrets'];
 
-// `folder`'s files, each by its path within it, to what tells it changed.
-export function filesOf(folder, { never = NEVER } = {}) {
+// The file a run writes beside the place of one it gives back, before it stands there, by the run's
+// `id` and a number of its own: never the site's.
+export const partOf = (id, number) => `.konzilo-${id}-${number}.part`;
+const PART = /^\.konzilo-[0-9a-f]{12}-\d+\.part$/;
+
+// What tells that a file has changed, by what lstat() says of it.
+export const stampOf = ({ size, mtimeMs }) => `${size}:${mtimeMs}`;
+
+// `folder`'s files, each by its path within it, to what `tells` says of it.
+export function filesOf(folder, { never = NEVER, tells = stampOf } = {}) {
   const files = new Map();
   const walk = (at) => {
     let entries;
@@ -24,12 +32,11 @@ export function filesOf(folder, { never = NEVER } = {}) {
     }
     for (const entry of entries) {
       const path = join(at, entry.name);
-      if (at === folder && never.includes(entry.name)) continue;
+      if ((at === folder && never.includes(entry.name)) || PART.test(entry.name)) continue;
       if (entry.isDirectory()) walk(path);
       else if (entry.isFile()) {
         try {
-          const { size, mtimeMs } = statSync(path);
-          files.set(relative(folder, path), `${size}:${mtimeMs}`);
+          files.set(relative(folder, path), tells(statSync(path)));
         } catch {
           // Gone while looked at: the next look sees it so.
         }
@@ -72,24 +79,4 @@ export function followSite({ site, copy, every = 300, changed = () => {} }) {
   };
   const timer = setInterval(look, every);
   return () => clearInterval(timer);
-}
-
-// Gives back to `site` what a run wrote, changed or removed in `copy` since `before`, its files as
-// filesOf() gave them; `laid`, the entries the copy holds that are not the site's, such as the
-// built-in templates, stay the copy's. Gives the paths given back.
-export function writeBack({ copy, site, before, laid = [] }) {
-  const now = filesOf(copy);
-  const ours = (path) => !laid.some((entry) => path === entry || path.startsWith(`${entry}/`));
-  const given = [];
-  for (const [path, stamp] of now) {
-    if (!ours(path) || before.get(path) === stamp) continue;
-    copyInto(copy, site, path);
-    given.push(path);
-  }
-  for (const path of before.keys()) {
-    if (!ours(path) || now.has(path)) continue;
-    rmSync(join(site, path), { force: true });
-    given.push(path);
-  }
-  return given;
 }
