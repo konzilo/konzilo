@@ -1,0 +1,265 @@
+// What a site's own script did in the copy of the site's code, given back to the site's folder (ADR
+// 0011), as if the script had run there: what it wrote, changed or removed, each file whole, and
+// nothing that a person has changed there since, nor anything on the strength of a copy that another
+// command has had its hands in.
+
+import assert from 'node:assert/strict';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
+
+import { partOf } from '../src/developer/follow.js';
+import { clearParts, entriesOf, giveBack, standingOf } from '../src/developer/give-back.js';
+
+const ID = '0123456789ab';
+let root;
+let site;
+let copy;
+let before;
+let stood;
+
+const write = (folder, path, text) => {
+  mkdirSync(dirname(join(folder, path)), { recursive: true });
+  writeFileSync(join(folder, path), text);
+};
+const read = (folder, path) => (existsSync(join(folder, path)) ? readFileSync(join(folder, path), 'utf8') : null);
+const files = (folder) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1)).sort();
+const back = (more = {}) => giveBack({ copy, site, before, stood, laid: ['src'], id: ID, ...more });
+
+// A site's folder, and the copy made of it, which holds the built-in templates besides, as the script
+// finds them.
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-give-back-')));
+  site = join(root, 'site');
+  copy = join(root, 'copy');
+  stood = null;
+  for (const folder of [site, copy]) {
+    write(folder, 'content/posts/a.md', 'first\n');
+    write(folder, 'content/posts/b.md', 'second\n');
+    write(folder, 'notes.txt', 'kept\n');
+    write(folder, 'package.json', '{}\n');
+  }
+  write(copy, 'src/pages/index.astro', 'built-in\n');
+  stood = standingOf(site);
+  before = entriesOf(copy);
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+test('gives back what a script wrote, changed or removed in the copy, and nothing it did not touch', async () => {
+  write(copy, 'generated/list.json', '[]\n');
+  write(copy, 'content/posts/a.md', 'rewritten\n');
+  rmSync(join(copy, 'notes.txt'));
+  write(copy, 'node_modules/.cache/x', 'cache\n');
+  write(copy, 'src/pages/index.astro', 'changed by the run\n');
+  const { given, left, failed } = await back();
+  assert.deepEqual({ given: given.sort(), left, failed }, { given: ['content/posts/a.md', 'generated/list.json', 'notes.txt'], left: [], failed: [] });
+  assert.deepEqual(files(site), ['content/posts/a.md', 'content/posts/b.md', 'generated/list.json', 'package.json'], 'the built-in templates laid in stay the copy\'s');
+  assert.equal(read(site, 'generated/list.json'), '[]\n');
+  assert.equal(read(site, 'content/posts/a.md'), 'rewritten\n');
+});
+
+// As where the command that made the copy again emptied it, or is laying the files in once more: before
+// the listing, or as it is done.
+test('removes and overwrites nothing where another command has made the copy, before it is listed or as it is', async () => {
+  const mine = files(site);
+  for (const answers of [[false, false], [true, false]]) {
+    rmSync(copy, { recursive: true });
+    write(copy, 'content/posts/a.md', 'fir');
+    write(copy, 'report.txt', 'new\n');
+    rmSync(join(site, 'report.txt'), { force: true });
+    const asked = [...answers];
+    const { given, left } = await back({ sole: () => asked.shift(), still: false });
+    assert.deepEqual({ given, left }, { given: ['report.txt'], left: ['content/posts/a.md'] });
+    assert.deepEqual(files(site), [...mine, 'report.txt'].sort());
+    assert.equal(read(site, 'content/posts/a.md'), 'first\n');
+  }
+});
+
+// As where a file is moved away and back, which `konzilo dev` takes out of the copy and puts there again.
+test('removes no file the copy has again by then', async () => {
+  rmSync(join(copy, 'notes.txt'));
+  let asked = 0;
+  const { given, left } = await back({ sole: () => {
+    asked += 1;
+    if (asked === 2) write(copy, 'notes.txt', 'kept\n');
+    return true;
+  } });
+  assert.deepEqual({ given, left }, { given: [], left: [] });
+  assert.equal(read(site, 'notes.txt'), 'kept\n');
+});
+
+// The site's own file is all there is of what the link took the place of.
+test('leaves what a script put a link in the place of, and names the link, which it does not give', async () => {
+  const posts = files(site);
+  mkdirSync(join(copy, 'kept'));
+  renameSync(join(copy, 'content/posts/a.md'), join(copy, 'kept/a.md'));
+  symlinkSync('../../kept/a.md', join(copy, 'content/posts/a.md'));
+  rmSync(join(copy, 'content/posts/b.md'));
+  symlinkSync('a.md', join(copy, 'content/posts/b.md'));
+  symlinkSync('notes.txt', join(copy, 'latest.txt'));
+  const { given, left, links, failed } = await back();
+  assert.deepEqual({ given, left, links, failed }, { given: ['kept/a.md'], left: [], links: ['content/posts/a.md', 'content/posts/b.md', 'latest.txt'], failed: [] });
+  assert.deepEqual(files(site), [...posts, 'kept/a.md'].sort());
+  assert.equal(read(site, 'content/posts/b.md'), 'second\n');
+});
+
+test('leaves every file of a folder that a script moved, and put a link to in its place', async () => {
+  const posts = files(site);
+  renameSync(join(copy, 'content/posts'), join(copy, 'content/2026'));
+  write(copy, 'content/2026/a.md', 'changed\n');
+  symlinkSync('2026', join(copy, 'content/posts'));
+  const { given, left, links } = await back();
+  assert.deepEqual({ given, left, links }, { given: ['content/2026/a.md', 'content/2026/b.md'], left: [], links: ['content/posts'] });
+  assert.deepEqual(files(site), ['content/2026/a.md', 'content/2026/b.md', ...posts].sort());
+});
+
+test('says nothing of a link of the site\'s own, and names it where the script removed it or wrote a file there', async () => {
+  for (const folder of [site, copy]) for (const name of ['one', 'two', 'three']) symlinkSync('notes.txt', join(folder, name));
+  stood = standingOf(site);
+  before = entriesOf(copy);
+  assert.deepEqual(await back(), { given: [], left: [], kept: [], links: [], failed: [] });
+  rmSync(join(copy, 'one'));
+  rmSync(join(copy, 'two'));
+  write(copy, 'two', 'a file\n');
+  assert.deepEqual(await back(), { given: [], left: [], kept: [], links: ['one', 'two'], failed: [] });
+  assert.ok(lstatSync(join(site, 'two')).isSymbolicLink());
+});
+
+// No right to list it, and none to reach what is in it.
+test('leaves the files of a folder that cannot be read, and names the folder', { skip: process.getuid() === 0 && 'root reads every folder' }, async () => {
+  const posts = files(site);
+  for (const mode of [0o300, 0o000]) {
+    chmodSync(join(copy, 'content/posts'), mode);
+    try {
+      const { given, left, links, failed } = await back();
+      assert.deepEqual({ given, left, links }, { given: [], left: [], links: [] });
+      assert.deepEqual(failed.map(({ path }) => path), ['content/posts']);
+      assert.match(failed[0].why, /the folder cannot be read/);
+    } finally {
+      chmodSync(join(copy, 'content/posts'), 0o755);
+    }
+    assert.deepEqual(files(site), posts);
+  }
+});
+
+test('names what a script removed too, where another worked in the copy and none makes it now', async () => {
+  rmSync(join(copy, 'notes.txt'));
+  assert.deepEqual(await back({ sole: () => false }), { given: [], left: ['notes.txt'], kept: [], links: [], failed: [] });
+  assert.equal(read(site, 'notes.txt'), 'kept\n');
+});
+
+test('leaves a file a person has changed, made or removed since, and says nothing of one that holds the same', async () => {
+  write(copy, 'content/posts/a.md', 'by the script\n');
+  write(site, 'content/posts/a.md', 'by the person\n');
+  write(copy, 'content/posts/b.md', 'by the script\n');
+  rmSync(join(site, 'content/posts/b.md'));
+  write(copy, 'made.txt', 'by the script\n');
+  write(site, 'made.txt', 'by the person\n');
+  write(copy, 'notes.txt', 'the same\n');
+  write(site, 'notes.txt', 'the same\n');
+  const { given, left } = await back();
+  assert.deepEqual({ given, left: left.sort() }, { given: [], left: ['content/posts/a.md', 'content/posts/b.md', 'made.txt'] });
+  assert.equal(read(site, 'content/posts/a.md'), 'by the person\n');
+  assert.equal(read(site, 'content/posts/b.md'), null);
+  assert.equal(read(site, 'made.txt'), 'by the person\n');
+});
+
+// `konzilo dev` takes a file out of the copy that it does not find in the site's folder, and puts it back
+// a moment later.
+test('says nothing of a save that konzilo dev has not yet brought to the copy, and leaves it', async () => {
+  write(copy, 'content/posts/a.md', 'a save\n');
+  write(site, 'content/posts/a.md', 'the save after it\n');
+  setTimeout(() => write(copy, 'content/posts/a.md', 'the save after it\n'), 300);
+  assert.deepEqual(await back(), { given: [], left: [], kept: [], links: [], failed: [] });
+  assert.equal(read(site, 'content/posts/a.md'), 'the save after it\n');
+});
+
+test('removes no file a person moved away and back, whose copy is gone', async () => {
+  renameSync(join(site, 'notes.txt'), join(site, 'aside.txt'));
+  rmSync(join(copy, 'notes.txt'));
+  await new Promise((go) => setTimeout(go, 20));
+  renameSync(join(site, 'aside.txt'), join(site, 'notes.txt'));
+  assert.deepEqual(await back(), { given: [], left: ['notes.txt'], kept: [], links: [], failed: [] });
+  assert.equal(read(site, 'notes.txt'), 'kept\n');
+});
+
+// `konzilo dev` brings the other text to the copy, and the person's own a look later. The file moved back
+// has its size and its time of writing as before.
+test('overwrites no file a person put another in the place of for a while', async () => {
+  renameSync(join(site, 'content/posts/a.md'), join(site, 'aside.md'));
+  write(copy, 'content/posts/a.md', 'a trial\n');
+  await new Promise((go) => setTimeout(go, 20));
+  renameSync(join(site, 'aside.md'), join(site, 'content/posts/a.md'));
+  assert.deepEqual(await back(), { given: [], left: ['content/posts/a.md'], kept: [], links: [], failed: [] });
+  assert.equal(read(site, 'content/posts/a.md'), 'first\n');
+});
+
+// A Mac's file system, as most are set up, takes the two names of each pair for one, and Linux's for two.
+test('gives a file the new name a script gave it, by its case alone or in another spelling of the same', async () => {
+  const pairs = [['a.md', 'A.md'], ['stra\u00dfe.md', 'strasse.md'], ['gro\u00df.md', 'GROSS.md'], ['\ufb01n.md', 'fin.md'], ['caf\u00e9.md', 'cafe\u0301.md']];
+  for (const folder of [site, copy]) for (const [old] of pairs) write(folder, `names/${old}`, `${old}\n`);
+  stood = standingOf(site);
+  before = entriesOf(copy);
+  for (const [old, now] of pairs) renameSync(join(copy, 'names', old), join(copy, 'names', now));
+  const { left, failed } = await back();
+  assert.deepEqual({ left, failed }, { left: [], failed: [] });
+  assert.deepEqual(files(join(site, 'names')), pairs.map(([, now]) => now).sort());
+  for (const [old, now] of pairs) assert.equal(read(site, `names/${now}`), `${old}\n`, now);
+});
+
+test('names a file it cannot write, gives back the rest, and leaves no part of any', async (t) => {
+  if (process.getuid() === 0) return t.skip('root writes anywhere');
+  write(copy, 'content/posts/a.md', 'rewritten\n');
+  write(copy, 'generated/list.json', '[]\n');
+  chmodSync(join(site, 'content/posts'), 0o555);
+  try {
+    const { given, left, failed } = await back();
+    assert.deepEqual({ given, left, failed: failed.map(({ path }) => path) }, { given: ['generated/list.json'], left: [], failed: ['content/posts/a.md'] });
+    assert.match(failed[0].why, /EACCES/);
+  } finally {
+    chmodSync(join(site, 'content/posts'), 0o755);
+  }
+  assert.equal(read(site, 'content/posts/a.md'), 'first\n');
+  assert.deepEqual(files(site).filter((path) => path.includes('.part')), []);
+});
+
+// Whoever reads the site's folder meanwhile, such as an editor or `konzilo dev`, finds each file as it was
+// or as it is, never cut.
+test('puts a file in its place whole, never in part', async () => {
+  const long = 'x'.repeat(64 << 20);
+  write(copy, 'content/posts/a.md', long);
+  const sizes = new Set();
+  let done = false;
+  const looks = (async () => {
+    while (!done) {
+      sizes.add(statSync(join(site, 'content/posts/a.md')).size);
+      await new Promise((go) => setImmediate(go));
+    }
+  })();
+  await back();
+  done = true;
+  await looks;
+  sizes.add(statSync(join(site, 'content/posts/a.md')).size);
+  assert.deepEqual([...sizes], ['first\n'.length, long.length]);
+});
+
+test('clears away the parts that a run killed as it gave back has left, and nothing else', () => {
+  const mine = files(site);
+  write(site, `content/posts/${partOf(ID, 12)}`, 'half');
+  write(site, `content/posts/${partOf('ba9876543210', 3)}`, 'half');
+  clearParts(site, [ID]);
+  assert.deepEqual(files(site), [...mine, `content/posts/${partOf('ba9876543210', 3)}`].sort(), 'another run\'s stay, which may be writing them');
+});
+
+test('clears those away past a folder that cannot be read', { skip: process.getuid() === 0 && 'root reads every folder' }, () => {
+  mkdirSync(join(site, 'closed'));
+  write(site, `posts/${partOf(ID, 1)}`, 'half');
+  chmodSync(join(site, 'closed'), 0o000);
+  try {
+    clearParts(site, [ID]);
+  } finally {
+    chmodSync(join(site, 'closed'), 0o755);
+  }
+  assert.deepEqual(files(site).filter((path) => path.endsWith('.part')), []);
+});

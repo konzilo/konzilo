@@ -9,30 +9,27 @@
 // configuration change; `build` Astro's build, its pages given back to the site's dist/; `run` the
 // site's own script, what it wrote given back to the site's folder, also where a signal ends it,
 // once it has had its time to end (src/developer/script-end.js). A signal ends the rest at once, and
-// gives nothing back.
+// gives nothing back. Several of them may be in the one copy at a time (src/developer/shared-copy.js).
 //
 //   node konzilo-develop.js dev [<option of astro dev>...]
 //   node konzilo-develop.js build [<option of astro build>...]
 //   node konzilo-develop.js run <script> [<argument>...]
 
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { UsageError } from '../src/archive/command.js';
 import { CONFIG_FILES } from '../src/astro/site-config.js';
-import { holdsOwnTemplates, templateEntries } from '../src/built-in-templates.js';
-import { filesOf, followSite, writeBack } from '../src/developer/follow.js';
-import { astroIn } from '../src/developer/in-image.js';
-import { DEV_PORT, runRequest } from '../src/developer/develop.js';
-import { ENDS } from '../src/developer/ending.js';
+import { DEV_PORT } from '../src/developer/develop.js';
+import { followSite } from '../src/developer/follow.js';
+import { buildInCopy, copyIn, CopyNotReady, makeCopy, runInCopy } from '../src/developer/in-copy.js';
 import { workFolderOf } from '../src/developer/person.js';
-import { runScript } from '../src/developer/script-end.js';
-import { prepareSiteCode } from '../src/site-code.js';
+import { sharedCopy } from '../src/developer/shared-copy.js';
 
 const SITE = '/site';
 const WORK = workFolderOf(process.getuid());
-const COPY = join(WORK, 'site');
+const COPY = copyIn(WORK);
 const DEMO_CONTENT = fileURLToPath(new URL('./konzilo-demo-content.js', import.meta.url));
 // Of the site's files, those whose change makes the copy again: what it installs, and what says
 // whether it has templates of its own.
@@ -41,59 +38,34 @@ const REMAKES = new Set(['package.json', 'package-lock.json', ...CONFIG_FILES]);
 const log = (line) => console.error(`konzilo: ${line}`);
 const env = { ...process.env, HOME: join(WORK, 'home'), ASTRO_TELEMETRY_DISABLED: '1' };
 
-// The copy made again from the site's folder as it now is, a file gone from the site gone from the
-// copy, with nothing of an earlier build's in it.
-async function prepared() {
-  for (const built of ['dist', '.astro']) rmSync(join(COPY, built), { recursive: true, force: true });
-  await prepareSiteCode(WORK, SITE, { content: true });
-  return holdsOwnTemplates(SITE) ? [] : templateEntries();
-}
-
 const [command, ...args] = process.argv.slice(2);
-let laid;
-try {
-  laid = await prepared();
-} catch (error) {
-  log(`the site's code could not be made ready: ${error.message}`);
-  process.exit(1);
-}
-
-if (command === 'build') {
-  const status = astroIn(COPY, 'build', args, env);
-  if (status === 0) {
-    rmSync(join(SITE, 'dist'), { recursive: true, force: true });
-    cpSync(join(COPY, 'dist'), join(SITE, 'dist'), { recursive: true });
-    log('wrote the site\'s pages into its dist/');
-  }
-  process.exit(status);
-}
-
-if (command === 'run') {
-  let request;
-  try {
-    request = runRequest(args, COPY);
-  } catch (error) {
-    log(error.message);
-    process.exit(2);
-  }
-  const { script, rest } = request;
-  const before = filesOf(COPY);
-  // From here to the end no signal ends this program itself, which has what the script wrote to give
-  // back, whole.
-  for (const signal of ENDS) process.on(signal, () => {});
-  const { status } = await runScript(COPY, script, rest, env, { log });
-  const given = writeBack({ copy: COPY, site: SITE, before, laid });
-  if (given.length > 0) log(`gave back to the site's folder what ${script} wrote: ${given.join(', ')}`);
-  process.exit(status);
-}
-
-if (command !== 'dev') {
+if (!['dev', 'build', 'run'].includes(command)) {
   log(`no such command: ${command ?? '(none)'}; dev, build or run <script>`);
   process.exit(2);
 }
 
+// Runs `act`, and ends this where the site's code could not be made ready, or `run` was asked for what
+// it cannot take.
+async function orEnd(act) {
+  try {
+    return await act();
+  } catch (error) {
+    if (!(error instanceof UsageError || error instanceof CopyNotReady)) throw error;
+    log(error.message);
+    process.exit(error instanceof UsageError ? 2 : 1);
+  }
+}
+
+if (command !== 'dev') {
+  const does = command === 'build' ? buildInCopy : runInCopy;
+  process.exit(await orEnd(() => does(args, { work: WORK, site: SITE, env, log })));
+}
+
 // Astro's dev server, on every address of the container, whose port Compose publishes on this
 // machine's alone; made again, with the copy, where the site's packages or configuration change.
+const shared = sharedCopy(WORK, { what: 'konzilo dev', follows: true, log });
+const made = () => orEnd(() => makeCopy(WORK, SITE, shared));
+await made();
 const port = process.env.KONZILO_PORT_DEV || DEV_PORT;
 let server = null;
 let remaking = null;
@@ -114,12 +86,7 @@ const stopped = () => new Promise((resolve) => {
 const remake = async (paths) => {
   log(`${paths.join(', ')} changed: making the site's code ready again`);
   await stopped();
-  try {
-    laid = await prepared();
-  } catch (error) {
-    log(`the site's code could not be made ready: ${error.message}`);
-    process.exit(1);
-  }
+  await made();
   start();
 };
 
@@ -127,6 +94,7 @@ start();
 const stop = followSite({
   site: SITE,
   copy: COPY,
+  paused: () => remaking !== null,
   changed: (paths) => {
     const remakes = paths.filter((path) => REMAKES.has(path));
     if (remakes.length === 0 || remaking) return;

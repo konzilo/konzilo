@@ -1,0 +1,212 @@
+// What a site's own script wrote, changed or removed in the copy of the site's code, given back to the
+// site's folder (ADR 0011), so that it is there as if the script had run there, and nothing else is
+// touched: a file of the site's folder that a person has changed, or removed, while the script ran
+// stays as they have it, for the script never saw what they did, and can be run again. Where another
+// command has made the copy, or a script of another run has worked in it, meanwhile (shared-copy.js),
+// it cannot be told whose doing a change there is, nor that a file there is whole, so that only what
+// the site's folder has no file for is given back.
+//
+// Each file is written beside its place and moved there once it is whole, so that none is ever half
+// there, however the run ends.
+
+import { closeSync, openSync, readdirSync, readSync, rmSync } from 'node:fs';
+import { copyFile, lstat, mkdir, rename, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+
+import { filesOf, NEVER, partOf, stampOf } from './follow.js';
+
+// How a file of the site's folder stands: { stamp, moment, node }, `moment` when it was last touched
+// in any way, moved among them, and `node` the file itself, whatever its name.
+const standing = (stat) => ({ stamp: stat.isFile() ? stampOf(stat) : 'no file', moment: stat.ctimeMs, node: stat.ino });
+
+// How each file of the site's folder `site` stands, by its path within it, for giveBack() to compare
+// with; taken before the copy is made, so that whatever a person does from then on is seen.
+export const standingOf = (site) => filesOf(site, { tells: standing });
+
+// The entries of the copy `copy`, for giveBack() to compare with: its files, its links, which are not
+// given back, and the folders in it that cannot be read, whose files nothing is known of.
+const LINK = 'a link to ';
+const UNREAD = 'the folder cannot be read';
+export const entriesOf = (copy) => filesOf(copy, { link: (to) => `${LINK}${to}`, unread: ({ code }) => `${UNREAD}: ${code}` });
+const isLink = (stamp) => stamp?.startsWith(LINK) === true;
+const isUnread = (stamp) => stamp?.startsWith(UNREAD) === true;
+
+async function standsAt(path) {
+  try {
+    return standing(await lstat(path));
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes(error.code)) return null;
+    throw error;
+  }
+}
+
+// Whether two files hold the same.
+function alike(one, other) {
+  const files = [];
+  try {
+    for (const path of [one, other]) files.push(openSync(path, 'r'));
+    const chunks = files.map(() => Buffer.alloc(1 << 16));
+    for (;;) {
+      const [first, second] = files.map((file, at) => readSync(file, chunks[at], 0, chunks[at].length, null));
+      if (first !== second || !chunks[0].subarray(0, first).equals(chunks[1].subarray(0, second))) return false;
+      if (first === 0) return true;
+    }
+  } catch {
+    return false;
+  } finally {
+    files.forEach(closeSync);
+  }
+}
+
+const pause = (ms) => new Promise((go) => setTimeout(go, ms));
+
+// How long `konzilo dev` may take to bring the copy to how a person has the site's folder, in ms, by its
+// looks (follow.js): a difference that is gone by then was no script's.
+const FOLLOWS = 1000;
+// How many files are written at a time, since a Mac's folder, as Docker mounts it, takes its time for
+// each step of each.
+const AT_ONCE = 8;
+// How long the giving back lasts before anything is said of it, in ms.
+const SAID_AFTER = 1000;
+
+// Whether `there`, a file as it stands now, or null, is the one that stood as `was`, untouched since: by
+// its last moment too, and as the same file, since one moved away and back, whose place another had
+// meanwhile, has its size and its time of writing as before.
+const isAsItStood = (there, was) => ['stamp', 'moment', 'node'].every((what) => there?.[what] === was?.[what]);
+
+// Gives back to `site` what a script did in `copy` since `before`, the copy's entries as entriesOf() gave
+// them, the site's then standing as `stood`, by standingOf(). `laid`: the entries the copy holds that
+// are not the site's, such as the built-in templates; `id`: the run's own; `sole()`: whether nothing
+// but this run's script has written in the copy; `still`: whether no command makes the copy now, so
+// that what is gone from it was removed; `followed`: whether a `konzilo dev` has kept the copy following
+// the site's folder since, which takes files out of it too, so that none is taken out of the site's
+// folder; `lasts(count)`: called with how many files it is about, where that takes more than
+// `saidAfter`, in ms. Gives { given, left, kept, links, failed }: the paths given back; those the script
+// did something to that is not, the site's folder left as it is; those it removed that are kept there
+// for `followed` alone; the links it made, changed or removed, or put something in the place of, which
+// are not given back either; and { path, why } for each that could not be, a folder that cannot be read
+// among them.
+export async function giveBack({ copy, site, before, stood, laid = [], id, sole = () => true, still = true, followed = false, lasts = () => {}, saidAfter = SAID_AFTER }) {
+  const trusted = sole();
+  const now = entriesOf(copy);
+  const whole = trusted && sole();
+  const within = (entries) => (path) => entries.some((entry) => path === entry || path.startsWith(`${entry}/`));
+  const isLaid = within(laid);
+  const changed = [...now].filter(([path, stamp]) => !isLaid(path) && before.get(path) !== stamp);
+  const missing = [...before].filter(([path]) => !isLaid(path) && !now.has(path));
+  const links = [
+    ...changed.filter(([path, stamp]) => isLink(stamp) || isLink(before.get(path))),
+    // Of a link missing it may be known no more than of a file: see take().
+    ...missing.filter(([, stamp]) => still && isLink(stamp)),
+  ].map(([path]) => path).sort();
+  const failed = changed.filter(([, stamp]) => isUnread(stamp)).map(([path, why]) => ({ path, why }));
+  // What was in a folder that is named so far, as a link to it or for one that cannot be read, is not
+  // named besides, nor looked for.
+  const isNamed = within([...links, ...failed.map(({ path }) => path)]);
+  const gone = new Set(missing.filter(([path, stamp]) => !isNamed(path) && !isLink(stamp) && !isUnread(stamp)).map(([path]) => path));
+  const given = [];
+  const left = [];
+  const kept = [];
+  let parts = 0;
+  // The parts being written, which go too where this process ends before they are moved into place.
+  const writing = new Set();
+  const clears = () => writing.forEach((part) => rmSync(part, { force: true }));
+  process.once('exit', clears);
+
+  // The name by which a file the script gave another name, such as one of another case, stands in the
+  // site's folder at `path` as `there`, where the file system takes the two names for one: found by the
+  // file itself, since only the file system knows which names those are.
+  const renamed = async (path, there) => {
+    if (!whole || there === null || stood.has(path)) return undefined;
+    const old = [...gone].find((one) => stood.get(one)?.node === there.node);
+    return old !== undefined && (await standsAt(join(site, old)))?.node === there.node ? old : undefined;
+  };
+
+  // Writes the copy's file at `path`, which stood as `stamp` when it was listed, into its place: whether
+  // it did, or left the site's folder as it is.
+  const place = async (path, stamp) => {
+    const from = join(copy, path);
+    const to = join(site, path);
+    const there = await standsAt(to);
+    const old = await renamed(path, there);
+    const was = stood.get(old ?? path);
+    const stays = (!whole && there !== null) || !isAsItStood(there, was);
+    // What `konzilo dev` has brought to the copy again is as the site's folder has it.
+    if ((stays || (followed && old === undefined)) && alike(from, to)) return null;
+    if (stays) return left;
+    const part = join(dirname(to), partOf(id, parts += 1));
+    writing.add(part);
+    try {
+      await mkdir(dirname(to), { recursive: true });
+      await copyFile(from, part);
+      // Whole only where the copy's file still stands as it did; and a save of a person's meanwhile is
+      // theirs.
+      if ((await standsAt(from))?.stamp !== stamp || !isAsItStood(await standsAt(to), was)) return left;
+      if (old !== undefined) {
+        await rename(join(site, old), to);
+        gone.delete(old);
+      }
+      await rename(part, to);
+      writing.delete(part);
+      return given;
+    } finally {
+      if (writing.has(part)) await rm(part, { force: true });
+      writing.delete(part);
+    }
+  };
+
+  // Takes the site's file at `path` away, as the script did the copy's, where it stands as it stood and
+  // the copy still has none.
+  const take = async (path) => {
+    const there = await standsAt(join(site, path));
+    if (there === null) return null;
+    if (!whole || !isAsItStood(there, stood.get(path)) || await standsAt(join(copy, path)) !== null) return still ? left : null;
+    if (followed) return kept;
+    await rm(join(site, path));
+    return given;
+  };
+
+  // `act(path, stamp)` on each of `files`, some at a time, each path then among what came of it.
+  const all = async (files, act) => {
+    const next = files.values();
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+      for (const [path, stamp] of next) {
+        try {
+          (await act(path, stamp))?.push(path);
+        } catch (error) {
+          failed.push({ path, why: error.message });
+        }
+      }
+    }));
+  };
+  const written = changed.filter(([path]) => !isNamed(path));
+  const long = setTimeout(lasts, saidAfter, written.length + gone.size);
+  await all(written, place);
+  await all([...gone].map((path) => [path]), take);
+  clearTimeout(long);
+  process.off('exit', clears);
+  if (left.length + kept.length > 0) await pause(FOLLOWS);
+  const unlike = (paths) => paths.filter((path) => !alike(join(copy, path), join(site, path))).sort();
+  return { given: given.sort(), left: unlike(left), kept: unlike(kept), links, failed };
+}
+
+// Removes from `site` the files that the runs `ids`, killed as they gave back, had not moved into place,
+// but in a folder that cannot be read, where no run can have written one.
+export function clearParts(site, ids) {
+  const theirs = ids.map((id) => partOf(id, 0).replace(/0\.part$/, ''));
+  const walk = (at) => {
+    let entries;
+    try {
+      entries = readdirSync(at, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (at === site && NEVER.includes(entry.name)) continue;
+      const path = join(at, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.isFile() && theirs.some((start) => entry.name.startsWith(start))) rmSync(path, { force: true });
+    }
+  };
+  if (theirs.length > 0) walk(site);
+}

@@ -1,7 +1,6 @@
 // A developer's copy of the site's folder in Konzilo's image (ADR 0011): `konzilo dev` runs Astro's
 // dev server in a copy that follows the site's folder, so that a save there reaches the dev server,
-// which reloads; and `konzilo run` and `konzilo build` give back to the site's folder what they wrote
-// in the copy, so that a script of the site's own writes where the developer looks.
+// which reloads. What `konzilo run` gives back is in developer-give-back.test.js.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { filesOf, followSite, writeBack } from '../src/developer/follow.js';
+import { filesOf, followSite, partOf } from '../src/developer/follow.js';
 
 let root;
 before(() => {
@@ -45,7 +44,7 @@ function pair(name) {
 
 test('lists a folder\'s files, leaving out what is never the site\'s own code or content', () => {
   const { site } = pair('lists');
-  for (const path of ['node_modules/x/index.js', '.git/HEAD', 'dist/index.html', '.astro/data.json', '.env', 'server.env', 'local-secrets/account-password']) write(site, path, 'x');
+  for (const path of ['node_modules/x/index.js', '.git/HEAD', 'dist/index.html', '.astro/data.json', '.env', 'server.env', 'local-secrets/account-password', `content/posts/${partOf('0123456789ab', 7)}`]) write(site, path, 'x');
   assert.deepEqual([...filesOf(site).keys()].sort(), ['content/posts/a.md', 'package.json']);
 });
 
@@ -66,21 +65,29 @@ test('follows a save, a new file and a removal in the site\'s folder, and leaves
   }
 });
 
-test('gives back to the site\'s folder what a run wrote, changed or removed in the copy, and nothing it did not touch', () => {
-  const { site, copy } = pair('gives-back');
-  write(site, 'notes.txt', 'kept\n');
-  write(copy, 'notes.txt', 'kept\n');
-  const before = filesOf(copy);
-  write(copy, 'generated/list.json', '[]\n');
-  write(copy, 'content/posts/a.md', 'rewritten\n');
-  rmSync(join(copy, 'notes.txt'));
-  write(copy, 'node_modules/.cache/x', 'cache\n');
-  write(copy, 'src/pages/index.astro', 'changed by the run\n');
-  const given = writeBack({ copy, site, before, laid: ['src'] });
-  assert.deepEqual(given.sort(), ['content/posts/a.md', 'generated/list.json', 'notes.txt']);
-  assert.equal(read(site, 'generated/list.json'), '[]\n');
-  assert.equal(read(site, 'content/posts/a.md'), 'rewritten\n');
-  assert.ok(!existsSync(join(site, 'notes.txt')));
-  assert.ok(!existsSync(join(site, 'node_modules')));
-  assert.ok(!existsSync(join(site, 'src')), 'the built-in templates laid in stay the copy\'s');
+// As `konzilo dev` does while it makes the copy again, which lays in what the site's folder held as that
+// began, a file that is gone since among it.
+test('looks on while it is paused, and then brings the copy all that was changed, made or removed meanwhile', async () => {
+  const { site, copy } = pair('paused');
+  write(site, 'content/posts/b.md', 'second\n');
+  write(copy, 'content/posts/b.md', 'second\n');
+  let paused = true;
+  const stop = followSite({ site, copy, every: 20, paused: () => paused });
+  try {
+    write(site, 'content/posts/a.md', 'saved\n');
+    write(site, 'content/posts/c.md', 'made\n');
+    write(site, 'content/posts/d.md', 'made, and removed\n');
+    rmSync(join(site, 'content/posts/b.md'));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(read(copy, 'content/posts/a.md'), 'first\n', 'nothing is brought there meanwhile');
+    write(copy, 'content/posts/d.md', 'made, and removed\n');
+    rmSync(join(site, 'content/posts/d.md'));
+    paused = false;
+    await until(() => !existsSync(join(copy, 'content/posts/b.md')), 'the look after it');
+    assert.equal(read(copy, 'content/posts/a.md'), 'saved\n');
+    assert.equal(read(copy, 'content/posts/c.md'), 'made\n');
+    assert.equal(existsSync(join(copy, 'content/posts/d.md')), false);
+  } finally {
+    stop();
+  }
 });

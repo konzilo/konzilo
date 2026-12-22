@@ -28,6 +28,8 @@ if (process.argv[2] === 'info') {
   console.log('[name=userns]');
   process.exit(0);
 }
+// The container is gone once Compose has ended.
+if (process.argv[2] === 'inspect') process.exit(1);
 const record = process.env.STAND_IN_CALLS;
 appendFileSync(record, JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }) + '\\n');
 const status = join(require('node:path').dirname(record), 'status');

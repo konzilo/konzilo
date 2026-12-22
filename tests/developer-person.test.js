@@ -38,6 +38,8 @@ if (args[0] === 'info') {
   console.log(readFileSync(beside('security'), 'utf8'));
   process.exit(0);
 }
+// The container is gone once Compose has ended.
+if (args[0] === 'inspect') process.exit(1);
 if (existsSync(beside('reads'))) appendFileSync(beside('inputs'), JSON.stringify(readFileSync(0, 'utf8')) + '\\n');
 appendFileSync(beside('calls'), JSON.stringify(args) + '\\n');
 process.exit(existsSync(beside('fails')) && args.includes(readFileSync(beside('fails'), 'utf8')) ? 5 : 0);
@@ -82,7 +84,7 @@ describe('a developer\'s commands in Konzilo\'s image', () => {
 
   // The work volume is the image's user's, so that user first makes a folder there that the person
   // may write in, `made`, and which is there already the next time.
-  const made = (uid) => `run --rm --entrypoint mkdir develop --parents --mode=1777 /work/${uid}`;
+  const made = (uid) => `run --rm --entrypoint mkdir develop --parents --mode=1777 /work/shared-1/${uid}`;
 
   test('run as the person on Linux, by the IDs of the person and of their group, in a folder of their own in the work volume', async () => {
     assert.deepEqual(await run(['build', '--verbose'], { platform: 'linux', uid: 1001, gid: 1001 }), { status: 0, asked: [made(1001), 'run --rm --user 1001:1001 develop build --verbose'] });
@@ -138,8 +140,10 @@ process.exitCode = await develop('run', ['check'], { folder: site, site, env: pr
   });
 });
 
-test('each person\'s copy of the site\'s code is in that folder, and the image\'s own user\'s in the volume itself', () => {
-  assert.equal(workFolderOf(1000), '/work');
-  assert.equal(workFolderOf(1001), '/work/1001');
-  assert.equal(workFolderOf(0), '/work/0');
+// Not in the volume itself, whose /work/site and /work/<uid>/site a command of an earlier release empties
+// with no look at who else is there.
+test('each person\'s copy of the site\'s code is in that folder, and the image\'s own user\'s in the one they all lie in', () => {
+  assert.equal(workFolderOf(1000), '/work/shared-1');
+  assert.equal(workFolderOf(1001), '/work/shared-1/1001');
+  assert.equal(workFolderOf(0), '/work/shared-1/0');
 });
