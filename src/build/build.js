@@ -258,9 +258,17 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
     // told here wrote is in the source this build reads.
     const succeeded = control.successes();
 
+    // The source brought up to date, and which commit it is, left for the service, which counts a data
+    // source's run made under a long build by what that build brings (ADR 0028).
+    const refreshed = async () => {
+      const commit = await source.refresh();
+      control.buildingFrom(commit);
+      return commit;
+    };
+
     let head;
     try {
-      head = await source.refresh();
+      head = await refreshed();
     } catch (error) {
       warn(`The build could not read the source: ${error.message}`);
       return finish({ reason: NOT_READ });
@@ -286,7 +294,7 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
         return finish({ source: head, reason: CHECK_BROKE });
       }
       try {
-        head = await source.refresh();
+        head = await refreshed();
       } catch (error) {
         warn(`The build could not read the source: ${error.message}`);
         return finish({ reason: NOT_READ });
@@ -342,6 +350,9 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
     // service counts what a data source's run removes (kept.js, ADR 0028).
     let shown;
     try {
+      // Before the commit, so that a builder killed between the two leaves a note of what the content
+      // repository may hold, which costs a question at most, and never content no note tells of.
+      control.noteContent(head);
       fingerprint = { content: await content.commit(`Publish ${head.slice(0, 12)}`), code, origin, ...(launched ? { launched } : {}), sources: successes };
       // A yes whose commit this build read is spent but for what of its removal is still to be made,
       // as while Forgejo has not named who pushed it (intake/granted-left.js), so that it never

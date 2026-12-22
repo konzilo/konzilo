@@ -122,16 +122,16 @@ describe('the words', () => {
     assert.equal(refusedDatasetShown({ label: 'Share price', unconfirmed: true }), 'It could not be confirmed that the last change to the dataset Share price comes from the data source, so visitors do not see that change.');
   });
 
-  test('say what a held run would take, and how much of it went before that run while the site still shows it', () => {
+  test('say what a held run would take, and how much of it went before that run in a change not published yet', () => {
     useInterfaceLanguage('en');
     assert.equal(heldRowsShown({ label: 'Share price', count: 3, total: 5 }), 'Share price: it would remove 3 of the dataset’s 5 rows.');
-    assert.equal(heldRowsShown({ label: 'Share price', count: 3, total: 5, earlier: 1 }), 'Share price: it would remove 3 of the dataset’s 5 rows. That includes 1 row removed before this run, which the site still shows.');
-    assert.equal(heldRowsShown({ label: 'Share price', count: 4, total: 6, earlier: 2 }), 'Share price: it would remove 4 of the dataset’s 6 rows. That includes 2 rows removed before this run, which the site still shows.');
-    assert.equal(earlierPostsShown(1), 'That includes 1 post withdrawn before this run, which the site still shows.');
-    assert.equal(earlierPostsShown(2), 'That includes 2 posts withdrawn before this run, which the site still shows.');
+    assert.equal(heldRowsShown({ label: 'Share price', count: 3, total: 5, earlier: 1 }), 'Share price: it would remove 3 of the dataset’s 5 rows. That includes 1 row removed before this run, a change not published yet.');
+    assert.equal(heldRowsShown({ label: 'Share price', count: 4, total: 6, earlier: 2 }), 'Share price: it would remove 4 of the dataset’s 6 rows. That includes 2 rows removed before this run, a change not published yet.');
+    assert.equal(earlierPostsShown(1), 'That includes 1 post withdrawn before this run, a change not published yet.');
+    assert.equal(earlierPostsShown(2), 'That includes 2 posts withdrawn before this run, a change not published yet.');
     useInterfaceLanguage('sv');
-    assert.equal(heldRowsShown({ label: 'Aktiekurs', count: 4, total: 6, earlier: 2 }), 'Aktiekurs: den skulle ta bort 4 av datamängdens 6 rader. Där ingår 2 rader som togs bort före den här körningen och som webbplatsen fortfarande visar.');
-    assert.equal(earlierPostsShown(2), 'Där ingår 2 inlägg som drogs tillbaka före den här körningen och som webbplatsen fortfarande visar.');
+    assert.equal(heldRowsShown({ label: 'Aktiekurs', count: 4, total: 6, earlier: 2 }), 'Aktiekurs: den skulle ta bort 4 av datamängdens 6 rader. Där ingår 2 rader som togs bort före den här körningen, en ändring som inte är publicerad än.');
+    assert.equal(earlierPostsShown(2), 'Där ingår 2 inlägg som drogs tillbaka före den här körningen, en ändring som inte är publicerad än.');
   });
 
   test('count in the interface language\'s plural, its number grouped as the language groups it', () => {

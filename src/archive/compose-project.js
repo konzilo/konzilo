@@ -122,6 +122,24 @@ export function dockerOf({ folder, env: given = process.env, person }) {
     composeDone: (...args) => sync(['compose', ...args]),
     // The project's command `args`, `input` its standard input.
     composeWith: ({ input }, ...args) => must(['compose', ...args], { input }),
+    // Why Docker does not answer this account, its own last words, or null where it does.
+    silent() {
+      const { status, stderr } = sync(['version', '--format', '{{.Server.Version}}']);
+      return status === 0 ? null : String(stderr).trim().split('\n').at(-1);
+    },
+    // The volumes and networks of the project that its service `service` uses and Docker does not
+    // have, by their names there, which a container of the service's would make.
+    lacking(service) {
+      const config = JSON.parse(must(['compose', 'config', '--format', 'json']));
+      const { volumes = [], networks = {} } = config.services[service];
+      const uses = { volume: volumes.filter(({ type, source }) => type === 'volume' && source).map(({ source }) => config.volumes[source]), network: Object.keys(networks).map((name) => config.networks[name]) };
+      return Object.entries(uses).flatMap(([kind, used]) => {
+        const listed = must([kind, 'ls', '--format', '{{.Name}}']).split('\n');
+        return used.filter((one) => one?.external !== true && !listed.includes(one?.name)).map((one) => one?.name);
+      });
+    },
+    // When Docker last started the container `id`, a moment, its year 1 where it never did.
+    startedAt: (id) => must(['inspect', '--type', 'container', '--format', '{{.State.StartedAt}}', id]).trim(),
     // The volumes of `names` that Docker has.
     existing(names) {
       const listed = new Set(must(['volume', 'ls', '--format', '{{.Name}}']).split('\n'));

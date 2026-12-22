@@ -28,7 +28,9 @@
 // repository, which takes the site's names, and the site's files from the backup, at the newest
 // release of the major they name, older than the newest, which the restore hands itself to,
 // making again the purge of a passage made after the backup, where the first Admin signs in with
-// the same second factor (ADR 0099); there, a newer major said to be out, taken by the owner's
+// the same second factor (ADR 0099); there, root refused each command that changes the site, with
+// nothing written in its home, and given the list of its backups by the release the site runs; a
+// newer major said to be out, taken by the owner's
 // --major, and an older one refused, and the site's files from a repository named later, and a
 // commit of it that names an older major refused; and a data source held to public addresses, by
 // fetch and by node:http, but a private host the settings name, and to its own settings. It
@@ -37,7 +39,7 @@
 // A test that stands on one that failed, or that was skipped for one, is skipped, saying which, and
 // makes nothing: no release is published, no server installed and no name moved for it. What each
 // stands on is told beside the stages, in server/lib/scenarios.js: from the update on, each test on
-// those before it, and in the install only what reads the first Admin or the post published in
+// those before it, but none on the check of another account, and in the install only what reads the first Admin or the post published in
 // Chromium. Every other test runs, so that it gives evidence of its own. In a run with the
 // production CA, a red here ends the run before the budgets' server is made
 // (server/lib/files.js).
@@ -930,6 +932,47 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
       await session.browser.close();
     }
   });
+
+  // Another account than the one that owns the site (ADR 0013), while a newer release than the one
+  // the site runs is out: the launcher refuses it each command that changes the site before it takes
+  // any release, and the command it gives, typed as it stands, lists the backups as that account
+  // does. root lists them itself, out of the store of the account that owns the site; one that may
+  // neither read that nor use Docker is told so.
+  test('refuses root each command that changes the site, writing nothing in its home, and lists it the site\'s backups by the release the site runs', at('another account'), async () => {
+    const as = async (command, account = 'root') => {
+      const said = await live.run(`set +e; cd ${site}; ${account === 'root' ? '' : `sudo -u ${account} -H `}${command} 2>&1; echo "status=$?"`);
+      return { status: Number(/status=(\d+)\n?$/.exec(said)[1]), said: said.replace(/status=\d+\n?$/, '') };
+    };
+    // What the store holds, each file with its size and when it was written, and what root's home does.
+    const stored = async () => live.run(`find ${PLACES.store} -type f -printf '%p %s %T@\\n' | sort | sha256sum`, { quiet: true });
+    const inRootsHome = async () => live.run('find /root/.local /root/.config -path "*konzilo*" 2>/dev/null || true', { quiet: true });
+    // The snapshots listed in what a command said, whatever the signatures' check says beside them.
+    const listed = (said) => said.split('\n').filter((line) => /^[0-9a-f]{8} {2}/.test(line));
+    const list = 'konzilo restore --list';
+    // The commit the site is at, its files beside it, which eject would write its templates among, and
+    // the release it runs.
+    const changed = async () => live.run(`sudo -u konzilo git -C ${site} status --porcelain`, { quiet: true });
+    const runs = [await headOn(), await changed(), await inUse()];
+    const store = await stored();
+    for (const command of ['konzilo start', 'konzilo update', 'konzilo import --replace site.konzilo', 'konzilo restore --replace', 'konzilo eject']) {
+      const { status, said } = await as(command);
+      assert.equal(status, 1, said);
+      assert.equal(said, `konzilo: ${command.split(' ').slice(0, 2).join(' ')} runs as the account that owns the site's folder, konzilo, so nothing is changed: run it so:\n  sudo -u konzilo -i sh -c 'cd ${site} && ${command}'\n`);
+    }
+    const { status, said } = await as(list);
+    assert.equal(status, 0, said);
+    assert.ok(listed(said).some((line) => line.startsWith(snapshot.slice(0, 8))), said);
+    assert.equal(await inRootsHome(), '');
+    const other = await as(list, 'site-backup');
+    assert.equal(other.status, 1, other.said);
+    assert.match(other.said, /^konzilo: konzilo restore --list cannot list the site's backups as this account: \S+ cannot be (read|run), permission denied\. Nothing of the site is changed\. Run it as the account that owns the site's folder, konzilo:\n/);
+    // Neither wrote in the owner's store, which the owner's own commands do.
+    assert.equal(await stored(), store);
+    // The command each is given, as it stands, by root, who may use sudo.
+    assert.deepEqual(listed(await live.run(other.said.split('\n')[1], { quiet: true })), listed(said));
+    assert.deepEqual([await headOn(), await changed(), await inUse()], runs);
+  });
+
   // A newer major (ADR 0011, ADR 0013), on the second server, which the restore brought the site
   // to: it waits for the site's files to name it. The site, the server's own on the built-in
   // templates, has no developer to name it, so its owner takes it by --major, which names it in the
