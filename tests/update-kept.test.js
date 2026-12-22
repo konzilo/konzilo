@@ -114,7 +114,8 @@ async function server({ folder, failed, later }) {
     writeFileSync(join(bin, name), `#!/bin/sh\nexec '${process.execPath}' '${run}' "$@"\n`);
     chmodSync(join(bin, name), 0o755);
   }
-  const start = (line) => spawn('sh', ['-c', line], { cwd: site, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: `${bin}:${process.env.PATH}`, HOME: folder, GIT_CONFIG_NOSYSTEM: '1', KONZILO_ON_SERVER: '1', KONZILO_STORE: store, KONZILO_RELEASE_ADDRESS: listing.address, KONZILO_SIGNING_PUBLIC_KEY: join(folder, 'signing.pub'), STAND_IN: state } });
+  // A command that is killed leaves its temporary folder, which is then the test's own.
+  const start = (line) => spawn('sh', ['-c', line], { cwd: site, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: `${bin}:${process.env.PATH}`, HOME: folder, TMPDIR: folder, GIT_CONFIG_NOSYSTEM: '1', KONZILO_ON_SERVER: '1', KONZILO_STORE: store, KONZILO_RELEASE_ADDRESS: listing.address, KONZILO_SIGNING_PUBLIC_KEY: join(folder, 'signing.pub'), STAND_IN: state } });
   const heard = (child) => new Promise((done) => {
     let said = '';
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => (said += chunk));
