@@ -238,12 +238,14 @@ async function serverSite({ listed = [failed], named = major } = {}) {
   const archive = await archiveOf(site, join(bin, 'site.konzilo'));
   const says = {
     ' config ': 'config.json',
+    ' volume ls ': 'volumes',
     ' verify-attestation ': 'attested',
     ' /konzilo/bin/konzilo-backup.js snapshots ': 'snapshots',
     ' /konzilo/bin/konzilo-backup.js purges ': 'purges',
     ' /konzilo/bin/konzilo-backup.js dump ': 'site.konzilo',
   };
   writeFileSync(join(bin, 'attested'), ATTESTED);
+  writeFileSync(join(bin, 'volumes'), '');
   writeFileSync(join(bin, 'snapshots'), JSON.stringify({ destination: 'sftp:backup@example.net:/site', snapshots: [{ id: SNAPSHOT, short: SNAPSHOT.slice(0, 8), time: '2026-12-17T03:00:01Z' }] }));
   writeFileSync(join(bin, 'purges'), JSON.stringify({ purges: [] }));
   // While the file `wait` is there, it answers nothing, so that the command that asked runs on; and
@@ -458,6 +460,18 @@ test('takes the first release that reads it where what it brings back was made b
   assert.equal(siteRecord(store, site).release, inUse);
 });
 
+// Handed on, it is told to replace what the backup's program may have made, and nobody else's data.
+test('refuses a later release\'s archive on a site that holds data, where it is not told to replace it, as it refuses any', async () => {
+  const { site, bin, run } = await serverSite({ listed: [failed] });
+  const needing = await archiveOf(site, join(bin, 'later.konzilo'), { core: failed });
+  writeFileSync(join(bin, 'volumes'), 'acme_forgejo-data\nacme_service-data\n');
+  const refused = await run('import', needing);
+  assert.equal(refused.took, null, refused.stderr);
+  assert.equal(refused.status, 1, refused.stderr);
+  assert.match(refused.stderr, /this site's Compose project, acme, holds data already, in acme_forgejo-data, acme_service-data\. Give --replace/);
+  assert.equal((await run('import', '--replace', needing)).took?.version, failed);
+});
+
 test('takes the release of the major a later release\'s archive was made of, on a server\'s site new-site alone has made, whose files it is to take', async () => {
   const { site, run } = await serverSite({ listed: [later, NEWER] });
   const at = join(folder, `other-${(made += 1)}`);
@@ -466,6 +480,51 @@ test('takes the release of the major a later release\'s archive was made of, on 
   assert.equal(took?.version, NEWER, stderr);
   assert.deepEqual(took.args.slice(0, 2), ['import', '--replace']);
   assert.equal(took.cwd, site);
+});
+
+// Both keep the archive out, and a person who met them one at a time would put one right only to be
+// refused over the other.
+test('says of a later major\'s archive that files changed by hand stand in its way too, with the way on, on a site whose files it would take but for them', async () => {
+  const { site, run, runIn } = await serverSite({ listed: [later, NEWER] });
+  const at = join(folder, `other-${(made += 1)}`);
+  siteIn(at, '99', 'The developer\'s own');
+  const archive = await archiveOf(at, join(folder, `other-${made}.konzilo`), { core: '99.0.0' });
+  writeFileSync(join(site, 'package.json'), `${JSON.stringify({ name: 'acme', engines: { konzilo: major }, private: true })}\n`);
+  const refused = await run('import', archive);
+  assert.equal(refused.status, 1, refused.stderr);
+  assert.equal(refused.took, null);
+  assert.ok(refused.stderr.endsWith([
+    `konzilo: the archive was made by Konzilo 99.0.0, whose data Konzilo ${inUse}, the release in use, cannot read, and the site's files name ${major}, another major than that of Konzilo 99.0.0, 99, so nothing is changed. The archive's own files would take the place of this folder's, which konzilo new-site made, but these have been changed by hand since: package.json. To set those changes aside, and have the archive's files taken, run:`,
+    '  git stash',
+    `  konzilo import ${archive}`,
+    'The changes come back by git stash pop',
+    '',
+  ].join('\n')), refused.stderr);
+  // Each command, as it stands, is all it takes.
+  git(site, 'stash');
+  assert.equal((await run('import', archive)).took?.version, NEWER);
+  git(site, 'stash', 'pop');
+  assert.equal(git(site, 'diff', '--name-only'), 'package.json');
+});
+
+test('says of a later major\'s archive that the update it is to take first refuses files changed by hand, on a site whose folder holds work of its own', async () => {
+  const { site, bin, run } = await serverSite({ listed: [later, NEWER] });
+  git(site, 'commit', '--quiet', '--allow-empty', '--message=The developer\'s own');
+  const archive = await archiveOf(site, join(bin, 'other.konzilo'), { core: '99.0.0' });
+  writeFileSync(join(site, 'package.json'), `${JSON.stringify({ name: 'acme', engines: { konzilo: major }, private: true })}\n`);
+  const first = `the archive was made by Konzilo 99.0.0, whose data Konzilo ${inUse}, the release in use, cannot read, and the site's files name ${major}, another major than that of Konzilo 99.0.0, 99, so nothing is changed. These files have been changed by hand too, in no commit, which an update refuses: package.json. `;
+  const refused = async (way, update) => {
+    const done = await run('import', '--replace', archive);
+    assert.equal(done.status, 1, done.stderr);
+    assert.ok(done.stderr.endsWith([`konzilo: ${first}${way}`, '  git stash', `  ${update}`, `  konzilo import --replace ${archive}`, 'The changes come back by git stash pop', ''].join('\n')), done.stderr);
+  };
+  await refused('To set those changes aside, and take the site to 99 first, run:', 'konzilo update --major 99');
+  // The update, asked with them there, refuses as it says, and does not once they are set aside.
+  assert.match((await run('update', '--major', '99', '--key', join(bin, 'signing.pub'))).stderr, /the site's folder has changes Git tracks and no commit holds/);
+  writeFileSync(join(site, 'astro.config.mjs'), 'export default {};\n');
+  await refused('Once the site\'s developer has named 99, as engines.konzilo in package.json, in a commit, run this, which sets those changes aside:', 'konzilo update');
+  git(site, 'remote', 'add', 'origin', 'https://git.example.org/site.git');
+  await refused('Once the site\'s developer has named 99 in its repository, as engines.konzilo in package.json, run this, which sets those changes aside:', 'konzilo update');
 });
 
 test('takes the newest release of the major the site\'s files name where they name a later one than the release in use, saying so', async () => {
@@ -640,7 +699,7 @@ test('takes an archive\'s files, and records the release that takes them, on a s
 
 test('refuses another site\'s archive where the server\'s site holds work of its own, with --replace too, the folder as it was', async () => {
   const { store, site, run } = await serverSite({ listed: [] });
-  const { archive } = await anotherArchive(major);
+  const { archive, commit } = await anotherArchive(major);
   const refused = async (why, said = /this folder's site repository is not the one the archive was made of: it lacks the commit/) => {
     const head = git(site, 'rev-parse', 'HEAD');
     const done = await run('import', '--replace', archive);
@@ -651,7 +710,14 @@ test('refuses another site\'s archive where the server\'s site holds work of its
   };
   writeFileSync(join(site, 'package.json'), `${JSON.stringify({ name: 'acme', engines: { konzilo: major }, private: true })}\n`);
   await refused('a change no commit holds', /which konzilo new-site made, but these have been changed by hand since: package\.json\. Nothing is changed\. Set those changes aside by git stash, which git stash pop brings back, and run it again$/m);
-  git(site, 'checkout', '--quiet', 'package.json');
+  // Set aside as it says, they are kept, and the archive's files taken; and then the folder is as it was.
+  const was = git(site, 'rev-parse', 'HEAD');
+  git(site, 'stash');
+  assert.equal((await run('import', '--replace', archive)).status, 0);
+  assert.equal(git(site, 'rev-parse', 'HEAD'), commit);
+  assert.match(git(site, 'stash', 'show', '--patch'), /"private":true/);
+  git(site, 'stash', 'drop', '--quiet');
+  git(site, 'reset', '--quiet', '--hard', was);
   writeFileSync(join(site, 'astro.config.mjs'), 'export default {};\n');
   await refused('templates of its own, in no commit yet');
   git(site, 'add', 'astro.config.mjs');

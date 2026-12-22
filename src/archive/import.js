@@ -171,11 +171,12 @@ const noRelease = async (major) => {
 // `releaseOf(major)`: on a server, where the site's folder is to take the archive's files, and they
 // name another major than this release's, what takes the newest release of it into the release
 // store, and gives its version, or refuses, so that the import is handed to it, by an OtherMajor,
-// before anything is changed. `laterOf({ core, takesFiles })`: likewise, of an archive the release
-// `core` made, later than this one, whose data this one cannot read, `takesFiles` whether a server's
-// site may take its files: what takes a release that reads it into the store, and gives { version,
-// why }, or refuses, so that the import is handed to it, by a LaterRelease; null where nothing
-// does, and the archive is refused. `takingFiles()`: what runs as the folder is about to take the
+// before anything is changed. `laterOf({ core, takesFiles, changedAlone })`: likewise, of an archive
+// the release `core` made, later than this one, whose data this one cannot read, `takesFiles` whether
+// a server's site may take its files, and `changedAlone` the files changed by hand that alone keep it
+// from them: what takes a release that reads it into the store, and gives { version, why }, or
+// refuses, so that the import is handed to it, by a LaterRelease; null where nothing does, and the
+// archive is refused. `takingFiles()`: what runs as the folder is about to take the
 // archive's files, of this release's major, as a server records the release that runs them. Throws
 // an ImportBroke where it broke once it had begun to change the project.
 export async function importSite({ folder, file, unlock, replace = false, keep = [], changing = () => {}, releaseOf = noRelease, laterOf = null, takingFiles = () => {}, source = 'archive', docker = dockerOf({ folder }), log = () => {} }) {
@@ -191,12 +192,21 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
     const serversOwn = existsSync(join(folder, 'server.env')) && !holdsOwnTemplates(folder);
     const mayTakeFiles = async () => serversOwn && await holdsNewSiteAlone(folder);
     const changedAlone = async () => (serversOwn && await madeByNewSite(folder) ? trackedChanges(folder) : []);
+    // The volumes of the project that hold data, refused unless they are to be replaced.
+    const volumes = Object.values(project.volumes);
+    const holding = () => {
+      const existing = docker.existing(volumes);
+      if (existing.length === 0 || replace) return existing;
+      throw new ImportRefusal(`this site's Compose project, ${project.name}, holds data already, in ${existing.join(', ')}. Give --replace to stop it and replace its data with the archive's, or import into a project of its own`);
+    };
     let manifest;
     try {
       manifest = await readArchive(resolve(file), { into: unpacked, core: coreVersion(), forgejo: project.forgejo, unlock });
     } catch (error) {
       if (!laterOf || !(error instanceof ArchiveRefusal) || error.core === null) throw error;
-      throw new LaterRelease(await laterOf({ core: error.core, takesFiles: await mayTakeFiles() }));
+      // Asked here, since the release it is handed to is told to replace what is there.
+      holding();
+      throw new LaterRelease(await laterOf({ core: error.core, takesFiles: await mayTakeFiles(), changedAlone: await changedAlone() }));
     }
     const bundle = join(unpacked, 'site.bundle');
     const site = manifest.holds.includes('site');
@@ -204,11 +214,7 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
     const takesFiles = site && !bundled && await mayTakeFiles();
     const refusal = refusalOf(manifest, project, { source, bundled: bundled || takesFiles, changed: site && !bundled && !takesFiles ? await changedAlone() : [] });
     if (refusal) throw new ImportRefusal(refusal);
-    const volumes = Object.values(project.volumes);
-    const existing = docker.existing(volumes);
-    if (existing.length > 0 && !replace) {
-      throw new ImportRefusal(`this site's Compose project, ${project.name}, holds data already, in ${existing.join(', ')}. Give --replace to stop it and replace its data with the archive's, or import into a project of its own`);
-    }
+    const existing = holding();
     if (!project.instancePassword) throw new ImportRefusal('this site\'s Compose project names no instance password, instance-password, among its secrets');
     const instancePassword = await readFile(project.instancePassword, 'utf8').then((text) => text.trim(), () => null);
     if (!instancePassword) throw new ImportRefusal(`the instance password, ${project.instancePassword}, cannot be read. Put it there, and import again`);
