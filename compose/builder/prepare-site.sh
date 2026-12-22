@@ -63,7 +63,8 @@ if [ -d "$work/install" ] && [ ! -L "$work/install/site" ]; then end_install; fi
 
 standing=$(site_copy standing "$@")
 if [ "$standing" != installed ]; then
-	# A start is given ten minutes (compose.yaml), and one that needs no install waits for none so long.
+	# A start is given ten minutes (compose.yaml), and half of that is what an install may take of it
+	# where the program can go on without.
 	limit=
 	if [ "$standing" = unsure ] && command -v timeout >/dev/null; then limit='timeout --kill-after=10 300'; fi
 	status=0
@@ -80,7 +81,7 @@ if [ "$standing" != installed ]; then
 	fi
 	end_install
 	if [ "$standing" = changed ]; then exit "$status"; fi
-	echo "prepare-site: the site's packages could not be installed anew (status $status), so the program goes on with them as they were, and tries again at its next start. Until then, what was taken out of the site's code before may still be there." >&2
+	echo "prepare-site: the site's packages could not be installed anew (status $status), so the program goes on with them as they were, and tries again at its next start. Until then it may still use a page or a file that was taken out of the site's code." >&2
 fi
 site_copy clear "$@"
 code_into "$work/site" "$@"

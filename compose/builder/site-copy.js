@@ -29,8 +29,8 @@
 // - `begin`, once the site's code is in the install's folder, readies that for npm.
 // - `check`, once npm has ended there, refuses an install that lacks what a copy nothing has changed
 //   for has.
-// - `take`, after that, notes what it made and what it was installed from, and puts it
-//   in the copy's place.
+// - `take`, after that, notes what it made and what it was installed from, and puts it in the copy's
+//   place.
 // - `clear`, before the site's code is copied into a copy that is kept, takes away what is no longer
 //   to be there; from a copy without a note, nothing.
 
