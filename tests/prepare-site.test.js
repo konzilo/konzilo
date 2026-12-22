@@ -20,9 +20,12 @@ const SCRIPT = fileURLToPath(new URL('../compose/builder/prepare-site.sh', impor
 // A stand-in for npm that records each call, with whether the copy had its lock then and what it
 // met in node_modules of the image's, and installs the site's own package, and Astro too where the
 // file `astro` beside it exists, as a package that depends on Astro would have it, or fails half
-// way, leaving a node_modules behind, where the file `fail` beside it exists. Where the file `makes`
-// beside it exists, it writes a lock where the copy has none, as npm does, and the file at the path
-// `makes` holds, as an install script of the site's own does.
+// way, leaving a node_modules behind, where the file `fail` beside it exists. It writes a lock where
+// the copy has none, as npm does. Where one of these is beside it, it makes the file at the path that
+// one holds, as npm and what npm runs do: `makes` at every install, as a script of the site's own or
+// of a workspace does; `package-makes` only as it puts the site's package in place, as that package's
+// postinstall does; `nests` where it is not there, as a package npm keeps in a workspace's folder;
+// and `links`, at every install, a link to the site's assets/icon.svg by the whole path it runs at.
 const NPM = `#!/bin/sh
 if [ -f package-lock.json ]; then lock=with-lock; else lock=without-lock; fi
 met=
@@ -30,15 +33,22 @@ for path in node_modules/@kntnt/konzilo node_modules/astro node_modules/.bin/ast
 	if [ -e "$path" ] || [ -L "$path" ]; then met="$met $path"; fi
 done
 echo "$* $lock met:$met" >> "$(dirname "$0")/calls"
-mkdir -p node_modules/own-package
-if [ -f "$(dirname "$0")/fail" ]; then exit 1; fi
-echo installed > node_modules/own-package/package.json
-if [ -f "$(dirname "$0")/astro" ]; then mkdir -p node_modules/astro && echo another > node_modules/astro/package.json; fi
-if [ -f "$(dirname "$0")/makes" ]; then
-	[ -f package-lock.json ] || echo '{"by":"npm"}' > package-lock.json
-	made=$(cat "$(dirname "$0")/makes")
+beside=$(dirname "$0")
+make() {
+	made=$(cat "$beside/$1")
 	mkdir -p "$(dirname "$made")" && echo made > "$made"
-fi
+}
+new=
+if [ ! -f node_modules/own-package/package.json ]; then new=yes; fi
+mkdir -p node_modules/own-package
+if [ -f "$beside/fail" ]; then echo "npm error the registry cannot be reached" >&2; exit 1; fi
+echo installed > node_modules/own-package/package.json
+[ -f package-lock.json ] || echo '{"by":"npm"}' > package-lock.json
+if [ "$new" ] && [ -f "$beside/package-makes" ]; then make package-makes; fi
+if [ -f "$beside/nests" ] && [ ! -f "$(cat "$beside/nests")" ]; then make nests; fi
+if [ -f "$(dirname "$0")/astro" ]; then mkdir -p node_modules/astro && echo another > node_modules/astro/package.json; fi
+if [ -f "$beside/makes" ]; then make makes; fi
+if [ -f "$beside/links" ]; then ln -sf "$(pwd -P)/assets/icon.svg" "$(cat "$beside/links")"; fi
 `;
 
 // This checkout, which stands in for the image's core, and the Astro its dependencies hold.
@@ -365,38 +375,245 @@ test('gives npm no lock that the site\'s code no longer holds', () => {
   assert.deepEqual(locks(), [true, false]);
 });
 
-// A copy from a release that took nothing away, and noted nothing of what an install made.
-describe('a copy made before what an install makes was noted', () => {
-  const older = (given) => {
-    const made = fixture();
-    given?.(made);
-    made.prepare();
-    rmSync(join(made.work, 'site/node_modules', NOTE));
-    writeFileSync(join(made.work, 'site/src/old.astro'), '<p>Taken away long ago</p>');
-    assert.equal(made.prepare(), 0);
-    assert.equal(existsSync(join(made.work, 'site/src/old.astro')), false);
-    return made;
+// What an install makes among a site's code, by the kind of site: what npm keeps in a workspace's
+// folder, and what the scripts of a workspace, of a package and of the site write. `given` readies the
+// fixture, and `made` is each file the copy must go on having.
+const SITES = {
+  'a site with a workspace that has a package of its own and a dist/ made as it is installed': {
+    given({ site, bin }) {
+      mkdirSync(join(site, 'packages/ui'), { recursive: true });
+      writeFileSync(join(site, 'packages/ui/package.json'), '{"name":"@site/ui","version":"1.0.0","scripts":{"prepare":"node build.js"}}');
+      writeFileSync(join(bin, 'nests'), 'packages/ui/node_modules/ms/package.json');
+      writeFileSync(join(bin, 'makes'), 'packages/ui/dist/index.js');
+    },
+    made: ['packages/ui/node_modules/ms/package.json', 'packages/ui/dist/index.js'],
+  },
+  'a site with a package whose postinstall writes into public/': {
+    given: ({ bin }) => writeFileSync(join(bin, 'package-makes'), 'public/worker.js'),
+    made: ['public/worker.js'],
+  },
+  'a site with a postinstall of its own': {
+    given: ({ bin }) => writeFileSync(join(bin, 'makes'), 'src/made/icons.js'),
+    made: ['src/made/icons.js'],
+  },
+  'a site with no lock': {
+    given: ({ site }) => rmSync(join(site, 'package-lock.json')),
+    made: ['package-lock.json'],
+  },
+  'a site whose install makes nothing among its code': { given() {}, made: [] },
+};
+
+for (const [kind, { given, made }] of Object.entries(SITES)) {
+  describe(kind, () => {
+    // The fixture, its copy prepared once, of a site that has had a page more.
+    const prepared = () => {
+      const one = fixture();
+      given(one);
+      writeFileSync(join(one.site, 'src/old.astro'), '<p>Taken away later</p>');
+      assert.equal(one.prepare(), 0);
+      const held = (path) => existsSync(join(one.work, 'site', path));
+      return { ...one, held, whole: () => assert.deepEqual([...made, 'src/page.astro', 'node_modules/own-package/package.json'].filter((path) => !held(path)), []) };
+    };
+    // The same as a release made it that took nothing away and noted nothing, long after the page
+    // was taken away.
+    const older = () => {
+      const one = prepared();
+      rmSync(join(one.work, 'site/node_modules', NOTE));
+      rmSync(join(one.site, 'src/old.astro'));
+      return one;
+    };
+
+    test('keeps what the install made, at a start with nothing changed, with no npm run', () => {
+      const { prepare, installs, whole } = prepared();
+      assert.equal(prepare(), 0);
+      whole();
+      assert.equal(installs(), 1);
+    });
+
+    test('keeps it when a page is taken away, which goes with no npm run', () => {
+      const { site, prepare, installs, held, whole } = prepared();
+      rmSync(join(site, 'src/old.astro'));
+      assert.equal(prepare(), 0);
+      whole();
+      assert.equal(held('src/old.astro'), false);
+      assert.equal(installs(), 1);
+    });
+
+    test('keeps it when another package is added', () => {
+      const { site, manifest, prepare, installs, held, whole } = prepared();
+      writeFileSync(join(site, 'package.json'), manifest('1.0.1'));
+      rmSync(join(site, 'src/old.astro'));
+      for (let start = 0; start < 2; start += 1) {
+        assert.equal(prepare(), 0);
+        whole();
+        assert.equal(held('src/old.astro'), false);
+      }
+      assert.equal(installs(), 2);
+    });
+
+    // Nothing tells what an install made in such a copy, whatever the site's package.json says.
+    test('is installed once more in a copy that tells nothing of it, which then holds it, and no page taken away', () => {
+      const { prepare, installs, held, whole } = older();
+      for (let start = 0; start < 2; start += 1) {
+        assert.equal(prepare(), 0);
+        whole();
+        assert.equal(held('src/old.astro'), false);
+      }
+      assert.equal(installs(), 2);
+    });
+
+    // With no registry to reach, a copy that nothing was changed for ran no npm before, and worked.
+    test('goes on with such a copy as it was where that install fails, saying so, and tries again at the next start', () => {
+      const { site, work, bin, prepare, installs, held, whole, stderr } = older();
+      const record = join(work, 'site/node_modules/.konzilo-installed-from');
+      const before = readFileSync(record, 'utf8');
+      writeFileSync(join(bin, 'fail'), '');
+      writeFileSync(join(site, 'src/page.astro'), '<p>Two</p>');
+      assert.equal(prepare(), 0);
+      whole();
+      assert.ok(held('src/old.astro'), 'nothing says whether an install made it');
+      assert.equal(readFileSync(join(work, 'site/src/page.astro'), 'utf8'), '<p>Two</p>');
+      assert.match(stderr(), /the registry cannot be reached/);
+      assert.match(stderr(), /could not be installed anew.*goes on with/s);
+      assert.equal(readFileSync(record, 'utf8'), before, 'an earlier release finds its install as it left it');
+      rmSync(join(bin, 'fail'));
+      assert.equal(prepare(), 0);
+      whole();
+      assert.equal(held('src/old.astro'), false);
+      assert.equal(installs(), 3);
+    });
+  });
+}
+
+// On a person's own computer the site's folder holds what their own `npm install` made there, which
+// goes and comes with their work, and whose absence there says nothing of what the copy should hold.
+describe('what an install makes that the site\'s folder holds too', () => {
+  const MADE = 'packages/ui/dist/index.js';
+  const both = () => {
+    const one = fixture();
+    writeFileSync(join(one.bin, 'makes'), MADE);
+    const own = (held) => {
+      if (!held) return rmSync(join(one.site, 'packages'), { recursive: true });
+      mkdirSync(join(one.site, MADE, '..'), { recursive: true });
+      writeFileSync(join(one.site, MADE), 'made on the computer\n');
+    };
+    const held = () => existsSync(join(one.work, 'site', MADE));
+    return { ...one, own, held };
   };
 
-  test('loses what the site\'s code no longer holds, and keeps the lock npm wrote, with no npm run', () => {
-    const { work, installs } = older(({ site, bin }) => {
-      rmSync(join(site, 'package-lock.json'));
-      writeFileSync(join(bin, 'makes'), 'node_modules/made.js');
-    });
+  test('is made again once the folder holds it no more, and once only', () => {
+    const { own, held, prepare, installs } = both();
+    own(true);
+    prepare();
+    prepare();
     assert.equal(installs(), 1);
-    assert.ok(existsSync(join(work, 'site/package-lock.json')));
+    own(false);
+    for (let start = 0; start < 2; start += 1) {
+      assert.equal(prepare(), 0);
+      assert.ok(held());
+    }
+    assert.equal(installs(), 2);
   });
 
-  test('is installed once more where the site has an install script of its own, since nothing says what that made', () => {
-    const { work, prepare, installs } = older(({ site, bin }) => {
-      writeFileSync(join(site, 'package.json'), '{"name":"a-site","scripts":{"postinstall":"node make-icons.js"}}');
-      writeFileSync(join(bin, 'makes'), 'src/made/icons.js');
-    });
-    assert.equal(installs(), 2);
-    assert.ok(existsSync(join(work, 'site/src/made/icons.js')));
+  test('is made again so where the folder came to hold it after the install', () => {
+    const { own, held, prepare, installs } = both();
     prepare();
+    own(true);
+    prepare();
+    prepare();
+    assert.equal(installs(), 1);
+    own(false);
+    for (let start = 0; start < 2; start += 1) {
+      assert.equal(prepare(), 0);
+      assert.ok(held());
+    }
     assert.equal(installs(), 2);
   });
+
+  test('stays where that install fails, while a page taken away goes', () => {
+    const { site, work, bin, own, held, prepare } = both();
+    own(true);
+    writeFileSync(join(site, 'src/old.astro'), '<p>Taken away later</p>');
+    prepare();
+    own(false);
+    rmSync(join(site, 'src/old.astro'));
+    writeFileSync(join(bin, 'fail'), '');
+    assert.equal(prepare(), 0);
+    assert.ok(held());
+    assert.equal(existsSync(join(work, 'site/src/old.astro')), false);
+  });
+
+  test('goes where the install no longer makes it', () => {
+    const { bin, own, held, prepare, installs } = both();
+    own(true);
+    prepare();
+    own(false);
+    writeFileSync(join(bin, 'makes'), 'src/made/other.js');
+    assert.equal(prepare(), 0);
+    assert.equal(held(), false);
+    assert.equal(installs(), 2);
+  });
+});
+
+test('leaves the copy as it was where the packages have changed and their install fails, and leaves nothing of that install', () => {
+  const { site, work, bin, manifest, prepare } = fixture();
+  writeFileSync(join(bin, 'package-makes'), 'public/worker.js');
+  prepare();
+  const tree = () => readdirSync(work, { recursive: true }).filter((path) => !path.startsWith('node_modules')).sort();
+  const before = tree();
+  const record = readFileSync(join(work, 'site/node_modules/.konzilo-installed-from'), 'utf8');
+  writeFileSync(join(site, 'package.json'), manifest('1.0.1'));
+  writeFileSync(join(bin, 'fail'), '');
+  assert.notEqual(prepare(), 0);
+  assert.deepEqual(tree(), before);
+  assert.equal(readFileSync(join(work, 'site/node_modules/.konzilo-installed-from'), 'utf8'), record);
+  assert.equal(readFileSync(join(work, 'site/package.json'), 'utf8'), manifest());
+});
+
+// An install starts from the site's code alone, and Astro's cache of the images it has made spares a
+// build minutes.
+test('keeps through an install what the program that has the copy made there, and Astro\'s caches', () => {
+  const { site, work, manifest, prepare, installs } = fixture();
+  prepare();
+  const MADE = ['content/.git/HEAD', 'content/posts/a.md', 'dist/index.html', '.astro/types.d.ts', 'node_modules/.astro/data-store.json', 'node_modules/.astro-public/data-store.json'];
+  for (const path of MADE) {
+    mkdirSync(join(work, 'site', path, '..'), { recursive: true });
+    writeFileSync(join(work, 'site', path), 'made');
+  }
+  writeFileSync(join(site, 'package.json'), manifest('1.0.1'));
+  assert.equal(prepare(), 0);
+  assert.equal(installs(), 2);
+  for (const path of MADE) assert.equal(readFileSync(join(work, 'site', path), 'utf8'), 'made', path);
+});
+
+// An install script may write down where it ran, as in a link it makes.
+test('has a path that an install script wrote down as it ran lead to the copy', () => {
+  const { site, work, bin, prepare } = fixture();
+  mkdirSync(join(site, 'assets'));
+  writeFileSync(join(site, 'assets/icon.svg'), '<svg/>');
+  writeFileSync(join(bin, 'links'), 'public-icon.svg');
+  prepare();
+  prepare();
+  assert.ok(lstatSync(join(work, 'site/public-icon.svg')).isSymbolicLink());
+  assert.equal(realpathSync(join(work, 'site/public-icon.svg')), realpathSync(join(work, 'site/assets/icon.svg')));
+});
+
+// Nothing answers where the network swallows what npm sends, and a start is given ten minutes.
+test('gives an install that nothing has changed for five minutes, and one the site needs as long as it takes', () => {
+  const { site, work, bin, manifest, prepare, installs, stderr } = fixture();
+  const limits = () => (existsSync(join(bin, 'limits')) ? readFileSync(join(bin, 'limits'), 'utf8').split('\n').filter(Boolean) : []);
+  writeFileSync(join(bin, 'timeout'), '#!/bin/sh\necho "$*" >> "$(dirname "$0")/limits"\nexit 124\n');
+  chmodSync(join(bin, 'timeout'), 0o755);
+  assert.equal(prepare(), 0);
+  writeFileSync(join(site, 'package.json'), manifest('1.0.1'));
+  assert.equal(prepare(), 0);
+  assert.equal(installs(), 2);
+  assert.deepEqual(limits(), []);
+  rmSync(join(work, 'site/node_modules', NOTE));
+  assert.equal(prepare(), 0);
+  assert.equal(limits().length, 1);
+  assert.match(limits()[0], /^--kill-after=\d+ 300 npm install /);
+  assert.match(stderr(), /npm ended with 124/);
 });
 
 // What a site's folder holds beside its code: a local copy's settings and passwords, and on a

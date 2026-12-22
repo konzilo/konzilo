@@ -8,9 +8,15 @@
 # a person has taken away is built (site-copy.js); but the dependencies are installed only when what
 # they are installed from has changed since the last install that ended (installed-from.js), so that
 # a start with nothing changed runs no npm and needs no network. The record of that is
-# node_modules/.konzilo-installed-from in the copy, written once an install has ended and removed
-# before one begins, so that an install that fails or is stopped leaves none and the next start
-# installs again.
+# node_modules/.konzilo-installed-from in the copy, written once an install has ended.
+#
+# An install is made in a folder of its own beside the copy, from the site's code alone, and takes the
+# copy's place once it has ended, so that the copy then holds what npm and the packages' own scripts
+# make among the code, wherever they make it, and one that fails or is stopped takes nothing away and
+# is made again at the next start. A copy that an earlier release made tells nothing of what an install
+# made there, so it is installed once more though nothing has changed; where that fails, as with no
+# network, or takes longer than half of what a start is given, the program goes on with the copy as it
+# was, whatever the site's folder no longer holds still in it, and the next start tries again.
 #
 # The site's code takes the core and Astro from this image, linked into the copy at every start,
 # with the core's own dependencies beside the copy, and npm installs only the site's own packages,
@@ -28,21 +34,53 @@ export HOME="$work/home"
 mkdir -p "$HOME" "$work/site"
 
 node "$script_folder/image-packages.js" check .
-site=$(pwd)
 installed_from=$(node "$script_folder/installed-from.js" .)
-node "$script_folder/site-copy.js" clear . "$work/site" "$installed_from" "$@"
-tar --exclude=./node_modules --exclude=./dist --exclude=./.astro --exclude=./.git \
-	--exclude=./local-secrets --exclude=./.env --exclude=./server.env "$@" -cf - . | tar -xf - -C "$work/site"
 
-cd "$work/site"
-record=node_modules/.konzilo-installed-from
-if [ -f "$record" ]; then
-	node "$script_folder/image-packages.js" link .
-	exit 0
+site_copy() {
+	command=$1
+	shift
+	node "$script_folder/site-copy.js" "$command" . "$work" "$installed_from" "$@"
+}
+
+# The site's code into the folder named first.
+code_into() {
+	into=$1
+	shift
+	tar --exclude=./node_modules --exclude=./dist --exclude=./.astro --exclude=./.git \
+		--exclude=./local-secrets --exclude=./.env --exclude=./server.env "$@" -cf - . | tar -xf - -C "$into"
+}
+
+# The install's folder without what an install left there. A path within it that a script wrote down
+# as it ran leads to the copy, which took its place.
+end_install() {
+	rm -rf "$work/install"
+	mkdir "$work/install"
+	ln -s ../site "$work/install/site"
+}
+
+standing=$(site_copy standing "$@")
+if [ "$standing" != installed ]; then
+	# A start is given ten minutes (compose.yaml), and one that needs no install waits for none so long.
+	limit=
+	if [ "$standing" = unsure ] && command -v timeout >/dev/null; then limit='timeout --kill-after=10 300'; fi
+	status=0
+	{
+		rm -rf "$work/install" && mkdir -p "$work/install/site" && code_into "$work/install/site" "$@" && site_copy begin "$@" &&
+			(cd "$work/install/site" && $limit npm install --install-links --omit=peer --no-audit --no-fund --loglevel=error)
+	} || status=$?
+	if [ "$status" -eq 0 ]; then
+		site_copy take "$@"
+		node "$script_folder/image-packages.js" link "$work/site"
+		record="$work/site/node_modules/.konzilo-installed-from"
+		printf '%s\n' "$installed_from" >"$record.new"
+		mv "$record.new" "$record"
+		end_install
+		exit 0
+	fi
+	end_install
+	if [ "$standing" = changed ]; then exit "$status"; fi
+	echo "prepare-site: the site's packages could not be installed anew (npm ended with $status), so the program goes on with them as they were, and tries again at its next start. Until then, what was taken out of the site's code before may still be there." >&2
 fi
-node "$script_folder/image-packages.js" unlink .
-npm install --install-links --omit=peer --no-audit --no-fund --loglevel=error
-node "$script_folder/image-packages.js" link .
-node "$script_folder/site-copy.js" note "$site" . "$installed_from" "$@"
-printf '%s\n' "$installed_from" >"$record.new"
-mv "$record.new" "$record"
+site_copy clear "$@"
+code_into "$work/site" "$@"
+node "$script_folder/image-packages.js" link "$work/site"
