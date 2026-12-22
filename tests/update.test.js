@@ -1093,8 +1093,9 @@ test('asks the containers of a release whether it is up, by its own Compose file
     writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
     let web = { ID: 'web-1', Service: 'web', Image: 'web:1', State: 'running', ExitCode: 0, Health: 'healthy', CreatedAt: '2026-12-17 13:00:01 +0100 CET' };
     const config = { services: { web: { image: 'web:1', restart: 'unless-stopped', volumes: [{ type: 'bind', source: site, target: '/site' }] } } };
-    const answers = { 'config --environment': () => 'KONZILO_PUBLIC_HOST=example.org\n', 'config --format json': () => JSON.stringify(config), 'ps --all --format json': () => `${JSON.stringify(web)}\n` };
-    const docker = { compose: (...args) => (answers[args.join(' ')] ?? (() => assert.fail(args.join(' '))))(), startedAt: (id) => (id === 'web-1' ? '2026-12-17T12:00:01.5Z' : assert.fail(id)) };
+    let volumes = ['acme_state', 'acme_caddy-data'];
+    const answers = { 'config --environment': () => 'KONZILO_PUBLIC_HOST=example.org\n', 'config --format json': () => JSON.stringify(config), 'ps --all --format json': () => (web ? `${JSON.stringify(web)}\n` : '') };
+    const docker = { compose: (...args) => (answers[args.join(' ')] ?? (() => assert.fail(args.join(' '))))(), startedAt: (id) => (id === 'web-1' ? '2026-12-17T12:00:01.5Z' : assert.fail(id)), project: () => ({ volumes: { state: 'acme_state', 'caddy-data': 'acme_caddy-data' } }), existing: (names) => names.filter((name) => volumes.includes(name)) };
     const server = serverOf({ folder: site, env: { KONZILO_STORE: join(folder, 'store'), KONZILO_CORE: core, KONZILO_RELEASE: '0.43.1' }, docker, git: {} });
     assert.deepEqual(await server.notUp(core, { since: TAKEN }), []);
     assert.deepEqual(await server.notUp(core, { since: '2026-12-17T12:00:02Z' }), [{ said: 'web has not read the site\'s files since they moved', again: false }]);
@@ -1104,6 +1105,11 @@ test('asks the containers of a release whether it is up, by its own Compose file
     assert.equal(server.runs(), false);
     // It has been up since a moment before it was started, and not since one after.
     assert.equal(server.openedSince('2026-12-17T12:00:01.000Z'), 'the site has run since');
+    assert.equal(server.openedSince('2026-12-17T12:00:02.000Z'), null);
+    // Its container is removed by hand, as docker compose down does; and with its data, by a restore.
+    web = null;
+    assert.equal(server.openedSince('2026-12-17T12:00:02.000Z'), 'whether the site has run since cannot be told: the container of its web server has been removed');
+    volumes = ['acme_state'];
     assert.equal(server.openedSince('2026-12-17T12:00:02.000Z'), null);
   } finally {
     rmSync(folder, { recursive: true, force: true });

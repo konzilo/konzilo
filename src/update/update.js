@@ -73,6 +73,9 @@ import { cosignImage, onLoopback, pinsFrom, verifyImages } from '../core-signatu
 // the site's dependencies again.
 const WAIT = 900;
 
+// The volume of the web server's own data, which it alone has, by its name in the project.
+const WEB_DATA = 'caddy-data';
+
 // The settings of the site in `folder`, KEY to value, as Compose reads its `.env` and then its
 // `server.env`, by Compose itself, `docker` as dockerOf() gives it, so that quotes, comments and
 // `${}` read as they read for the site; null where the folder holds no server.env.
@@ -277,7 +280,7 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     runs: () => containersIn(current.compose('ps', '--all', '--format', 'json')).some(({ State }) => State === 'running' || State === 'restarting'),
     // Why people may have saved on the site since the moment `since`, at which nothing of it ran, or
     // null where nobody can have (opened-since.js).
-    openedSince: (since) => openedSince({ look: () => containersIn(current.compose('ps', '--all', '--format', 'json')), since, startedAt: ({ ID }) => current.startedAt(ID) }),
+    openedSince: (since) => openedSince({ look: () => containersIn(current.compose('ps', '--all', '--format', 'json')), since, startedAt: ({ ID }) => current.startedAt(ID), keptData: () => current.existing([current.project().volumes[WEB_DATA]].filter(Boolean)).length > 0 }),
     dataVersions: (at = core) => JSON.parse(projectAt(at).runService('backup', ['node', '/konzilo/bin/konzilo-data-versions.js']).trim().split('\n').at(-1)),
     answering: () => answering(checks(), { ca }),
     // The names of the site's hosts, each that an update may check.
