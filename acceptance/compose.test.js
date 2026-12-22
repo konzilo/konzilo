@@ -2426,6 +2426,15 @@ describe('a site whose demo content holds a publishing set, in Compose', () => {
   const text = async (repository, path) => Buffer.from((await api(`/repos/${site.name}/${repository}/contents/${path}`)).content, 'base64').toString();
   const posts = async () => (await (await fetch(`${site.origin.admin}/_konzilo/status`, { headers: { authorization: `token ${token}` } })).json()).posts;
   const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+  // Whether `holds(member)` is true of each member of the set by the moment `by`, asked every two
+  // seconds.
+  const eachBy = async (holds, by) => {
+    for (;;) {
+      if ((await Promise.all(Object.values(DEMO_SET).map(holds))).every(Boolean)) return true;
+      if (Date.now() >= by) return false;
+      await wait(2000);
+    }
+  };
   const moment = (at) => new Date(at).toISOString().replace('.000', '');
   // The look between the moments: 20 seconds before the later one, which leaves a build the clock
   // asked for at the earlier one, at the start of its minute, 100 seconds to end.
@@ -2515,14 +2524,11 @@ describe('a site whose demo content holds a publishing set, in Compose', () => {
       assert.equal(await inContent(one), 404, `${one.title} is not in the content repository before the report is due`);
     }
     assert.ok(Date.now() < later, `the look between the set's moments ended at ${new Date().toISOString()}, after the later one`);
-    const deadline = later + 150_000;
-    let out = false;
-    while (!out && Date.now() < deadline) {
-      out = (await Promise.all(Object.values(DEMO_SET).map(async (one) => (await fetch(address(one))).status === 200))).every(Boolean);
-      if (!out) await wait(2000);
-    }
-    assert.ok(out, 'both are on the site');
+    assert.ok(await eachBy(async (one) => (await fetch(address(one))).status === 200, later + 150_000), 'both are on the site');
     for (const one of Object.values(DEMO_SET)) assert.match(await (await fetch(address(one))).text(), new RegExp(one.words));
+    // A build puts its release in place and indexes it before it pushes the content repository
+    // (src/build/build.js), so the repository may hold neither for a moment after the site has both.
+    assert.ok(await eachBy(async (one) => (await inContent(one)) === 200, Date.now() + 60_000), 'both are in the content repository');
     // One build is one commit of the content repository, which brought both.
     const first = async (slug) => (await api(`/repos/${site.name}/content/commits?path=articles/${slug}.md&limit=50`)).at(-1);
     const [release, report] = [await first(DEMO_SET.release.slug), await first(DEMO_SET.report.slug)];
