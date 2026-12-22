@@ -143,7 +143,7 @@ describe('the copy of a person\'s own', () => {
   // The person's own fault to mend, a file that is not theirs to read, and Docker's, a volume that
   // takes no more, are told apart, each with what to do.
   const root0 = process.getuid() === 0 && 'root reads and writes every file';
-  const CLOSED = 'it belongs to another account, or its mode keeps you out (EACCES). Make it yours to read, and run the command again';
+  const CLOSED = 'it belongs to another account, or its mode keeps you out (EACCES). Make it yours to read, and run konzilo up, or konzilo export, again';
   test('says which of the site\'s files it cannot read, whose it is, and what to do', { skip: root0 }, () => {
     write('src/private.js', 'x', 0o000);
     assert.throws(() => copySite({ from: site, to }), { message: `the site's src/private.js cannot be read: ${CLOSED}` });
@@ -177,7 +177,7 @@ describe('the copy of a person\'s own', () => {
   test('names a file whose name is not in UTF-8, rather than leave it out', { skip: process.platform !== 'linux' && 'this system takes no such name' }, () => {
     write('public/ok.jpg', 'x');
     writeFileSync(Buffer.concat([Buffer.from(join(site, 'public/bl')), Buffer.from([0xe5]), Buffer.from('.jpg')]), 'x');
-    assert.throws(() => copySite({ from: site, to }), { message: 'the site\'s public/bl\uFFFD.jpg has a name that is not in UTF-8, so the services cannot be given it. Give it another name, and run the command again' });
+    assert.throws(() => copySite({ from: site, to }), { message: 'the site\'s public/bl\uFFFD.jpg has a name that is not in UTF-8, so the services cannot be given it. Give it another name, and run konzilo up, or konzilo export, again' });
   });
 
   // `konzilo export` in one terminal while `konzilo up` copies in another.

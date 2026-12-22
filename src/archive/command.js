@@ -276,6 +276,11 @@ export function restoreRequest(args) {
   return { list: given.has('--list'), destination: Number(destination), replace: given.has('--replace'), snapshot: rest[0], ...(key ? { key } : {}) };
 }
 
+// The arguments of `konzilo restore` that bring back `snapshot` of the destination `destination`, by
+// its ID or the start of it, the project's data replaced where `replace` says so, its images checked
+// against the key in the file `key`, where another than the server's is named.
+export const restoreArguments = ({ destination, key, replace, snapshot }) => ['restore', ...(replace ? ['--replace'] : []), ...(destination === 1 ? [] : ['--destination', String(destination)]), ...(key ? ['--key', key] : []), snapshot];
+
 // What `konzilo first-password <args>` asks: { name }, the person's account. The password is never
 // given, but made and printed, so that no shell's history keeps it.
 export function firstPasswordRequest(args) {

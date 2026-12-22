@@ -34,7 +34,7 @@ export function composeTooOld(env) {
   if (!version) return null;
   const differs = version.findIndex((number, at) => number !== OVERRIDES_FROM[at]);
   if (differs === -1 || version[differs] > OVERRIDES_FROM[differs]) return null;
-  return `Docker Compose here is ${said}, and a local copy for your user on this computer takes ${OVERRIDES_FROM.join('.')} or later. Update Compose, as Docker's guide says, and run konzilo up again. Nothing is started`;
+  return `Docker Compose here is ${said}, and a local copy for your user on this computer takes ${OVERRIDES_FROM.join('.')} or later. Nothing is started. Update Compose, as Docker's guide says, and run konzilo up again`;
 }
 
 // Why an account's password of its own, which the Compose files of the site at `site` give the seed,
@@ -59,7 +59,7 @@ export function passwordElsewhere({ site, env, secrets }) {
     const name = basename(target);
     const file = project.secrets?.[source]?.file;
     if (!OWN_PASSWORD.test(name) || (file && basename(file) === name && folderOf(dirname(file)) === folderOf(secrets))) continue;
-    return `the site's Compose files give the seed ${name} from ${file ?? 'no file'}, and on this computer it is taken from the folder of the site's passwords alone. Put the password in ${join(secrets, name)}, name that file in its place, and run konzilo up again. Nothing is started`;
+    return `the site's Compose files give the seed ${name} from ${file ?? 'no file'}, and on this computer it is taken from the folder of the site's passwords alone. Nothing is started. Put the password in ${join(secrets, name)}, name that file in its place, and run konzilo up again`;
   }
   return null;
 }

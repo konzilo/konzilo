@@ -71,6 +71,9 @@ export async function snapshotsOf({ folder, destination = 1, docker = dockerOf({
 // The second of the moment `time`, as restic gives one to the nanosecond.
 const secondOf = (time) => Math.floor(Date.parse(time) / 1000);
 
+// The start of the ID of a snapshot, as a person is given it.
+export const shortOf = ({ short, id }) => short ?? id.slice(0, 8);
+
 // The snapshot `chosen` names among `snapshots`, by its ID or the start of it, the newest where it
 // names none; or a refusal's words.
 export function snapshotChosen(snapshots, chosen) {
@@ -78,7 +81,7 @@ export function snapshotChosen(snapshots, chosen) {
   if (chosen === undefined) return { snapshot: snapshots.at(-1) };
   const found = snapshots.filter(({ id }) => id.startsWith(chosen));
   if (found.length === 1) return { snapshot: found[0] };
-  return { refused: found.length === 0 ? `holds no snapshot ${chosen}: its snapshots are ${snapshots.map(({ short, id }) => short ?? id.slice(0, 8)).join(', ')}` : `holds several snapshots whose ID begins ${chosen}: give more of it` };
+  return { refused: found.length === 0 ? `holds no snapshot ${chosen}: its snapshots are ${snapshots.map(shortOf).join(', ')}` : `holds several snapshots whose ID begins ${chosen}: give more of it` };
 }
 
 // Restores the site in `folder` from destination `destination`, the snapshot `snapshot` names or
@@ -91,7 +94,8 @@ export function snapshotChosen(snapshots, chosen) {
 // backup before it changed anything, and a project that held nothing holds nothing again.
 // `importArchive`: what takes the archive in, as importSite(), and `files`, { releaseOf, laterOf,
 // takingFiles }, what it is handed for a server's site whose folder takes the snapshot's files, or
-// that needs a later release to read it, as importSite() takes each. `server`: whether the site is a
+// that needs a later release to read it, as importSite() takes each, `laterOf` told the snapshot
+// chosen too, `snapshot`, as a person names it. `server`: whether the site is a
 // server's, which Konzilo's command starts. `signals` and `exit`: what tells of a signal that stops
 // the command, and what ends it then, as own-folder.js takes them.
 export async function restoreSite({ folder, destination = 1, snapshot, replace = false, docker = dockerOf({ folder }), log = () => {}, changing = () => {}, unchanged = () => {}, importArchive = importSite, files = {}, server = false, signals = process, exit = (status) => process.exit(status) }) {
@@ -148,13 +152,13 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
       unsent = purgesRecord(await backupSays(docker.collect(['unsent'])));
     }
     const record = unsent.purges.reduce((joined, purge) => recordWith(joined, purge), purgesRecord(await backupSays(docker.backup(['purges', String(destination)]))));
-    log(`reading the snapshot ${chosen.short ?? chosen.id.slice(0, 8)} of destination ${destination}, ${listed.destination}, taken ${momentOf(chosen.time)}`);
+    log(`reading the snapshot ${shortOf(chosen)} of destination ${destination}, ${listed.destination}, taken ${momentOf(chosen.time)}`);
     const file = join(own.folder, `${project.site}.konzilo`);
     await backupSays(docker.backup(['dump', String(destination), chosen.id]), { output: createWriteStream(file, { mode: 0o600 }) });
     let manifest;
     let begun = false;
     try {
-      manifest = await importArchive({ folder, file, source: 'backup', replace: true, keep: ['purges-made'], ...files, changing: () => {
+      manifest = await importArchive({ folder, file, source: 'backup', replace: true, keep: ['purges-made'], ...files, ...(files.laterOf ? { laterOf: (given) => files.laterOf({ ...given, snapshot: shortOf(chosen) }) } : {}), changing: () => {
         begun = true;
         purgesLetGo();
         changing();
@@ -225,7 +229,7 @@ export function restoreSaid({ manifest, snapshot, made, found }, destination, { 
   const who = ({ by }) => (by.name && by.name !== by.login ? `${by.name} (${by.login})` : by.login);
   const what = (purge) => (purge.path ? `the purge of ${purge.path}` : 'the purge of a passage');
   return [
-    `restored the site ${manifest.site} from the snapshot ${snapshot.short ?? snapshot.id.slice(0, 8)} of destination ${destination}, taken ${momentOf(snapshot.time)}`,
+    `restored the site ${manifest.site} from the snapshot ${shortOf(snapshot)} of destination ${destination}, taken ${momentOf(snapshot.time)}`,
     ...made.map((purge) => `made again ${what(purge)}, asked for by ${who(purge)} at ${momentOf(purge.at)}`),
     ...found.map((purge) => `found nothing of ${what(purge)}, asked for by ${who(purge)} at ${momentOf(purge.at)}, in the snapshot`),
     ...(made.length === 0 && found.length === 0 ? ['no purge was made since the snapshot'] : []),

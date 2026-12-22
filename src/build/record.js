@@ -126,8 +126,9 @@ export function buildControl(folder) {
 
     // The source commit the content repository is made from, which a build notes just before it
     // commits there, and before the release is made: the release's own, but where that build then
-    // failed, or was killed, and the site shows an earlier one. The deletion guard counts by the content repository, so the
-    // service counts a data source's run by both (ADR 0028). Null before a first.
+    // failed, or was killed, and the site shows an earlier one. The deletion guard counts by the
+    // content repository, so the service counts a data source's run by both (ADR 0028). Null before
+    // a first.
     noteContent: (commit) => whole(CONTENT, `${commit}\n`),
     contentSource: () => {
       try {
