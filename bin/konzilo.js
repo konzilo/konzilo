@@ -137,8 +137,8 @@ try {
       log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? ', oldest first, each by its ID and when it was taken' : ''}`);
       for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${momentOf(time)}\n`);
     } else {
-      const restore = async (begins) => {
-        const brought = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing: begins, files: handing.files, server: onServer });
+      const restore = async (begins, unchanged) => {
+        const brought = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing: begins, unchanged, files: handing.files, server: onServer });
         handing.done(brought.manifest, ['restore', '--replace', ...(request.destination === 1 ? [] : ['--destination', String(request.destination)]), ...(request.key ? ['--key', request.key] : []), brought.snapshot.short ?? brought.snapshot.id.slice(0, 8)]);
         return brought;
       };

@@ -9,10 +9,10 @@
 // store then records for the site is the command's own.
 
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -243,6 +243,7 @@ async function serverSite({ listed = [failed], named = major } = {}) {
     ' volume ls ': 'volumes',
     ' network ls ': 'networks',
     ' version ': 'version',
+    ' ps --services ': 'running',
     ' verify-attestation ': 'attested',
     ' /konzilo/bin/konzilo-backup.js snapshots ': 'snapshots',
     ' /konzilo/bin/konzilo-backup.js purges ': 'purges',
@@ -250,13 +251,17 @@ async function serverSite({ listed = [failed], named = major } = {}) {
   };
   writeFileSync(join(bin, 'attested'), ATTESTED);
   writeFileSync(join(bin, 'volumes'), '');
+  writeFileSync(join(bin, 'running'), '');
   writeFileSync(join(bin, 'networks'), 'bridge\nacme_backup\n');
   writeFileSync(join(bin, 'version'), '29.1.0\n');
   writeFileSync(join(bin, 'snapshots'), JSON.stringify({ destination: 'sftp:backup@example.net:/site', snapshots: [{ id: SNAPSHOT, short: SNAPSHOT.slice(0, 8), time: '2026-12-17T03:00:01Z' }] }));
   writeFileSync(join(bin, 'purges'), JSON.stringify({ purges: [] }));
   // While the file `wait` is there, it answers nothing, so that the command that asked runs on; and
-  // while `fails` is, it fails what holds the words there.
-  writeFileSync(join(bin, 'docker'), ['#!/bin/sh', `printf '%s\\n' "$*" >>'${join(bin, 'log')}'`, `[ ! -e '${join(bin, 'wait')}' ] || touch '${join(bin, 'asked')}'`, `while [ -e '${join(bin, 'wait')}' ]; do sleep 0.05; done`, `[ ! -e '${join(bin, 'fails')}' ] || case " $* " in *"$(cat '${join(bin, 'fails')}')"*) cat >/dev/null; echo 'no space left on device' >&2; exit 1 ;; esac`, 'case " $* " in', ...Object.entries(says).map(([asked, file]) => `  *"${asked}"*) cat '${join(bin, file)}' ;;`), '  *) cat >/dev/null ;;', 'esac', ''].join('\n'));
+  // while `fails` is, it fails what holds the words there. The backup's program makes the project's
+  // volumes as it first runs, those `makes` holds.
+  const [volumes, makes] = [join(bin, 'volumes'), join(bin, 'makes')];
+  writeFileSync(makes, '');
+  writeFileSync(join(bin, 'docker'), ['#!/bin/sh', `case " $* " in *" run "*konzilo-backup.js*) [ -s '${volumes}' ] || cat '${makes}' >'${volumes}' ;; *" volume rm "*) grep -vx "$3" '${volumes}' >'${volumes}.new'; mv '${volumes}.new' '${volumes}' ;; esac`, `printf '%s\\n' "$*" >>'${join(bin, 'log')}'`, `[ ! -e '${join(bin, 'wait')}' ] || touch '${join(bin, 'asked')}'`, `while [ -e '${join(bin, 'wait')}' ]; do sleep 0.05; done`, `[ ! -e '${join(bin, 'fails')}' ] || case " $* " in *"$(cat '${join(bin, 'fails')}')"*) cat >/dev/null; echo 'no space left on device' >&2; exit 1 ;; esac`, 'case " $* " in', ...Object.entries(says).map(([asked, file]) => `  *"${asked}"*) cat '${join(bin, file)}' ;;`), '  *) cat >/dev/null ;;', 'esac', ''].join('\n'));
   chmodSync(join(bin, 'docker'), 0o755);
   const start = ({ cwd = site, ...env }, ...args) => spawn(process.execPath, [join(CHECKOUT, 'bin/konzilo.js'), ...args], { cwd, env: {
     PATH: `${bin}:${process.env.PATH}`, HOME: bin, GIT_CONFIG_NOSYSTEM: '1', KONZILO_ON_SERVER: '1', KONZILO_STORE: store, KONZILO_RELEASE: inUse, KONZILO_CORE: core, KONZILO_RELEASE_ADDRESS: listing.address, KONZILO_SIGNING_PUBLIC_KEY: join(bin, 'signing.pub'),
@@ -495,6 +500,7 @@ test('takes the first release that reads it where what it brings back was made b
   assert.equal(none.took, null);
   assert.match(none.stderr, new RegExp(`^konzilo: ${why}, and the release address http:\\S+ lists no release of ${major} from Konzilo ${failed} on but ${failed}, which did not come up on this site, so nothing is changed: bring back an archive an earlier release made, or run it again once a later release is out$`, 'm'));
   // One of a later major waits for the site's files to name it, where they stay as they are.
+  writeFileSync(join(bin, 'running'), 'forgejo\nweb\n');
   git(site, 'commit', '--quiet', '--allow-empty', '--message=The developer\'s own');
   const own = git(site, 'rev-parse', 'HEAD');
   const other = await run('import', '--replace', await archiveOf(site, join(bin, 'other.konzilo'), { core: '99.0.0' }));
@@ -556,6 +562,7 @@ test('says of a later major\'s archive that files changed by hand stand in its w
 
 test('says of a later major\'s archive that the update it is to take first refuses files changed by hand, on a site whose folder holds work of its own', async () => {
   const { site, bin, run } = await serverSite({ listed: [later, NEWER] });
+  writeFileSync(join(bin, 'running'), 'forgejo\nweb\n');
   git(site, 'commit', '--quiet', '--allow-empty', '--message=The developer\'s own');
   const archive = await archiveOf(site, join(bin, 'other.konzilo'), { core: '99.0.0' });
   writeFileSync(join(site, 'package.json'), `${JSON.stringify({ name: 'acme', engines: { konzilo: major }, private: true })}\n`);
@@ -572,6 +579,40 @@ test('says of a later major\'s archive that the update it is to take first refus
   await refused('Once the site\'s developer has named 99, as engines.konzilo in package.json, in a commit, run this, which sets those changes aside:', 'konzilo update');
   git(site, 'remote', 'add', 'origin', 'https://git.example.org/site.git');
   await refused('Once the site\'s developer has named 99 in its repository, as engines.konzilo in package.json, run this, which sets those changes aside:', 'konzilo update');
+});
+
+// Each command of the refusal is one the next run of it is to take, and the server is as it was.
+test('refuses a later major\'s backup or archive on a server that holds nothing yet with commands that work as they are typed, and leaves nothing of a restore behind', async () => {
+  const { site, bin, publicKey, run } = await serverSite({ listed: [later, NEWER] });
+  const at = join(folder, `other-${(made += 1)}`);
+  siteIn(at, '99', 'The developer\'s own');
+  rmSync(join(bin, 'site.konzilo'));
+  const archive = await archiveOf(at, join(bin, 'site.konzilo'), { core: '99.0.0' });
+  writeFileSync(join(bin, 'makes'), 'acme_forgejo-data\n');
+  // The commands a refusal gives, after its words, as a shell reads them.
+  const refused = async (words, ...args) => {
+    const done = await run(...args);
+    assert.equal(done.status, 1, done.stderr);
+    assert.equal(done.took, null);
+    assert.match(done.stderr, words);
+    assert.equal(readFileSync(join(bin, 'volumes'), 'utf8'), '', 'the volumes the backup\'s program made');
+    assert.equal(existsSync(join(site, '..', 'restore-unfinished')), false);
+    return done.stderr.split('\n').filter((line) => line.startsWith('  ')).map((line) => line.trim());
+  };
+  const restoring = `konzilo restore --replace --key ${publicKey}`;
+  writeFileSync(join(site, 'package.json'), `${JSON.stringify({ name: 'acme', engines: { konzilo: major }, private: true })}\n`);
+  assert.deepEqual(await refused(/have been changed by hand since: package\.json/, 'restore', '--key', publicKey), ['git stash', restoring]);
+  git(site, 'stash');
+  assert.equal((await run(...restoring.split(' ').slice(1))).took?.version, NEWER);
+  rmSync(join(site, '..', 'restore-unfinished'));
+  writeFileSync(join(bin, 'volumes'), '');
+  // An update takes a site that runs alone, and what it was started with is then there to replace.
+  git(site, 'commit', '--quiet', '--allow-empty', '--message=The developer\'s own');
+  const words = /To start the site, since an update takes a backup of a site that runs, and take it to 99 first, run:/;
+  assert.deepEqual(await refused(words, 'restore', '--key', publicKey), [`konzilo start --key ${publicKey}`, `konzilo update --key ${publicKey} --major 99`, restoring]);
+  assert.deepEqual(await refused(words, 'import', archive), ['konzilo start', 'konzilo update --major 99', `konzilo import --replace ${archive}`]);
+  git(site, 'remote', 'add', 'origin', 'https://git.example.org/site.git');
+  assert.deepEqual(await refused(/Once the site's developer has named 99 in its repository, as engines\.konzilo in package\.json, run:/, 'import', archive), ['konzilo start', 'konzilo update', `konzilo import --replace ${archive}`]);
 });
 
 test('takes the newest release of the major the site\'s files name where they name a later one than the release in use, saying so', async () => {
@@ -742,6 +783,35 @@ test('takes an archive\'s files, and records the release that takes them, on a s
   assert.match(imported.stderr, new RegExp(`^konzilo: taking the site's files from the archive, at ${commit.slice(0, 8)}, in place of this folder's, which follows no repository$`, 'm'));
   assert.equal(git(site, 'rev-parse', 'HEAD'), commit);
   assert.deepEqual(siteRecord(store, site), broughtAt(site, inUse, { by: 'import', before: '0.1.0', untried: true, again: ['import', '--replace', archive] }));
+});
+
+// A release before this one counts a stash as work of the folder's own, and refuses the archive over it.
+test('says how files changed by hand are kept as a patch outside the folder, set aside by git stash or not, where an earlier release is to take the archive, which counts a stash', async () => {
+  const { site, run } = await serverSite({ listed: ['0.1.0'] });
+  const at = join(folder, `other-${(made += 1)}`);
+  siteIn(at, '0.1', 'The developer\'s own');
+  const archive = await archiveOf(at, join(folder, `other-${made}.konzilo`), { core: '0.1.0' });
+  const kept = join(site, '..');
+  // Runs the commands a refusal gives, as they are typed, and gives what brings the changes back.
+  const refusedThenTaken = async (words) => {
+    const done = await run('import', '--replace', archive);
+    assert.equal(done.status, 1, done.stderr);
+    assert.equal(done.took, null);
+    assert.match(done.stderr, words);
+    const commands = done.stderr.split('\n').filter((line) => line.startsWith('  '));
+    execFileSync('sh', ['-c', commands.join('\n')], { cwd: site, env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } });
+    assert.deepEqual([git(site, 'stash', 'list'), git(site, 'status', '--porcelain', '--untracked-files=no')], ['', '']);
+    assert.equal((await run('import', '--replace', archive)).took?.version, '0.1.0');
+    const back = /^The changes come back by (git apply (\S+))$/m.exec(done.stderr);
+    assert.equal(dirname(back[2]), kept);
+    execFileSync('sh', ['-c', back[1]], { cwd: site });
+    assert.equal(git(site, 'diff', '--name-only'), 'package.json');
+  };
+  const change = (name) => writeFileSync(join(site, 'package.json'), `${JSON.stringify({ name, engines: { konzilo: major }, private: true })}\n`);
+  change('acme');
+  await refusedThenTaken(/these have been changed by hand since: package\.json\. Nothing is changed\. To keep those changes as a patch outside the folder, since an earlier release than this takes the archive, which counts what git stash keeps as the folder's own, run this, and then run it again:\n/);
+  git(site, 'stash');
+  await refusedThenTaken(/Konzilo 0\.1\.0, an earlier release than this, takes the archive, whose site files name 0\.1, and it counts what git stash keeps as work of the folder's own, which it does not replace\. Nothing is changed\. To keep those changes as a patch outside the folder instead, run this, and then run it again:\n/);
 });
 
 test('refuses another site\'s archive where the server\'s site holds work of its own, with --replace too, the folder as it was', async () => {

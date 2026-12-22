@@ -7,7 +7,8 @@
 // stopped, and half replaced, or, a restore, holding what a purge made since the backup took, so
 // while the mark is there `konzilo start`, `konzilo update` and the line that installs a site start
 // nothing, and the command, or any other import or restore, run to its end, takes the mark away.
-// One that failed before changed nothing, and leaves no mark. `docker compose up` by hand reads no
+// One that failed before changed nothing, and leaves no mark; nor does a restore refused over the
+// backup it read, once the empty volumes are taken away again. `docker compose up` by hand reads no
 // mark.
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -21,13 +22,18 @@ export const restoreMarkOf = (folder) => join(dirname(folder), 'restore-unfinish
 // The mark's file where a restore or an import of the site in `folder` has not finished, or null.
 export const restoreUnfinished = (folder) => (existsSync(restoreMarkOf(folder)) ? restoreMarkOf(folder) : null);
 
-// Runs `bring(changing)`, a restore or an import of the site in `folder`, by the command `again`,
-// its arguments, which calls `changing()` as it begins to change the project, from when on it is
-// marked until it has finished: the mark is left where it fails after that, a mark an earlier one
-// left among them, and none is written where it fails before; gives what it gave.
+// Runs `bring(changing, unchanged)`, a restore or an import of the site in `folder`, by the command
+// `again`, its arguments, which calls `changing()` as it begins to change the project, from when on it
+// is marked until it has finished, or calls `unchanged()`, the project as it was before it: the mark
+// is left where it fails after that, a mark an earlier one left among them, and none is written where
+// it fails before; gives what it gave.
 export async function markedWhile(folder, bring, again = ['restore', '--replace']) {
   const mark = restoreMarkOf(folder);
-  const brought = await bring(() => writeFileSync(mark, `${new Date().toISOString()}\n${['konzilo', ...again].map(shellWord).join(' ')}\n`, { mode: 0o600, flush: true }));
+  const marked = existsSync(mark);
+  const changing = () => writeFileSync(mark, `${new Date().toISOString()}\n${['konzilo', ...again].map(shellWord).join(' ')}\n`, { mode: 0o600, flush: true });
+  const brought = await bring(changing, () => {
+    if (!marked) rmSync(mark, { force: true });
+  });
   rmSync(mark, { force: true });
   return brought;
 }
