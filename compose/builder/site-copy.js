@@ -27,7 +27,8 @@
 //   dependencies are installed from something else than they were; or `unsure`, for they are not, but
 //   nothing tells what the copy should hold, as in one an earlier release made.
 // - `begin`, once the site's code is in the install's folder, readies that for npm.
-// - `take`, once npm has ended there, notes what it made and puts it in the copy's place.
+// - `take`, once npm has ended there, notes what it made and what it was installed from, and puts it
+//   in the copy's place.
 // - `clear`, before the site's code is copied into a copy that is kept, takes away what is no longer
 //   to be there; from a copy without a note, nothing.
 
@@ -134,18 +135,23 @@ function take() {
   });
   mkdirSync(join(install, 'node_modules'), { recursive: true });
   writeFileSync(join(install, NOTE), JSON.stringify({ from: installedFrom, files: files.sort(), written: written.sort() }));
+  writeFileSync(join(install, RECORD), `${installedFrom}\n`);
 
-  // By renames alone, the record first, so that a stop on the way, however unlikely, leaves a copy
-  // that any release installs again.
+  // By renames alone, the copy's own record gone first and node_modules last, which brings the new
+  // one, so that a stop on the way, however unlikely, leaves a copy that any release installs again.
   rmSync(join(copy, RECORD), { force: true });
   mkdirSync(REPLACED);
+  const put = (name) => {
+    if (there(join(copy, name))) renameSync(join(copy, name), join(REPLACED, name));
+    if (there(join(install, name))) renameSync(join(install, name), join(copy, name));
+  };
   const made = readdirSync(install).filter((name) => !leftOut.includes(name));
-  for (const name of readdirSync(copy)) if (!own.has(name) || made.includes(name)) renameSync(join(copy, name), join(REPLACED, name));
-  for (const name of made) renameSync(join(install, name), join(copy, name));
+  for (const name of new Set([...readdirSync(copy).filter((held) => !own.has(held)), ...made])) if (name !== 'node_modules') put(name);
   // Astro's caches, which an install has no part in, and which spare a build every image it has made.
-  for (const [name] of entriesOf(REPLACED, 'node_modules') ?? []) {
-    if (name.startsWith('.astro') && !there(join(copy, 'node_modules', name))) renameSync(join(REPLACED, 'node_modules', name), join(copy, 'node_modules', name));
+  for (const [name] of entriesOf(copy, 'node_modules') ?? []) {
+    if (name.startsWith('.astro') && !there(join(install, 'node_modules', name))) renameSync(join(copy, 'node_modules', name), join(install, 'node_modules', name));
   }
+  put('node_modules');
 }
 
 function clear() {

@@ -25,7 +25,7 @@ describe('a program\'s copy of a site\'s code', () => {
     root = mkdtempSync(join(tmpdir(), 'konzilo-site-code-'));
     bin = join(root, 'bin');
     mkdirSync(bin);
-    writeFileSync(join(bin, 'npm'), '#!/bin/sh\nmkdir -p node_modules\n');
+    writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ -f "$(dirname "$0")/fail" ]; then echo "npm error the registry cannot be reached" >&2; exit 1; fi\nmkdir -p node_modules\n');
     chmodSync(join(bin, 'npm'), 0o755);
     path = process.env.PATH;
     process.env.PATH = `${bin}:${path}`;
@@ -126,6 +126,30 @@ describe('a program\'s copy of a site\'s code', () => {
       assert.equal(existsSync(join(work, 'site/content/posts/a.md')), !options.content, 'the content a program is given stays, and that of the site\'s own folder is as the folder has it');
     });
   }
+
+  // A copy an earlier release made says nothing of what an install made in it (prepare-site.sh), so
+  // it is installed once more, and goes on as it was where that fails, which the log then tells.
+  test('lays the built-in templates into a copy an earlier release made, also where its new install fails, and says so', async (t) => {
+    const folder = site('older');
+    const work = join(root, 'work-older');
+    await prepareSiteCode(work, folder);
+    rmSync(join(work, 'site/node_modules/.konzilo-made-by-install'));
+    writeFileSync(join(work, 'site/src/pages/of-an-earlier-release.astro'), '<p>Gone</p>\n');
+    const said = t.mock.method(console, 'error', () => {});
+    const whole = [...templateFiles(), 'package.json'].sort();
+    writeFileSync(join(bin, 'fail'), '');
+    try {
+      await prepareSiteCode(work, folder);
+    } finally {
+      rmSync(join(bin, 'fail'));
+    }
+    assert.deepEqual(filesIn(join(work, 'site')), whole);
+    assert.match(said.mock.calls.map(({ arguments: [line] }) => line).join('\n'), /the registry cannot be reached[^]*could not be installed anew/);
+    said.mock.resetCalls();
+    await prepareSiteCode(work, folder);
+    assert.deepEqual(filesIn(join(work, 'site')), whole);
+    assert.equal(said.mock.callCount(), 0);
+  });
 
   test('refuses a site that lists the core or Astro, naming the line, and copies nothing', async () => {
     const folder = site('listed');

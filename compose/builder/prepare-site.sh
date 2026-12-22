@@ -70,11 +70,8 @@ if [ "$standing" != installed ]; then
 	} || status=$?
 	if [ "$status" -eq 0 ]; then
 		site_copy take "$@"
-		node "$script_folder/image-packages.js" link "$work/site"
-		record="$work/site/node_modules/.konzilo-installed-from"
-		printf '%s\n' "$installed_from" >"$record.new"
-		mv "$record.new" "$record"
 		end_install
+		node "$script_folder/image-packages.js" link "$work/site"
 		exit 0
 	fi
 	end_install

@@ -24,10 +24,12 @@ const PREPARE = fileURLToPath(new URL('../compose/builder/prepare-site.sh', impo
 // Prepares the copy in `work`, the program's work folder, from `site`, the site's folder, with its
 // content and demo content where `content` says, as a developer's copy has them; done once the copy
 // and its dependencies are there, and rejected where the site lists a package of Konzilo's or the
-// script fails.
+// script fails. What the script said though it ended well goes to the program's log, such as that the
+// packages could not be installed anew and the program goes on with them as they were.
 export async function prepareSiteCode(work, site = '/site', { content = false } = {}) {
   const refused = packagesRefusal(readFileSync(join(site, 'package.json'), 'utf8'));
   if (refused) throw new Error(refused);
-  await run('sh', [PREPARE, work, ...(content ? [] : ['--exclude=./content', '--exclude=./demo-content'])], { cwd: site, maxBuffer: 1024 * 1024 * 64 });
+  const { stderr } = await run('sh', [PREPARE, work, ...(content ? [] : ['--exclude=./content', '--exclude=./demo-content'])], { cwd: site, maxBuffer: 1024 * 1024 * 64 });
+  if (stderr.trim() !== '') console.error(stderr.trim());
   layBuiltInTemplates(join(work, 'site'), { site });
 }
