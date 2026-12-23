@@ -1,0 +1,118 @@
+// The verdict on an update's trial build (ADR 0013): no worse than the live site's last build, by
+// what each build recorded of the posts and the addresses each made. What stands here is each way
+// the two may differ, and whether it is the update's.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { lostSince, verdictOn, worseSaid } from '../src/trial/verdict.js';
+
+const V1 = '1'.repeat(40);
+const V2 = '2'.repeat(40);
+const TOO_LONG = { reason: 'the headline is too long', message: 'articles/one.md: the headline is too long' };
+
+const post = (more = {}) => ({ title: 'One', state: 'live', shown: true, version: V1, address: '/articles/one/', refusals: [], ...more });
+const refused = (more = {}) => post({ state: 'refused', refusals: [TOO_LONG], ...more });
+const posts = (given = {}) => ({ 'articles/one.md': post(), 'articles/two.md': post({ address: '/articles/two/' }), ...given });
+const record = (given = {}, more = {}) => ({ reason: null, posts: posts(given), refusals: [], ...more });
+const ADDRESSES = ['/', '/articles/', '/articles/one/', '/articles/two/'];
+
+const entries = ({ live = record(), trial = record(), had = ADDRESSES, has = ADDRESSES, answered = [] } = {}) => verdictOn({
+  live: { record: live, addresses: had },
+  trial: { record: trial, addresses: has, answers: (address) => answered.includes(address) },
+});
+// As the update's log says it.
+const judged = (given) => entries(given).map(worseSaid);
+
+test('passes a build that shows every post and address the live site\'s last build does', () => {
+  assert.deepEqual(judged(), []);
+  assert.deepEqual(judged({ has: [...ADDRESSES, '/new/'] }), [], 'one more is no worse');
+});
+
+test('fails one under which a post the live site published is refused, saying the post and why', () => {
+  assert.deepEqual(judged({ trial: record({ 'articles/one.md': refused() }), has: ADDRESSES.filter((one) => one !== '/articles/one/') }), ['articles/one.md, which the live site shows, is refused: the headline is too long'], 'and its address is not told once more');
+  // Though the version accepted before stays in its place.
+  assert.equal(judged({ trial: record({ 'articles/one.md': refused({ shown: true }) }) }).length, 1);
+});
+
+test('fails one that lacks a post the live site shows', () => {
+  const { 'articles/one.md': gone, ...rest } = posts();
+  assert.deepEqual(judged({ trial: { ...record(), posts: rest } }), ['articles/one.md, which the live site shows, is no longer there']);
+  assert.deepEqual(judged({ trial: record({ 'articles/one.md': post({ state: 'waiting', shown: false }) }) }), ['articles/one.md, which the live site shows, is no longer there']);
+});
+
+test('passes what the live site\'s last build already refused or lacked', () => {
+  const alike = record({ 'articles/one.md': refused({ shown: false }), 'articles/draft.md': post({ state: 'draft', shown: false }) });
+  assert.deepEqual(judged({ live: alike, trial: alike, had: ['/'], has: ['/'] }), []);
+  // One refused with the version before it still shown, refused alike, which stays shown.
+  const kept = record({ 'articles/one.md': refused() });
+  assert.deepEqual(judged({ live: kept, trial: kept }), []);
+  assert.deepEqual(judged({ live: kept, trial: record({ 'articles/one.md': refused({ shown: false }) }) }), ['articles/one.md, which the live site shows, is no longer there: the headline is too long']);
+  // One the last build found gone from the source, which it no longer lists.
+  const { 'articles/one.md': gone, ...rest } = posts();
+  assert.deepEqual(judged({ live: { ...record(), posts: rest }, trial: { ...record(), posts: rest } }), []);
+});
+
+test('fails one that lacks an address the live site answers, but where the trial leads on from it or says that it is gone for good', () => {
+  const has = ADDRESSES.filter((one) => one !== '/articles/');
+  assert.deepEqual(judged({ has }), ['/articles/, which the live site answers, has no page, and nothing leads on from it']);
+  assert.deepEqual(judged({ has, answered: ['/articles/'] }), []);
+});
+
+test('gives each thing that is worse as data, for whoever says it in their own language', () => {
+  const one = { file: 'articles/one.md', title: 'One', address: '/articles/one/' };
+  assert.deepEqual(entries({ trial: record({ 'articles/one.md': refused() }), has: ['/articles/', '/articles/two/'] }), [{ post: one, refusals: [TOO_LONG] }, { addresses: ['/'] }]);
+  assert.deepEqual(entries({ trial: record({ 'articles/one.md': post({ state: 'waiting', shown: false }) }) }), [{ post: one, missing: true, refusals: [] }]);
+  const reason = { name: 'failure.not-built', values: {}, reason: 'the site could not be built' };
+  assert.deepEqual(entries({ trial: record({}, { reason }), has: null }), [{ reason }]);
+});
+
+test('says what else a trial finds: a source\'s module, the web server\'s rules and a step of the data', () => {
+  assert.equal(worseSaid({ source: 'jobs', message: 'it has no read()' }), 'the module of the data source jobs cannot be loaded: it has no read()');
+  assert.equal(worseSaid({ rules: 'line 3: unknown directive' }), 'the web server does not take the rules the build wrote: line 3: unknown directive');
+  assert.equal(worseSaid({ data: 'forgejo', message: 'no such column' }), 'the step that brings Forgejo\'s data forward failed on a copy of it: no such column');
+  assert.equal(worseSaid({ data: 'service', message: 'no such column' }), 'the step that brings the service\'s data forward failed on a copy of it: no such column');
+});
+
+test('tells the first few of many addresses, and how many more there are', () => {
+  const had = Array.from({ length: 30 }, (_, at) => `/old/${String(at).padStart(2, '0')}/`);
+  const [first, ...others] = judged({ had, has: [] });
+  assert.equal(others.length, 0);
+  assert.match(first, /^30 addresses the live site answers have no page, and nothing leads on from them: \/old\/00\/, .*\/old\/09\/ and 20 more$/);
+});
+
+// A list whose page size or whose posts change has fewer pages, which is no page lost.
+test('passes a list that has become shorter, while its first page is there', () => {
+  const had = [...ADDRESSES, '/articles/page/2/', '/articles/page/3/'];
+  assert.deepEqual(judged({ had, has: [...ADDRESSES, '/articles/page/2/'] }), []);
+  assert.equal(judged({ had, has: ['/', '/articles/one/', '/articles/two/'] }).length, 1);
+});
+
+test('fails one that made no site, with its reason, but where the live site\'s last build failed for the same', () => {
+  const broken = { name: 'failure.not-built', reason: 'the site could not be built' };
+  assert.deepEqual(judged({ trial: record({}, { reason: broken }), has: null }), ['the site could not be built']);
+  assert.deepEqual(judged({ live: record({}, { reason: broken }), trial: record({}, { reason: broken }), has: null }), []);
+  const other = { name: 'failure.check-broke', reason: 'the check broke' };
+  assert.deepEqual(judged({ live: record({}, { reason: other }), trial: record({}, { reason: broken }), has: null }), ['the site could not be built']);
+  // Its detail counts too: another step of the same kind is another failure.
+  const step = (name) => ({ name: 'failure.migration-step', values: { step: name }, reason: `the step ${name} failed` });
+  assert.deepEqual(judged({ live: record({}, { reason: step('1') }), trial: record({}, { reason: step('2') }), has: null }), ['the step 2 failed']);
+  // And a post it refused is told beside it.
+  assert.equal(judged({ live: record({}, { reason: broken }), trial: record({ 'articles/one.md': refused() }, { reason: broken }), has: null }).length, 1);
+});
+
+test('passes anything on a site that has had no build', () => {
+  assert.deepEqual(verdictOn({ live: { record: null, addresses: [] }, trial: { record: record(), addresses: [], answers: () => false } }), []);
+});
+
+test('counts a post lost at the switch only where the version the trial proved is refused, not one saved after its copy', () => {
+  const proven = { 'articles/one.md': V1, 'articles/two.md': V1 };
+  assert.deepEqual(lostSince(proven, record()), []);
+  assert.deepEqual(lostSince(proven, record({ 'articles/one.md': refused() })), ['articles/one.md is refused: the headline is too long']);
+  assert.deepEqual(lostSince(proven, record({ 'articles/one.md': refused({ version: V2 }) })), []);
+  // One an editor has since taken away, or a post that was refused before too.
+  const { 'articles/one.md': gone, ...rest } = posts();
+  assert.deepEqual(lostSince(proven, { ...record(), posts: rest }), []);
+  assert.deepEqual(lostSince(proven, record({ 'articles/three.md': refused() })), []);
+  assert.deepEqual(lostSince(proven, null), []);
+});
