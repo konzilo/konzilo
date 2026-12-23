@@ -79,10 +79,14 @@ async function liveSite(files, { described = description() } = {}) {
   mkdirSync(writing);
   git(writing, 'init', '--quiet', '--initial-branch=main');
   git(writing, 'remote', 'add', 'origin', join(at, 'source.git'));
+  // Saves files, each with its contents, or null for one taken away.
   const save = (changes) => {
     for (const [path, contents] of Object.entries(changes)) {
-      mkdirSync(dirname(join(writing, path)), { recursive: true });
-      writeFileSync(join(writing, path), contents);
+      if (contents === null) rmSync(join(writing, path));
+      else {
+        mkdirSync(dirname(join(writing, path)), { recursive: true });
+        writeFileSync(join(writing, path), contents);
+      }
     }
     git(writing, 'add', '--all');
     git(writing, '-c', 'user.name=Someone', '-c', 'user.email=someone@example.com', 'commit', '--quiet', '--message=A save');
@@ -127,11 +131,13 @@ async function liveSite(files, { described = description() } = {}) {
 }
 
 // The trial of `it`, whose site's folder may have changed since, with Astro standing in as `astro`
-// says: its result, with `seen` what it ran, and `said` the verdict in words.
-async function trialOf(it, { astro = {}, ...more } = {}) {
+// says, and `reads` changing what the new version's intake reports: its result, with `seen` what it
+// ran, and `said` the verdict in words.
+async function trialOf(it, { astro = {}, reads = () => {}, ...more } = {}) {
   const work = join(it.at, `trial-${(count += 1)}`);
   const seen = { astro: 0, warned: [] };
   const siteFolder = join(work, 'site');
+  const { intake } = siteCommands({ work, limit: ENDS_WITHIN, env, program: join(root, 'bin/konzilo-intake.js') });
   const result = await trialBuild({
     work,
     site: it.site,
@@ -139,7 +145,14 @@ async function trialOf(it, { astro = {}, ...more } = {}) {
     env,
     limit: ENDS_WITHIN,
     core: it.core,
-    commands: { intake: siteCommands({ work, limit: ENDS_WITHIN, env, program: join(root, 'bin/konzilo-intake.js') }).intake, astro: astroIn(siteFolder, seen, astro) },
+    commands: {
+      intake: async (...given) => {
+        const ran = await intake(...given);
+        reads(ran.report);
+        return ran;
+      },
+      astro: astroIn(siteFolder, seen, astro),
+    },
     prepare: async () => cp(join(it.site, 'site-description.json'), join(siteFolder, 'site-description.json')),
     configure: async () => {},
     describe: () => readSiteDescription(join(siteFolder, 'site-description.json')),
@@ -186,6 +199,53 @@ test('fails a version that loses an address, but where its redirects lead on fro
   assert.deepEqual((await trialOf(it, { astro: { without: ['second'] } })).said, ['/second/, which the live site answers, has no page, and nothing leads on from it']);
   assert.deepEqual((await trialOf(it, { astro: { without: ['second'], redirects: '/second/ /first/ 301\n' } })).said, []);
   assert.deepEqual((await trialOf(it, { astro: { without: ['second'], redirects: '/second/ 410\n' } })).said, []);
+});
+
+// The live site's builds fail, and the new version is what mends them.
+const breaks = (words) => async () => {
+  throw new Error(words);
+};
+
+test('passes a version that builds a site whose own builds fail, though its editor has since taken a post away', async () => {
+  for (const [name, more] of [['failure.not-built', { astro: breaks('Card.astro: Expected ">"') }], ['failure.check-broke', { intake: breaks('the check broke') }]]) {
+    const it = await liveSite(LIVE);
+    it.save({ 'articles/bbbbbbbbbbbb.md': null, 'articles/dddddddddddd.md': post('fourth') });
+    assert.equal((await it.build(more)).reason.name, name);
+    const trial = await trialOf(it);
+    assert.deepEqual(trial.said, [], name);
+    assert.deepEqual(Object.keys(trial.proven.posts).sort(), ['articles/aaaaaaaaaaaa.md', 'articles/dddddddddddd.md']);
+    // One it loses though nobody has touched it is still told of.
+    assert.deepEqual((await trialOf(it, { astro: { without: ['first'] } })).said, ['/first/, which the live site answers, has no page, and nothing leads on from it'], name);
+  }
+});
+
+test('fails a version that reads a post nobody has touched as none to show, though the site\'s own builds fail', async () => {
+  const it = await liveSite(LIVE);
+  it.save({ 'articles/bbbbbbbbbbbb.md': post('second', 'Another text.') });
+  await it.build({ intake: breaks('the check broke') });
+  const reads = ({ posts }) => {
+    for (const one of posts) Object.assign(one, { state: 'off', shown: false });
+  };
+  assert.deepEqual((await trialOf(it, { reads })).said, ['articles/aaaaaaaaaaaa.md, which the live site shows, is no longer there']);
+});
+
+test('fails a version that alone refuses a menu the live site takes', async () => {
+  const it = await liveSite(LIVE);
+  const reads = ({ refusals }) => refusals.push({ file: 'menus/main.json', entry: 2, reason: 'it leads nowhere', message: 'menus/main.json: refused' });
+  assert.deepEqual((await trialOf(it, { reads })).said, ['menus/main.json, which the live site takes, is refused: it leads nowhere']);
+});
+
+test('passes a version where a post has since become the page for addresses not found', async () => {
+  const it = await liveSite(LIVE);
+  it.save({ 'settings.json': JSON.stringify({ notFound: { page: 'bbbbbbbbbbbb' } }) });
+  // An Admin's choice.
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: join(it.at, 'writing'), encoding: 'utf8', env: ENV }).trim();
+  writeFileSync(join(it.live.work, 'roles/admins.json'), '["admin"]');
+  writeFileSync(join(it.live.work, 'roles/pushers.json'), JSON.stringify({ [commit]: 'admin' }));
+  await it.build({ astro: breaks('Card.astro: Expected ">"') });
+  const trial = await trialOf(it);
+  assert.equal(existsSync(join(trial.work, 'site/content/not-found.md')), true);
+  assert.deepEqual(trial.said, []);
 });
 
 test('fails a version whose design does not build, with the build\'s own reason, and makes nothing to take over', async () => {

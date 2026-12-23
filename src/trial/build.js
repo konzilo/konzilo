@@ -18,6 +18,7 @@ import { rolesFolderOf } from '../build/roles-folder.js';
 import { codeOf, contentFolderIn, homeIn, siteFolderIn } from '../build/site-commands.js';
 import { contentSteps, intakeCheck } from '../build/steps.js';
 import { adminPaths } from '../format/admin-path.js';
+import { POST_IDS_FILE } from '../format/write.js';
 import { INSTANCE_ACCOUNT } from '../forgejo.js';
 import { stepRunner } from '../migrations/steps.js';
 import { redirectsRules, rulesHolding } from '../service/not-found.js';
@@ -38,8 +39,16 @@ const intoCopy = (folder) => async ({ files }) => {
   return { saved: true };
 };
 
-// Builds the copy in `work` as the builder of the version this runs in builds the site: gives the
-// build's record. `commands`: { intake, astro }, as siteCommands() gives them. `described`: the site
+// The ID of the post the page for addresses not found is made of, by the intake's ledger in the
+// content folder of `work`, or null.
+function notFoundPostIn(work) {
+  const ledger = join(contentFolderIn(work), POST_IDS_FILE);
+  return existsSync(ledger) ? JSON.parse(readFileSync(ledger, 'utf8')).chosen?.notFound ?? null : null;
+}
+
+// Builds the copy in `work` as the builder of the version this runs in builds the site: gives
+// { record, versions }, the build's record, and the version of each file of the source, by its path, as
+// it was before the migration steps. `commands`: { intake, astro }, as siteCommands() gives them. `described`: the site
 // description of the prepared code. `code`: what names that code. `gitCommand`: what runs Git.
 async function builtFrom({ work, env, limit, commands, described, code, gitCommand, now, warn }) {
   const access = { user: '', token: '', home: homeIn(work) };
@@ -74,7 +83,8 @@ async function builtFrom({ work, env, limit, commands, described, code, gitComma
     now,
     warn,
   });
-  return build();
+  const record = await build();
+  return { record, versions: await checkout.versions() };
 }
 
 // The site's packages could not be fetched, which is the network's fault and none of the version's:
@@ -138,9 +148,9 @@ export async function trialBuild({ work, site, live, env, limit, commands, prepa
     warned.push(words);
     log(words);
   };
-  const record = await timed('build', () => builtFrom({ work, env, limit, commands, described, code, gitCommand, now, warn }));
+  const { record, versions } = await timed('build', () => builtFrom({ work, env, limit, commands, described, code, gitCommand, now, warn }));
   const pages = pagesInUse(join(work, 'public'));
-  const trial = { record, addresses: pages === null ? null : addressesIn(pages), answers: pages === null ? () => false : answersIn(dirname(pages)) };
+  const trial = { record, addresses: pages === null ? null : addressesIn(pages), answers: pages === null ? () => false : answersIn(dirname(pages)), versions, notFound: notFoundPostIn(work) };
   const unloaded = await timed('sources', () => sources(described));
   return {
     worse: [...verdictOn({ live: was, trial }).map((entry) => (entry.reason && warned.length > 0 ? { ...entry, detail: warned.at(-1) } : entry)), ...unloaded],
