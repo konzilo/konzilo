@@ -13,14 +13,15 @@ export async function backedUp(compose) {
 }
 
 // How the backup of the site stands: each destination, { destination, level, due, snapshots }, `due`
-// the time of day of its next backup, in UTC, which every release says, whether or not it names all its
-// times; so the raise gives a site one time a day.
+// the time of day it is due, in UTC, so that the raise gives a site one time a day. A release that does
+// not say when says when its next one is, which is the same there; in one that does, the next may be
+// one that makes up for a time that passed.
 export async function backupOf(compose) {
   const { destinations } = said(await compose('exec -T backup cat /backup-control/state.json'));
   const read = [];
-  for (const { number, destination, level, next } of destinations) {
+  for (const { number, destination, level, next, due = next } of destinations) {
     const { snapshots } = said(await compose(`${PROGRAM} snapshots ${number}`));
-    read.push({ destination, level, due: next?.slice(11, 16) ?? null, snapshots: snapshots.map(({ id, time }) => ({ id, time })) });
+    read.push({ destination, level, due: due?.slice(11, 16) ?? null, snapshots: snapshots.map(({ id, time }) => ({ id, time })) });
   }
   return read;
 }

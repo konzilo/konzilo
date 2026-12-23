@@ -805,7 +805,7 @@ test('refuses a later major\'s backup on a site that runs with commands that bri
   const refused = async (...args) => {
     const done = await run('restore', '--replace', '--key', publicKey, ...args);
     assert.equal(done.status, 1, done.stderr);
-    assert.ok(done.stderr.endsWith(`\nThe next backup at its time may let go of the snapshot ${SNAPSHOT.slice(0, 8)}, so run them before it.\n`), done.stderr);
+    assert.ok(done.stderr.endsWith(`\nThe next backup may let go of the snapshot ${SNAPSHOT.slice(0, 8)}, so run them before it.\n`), done.stderr);
     return commandsOf(done.stderr);
   };
   assert.deepEqual(await refused(), [`konzilo update --key ${publicKey} --major 99`, `konzilo restore --replace --key ${publicKey} ${SNAPSHOT.slice(0, 8)}`]);
