@@ -225,9 +225,9 @@ describe(`a site taken off its server and brought up on this machine by ${THIS},
 
     const made = Object.values(releases.made[THIS].images).map(({ reference }) => reference);
     const running = await runningIn(project, async (script) => spawnSync('sh', ['-c', script], { encoding: 'utf8' }).stdout);
-    const ours = Object.entries(running).filter(([, image]) => image.startsWith(releases.registry));
-    assert.deepEqual(ours.filter(([, image]) => !made.includes(image)), []);
-    for (const service of ['web', 'builder', 'service']) assert.ok(ours.some(([name]) => name === service), `${service} runs the release's image: ${JSON.stringify(running)}`);
+    const ours = Object.entries(running).filter(([, { image }]) => image.startsWith(releases.registry));
+    assert.deepEqual(ours.filter(([, { image }]) => !made.includes(image)), []);
+    for (const service of ['web', 'builder', 'editors', 'visitors']) assert.ok(ours.some(([name]) => name === service), `${service} runs the release's image: ${JSON.stringify(running)}`);
   });
 
   // The local copy's instance token, which the import made anew, asks until the Admin has signed in.
