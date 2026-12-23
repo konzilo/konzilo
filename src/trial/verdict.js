@@ -26,6 +26,8 @@
 //   { data, message }                                           `forgejo` or `service`, whose step
 //                                                               failed on a copy of its data
 
+import { isDeepStrictEqual } from 'node:util';
+
 // How many addresses the words name of many.
 const NAMED = 10;
 
@@ -33,8 +35,17 @@ const NAMED = 10;
 const why = (refusals) => (refusals ?? []).map(({ reason, message }) => reason ?? message).join('; ');
 const isRefused = (post) => (post?.refusals ?? []).length > 0 || post?.state === 'refused';
 
-// Whether two reasons a build made no site for are the same, their values among them.
-const sameReason = (one, other) => one != null && other != null && one.name === other.name && JSON.stringify(one.values ?? null) === JSON.stringify(other.values ?? null) && one.reason === other.reason;
+// Which of a named reason's values say what failed, by which one is told from another of its name; the
+// rest say why, in the words of whatever failed, which a new version may put otherwise.
+const WHICH = ['step', 'steps', 'file', 'gone'];
+const whichOf = ({ values }) => Object.fromEntries(WHICH.map((name) => [name, values?.[name]]));
+
+// Whether two reasons a build made no site for are the same: by their name and what failed, and by
+// their words only where they have no name.
+function sameReason(one, other) {
+  if (one == null || other == null || (one.name ?? null) !== (other.name ?? null)) return false;
+  return one.name == null ? one.reason === other.reason : isDeepStrictEqual(whichOf(one), whichOf(other));
+}
 
 // The first page of a list whose later page `address` is, `/news/` of `/news/page/3/`, or null for
 // any other: a list that has become shorter, as where the new version shows more of it on each page,

@@ -101,6 +101,20 @@ test('fails one that made no site, with its reason, but where the live site\'s l
   assert.equal(judged({ live: record({}, { reason: broken }), trial: record({ 'articles/one.md': refused() }, { reason: broken }), has: null }).length, 1);
 });
 
+// A new version may word a failure anew, in its own texts or in what a program it brings says.
+test('takes a build that made no site for the same named failure as the same, whatever words tell it', () => {
+  const broken = (reason) => record({}, { reason: { name: 'failure.not-built', values: {}, reason } });
+  assert.deepEqual(judged({ live: broken('the site could not be built'), trial: broken('Astro could not build the site'), has: null }), []);
+  const step = (values, reason) => record({}, { reason: { name: 'failure.migration-step', values, reason } });
+  const failed = { step: '2-prices', file: 'articles/one.md', message: 'Cannot read properties of undefined' };
+  assert.deepEqual(judged({ live: step(failed, 'as before'), trial: step({ message: 'undefined is not an object', file: 'articles/one.md', step: '2-prices' }, 'in other words'), has: null }), []);
+  assert.deepEqual(judged({ live: step(failed, 'as before'), trial: step({ ...failed, file: 'articles/two.md' }, 'at another file'), has: null }), ['at another file']);
+  // One with no name has its words alone to be known by.
+  const unnamed = (reason) => record({}, { reason: { name: null, reason } });
+  assert.deepEqual(judged({ live: unnamed('no room'), trial: unnamed('no room'), has: null }), []);
+  assert.deepEqual(judged({ live: unnamed('no room'), trial: unnamed('no light'), has: null }), ['no light']);
+});
+
 // A refused post stays in its last version, which a design that asks for more of it cannot build.
 test('names each post it refused before why it made no site, and none as missing, since it made no page', () => {
   const broken = { name: 'failure.not-built', reason: 'the site could not be built' };
