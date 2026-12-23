@@ -28,6 +28,9 @@ export const ENGINES = { chromium: inTurn(chromium), firefox: inTurn(firefox), w
 // in the editor as this machine writes it; a browser here has it already.
 const HERE = liveCopy?.browsers ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined;
 
+// Whether the browsers' keys are a Mac's, by the machine they run on.
+export const MAC_KEYS = process.platform === 'darwin' && !liveCopy?.browsers;
+
 // `timeZone`: the browser's, by its IANA name, this machine's where none is given. `start`: the
 // address the page first goes to, the editor's own by default. `launch`: the browser of `engine`,
 // one this machine starts where none is given, as a server's test has one on its server.

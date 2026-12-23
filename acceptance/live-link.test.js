@@ -10,7 +10,7 @@ import { after, before, describe, test } from 'node:test';
 
 import { idOf } from '../src/demo-source.js';
 import { DRAWN, iconOf, openNew } from './lib/editor.js';
-import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
+import { machineNeeded, makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
 const ARTICLE = '/golden-harbours-and-the-harbour/';
 const ARTICLE_TITLE = 'Golden harbours and the harbour';
@@ -96,7 +96,7 @@ describe('the link to the live preview', () => {
     after(() => session?.browser.close());
 
     // A fresh start of the preview, so that the pane beside the form has shown nothing yet.
-    test('leads from a post\'s form to its page before the preview beside it has shown it', async () => {
+    test('leads from a post\'s form to its page before the preview beside it has shown it', { skip: machineNeeded('it starts the live preview again') }, async () => {
       site.compose('restart', 'preview');
       for (let tries = 0; (await fetch(`${site.origin.preview}/_konzilo/preview/health`).catch(() => null))?.status !== 200; tries += 1) {
         assert.ok(tries < 120, 'the preview stands again');

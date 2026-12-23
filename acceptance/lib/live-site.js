@@ -11,9 +11,12 @@ import dns from 'node:dns';
 import { readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { setDefaultCACertificates } from 'node:tls';
+import { fileURLToPath } from 'node:url';
 
 import { shellWords } from './own-server.js';
 
+// What a site with no templates and no site description of its own is built from.
+const BUILT_IN = fileURLToPath(new URL('../../site-template/files/site-description.json', import.meta.url));
 // The account a test signs in as where it names no one, an Admin, as a local copy's KONZILO_ACCOUNT.
 const ACCOUNT = 'anna';
 
@@ -95,6 +98,7 @@ export function liveSite(copy, { people = `${ACCOUNT}:admin` } = {}) {
     project: copy.name,
     live: true,
     origin: { ...copy.origins, mail: copy.mailbox },
+    description: BUILT_IN,
     password: copy.password,
     steps: [],
     built: true,

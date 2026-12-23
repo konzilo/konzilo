@@ -245,6 +245,8 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     name,
     project: project ?? name,
     directory,
+    // Its site description's file, as the site is built from it.
+    description: join(directory, 'site-description.json'),
     env,
     origin,
     steps: [],
