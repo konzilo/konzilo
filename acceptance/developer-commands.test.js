@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 
 import { thisPerson } from '../src/developer/person.js';
 import { hearReloads } from '../src/preview/dev-server.js';
+import { reported } from './lib/editor.js';
 import { saveSeen } from './lib/saved.js';
 import { buildImages, makeSite, openEditor, signIn } from './lib/site.js';
 
@@ -118,6 +119,7 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
       await headline.waitFor();
       await headline.fill('A headline saved on the built-in templates');
       await saveSeen(page);
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await session.browser.close();
     }

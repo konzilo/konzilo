@@ -14,7 +14,7 @@ import { randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
 import { idOf } from '../src/demo-source.js';
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 
@@ -261,9 +261,8 @@ describe('a coming version that has gone out', () => {
         await buildOf(saved.id);
       }, { timeout: 600_000 });
 
-      test('asks nothing outside this copy of the site, and breaks no policy', () => {
-        assert.deepEqual(anna.seen.outside, []);
-        assert.deepEqual(anna.seen.refused, []);
+      test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
+        assert.deepEqual(reported(anna.seen), { outside: [], refused: [], errors: [] });
       });
     });
   }

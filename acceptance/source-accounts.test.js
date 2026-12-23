@@ -12,6 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
+import { errorsMet, reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 const ACCOUNT = 'source-exchange';
@@ -142,6 +143,11 @@ describe('a data source\'s machine account', () => {
       assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).count(), 0, 'no Save');
       await go(page, '#/collections/reports');
     }
+    // The service refuses anyone the form's lock, by which the form knows whose it is, and an
+    // Editor the sources, which the editor asks for each time it loads.
+    const [lock, sources] = [`locks/reports%2F${ID}`, 'sources'].map((asked) => `403 ${site.origin.admin}/_konzilo/${asked}`);
+    assert.deepEqual(errorsMet(anna.seen), [lock]);
+    assert.deepEqual(errorsMet(ebba.seen), [sources, sources, lock]);
   }, { timeout: 300_000 });
 
   test('the build refuses an Editor\'s change to it pushed outside the editor, naming the Editor', async () => {
@@ -170,10 +176,9 @@ describe('a data source\'s machine account', () => {
     assert.equal(await ebba.page.getByText('This post comes from the data source').count(), 0);
   }, { timeout: 600_000 });
 
-  test('asks nothing outside this copy of the site, and breaks no policy', () => {
+  test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
     for (const session of [anna, ebba]) {
-      assert.deepEqual(session.seen.outside, []);
-      assert.deepEqual(session.seen.refused, []);
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     }
   });
 });

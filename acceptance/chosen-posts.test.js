@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { sourcePost } from '../tests/lib/intake.js';
+import { reported } from './lib/editor.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
 
 const PAGE_ID = 'p0p0p0p0p0p0';
@@ -55,8 +56,7 @@ describe('a field that chooses a post', () => {
       await signIn(session, site);
       await session.page.getByText('Reports').first().waitFor({ timeout: 60_000 });
       await steps(session.page);
-      assert.deepEqual(session.seen.outside, []);
-      assert.deepEqual(session.seen.refused, []);
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await session.browser.close();
     }

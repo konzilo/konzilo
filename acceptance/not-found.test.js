@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, reported } from './lib/editor.js';
 import { fileIn, keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 // What a visitor's browser sends that no file may hold.
@@ -116,6 +116,8 @@ describe('the log of addresses not found', () => {
       await go(ebba.page, '#/pages/not-found');
       await ebba.page.getByText('Only an Admin may see the addresses visitors found nothing at').waitFor({ timeout: 30_000 });
       assert.equal(await ebba.page.locator('.konzilo-not-found table').count(), 0);
+      // The page asks the service, whose refusal it tells the Editor.
+      assert.deepEqual(reported(ebba.seen), { outside: [], refused: [], errors: [`403 ${site.origin.admin}/_konzilo/not-found`] });
     } finally {
       await ebba.browser.close();
     }
@@ -183,9 +185,8 @@ describe('the log of addresses not found', () => {
         assert.equal(await countOf(hidden), undefined);
       });
 
-      test('asks nothing outside this copy of the site, and breaks no policy', () => {
-        assert.deepEqual(anna.seen.outside, []);
-        assert.deepEqual(anna.seen.refused, []);
+      test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
+        assert.deepEqual(reported(anna.seen), { outside: [], refused: [], errors: [] });
       });
     });
   }

@@ -49,6 +49,7 @@ import { makeKeyPair } from '../src/archive/lock.js';
 import { totp } from '../src/totp.js';
 import { sourcePost } from '../tests/lib/intake.js';
 import { secretsInFile } from '../tests/lib/secrets.js';
+import { reported } from './lib/editor.js';
 import { mailsTo } from './lib/mailbox.js';
 import { makeSite, newSiteIn, openEditor, seeded, signIn, signInOf, siteIn, usedCode } from './lib/site.js';
 
@@ -171,7 +172,7 @@ function reach(site) {
         await signIn(session, site, person);
         await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
         reached.sessions[login] = await signInOf(session.page);
-        return session.seen;
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
       } finally {
         await session.browser.close();
       }
@@ -669,8 +670,7 @@ describe('the archive', () => {
   }, { timeout: 1_200_000 });
 
   test('there a person signs in with the same password and second factor, a save publishes, a form is taken, and what the site held is there', async () => {
-    const seen = await b.signIn('anna', { ...seeded(second, 'anna'), code: () => first.code('anna') });
-    assert.deepEqual(seen.outside, []);
+    await b.signIn('anna', { ...seeded(second, 'anna'), code: () => first.code('anna') });
     const anna = b.credentialOf('anna');
 
     const { revisions } = (await b.service(`/_konzilo/revisions?path=${encodeURIComponent(held.published)}`, { credential: anna })).body;
@@ -919,6 +919,7 @@ describe('the archive', () => {
       await popup.locator('input[name=passcode]').fill(code);
       await popup.locator('input[name=passcode]').press('Enter');
       await popup.waitForURL(`${third.origin.git}/user/settings/security`, { timeout: 30_000 });
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await session.browser.close();
     }
