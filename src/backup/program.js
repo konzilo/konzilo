@@ -12,7 +12,8 @@
 // again meanwhile.
 //
 // A backup refused while a purge waits or runs, a build runs or an export collects is tried again
-// a few minutes later, and says so meanwhile.
+// a few minutes later, and says so meanwhile, apart from a failure, which stands beside it until a
+// backup to the destination succeeds.
 //
 // It says too when each destination's next backup after the last one tried is due, and since when
 // one runs, by which the site's status address tells one overdue (service/status-address.js), also
@@ -38,13 +39,13 @@ export const NO_DESTINATION = 'warning: the site has no backup destination, so n
 // A failure as the state says it, at `at`: { at, reason, message }.
 const failureAt = (at, error) => ({ at, reason: typeof error?.reason === 'string' ? error.reason : REASON.broke, message: String(error?.message ?? error) });
 
-// The moment of the last thing a destination's standing says happened, its last backup or its
-// failure, in ms, or -Infinity.
+// The moment of the last backup to a destination that was tried, whether it went through or failed,
+// in ms, or -Infinity: one that only waited for something else to end was not.
 const lastHeard = ({ last, failing }) => Math.max(Date.parse(last?.at ?? '') || -Infinity, Date.parse(failing?.at ?? '') || -Infinity);
 
-// The moment of the last backup to a destination that was tried, whether it went through or failed,
-// in ms, or -Infinity: one that only waits for something else to end has not been.
-const lastTried = ({ last, failing }) => lastHeard({ last, failing: WAITED_FOR.has(failing?.reason) ? null : failing });
+// What a state says of a destination's last try, { last, failing, waiting }: one an earlier release
+// wrote says a backup that only waited as a failure.
+const triesOf = ({ last = null, failing = null, waiting = null }) => (WAITED_FOR.has(failing?.reason) ? { last, failing: null, waiting: failing } : { last, failing, waiting });
 
 // `destinations`: as destinations.js gives them, the ones it takes. `refusals`: what it refused
 // of the settings, { setting, says }. `timeZone`: the site's, which the levels' times are in.
@@ -61,8 +62,9 @@ const lastTried = ({ last, failing }) => lastHeard({ last, failing: WAITED_FOR.h
 // logged as an error, which starts with `error:`, its stack beside it.
 export function backupProgram({ destinations, refusals = [], timeZone, archive, resticFor, handedOver, collectingSince = () => null, writeState, recall = () => null, sweep = () => {}, now = () => new Date(), sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, log = console.error, warn = console.error }) {
   // `since`: when the destination was first told of at its level's times; `trying`: since when a
-  // backup to it runs, or null.
-  const standing = new Map(destinations.map((destination) => [destination.number, { since: now().toISOString(), next: nextTime(destination.level.times, now(), timeZone), trying: null, last: null, failing: null }]));
+  // backup to it runs, or null; `waiting`: why the last try since the last backup or failure only
+  // waited, as a failure is said, or null.
+  const standing = new Map(destinations.map((destination) => [destination.number, { since: now().toISOString(), next: nextTime(destination.level.times, now(), timeZone), trying: null, last: null, failing: null, waiting: null }]));
   // Takes in what the state last written says of each destination, where it tells of a backup or
   // a failure later than this program knows of, so that a failure is told until a backup there
   // succeeds, whether this run of the program made it or another; and since when it has been one, at
@@ -72,16 +74,19 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
     for (const destination of destinations) {
       const told = (Array.isArray(state?.destinations) ? state.destinations : []).find((one) => one?.number === destination.number && one.destination === destination.repository);
       const own = standing.get(destination.number);
-      if (told && lastHeard(told) > lastHeard(own)) Object.assign(own, { last: told.last ?? null, failing: told.failing ?? null });
-      if (told && String(told.times) === String(destination.level.times) && Date.parse(told.since) < Date.parse(own.since)) own.since = told.since;
+      if (!told) continue;
+      const { last, failing, waiting } = triesOf(told);
+      if (lastHeard({ last, failing }) > lastHeard(own)) Object.assign(own, { last, failing });
+      own.waiting = [own.waiting, waiting].filter((one) => Date.parse(one?.at) > lastHeard(own)).sort((one, other) => Date.parse(other.at) - Date.parse(one.at))[0] ?? null;
+      if (String(told.times) === String(destination.level.times) && Date.parse(told.since) < Date.parse(own.since)) own.since = told.since;
     }
   };
   const shown = () => ({
     at: now().toISOString(),
     destinations: destinations.map(({ number, repository, levelName, level: { times } }) => {
-      const { since, next, trying, last, failing } = standing.get(number);
-      const due = nextTime(times, Math.max(lastTried({ last, failing }), Date.parse(since)), timeZone);
-      return { number, destination: repository, level: levelName, times, since, next: next?.toISOString() ?? null, due: due?.toISOString() ?? null, trying, last, failing };
+      const { since, next, trying, last, failing, waiting } = standing.get(number);
+      const due = nextTime(times, Math.max(lastHeard({ last, failing }), Date.parse(since)), timeZone);
+      return { number, destination: repository, level: levelName, times, since, next: next?.toISOString() ?? null, due: due?.toISOString() ?? null, trying, last, failing, waiting };
     }),
     refused: refusals,
   });
@@ -149,7 +154,8 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
       archived = await archive();
     } catch (error) {
       warn(`warning: the backup could not be made, and is tried again in a few minutes: ${error.message}`);
-      for (const { number } of due) Object.assign(standing.get(number), { failing: failureAt(at, error), next: new Date(now().valueOf() + AGAIN) });
+      const why = failureAt(at, error);
+      for (const { number } of due) Object.assign(standing.get(number), WAITED_FOR.has(why.reason) ? { waiting: why } : { failing: why, waiting: null }, { next: new Date(now().valueOf() + AGAIN) });
       return;
     }
     try {
@@ -161,10 +167,10 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
           const sent = await restic.send(archived.file, { time: archived.at });
           if (!keep) await restic.forget(destination.level.keep);
           await prune(restic);
-          Object.assign(one, { last: { at, snapshot: sent.snapshot, added: sent.added }, failing: null });
+          Object.assign(one, { last: { at, snapshot: sent.snapshot, added: sent.added }, failing: null, waiting: null });
           log(`backed up to ${destination.setting}, ${destination.repository}: the snapshot ${sent.snapshot?.slice(0, 8) ?? 'made'}, ${sent.added ?? 0} bytes added`);
         } catch (error) {
-          one.failing = failureAt(at, error);
+          Object.assign(one, { failing: failureAt(at, error), waiting: null });
           warn(`warning: the backup to ${destination.setting}, ${destination.repository}, failed: ${error.message}`);
           if (!(error instanceof ResticFailure)) log(`error: ${error.stack ?? error}`);
         }
@@ -177,11 +183,21 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
 
   return {
     // Backs up now to `chosen`, every destination where none is named, whatever its time, letting go
-    // of no snapshot where `keep` says so, and gives the state.
+    // of no snapshot where `keep` says so, and gives the state, in which a backup that only waited
+    // has failed, since whoever asked for it now has none.
     async now(chosen = destinations, { keep = false } = {}) {
       recalled();
       await backUp(chosen, { keep });
-      return told();
+      const state = told();
+      return { ...state, destinations: state.destinations.map((one) => ({ ...one, failing: one.waiting ?? one.failing })) };
+    },
+
+    // Says that the program cannot start for `error`, a failure at each destination, since none is
+    // backed up until it does.
+    cannotStart(error) {
+      recalled();
+      for (const one of standing.values()) Object.assign(one, { failing: failureAt(now().toISOString(), error), waiting: null });
+      told();
     },
 
     async run() {

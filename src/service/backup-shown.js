@@ -1,7 +1,8 @@
 // How the site's backup stands, as the backup's program says it in the folder it shares with the
 // service for editors (ADR 0099), for an Admin, as the *Publishing* page shows a failure: that the
 // site has no destination, so that nothing of it is backed up; each destination whose last backup
-// failed, by its setting, its repository and the reason, until a backup to it succeeds; and each
+// failed, by its setting, its repository and the reason, until a backup to it succeeds, or else one
+// whose backup only waits for something else to end, as the reason says; and each
 // setting the backup did not take, as on a local copy, which no checker refuses before it starts.
 
 import { readFileSync } from 'node:fs';
@@ -27,7 +28,7 @@ export function backupShown(state) {
   const refused = (Array.isArray(state.refused) ? state.refused : []).map(({ setting, says }) => ({ setting: text(setting), says: text(says) }));
   return {
     none: destinations.length === 0 && refused.length === 0,
-    failing: destinations.filter((one) => one?.failing).map(({ number, destination, failing }) => ({ setting: `KONZILO_BACKUP_${Number(number)}`, destination: text(destination), at: text(failing.at), reason: text(failing.reason), message: text(failing.message) })),
+    failing: destinations.map((one) => ({ ...one, failing: one?.failing ?? one?.waiting })).filter(({ failing }) => failing).map(({ number, destination, failing }) => ({ setting: `KONZILO_BACKUP_${Number(number)}`, destination: text(destination), at: text(failing.at), reason: text(failing.reason), message: text(failing.message) })),
     refused,
   };
 }
