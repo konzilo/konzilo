@@ -4,14 +4,18 @@
 // safaridriver, which comes with it, through the suite's WebDriver client (webdriver.js).
 //
 // Nobody's own browsing is touched. Chrome and Firefox start with no window shown, each on a profile
-// of its own in a temporary folder, which goes with it, beside one that already runs. Safari has no
-// such start: safaridriver opens an automation window, which knows nothing of the person's history,
-// sign-ins or settings, beside any window of theirs, and it alone is closed.
+// of its own in a temporary folder, which goes with it, beside one that already runs, and Firefox is
+// told to leave an update that waits for its next start alone, since it would be put in under the
+// one that runs. Safari has no such start: safaridriver opens an automation window, which knows
+// nothing of the person's history, sign-ins or settings, beside any window of theirs, and it alone
+// is closed.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+
+import * as playwright from 'playwright-core';
 
 import { openEditor } from '../lib/editor.js';
 import { freePort } from '../lib/taken-port.js';
@@ -88,8 +92,8 @@ export async function startSafari({ driver: [program, ...args] = ['/usr/bin/safa
 
 // `ready`: opens the browser and ends it, or throws what it waits on. `open`: a session of it at
 // `start`, as openEditor() gives one.
-const byPlaywright = (engine, channel, program) => {
-  const launch = (app) => async () => (await import('playwright-core'))[engine].launch({ channel, executablePath: join(app, 'Contents/MacOS', program) });
+const byPlaywright = (engine, channel, program, env = {}) => {
+  const launch = (app) => () => playwright[engine].launch({ channel, executablePath: join(app, 'Contents/MacOS', program), env: { ...process.env, ...env } });
   return {
     ready: async (app) => (await launch(app)()).close(),
     open: (app, site, start) => openEditor(engine, site, { start, launch: launch(app) }),
@@ -98,7 +102,7 @@ const byPlaywright = (engine, channel, program) => {
 
 export const BROWSERS = Object.freeze({
   chrome: { name: 'Google Chrome', program: 'Google Chrome.app', ...byPlaywright('chromium', 'chrome', 'Google Chrome') },
-  firefox: { name: 'Firefox', program: 'Firefox.app', ...byPlaywright('firefox', 'moz-firefox', 'firefox') },
+  firefox: { name: 'Firefox', program: 'Firefox.app', ...byPlaywright('firefox', 'moz-firefox', 'firefox', { MOZ_DISABLE_UPDATE_PROCESSING: '1' }) },
   safari: {
     name: 'Safari',
     program: 'Safari.app',
