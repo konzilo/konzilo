@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parse } from 'yaml';
 
-import { keptRecords, namingReach, reachOverride } from '../acceptance/lib/reach.js';
+import { givenOf, keptRecords, namingReach, reachOverride } from '../acceptance/lib/reach.js';
 import { namingFiles } from '../acceptance/lib/start-steps.js';
 import { historyOf, outcomeOf, selectFiles, summaryOf } from '../scripts/gate-passes.js';
 import { collectReach, reachFrom, reachStore, recordsIn } from '../scripts/gate-reach.js';
@@ -35,6 +35,18 @@ test("the core's own services, and those that run its images, load the recorder,
   // A service that holds the core at its own path loads the recorder from there.
   assert.equal(services.preview.environment.NODE_OPTIONS, '--import=file:///clone/scripts/reach-recorder.js');
   assert.deepEqual(services.preview.volumes, ['/records/preview:/konzilo-reach/out']);
+});
+
+test("what a site's services are given of the core, by a mount, a secret or a build, is reached throughout, but the core at its own path, whose Node records itself", () => {
+  const bind = (source, target) => ({ type: 'bind', source, target });
+  const of = (service, more = {}) => givenOf({ services: { a: service }, ...more }, { root: '/clone' });
+  assert.deepEqual(of({ volumes: [bind('/clone/tests/fixtures', '/f'), bind('/sites/x', '/site'), { type: 'volume', source: 'v', target: '/v' }, bind('/clone', '/clone')] }), ['t tests/fixtures']);
+  assert.deepEqual(of({ volumes: [bind('/clone', '/core')] }), ['t .']);
+  assert.deepEqual(of({}, { secrets: { s: { file: '/clone/tests/secret' }, o: { file: '/sites/x/s' }, e: { external: true } }, configs: { c: { file: '/clone/docs/a' } } }), ['t docs/a', 't tests/secret']);
+  assert.deepEqual(of({ build: { context: '/clone', dockerfile: 'compose/web/Dockerfile' } }), []);
+  for (const build of [{ context: '/clone', dockerfile: 'server/browsers/Dockerfile' }, { context: '/clone/tests' }, { context: '/sites/x', dockerfile: '/clone/compose/web/Dockerfile' }]) assert.match(of({ build })[0], /^u the image of a/, JSON.stringify(build));
+  assert.deepEqual(of({ build: { context: '/sites/x' } }), []);
+  assert.deepEqual(givenOf(null, { root: '/clone' }), []);
 });
 
 // The data sources' container as Compose reads it from the site's files: a work folder and a

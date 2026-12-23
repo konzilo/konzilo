@@ -40,10 +40,11 @@ const BY_HAND = 'the check starts, restarts and cleans nothing and changes no se
 
 // The network names each kind of work reaches: the gate's and an acceptance file's npm installs
 // and image pulls, a cache serving them where it holds them; a release's registry, GitHub, the
-// scanner's database and the registry of the server test's browsers, which the release asks for a
-// newer patch (scripts/makers-images.js), besides; the server test's servers, DNS, certificates and Docker's packages.
+// scanner's database, and the registries it asks for a newer patch (scripts/makers-images.js), Docker
+// Hub's with the name that gives its tokens, besides; the server test's servers, DNS, certificates
+// and Docker's packages.
 const GATE = ['registry.npmjs.org', 'registry-1.docker.io', 'data.forgejo.org'];
-const RELEASE = [...GATE, 'ghcr.io', 'api.github.com', 'grype.anchore.io', 'mcr.microsoft.com'];
+const RELEASE = [...GATE, 'auth.docker.io', 'ghcr.io', 'api.github.com', 'grype.anchore.io', 'mcr.microsoft.com'];
 export const NAMES = {
   gate: GATE,
   acceptance: GATE,
