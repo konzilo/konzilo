@@ -330,7 +330,10 @@ export function trialOn({ folder, current, projectAt, git, archive = false }) {
       createInterface({ input: child.stdout }).on('line', (line) => (waiting.length > 0 ? waiting.shift()(line) : answers.push(line)));
       const closed = new Promise((resolve) => child.on('close', () => resolve(null)));
       const answer = () => Promise.race([answers.length > 0 ? answers.shift() : new Promise((resolve) => waiting.push(resolve)), closed]);
-      if (await answer() !== 'held') throw new UpdateRefusal(`what people save could not be held while the site's data moves, so nothing is updated: ${lastSaid(Buffer.concat(said).toString())}`, { what: 'trial' });
+      if (await answer() !== 'held') {
+        const why = lastSaid(Buffer.concat(said).toString());
+        throw new UpdateRefusal(`what people save could not be held while the site's data moves, so nothing is updated: ${why}`, { what: isFull(why) ? 'room' : 'trial' });
+      }
       let whole = true;
       let ended = false;
       const ask = async () => {

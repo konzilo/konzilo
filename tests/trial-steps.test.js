@@ -352,7 +352,7 @@ test('holds the saves until it is told to end, asking whether they were held all
   assert.equal(await silent.broken(), true, 'nor one that does not answer');
   await silent.end();
   const { trial: broken } = trialWith({ hold: 'console.error("no space left on device"); process.exit(1)' });
-  await assert.rejects(broken.holdSaves(), (error) => error instanceof UpdateRefusal && error.what === 'trial' && error.message === 'what people save could not be held while the site\'s data moves, so nothing is updated: no space left on device');
+  await assert.rejects(broken.holdSaves(), (error) => error instanceof UpdateRefusal && error.what === 'room' && error.message === 'what people save could not be held while the site\'s data moves, so nothing is updated: no space left on device', 'a full disk by its own name');
 });
 
 test('adds up the seconds of each step', async () => {
