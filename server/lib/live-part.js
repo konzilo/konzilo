@@ -30,8 +30,9 @@ export const PARTS = Object.freeze([
   { name: 'the Redirects page', file: 'acceptance/redirects.test.js' },
 ]);
 
-// The most seconds the live run takes in all, its parts one after the other (ADR 0014).
-export const WITHIN = 2400;
+// The most seconds the live run takes in all, its parts one after the other (ADR 0014): they took
+// 725 on a server of the type the budgets were set on, asked over the internet.
+export const WITHIN = 1200;
 
 // What KONZILO_LIVE_COPY's file holds of the server test's site `name`, at its `names`, by host, on
 // the server at `address`, which `operator`, a command and its arguments, reaches: `ports` lead
