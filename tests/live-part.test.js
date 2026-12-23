@@ -50,10 +50,13 @@ describe('the live run', () => {
 
   // A pattern that no test's name matches would run nothing, and so prove nothing.
   test('takes each part from a file of the suite that has the tests it names', () => {
-    for (const { name, file, only } of PARTS) {
+    const quoted = (words) => words.replaceAll('\'', '\\\'');
+    for (const { name, file, suite, only = [], tests = [] } of PARTS) {
       const text = readFileSync(join(core, file), 'utf8');
       assert.match(text, /makeSite\(/, name);
-      for (const one of only ?? []) assert.ok(text.includes(`describe('${one.replaceAll('\'', '\\\'')}'`) || text.includes(`test('${one.replaceAll('\'', '\\\'')}'`) || /^(?:chromium|firefox|webkit)$/.test(one), `${name}: ${one}`);
+      if (suite) assert.ok(text.includes(`describe('${quoted(suite)}'`), `${name}: ${suite}`);
+      for (const one of only) assert.ok(text.includes(`describe('${quoted(one)}'`) || ['chromium', 'firefox', 'webkit'].includes(one), `${name}: ${one}`);
+      for (const one of tests) assert.ok(text.includes(`test('${quoted(one)}`), `${name}: ${one}`);
     }
     assert.equal(new Set(PARTS.map(({ name }) => name)).size, PARTS.length);
   });
@@ -88,6 +91,15 @@ describe('the live run', () => {
       '  describe(\'over its life\', () => { test(\'breaks\', () => assert.fail(\'broken\')); });',
       '});',
     ].join('\n'), { suite: 'a site', only: ['a visitor\'s form'] });
+    assert.deepEqual({ passed, failed }, { passed: 1, failed: [] });
+  });
+
+  test('runs of what a part names the tests alone whose names begin as it says', async () => {
+    const { passed, failed } = await ran([
+      'describe(\'a site\', () => {',
+      '  describe(\'chromium\', () => { test(\'signs in\', () => {}); test(\'draws a gallery\', () => assert.fail(\'broken\')); });',
+      '});',
+    ].join('\n'), { suite: 'a site', only: ['chromium', 'firefox'], tests: ['signs in'] });
     assert.deepEqual({ passed, failed }, { passed: 1, failed: [] });
   });
 

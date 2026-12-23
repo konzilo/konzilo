@@ -15,14 +15,16 @@ import { COMPOSE, PLACES } from './prepare.js';
 const IN_COMPOSE = { file: 'acceptance/compose.test.js', suite: 'a site in Compose' };
 
 // Each part by its name: the suite's `file`, and, where it is not the whole of it, the file's
-// `suite` and what in it runs, `only`. The live preview and the share link come before the editor
-// in Firefox, which gives an article they start from another title; and the editor leaves the
-// posts whose status the publishing shows. Nothing here is a test of its own: what a part's tests
-// need the machine for they say themselves, and are left out.
+// `suite`, what in it runs, `only`, and of that the tests whose names begin as `tests` says, or all.
+// The live preview and the share link come before the editor in Firefox, which gives an article
+// they start from another title. The editor runs what a browser and HTTPS decide between them, its
+// sign-in, a save and its way to a visitor, and no more of its fields, which are the same on any
+// site. Nothing here is a test of its own: what a part's tests need the machine for they say
+// themselves, and are left out.
 export const PARTS = Object.freeze([
   { name: 'the live preview', file: 'acceptance/live-link.test.js' },
   { name: 'the share link', file: 'acceptance/share.test.js' },
-  { name: 'sign-in, saving and publishing in three engines', ...IN_COMPOSE, only: ['chromium', 'firefox', 'webkit'] },
+  { name: 'sign-in, saving and publishing in three engines', ...IN_COMPOSE, only: ['chromium', 'firefox', 'webkit'], tests: ['signs in with both factors', 'saves a change to a post', 'shows it to visitors', 'asks nothing outside this copy'] },
   { name: 'the forms and the consent', ...IN_COMPOSE, only: ['a visitor\'s form', 'a visitor\'s consent'] },
   { name: 'the publishing, its headers, redirects, feeds and search', ...IN_COMPOSE, only: ['a new post', 'publishing'] },
   { name: 'the Redirects page', file: 'acceptance/redirects.test.js' },
@@ -53,14 +55,15 @@ const asPattern = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // with `work` a folder of the run's: { passed, failed, skipped }, as the suite's reporter gives
 // them (acceptance/lib/live-reporter.js), `failed` never empty where the run was red or ran no
 // test. `say` is told what it prints, and `started` its process, which a run that is stopped ends.
-export async function runPart({ file, suite, only }, { core, copy, work, say, started = () => {} }) {
+export async function runPart({ file, suite, only, tests = [''] }, { core, copy, work, say, started = () => {} }) {
   const result = join(work, 'live-result.json');
   rmSync(result, { force: true });
   const environment = { ...process.env, KONZILO_LIVE_COPY: copy, KONZILO_LIVE_RESULT: result };
   // The test runner this runs under names itself to every process below it, which would then
   // report to it and not by itself.
   delete environment.NODE_TEST_CONTEXT;
-  const pattern = only ? ['--test-name-pattern', `^${asPattern(suite)} (?:${only.map(asPattern).join('|')}) `] : [];
+  const oneOf = (texts) => `(?:${texts.map(asPattern).join('|')})`;
+  const pattern = only ? ['--test-name-pattern', `^${asPattern(suite)} ${oneOf(only)} ${oneOf(tests)}`] : [];
   const run = spawn(process.execPath, [join(core, 'scripts/acceptance.js'), ...pattern, file], { cwd: core, env: environment, stdio: ['ignore', 'pipe', 'pipe'] });
   started(run);
   for (const stream of [run.stdout, run.stderr]) stream.setEncoding('utf8').on('data', say);
