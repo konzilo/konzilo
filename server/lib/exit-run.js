@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { takeTurn } from '../../scripts/turn.js';
 import { runFiles } from './files.js';
 import { duration, span, timerOf } from './record.js';
+import { outside } from './scenarios.js';
 
 // Where the export leaves the archive, beside the invocation's `releases`, as makeReleases() and
 // handedReleases() give them (server/lib/release.js, server/lib/candidate.js).
@@ -25,8 +26,22 @@ export const LEFT = 'left.json';
 // gives it, and gives the same of them all, with `exit`, whether the exit test passed, or null where
 // it was never come to. It takes this machine's turn first, by `turn`, and notes how long it waited
 // by itself in the run's record `run`, since the machine's queue is none of the test's own time.
-// `signal` stops the wait, and the file.
-export async function thenExit(before, { file, folder, signal, say, out, run = null, turn = takeTurn }) {
+// `signal` stops the wait, and the file. It never throws: what keeps it from running, such as a full
+// disk, is a red of it, since the files before it have passed and would else be all the run says.
+export async function thenExit(before, given) {
+  try {
+    return await importsAfter(before, given);
+  } catch (error) {
+    given.say(`the exit test could not be run: ${error.message}`);
+    return { ...before, success: false, first: before.first ?? `the exit test, which could not be run: ${error.message}`, exit: null };
+  }
+}
+
+// Whether a run with the focus `focus`, or none, null, whose files came to `ran`, stands by its exit
+// test: where it owes one, only once that has said that it passed.
+export const exitStands = (focus, ran) => Boolean(outside(focus, 'budgets', 'exit')) || ran?.exit === true;
+
+async function importsAfter(before, { file, folder, signal, say, out, run = null, turn = takeTurn }) {
   const red = (exit) => ({ ...before, success: false, first: before.first ?? 'the export for leaving, which left no archive', exit });
   if (!existsSync(join(folder, LEFT))) {
     say('the exit test imports nothing: the export left no archive');

@@ -44,7 +44,7 @@ import { fileURLToPath } from 'node:url';
 import { handBefore, takenBefore } from '../raise/lib/releases.js';
 import { handOver, inputOf, ROLES, THIS, unlikeMade, VERSIONS } from '../server/lib/candidate.js';
 import { certificatesOf, countedLine } from '../server/lib/certificates.js';
-import { archiveFolder, exitLine, thenExit } from '../server/lib/exit-run.js';
+import { archiveFolder, exitLine, exitStands, thenExit } from '../server/lib/exit-run.js';
 import { runFiles } from '../server/lib/files.js';
 import { besideTheVerdict, installedLine } from '../server/lib/installed-browsers.js';
 import { labFrom, leftOf, namesTaken } from '../server/lib/lab.js';
@@ -190,7 +190,7 @@ try {
   lines.push(left[0]);
 }
 const measures = of('measure').filter(({ samples, wanted }) => samples === wanted).length;
-const passed = Boolean(ran?.success) && unlike.length === 0 && left.length === 0;
+const passed = Boolean(ran?.success) && exitStands(focus, ran) && unlike.length === 0 && left.length === 0;
 const verdict = verdictOf({ focus, production, articles, clean: input.clean, version: THIS, commit: input.commit?.slice(0, 12), passed, skipped: ran?.counts.skipped ?? 0, measures, first: ran?.first ?? null });
 lines.push(`${ran ? `${ran.counts.passed} passed, ${ran.counts.failed} failed, ${ran.counts.skipped} skipped${ran.held ? ', and the budgets not run' : ''}` : 'no test ran'}: ${verdict.text}${passed && !focus ? besideTheVerdict(installed) : ''}`);
 record.write('server.json', { focus, verdict, counts: ran?.counts ?? null, first: ran?.first ?? null, held: ran?.held ?? null, exit: ran?.exit ?? null, installed: installed ?? null, steps: summaryOf(marks), lookups: of('lookup'), certificates, candidate: candidate ? { version: THIS, scanned: candidate.scanned, package: candidate.package.sha256, images: Object.values(candidate.images).map(({ reference }) => reference) } : null, unlike, left });

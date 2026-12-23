@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { leave } from '../server/lib/leaving.js';
+import { leave, lostOf } from '../server/lib/leaving.js';
 
 const work = mkdtempSync(join(tmpdir(), 'konzilo-server-leaving-'));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -119,6 +119,13 @@ test('an archive that does not come here whole is refused', async () => {
   remote.asOperator = ['sh', '-c', 'eval "$0" | head -c 100'];
   await assert.rejects(leave({ site, remote, credential: 'token the-instance', person: 'adam', version: '1.2.3', into: join(folder, 'exit'), there: join(folder, 'on-the-server.konzilo'), say: () => {} }), /did not come here whole/);
   assert.equal(existsSync(join(folder, 'exit', 'left.json')), false);
+});
+
+test('tells each post of the server\'s that is gone, or reads otherwise, once the new machine has built the site, and none saved since', () => {
+  const held = [['a', 'v1'], ['b', 'v2'], ['c', 'v3']].map(([name, version]) => ({ file: `articles/${name}.md`, version, title: name, address: `/${name}/` }));
+  const saved = { file: 'articles/new.md', version: 'v9', title: 'new', address: '/new/' };
+  assert.deepEqual(lostOf(held, [saved, ...held]), []);
+  assert.deepEqual(lostOf(held, [saved, held[0], { ...held[2], address: '/elsewhere/' }]), ['articles/b.md, which is no longer out', 'articles/c.md, which was {"version":"v3","title":"c","address":"/c/"} and is {"version":"v3","title":"c","address":"/elsewhere/"}']);
 });
 
 test('where the server goes in the middle of it, says what stopped the export and not what its cleanup then met', async () => {

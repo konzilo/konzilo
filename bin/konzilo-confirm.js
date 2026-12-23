@@ -2,7 +2,7 @@
 // An operator's confirmation of a deletion the guard stopped (ADR 0028): the code the build's
 // log gave, which holds for the next build alone, and only for exactly that deletion.
 //
-//   docker compose exec builder node /konzilo/bin/konzilo-confirm.js <code>
+//   konzilo compose exec builder node /konzilo/bin/konzilo-confirm.js <code>
 
 import { buildControl } from '../src/build/record.js';
 

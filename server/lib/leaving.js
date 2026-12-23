@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { isDeepStrictEqual } from 'node:util';
 
 import { consents, sendsForm } from '../../raise/lib/filled.js';
 import { LEFT } from './exit-run.js';
@@ -50,6 +51,17 @@ export async function holdsNow(site, { credential, consentIds }) {
     submissions,
     consentRecords,
   };
+}
+
+// Each of the posts `held` that is not among `now`, both as holdsNow() gives them, or reads otherwise
+// there, a line each; a post that is only in `now`, saved since, is none.
+export function lostOf(held, now) {
+  return held.flatMap(({ file, ...was }) => {
+    const found = now.find((post) => post.file === file);
+    if (!found) return [`${file}, which is no longer out`];
+    const { file: same, ...is } = found;
+    return isDeepStrictEqual(is, was) ? [] : [`${file}, which was ${JSON.stringify(was)} and is ${JSON.stringify(is)}`];
+  });
 }
 
 async function sha256Of(file) {

@@ -1,6 +1,7 @@
 # One site in containers, with a Forgejo of its own (ADR 0002): what a site
-# repository includes, on a laptop and on one's own server alike. `docker compose
-# up --wait` in the site repository brings it up and returns when its hosts answer.
+# repository includes, on a laptop and on one's own server alike. `konzilo up`, on
+# a server `konzilo start`, in the site's folder brings it up and returns when its
+# hosts answer.
 #
 # Every service runs with no capabilities, a read-only file system and limits
 # (ADR 0005), and only the web server has ports, beside a local copy's mailbox, whose
@@ -611,8 +612,8 @@ services:
       timeout: 3s
       retries: 60
 
-  # `docker compose run --rm code` prints the current code of the account KONZILO_ACCOUNT
-  # names, and `docker compose run --rm code <name>` that of the person named. The program is
+  # `konzilo code` prints the current code of the account KONZILO_ACCOUNT names, and
+  # `konzilo code <name>` that of the person named. The program is
   # its entrypoint, so that a name given to `run` is its argument.
   code:
     <<: *hardened

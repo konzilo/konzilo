@@ -274,7 +274,7 @@ test('hands the import what takes the release of another major and records it, a
 });
 
 test('says how to start the site where the purge\'s program does not start again, on a server by Konzilo\'s command, whose folder holds no Compose file', async () => {
-  for (const [server, start] of [[true, 'konzilo start'], [false, 'docker compose up --wait']]) {
+  for (const [server, start] of [[true, 'konzilo start'], [false, 'konzilo up']]) {
     const docker = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }) });
     const stubborn = { ...docker, compose: (...args) => (args[0] === 'start' ? assert.fail('no such container') : docker.compose(...args)) };
     const said = [];
@@ -373,14 +373,14 @@ test('says which snapshot it restored and each purge it made again, each moment 
     'restored the site acme from the snapshot a1b2c3d4 of destination 1, taken 2026-12-17T03:00:01Z',
     'made again the purge of articles/a0c000000002.md, asked for by Anna Andersson (anna) at 2026-12-17T10:00:00Z',
     'found nothing of the purge of a passage, asked for by ebba at 2026-12-17T11:00:00Z, in the snapshot',
-    'start it with: docker compose up --wait',
+    'start it with: konzilo up',
   ]);
-  assert.deepEqual(restoreSaid({ ...restored, made: [], found: [] }, 2).slice(1), ['no purge was made since the snapshot', 'start it with: docker compose up --wait']);
+  assert.deepEqual(restoreSaid({ ...restored, made: [], found: [] }, 2).slice(1), ['no purge was made since the snapshot', 'start it with: konzilo up']);
   assert.equal(restoreSaid({ ...restored, made: [], found: [] }, 2, { server: true }).at(-1), 'start it with: konzilo start', 'on a server, whose site\'s folder holds none of the release\'s Compose files');
 });
 
 test('says where the snapshot holds no release in use, which the site\'s first build then makes', () => {
   const restored = { manifest: { site: 'acme', holds: ['site'] }, snapshot: SNAPSHOT, made: [], found: [] };
-  assert.deepEqual(restoreSaid(restored, 1).slice(1), ['no purge was made since the snapshot', 'the snapshot holds no release in use, as the site\'s had been built before a purge or there was none: the site answers once its first build has made one', 'start it with: docker compose up --wait']);
+  assert.deepEqual(restoreSaid(restored, 1).slice(1), ['no purge was made since the snapshot', 'the snapshot holds no release in use, as the site\'s had been built before a purge or there was none: the site answers once its first build has made one', 'start it with: konzilo up']);
   assert.ok(!restoreSaid({ ...restored, manifest: { site: 'acme', holds: ['site', 'release'] } }, 1).some((line) => /no release/.test(line)));
 });

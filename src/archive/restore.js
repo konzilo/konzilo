@@ -15,7 +15,7 @@
 // Where anything fails once the import has begun to replace the project's data, the site is left
 // stopped and the restore fails, naming the step; where the import refuses before, or a signal
 // stops the restore before, the purge's program runs again as it did. The start is left to
-// `docker compose up --wait`. A project that holds data is refused unless told to replace it,
+// `konzilo up`, or a server's `konzilo start`. A project that holds data is refused unless told to replace it,
 // before anything is read, as the import refuses it. On a server, a site's folder that holds
 // nothing but what `konzilo new-site` made takes the snapshot's files, as the import says
 // (import.js).
@@ -27,7 +27,7 @@ import { pipeline } from 'node:stream/promises';
 import { BACKUP_REFUSED } from '../backup/diagnostics.js';
 import { purgesRecord, recordWith } from '../backup/purges.js';
 import { momentOf } from '../format/moment.js';
-import { dockerOf } from './compose-project.js';
+import { dockerOf, startOf } from './compose-project.js';
 import { ImportBroke, importSite } from './import.js';
 import { onStop, ownFolder } from './own-folder.js';
 import { Refusal } from './refusal.js';
@@ -119,7 +119,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     try {
       docker.compose('start', 'purge');
     } catch (error) {
-      log(`the purge's program could not be started again: ${String(error.message ?? error).trim()}; start it with: ${server ? 'konzilo start' : 'docker compose up --wait'}`);
+      log(`the purge's program could not be started again: ${String(error.message ?? error).trim()}; start it with: ${startOf(server)}`);
     }
   };
   // Takes away what the backup's program made of a project that held nothing.
@@ -234,6 +234,6 @@ export function restoreSaid({ manifest, snapshot, made, found }, destination, { 
     ...found.map((purge) => `found nothing of ${what(purge)}, asked for by ${who(purge)} at ${momentOf(purge.at)}, in the snapshot`),
     ...(made.length === 0 && found.length === 0 ? ['no purge was made since the snapshot'] : []),
     ...(Array.isArray(manifest.holds) && !manifest.holds.includes('release') ? ['the snapshot holds no release in use, as the site\'s had been built before a purge or there was none: the site answers once its first build has made one'] : []),
-    `start it with: ${server ? 'konzilo start' : 'docker compose up --wait'}`,
+    `start it with: ${startOf(server)}`,
   ];
 }

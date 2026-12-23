@@ -29,6 +29,7 @@ import { join } from 'node:path';
 
 import { autoUpdateRequest, exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreArguments, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
+import { startOf } from '../src/archive/compose-project.js';
 import { firstPassword } from '../src/archive/first-password.js';
 import { ImportBroke, importSite, LaterRelease, OtherMajor } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
@@ -120,7 +121,7 @@ try {
       return imported;
     };
     const manifest = await (onServer ? markedWhile(folder, bring, handedArgs(args)) : bring());
-    log(`imported the site ${manifest.site}, as made ${manifest.made}. Start it with: ${onServer ? 'konzilo start' : 'docker compose up --wait'}`);
+    log(`imported the site ${manifest.site}, as made ${manifest.made}. Start it with: ${startOf(onServer)}`);
     if (manifest.visitorsLeftOnServer) log('the archive held no visitors\' data, no form\'s submission and no consent record: the export left it on the server. Changes made here go back to the live site as code, through the site repository, never as an archive');
     if (manifest.kind === 'scrubbed') log('the archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
   } else if (command === 'restore') {
@@ -165,7 +166,7 @@ try {
     process.exitCode = await autoUpdate(request, { folder, log, say: (text) => process.stdout.write(text) });
   } else if (command === 'first-password') {
     const { name } = firstPasswordRequest(rest);
-    const given = await firstPassword({ folder, name });
+    const given = await firstPassword({ folder, name, server: onServer });
     log(`${given.login} signs in with this password once, then chooses their own and sets up a second factor:`);
     process.stdout.write(`${given.password}\n`);
   } else if (DEVELOPER_COMMANDS.includes(command)) {
@@ -204,7 +205,7 @@ try {
     process.exit(5);
   }
   if (error instanceof ImportBroke) {
-    log(`the import broke while ${error.step}: ${error.message.replace(/\.$/, '')}. The site holds neither what it held nor the archive's site whole, so it is not to be started. Once that is put right, run:\n  ${['konzilo', ...handedArgs(args)].map(shellWord).join(' ')}\n  ${onServer ? 'konzilo start' : 'docker compose up --wait'}`);
+    log(`the import broke while ${error.step}: ${error.message.replace(/\.$/, '')}. The site holds neither what it held nor the archive's site whole, so it is not to be started. Once that is put right, run:\n  ${['konzilo', ...handedArgs(args)].map(shellWord).join(' ')}\n  ${startOf(onServer)}`);
     process.exit(1);
   }
   if (error instanceof Refusal) {

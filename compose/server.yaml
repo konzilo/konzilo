@@ -53,7 +53,7 @@ x-as-it-is: &as-it-is
 
 services:
   # The checker of the server's settings, which runs first and alone, with no network, and stops
-  # the start where it refuses one, naming it in its log, `docker compose logs settings`. It reads
+  # the start where it refuses one, naming it in its log, `konzilo compose logs settings`. It reads
   # the site's folder, and the server's secrets, the file of Forgejo's SMTP password and the
   # backup's files of secrets, each read-only and as it is, never made where it is missing, to find
   # whether any lies within the site's folder, which every program that reads it reads (ADR 0087),

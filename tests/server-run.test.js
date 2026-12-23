@@ -57,6 +57,12 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   });
 }
 
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  test(`removes what a run made where ${signal} comes again before that is done, as one to its group and one to itself`, async () => {
+    assert.equal(await removedOn([signal, signal]), 'removed');
+  });
+}
+
 test('removes what a run made where its terminal is closed, which says so more than once and takes no more words', async () => {
   assert.equal(await removedOn(['SIGHUP', 'SIGHUP'], { hungUp: true }), 'removed');
 });

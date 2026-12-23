@@ -4,7 +4,7 @@
 // programs they need are found; and each such login told where one is there.
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -102,6 +102,17 @@ test('a helper that opens the computer\'s own store of logins is told where a pr
   program('docker-credential-osxkeychain', 'helpers');
   const told = loginsIn({ ...environment, PATH: `${environment.PATH}:${join(work, 'helpers')}` });
   assert.deepEqual(told, [`${join(work, 'helpers/docker-credential-osxkeychain')}, by which Docker opens a store of logins`]);
+});
+
+test('SSH, which finds this account\'s own keys and settings wherever their home is, is out of their reach, and told where it is not', () => {
+  const environment = person();
+  for (const name of ['ssh', 'scp', 'sftp']) {
+    const { status, stderr } = spawnSync('/bin/sh', ['-c', `${name} -V`], { env: environment, encoding: 'utf8' });
+    assert.equal(status, 255, name);
+    assert.match(stderr, new RegExp(`^${name}: the exit test keeps SSH out of reach`));
+  }
+  const own = program('ssh', 'openssh');
+  assert.deepEqual(loginsIn({ ...environment, PATH: `${dirname(own)}:${environment.PATH}` }), [`${own}, by which SSH uses this account's own keys, its settings and its agent`]);
 });
 
 test('Git\'s settings for every person of the computer, which may name a helper, are not read, or told', () => {

@@ -30,7 +30,7 @@ import { after, before, describe, test as nodeTest } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
-import { openEditor, signIn } from '../acceptance/lib/editor.js';
+import { ENGINES, openEditor, signIn } from '../acceptance/lib/editor.js';
 import { choosesOwn } from '../acceptance/lib/first-password.js';
 import { signInOf } from '../acceptance/lib/site.js';
 import { freePort } from '../acceptance/lib/taken-port.js';
@@ -45,7 +45,7 @@ import { totp } from '../src/totp.js';
 import { releaseAddress } from '../tests/lib/launcher-releases.js';
 import { handedReleases, inputOf, THIS, VERSIONS } from './lib/candidate.js';
 import { LEFT } from './lib/exit-run.js';
-import { ARCHIVE, holdsNow } from './lib/leaving.js';
+import { ARCHIVE, holdsNow, lostOf } from './lib/leaving.js';
 import { summaryOf, timerOf } from './lib/record.js';
 import { removedOnce, until } from './lib/run.js';
 import { focusFrom, wantedReleases } from './lib/scenarios.js';
@@ -61,8 +61,11 @@ const spoken = (args, what) => {
   return stdout.trim();
 };
 
-// The first build, of every post the archive holds, on whatever machine this is.
+// The first build on this machine, of every post the archive holds, whatever machine it is. It comes
+// after the start, which shows the release the archive holds, as the server built it.
 const BUILT_WITHIN = 2_700_000;
+// A browser, which Ctrl-C ends with the rest, once that is removed.
+const launch = (engine) => ENGINES[engine].launch({ handleSIGINT: false });
 const PASSWORD = `The-password-chosen-after-leaving-${randomBytes(6).toString('hex')}`;
 
 const test = standing(nodeTest, {
@@ -220,6 +223,7 @@ describe(`a site taken off its server and brought up on this machine by ${THIS},
     const named = (await konzilo('compose', '--profile', '*', 'config', '--images')).stdout.trim().split('\n').filter(Boolean);
     brought = [...new Set(named)].filter((image) => spawnSync('docker', ['image', 'inspect', byDigest(image)], { stdio: 'ignore' }).status !== 0);
     const imported = await step('the import', () => konzilo('import', join(folder, ARCHIVE)));
+    assert.match(imported.stderr, /Start it with: konzilo up$/m);
     assert.match(imported.stderr, /held no password/);
     await step('the start', () => konzilo('up'));
 
@@ -231,15 +235,15 @@ describe(`a site taken off its server and brought up on this machine by ${THIS},
   });
 
   // The local copy's instance token, which the import made anew, asks until the Admin has signed in.
-  test('holds what its server held: the source, its people, its posts, the submissions and the consent records', { key: 'held', timeout: BUILT_WITHIN + 300_000 }, async () => {
+  test('holds what its server held: the source, its people, its posts, the submissions and the consent records', { key: 'held', timeout: 900_000 }, async () => {
     const token = (await konzilo('compose', 'run', '--rm', '--no-deps', '--entrypoint', 'cat', 'code', '/state/instance-token')).stdout.trim();
     const now = () => holdsNow(site, { credential: `token ${token}`, consentIds: left.consentIds });
     const { held } = left;
     let last;
-    await step('the first build', () => until(`first build of the ${held.posts.length} posts the server showed`, async () => {
+    await step('the server\'s release', () => until(`release of the server's, with its ${held.posts.length} posts`, async () => {
       last = await now();
       return isDeepStrictEqual(last.posts, held.posts);
-    }, BUILT_WITHIN, 5000)).catch((error) => {
+    }, 600_000, 5000)).catch((error) => {
       assert.deepEqual(last?.posts, held.posts, error.message);
       throw error;
     });
@@ -258,13 +262,13 @@ describe(`a site taken off its server and brought up on this machine by ${THIS},
     assert.match(first, /^[\w-]{24}$/);
     await step('the sign-in', async () => {
       let key;
-      const choosing = await openEditor('chromium', site);
+      const choosing = await openEditor('chromium', site, { launch });
       try {
         key = await choosesOwn(choosing, site, { login: left.person, first, password: PASSWORD });
       } finally {
         await choosing.browser.close();
       }
-      const session = await openEditor('chromium', site);
+      const session = await openEditor('chromium', site, { launch });
       try {
         await signIn(session, site, { login: left.person, password: PASSWORD, code: () => totp(key) });
         await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
@@ -275,10 +279,13 @@ describe(`a site taken off its server and brought up on this machine by ${THIS},
     });
   });
 
-  test('publishes what they save, and takes a form beside the server\'s', { key: 'used', timeout: 900_000 }, async () => {
-    await step('a save', () => publishes(site, credential, 'Written after leaving'));
+  test('publishes what they save, in a build of this machine\'s own that keeps every post of the server\'s, and takes a form beside the server\'s', { key: 'used', timeout: BUILT_WITHIN + 600_000 }, async () => {
+    const { file } = await step('a save, and the first build here', () => publishes(site, credential, 'Written after leaving', { within: BUILT_WITHIN }));
     await step('a form', () => sendsForm(site, 1));
-    const { submissions, consentRecords } = await holdsNow(site, { credential, consentIds: left.consentIds });
+    const { posts, submissions, consentRecords } = await holdsNow(site, { credential, consentIds: left.consentIds });
+    assert.deepEqual(lostOf(left.held.posts, posts), []);
+    assert.deepEqual(posts.filter((post) => !left.held.posts.some((one) => one.file === post.file)).map((post) => post.file), [file]);
+    for (const { address } of [left.held.posts[0], left.held.posts.at(-1)]) assert.equal((await fetch(`${site.origin.site}${address}`)).status, 200, address);
     assert.equal(submissions.length, left.held.submissions.length + 1);
     assert.deepEqual(submissions.slice(1), left.held.submissions);
     assert.deepEqual(consentRecords, left.held.consentRecords);

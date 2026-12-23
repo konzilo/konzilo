@@ -8,11 +8,17 @@
 // login in its config it takes the computer's own store of them by itself, where the helper that opens
 // it is on the PATH, which it is beside Docker's own command. So their PATH has a folder with a link to
 // each program they need, and the system's own folders, and no folder a program happens to be in.
+//
+// SSH finds the account's own keys and settings wherever HOME is, so no home keeps them from it. Nothing
+// of leaving uses it, and a program of its name, first on their PATH, says so and fails.
 
-import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const SYSTEM = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
+
+const SSH = ['ssh', 'scp', 'sftp'];
+const NO_SSH = '#!/bin/sh\necho "${0##*/}: the exit test keeps SSH out of reach, since it would use this account\'s own keys" >&2\nexit 255\n';
 
 // The names they are given, and no other.
 const NAMES = new Set(['HOME', 'PATH', 'TMPDIR', 'LANG', 'DOCKER_HOST', 'GIT_CONFIG_NOSYSTEM', 'npm_config_globalconfig', 'KONZILO_RELEASE_ADDRESS', 'KONZILO_SIGNING_PUBLIC_KEY']);
@@ -27,6 +33,10 @@ export function homeWithNoLogin(home, { programs, plugins, dockerHost, releaseAd
   for (const folder of ['.local/bin', '.docker/cli-plugins', 'programs', 'tmp']) mkdirSync(at(folder), { recursive: true });
   for (const [name, path] of Object.entries(programs)) symlinkSync(path, at('programs', name));
   for (const [name, path] of Object.entries(plugins)) symlinkSync(path, at('.docker/cli-plugins', `docker-${name}`));
+  for (const name of SSH) {
+    writeFileSync(at('programs', name), NO_SSH);
+    chmodSync(at('programs', name), 0o755);
+  }
   writeFileSync(at('.npmrc-of-all'), '');
   return {
     HOME: home,
@@ -84,8 +94,9 @@ const secretsOf = (own) => Object.entries(own).filter(([name, value]) => /TOKEN|
 
 // Each login within reach of a program run in `environment`, a line each, none where there is none:
 // a name beside those homeWithNoLogin() gives; a secret of `own`, this run's own environment, in any
-// value; a file of their home, or npm's for every person, that holds one; and a helper by which
-// Docker or Git opens the computer's own store. No line says what a login is.
+// value; a file of their home, or npm's for every person, that holds one; a helper by which Docker or
+// Git opens the computer's own store; and SSH, where their PATH finds the computer's own. No line says
+// what a login is.
 export function loginsIn(environment, own = {}) {
   const { HOME: home, PATH: path = '' } = environment;
   const global = environment.npm_config_globalconfig;
@@ -96,6 +107,10 @@ export function loginsIn(environment, own = {}) {
     ...(global && npmLogin(read(global)) ? [`${global}, which holds npm's login`] : []),
     ...namesIn(join(home, '.ssh')).filter((name) => /PRIVATE KEY/.test(read(join(home, '.ssh', name)))).map((name) => `${join(home, '.ssh', name)}, a private key`),
     ...path.split(':').flatMap((folder) => namesIn(folder).filter((name) => name.startsWith('docker-credential-')).map((name) => `${join(folder, name)}, by which Docker opens a store of logins`)),
+    ...SSH.flatMap((name) => {
+      const first = path.split(':').find((folder) => namesIn(folder).includes(name));
+      return first && read(join(first, name)) !== NO_SSH ? [`${join(first, name)}, by which SSH uses this account's own keys, its settings and its agent`] : [];
+    }),
     ...(environment.GIT_CONFIG_NOSYSTEM === '1' ? [] : ['Git reads the computer\'s own settings, which may name a store of logins: GIT_CONFIG_NOSYSTEM is not 1']),
   ];
 }

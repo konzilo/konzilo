@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { exitLine } from '../server/lib/exit-run.js';
+import { exitLine, exitStands } from '../server/lib/exit-run.js';
 
 const module = new URL('../server/lib/exit-run.js', import.meta.url).href;
 const BEFORE = { counts: { passed: 3, failed: 0, skipped: 1 }, success: true, first: null, held: null };
@@ -18,8 +18,8 @@ const BEFORE = { counts: { passed: 3, failed: 0, skipped: 1 }, success: true, fi
 // What thenExit gives after files that came to `before`, for an import of the text `file`, with an
 // archive left, none, or `begun`, one whose export stopped half way, and what happened in order: the turn asked for, taken after `wait` ms and
 // given back, and what the file wrote. With `stopped` the invocation is stopped that many ms after
-// it began.
-async function ran(file, { before = BEFORE, archive = true, wait = 0, stopped = null } = {}) {
+// it began; with `refused` the turn cannot be taken, for that reason.
+async function ran(file, { before = BEFORE, archive = true, wait = 0, stopped = null, refused = null } = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-exit-'));
   try {
     const log = join(folder, 'log');
@@ -37,6 +37,7 @@ const stop = new AbortController();
 if (${stopped} !== null) setTimeout(() => stop.abort(), ${stopped});
 const turn = async () => {
   wrote('asked for the turn');
+  if (${JSON.stringify(refused)}) throw new Error(${JSON.stringify(refused)});
   await new Promise((go) => setTimeout(go, ${wait}));
   wrote('took it');
   return { release: () => wrote('gave it back') };
@@ -109,6 +110,21 @@ test('stops waiting for the turn when the run is stopped, and starts nothing', a
   assert.ok(Date.now() - began < 10_000);
   assert.deepEqual(happened, ['asked for the turn']);
   assert.deepEqual([given.success, given.exit], [false, null]);
+});
+
+test('is a red of the run, which says why, where the turn cannot be taken', async () => {
+  const { given, happened, printed } = await ran("test('imports the site', () => {});", { refused: 'ENOSPC: no space left on device, write' });
+  assert.deepEqual(happened, ['asked for the turn']);
+  assert.deepEqual(given, { ...BEFORE, success: false, first: 'the exit test, which could not be run: ENOSPC: no space left on device, write', exit: null });
+  assert.equal(printed, '');
+});
+
+test('a run that owes the exit test stands only where that says it passed, and any other without it', () => {
+  for (const focus of [null, 'exit', 'live-exit']) {
+    assert.equal(exitStands(focus, { success: true, exit: true }), true, String(focus));
+    for (const run of [null, { success: true }, { success: true, exit: null }, { success: true, exit: false }]) assert.equal(exitStands(focus, run), false, `${focus} ${JSON.stringify(run)}`);
+  }
+  for (const focus of ['live', 'timer', 'majors']) assert.equal(exitStands(focus, { success: true }), true, focus);
 });
 
 test('says at the end of the run what the exit test came to, the wait for the turn apart from its own time', () => {

@@ -68,7 +68,8 @@ test('refuses the instance\'s account, Konzilo\'s own, an account Forgejo does n
   await refused('source-register', docker(), /Konzilo's own/);
   await refused('ines', docker({ found: { missing: true } }), /^Forgejo has no account ines/);
   const stopped = docker({ running: false });
-  await refused('anna', stopped, /^Forgejo does not run.*docker compose up --wait/);
+  await refused('anna', stopped, /^Forgejo does not run, and it gives the password: start the site with konzilo up, and ask again$/);
+  await assert.rejects(firstPassword({ folder: '/sites/acme', name: 'anna', docker: stopped, server: true }), /start the site with konzilo start, and ask again$/);
   assert.deepEqual(stopped.fed, [], 'no password handed on');
 });
 
