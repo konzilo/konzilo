@@ -1,12 +1,13 @@
 // A site on a computer raised from the release before (ADR 0014), as its developer takes a release:
 // made by that release's own `konzilo new-site`, by the command its computer's script installs, with
-// the built-in templates written out as its own by `konzilo eject`; filled with posts, people with a
-// second factor each, submissions and consent records; then raised to this checkout's release by the
+// the built-in templates written out as its own by `konzilo eject`, a dataset declared in them, and a
+// backup destination with a schedule and a key of its own; filled with one of each thing a raise has
+// to keep (raise/lib/filled.js), beside the demo content; then raised to this checkout's release by the
 // path the two releases allow (raise/lib/plan.js), `konzilo up`, across a major once the site's files
-// name the new one in a commit of their own; and held to what a raise keeps (raise/lib/kept.js): each
-// person signs in with the same second factor, every post is as it was and published, the
-// submissions and the consent records are there, the site's files are as they were but those the path
-// changes, each service runs the image the release names, and a save reaches the public page.
+// name the new one in a commit of their own; and held to what a raise keeps (raise/lib/kept.js): what
+// the site answers its people and its visitors (raise/lib/held.js), its backup's snapshots
+// (raise/lib/backed-up.js) and its own files; each service the release starts runs, on the image it
+// names; and a save reaches the public page.
 //
 //   npm run raise                    from the release before, the newest one published before this
 //                                    checkout's version, or from that version where it is out
@@ -19,38 +20,51 @@
 // as a release is (server/lib/release.js), signed by the key KONZILO_SIGNING_KEY names, with
 // COSIGN_PASSWORD, and checked against KONZILO_SIGNING_PUBLIC_KEY's where that is another than the
 // core's maintainers'. A release address on the loopback lists both, the second once the site is
-// filled. What it made goes with it, the images it pulled among it.
+// filled. What it made goes with it, the images it pulled among it, at its end and where a signal
+// stops it.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { after, before, describe, test as nodeTest } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { freePort } from '../acceptance/lib/taken-port.js';
 import { removeByName } from '../scripts/teardown.js';
 import { makeReleases } from '../server/lib/release.js';
+import { removedOnce } from '../server/lib/run.js';
 import { majorOf } from '../src/launcher/pick.js';
+import { backedUp, backupOf } from './lib/backed-up.js';
+import { broughtForward } from './lib/brought.js';
 import { commandIn } from './lib/command.js';
-import { fill, heldBy, publishes, until } from './lib/filled.js';
-import { imagesOff, lostIn } from './lib/kept.js';
+import { DATASET_FILES, fill, publishes } from './lib/filled.js';
+import { countOf, heldBy } from './lib/held.js';
+import { lostIn, notWhole, servicesOff } from './lib/kept.js';
 import { signIn } from './lib/person.js';
 import { pathOf } from './lib/plan.js';
-import { planned, releasesOf } from './lib/releases.js';
+import { releasesOf, takenBefore } from './lib/releases.js';
 import { runningIn } from './lib/running.js';
+import { settled } from './lib/settled.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const within = process.env.KONZILO_RAISE_WITHIN === '1';
 const PASSWORD = 'local-only-account-password';
+// The site's backup, by its own settings, in a folder beside the site that `backup` alone mounts.
+const BACKUP = {
+  'compose.override.yaml': () => 'services:\n  backup:\n    volumes:\n      - ../destination:/destination\n',
+  '.env': (text) => `${text.trimEnd()}\nKONZILO_BACKUP_1=/destination/site\nKONZILO_BACKUP_1_LEVEL=custom\nKONZILO_BACKUP_TIMES=02:30\nKONZILO_BACKUP_KEEP=daily=14 last=20\nKONZILO_BACKUP_KEY_FILE=./local-secrets/backup-key\n`,
+  'local-secrets/backup-key': () => 'the key of this backup alone\n',
+};
 
 describe('a site on a computer, raised from the release before', () => {
   const work = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-raise-')));
   const name = `raise-${process.pid}`;
   const folder = join(work, name);
   const store = join(work, 'store');
+  const registry = `konzilo-raise-${process.pid}`;
   const say = (line) => console.log(`raise: ${line}`);
   let raise;
   let made;
@@ -59,14 +73,16 @@ describe('a site on a computer, raised from the release before', () => {
   let konzilo;
   let site;
   let path;
-  // What the site holds before the raise, and the people and the consent IDs it is read by.
-  let held;
-  let images;
+  // What the site is read by, what it holds before the raise, what runs it then, and what the new
+  // release's own steps are to change of its source.
   let known;
+  let held;
+  let ran;
+  let brought;
   let pulled = [];
   let standing = true;
   // A test after one that failed says nothing of its own, and is skipped.
-  const test = (title, run) => nodeTest(title, async (t) => {
+  const test = (title, run) => nodeTest(title, { timeout: 1_800_000 }, async (t) => {
     if (!standing) return t.skip('it stands on one that failed');
     standing = false;
     await run(t);
@@ -74,31 +90,60 @@ describe('a site on a computer, raised from the release before', () => {
     return undefined;
   });
 
-  const ran = async (args, options) => {
+  const runs = async (args, options) => {
     const done = await konzilo(args, { cwd: folder, ...options });
     assert.equal(done.status, 0, `konzilo ${args.join(' ')}: ${done.stdout}\n${done.stderr}`);
     return done;
   };
+  const compose = async (command) => (await runs(['compose', ...command.split(' ')])).stdout;
   const commit = (message) => {
     execFileSync('git', ['add', '--all'], { cwd: folder });
     execFileSync('git', ['-c', 'user.name=Developer', '-c', 'user.email=developer@example.org', 'commit', '--quiet', '--message', message], { cwd: folder });
   };
-  // The site's own files, each its SHA-256 by its path, but Git's.
-  const filesOf = () => Object.fromEntries(readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter((one) => one.isFile())
-    .map((one) => join(one.parentPath, one.name))
-    .filter((file) => !relative(folder, file).startsWith('.git/'))
-    .map((file) => [relative(folder, file), createHash('sha256').update(readFileSync(file)).digest('hex')]));
+  // Writes `files` into the site's folder, { path: change(text) }, each given the text it had, or null.
+  const write = (files) => {
+    for (const [file, change] of Object.entries(files)) {
+      const at = join(folder, file);
+      mkdirSync(dirname(at), { recursive: true });
+      writeFileSync(at, change(existsSync(at) ? readFileSync(at, 'utf8') : null));
+    }
+  };
+  // The site's own files, each its SHA-256 by its path, but Git's, and its package.json as parsed.
+  const filesOf = () => ({
+    files: Object.fromEntries(readdirSync(folder, { recursive: true, withFileTypes: true })
+      .filter((one) => one.isFile())
+      .map((one) => join(one.parentPath, one.name))
+      .filter((file) => !relative(folder, file).startsWith('.git/'))
+      .map((file) => [relative(folder, file), createHash('sha256').update(readFileSync(file)).digest('hex')])),
+    manifest: JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')),
+  });
+  const everything = async () => ({ ...await heldBy(site, known), backup: await backupOf(compose), ...filesOf() });
   const running = () => runningIn(name, (script) => execFileSync('sh', ['-c', script], { encoding: 'utf8' }));
-  const everything = async () => ({ ...await heldBy(site, known), files: filesOf() });
+  // What of the site's services is not the release whose images are `wanted`, once they have settled.
+  const off = (wanted, services, from) => settled('every service', async () => servicesOff({ running: await running(), before: from, wanted, services }), { within: 120_000, say });
+  const servicesNow = async () => (await compose('config --services')).trim().split('\n');
   const isHere = (image) => spawnSync('docker', ['image', 'inspect', image], { stdio: 'ignore' }).status === 0;
 
+  // What is left once all the run made is removed, a line each: at its end, or where a signal stops it,
+  // while it makes the releases too, whose registries go by their names.
+  const removeAll = removedOnce(async () => {
+    await konzilo?.stop();
+    const left = removeByName({ project: { name, directory: existsSync(folder) ? folder : work, env: process.env }, containers: [`${registry}-registry`, `${registry}-stage`] });
+    if (pulled.length > 0) spawnSync('docker', ['image', 'rm', ...pulled.filter(isHere)], { stdio: 'ignore' });
+    await address?.close();
+    await made?.remove();
+    rmSync(work, { recursive: true, force: true });
+    say(left.length === 0 ? 'removed the site and what it was made of' : `left on this machine: ${left.join(', ')}`);
+    return left;
+  });
+
   before(async () => {
-    raise = await planned({ within, say });
+    const taken = await takenBefore({ within, core, folder: work, say });
+    raise = taken.raise;
     say(`from Konzilo ${raise.from} to ${raise.to.version}`);
     const version = (one, role) => ({ version: one, role, scan: false });
-    made = await makeReleases({ core, name: `konzilo-raise-${process.pid}`, versions: [...(raise.made ? [version(raise.from, raise.made)] : []), version(raise.to.version, raise.to.role)], say });
-    releases = await releasesOf({ raise, made, core, work, say });
+    made = await makeReleases({ core, name: registry, versions: [...(raise.made ? [version(raise.from, raise.made)] : []), version(raise.to.version, raise.to.role)], say });
+    releases = releasesOf({ taken, made, core, work: mkdtempSync(join(work, 'releases-')) });
     address = await releases.open();
     // What the run pulls goes with it, but not what was here already.
     pulled = [...new Set([...Object.values(releases.images.before), ...Object.values(releases.images.to)])].filter((image) => !isHere(image));
@@ -108,59 +153,51 @@ describe('a site on a computer, raised from the release before', () => {
     path = pathOf({ from: raise.from, to: raise.to.version, design: 'own', place: 'computer' });
 
     say(`making the site by Konzilo ${raise.from}, its templates its own, and starting it`);
-    await ran(['new-site', name], { cwd: work });
-    await ran(['eject']);
-    commit('Write the built-in templates out as the site\'s own');
-    await ran(['up', '--wait-timeout', '600']);
+    await runs(['new-site', name], { cwd: work });
+    await runs(['eject']);
+    mkdirSync(join(work, 'destination'));
+    write({ ...DATASET_FILES, ...BACKUP });
+    commit('Write the built-in templates out as the site\'s own, with a dataset and a backup');
+    await runs(['up', '--wait-timeout', '600']);
     const at = (host) => `http://localhost:${ports[`KONZILO_PORT_${host}`]}`;
     site = { origin: { site: at('SITE'), admin: at('ADMIN'), git: at('GIT') }, get: fetch, repository: `${name}/source` };
 
     say('filling it');
-    const key = (await ran(['compose', 'run', '--rm', '--no-deps', '--entrypoint', 'cat', 'code', '/state/account-totp'])).stdout.trim();
-    known = await fill(site, { admin: { login: 'anna', password: PASSWORD, key }, mailbox: at('MAIL') });
-    images = await running();
-    assert.deepEqual(imagesOff({ running: images, before: [], wanted: releases.images.before }), [], `the site runs Konzilo ${raise.from}`);
-    held = await everything();
-    say(`it holds ${held.people.length} people, ${held.posts.length} posts, ${held.submissions.length} submissions and ${held.consentRecords.length} consent records`);
+    const key = (await runs(['compose', 'run', '--rm', '--no-deps', '--entrypoint', 'cat', 'code', '/state/account-totp'])).stdout.trim();
+    known = await fill(site, { admin: { login: 'anna', password: PASSWORD, key }, mailbox: at('MAIL'), dataset: true });
+    await backedUp(compose);
+    assert.deepEqual(await off(releases.images.before, await servicesNow()), [], `the site runs Konzilo ${raise.from}`);
+    ran = await running();
+    assert.deepEqual(await settled('all it was filled with', async () => notWhole(held = await everything()), { within: 120_000, say }), []);
+    brought = await broughtForward(site, await signIn(site, known.people[0]), held.source);
+    say(`it holds ${countOf(held)}`);
   }, { timeout: 2_400_000 });
 
-  after(async () => {
-    if (konzilo) await konzilo(['down', '--volumes', '--timeout', '2'], { cwd: folder }).catch(() => {});
-    const left = removeByName({ project: { name, directory: work, env: process.env } });
-    if (pulled.length > 0) spawnSync('docker', ['image', 'rm', ...pulled.filter(isHere)], { stdio: 'ignore' });
-    await address?.close();
-    made?.remove();
-    rmSync(work, { recursive: true, force: true });
-    assert.deepEqual(left, []);
-  }, { timeout: 300_000 });
+  after(async () => assert.deepEqual(await removeAll(), []), { timeout: 300_000 });
 
   test('takes the release, by the path a developer takes', async () => {
     address.publish(`v${raise.to.version}`);
     // The launcher asks the address again ten minutes after it last did.
     rmSync(join(store, 'listed.json'), { force: true });
     if (path.names) {
-      const file = join(folder, 'package.json');
-      const manifest = JSON.parse(readFileSync(file, 'utf8'));
-      writeFileSync(file, `${JSON.stringify({ ...manifest, engines: { ...manifest.engines, konzilo: path.names } }, null, 2)}\n`);
+      write({ 'package.json': (text) => {
+        const manifest = JSON.parse(text);
+        return `${JSON.stringify({ ...manifest, engines: { ...manifest.engines, konzilo: path.names } }, null, 2)}\n`;
+      } });
       commit(`Make the site for Konzilo ${path.names}`);
     }
     say(`${path.names ? `naming ${path.names} in the site's files, and ` : ''}raising it by konzilo up`);
-    const { stderr } = await ran(['up', '--wait-timeout', '600'], { settings: { KONZILO_SIGNING_PUBLIC_KEY: releases.keys.to } });
+    const { stderr } = await runs(['up', '--wait-timeout', '600'], { settings: { KONZILO_SIGNING_PUBLIC_KEY: releases.keys.to } });
     assert.ok(stderr.includes(`took Konzilo ${raise.to.version}, the newest release of ${majorOf(raise.to.version)}`), stderr);
   });
 
-  test('runs the image the release names for each service', async () => {
-    assert.deepEqual(imagesOff({ running: await running(), before: Object.keys(images), wanted: releases.images.to }), []);
+  test('runs each service the release starts, on the image it names', async () => {
+    assert.deepEqual(await off(releases.images.to, await servicesNow(), ran), []);
   });
 
-  test('holds what it held: each person by the same second factor, every post published as it was, the submissions, the consent records and its own files', async () => {
-    let now;
-    // The new release's own first build may still be under way as its hosts answer.
-    await until('state with nothing lost', async () => {
-      now = await everything();
-      return lostIn(held, now, path).length === 0;
-    }, 300_000).catch(() => {});
-    assert.deepEqual(lostIn(held, now, path), []);
+  test('holds what it held: its people, its source, its posts, its visitors\' records, its backup and its own files', async () => {
+    const lost = await settled('what the site held', async () => lostIn(held, await everything(), { names: path.names, brought }), { say });
+    assert.deepEqual(lost, []);
   });
 
   test('publishes a save', async () => {
@@ -169,8 +206,8 @@ describe('a site on a computer, raised from the release before', () => {
 
   test('would be told of, had it lost a consent record', async () => {
     const [id] = known.consentIds;
-    await ran(['compose', 'exec', '-T', 'editors', 'node', '-e', `const { DatabaseSync } = require('node:sqlite'); new DatabaseSync('/service-data/service.sqlite').prepare('DELETE FROM consent_record WHERE consent_id = ?').run('${id}');`]);
+    await runs(['compose', 'exec', '-T', 'editors', 'node', '-e', `const { DatabaseSync } = require('node:sqlite'); new DatabaseSync('/service-data/service.sqlite').prepare('DELETE FROM consent_record WHERE consent_id = ?').run('${id}');`]);
     const [record] = held.consentRecords;
-    assert.deepEqual(lostIn(held, await everything(), path), [`the consent record ${id} of ${record.chosen} is gone`]);
+    assert.deepEqual(lostIn(held, await everything(), { names: path.names, brought }), [`the consent record ${id} of ${record.chosen} is gone`]);
   });
 });

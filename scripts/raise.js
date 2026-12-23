@@ -6,8 +6,13 @@
 //   npm run raise                    from the release before to this checkout's
 //   npm run raise -- --within        from this checkout's to the stand-in of its next patch
 //
-// with the environment raise/local.test.js says.
+// with the environment raise/local.test.js says. The test's file runs in a process of its own with no
+// runner between, so that a signal that stops the run reaches it, and it removes what it made before
+// the turn goes to the next.
 
+import { fileURLToPath } from 'node:url';
+
+import { UNREAD } from '../raise/lib/held.js';
 import { onPinnedNode } from './pinned-node.js';
 import { runInTurn } from './turn.js';
 
@@ -19,6 +24,6 @@ if (!(given.length === 0 || (given.length === 1 && given[0] === '--within'))) {
   process.exit(2);
 }
 process.env.KONZILO_RAISE_WITHIN = given.length > 0 ? '1' : '';
-const status = await runInTurn([process.execPath, '--test', '--test-timeout=3600000', 'raise/local.test.js'], { as: ['npm run raise', ...(given.length > 0 ? ['--', ...given] : [])].join(' ') });
-console.log(`\nraise: a site raised on this computer ${status === 0 ? 'keeps what it held' : 'is red, which stops a release'}`);
+const status = await runInTurn([process.execPath, fileURLToPath(new URL('../raise/local.test.js', import.meta.url))], { as: ['npm run raise', ...(given.length > 0 ? ['--', ...given] : [])].join(' ') });
+console.log(`\nraise: a site raised on this computer ${status === 0 ? `keeps what it held; not looked at: ${UNREAD.join(', ')}` : 'is red, which stops a release'}`);
 process.exit(status);
