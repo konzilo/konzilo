@@ -289,13 +289,14 @@ test('a scrub refuses a table of the service\'s its list does not know', () => {
   assert.deepEqual(scrubServiceData(file, { sources: SOURCES }), { unknown: ['token_cache'] });
 });
 
-// A site's folder, the template's with the data source `register` declared, and the parts an
+// A site's folder, with templates of its own and the data source `register` declared, and the parts an
 // export took of its databases.
 function exported() {
   const site = mkdtempSync(join(folder, 'site-'));
   const description = JSON.parse(readFileSync(new URL('../site-template/files/site-description.json', import.meta.url), 'utf8'));
   description.sources = { register: { label: 'Register', module: 'sources/register.js', types: ['report'], every: 1440, staleAfter: 1440, settings: { apiKey: { label: 'API key', secret: true }, region: { label: 'Region' } } } };
   writeFileSync(join(site, 'site-description.json'), JSON.stringify(description));
+  writeFileSync(join(site, 'astro.config.mjs'), '');
   const parts = join(site, 'parts');
   mkdirSync(join(parts, 'forgejo'), { recursive: true });
   mkdirSync(join(parts, 'service'), { recursive: true });
@@ -310,6 +311,13 @@ test('the export\'s scrub takes the secrets out of both databases it took, by th
   await steps.scrub({ folder: site, parts });
   for (const part of ['forgejo/forgejo.db', 'service/service.sqlite']) assert.deepEqual(secretsIn(readFileSync(join(parts, part)), { ...SECRETS, ...SERVICE_SECRETS, key }), [], part);
   assert.deepEqual(rowsOf(join(parts, 'service/service.sqlite'), "SELECT settings FROM source WHERE name = 'register'"), [{ settings: '{"region":"eu-north"}' }]);
+});
+
+test('the export scrubs a site with no templates of its own, whose folder holds no site description, by the built-in templates\'', async () => {
+  const { folder: site, parts, key } = exported();
+  for (const own of ['site-description.json', 'astro.config.mjs']) rmSync(join(site, own), { force: true });
+  await steps.scrub({ folder: site, parts });
+  for (const part of ['forgejo/forgejo.db', 'service/service.sqlite']) assert.deepEqual(secretsIn(readFileSync(join(parts, part)), { ...SECRETS, ...SERVICE_SECRETS, key }), [], part);
 });
 
 test('the export refuses a table either list does not know, naming it and what to do', async () => {

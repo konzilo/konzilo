@@ -49,11 +49,11 @@ import { runChild, runFiles } from './gate-files.js';
 import { dockerOf, identityOf, nodeEntry, treeOf } from './gate-identity.js';
 import { linuxSaid, optionsOf } from './gate-options.js';
 import { driftOf, linesOf as machineLines, readMachine, readinessOf, toolchainOf } from './machine-check.js';
-import { lineOf, LIVE_PHASE, outcomeOf, ranNothing, selectFiles, summaryOf, took } from './gate-passes.js';
+import { lineOf, outcomeOf, ranNothing, selectFiles, summaryOf, took } from './gate-passes.js';
 import { collectReach, reachEnv, reachInputs, reachStore, storePath } from './gate-reach.js';
 import { lineIn, readOnly, recordAt, recordPath } from './gate-record.js';
 import { startSampler } from './gate-sampler.js';
-import { LIVE_RUN, liveCopyRefusal, liveRunFor, owedSince } from './live-run.js';
+import { liveCopyRefusal, owedSince, serverRunFor } from './live-run.js';
 import { onPinnedNode } from './pinned-node.js';
 import { removeByName } from './teardown.js';
 import { takeTurn } from './turn.js';
@@ -187,12 +187,12 @@ const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
   const red = outcome.outcome === 'passed' && mode !== 'short' && lineOf(history, lineIn(root, full)) === 'red';
   if (red) console.log(`\ngate passed on its own files, but its line stays red: a red gate before it on this line is neither fixed and gated on a later commit nor settled; \`node scripts/gate-record.js\` says its open reds, and \`settle\` what it lacks`);
   else if (outcome.outcome === 'passed' && mode !== 'short') console.log(`\ngate passed: ${commit}, on this machine and in Compose with three browser engines${outcome.whole ? '' : `, ${outcome.kept.length} of its files' passes kept`}; ${linuxSaid(linux, commit)}`);
-  if (liveOwed) console.log(`gate: a live run is owed, and no gate's green stands in for it: \`${LIVE_RUN}\``);
+  if (serverOwed) console.log(`gate: ${serverOwed}`);
   process.exit(stoppedBy ? 128 + constants.signals[stoppedBy] : outcome.outcome === 'passed' && !red ? 0 : 1);
 };
 let identity = null;
 let budgets = null;
-let liveOwed = false;
+let serverOwed = null;
 let first = null;
 finish = () => end({ interrupted: true });
 
@@ -305,17 +305,18 @@ if (overruns.length > 0 && !stoppedBy && !ended.interrupted && !ended.lost) {
     return true;
   });
 }
-// The live run, where the change owes it, the environment names a lab and nothing of the gate has
-// failed (scripts/live-run.js). It needs this machine for the images alone, for which it takes a turn
-// of its own, so the gate gives its back first.
+// The live run and the exit test, on one server where both are to run, where the change owes them, the
+// environment names a lab and nothing of the gate has failed (scripts/live-run.js). They need this
+// machine for the images, and the exit test for its import, for which they take turns of their own,
+// so the gate gives its back first.
 if (mode !== 'short' && !stoppedBy && !ended.interrupted) {
-  const { live } = owedSince({ cwd: root, head: full, runs: record.events(), parsers: parsersAt(first) });
-  const { run: starts, owed, said } = liveRunFor({ owed: live, environment: process.env, release: mode === 'release', red: outcomeOf(record.history(), gate).outcome !== 'passed' });
-  liveOwed = owed;
+  const owedNow = owedSince({ cwd: root, head: full, runs: record.events(), parsers: parsersAt(first) });
+  const { focus, called, owed, said } = serverRunFor({ owed: owedNow, environment: process.env, release: mode === 'release', red: outcomeOf(record.history(), gate).outcome !== 'passed' });
+  serverOwed = owed;
   console.log(`\ngate: ${said}`);
-  if (starts) {
+  if (focus) {
     turn.release();
-    await phase(LIVE_PHASE, async () => (await run('npm', ['run', 'server', '--', '--focus', 'live'], first)) || 'the live run failed');
+    await phase(called, async () => (await run('npm', ['run', 'server', '--', '--focus', focus], first)) || `the ${called} failed`);
   }
 }
 end();

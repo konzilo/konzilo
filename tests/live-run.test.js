@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { liveRunFor, owedBy, owedSince, ranLive } from '../scripts/live-run.js';
+import { owedBy, owedSince, ranOnServer, serverRunFor } from '../scripts/live-run.js';
 
 const LAB = { KONZILO_TEST_SERVERS: 'hetzner', KONZILO_TEST_DNS: 'cloudns' };
 
@@ -38,41 +38,53 @@ test('many paths are said by the first three and how many more', () => {
 });
 
 const OWED = { owed: true, why: 'it changes compose/server.yaml' };
+const NOT = { owed: false, why: 'nothing it changes is in compose/' };
+const both = { live: OWED, exit: OWED };
+const neither = { live: NOT, exit: NOT };
 
-test('a gate starts the live run where it is owed and the environment names a lab', () => {
-  const { run, said } = liveRunFor({ owed: OWED, environment: LAB });
-  assert.equal(run, true);
-  assert.match(said, /compose\/server\.yaml/);
+test('a gate that owes both runs starts them on one server, where the environment names a lab', () => {
+  const { focus, called, owed, said } = serverRunFor({ owed: both, environment: LAB });
+  assert.deepEqual([focus, called, owed], ['live-exit', 'live run and exit test', null]);
+  assert.match(said, /the live run and the exit test, since it changes compose\/server\.yaml/);
 });
 
-test('with no lab a gate says that the live run is owed and by which command, and starts none', () => {
+test('a gate that owes one of them starts that one alone, and says why it leaves the other', () => {
+  const passed = { owed: false, why: 'the live run passed on 0123abcd' };
+  const exit = serverRunFor({ owed: { live: passed, exit: OWED }, environment: LAB });
+  assert.deepEqual([exit.focus, exit.called], ['exit', 'exit test']);
+  assert.match(exit.said, /the exit test, since it changes compose\/server\.yaml; no live run is owed: the live run passed on 0123abcd/);
+  const live = serverRunFor({ owed: { live: OWED, exit: NOT }, environment: LAB });
+  assert.deepEqual([live.focus, live.called], ['live', 'live run']);
+  assert.match(live.said, /no exit test is owed/);
+});
+
+test('with no lab a gate says what is owed and by which command, and starts none', () => {
   for (const environment of [{}, { KONZILO_TEST_SERVERS: 'hetzner' }, { KONZILO_TEST_DNS: 'cloudns' }]) {
-    const { run, said } = liveRunFor({ owed: OWED, environment });
-    assert.equal(run, false);
+    const { focus, owed, said } = serverRunFor({ owed: both, environment });
+    assert.equal(focus, null);
+    assert.equal(owed, 'the live run and the exit test are owed, and no gate\'s green stands in for them: `npm run server -- --focus live-exit`');
     assert.match(said, /owed/);
-    assert.match(said, /npm run server -- --focus live/);
+    assert.match(said, /npm run server -- --focus live-exit/);
     assert.match(said, /compose\/server\.yaml/);
   }
+  assert.equal(serverRunFor({ owed: { live: NOT, exit: OWED }, environment: {} }).owed, 'the exit test is owed, and no gate\'s green stands in for it: `npm run server -- --focus exit`');
 });
 
-test('on a release\'s commit a gate starts none, and says that the release\'s server test runs it', () => {
-  const { run, said } = liveRunFor({ owed: OWED, environment: LAB, release: true });
-  assert.equal(run, false);
-  assert.match(said, /release's server test/);
+test('on a release\'s commit a gate starts none, and says that the release\'s server test runs both', () => {
+  const { focus, owed, said } = serverRunFor({ owed: both, environment: LAB, release: true });
+  assert.deepEqual([focus, owed], [null, null]);
+  assert.match(said, /release's server test.*the live run and the exit test/);
 });
 
-test('a gate that is red already starts none, and says that it is still owed', () => {
-  const { run, owed, said } = liveRunFor({ owed: OWED, environment: LAB, red: true });
-  assert.deepEqual([run, owed], [false, true]);
+test('a gate that is red already starts none, and says that they are still owed', () => {
+  const { focus, owed, said } = serverRunFor({ owed: both, environment: LAB, red: true });
+  assert.equal(focus, null);
+  assert.match(owed, /npm run server -- --focus live-exit/);
   assert.match(said, /red/);
-  assert.match(said, /npm run server -- --focus live/);
 });
 
-test('a gate says at its end that a live run is owed where it is and none was started, a release\'s apart', () => {
-  assert.equal(liveRunFor({ owed: OWED, environment: {} }).owed, true);
-  assert.equal(liveRunFor({ owed: OWED, environment: LAB }).owed, false, 'it runs it itself');
-  assert.equal(liveRunFor({ owed: OWED, environment: {}, release: true }).owed, false, 'the release\'s server test runs it');
-  assert.equal(liveRunFor({ owed: owedBy([]).live, environment: {} }).owed, false);
+test('a gate that owes neither starts none, with a lab or without, and says why', () => {
+  for (const environment of [LAB, {}]) assert.deepEqual(serverRunFor({ owed: neither, environment }), { focus: null, called: null, owed: null, said: 'no live run and no exit test is owed: nothing it changes is in compose/' });
 });
 
 // Words neither command takes, so that one that did not refuse would still start nothing.
@@ -90,12 +102,6 @@ for (const script of ['gate', 'repeat', 'server']) {
     rmSync(file);
   });
 }
-
-test('a gate that owes no live run starts none, with a lab or without', () => {
-  const owed = owedBy([]).live;
-  assert.equal(liveRunFor({ owed, environment: LAB }).run, false);
-  assert.match(liveRunFor({ owed, environment: LAB }).said, /no live run/);
-});
 
 // A repository whose `main` a branch has left, with what each commit changes.
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-live-run-'));
@@ -163,25 +169,40 @@ test('where git cannot tell what changed, both are owed', () => {
   assert.match(live.why, /cannot be told/);
 });
 
-test('a server test that ran the live run tells the gate record how it went, by its commit', () => {
-  const input = { clean: true, commit: 'a'.repeat(40) };
-  assert.deepEqual(ranLive({ focus: 'live', input, now: input, passed: true, live: true }), { kind: 'live', commit: input.commit, passed: true });
-  assert.deepEqual(ranLive({ focus: 'live', input, now: input, passed: false, live: null }), { kind: 'live', commit: input.commit, passed: false }, 'one that failed before its first part');
-  assert.deepEqual(ranLive({ focus: null, input, now: input, passed: false, live: false }), { kind: 'live', commit: input.commit, passed: false }, 'a whole run runs it too');
-  assert.deepEqual(ranLive({ focus: null, input, now: input, passed: false, live: true }), { kind: 'live', commit: input.commit, passed: true }, 'whatever else in it failed');
+const input = { clean: true, commit: 'a'.repeat(40), digest: 'b' };
+// What a server test of `focus` tells the record, each run by whether it passed, `live` and `exit` how
+// each went in it, null where it never came to it, and `passed` whether the whole of it did.
+const told = (focus, { live = null, exit = null, passed = live !== false && exit !== false, now = input, from = input }) => ranOnServer({ focus, input: from, now, passed, came: { live, exit } }).map(({ kind, commit, passed: well }) => {
+  assert.equal(commit, input.commit);
+  return [kind, well];
+});
+
+test('a server test tells the gate record how each run in it went, by its commit', () => {
+  assert.deepEqual(told('live', { live: true }), [['live', true]]);
+  assert.deepEqual(told('exit', { exit: true }), [['exit', true]]);
+  assert.deepEqual(told('live-exit', { live: true, exit: false }), [['live', true], ['exit', false]]);
+  assert.deepEqual(told('live-exit', { live: false, exit: true }), [['live', false], ['exit', true]]);
+  assert.deepEqual(told(null, { live: true, exit: false }), [['live', true], ['exit', false]], 'a whole run runs both');
+  assert.deepEqual(told(null, { live: true, exit: true, passed: false }), [['live', true], ['exit', true]], 'whatever else in it failed');
+});
+
+test('a focused check that failed before it came to a run counts as a red of that run, and a red of neither, such as its cleanup\'s, as one of each', () => {
+  assert.deepEqual(told('live', { passed: false }), [['live', false]]);
+  assert.deepEqual(told('live-exit', { passed: false }), [['live', false], ['exit', false]]);
+  assert.deepEqual(told('live-exit', { live: true, passed: false }), [['live', true], ['exit', false]]);
+  assert.deepEqual(told('live-exit', { live: true, exit: true, passed: false }), [['live', false], ['exit', false]]);
+  assert.deepEqual(told('exit', { exit: true, passed: false }), [['exit', false]]);
 });
 
 test('a server test of another scenario, or of changes no commit holds, tells the gate record nothing', () => {
-  const input = { clean: true, commit: 'a'.repeat(40), digest: 'b' };
-  assert.equal(ranLive({ focus: 'budgets', input, now: input, passed: true, live: null }), null);
-  assert.equal(ranLive({ focus: 'install', input, now: input, passed: true, live: null }), null);
-  assert.equal(ranLive({ focus: null, input, now: input, passed: false, live: null }), null, 'a whole run that never came to it');
+  assert.deepEqual(told('budgets', {}), []);
+  assert.deepEqual(told('install', {}), []);
+  assert.deepEqual(told(null, { passed: false }), [], 'a whole run that never came to either');
   const unclean = { ...input, clean: false };
-  assert.equal(ranLive({ focus: 'live', input: unclean, now: unclean, passed: true, live: true }), null);
+  assert.deepEqual(told('live-exit', { live: true, exit: true, from: unclean, now: unclean }), []);
 });
 
 test('a server test whose checkout moved meanwhile tells the gate record nothing, since its parts ran other files than the commit it began on', () => {
-  const input = { clean: true, commit: 'a'.repeat(40), digest: 'b' };
-  assert.equal(ranLive({ focus: 'live', input, now: { ...input, commit: 'c'.repeat(40), digest: 'd' }, passed: true, live: true }), null);
-  assert.equal(ranLive({ focus: 'live', input, now: { ...input, clean: false, digest: 'e' }, passed: true, live: true }), null);
+  assert.deepEqual(told('live', { live: true, now: { ...input, commit: 'c'.repeat(40), digest: 'd' } }), []);
+  assert.deepEqual(told('live', { live: true, now: { ...input, clean: false, digest: 'e' } }), []);
 });

@@ -4,14 +4,18 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { createServer } from 'node:tls';
 
 import { asking, refused, together, wait } from '../server/lib/run.js';
 
 // A run that has made a server says `up`, and removes it in some time; `signals` reach it, one after
-// the other, and with `hungUp` the terminal it writes to is gone first: whether it was removed.
-const removedOn = (signals, { hungUp = false } = {}) => new Promise((resolve) => {
+// the other, with `hungUp` the terminal it writes to is gone first, and with `turn`, a folder, it takes
+// the machine's turn there before it says `up`: whether it was removed.
+const removedOn = (signals, { hungUp = false, turn = null } = {}) => new Promise((resolve) => {
   const child = spawn(process.execPath, ['--input-type=module', '--eval', `
     import { writeSync } from 'node:fs';
     import { removedOnce } from ${JSON.stringify(new URL('../server/lib/run.js', import.meta.url).href)};
@@ -22,9 +26,10 @@ const removedOn = (signals, { hungUp = false } = {}) => new Promise((resolve) =>
       }
       writeSync(3, 'removed');
     });
+    if (process.env.KONZILO_TURN_FOLDER) await (await import(${JSON.stringify(new URL('../scripts/turn.js', import.meta.url).href)})).takeTurn({ command: 'a run' });
     process.stdout.write('up');
     setInterval(() => {}, 1000);
-  `], { stdio: ['ignore', 'pipe', 'ignore', 'pipe'] });
+  `], { stdio: ['ignore', 'pipe', 'ignore', 'pipe'], env: { ...process.env, KONZILO_TURN: '', KONZILO_TURN_FOLDER: turn ?? '' } });
   let removed = '';
   child.stdio[3].on('data', (chunk) => { removed += chunk; });
   child.stdout.once('data', async () => {
@@ -40,6 +45,21 @@ const removedOn = (signals, { hungUp = false } = {}) => new Promise((resolve) =>
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   test(`removes what a run made on ${signal}`, async () => {
     assert.equal(await removedOn([signal]), 'removed');
+  });
+
+  test(`removes what a run made on ${signal} where it has taken the machine's turn`, async () => {
+    const turn = mkdtempSync(join(tmpdir(), 'konzilo-server-run-'));
+    try {
+      assert.equal(await removedOn([signal], { turn }), 'removed');
+    } finally {
+      rmSync(turn, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  test(`removes what a run made where ${signal} comes again before that is done, as one to its group and one to itself`, async () => {
+    assert.equal(await removedOn([signal, signal]), 'removed');
   });
 }
 

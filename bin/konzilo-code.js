@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Print the current second-factor code of one of a local copy's people, for signing in:
-// `docker compose run --rm code [name]`, the account `KONZILO_ACCOUNT` names where no name is
+// `konzilo code [name]`, the account `KONZILO_ACCOUNT` names where no name is
 // given (src/people.js).
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';

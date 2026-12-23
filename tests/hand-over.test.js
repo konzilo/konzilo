@@ -430,6 +430,22 @@ test('starts no site an import left half replaced, naming the import to run agai
   assert.equal(existsSync(mark), false);
 });
 
+test('says at an import\'s end, and where one breaks, how to start the site: on a server, and on a computer, whose site\'s folder holds no Compose file', async () => {
+  for (const [server, start] of [[true, 'konzilo start'], [false, 'konzilo up']]) {
+    const { site, archive, bin, runIn } = await serverSite({ listed: [] });
+    if (!server) rmSync(join(site, 'server.env'));
+    const brings = () => runIn(server ? {} : { KONZILO_ON_SERVER: '' }, 'import', '--replace', archive);
+    writeFileSync(join(bin, 'fails'), 'service-data:/service-data');
+    const broke = await brings();
+    assert.equal(broke.status, 1, broke.stderr);
+    assert.ok(broke.stderr.endsWith(`Once that is put right, run:\n  konzilo import --replace ${archive}\n  ${start}\n`), broke.stderr);
+    rmSync(join(bin, 'fails'));
+    const whole = await brings();
+    assert.equal(whole.status, 0, whole.stderr);
+    assert.match(whole.stderr, new RegExp(`^konzilo: imported the site acme, .*\\. Start it with: ${start}$`, 'm'));
+  }
+});
+
 test('names a restore that did not finish as it was asked, its destination and its snapshot with it', async () => {
   const { bin, publicKey, run } = await serverSite({ listed: [] });
   writeFileSync(join(bin, 'fails'), 'service-data:/service-data');

@@ -5,7 +5,7 @@
 // of Forgejo's SMTP password at /smtp-password and the backup's files of secrets below /backup, to
 // find whether any lies within the site's folder, and to read each backup destination's access;
 // says each setting it refuses on a line of its own, starting with the setting; and fails, so that
-// the server does not start. `docker compose logs settings` shows what it said. It reaches nothing
+// the server does not start. `konzilo compose logs settings` shows what it said. It reaches nothing
 // and writes nothing.
 
 import { readFileSync } from 'node:fs';

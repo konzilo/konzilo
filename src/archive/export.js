@@ -24,6 +24,7 @@ import { join, resolve } from 'node:path';
 
 import { partsIn, partsMissing } from '../backup/collect.js';
 import { BACKUP_REFUSED, BACKUP_SAYS, WITHOUT_RELEASE } from '../backup/diagnostics.js';
+import { siteDescriptionFileOf } from '../built-in-templates.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../site-description.js';
 import { dockerOf } from './compose-project.js';
 import { extractTar } from './files.js';
@@ -111,7 +112,7 @@ export const steps = {
   // What logs in, resets a login or opens something, taken out of the databases taken, and, where
   // `visitorsLeftOnServer`, visitors' data too, so that the service's copy is written anew once.
   async scrub({ folder, parts, visitorsLeftOnServer = false }) {
-    const { sources } = readSiteDescriptionWithoutTakenComponents(join(folder, 'site-description.json'));
+    const { sources } = readSiteDescriptionWithoutTakenComponents(siteDescriptionFileOf(folder));
     const archive = visitorsLeftOnServer ? 'scrubbed archive that leaves visitors\' data on the server' : 'scrubbed archive';
     const forgejo = scrubForgejoDatabase(join(parts, 'forgejo/forgejo.db'));
     if (forgejo.unknown.length > 0) throw unknownRefusal({ database: 'Forgejo\'s database', list: 'the scrub\'s list', unknown: forgejo.unknown, mayHold: 'a secret', archive, add: 'kept, emptied or with what holds a secret blanked' });

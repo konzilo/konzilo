@@ -264,7 +264,8 @@ let holding = null;
 
 // Gives the turn back however the process ends: at its exit, and at a signal that nothing else of
 // the process answers, after which it ends as the signal would have it end. Where something else
-// answers the signal, that ends the process in its own time, and the exit gives the turn back.
+// answers the signal, that ends the process in its own time, and the exit gives the turn back. It is
+// asked first, since one that answers a signal once is no longer counted when its own answer runs.
 const givenBackAtTheEnd = (turn) => {
   process.on('exit', () => turn.leave());
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
@@ -273,7 +274,7 @@ const givenBackAtTheEnd = (turn) => {
       turn.leave();
       process.exit(128 + constants.signals[signal]);
     };
-    process.on(signal, answer);
+    process.prependListener(signal, answer);
   }
   return turn;
 };

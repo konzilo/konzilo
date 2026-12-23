@@ -36,8 +36,9 @@ async function save(site, credential, message, files) {
 }
 
 // Waits until the site shows the post of the source file `file` with `words`, and until the editor
-// tells each of `standing`, { file: status }, to stand so. A post that is refused is an error.
-const shows = (site, credential, { file, words, standing = {} }) => until(`page with the post ${file}`, async () => {
+// tells each of `standing`, { file: status }, to stand so, for `within` ms at most, or as long as any
+// wait of the raise's. A post that is refused is an error.
+const shows = (site, credential, { file, words, standing = {}, within }) => until(`page with the post ${file}`, async () => {
   const { posts, coming } = await service(site, '/status', { credential });
   const failed = [...posts, ...coming].find(({ status }) => status === 'failed');
   if (failed) throw new Error(JSON.stringify(failed));
@@ -45,17 +46,18 @@ const shows = (site, credential, { file, words, standing = {} }) => until(`page 
   const off = Object.entries({ [file]: 'live', ...standing }).filter(([path, status]) => statusOf(path) !== status);
   if (off.length > 0) throw new Error(off.map(([path, status]) => `${path} is ${statusOf(path)}, not ${status}`).join(', '));
   return (await shownAt(site, posts.find((one) => one.file === file).address))?.includes(words);
-});
+}, within);
 
 // Saves a post by `credential`, with words no other has, and waits until visitors meet it:
 // { file, words }, or an error, by which a site whose save does not reach the public page is told.
-export async function publishes(site, credential, title) {
+// `within`: how many ms it may take, where the build is a large site's first.
+export async function publishes(site, credential, title, { within } = {}) {
   const words = `Words of the post ${randomUUID()}.`;
   const id = randomUUID().replaceAll('-', '').slice(0, 12);
   const slug = title.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-');
   const file = `articles/${id}.md`;
   await save(site, credential, `Add ${title}`, { [file]: sourcePost({ title, slug, status: 'published', date: '2026-01-01T10:00:00Z', headline: title }, words) });
-  await shows(site, credential, { file, words });
+  await shows(site, credential, { file, words, within });
   return { file, words };
 }
 
@@ -184,7 +186,7 @@ async function consentOf(site) {
 const fromThePage = ({ origin }) => ({ origin: origin.site, 'sec-fetch-site': 'same-origin' });
 
 // Makes `count` consent records, as visitors who accept everything on the site's own pages: their IDs.
-async function consents(site, count) {
+export async function consents(site, count) {
   const { revision, categories } = await consentOf(site);
   const accepted = (names) => Object.fromEntries(names.map((name) => [name, true]));
   const ids = Array.from({ length: count }, () => randomUUID());
@@ -209,7 +211,7 @@ async function setsForm(site, credential) {
 }
 
 // Sends the site's contact form `count` times, as a visitor who takes the time a person takes.
-async function sendsForm(site, count) {
+export async function sendsForm(site, count) {
   const address = `${site.origin.site}/_konzilo/forms/${FORM}`;
   const { token } = await json(site, `${address}/token`, { headers: fromThePage(site) });
   await wait(4000);

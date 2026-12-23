@@ -14,7 +14,7 @@ import { randomBytes } from 'node:crypto';
 
 import { everyListed, INSTANCE_ACCOUNT, must } from '../forgejo.js';
 import { isCoreAccount } from '../people.js';
-import { dockerOf } from './compose-project.js';
+import { dockerOf, startOf } from './compose-project.js';
 import { Refusal } from './refusal.js';
 
 // A first password that cannot be given, said in plain words.
@@ -25,13 +25,14 @@ const makePassword = () => randomBytes(18).toString('base64url');
 
 // Gives the person `name` of the site in `folder` a first password, `password`, one made here
 // where none is given, and gives { login, password }, `login` as Forgejo writes the account's name.
-export async function firstPassword({ folder, name, docker = dockerOf({ folder }), password = makePassword() }) {
+// `server`: whether the site is a server's, which says how it is started.
+export async function firstPassword({ folder, name, docker = dockerOf({ folder }), password = makePassword(), server = false }) {
   if (name.toLowerCase() === INSTANCE_ACCOUNT) {
     throw new FirstPasswordRefusal(`the instance's account, ${INSTANCE_ACCOUNT}, takes the password in this machine's instance-password, which the import gave it, and its second factor from the seed`);
   }
   if (isCoreAccount(name)) throw new FirstPasswordRefusal(`${name} is an account of Konzilo's own, whose credential the seed makes; no person signs in as it`);
   if (!docker.compose('ps', '--status', 'running', '--services').split('\n').includes('forgejo')) {
-    throw new FirstPasswordRefusal('Forgejo does not run, and it gives the password: start the site with docker compose up --wait, and ask again');
+    throw new FirstPasswordRefusal(`Forgejo does not run, and it gives the password: start the site with ${startOf(server)}, and ask again`);
   }
   const given = JSON.parse(docker.composeWith({ input: password }, 'run', '--rm', '--no-deps', '-T', 'seed', 'node', '/konzilo/src/archive/in-container.js', 'first-password', name).trim().split('\n').at(-1));
   if (given.missing) throw new FirstPasswordRefusal(`Forgejo has no account ${name}. The Users page lists the site's people`);

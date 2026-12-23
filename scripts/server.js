@@ -8,7 +8,9 @@
 // one, the candidate, which the first two install from and the last raises sites to, and the
 // stand-ins after it the site test updates to, a patch, a newer major and a release after that,
 // which does not come up, each as server/lib/release.js makes it, in the machine's one turn, which
-// it gives back before any server is made. The update timer's file,
+// it gives back before any server is made; and, once those files are done and their servers gone, in a
+// turn of its own, server/exit.test.js, which imports on this machine the site the budgets' file took
+// off its server (server/lib/exit-run.js). The update timer's file,
 // server/timer.test.js, runs by its own focused check alone, `--focus timer`, with stand-ins of its own. Each file refuses
 // releases made of other files than the checkout holds (server/lib/candidate.js). The releases go
 // once every file is done, whatever happened.
@@ -29,8 +31,8 @@
 // CA and 1,000 articles, every test and every sample, on a clean commit (docs/agents/release.md),
 // and beside it each installed browser that is not proved there. A run with the production CA whose
 // site file did not pass whole ends there, before the budgets' server is made
-// (server/lib/files.js), and a run that failed says at which test first. How a run that had the
-// live run in it went goes into the gate record too, by its commit, so that a gate knows whether
+// (server/lib/files.js), and a run that failed says at which test first. How the live run and the
+// exit test in a run went goes into the gate record too, by its commit, so that a gate knows whether
 // one is owed (scripts/live-run.js).
 
 import { spawnSync } from 'node:child_process';
@@ -42,6 +44,7 @@ import { fileURLToPath } from 'node:url';
 import { handBefore, takenBefore } from '../raise/lib/releases.js';
 import { handOver, inputOf, ROLES, THIS, unlikeMade, VERSIONS } from '../server/lib/candidate.js';
 import { certificatesOf, countedLine } from '../server/lib/certificates.js';
+import { archiveFolder, exitLine, exitStands, thenExit } from '../server/lib/exit-run.js';
 import { runFiles } from '../server/lib/files.js';
 import { besideTheVerdict, installedLine } from '../server/lib/installed-browsers.js';
 import { labFrom, leftOf, namesTaken } from '../server/lib/lab.js';
@@ -53,7 +56,7 @@ import { STOPS, wait, writesOn } from '../server/lib/run.js';
 import { focusFrom, outside, SCENARIOS, wantedReleases } from '../server/lib/scenarios.js';
 import { recordAt, recordPath } from './gate-record.js';
 import { openRun } from './gate-report.js';
-import { liveCopyRefusal, ranLive } from './live-run.js';
+import { liveCopyRefusal, ranOnServer } from './live-run.js';
 import { onPinnedNode } from './pinned-node.js';
 
 await onPinnedNode();
@@ -150,6 +153,8 @@ try {
   const files = (focus ? SCENARIOS[focus].files : ['site', 'budgets']).map((file) => join(core, 'server', `${file}.test.js`));
   begun = true;
   ran = await runFiles({ files, beside: focus ? [] : [join(core, 'server/raise.test.js')], room, production, signal: stop.signal, say });
+  // Nothing of the lab is held while this machine's turn is waited for.
+  if (!outside(focus, 'budgets', 'exit')) ran = await thenExit(ran, { file: join(core, 'server/exit.test.js'), folder: archiveFolder(releases), signal: stop.signal, run: record, say });
 } catch (error) {
   say(`stopped before the files: ${error.message}`);
 } finally {
@@ -169,6 +174,7 @@ if (candidate) lines.push(`the candidate, ${THIS}${candidate.scanned ? ', scanne
 const unlike = releases ? unlikeMade({ made: releases.made }, of('reached')) : [];
 if (of('reached').length > 0) lines.push(unlike.length === 0 ? `each file's server took what was made: ${[...new Set(of('reached').map(({ file }) => file))].join(' and ')}` : `not what was made: ${unlike.join('; ')}`);
 if (of('live').length > 0) lines.push(`the live run: ${of('live').reduce((sum, part) => sum + part.passed, 0)} tests passed, ${of('live').reduce((sum, part) => sum + part.failed.length, 0)} failed; ${leftOutLine(of('live'))}`, ...outsideLines(of('live')));
+if (ran && 'exit' in ran) lines.push(exitLine(ran.exit, marks));
 const [installed] = of('installed');
 if (installed) lines.push(installedLine(installed));
 const unfound = lookupsLine(marks);
@@ -184,12 +190,11 @@ try {
   lines.push(left[0]);
 }
 const measures = of('measure').filter(({ samples, wanted }) => samples === wanted).length;
-const passed = Boolean(ran?.success) && unlike.length === 0 && left.length === 0;
+const passed = Boolean(ran?.success) && exitStands(focus, ran) && unlike.length === 0 && left.length === 0;
 const verdict = verdictOf({ focus, production, articles, clean: input.clean, version: THIS, commit: input.commit?.slice(0, 12), passed, skipped: ran?.counts.skipped ?? 0, measures, first: ran?.first ?? null });
 lines.push(`${ran ? `${ran.counts.passed} passed, ${ran.counts.failed} failed, ${ran.counts.skipped} skipped${ran.held ? ', and the budgets not run' : ''}` : 'no test ran'}: ${verdict.text}${passed && !focus ? besideTheVerdict(installed) : ''}`);
-record.write('server.json', { focus, verdict, counts: ran?.counts ?? null, first: ran?.first ?? null, held: ran?.held ?? null, installed: installed ?? null, steps: summaryOf(marks), lookups: of('lookup'), certificates, candidate: candidate ? { version: THIS, scanned: candidate.scanned, package: candidate.package.sha256, images: Object.values(candidate.images).map(({ reference }) => reference) } : null, unlike, left });
-const ranIt = ran && ranLive({ focus, input, now: inputOf(core), passed, live: cameThrough(of('live')) });
-if (ranIt) recordAt(recordPath()).append(ranIt);
+record.write('server.json', { focus, verdict, counts: ran?.counts ?? null, first: ran?.first ?? null, held: ran?.held ?? null, exit: ran?.exit ?? null, installed: installed ?? null, steps: summaryOf(marks), lookups: of('lookup'), certificates, candidate: candidate ? { version: THIS, scanned: candidate.scanned, package: candidate.package.sha256, images: Object.values(candidate.images).map(({ reference }) => reference) } : null, unlike, left });
+if (ran) for (const event of ranOnServer({ focus, input, now: inputOf(core), passed, came: { live: cameThrough(of('live')), exit: ran.exit ?? null } })) recordAt(recordPath()).append(event);
 record.write('run.json', { ...record.read('run.json'), ended: new Date().toISOString(), outcome: passed ? 'passed' : 'red', certifies: verdict.certifies });
 for (const line of lines) say(line);
 process.exit(passed ? 0 : 1);

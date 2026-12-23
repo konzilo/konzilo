@@ -85,12 +85,13 @@ export const writesOn = () => {
 };
 
 // `remove`, which removes what a run made, run once however often it is asked for, at the run's end
-// or on a signal of STOPS, after which the run ends. A closed terminal may say so more than once.
+// or on a signal of STOPS, after which the run ends. A signal that comes again meanwhile, as a closed
+// terminal's does, or one sent to the run's group and to the run itself, waits for the same removal.
 export function removedOnce(remove) {
   let removed = null;
   const once = () => (removed ??= remove());
   for (const signal of STOPS) {
-    process[signal === 'SIGHUP' ? 'on' : 'once'](signal, () => {
+    process.on(signal, () => {
       writesOn();
       once().finally(() => process.exit(1));
     });

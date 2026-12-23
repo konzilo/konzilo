@@ -58,6 +58,10 @@ export function projectOf(config) {
   };
 }
 
+// How a person starts the site in its folder, on a server where `server` says so: by Konzilo's command
+// on both, since the folder holds no Compose file, so that `docker compose` finds none there.
+export const startOf = (server) => (server ? 'konzilo start' : 'konzilo up');
+
 // A command's failure, with what it said.
 const failed = (what, { status, stderr }) => new Error(`${what} failed (${status}): ${String(stderr ?? '').trim()}`);
 
