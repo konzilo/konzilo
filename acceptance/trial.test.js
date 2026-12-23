@@ -206,7 +206,7 @@ ${script}`);
     assert.equal(taken.outcome, 'live');
     assert.deepEqual(await trial.lost(core, proven), []);
     assert.equal(await shows(line), true);
-    assert.deepEqual(await trial.lost(core, { ...proven, posts: { ...proven.posts, 'articles/gone.md': 'a' } }), ['articles/gone.md'], 'and a post the trial proved that is not there is told of');
+    assert.deepEqual(await trial.lost(core, { ...proven, posts: { ...proven.posts, 'articles/gone.md': 'a' } }), ['articles/gone.md is no longer there'], 'and a post the trial proved that is not there is told of');
   });
 
   test('fails by its own reason with a developer\'s change that refuses a published post, or whose design does not build, the live site as it was', async () => {
