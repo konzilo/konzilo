@@ -36,12 +36,12 @@ export const hasFailed = ({ State, ExitCode, Health }) => (State === 'exited' &&
 const isUp = ({ State, ExitCode, Health }, service) => (State === 'running' ? !Health || Health === 'healthy' : State === 'exited' && ExitCode === 0 && once(service));
 
 // What of a release is not up, { service, said, again } each, nothing where all of it is: `said` a
-// phrase, and `again` whether it only stopped where Docker does not start it again by itself, as the builder
-// does where the server is restarted, so that starting it again may be all it takes. `config`: the
-// project as its Compose files resolve it, `docker compose config --format json`; `containers`:
-// those of the project, as containersIn() gives them; and `reading`: the services that read the
-// site's files as they start, whose containers are made at `since`, a moment, or later where it is
-// given.
+// phrase, and `again` whether it only stopped where Docker does not start it again by itself, as the
+// builder does where the server is restarted, so that starting it again may be all it takes.
+// `config`: the project as its Compose files resolve it, `docker compose config --format json`;
+// `containers`: those of the project, as containersIn() gives them; and `reading`: the services that
+// read the site's files as they start, whose containers are made at `since`, a moment, or later where
+// it is given.
 export function notUp({ config, containers, reading = [], since = null }) {
   return Object.entries(config.services ?? {}).flatMap(([name, service]) => {
     const down = (said, again = false) => [{ service: name, said: `${name} ${said}`, again }];

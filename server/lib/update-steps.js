@@ -27,6 +27,10 @@ export function noteUpdate(run, { file, version, content, said, most = null }) {
   return `the update to ${version}, with ${content}, took ${Object.entries(seconds).map(([name, one]) => `${name} ${one} s`).join(', ')}${most ? `; its trial took ${(most.disk / 1e9).toFixed(2)} GB of the disk and ${(most.memory / 1e9).toFixed(2)} GB of memory at most` : ''}`;
 }
 
+// A program for the server that says `copied` once the trial build of an update of the site's project
+// `project` has its copy of the site, after which nothing saved is in it, and nothing before then.
+export const trialCopied = ({ project }) => `id=$(docker ps --quiet --filter label=com.docker.compose.project=${project} --filter label=com.docker.compose.service=trial | head -1); if [ -n "$id" ] && docker logs "$id" 2>/dev/null | grep -qF '${JSON.stringify({ copied: true })}'; then echo copied; fi`;
+
 // A program for the server that watches the trial of an update of the site's project `project` until
 // the file `until` is there, and says the most it took as JSON, { disk, memory }, in bytes: its work
 // volume on the disk, and the memory of its container's processes, without the files the system
