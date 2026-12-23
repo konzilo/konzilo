@@ -102,10 +102,10 @@ const partsOf = (reference) => {
 // The digest of `bytes`, as a registry names what it holds.
 const digestOf = (bytes) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 
-// The answer of `url`, asked as one signed out: where the registry answers with where to get a
-// token, as GitHub's does, with the token it gives anyone.
-async function signedOut(url, headers, get) {
-  const first = await get(url, { headers });
+// The answer of `url`, asked by `method` as one signed out: where the registry answers with where to
+// get a token, as GitHub's does, with the token it gives anyone.
+export async function signedOut(url, { headers = {}, method = 'GET' } = {}, get = fetch) {
+  const first = await get(url, { method, headers });
   const challenge = first.status === 401 ? first.headers.get('www-authenticate') ?? '' : '';
   if (!/^Bearer /i.test(challenge)) return first;
   const said = Object.fromEntries([...challenge.matchAll(/(\w+)="([^"]*)"/g)].map(([, name, value]) => [name, value]));
@@ -114,17 +114,18 @@ async function signedOut(url, headers, get) {
   const given = await get(asking, {});
   if (!given.ok) return first;
   const { token, access_token: access } = await given.json();
-  return get(url, { headers: { ...headers, authorization: `Bearer ${token ?? access}` } });
+  return get(url, { method, headers: { ...headers, authorization: `Bearer ${token ?? access}` } });
 }
 
-const INDEX_TYPES = 'application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json';
+// What a registry is asked for where an image's index, of all its platforms, is wanted.
+export const INDEX_TYPES = 'application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json';
 
 // The index `reference` names, by its digest where it has one, else by its tag, read from its
 // registry signed out: { digest, index }, the digest of what the registry gave, which is the one
 // named where one is.
 export async function manifestOf(reference, { fetch: get = fetch } = {}) {
   const { registry, repository, tag, digest } = partsOf(reference);
-  const answer = await signedOut(`${onLoopback(reference) ? 'http' : 'https'}://${registry}/v2/${repository}/manifests/${digest ?? tag}`, { accept: INDEX_TYPES }, get);
+  const answer = await signedOut(`${onLoopback(reference) ? 'http' : 'https'}://${registry}/v2/${repository}/manifests/${digest ?? tag}`, { headers: { accept: INDEX_TYPES } }, get);
   if (!answer.ok) throw new Error(`${reference}: its registry answered ${answer.status}`);
   const bytes = Buffer.from(await answer.arrayBuffer());
   if (digest && digestOf(bytes) !== digest) throw new Error(`${reference}: its registry gave an index whose digest is not the one named`);

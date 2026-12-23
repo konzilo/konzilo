@@ -24,11 +24,13 @@ import { takeTurn } from '../../scripts/turn.js';
 import { candidateOf, takenFrom } from './candidate-images.js';
 import { freshCode, openEditor, seeded, signIn as signInThrough, throughForgejo, usedCode } from './editor.js';
 import { watchSite } from './failure-watch.js';
+import { liveCopy, machineNeeded } from './live-copy.js';
+import { liveSite } from './live-site.js';
 import { readReach, withReach } from './reach.js';
 import { BUILDER_FILES, namingFiles, stepsOfStart } from './start-steps.js';
 import { freePort, freePortNow, startOnFreePorts } from './taken-port.js';
 
-export { freshCode, openEditor, seeded, throughForgejo, usedCode };
+export { freshCode, machineNeeded, openEditor, seeded, throughForgejo, usedCode };
 
 const core = fileURLToPath(new URL('../../', import.meta.url));
 // The checkout, which a site of the suite runs as the release in use, its images built from it.
@@ -131,7 +133,12 @@ export function newSiteIn(within, name, { templates = 'own' } = {}) {
 // `people`: the site's people, as its `.env` lists them in `KONZILO_PEOPLE`, else the one Admin.
 // `localHost`: the local name the copy goes by, as its `.env` sets it in `KONZILO_LOCAL_HOST`,
 // else none, and `localhost` (ADR 0002). `templates`: its templates, as newSiteIn() takes them.
+//
+// Where the environment names a live copy (live-copy.js), it gives that in place of a site of its
+// own, the same object with `live: true`, with its own name, host and templates, and with `people`
+// on it (live-site.js).
 export async function makeSite({ name = `accept-${process.pid}`, people, localHost, templates = 'own' } = {}) {
+  if (liveCopy) return liveSite(liveCopy, { people });
   await takeTurn();
   const from = Date.now();
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-acceptance-')));
@@ -238,6 +245,8 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     name,
     project: project ?? name,
     directory,
+    // Its site description's file, as the site is built from it.
+    description: join(directory, 'site-description.json'),
     env,
     origin,
     steps: [],
@@ -331,20 +340,12 @@ export async function keptSignIn(site, login, { within = 60_000 } = {}) {
   return site.signIns.get(login);
 }
 
-// The editor of `site` in `page`, signed in as `login` by their kept sign-in, as a tab opened
-// later finds it: loaded again with it, its collections shown within `within`.
-export async function restoreSignIn(page, site, login, { within = 60_000 } = {}) {
+// A session of the editor of `site` in `engine`, signed in as `login` by their kept sign-in, as a
+// tab opened later finds it: its browser holds it before the editor first loads, so that no load is
+// cut off by another, and its collections are shown within `within`. `options`: openEditor()'s.
+export async function sessionAs(engine, site, login, { within = 60_000, ...options } = {}) {
   const user = await keptSignIn(site, login, { within });
-  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [USER, user]);
-  await page.reload();
-  await page.getByText('Articles').first().waitFor({ timeout: within });
-}
-
-// A session of the editor of `site` in `engine`, signed in as `login` by their kept sign-in, as
-// restoreSignIn() leaves it. `options`: openEditor()'s, and `within`.
-export async function sessionAs(engine, site, login, { within, ...options } = {}) {
-  await keptSignIn(site, login, { within });
-  const session = await openEditor(engine, site, options);
-  await restoreSignIn(session.page, site, login, { within });
+  const session = await openEditor(engine, site, { ...options, held: { [USER]: user } });
+  await session.page.getByText('Articles').first().waitFor({ timeout: within });
   return session;
 }

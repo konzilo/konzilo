@@ -9,9 +9,10 @@
 // moved into place, so that a reader never meets half a file.
 
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { commandTimeLimit } from '../arrangement.js';
 import { grantedOf } from '../granted.js';
 import { removeMarkIf } from '../mark-file.js';
 
@@ -24,18 +25,24 @@ const SUCCESSES = 'source-successes.json';
 const LOG = 'build-log.jsonl';
 const PURGING = 'purging';
 const BUILDING = 'building';
+const STARTED = 'builder-started';
 const PURGED = 'purged';
 
 export function buildControl(folder) {
   const place = (name) => join(folder, name);
-  const whole = (name, text) => {
+  // `at`: when the file says it was made, now where none is given.
+  const whole = (name, text, at = null) => {
     mkdirSync(dirname(place(name)), { recursive: true });
     writeFileSync(`${place(name)}.new`, text);
+    if (at !== null) utimesSync(`${place(name)}.new`, at, at);
     renameSync(`${place(name)}.new`, place(name));
   };
-  // The record's `at`, with what told the file apart when it was read: its inode, which each
-  // whole write changes, its size and its time.
+  // What last() gives of the record, with what told the file apart when it was read: its inode,
+  // which each whole write changes, its size and its time.
   let seen = null;
+  const statOf = (name) => statSync(place(name), { throwIfNoEntry: false });
+  // When a file was made, in ms, or null where there is none.
+  const madeAt = (name) => statOf(name)?.mtimeMs ?? null;
   const record = () => {
     try {
       return JSON.parse(readFileSync(place(RECORD), 'utf8'));
@@ -44,23 +51,40 @@ export function buildControl(folder) {
       throw error;
     }
   };
+  // When the last build was recorded, its outcome and the next scheduled moment, { at, outcome,
+  // next }, or null before a first build: read again only once the file has changed, so that a
+  // builder with nothing to do and a monitor can ask each second without reading a record that
+  // holds every post.
+  const last = () => {
+    const stat = statOf(RECORD);
+    if (stat === undefined) return null;
+    const mark = `${stat.ino}:${stat.size}:${stat.mtimeMs}`;
+    if (seen?.mark !== mark) {
+      const read = record();
+      seen = { mark, last: read && { at: read.at ?? null, outcome: read.outcome ?? null, next: read.next ?? null } };
+    }
+    return seen.last;
+  };
   return {
-    // A request written during a build stays for one more; many are one.
-    request: () => whole(REQUEST, ''),
+    // A request written during a build stays for one more; many are one, which stands as the first
+    // made it, so that its file says since when a build is asked for. Whoever finds one there wrote
+    // what the build is to bring before it looked, and the builder reads the source after it has
+    // taken the request, so that nothing is missed.
+    request: () => {
+      mkdirSync(folder, { recursive: true });
+      try {
+        writeFileSync(place(REQUEST), '', { flag: 'wx' });
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+      }
+    },
     requested: () => existsSync(place(REQUEST)),
     takeRequest: () => rmSync(place(REQUEST), { force: true }),
 
     record,
-    // When the last build was recorded, its record's `at`, or null before a first build: read
-    // again only once the file has changed, so that a builder with nothing to do can ask each
-    // second without reading a record that holds every post.
-    recordAt: () => {
-      const stat = statSync(place(RECORD), { throwIfNoEntry: false });
-      if (stat === undefined) return null;
-      const mark = `${stat.ino}:${stat.size}:${stat.mtimeMs}`;
-      if (seen?.mark !== mark) seen = { mark, at: record()?.at ?? null };
-      return seen.at;
-    },
+    last,
+    // When the last build was recorded, or null before a first.
+    recordAt: () => last()?.at ?? null,
     writeRecord: (record) => whole(RECORD, `${JSON.stringify(record, null, 2)}\n`),
 
     confirm: (code) => whole(CONFIRMED, `${code}\n`),
@@ -199,9 +223,22 @@ export function buildControl(folder) {
     // The builder says which source commit the build under way has read, in the mark that says it
     // builds, so that the one never outlives the other: a build that fails takes both away, and so
     // does the builder's next start after one that was killed. It says so again where it reads the
-    // source again, and nothing where no mark stands.
+    // source again, and nothing where no mark stands. The mark goes on saying when the build began,
+    // by its file's time.
     buildingFrom: (commit) => {
-      if (existsSync(place(BUILDING))) whole(BUILDING, commit);
+      const began = statOf(BUILDING)?.mtime;
+      if (began !== undefined) whole(BUILDING, commit, began);
+    },
+    // The builder notes, as it starts, how long it waits for a command of a build, `limit`, in ms,
+    // which is its own setting, for the service to tell a build that takes too long by.
+    noteStart: (limit) => whole(STARTED, `${limit}\n`),
+    // Since when, in ms, a build is asked for, one runs and the builds are held back, each null
+    // where it is not so; when the builder started, null where it has not said; and how long it
+    // waits for a command of a build (service/status-address.js).
+    since: () => {
+      const started = madeAt(STARTED);
+      const limit = started === null ? NaN : Number(readFileSync(place(STARTED), 'utf8'));
+      return { asked: madeAt(REQUEST), building: madeAt(BUILDING), held: madeAt(PURGING), started, limit: limit > 0 ? limit : commandTimeLimit({}) };
     },
     // What the builds not over yet bring to the site, in the order they come: the source commit the
     // one under way has read, and null, for the source as it stands, where one is asked for or the

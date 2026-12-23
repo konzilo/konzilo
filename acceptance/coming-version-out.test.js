@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { DRAFT_PATH } from '../src/cms/preview/paths.js';
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, errorsMet, reported } from './lib/editor.js';
 import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
 const ON_THE_PAGE = 60_000;
@@ -159,6 +159,7 @@ describe('a coming version that has gone out, while its file still stands', () =
         // The live preview: the post's page, drawn from what has gone out, is the post's own. No
         // coming version is listed, and the way to edit the page leads to the post's form.
         const tab = await session.context.newPage();
+        session.watch(tab);
         await tab.goto(`${site.origin.preview}${of.address}`);
         await tab.getByRole('heading', { level: 1, name: of.comingTitle, exact: true }).waitFor({ timeout: STARTS_WITHIN });
         const toolbar = tab.getByRole('region', { name: 'Live preview' });
@@ -175,8 +176,11 @@ describe('a coming version that has gone out, while its file still stands', () =
         await page.waitForFunction((hash) => window.location.hash === hash, postForm, { timeout: ON_THE_PAGE });
         await page.locator('[data-key-path="group-status.status"]').getByRole('group', { name: 'Status' }).getByText('Published', { exact: true }).waitFor({ timeout: ON_THE_PAGE });
 
-        assert.deepEqual(session.seen.refused, []);
-        assert.deepEqual(session.seen.outside, []);
+        // The service refuses the form its lock each time it opens, and the preview's tab is told to
+        // wait, with a notice that loads itself again, where the preview was still starting.
+        const [refused, starting] = [`403 ${site.origin.admin}/_konzilo/locks/reports-coming%2F${of.version}`, `503 ${site.origin.preview}${of.address}`];
+        assert.deepEqual(errorsMet(session.seen).filter((one) => one !== starting), [refused, refused]);
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
       } finally {
         await session.browser.close();
       }

@@ -31,7 +31,7 @@ import { after, before, describe, test } from 'node:test';
 
 import sharp from 'sharp';
 
-import { openNew } from './lib/editor.js';
+import { errorsMet, openNew, reported } from './lib/editor.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
 import { restoreDeleted } from '../src/cms/deleted/restore.js';
 import { pdfOf } from '../tests/lib/pdf.js';
@@ -288,6 +288,9 @@ describe('a document', () => {
       await page().getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
     };
 
+    // Each file a save adds, looked for in the source before it is uploaded, where it is not yet.
+    const absent = (...sources) => sources.map((source) => `404 ${site.origin.git}/api/v1/repos/${site.name}/source/contents${source}?ref=main`);
+
     before(async () => {
       session = await openEditor('chromium', site);
       await signIn(session, site);
@@ -314,6 +317,7 @@ describe('a document', () => {
       assert.deepEqual([cover.subarray(0, 4).toString('latin1'), cover.subarray(8, 12).toString('latin1')], ['RIFF', 'WEBP'], 'the cover a WebP, in Git LFS');
       const [commit] = await (await api(`/repos/${site.name}/source/commits?path=${made.path}&limit=1`)).json();
       assert.deepEqual(commit.files.map(({ filename }) => filename).sort(), [made.cover.src.slice(1), made.file.slice(1), made.path].sort(), 'in one commit');
+      assert.deepEqual(errorsMet(session.seen).sort(), absent(made.file, made.cover.src).sort());
     });
 
     test('says in the list each entry\'s size and the published and scheduled posts that name it', { timeout: 120_000 }, async () => {
@@ -350,6 +354,7 @@ describe('a document', () => {
       assert.match(now.file, /^\/documents\/quarterly-report-[0-9a-f]{10}\.pdf$/);
       assert.notEqual(now.cover.src, made.cover.src, 'a new cover, of the new first page');
       assert.match((await blobOf('source', now.file.slice(1))).toString(), pointerTo(corrected));
+      assert.deepEqual(errorsMet(session.seen).sort(), absent(now.file, now.cover.src).sort());
     });
 
     test('is named by a scheduled report, which stops its deletion, and answers 404 at its address until the report goes out, then 200 with every header', { timeout: 600_000 }, async () => {
@@ -374,6 +379,8 @@ describe('a document', () => {
       assert.ok((await entries()).some(({ path }) => path === made.path), 'the entry stands');
       assert.ok(Date.now() < at, 'the report was still scheduled');
       assert.equal((await get(DOCUMENT(ADDRESS))).status, 404, 'still not before the report goes out');
+      // Sveltia logs the refusal it showed.
+      assert.deepEqual(errorsMet(session.seen), ['Error: ‘Quarterly report’ was not deleted, since a published or scheduled post names it: ‘The quarterly report’ (scheduled). Take the document out of them first.']);
 
       // The clock looks at the start of each minute, and the build takes some seconds.
       const response = await until('the document out with its report', async () => {
@@ -398,6 +405,7 @@ describe('a document', () => {
       await deleteOpen();
       await page().getByText('‘Annual report’ was not deleted, since a published or scheduled post names it: ‘The annual report’. Take the document out of them first.').waitFor({ timeout: 30_000 });
       assert.ok((await entries()).some(({ path }) => path === 'document-library/d0c000000001.json'), 'the entry stands');
+      assert.deepEqual(errorsMet(session.seen), ['Error: ‘Annual report’ was not deleted, since a published or scheduled post names it: ‘The annual report’. Take the document out of them first.']);
 
       await go('#/collections/document-library/entries/d0c000000002');
       await page().getByRole('textbox', { name: 'Title', exact: true }).waitFor({ timeout: 30_000 });
@@ -406,8 +414,7 @@ describe('a document', () => {
       await until('the deletion', async () => !(await entries()).some(({ path }) => path === 'document-library/d0c000000002.json'), 60_000);
       assert.equal(await blobOf('source', 'documents/drafted-0123456789.pdf'), null, 'its PDF went with it, which no other entry names');
       assert.ok(await blobOf('source', 'documents/annual-report-0123456789.pdf'), 'and no other');
-      assert.deepEqual(session.seen.refused, []);
-      assert.deepEqual(session.seen.outside, []);
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     });
 
     test('takes a PDF just under the largest a document may be, through Forgejo, and publishes it', { timeout: 1_200_000 }, async () => {
@@ -424,6 +431,8 @@ describe('a document', () => {
         await saveForm();
         const full = await until('the full-size entry', async () => (await entries()).find((one) => one.title === 'Full size'), 600_000);
         assert.match((await blobOf('source', full.file.slice(1))).toString(), pointerTo(pdf), 'the PDF in Git LFS, whole');
+        assert.deepEqual(errorsMet(session.seen).sort(), absent(full.file, full.cover.src).sort());
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         const id = full.path.split('/')[1].replace('.json', '');
         await save('Publish a report of the full-size document', { 'reports/dddddddddddd.md': `---\ntitle: The full report\nslug: the-full-report\nstatus: published\nfile: ${id}\n---\n\nAll of it.\n` });
         const response = await until('the full-size document on the public site', async () => {
@@ -546,6 +555,7 @@ fetch('http://forgejo:3000/${site.name}/${repository}.git/info/lfs/objects/batch
           }
         }, null, { timeout: 60_000 });
         credential = `token ${await user.jsonValue()}`;
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
       } finally {
         await session.browser.close();
       }

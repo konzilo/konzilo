@@ -118,6 +118,40 @@ http://127.0.0.1:2081 {
 	}
 }
 
+# Whether the service for visitors and the live preview answer, each at its own health check, for the
+# site's status address: the service for editors, which answers there, is in neither's network, and
+# asks here (ADR 0003). Nothing of the request goes on, and nothing else of either is reached. No port
+# of the machine leads here.
+http://:2082 {
+	handle /visitors {
+		rewrite /health
+		reverse_proxy {$KONZILO_PEER_VISITORS:http://visitors:4200} {
+			header_up -*
+			header_up User-Agent ""
+			transport http {
+				dial_timeout 2s
+				response_header_timeout 4s
+				keepalive 2m
+			}
+		}
+	}
+	handle /preview {
+		rewrite /_konzilo/preview/health
+		reverse_proxy {$KONZILO_PEER_PREVIEW:http://127.0.0.1:4000} {
+			header_up -*
+			header_up User-Agent ""
+			transport http {
+				dial_timeout 2s
+				response_header_timeout 4s
+				keepalive 2m
+			}
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
 # The public site: static pages, and nothing that holds a draft. `current` moves to a new
 # release all at once (ADR 0031), and the release's headers and redirects are read from what
 # the build wrote beside its pages, which this server looks for by itself: it runs with
@@ -369,6 +403,22 @@ http://127.0.0.1:2081 {
 			header Cache-Control "no-store"
 			file_server
 		}
+		# The site's status address, which anyone may ask, a monitor of the site's choosing among
+		# them (ADR 0003): nothing of who asks goes on to the service. A service that starts again,
+		# as in an update, is waited for a few seconds, and one that is gone is told below.
+		handle /_konzilo/health {
+			reverse_proxy {$KONZILO_PEER_EDITORS:http://editors:4100} {
+				header_up -*
+				header_up User-Agent ""
+				lb_try_duration 10s
+				lb_try_interval 250ms
+				transport http {
+					dial_timeout 2s
+					response_header_timeout 5s
+					keepalive 2m
+				}
+			}
+		}
 		# How publishing stands (ADR 0031), small pictures of images (ADR 0055), the forms'
 		# submissions and a person's (ADR 0045), how the site mails them and keeps them
 		# (ADR 0003), the locks of the editor's forms (ADR 0073), whose call a tab makes is held
@@ -432,6 +482,18 @@ http://127.0.0.1:2081 {
 			root * /srv/admin
 			try_files {path} /index.html
 			file_server
+		}
+	}
+	# What the status address answers while the service that answers there does not, in its words, its
+	# line ended as the service ends each. Any other error is answered as it is, with nothing in it.
+	handle_errors {
+		handle @foreign {
+			respond 421
+		}
+		handle /_konzilo/health {
+			header Cache-Control "no-store"
+			respond "program-down
+" 503
 		}
 	}
 }

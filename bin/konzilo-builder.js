@@ -68,6 +68,11 @@ const secret = (name) => readFileSync(join(secrets, name), 'utf8').trim();
 const token = secret('token');
 const access = { user: ACCOUNT, token, home: HOME };
 
+// That it has started, and how long it waits for a command, before anything that takes time, for the
+// site's status address to tell a build that takes too long by (src/service/status-address.js).
+const control = buildControl('/control');
+control.noteStart(limit);
+
 // The site's code as it now is, with its dependencies installed only when what they are installed
 // from has changed.
 await prepareSiteCode(work);
@@ -77,7 +82,6 @@ await run(process.execPath, ['/konzilo/bin/konzilo-cms.js', SITE_FOLDER, '/admin
 });
 
 const { environment, intake, astro } = siteCommands({ work, limit });
-const control = buildControl('/control');
 const live = releases('/public');
 const source = sourceRepository({ remote: `${FORGEJO}/${repository}.git`, folder: join(work, 'source'), access });
 const content = contentRepository({ remote: `${FORGEJO}/${repository.split('/')[0]}/content.git`, folder: `${SITE_FOLDER}/content`, access });

@@ -16,6 +16,11 @@ import { shownArgument } from './shown-address.js';
 // (bin/konzilo.js) refuse another account, and the latter holds the site against any other of them.
 export const CHANGING = Object.freeze(['start', 'update', 'import', 'restore', 'eject']);
 
+// The command of the update timer, which the site's account alone runs too: its tick takes the hold
+// itself, only once there is something to take, and setting its mode takes none, so that the timer can
+// be stopped while an update runs.
+const TIMER = 'auto-update';
+
 // The account that owns the site's folder `folder`: { uid, name }, `name` null where it has none.
 export function ownerOf(folder) {
   const { uid } = statSync(folder);
@@ -30,11 +35,13 @@ export const shownAccount = ({ uid, name }) => name ?? `the user ${uid}`;
 // types it: by sudo, which takes one with no name by `#<uid>`.
 export const asOwner = (folder, owner, args) => `sudo -u ${shellWord(owner.name ?? `#${owner.uid}`)} -i sh -c ${shellWord(`cd ${shellWord(folder)} && ${['konzilo', ...args].map(shellWord).join(' ')}`)}`;
 
-// Whether `konzilo` with `args` changes a server's site, `changes`, lists its backups, `lists`, or
-// does neither, null, as where it says how it is run: each of the last two by an option, before `--`.
+// Whether `konzilo` with `args` changes a server's site, `changes`, is the update timer's, `timer`,
+// lists the site's backups, `lists`, or does none of them, null, as where it says how it is run: each
+// of the last two by an option, before `--`.
 export function doesToSite(args) {
   const options = args.includes('--') ? args.slice(0, args.indexOf('--')) : args;
-  if (!CHANGING.includes(args[0]) || ['-h', '--help', '--version'].some((option) => options.includes(option))) return null;
+  if (![...CHANGING, TIMER].includes(args[0]) || ['-h', '--help', '--version'].some((option) => options.includes(option))) return null;
+  if (args[0] === TIMER) return 'timer';
   return args[0] === 'restore' && options.includes('--list') ? 'lists' : 'changes';
 }
 

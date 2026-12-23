@@ -9,7 +9,7 @@
 //
 //   install    the installation checks through the launch: the line with no repository, on the
 //              built-in templates, from the candidate, the server, HTTPS, the first Admin, sign-in,
-//              save and publish in three engines, the tag manager
+//              save and publish in Chromium, the tag manager
 //   update     and an update within the major, to the patch after the candidate, tried beside the
 //              live site, one post of which is refused already, and after a backup, the site's files
 //              byte for byte as they were, its first build taking the trial's pages over
@@ -24,11 +24,16 @@
 //              there, what another account than the site's may run
 //   majors     and, on the second server, a newer major: said, taken by --major, a save made while
 //              its trial builds published by the version in use, and one made while the site's data
-//              moves held and saved after it; an older one refused; a repository named later, whose files are taken, and a commit of it that
-//              names an older major, refused
+//              moves held and saved after it; an older one refused; a repository named later, whose
+//              files are taken, and a commit of it that names an older major, refused
 //   site       the site test whole: and the data source
 //   budgets    the budgets of a site on the server type they were set on, and an update there to the
 //              patch after the candidate, each step timed (server/budgets.test.js)
+//   live       the live run, the acceptance suite's live part, against the site the budgets are
+//              measured on, with the demo content alone (server/lib/live-part.js)
+//   timer      the update timer (server/timer.test.js), which no other scenario runs, a release's
+//              run neither, since it waits for the timer's own ticks: a patch taken at once and a
+//              minor in its window, a newer major told of, and the modes
 
 const STAGES = ['install', 'update', 'rollback', 'restore', 'majors', 'rest'];
 
@@ -57,8 +62,6 @@ export const SITE_TESTS = Object.freeze({
   'a failed sign-in in the journal': { stage: 'install', on: [] },
   'the second start': { stage: 'install', on: [] },
   'the post published in chromium': { stage: 'install', on: ['the first Admin', 'the second start'] },
-  'the post published in firefox': { stage: 'install', on: ['the first Admin', 'the second start'] },
-  'the post published in webkit': { stage: 'install', on: ['the first Admin', 'the second start'] },
   'the image published': { stage: 'install', on: ['the first Admin', 'the post published in chromium'] },
   'the tag manager': { stage: 'install', on: ['the second start'] },
   'the update within the major': { stage: 'update', on: ['the first Admin', 'the post published in chromium', 'the tag manager'] },
@@ -72,13 +75,29 @@ export const SITE_TESTS = Object.freeze({
   'the data source': { stage: 'rest', on: ['the repository named later'] },
 });
 
+// The releases the timer's file makes of this checkout, from 1.0.0 on whatever the candidate is,
+// since below 1.0.0 the minor is the major, so that no minor would wait for the timer's window.
+export const TIMER_VERSIONS = Object.freeze({ this: '1.0.0', patch: '1.0.1', minor: '1.1.0' });
+
+// Each test of the timer's file, as SITE_TESTS has the site test's: each goes on from the release
+// and the mode that the one before it left.
+export const TIMER_TESTS = Object.freeze({
+  'the timer set up': { on: [] },
+  'a patch at once': { on: ['the timer set up'] },
+  'a minor in the window': { on: ['a patch at once'] },
+  'a newer major': { on: ['a minor in the window'] },
+  'the mode tell': { on: ['a newer major'] },
+  'the mode off': { on: ['the mode tell'] },
+});
+
 // Each scenario names the files it runs, the stage of the site test it runs through, and
 // `freshWebServers`: each web server its own stage starts with no data of Caddy's, which then
 // obtains a certificate for every name of its site (server/lib/certificates.js), { site, server,
 // what }, the site whose names, the server, and what makes the data anew. An update keeps the web
 // server's data, whatever it takes, and so does a refused one, which changes nothing, and a start
 // of the whole project again; a scenario that starts one anew says so here, or the certificates'
-// count, and release.md's, would not follow it.
+// count, and release.md's, would not follow it. The live run asks the budgets' site, so it has none
+// of its own. Of the budgets' file, `part` is what a scenario runs, `measures` or `live`.
 export const SCENARIOS = Object.freeze({
   install: { files: ['site'], through: 'install', freshWebServers: [{ site: 'site', server: 'first', what: 'the install of the site, by the line' }] },
   update: { files: ['site'], through: 'update', freshWebServers: [] },
@@ -86,7 +105,9 @@ export const SCENARIOS = Object.freeze({
   restore: { files: ['site'], through: 'restore', freshWebServers: [{ site: 'site', server: 'second', what: 'the restore onto the second server, which takes the site\'s names' }] },
   majors: { files: ['site'], through: 'majors', freshWebServers: [] },
   site: { files: ['site'], through: 'rest', freshWebServers: [] },
-  budgets: { files: ['budgets'], through: null, freshWebServers: [{ site: 'budgets', server: 'budgets', what: 'the install of the budgets\' site, by the line' }] },
+  budgets: { files: ['budgets'], through: null, part: 'measures', freshWebServers: [{ site: 'budgets', server: 'budgets', what: 'the install of the budgets\' site, by the line' }] },
+  live: { files: ['budgets'], through: null, part: 'live', freshWebServers: [] },
+  timer: { files: ['timer'], through: null, freshWebServers: [{ site: 'timer', server: 'timer', what: 'the install of the timer\'s site, by the line' }] },
 });
 
 // The focus `environment` names, KONZILO_SERVER_FOCUS, or null for every scenario.
@@ -98,30 +119,34 @@ export function focusFrom(environment) {
   return focus;
 }
 
-// Whether the focus `focus` leaves out the file `file`, `site` or `budgets`, or a site test of the
-// stage `stage`: false where it runs, else why it is skipped.
-export function outside(focus, file, stage) {
+// Whether the focus `focus` leaves out the file `file`, `site`, `budgets` or `timer`, or of it
+// `part`, a stage of the site test, or the budgets' `measures` or their site's `live` run: false
+// where it runs, else why it is skipped.
+export function outside(focus, file, part) {
+  if (focus === null && file === 'timer') return 'run by its own focused check alone, --focus timer';
   if (focus === null) return false;
   const scenario = SCENARIOS[focus];
-  const runs = scenario.files.includes(file) && (file !== 'site' || STAGES.indexOf(stage) <= STAGES.indexOf(scenario.through));
+  const holds = file === 'site' ? STAGES.indexOf(part) <= STAGES.indexOf(scenario.through) : part === undefined || part === scenario.part;
+  const runs = scenario.files.includes(file) && holds;
   return runs ? false : `outside the focused check of ${focus}, which certifies no release`;
 }
 
 // The releases of this checkout a run builds, in order, by its focus: the candidate, which both
 // files install from, scanned in a run with no focus; and the stand-ins after it the site test's
 // stages reach, never scanned, being no release: the patch, for the update, the budgets' too, the
-// newer major, out as
-// the restore's line makes the site, for the restore and the majors, and the release after that,
-// which does not come up, for the rollback. `versions` gives each role's version
-// (server/lib/candidate.js), and `file`, where given, the one file, `site` or `budgets`, that
-// needs them.
+// newer major, out as the restore's line makes the site, for the restore and the majors, and the
+// release after that, which does not come up, for the rollback. The live run updates nothing,
+// and the timer's file has its own. `versions` gives each role's version (server/lib/candidate.js),
+// and `file`, where given, the one file, `site`, `budgets` or `timer`, that needs them.
 export function wantedReleases({ focus, versions, file = null }) {
   const reaches = (stage) => focus === null || (SCENARIOS[focus].through !== null && STAGES.indexOf(SCENARIOS[focus].through) >= STAGES.indexOf(stage));
   const files = (focus === null ? ['site', 'budgets'] : SCENARIOS[focus].files).filter((one) => file === null || one === file);
+  if (files.includes('timer')) return Object.entries(TIMER_VERSIONS).map(([role, version]) => ({ version, role: role === 'this' ? 'candidate' : role, scan: false }));
   const site = files.includes('site');
+  const measures = files.includes('budgets') && (focus === null || SCENARIOS[focus].part === 'measures');
   return [
     ...(files.length > 0 ? [{ version: versions.this, role: 'candidate', scan: focus === null }] : []),
-    ...((site && reaches('update')) || files.includes('budgets') ? [{ version: versions.patch, role: 'patch', scan: false }] : []),
+    ...((site && reaches('update')) || measures ? [{ version: versions.patch, role: 'patch', scan: false }] : []),
     ...(site && reaches('restore') ? [{ version: versions.major, role: 'major', scan: false }] : []),
     ...(site && reaches('rollback') ? [{ version: versions.after, role: 'after', scan: false }] : []),
   ];

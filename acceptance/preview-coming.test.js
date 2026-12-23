@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { idOf } from '../src/demo-source.js';
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, reported } from './lib/editor.js';
 import { askedOfPage, readOfPage } from './lib/pane-page.js';
 import { makeSite, openEditor, seeded, signIn, throughForgejo } from './lib/site.js';
 
@@ -257,6 +257,7 @@ describe('a coming version in the live preview', () => {
           // site refuses, for the section it holds, leads to a page that names the refusal, by the
           // post's title, and from it the toolbar leads to the draft's form, in the same tab.
           const page = await session.context.newPage();
+          session.watch(page);
           // A form left with changes unsaved asks first, and the test leaves it.
           page.on('dialog', (dialog) => dialog.accept());
           await page.goto(`${site.origin.preview}${of.address}`);
@@ -311,6 +312,7 @@ describe('a coming version in the live preview', () => {
           // The second draft set to published in its own form, and not saved: the preview shows the
           // post as that coming version from now, as it shows every draft being edited.
           const other = await session.context.newPage();
+          session.watch(other);
           await other.goto(`${site.origin.admin}/#/collections/articles-coming/entries/${of.second}`);
           await other.getByRole('textbox', { name: 'Main headline', exact: true }).waitFor({ timeout: ON_THE_PAGE });
           await paneShows(other, of.closed, STARTS_WITHIN);
@@ -340,8 +342,7 @@ describe('a coming version in the live preview', () => {
           assert.ok((await atNow()).page.includes(of.closed), 'while a tab at now goes on showing the coming version');
           assert.ok((await onTheSite(of.address)).includes(of.published));
 
-          assert.deepEqual(session.seen.refused, []);
-          assert.deepEqual(session.seen.outside, []);
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         } finally {
           await session.browser.close();
         }

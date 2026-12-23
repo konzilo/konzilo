@@ -9,8 +9,8 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { idOf } from '../src/demo-source.js';
-import { DRAWN, iconOf, openNew } from './lib/editor.js';
-import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
+import { DRAWN, errorsMet, iconOf, openNew, reported } from './lib/editor.js';
+import { machineNeeded, makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
 const ARTICLE = '/golden-harbours-and-the-harbour/';
 const ARTICLE_TITLE = 'Golden harbours and the harbour';
@@ -96,7 +96,7 @@ describe('the link to the live preview', () => {
     after(() => session?.browser.close());
 
     // A fresh start of the preview, so that the pane beside the form has shown nothing yet.
-    test('leads from a post\'s form to its page before the preview beside it has shown it', async () => {
+    test('leads from a post\'s form to its page before the preview beside it has shown it', { skip: machineNeeded('it starts the live preview again') }, async () => {
       site.compose('restart', 'preview');
       for (let tries = 0; (await fetch(`${site.origin.preview}/_konzilo/preview/health`).catch(() => null))?.status !== 200; tries += 1) {
         assert.ok(tries < 120, 'the preview stands again');
@@ -108,6 +108,9 @@ describe('the link to the live preview', () => {
       assert.equal(await frameOf(page).getByRole('heading', { level: 1 }).count(), 0, 'the pane has shown nothing yet');
       assert.equal(await linkIn(page).getAttribute('href'), ownAddress());
       await thereAndBack(session);
+      // The address answers so, with a notice that loads itself again, for as long as the preview
+      // starts.
+      assert.deepEqual([...new Set(errorsMet(session.seen))], [`503 ${ownAddress()}`]);
     });
 
     test('leads from a post\'s form to its page in the same window, and back to the form by the preview\'s toolbar', async () => {
@@ -122,6 +125,8 @@ describe('the link to the live preview', () => {
       await viewIn(page, 'Preview: off');
       try {
         await page.goto(`${site.origin.admin}/#/collections/articles`);
+        // Loaded anew, since the pane may have shown the page before it was switched off.
+        await page.reload();
         await page.goto(formAddress());
         await page.getByRole('textbox', { name: 'Main headline', exact: true }).waitFor({ timeout: 60_000 });
         assert.equal(await page.locator('iframe.preview').count(), 0, 'no preview beside the form');
@@ -190,6 +195,10 @@ describe('the link to the live preview', () => {
       await link.click({ force: true });
       assert.equal(new URL(page.url()).origin, site.origin.admin, 'leads nowhere');
     });
+
+    test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
+    });
   });
 
   describe('to an Admin', () => {
@@ -227,6 +236,10 @@ describe('the link to the live preview', () => {
         assert.equal(new URL(page.url()).origin, site.origin.admin);
         await tab.close();
       }
+    });
+
+    test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     });
   });
 });

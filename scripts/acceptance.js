@@ -7,6 +7,14 @@
 //
 //   npm run acceptance                                   every file
 //   npm run acceptance -- acceptance/<file>.test.js…    the files given
+//
+// Where KONZILO_LIVE_COPY names a live copy (acceptance/lib/live-copy.js), the files run against it,
+// with every wait three times as long (acceptance/lib/waits.js), and out of the turn, since the
+// site is on another machine; a browser of this one takes the turn itself. Each test left out, and
+// why, is said at the end (acceptance/lib/live-reporter.js).
+
+import { spawn } from 'node:child_process';
+import { constants } from 'node:os';
 
 import { onPinnedNode } from './pinned-node.js';
 import { runInTurn } from './turn.js';
@@ -15,8 +23,21 @@ await onPinnedNode();
 
 const given = process.argv.slice(2);
 const files = given.length > 0 ? given : ['acceptance/*.test.js'];
-const status = await runInTurn([process.execPath, '--test', '--test-concurrency=1', '--test-timeout=1200000', ...files], {
-  as: ['npm run acceptance', ...(given.length > 0 ? ['--', ...given] : [])].join(' '),
-});
-if (!process.env.KONZILO_GATE_RUN) console.log(`\nacceptance: a short check, outside the gate, ${status === 0 ? 'passed' : 'red'}; it earns no gate's green and keeps no pass`);
+const live = Boolean(process.env.KONZILO_LIVE_COPY);
+let status;
+if (live) {
+  const [waits, reporter] = ['waits', 'live-reporter'].map((name) => new URL(`../acceptance/lib/${name}.js`, import.meta.url).href);
+  const reporters = ['spec', reporter].flatMap((one) => [`--test-reporter=${one}`, '--test-reporter-destination=stdout']);
+  const run = spawn(process.execPath, [`--import=${waits}`, '--test', '--test-concurrency=1', '--test-timeout=3600000', ...reporters, ...files], { stdio: 'inherit' });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => run.kill(signal));
+  status = await new Promise((resolve, reject) => {
+    run.on('error', reject);
+    run.on('close', (code, signal) => resolve(code ?? 128 + constants.signals[signal]));
+  });
+} else {
+  status = await runInTurn([process.execPath, '--test', '--test-concurrency=1', '--test-timeout=1200000', ...files], {
+    as: ['npm run acceptance', ...(given.length > 0 ? ['--', ...given] : [])].join(' '),
+  });
+}
+if (!process.env.KONZILO_GATE_RUN) console.log(`\nacceptance: a short check${live ? ' of a live copy' : ''}, outside the gate, ${status === 0 ? 'passed' : 'red'}; it earns no gate's green and keeps no pass`);
 process.exit(status);

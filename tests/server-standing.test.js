@@ -64,15 +64,15 @@ test('skips, where the update within the major failed, its second test, the roll
 
 test('skips, where one of the install\'s checks failed, only what stands on it', () => {
   assert.deepEqual(having(site(['the firewall', 'the admin path']), 'skipped'), [], 'nothing stands on either');
-  assert.deepEqual(having(site(['the post published in firefox']), 'skipped'), []);
+  assert.deepEqual(having(site(['the image published']), 'skipped'), []);
   const later = Object.keys(SITE_TESTS).filter((key) => SITE_TESTS[key].stage !== 'install');
   assert.deepEqual(having(site(['the post published in chromium']), 'skipped'), ['the image published', ...later]);
-  assert.deepEqual(having(site(['the first Admin']), 'skipped'), ['the post published in chromium', 'the post published in firefox', 'the post published in webkit', 'the image published', ...later]);
+  assert.deepEqual(having(site(['the first Admin']), 'skipped'), ['the post published in chromium', 'the image published', ...later]);
 });
 
 test('skips, where the site did not come up as a test started it again, what needs it up', () => {
   const later = Object.keys(SITE_TESTS).filter((key) => SITE_TESTS[key].stage !== 'install');
-  assert.deepEqual(having(site(['the second start']), 'skipped'), ['the post published in chromium', 'the post published in firefox', 'the post published in webkit', 'the image published', 'the tag manager', ...later]);
+  assert.deepEqual(having(site(['the second start']), 'skipped'), ['the post published in chromium', 'the image published', 'the tag manager', ...later]);
   assert.deepEqual(having(site(['the tag manager']), 'skipped'), later);
 });
 
@@ -83,10 +83,10 @@ test('passes every test of the site file where none failed, with none skipped', 
 
 test('holds the account to the site file: each of its tests by its key, in the order they run, each standing on tests before it', () => {
   const text = readFileSync(new URL('../server/site.test.js', import.meta.url), 'utf8');
-  const keys = [...text.matchAll(/\bat\((?:'([^']+)'|`([^`]+)`)\)/g)].flatMap(([, plain, engines]) => (plain ? [plain] : ['chromium', 'firefox', 'webkit'].map((engine) => engines.replace('${engine}', engine))));
+  const keys = [...text.matchAll(/\bat\('([^']+)'\)/g)].map(([, key]) => key);
   assert.deepEqual(keys, Object.keys(SITE_TESTS));
   // Every test of the file goes through the account.
-  assert.equal((text.match(/^ *test\(/gm) ?? []).length, keys.length - 2, 'the three engines\' tests are told once');
+  assert.equal((text.match(/^ *test\(/gm) ?? []).length, keys.length);
   keys.forEach((key, index) => {
     for (const under of SITE_TESTS[key].on) assert.ok(keys.indexOf(under) >= 0 && keys.indexOf(under) < index, `${key} stands on ${under}, a test before it`);
   });

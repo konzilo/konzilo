@@ -7,10 +7,11 @@
 // file that imports unchanged. An Editor, and anyone signed out, is told nothing.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 
+import { bytesOf, reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
+import { waits } from './lib/waits.js';
 
 
 describe('the Redirects page', () => {
@@ -29,7 +30,7 @@ describe('the Redirects page', () => {
   };
   // What the public host answers at an address, without following it, once it answers this.
   const answeredWith = async (address, status, { within = 120_000 } = {}) => {
-    const deadline = Date.now() + within;
+    const deadline = Date.now() + waits(within);
     for (;;) {
       const answer = await get(`${site.origin.site}${address}`, { redirect: 'manual' });
       await answer.arrayBuffer();
@@ -76,6 +77,8 @@ describe('the Redirects page', () => {
     try {
       await ebba.page.getByText('Only an Admin may see and change the site’s redirect rules.').waitFor({ timeout: 30_000 });
       assert.equal(await ebba.page.locator('.konzilo-redirects table').count(), 0);
+      // The page asks the service, whose refusal it tells the Editor.
+      assert.deepEqual(reported(ebba.seen), { outside: [], refused: [], errors: [`403 ${site.origin.admin}/_konzilo/redirects`] });
     } finally {
       await ebba.browser.close();
     }
@@ -119,8 +122,7 @@ describe('the Redirects page', () => {
       await row.waitFor({ state: 'detached' });
       assert.equal((await answeredWith(source, 404)).status, 404);
 
-      assert.deepEqual(anna.seen.outside, []);
-      assert.deepEqual(anna.seen.refused, []);
+      assert.deepEqual(reported(anna.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await anna.browser.close();
     }
@@ -155,7 +157,7 @@ describe('the Redirects page', () => {
       await page.getByRole('radio', { name: 'Commas' }).check();
       const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export as CSV' }).click()]);
       assert.match(file.suggestedFilename(), /^redirects-\d{4}-\d\d-\d\d\.csv$/);
-      const exported = readFileSync(await file.path());
+      const exported = await bytesOf(file);
       const text = exported.toString('utf8');
       assert.ok(text.startsWith('\uFEFFfrom,to,status\r\n'), text);
       assert.ok(text.includes(`${moved},${target},301\r\n`), text);
@@ -167,8 +169,7 @@ describe('the Redirects page', () => {
       assert.equal(await again.getByRole('button', { name: 'Import', exact: true }).isDisabled(), true);
       await again.getByRole('button', { name: 'Cancel' }).click();
 
-      assert.deepEqual(anna.seen.outside, []);
-      assert.deepEqual(anna.seen.refused, []);
+      assert.deepEqual(reported(anna.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await anna.browser.close();
     }

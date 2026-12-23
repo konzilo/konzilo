@@ -438,6 +438,7 @@ function standIn(script = {}) {
       stop: () => step('stop'),
       restore: async () => step('restore'),
       forget: () => step('forget'),
+      removeOldImages: () => {},
     },
   };
 }
@@ -457,6 +458,25 @@ const refused = (error, words) => {
   assert.ok(error instanceof UpdateRefusal, error?.stack ?? String(error));
   assert.match(error.message, words);
 };
+
+test('lets the images of releases no longer needed go once the site is updated or the previous version is back, and not where it refused, was up to date, or is left half brought back', async () => {
+  const letGo = async (script, options) => {
+    const { server, steps } = standIn(script);
+    let after = null;
+    server.removeOldImages = (log) => {
+      assert.equal(typeof log, 'function');
+      after = steps.at(-1);
+    };
+    await updated(server, options);
+    return after;
+  };
+  assert.equal(await letGo({}), 'forget');
+  assert.notEqual(await letGo({ up: new Error('docker compose up failed (1): editors is unhealthy'), failing: [{ said: 'editors is unhealthy' }] }), null);
+  assert.equal(await letGo({ up: new Error('docker compose up failed (1): x'), failing: [{ said: 'editors is unhealthy' }], upAgain: new Error('docker compose up failed (1): x') }), null);
+  assert.equal(await letGo({ backup: new UpdateRefusal('no backup destination took the backup, so nothing is updated') }), null);
+  assert.equal(await letGo({}, { repository: 'https://someone:secret@example.org/site.git' }), null);
+  assert.equal(await letGo({ upstream: AT, inUse: '0.43.1' }), null);
+});
 
 test('takes the commit the site repository\'s branch moved to and the newest release of the major its files name, the signatures checked, a backup taken, then the pull and the start, and the backup let go', async () => {
   const { server, steps, ups } = standIn({ backup: { destination: 2, snapshot: 'f'.repeat(64), said: ['destination 1, sftp:backup@example.net:/site, cannot reach the server'] } });

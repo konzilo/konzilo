@@ -15,7 +15,7 @@ import { randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
 import { clonedAnew } from './lib/cloned.js';
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, errorsMet, reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 // A purge waits for Forgejo to let go of what went.
@@ -180,6 +180,10 @@ describe('an Admin\'s purge of a passage', () => {
         assert.equal(await ebba.page.getByRole('searchbox', { name: 'Passage' }).count(), 0);
         const answer = await get(`${site.origin.admin}/_konzilo/purge/search`, { method: 'POST', headers: { authorization: `token ${JSON.parse(sessions.ebba).token}`, 'content-type': 'application/json' }, body: JSON.stringify({ passage: 'Ebba Editor' }) });
         assert.equal(answer.status, 403);
+        // The page asks the service whether its reader may purge, and is refused; she leaves it, so
+        // that it asks no more as a purge loads her tab again.
+        assert.deepEqual(errorsMet(ebba.seen), [`403 ${site.origin.admin}/_konzilo/purge`]);
+        await go(ebba.page, '#/collections/articles');
       });
 
       if (engine === 'chromium') {
@@ -270,10 +274,9 @@ describe('an Admin\'s purge of a passage', () => {
         });
       }
 
-      test('asks nothing outside this copy of the site, and breaks no policy', () => {
+      test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
         for (const session of [anna, ebba]) {
-          assert.deepEqual(session.seen.outside, []);
-          assert.deepEqual(session.seen.refused, []);
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         }
       });
     });

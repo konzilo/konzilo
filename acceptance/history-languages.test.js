@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
+import { errorsMet, reported } from './lib/editor.js';
 import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
 // British English the main language, and Swedish; one article in both, by one translation key, so
@@ -135,7 +136,10 @@ test('a translation\'s History lists, compares and restores the translation\'s o
   assert.deepEqual(await listed(), english);
 });
 
-test('asks nothing outside this copy of the site, and breaks no policy', () => {
-  assert.deepEqual(session.seen.outside, []);
-  assert.deepEqual(session.seen.refused, []);
+test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
+  // The site holds none of the files the editor looks for here: the authors, and each language's
+  // menu.
+  const absent = ['authors/en-GB', 'menus/en-GB/main.json', 'menus/sv-SE/main.json'].map((path) => `404 ${site.origin.git}/api/v1${repository()}/contents/${path}?ref=main`);
+  assert.deepEqual([...new Set(errorsMet(session.seen))].sort(), absent);
+  assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
 });
