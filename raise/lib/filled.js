@@ -1,64 +1,50 @@
-// A site as a raise fills it, and as it reads what the site holds (ADR 0014): by the addresses the
-// site's own people and visitors use, over HTTP, with the credentials of the people the raise made,
-// so that one reading serves the release before and the release after it, on a computer and on a
-// server, and none of either's own modules is asked. What it reads raise/lib/kept.js compares.
-//
-// A site is `{ origin, get, repository }`: `origin` its hosts, { site, admin, git }, `get` asking as
-// fetch does, and `repository` its source repository in Forgejo, `<site>/source`.
+// A site as a raise fills it (ADR 0014), with one of each thing a raise has to keep, by the addresses the
+// site's own people and visitors use, over HTTP (raise/lib/answers.js), with the credentials of the
+// people it makes, so that one filling serves a computer and a server, and none of the release's own
+// modules is asked. What the site then holds raise/lib/held.js reads.
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+
+import sharp from 'sharp';
 
 import { mailsTo } from '../../acceptance/lib/mailbox.js';
 import { sourcePost } from '../../tests/lib/intake.js';
+import { pdfOf } from '../../tests/lib/pdf.js';
+import { forgejo, json, service, shownAt, until } from './answers.js';
 import { comeIn, signIn, unescaped } from './person.js';
 
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+const written = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
-// What `look` finds, asked every two seconds for `within` ms at most.
-export async function until(what, look, within = 300_000) {
-  const deadline = Date.now() + within;
-  for (let last = null; ; ) {
-    try {
-      const found = await look();
-      if (found) return found;
-    } catch (error) {
-      last = error;
-    }
-    if (Date.now() > deadline) throw new Error(`no ${what} within ${within / 1000} s${last ? `: ${last.message}` : ''}`);
-    await wait(2000);
-  }
+// The text of the source file `path`, or null where `main` holds none, and the ID of what it holds.
+async function fileAt(site, credential, path) {
+  const there = await site.get(`${site.origin.git}/api/v1/repos/${site.repository}/contents/${path}?ref=main`, { headers: { authorization: credential } });
+  if (!there.ok) return { text: null, sha: null };
+  const { content, sha } = await there.json();
+  return { text: Buffer.from(content ?? '', 'base64').toString('utf8'), sha };
 }
 
-// What the site answers `method` at `address` with `body`, as JSON, asked with `credential`.
-async function json({ get }, address, { credential, method = 'GET', body, headers = {} } = {}) {
-  const answer = await get(address, { method, headers: { accept: 'application/json', ...(credential ? { authorization: credential } : {}), ...(body ? { 'content-type': 'application/json' } : {}), ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  const said = await answer.text();
-  if (!answer.ok) throw new Error(`${method} ${address}: ${answer.status} ${said.slice(0, 300)}`);
-  return said ? JSON.parse(said) : null;
-}
-const forgejo = (site, path, options) => json(site, `${site.origin.git}/api/v1/repos/${site.repository}${path}`, options);
-const service = (site, path, options) => json(site, `${site.origin.admin}/_konzilo${path}`, options);
-
-// Saves `files`, { path: text }, new or changed, in one commit to the source, as the editor does.
+// Saves `files`, { path: its text or its bytes }, new or changed, in one commit to the source, as the
+// editor does.
 async function save(site, credential, message, files) {
-  const changes = [];
-  for (const [path, text] of Object.entries(files)) {
-    const there = await site.get(`${site.origin.git}/api/v1/repos/${site.repository}/contents/${path}?ref=main`, { headers: { authorization: credential } });
-    const sha = there.ok ? (await there.json()).sha : null;
-    changes.push({ operation: sha ? 'update' : 'create', path, content: Buffer.from(text).toString('base64'), ...(sha ? { sha } : {}) });
-  }
+  const changes = await Promise.all(Object.entries(files).map(async ([path, held]) => {
+    const { sha } = await fileAt(site, credential, path);
+    return { operation: sha ? 'update' : 'create', path, content: Buffer.from(held).toString('base64'), ...(sha ? { sha } : {}) };
+  }));
   return forgejo(site, '/contents', { credential, method: 'POST', body: { branch: 'main', message, files: changes } });
 }
 
-// How the posts of the site stand, as the editor shows them, each { file, version, status, title,
-// address }, `version` the ID of what its source file holds.
-const standing = async (site, credential) => (await service(site, '/status', { credential })).posts;
-
-// The text of the page visitors meet at `address`, or null where there is none.
-async function shownAt({ origin, get }, address) {
-  const answer = await get(`${origin.site}${address}`);
-  return answer.status === 200 ? answer.text() : null;
-}
+// Waits until the site shows the post of the source file `file` with `words`, and until the editor
+// tells each of `standing`, { file: status }, to stand so. A post that is refused is an error.
+const shows = (site, credential, { file, words, standing = {} }) => until(`page with the post ${file}`, async () => {
+  const { posts, coming } = await service(site, '/status', { credential });
+  const failed = [...posts, ...coming].find(({ status }) => status === 'failed');
+  if (failed) throw new Error(JSON.stringify(failed));
+  const statusOf = (path) => [...posts, ...coming].find((one) => one.file === path)?.status;
+  const off = Object.entries({ [file]: 'live', ...standing }).filter(([path, status]) => statusOf(path) !== status);
+  if (off.length > 0) throw new Error(off.map(([path, status]) => `${path} is ${statusOf(path)}, not ${status}`).join(', '));
+  return (await shownAt(site, posts.find((one) => one.file === file).address))?.includes(words);
+});
 
 // Saves a post by `credential`, with words no other has, and waits until visitors meet it:
 // { file, words }, or an error, by which a site whose save does not reach the public page is told.
@@ -68,12 +54,115 @@ export async function publishes(site, credential, title) {
   const slug = title.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-');
   const file = `articles/${id}.md`;
   await save(site, credential, `Add ${title}`, { [file]: sourcePost({ title, slug, status: 'published', date: '2026-01-01T10:00:00Z', headline: title }, words) });
-  await until(`page with the post ${title}`, async () => {
-    const post = (await standing(site, credential)).find((one) => one.file === file);
-    if (post?.status === 'failed') throw new Error(JSON.stringify(post));
-    return post?.status === 'live' && (await shownAt(site, post.address))?.includes(words);
-  });
+  await shows(site, credential, { file, words });
   return { file, words };
+}
+
+// The dataset a site of its own templates declares, and the page that shows its rows, as files of the
+// site's own, { path: change(text) }, each given the file's text, or null for a new one: the built-in
+// templates declare none.
+export const DATASET_FILES = Object.freeze({
+  'site-description.json': (text) => written({
+    ...JSON.parse(text),
+    datasets: { results: { label: 'Results', key: 'quarter', columns: [{ name: 'quarter', type: 'string', required: true, label: 'Quarter' }, { name: 'revenue', type: 'number', label: 'Revenue' }] } },
+  }),
+  'src/pages/results.astro': () => [
+    '---',
+    'import { dataset } from \'@kntnt/konzilo/astro\';',
+    '',
+    'const { rows } = await dataset(\'results\', Astro.url);',
+    '---',
+    '',
+    '<html lang="en-GB">',
+    '  <head><title>Results</title></head>',
+    '  <body>',
+    '    <ul>{rows.map(({ quarter, revenue }) => <li>{`${quarter}: ${revenue}`}</li>)}</ul>',
+    '  </body>',
+    '</html>',
+    '',
+  ].join('\n'),
+});
+
+// What a text held once and holds no longer, which is then purged from every revision.
+const PASSAGE = 'Ada Lovelace, 070-174 06 05';
+const HILL = '5a0000000001';
+const DRAFT = '5a0000000002';
+const SCHEDULED = '5a0000000003';
+const [FIRST, SECOND] = ['5a0000000004', '5a0000000005'];
+const [NEXT, IDEA] = ['5a0000000006', '5a0000000007'];
+const PRICES = '5a0000000008';
+const PICTURE = '5a0000000009';
+const WORDS = 'The hill stands above the harbour, and its lantern is lit at dusk.';
+const DRAFTED = 'Nobody has read these words of the draft yet.';
+
+// Saves one of each thing an editor and an Admin make in the source, by `admin`'s credential: a post
+// with an uploaded picture and a document, a draft, a scheduled post, two posts of a publishing set, a
+// coming version that is scheduled and one that is a draft, a menu, redirects, the site settings, and a
+// dataset where the site declares one, `dataset`; and then the draft again, by `editor`'s, without
+// the passage it held. Gives what raise/lib/held.js reads them by: { words, meets, originals }.
+async function fillSource(site, { admin, editor, dataset }) {
+  const named = (stem, bytes, extension) => `${stem}-${createHash('sha256').update(bytes).digest('hex').slice(0, 10)}.${extension}`;
+  const picture = await sharp({ create: { width: 1600, height: 1000, channels: 3, background: '#2a6f4e' } }).webp().toBuffer();
+  const pdf = pdfOf({ pages: 2 });
+  const [media, document] = [`media/${named('hill', picture, 'webp')}`, `documents/${named('price-list', pdf, 'pdf')}`];
+  const article = (title, slug, fields, body) => sourcePost({ title, slug, headline: title, ...fields }, body);
+  const held = async (path, otherwise) => JSON.parse((await fileAt(site, admin, path)).text ?? otherwise);
+  const drafted = (body) => article('A draft nobody has seen', 'a-draft-nobody-has-seen', { status: 'draft' }, body);
+  const files = {
+    [media]: picture,
+    [`image-library/${PICTURE}.json`]: written({ src: `/${media}`, alt: 'The hill above the harbour' }),
+    [document]: pdf,
+    [`document-library/${PRICES}.json`]: written({ title: 'The price list', slug: 'price-list', file: `/${document}`, pages: 2 }),
+    [`articles/${HILL}.md`]: article('The hill above the harbour', 'the-hill', { status: 'published', date: '2026-01-02T10:00:00Z' }, `${WORDS}\n\n![The hill above the harbour](/${media})\n\nThe lantern has [a price](konzilo:${PRICES}).`),
+    [`articles/${DRAFT}.md`]: drafted(`${DRAFTED}\n\nAsk ${PASSAGE}.`),
+    [`articles/${SCHEDULED}.md`]: article('A post of another century', 'another-century', { status: 'scheduled', date: '2099-01-01T10:00:00Z' }, 'It waits.'),
+    [`articles/${FIRST}.md`]: article('The first of a set', 'first-of-a-set', { status: 'scheduled', date: '2099-02-01T10:00:00Z' }, 'It waits for the second.'),
+    [`articles/${SECOND}.md`]: article('The second of a set', 'second-of-a-set', { status: 'scheduled', date: '2099-03-01T10:00:00Z' }, 'It goes out with the first.'),
+    'publishing-sets.json': written({ sets: [{ members: [{ post: FIRST }, { post: SECOND }] }] }),
+    [`articles-coming/${NEXT}.md`]: article('The hill, rewritten', 'the-hill', { status: 'scheduled', versionOf: HILL, moment: '2099-04-01T10:00:00Z' }, 'The hill has been rewritten.'),
+    [`articles-coming/${IDEA}.md`]: article('The hill, an idea', 'the-hill', { status: 'draft', versionOf: HILL }, 'The hill could be a valley.'),
+    'menus/main.json': written({ items: [{ title: 'Our hill', post: HILL }, { title: 'Elsewhere', url: 'https://example.com/' }] }),
+    'redirects.json': written({ rules: [{ from: '/the-old-hill/', post: HILL, status: 301 }, { from: '/closed/', status: 410 }] }),
+    'settings.json': written({ ...await held('settings.json', '{}'), title: 'The garden on the hill', footerText: 'The lantern is lit at dusk.' }),
+    ...(dataset ? { 'datasets/results.csv': 'quarter,revenue\n2026-Q1,12.5\n2026-Q2,13.75\n' } : {}),
+  };
+  await save(site, admin, 'Fill the site', files);
+  await save(site, editor, 'Take a name out of the draft', { [`articles/${DRAFT}.md`]: drafted(DRAFTED) });
+  await shows(site, admin, {
+    file: `articles/${HILL}.md`,
+    words: WORDS,
+    standing: { [`articles/${DRAFT}.md`]: 'draft', [`articles/${SCHEDULED}.md`]: 'scheduled', [`articles-coming/${NEXT}.md`]: 'scheduled', [`articles-coming/${IDEA}.md`]: 'draft' },
+  });
+  return {
+    words: { [`articles/${HILL}.md`]: WORDS },
+    meets: [
+      { what: 'the menu', address: '/', shows: ['Our hill', 'Elsewhere'] },
+      { what: 'the site settings', address: '/', shows: ['The garden on the hill', 'The lantern is lit at dusk.'] },
+      { what: 'the redirect', address: '/the-old-hill/' },
+      { what: 'the closed address', address: '/closed/' },
+      { what: 'the document', address: '/documents/price-list.pdf', whole: true },
+      { what: 'the picture', address: '/the-hill/', picture: 'The hill above the harbour' },
+      ...(dataset ? [{ what: 'the dataset', address: '/results/', shows: ['2026-Q1: 12.5', '2026-Q2: 13.75'] }] : []),
+    ],
+    originals: [media, document],
+  };
+}
+
+// Has the passage a draft held purged from every revision, as an Admin does.
+async function purges(site, credential) {
+  const { purge: { id } } = await service(site, '/purge', { credential, method: 'POST', body: { passage: PASSAGE, course: 'anyway' } });
+  await until('end of the purge', async () => {
+    const { purge } = await service(site, '/purge', { credential });
+    if (purge.id !== id) throw new Error(`the purge is ${JSON.stringify(purge)}`);
+    if (purge.state === 'failed') throw new Error(`it failed: ${JSON.stringify(purge)}`);
+    return purge.state === 'done';
+  });
+}
+
+// Makes an open share link to the draft, and waits until its build is there: { link, words }.
+async function shares(site, credential) {
+  const { link } = await service(site, '/shares', { credential, method: 'POST', body: { path: `articles/${DRAFT}.md` } });
+  return { link, words: DRAFTED };
 }
 
 // Asks the Admin's *Users* page for a colleague, who is mailed a link: `colleague` as { login, name,
@@ -107,6 +196,14 @@ async function consents(site, count) {
 
 const FORM = 'contact';
 
+// Sets who the contact form's submissions are mailed to and how long they are kept, as an Admin does on
+// the *Mail* page.
+async function setsForm(site, credential) {
+  const { adapter, smtp } = await service(site, '/mail', { credential });
+  const { password, ...rest } = smtp;
+  await service(site, '/mail', { credential, method: 'PUT', body: { adapter, smtp: rest, forms: { [FORM]: { recipients: ['desk@example.org'], retention: 45 } } } });
+}
+
 // Sends the site's contact form `count` times, as a visitor who takes the time a person takes.
 async function sendsForm(site, count) {
   const address = `${site.origin.site}/_konzilo/forms/${FORM}`;
@@ -131,37 +228,20 @@ export const linkTo = (mailbox, email) => until(`mail to ${email}`, async () => 
 });
 
 // Fills the site by its first Admin `admin`, { login, password, key }: colleagues who come in by the
-// mails in `mailbox`, each with a second factor of their own, a post, submissions and consent records:
-// { people, consentIds }, as heldBy() reads the site by, the Admin first.
-export async function fill(site, { admin, mailbox }) {
+// mails in `mailbox`, each with a second factor of their own; one of each thing the source holds, with
+// a dataset where the site declares one, `dataset`; a purge of a passage; a share link; the contact
+// form's settings and submissions; and consent records. Gives what raise/lib/held.js reads the site
+// by, the Admin first among its people.
+export async function fill(site, { admin, mailbox, dataset = false }) {
   const credential = await signIn(site, admin);
   const colleagues = await Promise.all(COLLEAGUES.map(async (colleague) => {
     await invites(site, credential, colleague);
     return comeIn(site, { login: colleague.login, password: `The-password-${colleague.login}-chose-1` }, await linkTo(mailbox, colleague.email));
   }));
-  await publishes(site, credential, 'Written before the raise');
+  const source = await fillSource(site, { admin: credential, editor: await signIn(site, colleagues[0]), dataset });
+  await purges(site, credential);
+  const share = await shares(site, credential);
+  await setsForm(site, credential);
   await sendsForm(site, 3);
-  return { people: [admin, ...colleagues], consentIds: await consents(site, 3) };
-}
-
-// What the site holds of what a raise has to keep, but its files, as raise/lib/kept.js compares it:
-// each of `people`, who signs in anew, the first of them an Admin; every post visitors meet; each
-// submission; and the records of the consent IDs `consentIds`.
-export async function heldBy(site, { people, consentIds }) {
-  const signedIn = await Promise.all(people.map(async (person) => {
-    const credential = await signIn(site, person).catch((error) => error);
-    const { permissions = {} } = credential instanceof Error ? {} : await forgejo(site, '', { credential });
-    return { credential, login: person.login, signsIn: credential instanceof Error ? credential.message : true, reads: permissions.pull === true, writes: permissions.push === true };
-  }));
-  const [{ credential: admin }] = signedIn;
-  if (admin instanceof Error) throw admin;
-  const posts = [];
-  for (const { file: path, version, status, title, address } of await standing(site, admin)) {
-    if (status !== 'live') continue;
-    posts.push({ path, version, title, address, shown: (await shownAt(site, address)) !== null });
-  }
-  const { submissions } = await service(site, `/submissions/${FORM}`, { credential: admin });
-  const consentRecords = [];
-  for (const id of consentIds) consentRecords.push(...(await service(site, `/consent-records?id=${id}`, { credential: admin })).records);
-  return { people: signedIn.map(({ credential, ...person }) => person), posts, submissions, consentRecords };
+  return { people: [admin, ...colleagues], ...source, share, form: FORM, consentIds: await consents(site, 3) };
 }

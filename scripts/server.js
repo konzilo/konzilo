@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // The server test, `npm run server` (ADR 0014, ADR 0107): its files, server/site.test.js and then
-// server/budgets.test.js, one after the other, and server/raise.test.js beside them, each on fresh
-// servers of its own, with the releases of this checkout made once, on this machine, for all: this
+// server/budgets.test.js, one after the other, and server/raise.test.js beside the first, from when
+// that has the two servers it needs, so that the lab never holds more than four of a run's, each on
+// fresh servers of its own; first the release before, which the raise goes from, fetched and
+// checked, so that an address that answers nothing stops the run before anything is made or any
+// certificate taken; then the releases of this checkout made once, on this machine, for all: this
 // one, the candidate, which the first two install from and the last raises sites to, and the
 // stand-ins after it the site test updates to, a patch, a newer major and a release after that,
 // which does not come up, each as server/lib/release.js makes it, in the machine's one turn, which
@@ -30,11 +33,12 @@
 // one is owed (scripts/live-run.js).
 
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
-import { constants } from 'node:os';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { constants, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { handBefore, takenBefore } from '../raise/lib/releases.js';
 import { handOver, inputOf, ROLES, THIS, unlikeMade, VERSIONS } from '../server/lib/candidate.js';
 import { certificatesOf, countedLine } from '../server/lib/certificates.js';
 import { runFiles } from '../server/lib/files.js';
@@ -43,8 +47,8 @@ import { cameThrough, leftOutLine, outsideLines } from '../server/lib/live-part.
 import { lookupsLine } from '../server/lib/lookups.js';
 import { certificatesLine, summaryOf, timerOf, verdictOf } from '../server/lib/record.js';
 import { makeReleases } from '../server/lib/release.js';
-import { STOPS, writesOn } from '../server/lib/run.js';
-import { focusFrom, SCENARIOS, wantedReleases } from '../server/lib/scenarios.js';
+import { STOPS, wait, writesOn } from '../server/lib/run.js';
+import { focusFrom, outside, SCENARIOS, wantedReleases } from '../server/lib/scenarios.js';
 import { recordAt, recordPath } from './gate-record.js';
 import { openRun } from './gate-report.js';
 import { liveCopyRefusal, ranLive } from './live-run.js';
@@ -86,6 +90,8 @@ say(`${focus ? `a focused check of ${focus}, which certifies no release` : 'ever
 const timer = timerOf({ file: 'images', run: record });
 let releases = null;
 const name = `konzilo-server-test-${process.pid}`;
+// Where the release before is fetched to, for the raise.
+const before = mkdtempSync(join(tmpdir(), 'konzilo-server-before-'));
 // A signal stops the files, each of which removes what it made as it stops, and the releases go
 // once they have. Before the files, it ends the invocation, the releases' registries going by
 // their names; a place in the queue for the turn, or the turn, goes at the exit
@@ -102,9 +108,23 @@ for (const signal of STOPS) {
     }
     say(`${signal}: stopped before the files`);
     for (const made of [`${name}-registry`, `${name}-stage`]) spawnSync('docker', ['rm', '--force', '--volumes', made], { stdio: 'ignore' });
+    rmSync(before, { recursive: true, force: true });
     process.exit(128 + constants.signals[signal]);
   });
 }
+
+// What the run's record says so far.
+const marksNow = () => {
+  try {
+    return readFileSync(join(record.path, 'marks.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  } catch {
+    return [];
+  }
+};
+// Waits until the site test has made its servers, or has failed to.
+const room = async (signal) => {
+  while (!signal.aborted && !marksNow().some(({ mark, file, step }) => mark === 'step' && file === 'site' && step === 'servers')) await wait(2000);
+};
 
 let ran = null;
 try {
@@ -118,6 +138,7 @@ try {
     if (held.length > 0) throw new Error(`the names to take again are in use: ${held.join(', ')}`);
     say(`taking the names of an ended run again, below ${again.join(' and ')}`);
   }
+  if (!outside(focus, 'raise')) process.env.KONZILO_RAISE_BEFORE = handBefore(await takenBefore({ within: focus === 'raise-within', core, folder: before, say }), before);
   const wanted = wantedReleases({ focus, versions: VERSIONS });
   say(`making ${wanted.map(({ version, role, scan }) => `${version}, ${ROLES[role]}${scan ? ', scanned' : ''}`).join('; ')}${focus ? '' : ', once for every file'}`);
   releases = await makeReleases({ core, name, versions: wanted, say, timer });
@@ -126,22 +147,15 @@ try {
 
   const files = (focus ? SCENARIOS[focus].files : ['site', 'budgets']).map((file) => join(core, 'server', `${file}.test.js`));
   begun = true;
-  ran = await runFiles({ files, beside: focus ? [] : [join(core, 'server/raise.test.js')], production, signal: stop.signal, say });
+  ran = await runFiles({ files, beside: focus ? [] : [join(core, 'server/raise.test.js')], room, production, signal: stop.signal, say });
 } catch (error) {
   say(`stopped before the files: ${error.message}`);
 } finally {
   await timer.time('cleanup', 'removal', () => releases?.remove()).catch((error) => say(`the releases could not all be removed: ${error.message}`));
+  rmSync(before, { recursive: true, force: true });
 }
 
-// What the run's record says, once every file is done.
-const marked = (() => {
-  try {
-    return readFileSync(join(record.path, 'marks.jsonl'), 'utf8');
-  } catch {
-    return '';
-  }
-})();
-const marks = marked.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
+const marks = marksNow();
 const of = (kind) => marks.filter(({ mark }) => mark === kind);
 const lines = [];
 lines.push('setup and cleanup, step by step:', ...summaryOf(marks).map((line) => `  ${line}`));
