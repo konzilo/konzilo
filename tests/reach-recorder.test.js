@@ -295,6 +295,8 @@ test("a container of another maker's image, by its digest, reaches only what it 
   const said = (...args) => dockerLines(args, {}, { roots, cwd: '/clone' });
   assert.deepEqual(said('run', '--detach', '--rm', '--name', 'konzilo-web-server-1', '--publish', '127.0.0.1:1:1', '--env', 'A=b', '--volume', 'v:/srv', '--volume', '/clone/compose/web/Caddyfile:/etc/caddy/Caddyfile:ro', `caddy:2${DIGEST}`, 'caddy', 'run'), ['t compose/web/Caddyfile']);
   assert.deepEqual(said('run', '--rm', '--network', 'container:x', '--user', 'node', `node:26${DIGEST}`, 'node', '--input-type=module', '--eval', 'serve()'), []);
+  // As an import fills Forgejo's volume, with a volume and no Node.
+  assert.deepEqual(said('run', '--rm', '--network', 'none', '-i', '--entrypoint', 'sh', '--volume', 'site_forgejo-data:/var/lib/gitea', `data.forgejo.org/forgejo/forgejo:1-rootless${DIGEST}`, '-c', 'set -eu\ntar -x -f -\nforgejo migrate'), []);
   assert.deepEqual(said('buildx', 'imagetools', 'inspect', '--raw', `x${DIGEST}`), []);
   for (const args of [
     ['run', '--volume', 'site:/site', `node:26${DIGEST}`, 'node', '/site/x.js'],
