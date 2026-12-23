@@ -5,6 +5,7 @@
     "acceptance/authors.test.js": 40,
     "acceptance/backup.test.js": 710,
     "acceptance/chosen-posts.test.js": 80,
+    "acceptance/collections.test.js": 220,
     "acceptance/coming-version-deleted.test.js": 130,
     "acceptance/coming-version-form.test.js": 80,
     "acceptance/coming-version-out.test.js": 90,
