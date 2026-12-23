@@ -42,20 +42,20 @@ describe('the path of a raise', () => {
   test('within a major leaves the files, and goes by the timer where the release before has one, else by the owner\'s command', () => {
     const within = { from: '0.43.1', to: '0.43.2' };
     for (const design of [own, builtIn]) {
-      assert.deepEqual(pathOf({ ...within, ...design, place: 'server', timer: true }), { way: 'timer', names: null, changes: [] });
-      assert.deepEqual(pathOf({ ...within, ...design, place: 'server', timer: false }), { way: 'update', names: null, changes: [] });
-      assert.deepEqual(pathOf({ ...within, ...design, place: 'computer' }), { way: 'up', names: null, changes: [] });
+      assert.deepEqual(pathOf({ ...within, ...design, place: 'server', timer: true }), { way: 'timer', names: null });
+      assert.deepEqual(pathOf({ ...within, ...design, place: 'server', timer: false }), { way: 'update', names: null });
+      assert.deepEqual(pathOf({ ...within, ...design, place: 'computer' }), { way: 'up', names: null });
     }
     assert.equal(pathOf({ from: '1.2.0', to: '1.3.0', ...own, place: 'server', timer: true }).way, 'timer');
   });
 
-  test('across a major goes by the site\'s files naming the new one, or, on the built-in design on a server, by the owner\'s --major, timer or none', () => {
+  test('across a major goes by the site\'s files naming the new one, or, on the built-in templates on a server, by the owner\'s --major, timer or none', () => {
     const across = { from: '0.43.1', to: '0.44.0' };
     for (const timer of [true, false]) {
-      assert.deepEqual(pathOf({ ...across, ...own, place: 'server', timer }), { way: 'files', names: '0.44', changes: ['package.json'] });
-      assert.deepEqual(pathOf({ ...across, ...builtIn, place: 'server', timer }), { way: 'owner', names: '0.44', changes: ['package.json'] });
+      assert.deepEqual(pathOf({ ...across, ...own, place: 'server', timer }), { way: 'files', names: '0.44' });
+      assert.deepEqual(pathOf({ ...across, ...builtIn, place: 'server', timer }), { way: 'owner', names: '0.44' });
     }
-    for (const design of [own, builtIn]) assert.deepEqual(pathOf({ ...across, ...design, place: 'computer' }), { way: 'files', names: '0.44', changes: ['package.json'] });
+    for (const design of [own, builtIn]) assert.deepEqual(pathOf({ ...across, ...design, place: 'computer' }), { way: 'files', names: '0.44' });
     assert.equal(pathOf({ from: '1.9.0', to: '2.0.0', ...own, place: 'server', timer: true }).names, '2');
   });
 });

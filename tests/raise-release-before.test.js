@@ -31,6 +31,56 @@ describe('the releases that are out', () => {
     assert.match(said[0], /^the release address http:\/\/address\/releases did not answer: it answered 403.*asking again in \d+ s$/);
   });
 
+  // What listedAgain() waited, in ms, and said, where the address answers `answer(tries, now)`.
+  const waits = async (answer) => {
+    let clock = Date.parse('2026-01-02T03:00:00.000Z');
+    let tries = 0;
+    const waited = [];
+    const said = [];
+    const listed = await listedAgain({
+      address: 'http://address/releases',
+      fetch: async () => answer(tries += 1, clock),
+      say: (line) => said.push(line),
+      now: () => clock,
+      wait: async (ms) => {
+        waited.push(ms);
+        clock += ms;
+      },
+    }).catch((error) => error);
+    return { listed, waited, said, tries };
+  };
+
+  test('are left alone as long as the address asks, where its limit is reached, and then asked for again', async () => {
+    const { listed, waited, said } = await waits((tries, now) => (tries === 1
+      ? new Response('no', { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(now / 1000 + 1500) } })
+      : new Response(listing)));
+    assert.deepEqual(listed, []);
+    assert.equal(waited.length, 1);
+    assert.ok(waited[0] >= 1_500_000 && waited[0] < 1_520_000, `waited ${waited[0] / 1000} s`);
+    assert.match(said[0], /asking again in 25 min, as it asks/);
+  });
+
+  test('are given up at once where the address asks to be left alone for longer than its limit counts', async () => {
+    const { listed, waited } = await waits(() => new Response('no', { status: 429, headers: { 'retry-after': '86400' } }));
+    assert.match(listed.message, /it answered 429.*asks to be left alone until/s);
+    assert.deepEqual(waited, []);
+  });
+
+  test('are asked for again where nothing answers or the address breaks, and are a fault at once where it says there is nothing', async () => {
+    const lost = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+    const broken = await waits((tries) => {
+      if (tries === 1) throw lost;
+      return tries === 2 ? new Response('no', { status: 502 }) : new Response(listing);
+    });
+    assert.deepEqual([broken.listed, broken.waited.length], [[], 2]);
+    for (const answer of [() => new Response('no', { status: 404 }), () => new Response('<html>')]) {
+      const { listed, tries } = await waits(answer);
+      assert.ok(listed instanceof Error);
+      assert.equal(tries, 1, listed.message);
+      assert.doesNotMatch(listed.message, /no fault of this checkout/);
+    }
+  });
+
   test('are given up in the end, with why', async () => {
     let waited = 0;
     await assert.rejects(listedAgain({ address: 'http://address/releases', fetch: async () => new Response('no', { status: 403 }), say: () => {}, wait: async (ms) => { waited += ms; } }), /it answered 403.*no fault of this checkout/s);
@@ -65,6 +115,21 @@ describe('the release before', () => {
     assert.equal(readFileSync(join(taken.line, 'compose/konzilo-install.sh'), 'utf8'), '#!/bin/bash\n');
     assert.ok(existsSync(join(taken.core, 'versions.env')));
     assert.equal(JSON.parse(readFileSync(join(taken.package, 'package.json'), 'utf8')).version, VERSION);
+    assert.equal(taken.timer, false, 'its line sets up no update timer');
+  });
+
+  test('has an update timer where its own line sets one up', async () => {
+    const out = join(folder, 'timed');
+    const at = makeRelease({ folder: out, version: VERSION, key });
+    writeFileSync(join(at, 'konzilo-install.sh'), '#!/bin/bash\nwrite_file "$UNITS/konzilo-auto-update.timer" 0644 root:root\n');
+    key.sign(join(at, 'konzilo-install.sh'));
+    assert.equal(unpackRelease({ version: VERSION, listed: out, into: join(out, 'taken'), key: key.publicKey }).timer, true);
+  });
+
+  test('is a fault at once where it lacks a file', async () => {
+    const [release] = await listedAgain({ address: address.address, say: assert.fail });
+    const files = { ...release.files, [`konzilo-compose-${VERSION}.tgz`]: `${address.address.replace('/releases', '')}/download/v${VERSION}/gone.tgz` };
+    await assert.rejects(takeRelease({ release: { ...release, files }, listed: join(folder, 'lacks'), say: assert.fail }), /it answered 404/);
   });
 
   test('is refused, and nothing of it unpacked, where a file is not the one that was signed, or another key signed it', async () => {

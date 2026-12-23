@@ -28,17 +28,17 @@ export function raiseOf({ versions, listed, within = false }) {
 
 // The path a site takes from the release `from` to `to`, on the design `design`, `own` or `built-in`,
 // at `place`, a `server` or a developer's `computer`; `timer`, whether the release before has an
-// update timer: { way, names, changes }, `names` the major its files are to name first, or null, and
-// `changes` which files of the site's the path itself changes. The ways:
+// update timer: { way, names }, `names` the major its files are to name from then on, which is all the
+// path itself changes of them, or null. The ways:
 //
 //   timer    the server's update timer takes it by itself
 //   update   the owner's `konzilo update`
 //   files    the site's files name the new major, in a commit of their developer's, and then
 //            `konzilo update` on a server, `konzilo up` on a computer
-//   owner    the owner's `konzilo update --major`, on the built-in design, which has no developer
+//   owner    the owner's `konzilo update --major`, on the built-in templates, which have no developer
 //   up       `konzilo up`
 export function pathOf({ from, to, design, place, timer = false }) {
   const major = majorOf(to);
-  if (majorOf(from) === major) return { way: place === 'computer' ? 'up' : timer ? 'timer' : 'update', names: null, changes: [] };
-  return { way: design === 'built-in' && place === 'server' ? 'owner' : 'files', names: major, changes: ['package.json'] };
+  if (majorOf(from) === major) return { way: place === 'computer' ? 'up' : timer ? 'timer' : 'update', names: null };
+  return { way: design === 'built-in' && place === 'server' ? 'owner' : 'files', names: major };
 }
