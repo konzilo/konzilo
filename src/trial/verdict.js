@@ -12,6 +12,9 @@
 //                                                               build's record holds them
 //   { post: { file, title, address }, missing: true, refusals } a post missing or no longer shown,
 //                                                               `refusals` where the build has any
+//   { file, refusals }                                          a file that is no post's, such as the
+//                                                               settings, a menu or the redirects,
+//                                                               refused
 //   { addresses }                                               addresses with no page, and nothing
 //                                                               that leads on from them
 //   { reason, detail }                                          why no site was built, as the
@@ -28,11 +31,15 @@
 
 import { isDeepStrictEqual } from 'node:util';
 
-// How many addresses the words name of many.
+// How many addresses, or refusals, the words name of many.
 const NAMED = 10;
 
-// Refusals, said.
-const why = (refusals) => (refusals ?? []).map(({ reason, message }) => reason ?? message).join('; ');
+// Refusals, said, the first few of many, as a dataset with a refusal at each row has them.
+const why = (refusals) => {
+  const said = (refusals ?? []).slice(0, NAMED).map(({ reason, message }) => reason ?? message);
+  const more = (refusals ?? []).length - said.length;
+  return [...said, ...(more > 0 ? [`and ${more} more`] : [])].join('; ');
+};
 const isRefused = (post) => (post?.refusals ?? []).length > 0 || post?.state === 'refused';
 
 // Which of a named reason's values say what failed, by which one is told from another of its name; the
@@ -63,8 +70,9 @@ const gist = (detail) => {
 const listed = (words) => (words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 
 // An entry of a verdict in British English, as the update's log and the release store say it.
-export function worseSaid({ post, refusals = [], missing = false, addresses, reason, detail, source, rules, data, message }) {
+export function worseSaid({ post, file, refusals = [], missing = false, addresses, reason, detail, source, rules, data, message }) {
   if (post) return `${post.file}, which the live site shows, ${missing ? `is no longer there${refusals.length > 0 ? `: ${why(refusals)}` : ''}` : `is refused: ${why(refusals)}`}`;
+  if (file !== undefined) return `${file}, which the live site takes, is refused: ${why(refusals)}`;
   if (addresses) {
     if (addresses.length === 1) return `${addresses[0]}, which the live site answers, has no page, and nothing leads on from it`;
     const named = addresses.slice(0, NAMED);
@@ -75,6 +83,9 @@ export function worseSaid({ post, refusals = [], missing = false, addresses, rea
   if (rules !== undefined) return `the web server does not take the rules the build wrote: ${rules}`;
   return `the step that brings ${data === 'forgejo' ? 'Forgejo\'s' : 'the service\'s'} data forward failed on a copy of it: ${message}`;
 }
+
+// The refusals of a build that are no post's, by the file each is of.
+const refusedFiles = (record) => Map.groupBy(record?.refusals ?? [], ({ file }) => file);
 
 // What is worse in the trial, an entry each, none where it passes. `live`: the live site's last
 // build, { record, addresses }, `record` null where it has had none, and `addresses` the pages of
@@ -99,6 +110,8 @@ export function verdictOn({ live, trial }) {
     else continue;
     told.add(was.address);
   }
+  const before = refusedFiles(live.record);
+  for (const [file, refusals] of refusedFiles(trial.record)) if (!before.has(file)) worse.push({ file, refusals });
   if (unbuilt) return [...worse, { reason }];
   if (trial.addresses === null) return worse;
   const has = new Set(trial.addresses);

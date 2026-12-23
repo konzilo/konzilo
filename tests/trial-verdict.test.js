@@ -67,6 +67,27 @@ test('gives each thing that is worse as data, for whoever says it in their own l
   assert.deepEqual(entries({ trial: record({}, { reason }), has: null }), [{ reason }]);
 });
 
+// The settings, a menu or the redirects, which are no post's, stay as they were last accepted, and no
+// Admin's change of them goes live again.
+test('fails one under which a file that is no post\'s is refused, and passes what the live site\'s last build refused too', () => {
+  const settings = { file: 'settings.json', setting: 'colours', reason: 'the setting is not one the site has', message: 'settings.json: refused' };
+  const menu = { file: 'menus/main.json', entry: 2, reason: 'it leads nowhere', message: 'menus/main.json: refused' };
+  const refusing = (...refusals) => record({}, { refusals });
+  assert.deepEqual(entries({ trial: refusing(settings, menu, { ...menu, entry: 3 }) }), [{ file: 'settings.json', refusals: [settings] }, { file: 'menus/main.json', refusals: [menu, { ...menu, entry: 3 }] }]);
+  assert.deepEqual(judged({ trial: refusing(settings) }), ['settings.json, which the live site takes, is refused: the setting is not one the site has']);
+  // Another entry of a file the live site keeps as it was already changes nothing.
+  assert.deepEqual(judged({ live: refusing(menu), trial: refusing({ ...menu, entry: 3 }) }), []);
+  assert.deepEqual(judged({ live: refusing(settings), trial: refusing() }), []);
+  // One refused is told before why no site was made of it.
+  const broken = { name: 'failure.not-built', reason: 'the site could not be built' };
+  assert.deepEqual(judged({ trial: record({}, { refusals: [settings], reason: broken }), has: null }), ['settings.json, which the live site takes, is refused: the setting is not one the site has', 'the site could not be built']);
+});
+
+test('says the first few of many refusals of one file, and how many more there are', () => {
+  const refusals = Array.from({ length: 40 }, (_, at) => ({ file: 'datasets/prices.csv', row: at + 1, reason: `row ${at + 1} has no price` }));
+  assert.match(worseSaid({ file: 'datasets/prices.csv', refusals }), /^datasets\/prices\.csv, which the live site takes, is refused: row 1 has no price; .*; row 10 has no price; and 30 more$/);
+});
+
 test('says what else a trial finds: a source\'s module, the web server\'s rules and a step of the data', () => {
   assert.equal(worseSaid({ source: 'jobs', message: 'it has no read()' }), 'the module of the data source jobs cannot be loaded: it has no read()');
   assert.equal(worseSaid({ rules: 'line 3: unknown directive' }), 'the web server does not take the rules the build wrote: line 3: unknown directive');
