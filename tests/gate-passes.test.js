@@ -550,6 +550,13 @@ test('the summary names a file that ran with the change it reached, and says wha
   assert.ok(lines.includes('  reach: recorded for 1 of the 2 files that ran, incomplete for compose; its records read in 1 s; the 2 files that ran before without it took 4 min, against 4 min then'), lines.join('\n'));
 });
 
+test("the summary names the files whose reach is all that the core's images hold", () => {
+  const events = gate('g1', { results: { [A]: 'passed', [B]: 'passed' }, reach: { [A]: 'r-a', [B]: 'r-b' }, outcome: 'passed' }).map((event) => (event.kind === 'file' && event.file === B ? { ...event, unrecorded: ['docker run konzilo-backup:x'] } : event));
+  const history = historyOf(events);
+  const lines = summaryOf({ history, id: 'g1', outcome: outcomeOf(history, 'g1'), ms: 60_000 });
+  assert.ok(lines.includes("  reach: recorded for 2 of the 2 files that ran, with all that the core's images hold for backup, which ran containers that recorded nothing; its records read in 1 s"), lines.join('\n'));
+});
+
 test('the summary names each file as ran or kept from its gate, and lists the files of each kind apart', () => {
   clock = Date.parse('2026-12-20T08:00:00Z');
   const events = [

@@ -20,6 +20,8 @@
 //   x <path>   a program of the tree started, which records itself where it is Node, and which the
 //              gate otherwise knows by what it reads, or cannot follow
 //   b          a browser driven by Playwright, whose pages load the editor's bundle
+//   c <text>   a container of the core's that recorded nothing, or whose record is gone, or a build of
+//              one of its images: what runs there is what the core's images hold, all of it reached
 //   u <text>   something started that this cannot follow: the file's reach is then incomplete
 //
 // This file takes nothing but Node's own modules, since a container mounts it alone.
@@ -97,6 +99,10 @@ const SCRIPT = /\.[cm]?js$/;
 const oneLine = (text) => text.replace(/\s+/g, ' ').slice(0, 200);
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// The paths of the tree a text names, by `roots`, each up to a space, a quotation mark or a sign that
+// ends a path in a command line, a mount or a list of files.
+const treePathsIn = (text, roots) => roots.flatMap((root) => [...text.matchAll(new RegExp(`${escaped(root)}(?:/[^\\s'"\`;|&),:]*)?`, 'g'))].map(([path]) => treePathOf(path, roots)).filter(Boolean));
+
 // What a program started as `program` with `args`, in `cwd` with `env`, reaches and whether it can
 // be followed, as lines of the record, by `roots`. Node records itself, where its environment
 // lets it; a shell running a script of the tree is known by the script; any other program reaches
@@ -119,13 +125,13 @@ export function spawnedLines({ program, args = [], cwd = process.cwd(), env = pr
     else {
       // A command line, which reaches what it names of the tree and the folder it starts in.
       const text = shell ? [program, ...words].join(' ') : words.join(' ');
-      for (const root of roots) for (const [path] of text.matchAll(new RegExp(`${escaped(root)}(?:/[^\\s'"\`;|&)]*)?`, 'g'))) if (at(path)) lines.push(`t ${at(path)}`);
+      for (const path of treePathsIn(text, roots)) lines.push(`t ${path}`);
       if (folder) lines.push(`t ${folder}`);
       if (!recorded && /(^|[\s;&|(/])(node|npm|npx)(\s|$)/.test(text)) lines.push(`u a shell started Node with no record of its reach: ${oneLine(text)}`);
     }
   } else if (NODE_PROGRAMS.has(name) || program === process.execPath || SCRIPT.test(String(program ?? ''))) {
     if (!recorded) lines.push(`u Node started with no record of its reach: ${oneLine([program, ...words].join(' '))}`);
-  } else if (name === 'docker') lines.push(...dockerLines(words, env));
+  } else if (name === 'docker') lines.push(...dockerLines(words, env, { roots, cwd }));
   else {
     for (const word of words) if (isAbsolute(word) && at(word)) lines.push(`t ${at(word)}`);
     if (folder) lines.push(`t ${folder}`);
@@ -133,38 +139,107 @@ export function spawnedLines({ program, args = [], cwd = process.cwd(), env = pr
   return lines;
 }
 
-// What a docker command starts that this cannot follow: a container started by itself, an image
-// built, a site's containers started without the reach's own Compose file
-// (acceptance/lib/reach.js), whose Node then records nothing, or a site's volumes removed before the
-// harness has read what its containers keep there of their records, which says so by
-// KONZILO_REACH_READ: brought down with them, its containers removed with theirs, or a volume
-// removed by its name, as an import that keeps a volume does.
+// One of the core's images, by its name, and one pinned by its digest, as versions.env pins another
+// maker's, whose raise runs every file.
+const OWN_IMAGE = /(?:^|\/)konzilo-(?:web|builder|service|typesense|backup)(?::[\w.-]+)?(?:@sha256:[0-9a-f]{64})?$/;
+const PINNED_IMAGE = /@sha256:[0-9a-f]{64}$/;
+// The options of `docker run` and `docker create` that take a value, as a word of its own. One not
+// here is read as one without, so that its value is taken for the image, which is then neither kind.
+const RUN_VALUED = new Set(['--add-host', '--cap-add', '--cap-drop', '--cpus', '--dns', '--entrypoint', '--env', '-e', '--env-file', '--group-add', '--hostname', '-h', '--label', '-l', '--memory', '-m', '--mount', '--name', '--network', '--network-alias', '--pids-limit', '--platform', '--publish', '-p', '--pull', '--restart', '--security-opt', '--shm-size', '--stop-timeout', '--tmpfs', '--ulimit', '--user', '-u', '--userns', '--volume', '-v', '--volumes-from', '--workdir', '-w']);
+const MOUNTS = new Set(['--mount', '--volume', '-v', '--volumes-from']);
+
+// What a container started by itself reaches, `docker run` or `docker create` with `args`: one of the
+// core's images, all they hold; a pinned one of another maker's, nothing of the core, but one that
+// runs Node on a file, or beside a volume, which may hold the core, cannot be followed; and each,
+// what the call names of the tree.
+function containerLines(verb, args, roots) {
+  let image = null;
+  let entrypoint = null;
+  let mounted = false;
+  const command = [];
+  for (let at = 0; at < args.length; at += 1) {
+    const arg = args[at];
+    if (image !== null) command.push(arg);
+    else if (!arg.startsWith('-')) image = arg;
+    else {
+      const [name, ...given] = arg.split('=');
+      const value = given.length > 0 ? given.join('=') : RUN_VALUED.has(name) ? args[(at += 1)] : null;
+      if (MOUNTS.has(name)) mounted = true;
+      if (name === '--entrypoint') entrypoint = value;
+    }
+  }
+  const named = [...new Set(args.flatMap((arg) => treePathsIn(arg, roots)))].map((path) => `t ${path}`);
+  if (OWN_IMAGE.test(image ?? '')) return [`c docker ${verb} ${image}`, ...named];
+  const node = /(^|\/)node(:|@|$)/.test(image ?? '') || [entrypoint ?? '', ...command].some((word) => /(^|[\s;&|(/])(node|npm|npx)(\s|$)/.test(word));
+  const inline = command.some((word) => ['--eval', '-e', '--version'].includes(word));
+  if (!PINNED_IMAGE.test(image ?? '') || (node && (mounted || !inline))) return [`u docker ${verb} ${image}, whose Node records nothing`];
+  return named;
+}
+
+// What an image's build reaches: one of the core's, by its Dockerfile, with the tree as its context,
+// what the core's images hold. Any other cannot be followed.
+function buildLines(args, roots, cwd) {
+  const given = args.findIndex((arg) => arg === '--file' || arg === '-f');
+  const file = given === -1 ? args.find((arg) => arg.startsWith('--file='))?.slice('--file='.length) : args[given + 1];
+  const at = (path) => treePathOf(resolve(cwd, path), roots);
+  const own = file && /^compose\/[a-z]+\/Dockerfile$/.test(at(file) ?? '') && at(args.at(-1)) === '.' && !args.some((arg) => arg.startsWith('--build-context'));
+  return [own ? `c docker build of ${at(file)}` : `u docker build of ${file ?? 'a Dockerfile'}, no image of the core's`];
+}
+
+// What the Compose files and the settings of the site in `cwd`, and the `files` a call names, name of
+// the tree beside the core as a whole, which its containers may be given.
+function siteLines(cwd, files, roots) {
+  let own = [];
+  try {
+    own = fs.readdirSync(cwd).filter((name) => /\.(ya?ml|env)$/.test(name));
+  } catch {
+    // No such folder: Compose fails too.
+  }
+  const paths = new Set();
+  for (const file of new Set([...own, ...files].map((name) => resolve(cwd, name)))) {
+    try {
+      for (const path of treePathsIn(fs.readFileSync(file, 'utf8'), roots)) if (path !== '.') paths.add(path);
+    } catch {
+      // Not there, or a folder.
+    }
+  }
+  return [...paths].map((path) => `t ${path}`);
+}
+
+// What a docker command reaches where its containers record nothing: a container started by itself,
+// an image built, a site's containers started without the reach's own Compose file
+// (acceptance/lib/reach.js), or a site's volumes removed before the harness has read what its
+// containers keep there of their records, which says so by KONZILO_REACH_READ: brought down with
+// them, its containers removed with theirs, or a volume removed by its name, as an import that
+// keeps a volume does.
 const VALUED = new Set(['-f', '--file', '-p', '--project-name', '--profile', '--env-file', '--progress', '--project-directory', '--ansi', '--parallel', '--context', '-c', '--host', '-H', '--log-level', '-l', '--config']);
-export function dockerLines(args, env = process.env) {
+export function dockerLines(args, env = process.env, { roots = [], cwd = process.cwd() } = {}) {
   const words = [];
-  let files = false;
+  const files = [];
   for (let at = 0; at < args.length && words.length < 2; at += 1) {
     const arg = String(args[at]);
     if (VALUED.has(arg)) {
-      if (arg === '-f' || arg === '--file') files = true;
       at += 1;
-    } else if (arg.startsWith('--file=')) files = true;
+      if (arg === '-f' || arg === '--file') files.push(String(args[at] ?? ''));
+    } else if (arg.startsWith('--file=')) files.push(arg.slice('--file='.length));
     else if (!arg.startsWith('-')) words.push(arg);
   }
   const [first, second] = words;
-  if (['run', 'create', 'build', 'buildx'].includes(first) || (['container', 'image'].includes(first) && ['run', 'create', 'build'].includes(second))) {
-    return [`u docker ${words.join(' ')}, whose Node records nothing`];
-  }
+  const given = args.map(String);
+  const verb = ['container', 'image', 'buildx'].includes(first) ? second : first;
+  if (verb === 'build') return buildLines(given.slice(given.indexOf('build') + 1), roots, cwd);
+  if (first === 'buildx') return ['imagetools', 'inspect', 'ls', 'rm', 'version'].includes(second) ? [] : [`u docker buildx ${second ?? ''}, which may build an image`];
+  if (['run', 'create'].includes(verb) && ['run', 'create', 'container'].includes(first)) return containerLines(verb, given.slice(given.indexOf(verb) + 1), roots);
   const named = String(env?.COMPOSE_FILE ?? '').includes('konzilo-reach');
-  if (first === 'compose' && ['up', 'run', 'create'].includes(second) && (files || !named)) {
-    return [`u docker compose ${second} without the reach's own Compose file, whose Node records nothing`];
+  if (first === 'compose' && ['up', 'run', 'create'].includes(second) && (files.length > 0 || !named)) {
+    return [`c docker compose ${second} without the reach's own Compose file`, ...siteLines(cwd, [...files, ...String(env?.COMPOSE_FILE ?? '').split(':').filter(Boolean)], roots)];
   }
   if (named && !env?.KONZILO_REACH_READ) {
     const volumes = args.some((arg) => ['-v', '--volumes', '--volumes=true'].includes(String(arg)));
     if (first === 'compose' && ['down', 'rm'].includes(second) && volumes) {
-      return [`u docker compose ${second} --volumes before what the site's containers keep of their records was read`];
+      return [`c docker compose ${second} --volumes before what the site's containers keep of their records was read`];
     }
-    if (first === 'volume' && ['rm', 'remove'].includes(second)) return ["u docker volume rm before what the site's containers keep of their records was read"];
+    if (first === 'volume' && ['rm', 'remove'].includes(second)) return ["c docker volume rm before what the site's containers keep of their records was read"];
   }
   return [];
 }

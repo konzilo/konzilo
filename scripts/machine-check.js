@@ -39,10 +39,11 @@ const SMALLEST = { processors: 4, memoryBytes: 6 * GiB };
 const BY_HAND = 'the check starts, restarts and cleans nothing and changes no setting by itself';
 
 // The network names each kind of work reaches: the gate's and an acceptance file's npm installs
-// and image pulls, a cache serving them where it holds them; a release's registry, GitHub and the
-// scanner's database besides; the server test's servers, DNS, certificates and Docker's packages.
+// and image pulls, a cache serving them where it holds them; a release's registry, GitHub, the
+// scanner's database and the registry of the server test's browsers, which the release asks for a
+// newer patch (scripts/makers-images.js), besides; the server test's servers, DNS, certificates and Docker's packages.
 const GATE = ['registry.npmjs.org', 'registry-1.docker.io', 'data.forgejo.org'];
-const RELEASE = [...GATE, 'ghcr.io', 'api.github.com', 'grype.anchore.io'];
+const RELEASE = [...GATE, 'ghcr.io', 'api.github.com', 'grype.anchore.io', 'mcr.microsoft.com'];
 export const NAMES = {
   gate: GATE,
   acceptance: GATE,

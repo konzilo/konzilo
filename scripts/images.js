@@ -28,6 +28,7 @@
 //   images.js release --registry <registry> --version <X.Y.Z> --out <folder> --key <cosign.key>
 //                     [--package <kntnt-konzilo-X.Y.Z.tgz>] [--network <network>] [--auth <folder>]
 //   images.js check --key <cosign.pub> --out <folder> [--network <network>] [<file>...]
+//   images.js scan [--out <folder>]
 //
 // `--registry` is where the images go, such as ghcr.io/konzilo or 127.0.0.1:5000/konzilo, the
 // latter's plain HTTP being taken for a registry on the loopback alone. `--network` runs each tool
@@ -45,6 +46,15 @@
 // of its own and empty, it pulls each image for each platform, checks each signature and each
 // list's attestation against the public key, that the version's tag names the image signed, and
 // each of the files given against the bundle of its signature.
+//
+// `scan` is the release's scan alone, for before the gate, so that what would stop the release is
+// found before hours are spent on what a raise makes run again: it asks each maker's registry for
+// a newer patch of the images the core takes as their makers build them, those no scan here reads
+// among them (scripts/makers-images.js), and then builds, lists and scans the core's images as
+// `release` does, in a registry of its own, publishes nothing and needs no key. It exits 0 where
+// nothing found would stop a release, a newer patch being told and no more, and 1 where the scan
+// would, or where it cannot tell of a maker's image. `--out` keeps lists/ and scans/, which else go
+// with the run.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -57,6 +67,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
 import { cosignImage, dockerHere, howItEnded, manifestOf, onLoopback, PLATFORMS, toolRun, verifyFiles, verifyImages } from '../src/core-signatures.js';
+import { askMakers, makersImages } from './makers-images.js';
 import { onPinnedNode } from './pinned-node.js';
 import { pinsNow } from './pins.js';
 import { takeTurn } from './turn.js';
@@ -70,9 +81,9 @@ const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 // Runs `command` with `args`, its output to this one's, or, with `capture`, gives what it printed;
 // where it fails, an error that says `what` it did and how it ended, what the command said on
-// standard error being this one's.
-export function run(command, args, { capture = false, input, env, what = `${command} ${args[0] ?? ''}`.trim() } = {}) {
-  const done = spawnSync(command, args, { cwd: ROOT, input, env: env ?? process.env, encoding: 'utf8', maxBuffer: 1 << 30, stdio: [input === undefined ? 'ignore' : 'pipe', capture ? 'pipe' : 'inherit', 'inherit'] });
+// standard error being this one's. It runs in the core's folder, or in `cwd`.
+export function run(command, args, { capture = false, input, env, cwd = ROOT, what = `${command} ${args[0] ?? ''}`.trim() } = {}) {
+  const done = spawnSync(command, args, { cwd, input, env: env ?? process.env, encoding: 'utf8', maxBuffer: 1 << 30, stdio: [input === undefined ? 'ignore' : 'pipe', capture ? 'pipe' : 'inherit', 'inherit'] });
   if (done.error) throw new Error(`${what}: ${done.error.message}`);
   if (done.status !== 0) throw new Error(`${what}: ${howItEnded(done.status, done.signal)}`);
   return done.stdout;
@@ -482,8 +493,9 @@ export function writeComposeAsset({ out, version, references }) {
     mkdirSync(out, { recursive: true });
     const asset = join(resolve(out), `konzilo-compose-${version}.tgz`);
     // macOS's tar, libarchive's, writes a file's own metadata as files of their own unless told not to.
-    const noMetadata = /bsdtar/.test(run('tar', ['--version'], { capture: true })) ? ['--no-mac-metadata', '--no-xattrs'] : [];
-    run('tar', ['-c', '-z', '-f', asset, ...noMetadata, '-C', folder, ...files], { env: { ...process.env, COPYFILE_DISABLE: '1' }, what: `tar, writing ${basename(asset)}` });
+    // It runs in the folder it packs, and so reaches nothing else of the core (scripts/reach-recorder.js).
+    const noMetadata = /bsdtar/.test(run('tar', ['--version'], { capture: true, cwd: folder })) ? ['--no-mac-metadata', '--no-xattrs'] : [];
+    run('tar', ['-c', '-z', '-f', asset, ...noMetadata, ...files], { cwd: folder, env: { ...process.env, COPYFILE_DISABLE: '1' }, what: `tar, writing ${basename(asset)}` });
     return asset;
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -524,14 +536,12 @@ export const STEPS = {
   signFiles,
 };
 
-// Makes the release `version` of the core's images into `registry`, as the header says, each step
-// by `steps`, with `out` its folder, `key` the signing key's file, `package` the release's package
-// where given, `network` and `auth` how a tool reaches the registry, `stageName` the stage's
-// container's name, and `say` what tells of each step: { images, files }, what was pushed, as
-// `out`/images.json records it, and the files signed.
-export async function release({ registry, version, out, key, package: pack, network, auth, stageName = `konzilo-release-stage-${process.pid}`, day = today(), say = (text) => console.log(`images: ${text}`) }, steps = STEPS) {
+// Builds the core's images into a registry of this run's own, the stage, lists what each holds and
+// scans it, each step by `steps`, and gives what `then` makes of { staged, built, said }, `said` the
+// scan's verdict, before the stage goes, as it does whatever happened.
+async function scanned({ version, out, stageName, day, say }, steps, then) {
   mkdirSync(out, { recursive: true });
-  say(`starting the release's own registry, ${stageName}`);
+  say(`starting the run's own registry, ${stageName}`);
   const staged = await steps.stage(stageName);
   try {
     say(`building the images for ${PLATFORMS.join(' and ')} into ${staged.registry}`);
@@ -539,7 +549,27 @@ export async function release({ registry, version, out, key, package: pack, netw
     say('listing what each image holds');
     steps.list({ stage: staged, built, out });
     say('scanning the lists');
-    const said = steps.scan({ built, out, day });
+    return await then({ staged, built, said: steps.scan({ built, out, day }) });
+  } finally {
+    staged.remove();
+  }
+}
+
+// The name of the stage's container, by this process, which its signals take it by.
+const stageOf = () => `konzilo-release-stage-${process.pid}`;
+const saying = (text) => console.log(`images: ${text}`);
+
+// The release's scan alone, of the images as they would be released as `version` today: its verdict,
+// { passed, text }, with nothing published.
+export const scanAlone = ({ version, out, stageName = stageOf(), day = today(), say = saying }, steps = STEPS) => scanned({ version, out, stageName, day, say }, steps, ({ said }) => said);
+
+// Makes the release `version` of the core's images into `registry`, as the header says, each step
+// by `steps`, with `out` its folder, `key` the signing key's file, `package` the release's package
+// where given, `network` and `auth` how a tool reaches the registry, `stageName` the stage's
+// container's name, and `say` what tells of each step: { images, files }, what was pushed, as
+// `out`/images.json records it, and the files signed.
+export async function release({ registry, version, out, key, package: pack, network, auth, stageName = stageOf(), day = today(), say = saying }, steps = STEPS) {
+  return scanned({ version, out, stageName, day, say }, steps, ({ staged, built, said }) => {
     if (!said.passed) throw new Error(`the scan stops the release:\n${said.text}`);
     say(`copying the images into ${registry} by their digests`);
     const images = steps.publish({ stage: staged, built, registry, version });
@@ -552,9 +582,7 @@ export async function release({ registry, version, out, key, package: pack, netw
     say(`signing ${files.map((file) => basename(file)).join(' and ')}`);
     steps.signFiles({ files, key });
     return { images, files };
-  } finally {
-    staged.remove();
-  }
+  });
 }
 
 // The address of the Docker this machine's Docker config leads to, for a check run with a config of
@@ -564,7 +592,7 @@ const dockerHost = () => process.env.DOCKER_HOST || run('docker', ['context', 'i
 // Checks the release `out` records as anyone reads it, signed out, against the public key `key`, as
 // the header says, with `network` how cosign reaches the registry, and each of `files` against the
 // bundle of its signature beside it.
-export async function check({ out, key, network, files = [], say = (text) => console.log(`images: ${text}`) }) {
+export async function check({ out, key, network, files = [], say = saying }) {
   const { version, images } = record(out);
   const references = Object.values(images).map(({ reference }) => reference);
   const config = mkdtempSync(join(tmpdir(), 'konzilo-signed-out-'));
@@ -616,7 +644,7 @@ const need = (given, ...names) => {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await onPinnedNode();
   // A release stopped by a signal takes its own registry with it.
-  const stageName = `konzilo-release-stage-${process.pid}`;
+  const stageName = stageOf();
   for (const [signal, number] of [['SIGINT', 2], ['SIGTERM', 15]]) {
     process.once(signal, () => {
       spawnSync('docker', ['rm', '--force', '--volumes', stageName], { stdio: 'ignore' });
@@ -635,8 +663,23 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } else if (step === 'check') {
       need(given, 'out', 'key');
       await check({ ...given, files: given.rest });
+    } else if (step === 'scan') {
+      // The makers' registries first, outside the turn: what they say waits for no build.
+      const { unknown, text } = await askMakers(makersImages(pins()));
+      process.stdout.write(text);
+      await takeTurn({ command: 'node scripts/images.js scan' });
+      const out = given.out ?? mkdtempSync(join(tmpdir(), 'konzilo-scan-'));
+      try {
+        const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+        const said = await scanAlone({ version, out, stageName });
+        if (said.text) console.log(said.text);
+        console.log(`images: ${said.passed ? 'the scan would let a release of these images through' : 'the scan would stop a release of these images'}${unknown.length > 0 ? `; of ${unknown.map(({ name }) => name).join(', ')} it cannot tell whether a newer patch is out` : ''}`);
+        if (!said.passed || unknown.length > 0) process.exitCode = 1;
+      } finally {
+        if (!given.out) rmSync(out, { recursive: true, force: true });
+      }
     } else {
-      throw new Error('usage: images.js release | check [--option value]… [file]…');
+      throw new Error('usage: images.js release | check | scan [--option value]… [file]…');
     }
   } catch (error) {
     console.error(`images: ${error.message}`);

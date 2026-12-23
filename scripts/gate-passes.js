@@ -103,7 +103,7 @@ export function historyOf(events) {
       const earlier = one.files[event.file];
       const runs = [...(earlier?.runs ?? []), ...(event.result === 'kept' ? [] : [{ result: event.result, ms: event.ms ?? null, second: Boolean(event.second) }])];
       const reachMs = earlier?.reachMs == null ? event.reachMs ?? null : earlier.reachMs + (event.reachMs ?? 0);
-      one.files[event.file] = { result: event.result, ms: event.ms ?? null, at: event.at, from: event.from ?? null, tests: event.tests ?? null, budget: event.budget, runs, reach: event.reach ?? null, unmeasured: event.unmeasured ?? null, reachMs };
+      one.files[event.file] = { result: event.result, ms: event.ms ?? null, at: event.at, from: event.from ?? null, tests: event.tests ?? null, budget: event.budget, runs, reach: event.reach ?? null, unmeasured: event.unmeasured ?? null, unrecorded: event.unrecorded ?? null, reachMs };
       const state = fileOf(event.file);
       if (event.result !== 'kept') state.last = { gate: one.id, result: event.result, ms: event.ms ?? null, at: event.at, over: isOver(event) };
       if (event.result === 'passed') {
@@ -488,10 +488,11 @@ export function summaryOf({ history, id, outcome, ms, budgets = null }) {
   const measured = outcome.ran.filter((file) => one.files[file]?.reach || one.files[file]?.unmeasured);
   if (measured.length > 0) {
     const incomplete = measured.filter((file) => !one.files[file].reach);
+    const whole = measured.filter((file) => one.files[file].reach && one.files[file].unrecorded);
     const without = (file) => firstOf(earlier.find((gate) => ['passed', 'red'].includes(gate.files[file]?.result) && !gate.files[file].reach && !gate.files[file].unmeasured)?.files[file])?.ms;
     const pairs = measured.map((file) => [firstOf(one.files[file]).ms, without(file)]).filter(([now, then]) => typeof now === 'number' && typeof then === 'number');
     const total = (values) => values.reduce((all, value) => all + value, 0);
-    lines.push(`  reach: recorded for ${measured.length - incomplete.length} of the ${outcome.ran.length} files that ran${incomplete.length > 0 ? `, incomplete for ${incomplete.map(bare).join(', ')}` : ''}; its records read in ${took(total(measured.map((file) => one.files[file].reachMs ?? 0)))}${pairs.length > 0 ? `; ${pairs.length === 1 ? 'the file' : `the ${pairs.length} files`} that ran before without it took ${took(total(pairs.map(([now]) => now)))}, against ${took(total(pairs.map(([, then]) => then)))} then` : ''}`);
+    lines.push(`  reach: recorded for ${measured.length - incomplete.length} of the ${outcome.ran.length} files that ran${incomplete.length > 0 ? `, incomplete for ${incomplete.map(bare).join(', ')}` : ''}${whole.length > 0 ? `, with all that the core's images hold for ${whole.map(bare).join(', ')}, which ran containers that recorded nothing` : ''}; its records read in ${took(total(measured.map((file) => one.files[file].reachMs ?? 0)))}${pairs.length > 0 ? `; ${pairs.length === 1 ? 'the file' : `the ${pairs.length} files`} that ran before without it took ${took(total(pairs.map(([now]) => now)))}, against ${took(total(pairs.map(([, then]) => then)))} then` : ''}`);
   }
   lines.push(listed('executed', outcome.ran), listed('kept', outcome.kept), listed('failed', outcome.failed));
   lines.push(listed('over budget', outcome.overBudget ?? []), listed('over once', outcome.overOnce ?? []));

@@ -119,7 +119,7 @@ test('a manifest read only by a dependency, as a resolver reads it, is not recor
   }
 });
 
-test('a child Node records itself, given its record where its environment was made without it, and a container cannot be followed', () => {
+test('a child Node records itself, given its record where its environment was made without it, and a container that records nothing is told', () => {
   const root = tree({
     'package.json': JSON.stringify({ type: 'module' }),
     'src/main.js': [
@@ -148,10 +148,11 @@ test('a child Node records itself, given its record where its environment was ma
     // A process that reached nothing of the tree, as a container's health check, writes no record.
     assert.equal(records.length, 3, records.map((lines) => lines[0]).join('\n'));
     assert.ok(all.includes('x src/tool.sh'));
-    const cannot = all.filter((line) => line.startsWith('u '));
-    assert.equal(cannot.length, 2, cannot.join('\n'));
-    assert.ok(cannot.some((line) => /docker run/.test(line)));
-    assert.ok(cannot.some((line) => /docker compose up without/.test(line)));
+    assert.deepEqual(all.filter((line) => line.startsWith('u ')), []);
+    const silent = all.filter((line) => line.startsWith('c '));
+    assert.equal(silent.length, 2, silent.join('\n'));
+    assert.ok(silent.some((line) => /docker run konzilo-builder:x/.test(line)));
+    assert.ok(silent.some((line) => /docker compose up without/.test(line)));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -271,21 +272,76 @@ test('a program other than Node reaches what it is given of the tree and the fol
   assert.deepEqual(spawnedLines({ program: 'git', args: ['clone', '/clone/x.bundle', '/tmp/y'], cwd: '/clone', env, named: false }, ['/clone']), ['t x.bundle']);
 });
 
-test("what docker starts that the record cannot follow, and a site's start with the reach's own Compose file", () => {
-  assert.equal(dockerLines(['run', '--rm', 'x']).length, 1);
-  assert.equal(dockerLines(['build', '.']).length, 1);
-  assert.equal(dockerLines(['image', 'build', '.']).length, 1);
-  assert.equal(dockerLines(['exec', 'x', 'node']).length, 0);
-  assert.equal(dockerLines(['compose', 'up', '--wait'], { COMPOSE_FILE: 'compose.yaml:/f/konzilo-reach.json' }).length, 0);
-  assert.equal(dockerLines(['compose', '--progress', 'quiet', 'run', 'collect'], { COMPOSE_FILE: 'compose.yaml:/f/konzilo-reach.json' }).length, 0);
-  assert.equal(dockerLines(['compose', '-f', 'other.yaml', 'up'], { COMPOSE_FILE: 'compose.yaml:/f/konzilo-reach.json' }).length, 1);
-  assert.equal(dockerLines(['compose', 'up'], {}).length, 1);
-  assert.equal(dockerLines(['compose', 'down', '-v'], {}).length, 0);
+const DIGEST = `@sha256:${'0'.repeat(64)}`;
+
+test("a container of one of the core's images, or a build of one, reaches what the image holds, its Node recording nothing", () => {
+  const roots = ['/clone'];
+  const said = (args, options = {}) => dockerLines(args, {}, { roots, cwd: '/clone', ...options });
+  assert.deepEqual(said(['run', '--rm', '--network', 'none', '--volume', 'x_site:/v:ro', 'konzilo-builder:accept-1', 'sh', '-c', 'node x']), ['c docker run konzilo-builder:accept-1']);
+  assert.deepEqual(said(['run', '--rm', '--user', '0', '--entrypoint', 'chown', '--volume', 'd:/d', 'konzilo-backup:a', '1000:1000', '/d']), ['c docker run konzilo-backup:a']);
+  assert.deepEqual(said(['create', '--name=a', `localhost:5000/konzilo-web:1${DIGEST}`, 'none']), [`c docker create localhost:5000/konzilo-web:1${DIGEST}`]);
+  assert.deepEqual(said(['container', 'run', 'konzilo-service']), ['c docker run konzilo-service']);
+  for (const args of [
+    ['build', '--quiet', '--file', 'compose/web/Dockerfile', '--build-arg', 'NODE=26', '--tag', 'konzilo-web:x', '.'],
+    ['buildx', 'build', '--platform', 'linux/amd64', '--file', 'compose/web/Dockerfile', '--tag', 'x', '--push', '.'],
+    ['image', 'build', '--file=/clone/compose/web/Dockerfile', '/clone'],
+  ]) assert.deepEqual(said(args), ['c docker build of compose/web/Dockerfile'], args.join(' '));
+  // A folder of the tree given to a container is reached throughout.
+  assert.deepEqual(said(['run', '--volume', '/clone/tests/fixtures:/f:ro', 'konzilo-builder:a']), ['c docker run konzilo-builder:a', 't tests/fixtures']);
 });
 
-test("a site's volumes removed before the harness has read what its containers keep of their records cannot be followed", () => {
+test("a container of another maker's image, by its digest, reaches only what it is given of the tree, unless it runs Node on what a volume holds", () => {
+  const roots = ['/clone'];
+  const said = (...args) => dockerLines(args, {}, { roots, cwd: '/clone' });
+  assert.deepEqual(said('run', '--detach', '--rm', '--name', 'konzilo-web-server-1', '--publish', '127.0.0.1:1:1', '--env', 'A=b', '--volume', 'v:/srv', '--volume', '/clone/compose/web/Caddyfile:/etc/caddy/Caddyfile:ro', `caddy:2${DIGEST}`, 'caddy', 'run'), ['t compose/web/Caddyfile']);
+  assert.deepEqual(said('run', '--rm', '--network', 'container:x', '--user', 'node', `node:26${DIGEST}`, 'node', '--input-type=module', '--eval', 'serve()'), []);
+  // As an import fills Forgejo's volume, with a volume and no Node.
+  assert.deepEqual(said('run', '--rm', '--network', 'none', '-i', '--entrypoint', 'sh', '--volume', 'site_forgejo-data:/var/lib/gitea', `data.forgejo.org/forgejo/forgejo:1-rootless${DIGEST}`, '-c', 'set -eu\ntar -x -f -\nforgejo migrate'), []);
+  assert.deepEqual(said('buildx', 'imagetools', 'inspect', '--raw', `x${DIGEST}`), []);
+  for (const args of [
+    ['run', '--volume', 'site:/site', `node:26${DIGEST}`, 'node', '/site/x.js'],
+    ['run', '--volume', 'site:/site', `node:26${DIGEST}`, 'node', '--eval', "import('/site/x.js')"],
+    ['run', `node:26${DIGEST}`, 'node', 'x.js'],
+    ['run', '--mount', 'type=volume,source=site,target=/site', `debian:12${DIGEST}`, 'sh', '-c', 'cd /site && npm test'],
+    ['run', '--entrypoint', 'node', `debian:12${DIGEST}`, 'x.js'],
+    // An image by its name alone, one of neither kind, or a build of another Dockerfile or folder.
+    ['run', '--rm', 'node:26', 'true'],
+    ['run', '--rm', 'x'],
+    ['run', 'konzilo-builder-of-mine:x'],
+    ['build', '.'],
+    ['image', 'build', '.'],
+    ['build', '--file', 'server/browsers/Dockerfile', '.'],
+    ['build', '--file', 'compose/web/Dockerfile', '/tmp/other'],
+    ['buildx', 'bake'],
+  ]) {
+    const lines = said(...args);
+    assert.equal(lines.length, 1, args.join(' '));
+    assert.match(lines[0], /^u docker /, args.join(' '));
+  }
+});
+
+test("a site's start with the reach's own Compose file records itself, and one without it reaches what its images hold and what its files name of the tree", () => {
+  const named = { COMPOSE_FILE: 'compose.yaml:/f/konzilo-reach.json' };
+  assert.equal(dockerLines(['exec', 'x', 'node']).length, 0);
+  assert.equal(dockerLines(['compose', 'up', '--wait'], named).length, 0);
+  assert.equal(dockerLines(['compose', '--progress', 'quiet', 'run', 'collect'], named).length, 0);
+  assert.equal(dockerLines(['compose', 'down', '-v'], {}).length, 0);
+  const said = ["c docker compose up without the reach's own Compose file"];
+  assert.deepEqual(dockerLines(['compose', '-f', 'other.yaml', 'up'], named), said);
+  assert.deepEqual(dockerLines(['compose', 'up'], {}), said);
+  // The files Compose reads there, by the site's folder, its environment and the call.
+  const site = tree({ '.env': 'KONZILO_CORE=/clone\n', 'server.env': 'COMPOSE_FILE=/clone/compose/compose.yaml:own.yaml\n', 'own.yaml': 'services: { a: { volumes: ["/clone/tests/fixtures:/f:ro"] } }\n', 'page.txt': '/clone/docs\n', 'over/person.yaml': 'x: /clone/tests/sites\n', 'given.yml': 'x: /clone/tests/post-lists/a.json\n' });
+  try {
+    const lines = dockerLines(['compose', '--file', join(site, 'over/person.yaml'), 'up'], {}, { roots: ['/clone'], cwd: site });
+    assert.deepEqual(lines.sort(), [...said, 't compose/compose.yaml', 't tests/fixtures', 't tests/post-lists/a.json', 't tests/sites'].sort());
+  } finally {
+    rmSync(site, { recursive: true, force: true });
+  }
+});
+
+test("a site's volumes removed before the harness has read what its containers keep of their records reach what their images hold", () => {
   const site = { COMPOSE_FILE: 'compose.yaml:/f/konzilo-reach.json' };
-  assert.deepEqual(dockerLines(['compose', 'down', '--volumes'], site), ["u docker compose down --volumes before what the site's containers keep of their records was read"]);
+  assert.deepEqual(dockerLines(['compose', 'down', '--volumes'], site), ["c docker compose down --volumes before what the site's containers keep of their records was read"]);
   assert.equal(dockerLines(['compose', 'down', '-v', '--remove-orphans'], site).length, 1);
   assert.equal(dockerLines(['compose', '--progress', 'quiet', 'down', '--volumes=true'], site).length, 1);
   // Brought down with its volumes kept, or once its records are read, as its removal does.
@@ -293,12 +349,12 @@ test("a site's volumes removed before the harness has read what its containers k
   assert.equal(dockerLines(['compose', 'down', '--volumes', '--remove-orphans', '--timeout', '2'], { ...site, KONZILO_REACH_READ: '1' }).length, 0);
 });
 
-test("a site's volumes removed one by one, or with its containers, before the harness has read their records cannot be followed", () => {
+test("a site's volumes removed one by one, or with its containers, before the harness has read their records reach what their images hold", () => {
   const site = { COMPOSE_FILE: 'compose.yaml:/f/konzilo-reach.json' };
   // An import that keeps a volume removes the containers with theirs, and then each other volume.
-  assert.deepEqual(dockerLines(['compose', 'rm', '--stop', '--force', '--volumes'], site), ["u docker compose rm --volumes before what the site's containers keep of their records was read"]);
+  assert.deepEqual(dockerLines(['compose', 'rm', '--stop', '--force', '--volumes'], site), ["c docker compose rm --volumes before what the site's containers keep of their records was read"]);
   assert.equal(dockerLines(['compose', 'rm', '-s', '-f', '-v'], site).length, 1);
-  assert.deepEqual(dockerLines(['volume', 'rm', 'site_sources-work'], site), ["u docker volume rm before what the site's containers keep of their records was read"]);
+  assert.deepEqual(dockerLines(['volume', 'rm', 'site_sources-work'], site), ["c docker volume rm before what the site's containers keep of their records was read"]);
   assert.equal(dockerLines(['volume', 'remove', '--force', 'site_sources-work'], site).length, 1);
   // A container removed with its volumes kept, a volume listed, another site's or a run's own
   // volume, or volumes removed once the records are read.

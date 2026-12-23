@@ -80,7 +80,7 @@ const withOptions = (env, added = {}) => {
 // the gate was told to stop, `answers()` whether Docker answers, and `to` takes what each file
 // writes. `reach`, where given, has each file's run record what it reaches (scripts/gate-reach.js):
 // `env(file)` gives what its environment adds, and `collect(file)` what it reached, { reach,
-// unmeasured, ms }, which goes into the file's event. Gives { interrupted, lost }.
+// unmeasured, unrecorded, ms }, which goes into the file's event. Gives { interrupted, lost }.
 export async function runFiles({ selection, clone, env, record, gate, report, stopped = () => false, running, answers = dockerAnswers, say = (line) => console.log(line), to = process.stdout, reach = null }) {
   const toRun = selection.filter(({ run }) => run);
   for (const [at, { file, why }] of toRun.entries()) {
@@ -93,7 +93,7 @@ export async function runFiles({ selection, clone, env, record, gate, report, st
     const interrupted = stopped() || signal !== null || [129, 130, 143].includes(status);
     const result = status === 0 && !interrupted ? 'passed' : interrupted ? 'interrupted' : answers() ? 'red' : 'lost';
     const reached = reach ? reach.collect(file) : null;
-    record.append({ kind: 'file', gate, file, result, ms, code: status, tests: countsOf(tail), ...marksOf(report, file), ...(reached ? { reach: reached.reach, unmeasured: reached.unmeasured, reachMs: reached.ms } : {}) });
+    record.append({ kind: 'file', gate, file, result, ms, code: status, tests: countsOf(tail), ...marksOf(report, file), ...(reached ? { reach: reached.reach, unmeasured: reached.unmeasured, ...(reached.unrecorded?.length > 0 ? { unrecorded: reached.unrecorded } : {}), reachMs: reached.ms } : {}) });
     if (result === 'interrupted') return { interrupted: true, lost: false };
     if (result === 'lost') {
       say(`gate: Docker no longer answers after ${file}; the rest of the files are lost to the machine, and the gate is incomplete`);
