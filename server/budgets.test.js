@@ -450,6 +450,11 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
           await buildOf(remote, await pushContent(remote, SITE, { alone: true }), { within: 3_600_000, removes: true });
         });
       }
+      // The site mails nobody until an Admin says how on the *Mail* page (ADR 0045): here to the
+      // stand-in, whose page is the mailbox the copy names.
+      const mail = { adapter: 'smtp', smtp: { host: STAND_IN, port: 1025, security: 'none', username: '', password: '', sender: `konzilo@${names.site}` }, forms: {} };
+      const set = await ask({ name: names.admin, path: '/_konzilo/mail', method: 'PUT', headers: { authorization: `token ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(mail) });
+      assert.equal(set.status, 200, set.body);
       say('starting the browsers');
       await setup('browsers', async () => {
         await serverBrowsers(remote, core, ROOTS);
