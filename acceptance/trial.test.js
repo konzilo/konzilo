@@ -3,19 +3,20 @@
 // taken on a copy, the site is built a second time beside itself while a save goes on being published,
 // and the builder started again on what was tried takes the trial's pages over; a developer's change
 // that refuses a published post, or whose design does not build, and rules the web server refuses,
-// fail the trial by their own reason, and a backup that fails ends it; and while an
-// update that moves data holds the saves, the editor says so, a save waits, what a visitor sends is
-// not taken and says so, the hold ends by itself where its command is killed, and the command is told
-// where the hold is. The live site's
-// release, record and containers are as they were after each. Chromium alone, since the editor is
-// proved in every engine elsewhere (ADR 0014). The whole of `konzilo update` is the server test's
-// (server/site.test.js).
+// fail the trial by their own reason, and a backup that fails ends it; while an update that moves
+// data holds the saves, the editor says so, a save waits, what a visitor sends is not taken and says
+// so, the hold ends by itself where its command is killed, and the command is told where the hold is;
+// and what a migration step saves at the first build is what the trial proved, and an address that
+// goes is held against a version, but not one the version in use no longer makes either. The live
+// site's release, record and containers are as they were after each trial. Chromium alone, since the
+// editor is proved in every engine elsewhere (ADR 0014). The whole of `konzilo update` is the server
+// test's (server/site.test.js).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -82,18 +83,24 @@ describe('an update\'s trial beside a site in Compose', () => {
   ];
   // The container of the trial's build that runs.
   const trialContainer = () => execFileSync('docker', ['ps', '--quiet', '--filter', `label=com.docker.compose.project=${site.project}`, '--filter', 'label=com.docker.compose.service=trial'], { encoding: 'utf8' }).trim();
-  // The site's own Git, a commit of `change()` on it, the folder's files as they were after.
+  // The site's own Git, and a commit on it with each of `files`, its text by its path, null for one
+  // that goes, the folder's files as they were after; and one of `change()` to the file at `path`.
   const git = (...args) => execFileSync('git', ['-c', 'user.name=Developer', '-c', 'user.email=developer@example.org', ...args], { cwd: site.directory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  const committed = (path, change) => {
-    const file = join(site.directory, path);
-    const was = readFileSync(file, 'utf8');
-    writeFileSync(file, change(was));
-    git('commit', '--quiet', '--message', `Change ${path}`, '--', path);
+  const committedAll = (files) => {
+    for (const [path, text] of Object.entries(files)) {
+      const file = join(site.directory, path);
+      mkdirSync(dirname(file), { recursive: true });
+      if (text === null) rmSync(file);
+      else writeFileSync(file, text);
+    }
+    git('add', '--all', '--', ...Object.keys(files));
+    git('commit', '--quiet', '--message', `Change ${Object.keys(files).join(', ')}`);
     const commit = git('rev-parse', 'HEAD');
     git('reset', '--quiet', '--hard', 'HEAD~1');
-    assert.equal(readFileSync(file, 'utf8'), was);
+    assert.equal(git('status', '--short'), '');
     return commit;
   };
+  const committed = (path, change) => committedAll({ [path]: change(readFileSync(join(site.directory, path), 'utf8')) });
   // A process of its own that does `script` with the site's trial, as `konzilo update` is one.
   const commandOf = (script) => {
     const file = join(work, `command-${process.hrtime.bigint()}.mjs`);
@@ -130,7 +137,7 @@ ${script}`);
 
   test('looks at the room, takes the data\'s steps on a copy, and leaves nothing of either', async () => {
     assert.equal(await trial.room(), null);
-    assert.equal(await trial.room({ held: true }), null);
+    assert.equal(await trial.room({ held: true, laid: true }), null);
     assert.deepEqual(await trial.moves(core), [], 'the same version moves nothing');
     // Another image of Forgejo, though it is the same version, whose migration is therefore run.
     const other = { ...docker, project: () => ({ ...docker.project(), images: { ...docker.project().images, forgejo: 'another' } }) };
@@ -340,5 +347,44 @@ ${script}`);
     } finally {
       await session.browser.close();
     }
+  });
+
+  test('proves what a migration step saves at the first build, and holds an address that goes against a new version, but not one the version in use no longer makes either', async () => {
+    const page = (title, script = '') => `---\nimport Site from '../layouts/Site.astro';\n${script}---\n<Site title="${title}"><h1>${title}</h1></Site>\n`;
+    const change = committedAll({
+      'migrations/0001-mark.js': 'export const posts = { article: ({ data, body }) => ({ data: { ...data, eyebrow: data.eyebrow ?? \'Marked\' }, body }) };\n',
+      'src/pages/timetable.astro': page('Timetable'),
+      // A page each build makes at another address, by the clock.
+      'src/pages/made-[moment].astro': page('Made', 'export const getStaticPaths = () => [{ params: { moment: String(Date.now()) } }];\n'),
+    });
+    let marked;
+    await trial.whole(async () => {
+      ({ proven: marked } = await trial.build(core, { to: change }));
+      await trial.handOver(core);
+    }, (words) => assert.fail(words));
+    assert.ok(Object.hasOwn(marked.steps, article), JSON.stringify(marked).slice(0, 300));
+    git('reset', '--quiet', '--hard', change);
+    site.compose('restart', 'builder');
+    await until('build of what the step saved', () => idle() && record().outcome === 'live' && record().source !== marked.source, 300_000);
+    assert.match((await fileOf(article)).text, /^eyebrow: "?Marked/m);
+    // That a post is gone is told of only where the source is the trial's with the step's save on top.
+    assert.deepEqual(await trial.lost(core, marked), []);
+    assert.deepEqual(await trial.lost(core, { ...marked, posts: { ...marked.posts, 'articles/gone.md': 'a' } }), ['articles/gone.md is no longer there']);
+    assert.equal((await fetch(`${site.origin.site}/timetable/`)).status, 200);
+
+    const before = { current: current(), running: running(), record: record() };
+    const said = [];
+    const redirecting = committedAll({ 'src/pages/timetable.astro': '---\nreturn Astro.redirect(\'/\');\n---\n' });
+    const passed = await trial.whole(() => trial.build(core, { to: redirecting, log: (words) => said.push(words) }), assert.fail);
+    assert.deepEqual([passed.worse, passed.made], [[], null]);
+    assert.match(said.join('\n'), /^an address the live site answers has no page in the trial, so the version in use builds a copy of the site too/m);
+    const without = committedAll({ 'src/pages/timetable.astro': null });
+    await assert.rejects(trial.whole(() => trial.build(core, { to: without }), assert.fail), (error) => {
+      assert.ok(error instanceof TrialFailure, error.stack);
+      assert.deepEqual(error.worse, [{ addresses: ['/timetable/'] }]);
+      return true;
+    });
+    assert.deepEqual({ current: current(), running: running(), record: record() }, before);
+    assert.deepEqual(left(), []);
   });
 });
