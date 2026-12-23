@@ -211,7 +211,7 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
     say(`installing the site, on the built-in templates of ${FIRST}, by the line`);
     const installed = await setup('install', () => install(remote, core, answers, { publicKey }));
     assert.equal(installed.status, 0, installed.said);
-    assert.match(installed.said, /The server takes new versions of Konzilo by itself, and tells the Admins by mail/);
+    assert.match(installed.said, /The server installs new versions of Konzilo by itself, and tells the Admins by mail/);
     run?.mark({ mark: 'reached', file: 'timer', ...(await reached(remote, FIRST)) });
     const port = await freePort();
     tunnel = await remote.tunnel({ [port]: 8025 });
