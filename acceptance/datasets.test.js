@@ -321,8 +321,10 @@ describe('the Datasets page', () => {
         }
       }, USER);
       assert.equal(held, null, 'the browser keeps no token of theirs');
-      // Sveltia logs why it signs no one in.
-      assert.deepEqual(errorsMet(session.seen), [`Error Not a collaborator of the repository globalThis.konziloLocalizedError: This account reads the site’s live preview only, and can save nothing here. The preview is at ${site.origin.preview}.`]);
+      // Sveltia logs why it signs no one in. The editor looks each second for a sign-in to ask for the
+      // sources by, so it may have asked by this one, and been refused, before Sveltia let it go.
+      const asked = `401 ${site.origin.admin}/_konzilo/sources`;
+      assert.deepEqual(errorsMet(session.seen).filter((one) => one !== asked), [`Error Not a collaborator of the repository globalThis.konziloLocalizedError: This account reads the site’s live preview only, and can save nothing here. The preview is at ${site.origin.preview}.`]);
       assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await session.browser.close();
