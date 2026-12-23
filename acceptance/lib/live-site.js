@@ -54,7 +54,8 @@ await seedPeople(peopleOf({ KONZILO_PEOPLE: ${JSON.stringify(listed)} }), {
     chmodSync(join('/state', name), 0o600);
   },
   passwordOf: () => ${JSON.stringify(password)},
-  account: known(ACCOUNT_NAME),
+  // As konzilo-code reads whose key is \`account-totp\`.
+  account: known(ACCOUNT_NAME) ?? process.env.KONZILO_ACCOUNT ?? null,
   log: (line) => console.log(line),
 });
 `;

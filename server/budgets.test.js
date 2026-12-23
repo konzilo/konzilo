@@ -280,7 +280,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
 
   after(async () => {
     try {
-      for (const line of budgetReport(measured, wanted.limits)) say(`${line}${server ? `, with ${wanted.content}, on ${server.type} at ${server.location}` : ''}`);
+      for (const line of unmeasured ? [] : budgetReport(measured, wanted.limits)) say(`${line}${server ? `, with ${wanted.content}, on ${server.type} at ${server.location}` : ''}`);
       if (remote) {
         await cleanup('logs', () => compose(remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs\n${said}`), () => {}));
         // Each certificate the web server obtained, from the server's journal, which keeps a

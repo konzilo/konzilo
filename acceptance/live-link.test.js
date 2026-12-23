@@ -122,6 +122,8 @@ describe('the link to the live preview', () => {
       await viewIn(page, 'Preview: off');
       try {
         await page.goto(`${site.origin.admin}/#/collections/articles`);
+        // Loaded anew, since the pane may have shown the page before it was switched off.
+        await page.reload();
         await page.goto(formAddress());
         await page.getByRole('textbox', { name: 'Main headline', exact: true }).waitFor({ timeout: 60_000 });
         assert.equal(await page.locator('iframe.preview').count(), 0, 'no preview beside the form');
