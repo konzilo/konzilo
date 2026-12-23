@@ -371,7 +371,21 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
       // From here on the mark names the archive.
       strikeOwnArchive(folder);
     },
-    unmarkUpdate: () => forgetUnfinishedUpdate(folder),
+    unmarkUpdate() {
+      forgetUnfinishedUpdate(folder);
+      this.keepNoLonger();
+    },
+    // Says to the backup's program that the update has ended, so that its next backup lets go of the
+    // snapshots its level no longer keeps, as none does from the update's own backup on
+    // (program.js). Where that program does not run, they stay until the next update says so.
+    keepNoLonger() {
+      if (archives) return;
+      try {
+        current.compose('exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'let-go');
+      } catch {
+        // The backup's own log says at each backup that every snapshot stays.
+      }
+    },
     // Lets go of the images of releases that no site here needs any more (old-images.js).
     removeOldImages: (log) => removeOldImages({ store, docker: current, log }),
     // Lets go of the same images but those of the release in `at`, which an update is to pull, and
@@ -527,9 +541,11 @@ export const waitsForOwner = (server) => !server.ownTemplates() && server.git.re
 // written its mail.
 export async function updateSite(server, { tidy = true, ...options } = {}) {
   let ended = false;
+  let passed = false;
   try {
     const done = await update(server, options);
     ended = done.updated;
+    passed = done.updated;
     return done;
   } catch (error) {
     ended = error instanceof TrialFailure || (error instanceof UpdateFailure && error.broughtBack);
@@ -537,6 +553,9 @@ export async function updateSite(server, { tidy = true, ...options } = {}) {
     if (end.cause && end !== error) options.log?.(end.cause.stack);
     throw end;
   } finally {
+    // What it said as its mark went is said here of one that was never marked, and of one that was
+    // killed before then.
+    if (server.server && !passed && server.unfinishedUpdate() === null) server.keepNoLonger();
     if (ended && tidy) server.removeOldImages(options.log ?? (() => {}));
   }
 }

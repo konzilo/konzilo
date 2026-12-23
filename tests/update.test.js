@@ -283,6 +283,8 @@ function standIn(script = {}) {
   // Whether the release in use has been recorded as one that came up.
   let came = false;
   const failed = [...(script.failed ?? [])];
+  // Whether the backup keeps every snapshot, as it does from an update's own backup on.
+  const snapshots = { kept: true };
   // What is known of each release recorded as failed.
   const failures = [];
   // The destination each backup was asked for, null where it may be any.
@@ -291,6 +293,7 @@ function standIn(script = {}) {
   // How the web server stood, by the mark, each time the site was asked whether it has run since.
   const asked = [];
   return {
+    snapshots,
     steps,
     ups,
     asked,
@@ -479,12 +482,17 @@ function standIn(script = {}) {
       },
       unmarkUpdate: () => {
         steps.push('unmark');
+        snapshots.kept = false;
         marked = null;
       },
       untilAnswering: async () => step('untilAnswering', script.unanswered ?? []),
       stop: () => step('stop'),
       restore: async () => step('restore'),
       forget: () => step('forget'),
+      keepNoLonger: () => {
+        assert.equal(marked, null, 'what the site may be brought back from stays');
+        snapshots.kept = false;
+      },
       // The archive an earlier update left, `script.leftArchive`, gone, or an error where it cannot go.
       removeLeftArchive: () => {
         assert.deepEqual(steps, [], 'before anything else');
@@ -1394,11 +1402,11 @@ test('says which hosts it does not check after the update, since they did not an
 
 // A server's site in a folder of the test's own, by serverOf(), with stand-ins for Compose and the
 // export.
-function siteIn(folder, { environment = 'KONZILO_PUBLIC_HOST=example.org\n', done = () => '', env = process.env } = {}) {
+function siteIn(folder, { environment = 'KONZILO_PUBLIC_HOST=example.org\n', done = () => '', exec = assert.fail, env = process.env } = {}) {
   const site = join(folder, 'site');
   mkdirSync(site);
   writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
-  const docker = { compose: (...args) => (args[0] === 'config' && args[1] === '--environment' ? environment : assert.fail(args.join(' '))), done: async (...args) => done(args), project: () => ({ site: 'site' }) };
+  const docker = { compose: (...args) => (args[0] === 'config' && args[1] === '--environment' ? environment : args[0] === 'exec' ? exec(args.join(' ')) : assert.fail(args.join(' '))), done: async (...args) => done(args), project: () => ({ site: 'site' }) };
   const exportArchive = async ({ file }) => {
     writeFileSync(file, 'the whole site', { mode: 0o644 });
     return { file, manifest: { holds: ['site'] }, withoutRelease: 'the site has none yet; its first build makes one' };
@@ -1579,6 +1587,40 @@ test('asks the containers of a release whether it is up, by its own Compose file
     assert.deepEqual(server.openedSince(stood), { told: false, why: 'the container of its web server has been removed' });
     volumes = ['acme_state'];
     assert.equal(server.openedSince(stood), null);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// Until then every backup keeps every snapshot, as src/backup/program.js does by the update's own.
+test('says that the snapshot it took need stay no longer once it has ended or refused, whatever stopped it, and not while it waits for a person\'s word', async () => {
+  const ends = async (script, options) => {
+    const { server, snapshots } = standIn(script);
+    const { error } = await updated(server, options);
+    return [snapshots.kept, error?.constructor.name ?? 'updated'];
+  };
+  assert.deepEqual(await ends({}), [false, 'updated']);
+  assert.deepEqual(await ends({ runs: (steps) => !steps.includes('backup') }), [false, 'UpdateRefusal']);
+  assert.deepEqual(await ends({ backup: new UpdateRefusal('no backup destination took the backup, so nothing is updated') }), [false, 'UpdateRefusal']);
+  // One that was killed in its trial left it standing.
+  assert.deepEqual(await ends({ upstream: AT, inUse: '0.43.1' }), [false, 'updated']);
+  assert.deepEqual(await ends({ moves: ['service'], up: new Error('docker compose up failed (1): x'), failing: [{ said: 'editors is unhealthy' }], after: { forgejo: FORGEJO, service: 24 }, broken: 'up' }), [true, 'UpdateFailure']);
+});
+
+test('asks the backup\'s program to keep each snapshot no longer as its mark goes, and goes on where that program does not run', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-keeps-'));
+  try {
+    const asked = [];
+    const answers = { environment: 'KONZILO_BACKUP_1=s3:s3.example.net/site\n', exec: (args) => {
+      asked.push(args);
+      throw new Error('docker compose exec failed (1): service "backup" is not running');
+    } };
+    const server = siteIn(folder, answers);
+    server.unmarkUpdate();
+    assert.deepEqual(asked, ['exec -T backup node /konzilo/bin/konzilo-backup.js let-go']);
+    // A site with no destination has its backup in an archive.
+    siteIn(mkdtempSync(join(folder, 'other-')), { ...answers, environment: '' }).unmarkUpdate();
+    assert.equal(asked.length, 1);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

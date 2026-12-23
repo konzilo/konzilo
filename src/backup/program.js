@@ -69,11 +69,12 @@ const triesOf = ({ last = null, failing = null, waiting = null }) => (WAITED_FOR
 // or is collecting, and not yet sent to every destination due began to be collected, or null.
 // `writeState(state)`: says how each destination stands. `recall()`: the state last
 // written, by this program or another run of it, or null. `sweep()`: takes away what a collection
-// that was stopped left behind. `updating()`: whether an update holds the site. `going()`: whether it
-// goes on. `log(line)` and `warn(line)`: a diagnostic, and a warning, which starts with `warning:`;
+// that was stopped left behind. `updating()`: whether an update holds the site. `keepsEach()`: whether
+// an update that took a backup has not ended, which the site may be brought back from, so that no
+// snapshot is let go. `going()`: whether it goes on. `log(line)` and `warn(line)`: a diagnostic, and a warning, which starts with `warning:`;
 // what broke in the program's own code is logged as an error, which starts with `error:`, its stack
 // beside it.
-export function backupProgram({ destinations, refusals = [], timeZone, archive, resticFor, handedOver, collectingSince = () => null, writeState, recall = () => null, sweep = () => {}, updating = () => false, now = () => new Date(), sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, log = console.error, warn = console.error }) {
+export function backupProgram({ destinations, refusals = [], timeZone, archive, resticFor, handedOver, collectingSince = () => null, writeState, recall = () => null, sweep = () => {}, updating = () => false, keepsEach = () => false, now = () => new Date(), sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, log = console.error, warn = console.error }) {
   // `since`: when the destination was first told of at its level's times; `trying`: since when a
   // backup to it runs, or null; `waiting`: why the last try since the last backup or failure only
   // waited, as a failure is said, or null; `killed`: whether the program was killed in the middle of
@@ -205,6 +206,7 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
       for (const { number } of due) Object.assign(standing.get(number), WAITED_FOR.has(why.reason) ? { waiting: why } : { failing: why, waiting: null }, { next: new Date(now().valueOf() + AGAIN), again: true, killed: false });
       return;
     }
+    let kept = false;
     try {
       for (const destination of due) {
         const one = standing.get(destination.number);
@@ -212,7 +214,8 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
           const restic = resticFor(destination);
           await restic.ready();
           const sent = await restic.send(archived.file, { time: archived.at });
-          if (!keep) await restic.forget(destination.level.keep);
+          if (keepsEach()) kept = true;
+          else if (!keep) await restic.forget(destination.level.keep);
           await prune(restic);
           Object.assign(one, { last: { at, snapshot: sent.snapshot, added: sent.added }, failing: null, waiting: null });
           log(`backed up to ${destination.setting}, ${destination.repository}: the snapshot ${sent.snapshot?.slice(0, 8) ?? 'made'}, ${sent.added ?? 0} bytes added`);
@@ -223,6 +226,7 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
         }
         Object.assign(one, { next: nextTime(destination.level.times, now(), timeZone), again: false, killed: false });
       }
+      if (kept && !keep) log('every snapshot stays, since an update of the site has not ended, and the site may be brought back from the one it took');
     } finally {
       await archived.done();
     }
