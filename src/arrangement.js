@@ -10,7 +10,8 @@ import { posix } from 'node:path';
 import { HOST } from './checks.js';
 
 // Each setting by its name, with its default: a peer address, where a program reaches Forgejo,
-// Typesense, the service's two roles or the live preview inside the site's network, as an origin;
+// Typesense, the service's two roles, the live preview or the web server's own word on whether the
+// programs behind it answer inside the site's network, as an origin;
 // where the service reaches a local copy's mailbox by SMTP, as a host and a port;
 // a program's own folders; the address the service's roles listen on, every address where none is
 // given; and how long the builder waits for the intake, the site's build or its search documents
@@ -21,6 +22,7 @@ export const ARRANGEMENT = Object.freeze({
   KONZILO_PEER_EDITORS: 'http://editors:4100',
   KONZILO_PEER_VISITORS: 'http://visitors:4200',
   KONZILO_PEER_PREVIEW: 'http://127.0.0.1:4000',
+  KONZILO_PEER_WEB: 'http://web:2082',
   KONZILO_PEER_MAILBOX: 'mailbox:1025',
   KONZILO_FOLDER_SECRET: '/secret',
   KONZILO_FOLDER_WORK: '/work',
@@ -72,6 +74,7 @@ export function arrangement(environment = process.env) {
     editors: peer('KONZILO_PEER_EDITORS', setting('KONZILO_PEER_EDITORS')),
     visitors: peer('KONZILO_PEER_VISITORS', setting('KONZILO_PEER_VISITORS')),
     preview: peer('KONZILO_PEER_PREVIEW', setting('KONZILO_PEER_PREVIEW')),
+    web: peer('KONZILO_PEER_WEB', setting('KONZILO_PEER_WEB')),
     secrets: folder('KONZILO_FOLDER_SECRET', setting('KONZILO_FOLDER_SECRET')),
     work: folder('KONZILO_FOLDER_WORK', setting('KONZILO_FOLDER_WORK')),
     listen: setting('KONZILO_LISTEN'),

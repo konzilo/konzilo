@@ -121,6 +121,15 @@ test('every text of a trigger in words is named in its module, and every name it
   assert.deepEqual(Object.keys(source).filter((key) => key.startsWith('trigger.') && !named.has(key)), [], 'texts no code names');
 });
 
+// The mails the update timer sends the site's Admins, in the site's interface language (ADR 0013).
+test('every text of an update\'s mail is named in the timer\'s code, and every name it asks for is in the source', () => {
+  const code = readFileSync(fileURLToPath(new URL('../src/update/timer-mail.js', import.meta.url)), 'utf8');
+  const named = new Set([...code.matchAll(/['"`](updateMail\.[a-zA-Z0-9.-]+)['"`]/g)].map(([, found]) => found));
+  assert.ok(named.size > 0);
+  assert.deepEqual([...named].filter((key) => !Object.hasOwn(source, key)), [], 'names the source does not have');
+  assert.deepEqual(Object.keys(source).filter((key) => key.startsWith('updateMail.') && !named.has(key)), [], 'texts no code names');
+});
+
 // The mail a form's submission is sent in, which the service writes in the page's language, names
 // its texts whole in the service's code, as the editor's code does.
 test('every text of a submission\'s mail is named in the service\'s code, and every name it asks for is in the source', () => {

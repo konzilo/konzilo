@@ -134,6 +134,11 @@ services:
     volumes:
       - *site
 
+  # Run by itself too, and by `konzilo update` alone, which runs on a server, where this file is not.
+  trial:
+    volumes:
+      - *site
+
 volumes:
   # The site's folder and the local passwords, as `person` last copied them.
   person-site:

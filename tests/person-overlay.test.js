@@ -42,11 +42,12 @@ const waitsFor = (name, seen = new Set()) => {
 const mountsAt = (name, target) => (overlay[name]?.volumes ?? []).filter((volume) => volume.target === target);
 
 test('gives every service that reads the site\'s folder the copy in its place, read-only, once it is made', () => {
-  assert.deepEqual([...readsSite].sort(), ['backup', 'builder', 'collect', 'editors', 'preview', 'seed', 'sources', 'visitors']);
+  assert.deepEqual([...readsSite].sort(), ['backup', 'builder', 'collect', 'editors', 'preview', 'seed', 'sources', 'trial', 'visitors']);
   for (const name of readsSite) {
     assert.deepEqual(mountsAt(name, '/site').map(({ type, source, read_only: readOnly }) => ({ type, source, readOnly })), [{ type: 'volume', source: 'person-site', readOnly: true }], name);
-    // An export's collection runs by itself, once Konzilo's command has brought the copy up to now.
-    if (name !== 'collect') assert.ok(waitsFor(name).has('person'), `${name} waits for the copy`);
+    // An export's collection runs by itself, once Konzilo's command has brought the copy up to now, and
+    // an update's trial on a server alone.
+    if (!['collect', 'trial'].includes(name)) assert.ok(waitsFor(name).has('person'), `${name} waits for the copy`);
   }
   assert.equal(overlay.develop, undefined, 'a developer\'s own command runs as the person');
 });

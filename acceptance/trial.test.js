@@ -1,0 +1,301 @@
+// An update's trial beside the live site (ADR 0013), its steps run as `konzilo update` runs them on a
+// server, on a site in Compose of this checkout's own: the room is looked at, the data's steps are
+// taken on a copy, the site is built a second time beside itself while a save goes on being published,
+// and the builder started again takes the trial's pages over; a developer's change that refuses a
+// published post, or whose design does not build, fails the trial by its own reason; and while an
+// update that moves data holds the saves, the editor says so, a save waits, what a visitor sends is
+// not taken and says so, and the hold ends by itself where its command is killed. The live site's
+// release, record and containers are as they were after each. Chromium alone, since the editor is
+// proved in every engine elsewhere (ADR 0014). The whole of `konzilo update` is the server test's
+// (server/site.test.js).
+
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { dockerOf } from '../src/archive/compose-project.js';
+import { TrialFailure } from '../src/update/refusals.js';
+import { gitOf } from '../src/update/site-git.js';
+import { stepTimes, trialOn } from '../src/update/trial.js';
+import { makeSite, openEditor, signIn } from './lib/site.js';
+
+const core = fileURLToPath(new URL('../', import.meta.url));
+const TITLE = 'Golden harbours and the harbour';
+const NOTICE = 'Konzilo is being updated.';
+const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+
+async function until(what, look, within = 120_000) {
+  const deadline = Date.now() + within;
+  for (;;) {
+    const found = await look();
+    if (found) return found;
+    if (Date.now() > deadline) throw new Error(`no ${what} within ${within / 1000} s`);
+    await wait(300);
+  }
+}
+
+describe('an update\'s trial beside a site in Compose', () => {
+  let site;
+  let work;
+  let token;
+  let docker;
+  let trial;
+  let proven = null;
+  // The source file of the article a save changes, by its ID.
+  let article;
+
+  const api = async (path, options = {}) => {
+    const answer = await fetch(`${site.origin.git}/api/v1${path}`, { ...options, headers: { authorization: `token ${token}`, 'content-type': 'application/json' } });
+    const said = await answer.text();
+    assert.ok(answer.ok, `${path}: ${answer.status} ${said}`);
+    return said ? JSON.parse(said) : null;
+  };
+  const source = () => `/repos/${site.name}/source`;
+  const fileOf = async (path) => {
+    const { content, sha } = await api(`${source()}/contents/${path}`);
+    return { text: Buffer.from(content, 'base64').toString(), sha };
+  };
+  const addLine = async (line) => {
+    const { text, sha } = await fileOf(article);
+    return api(`${source()}/contents`, { method: 'POST', body: JSON.stringify({ branch: 'main', message: line, files: [{ operation: 'update', path: article, sha, content: Buffer.from(`${text.trimEnd()}\n\n${line}\n`).toString('base64') }] }) });
+  };
+  const shows = async (line) => (await (await fetch(`${site.origin.site}/golden-harbours-and-the-harbour/`)).text()).includes(line);
+  const record = () => JSON.parse(site.compose('exec', '-T', 'builder', 'cat', '/control/published.json'));
+  const idle = () => site.compose('exec', '-T', 'builder', 'sh', '-c', 'test ! -e /control/building && echo idle || true').trim() === 'idle';
+  const current = () => site.compose('exec', '-T', 'web', 'readlink', '/srv/site/current').trim();
+  // Each container of the site that runs, by its service, and when it was started.
+  const running = () => execFileSync('docker', ['ps', '--filter', `label=com.docker.compose.project=${site.project}`, '--format', '{{.Label "com.docker.compose.service"}} {{.ID}}'], { encoding: 'utf8' }).trim().split('\n').sort();
+  // What of a trial Docker still has.
+  const left = () => [
+    ...execFileSync('docker', ['ps', '--all', '--filter', `label=com.docker.compose.project=${site.project}`, '--format', '{{.Label "com.docker.compose.service"}} {{.Names}}'], { encoding: 'utf8' }).split('\n').filter((line) => /^trial|update-hold/.test(line)),
+    ...['volume', 'network'].flatMap((kind) => execFileSync('docker', [kind, 'ls', '--filter', `label=com.docker.compose.project=${site.project}`, '--format', '{{.Name}}'], { encoding: 'utf8' }).split('\n').filter((name) => /_trial/.test(name))),
+  ];
+  // The site's own Git, a commit of `change()` on it, the folder's files as they were after.
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Developer', '-c', 'user.email=developer@example.org', ...args], { cwd: site.directory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const committed = (path, change) => {
+    const file = join(site.directory, path);
+    const was = readFileSync(file, 'utf8');
+    writeFileSync(file, change(was));
+    git('commit', '--quiet', '--message', `Change ${path}`, '--', path);
+    const commit = git('rev-parse', 'HEAD');
+    git('reset', '--quiet', '--hard', 'HEAD~1');
+    assert.equal(readFileSync(file, 'utf8'), was);
+    return commit;
+  };
+  // A process of its own that does `script` with the site's trial, as `konzilo update` is one.
+  const commandOf = (script) => {
+    const file = join(work, `command-${process.hrtime.bigint()}.mjs`);
+    writeFileSync(file, `import { dockerOf } from ${JSON.stringify(join(core, 'src/archive/compose-project.js'))};
+import { trialOn } from ${JSON.stringify(join(core, 'src/update/trial.js'))};
+import { gitOf } from ${JSON.stringify(join(core, 'src/update/site-git.js'))};
+const folder = ${JSON.stringify(site.directory)};
+const docker = dockerOf({ folder });
+const trial = trialOn({ folder, current: docker, projectAt: () => docker, git: gitOf(folder) });
+${script}`);
+    return spawn(process.execPath, [file], { env: site.env, stdio: ['ignore', 'pipe', 'inherit'] });
+  };
+  const says = (child, words) => new Promise((resolve, reject) => {
+    child.stdout.on('data', (chunk) => String(chunk).includes(words) && resolve());
+    child.on('close', () => reject(new Error(`the command ended before it said ${words}`)));
+  });
+
+  before(async () => {
+    work = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-trial-acceptance-')));
+    site = await makeSite({ name: `trial-${process.pid}` });
+    site.up();
+    token = site.state('instance-token');
+    docker = dockerOf({ folder: site.directory, env: site.env });
+    trial = trialOn({ folder: site.directory, current: docker, projectAt: () => docker, git: gitOf(site.directory) });
+    await until('first build', () => idle() && record().outcome === 'live', 300_000);
+    [article] = Object.entries(record().posts).find(([, { title }]) => title === TITLE);
+  }, { timeout: 1_200_000 });
+
+  after(() => {
+    const kept = site?.remove() ?? [];
+    rmSync(work, { recursive: true, force: true });
+    assert.deepEqual(kept, []);
+  });
+
+  test('looks at the room, takes the data\'s steps on a copy, and leaves nothing of either', async () => {
+    assert.equal(await trial.room(), null);
+    assert.deepEqual(await trial.moves(core), [], 'the same version moves nothing');
+    // Another image of Forgejo, though it is the same version, whose migration is therefore run.
+    const other = { ...docker, project: () => ({ ...docker.project(), images: { ...docker.project().images, forgejo: 'another' } }) };
+    const withForgejo = trialOn({ folder: site.directory, current: docker, projectAt: () => other, git: gitOf(site.directory) });
+    assert.deepEqual(await withForgejo.moves(core), []);
+    trial.clear();
+    assert.deepEqual(left(), []);
+  });
+
+  test('says which step failed where one does not hold on a copy of the service\'s data, which stays as it is', async () => {
+    const versionTo = (change) => site.compose('exec', '-T', 'editors', 'node', '-e', `const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync('/service-data/service.sqlite'); const { user_version } = db.prepare('PRAGMA user_version').get(); ${change} console.log(user_version);`).trim();
+    // A data step the live data has been through is taken once more on the copy, where it fails.
+    const at = Number(versionTo('db.exec(`PRAGMA user_version = ${user_version - 1}`);'));
+    try {
+      await assert.rejects(trial.moves(core), (error) => error instanceof TrialFailure && error.worse[0].data === 'service');
+      assert.equal(Number(versionTo('')), at - 1, 'the live data as it was');
+    } finally {
+      versionTo(`db.exec('PRAGMA user_version = ${at}');`);
+    }
+    assert.deepEqual(left(), []);
+  });
+
+  test('builds the site beside itself while a save goes on being published, and hands its pages to the builder, which does not build them again', async (t) => {
+    const before = { current: current(), running: running() };
+    const times = stepTimes();
+    const most = { disk: 0, memory: 0 };
+    let copied = 0;
+    let watching = true;
+    // What the trial takes most of, looked at as it runs.
+    const watched = (async () => {
+      while (watching) {
+        const id = execFileSync('docker', ['ps', '--quiet', '--filter', `label=com.docker.compose.project=${site.project}`, '--filter', 'label=com.docker.compose.service=trial'], { encoding: 'utf8' }).trim();
+        if (id) {
+          try {
+            const [disk, memory] = execFileSync('docker', ['exec', id, 'sh', '-c', 'du -sk /work | cut -f1; awk \'$1 == "anon" { print $2 }\' /sys/fs/cgroup/memory.stat'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').map(Number);
+            most.disk = Math.max(most.disk, disk * 1024);
+            most.memory = Math.max(most.memory, memory);
+          } catch {
+            // It ended meanwhile.
+          }
+        }
+        await wait(1000);
+      }
+    })();
+    const line = 'A line saved while the trial runs.';
+    let saved = null;
+    try {
+      await trial.whole(async () => {
+        const result = await times.of('trial', () => trial.build(core, { to: null, onCopied: () => {
+          copied += 1;
+          saved = addLine(line);
+        } }));
+        proven = result.proven;
+        for (const [name, ms] of Object.entries(result.times)) times.add(`trial: ${name}`, ms);
+        await saved;
+        await until('page with the save, published by the version in use', () => shows(line));
+        assert.deepEqual(running(), before.running, 'nothing of the live site was started again');
+        await times.of('hand-over', () => trial.handOver(core));
+      }, (words) => assert.fail(words));
+    } finally {
+      watching = false;
+      await watched;
+    }
+    t.diagnostic(`seconds: ${times.said()}; the most disk ${(most.disk / 1e9).toFixed(2)} GB, the most memory ${(most.memory / 1e9).toFixed(2)} GB`);
+    assert.equal(copied, 1);
+    assert.ok(Object.keys(proven.posts).includes(article), JSON.stringify(proven).slice(0, 300));
+    assert.deepEqual(left(), []);
+
+    // Saved since the copy was taken, so that the builder makes its own pages, and loses none.
+    site.compose('restart', 'builder');
+    await until('build after the restart', () => idle() && record().outcome === 'live');
+    assert.deepEqual(await trial.lost(core, proven), []);
+    assert.equal(await shows(line), true);
+
+    // With nothing saved since, the builder takes the pages over.
+    await trial.whole(async () => {
+      ({ proven } = await trial.build(core, { to: null }));
+      await trial.handOver(core);
+    }, (words) => assert.fail(words));
+    site.compose('restart', 'builder');
+    const taken = await until('build of the trial\'s pages', () => site.compose('logs', '--no-log-prefix', 'builder').split('\n').filter((one) => one.startsWith('{')).map((one) => JSON.parse(one)).find((one) => one.trial === true));
+    assert.equal(taken.outcome, 'live');
+    assert.deepEqual(await trial.lost(core, proven), []);
+    assert.equal(await shows(line), true);
+    assert.deepEqual(await trial.lost(core, { ...proven, posts: { ...proven.posts, 'articles/gone.md': 'a' } }), ['articles/gone.md'], 'and a post the trial proved that is not there is told of');
+  });
+
+  test('fails by its own reason with a developer\'s change that refuses a published post, or whose design does not build, the live site as it was', async () => {
+    const before = { current: current(), running: running(), record: record() };
+    const refusing = committed('site-description.json', (text) => {
+      const description = JSON.parse(text);
+      description.types.article.fields = { ...description.types.article.fields, edition: { label: 'Edition', type: 'string', control: 'text', required: true } };
+      return `${JSON.stringify(description, null, 2)}\n`;
+    });
+    await assert.rejects(trial.whole(() => trial.build(core, { to: refusing }), assert.fail), (error) => {
+      assert.ok(error instanceof TrialFailure, error.stack);
+      assert.match(error.message, new RegExp(`${article.replace('.', '\\.')}, which the live site shows, is refused: `));
+      assert.match(error.message, /Edition|edition/);
+      assert.ok(error.worse.some(({ post }) => post?.file === article));
+      return true;
+    });
+    const broken = committed('src/layouts/Site.astro', (text) => `${text}\n{nothingOfThisName.at(0)}\n`);
+    await assert.rejects(trial.whole(() => trial.build(core, { to: broken }), assert.fail), (error) => error instanceof TrialFailure && /nothingOfThisName is not defined/.test(error.message));
+    assert.deepEqual({ current: current(), running: running(), record: record() }, before);
+    assert.deepEqual(left(), []);
+    assert.equal(git('status', '--short'), '');
+  });
+
+  test('ends by itself, and lets the live site\'s builds go on, where its command is killed, and the next command removes what is left', async () => {
+    const command = commandOf('await trial.whole(() => trial.build(\'\', { to: null, onCopied: () => console.log(\'copied\') }), console.error);');
+    await says(command, 'copied');
+    assert.ok(left().some((one) => one.startsWith('trial ')), left().join(', '));
+    command.kill('SIGKILL');
+    await until('end of the trial\'s container', () => !left().some((one) => one.startsWith('trial ')), 30_000);
+    trial.clear();
+    assert.deepEqual(left(), []);
+    const line = 'A line saved after the command was killed.';
+    await addLine(line);
+    await until('page with the save', () => shows(line));
+  });
+
+  test('holds what people save and visitors send while an update moves the site\'s data, says so in the editor and to the visitor, and lets go once the command ends, killed or not', async () => {
+    const session = await openEditor('chromium', site);
+    try {
+      const { page } = session;
+      await signIn(session, site);
+      await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+      const notice = page.locator('.konzilo-updating[role="status"]');
+      assert.equal(await notice.textContent(), '');
+      const fromThePage = { 'Sec-Fetch-Site': 'same-origin', Origin: site.origin.site };
+      const contact = (path, options = {}) => fetch(`${site.origin.site}/_konzilo/forms/contact${path}`, { ...options, headers: { ...fromThePage, ...options.headers } });
+      const { token: formToken } = await (await contact('/token', { headers: { Accept: 'application/json' } })).json();
+      const send = (accept, message) => contact('', { method: 'POST', headers: { Accept: accept, 'Content-Type': 'application/json' }, body: JSON.stringify({ _page: '/pages/contact/', _website: '', _token: formToken, name: 'Ada Lovelace', email: 'ada@example.com', message, privacy: true }) });
+      const service = (path, method = 'GET') => fetch(`${site.origin.admin}${path}`, { method, headers: { authorization: `token ${token}` } });
+      const messages = async () => (await (await service('/_konzilo/submissions/contact')).json()).submissions.map(({ fields }) => fields.find(({ name }) => name === 'message').value);
+
+      const hold = await trial.holdSaves();
+      await notice.getByText(NOTICE).waitFor({ timeout: 15_000 });
+      let went = false;
+      const line = 'A line saved while the saves are held.';
+      const saving = addLine(line).then(() => {
+        went = true;
+      });
+      await wait(3500);
+      const refused = await send('application/json', 'Sent while it is held');
+      assert.equal(refused.status, 503);
+      assert.equal(refused.headers.get('retry-after'), '60');
+      const plain = await send('text/html', 'Sent while it is held');
+      assert.equal(plain.status, 503);
+      assert.match(await plain.text(), /Your message was not sent/);
+      const consent = await fetch(`${site.origin.site}/_konzilo/consent`, { method: 'POST', headers: { ...fromThePage, 'Content-Type': 'application/json' }, body: '{}' });
+      assert.equal(consent.status, 503);
+      assert.equal((await service('/_konzilo/shares', 'POST')).status, 503, 'nor anything the service would write for an editor');
+      assert.equal((await service('/_konzilo/submissions/contact')).status, 200, 'what only reads goes on');
+      assert.equal(went, false, 'the save waits');
+      await hold.end();
+      await saving;
+      await until('page with the save', () => shows(line));
+      await page.waitForFunction(() => document.querySelector('.konzilo-updating').textContent === '', null, { timeout: 15_000 });
+      assert.equal((await send('application/json', 'Sent once it is let go')).status, 200);
+      assert.deepEqual(await messages(), ['Sent once it is let go']);
+
+      // The command killed, the hold ends by itself.
+      const command = commandOf('await trial.holdSaves(); console.log(\'holds\'); setInterval(() => {}, 1000);');
+      await says(command, 'holds');
+      await notice.getByText(NOTICE).waitFor({ timeout: 15_000 });
+      command.kill('SIGKILL');
+      await page.waitForFunction(() => document.querySelector('.konzilo-updating').textContent === '', null, { timeout: 20_000 });
+      const later = 'A line saved after the hold\'s command was killed.';
+      await addLine(later);
+      await until('page with the save', () => shows(later));
+      assert.deepEqual(left(), []);
+    } finally {
+      await session.browser.close();
+    }
+  });
+});

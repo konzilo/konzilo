@@ -20,10 +20,10 @@ import { text } from '../src/catalogues.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { frontMatterOf } from '../src/cms/groups/source.js';
 import { twoLanguages } from '../tests/lib/two-languages.js';
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, errorsMet, reported } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
 import { saveSeen } from './lib/saved.js';
-import { keptSignIn, makeSite, openEditor, restoreSignIn } from './lib/site.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 const WITHIN = 30_000;
 // What the site says of a directive it does not have, which the editor's own check finds.
@@ -156,7 +156,7 @@ describe('a coming version\'s form, in Compose', () => {
       const { version, other, otherTitle, shown, own, ownMoment } = OF[engine];
       const path = `articles-coming/${version}.md`;
       // A browser in UTC, so that a moment typed is the moment written.
-      const session = await openEditor(engine, site, { timeZone: 'UTC' });
+      const session = await sessionAs(engine, site, 'ebba', { timeZone: 'UTC' });
       const { page, seen } = session;
       // A form left with changes unsaved asks first, and the test leaves it.
       page.on('dialog', (dialog) => dialog.accept());
@@ -180,6 +180,8 @@ describe('a coming version\'s form, in Compose', () => {
         assert.equal(await dialog.getByText('Please try again later').count(), 0);
         await dialog.getByRole('button', { name: 'OK' }).click();
         assert.equal(await lastCommit(path), before, 'nothing is committed');
+        // Sveltia logs the refusal it showed.
+        assert.deepEqual(errorsMet(seen), [`Error: ${words.at(-1)}`]);
       };
       // Sveltia puts a long form's fields on the page only as a person scrolls near them, so this
       // turns the wheel over the form until the field at `key` is there, and brings it into view.
@@ -195,8 +197,6 @@ describe('a coming version\'s form, in Compose', () => {
       };
 
       try {
-        await restoreSignIn(page, site, 'ebba');
-
         // The navigation shows no collection of coming versions: neither the list, nor the menu to
         // create, nor the search, which finds the post and not its coming version.
         const listed = (await groupsOf(page)).flatMap(([, collections]) => collections);
@@ -347,9 +347,10 @@ describe('a coming version\'s form, in Compose', () => {
         assert.equal(await save().count(), 0);
         assert.equal(await page.locator('.konzilo-version-of').getByRole('link').getAttribute('href'), `#/collections/pages/entries/${legalPage}`);
         assert.equal(await page.locator('section.field[data-key-path="group-name"] input').first().isEditable(), false, 'every field inert');
-
-        assert.deepEqual(seen.outside, []);
-        assert.deepEqual(seen.refused, []);
+        // The service refuses the Editor its lock, by which the form knows, and its share links.
+        await page.getByText('Only an Admin can share a legal page.').first().waitFor({ state: 'attached', timeout: WITHIN });
+        assert.deepEqual(errorsMet(seen).sort(), [`403 ${site.origin.admin}/_konzilo/locks/pages-coming%2F${LEGAL_VERSION}`, `403 ${site.origin.admin}/_konzilo/shares?post=${LEGAL_VERSION}`]);
+        assert.deepEqual(reported(seen), { outside: [], refused: [], errors: [] });
       } finally {
         await session.browser.close();
       }
@@ -433,8 +434,7 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       assert.deepEqual([new Date(english.moment).toISOString(), new Date(swedish.moment).toISOString()], ['2999-01-01T09:00:00.000Z', '2999-02-01T09:00:00.000Z']);
       assert.equal(new Date(english.date).toISOString(), '2026-10-01T08:00:00.000Z');
       assert.deepEqual([english.dateByMoment, swedish.dateByMoment, swedish.date], [undefined, true, undefined]);
-      assert.deepEqual(seen.outside, []);
-      assert.deepEqual(seen.refused, []);
+      assert.deepEqual(reported(seen), { outside: [], refused: [], errors: [] });
     });
   });
 }

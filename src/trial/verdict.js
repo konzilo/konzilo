@@ -1,0 +1,121 @@
+// The verdict on an update's trial build (ADR 0013): whether the new version leaves the site no worse
+// than its last build under the version in use did, from what each build recorded of the posts
+// (src/build/record.js) and the addresses each made. The trial is built from a copy of the very source
+// the live site's last build read, so that what differs is the new version's doing: a post saved
+// after the copy is in neither, and a scheduled moment that has passed meanwhile only adds. What the
+// live site's last build already refused, or lacked, is no fault of the update's.
+//
+// Each thing that is worse is an entry, which a TrialFailure carries (src/update/refusals.js), so that
+// whoever tells of it says it in their own language, and worseSaid() in British English:
+//
+//   { post: { file, title, address }, refusals }                a post refused, `refusals` as the
+//                                                               build's record holds them
+//   { post: { file, title, address }, missing: true, refusals } a post missing or no longer shown,
+//                                                               `refusals` where the build has any
+//   { addresses }                                               addresses with no page, and nothing
+//                                                               that leads on from them
+//   { reason, detail }                                          why no site was built, as the
+//                                                               record's reason, { name, values, reason },
+//                                                               `name` null for one of the trial's own,
+//                                                               and what the program that failed said,
+//                                                               where it said anything
+//   { source, message }                                         a data source, by its name, whose
+//                                                               module cannot be loaded
+//   { rules }                                                   why the web server does not take the
+//                                                               rules the build wrote, in its words
+//   { data, message }                                           `forgejo` or `service`, whose step
+//                                                               failed on a copy of its data
+
+// How many addresses the words name of many.
+const NAMED = 10;
+
+// Refusals, said.
+const why = (refusals) => (refusals ?? []).map(({ reason, message }) => reason ?? message).join('; ');
+const isRefused = (post) => (post?.refusals ?? []).length > 0 || post?.state === 'refused';
+
+// Whether two reasons a build made no site for are the same, their values among them.
+const sameReason = (one, other) => one != null && other != null && one.name === other.name && JSON.stringify(one.values ?? null) === JSON.stringify(other.values ?? null) && one.reason === other.reason;
+
+// The first page of a list whose later page `address` is, `/news/` of `/news/page/3/`, or null for
+// any other: a list that has become shorter, as where the new version shows more of it on each page,
+// has lost no page of the site's.
+const firstPageOf = (address) => /^(.*\/)page\/\d+\/$/.exec(address)?.[1] ?? null;
+
+// What of a failed program's words, `detail`, a line has room for: the first line that names an error,
+// else the last.
+const MOST = 300;
+const gist = (detail) => {
+  const lines = String(detail).split('\n').map((line) => line.trim()).filter(Boolean);
+  return (lines.find((line) => /error/i.test(line)) ?? lines.at(-1) ?? '').slice(0, MOST);
+};
+
+const listed = (words) => (words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+
+// An entry of a verdict in British English, as the update's log and the release store say it.
+export function worseSaid({ post, refusals = [], missing = false, addresses, reason, detail, source, rules, data, message }) {
+  if (post) return `${post.file}, which the live site shows, ${missing ? `is no longer there${refusals.length > 0 ? `: ${why(refusals)}` : ''}` : `is refused: ${why(refusals)}`}`;
+  if (addresses) {
+    if (addresses.length === 1) return `${addresses[0]}, which the live site answers, has no page, and nothing leads on from it`;
+    const named = addresses.slice(0, NAMED);
+    return `${addresses.length} addresses the live site answers have no page, and nothing leads on from them: ${addresses.length > NAMED ? `${named.join(', ')} and ${addresses.length - NAMED} more` : listed(named)}`;
+  }
+  if (reason) return `${reason.reason ?? reason.name}${detail ? `: ${gist(detail)}` : ''}`;
+  if (source !== undefined) return `the module of the data source ${source} cannot be loaded: ${message}`;
+  if (rules !== undefined) return `the web server does not take the rules the build wrote: ${rules}`;
+  return `the step that brings ${data === 'forgejo' ? 'Forgejo\'s' : 'the service\'s'} data forward failed on a copy of it: ${message}`;
+}
+
+// What is worse in the trial, an entry each, none where it passes. `live`: the live site's last
+// build, { record, addresses }, `record` null where it has had none, and `addresses` the pages of
+// the release in use. `trial`: the trial's, the same, `addresses` null where it made no site, with
+// `answers(address)`, whether its redirects lead on from an address or say that it is gone for good.
+export function verdictOn({ live, trial }) {
+  const worse = [];
+  const { reason = null } = trial.record ?? {};
+  // A build that made no site for a reason of its own has no page, so that nothing is missing; but a
+  // post it refused is told of first, which may be why: the site keeps such a post's last version,
+  // which the new code then may not build.
+  const unbuilt = Boolean(reason) && !sameReason(reason, live.record?.reason);
+  const told = new Set();
+  for (const [file, was] of Object.entries(live.record?.posts ?? {})) {
+    if (!was.shown && was.state !== 'live') continue;
+    const now = trial.record?.posts?.[file];
+    const refusals = now?.refusals ?? [];
+    const post = { file, title: was.title ?? null, address: was.address ?? null };
+    if (now && isRefused(now) && !isRefused(was)) worse.push({ post, refusals });
+    else if (unbuilt) continue;
+    else if (!now || (was.shown && !now.shown)) worse.push({ post, missing: true, refusals });
+    else continue;
+    told.add(was.address);
+  }
+  if (unbuilt) return [...worse, { reason }];
+  if (trial.addresses === null) return worse;
+  const has = new Set(trial.addresses);
+  const lost = live.addresses.filter((address) => !has.has(address) && !told.has(address) && !has.has(firstPageOf(address)) && !trial.answers(address));
+  return lost.length > 0 ? [...worse, { addresses: lost }] : worse;
+}
+
+// What a trial that passed proved, by its build's record: { source, reason, posts }, the commit of the
+// source it built, why it made no site, as the live site's last build made none either, else null,
+// and the version of each post that is live, by its file.
+export const provenIn = (record) => ({
+  source: record?.source ?? null,
+  reason: record?.reason ?? null,
+  posts: Object.fromEntries(Object.entries(record?.posts ?? {}).filter(([, { state }]) => state === 'live').map(([file, { version }]) => [file, version])),
+});
+
+// What the new version lost at its first build on the live site, whose record is `record`, of what
+// the trial `proven`, as provenIn() gives it, proved, a phrase each in British English: each post
+// that is refused at the version the trial built. A post saved after the trial's copy is at another
+// version, and its refusal its own; and only where the source is the very one the trial built is a
+// post that is gone, or a build that made no site, the new version's doing.
+export function lostSince(proven, record) {
+  const posts = record?.posts ?? {};
+  const same = proven.source !== null && record?.source === proven.source;
+  if (same && record.reason && !sameReason(record.reason, proven.reason)) return [`the first build made no site: ${record.reason.reason ?? record.reason.name}`];
+  return Object.entries(proven.posts).flatMap(([file, version]) => {
+    const post = posts[file];
+    if (!post) return same ? [`${file} is no longer there`] : [];
+    return post.version === version && isRefused(post) ? [`${file} is refused: ${why(post.refusals)}`] : [];
+  });
+}

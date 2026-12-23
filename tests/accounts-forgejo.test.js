@@ -151,6 +151,16 @@ describe('whether Forgejo sends mail', () => {
   });
 });
 
+describe('the Admins\' addresses', () => {
+  test('are those of every person with the role whose sign-in is open, and nobody else\'s', async () => {
+    const forgejo = standIn();
+    forgejo.has({ login: 'adam', email: 'adam@example.org' }, ['admins']);
+    forgejo.has({ login: 'shut', email: 'shut@example.org', prohibit_login: true }, ['admins']);
+    forgejo.has({ login: 'ebba', email: 'ebba@example.org' }, ['editors']);
+    assert.deepEqual(await accountsOf(forgejo).adminAddresses(), ['adam@example.org', 'anna@example.org']);
+  });
+});
+
 describe('adding a colleague', () => {
   test('makes the account with a password nobody is given, puts it in its role\'s team alone, and sends one mail with the link to choose a password', async () => {
     const forgejo = standIn();
