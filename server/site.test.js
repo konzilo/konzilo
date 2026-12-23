@@ -16,8 +16,9 @@
 // `www` leading to the public host for good and a foreign name refused; Forgejo's `__Host-`
 // cookies; a seed with no person and no demo content; the first Admin's mail, to a stand-in SMTP
 // server the test runs on the server, and their sign-in with a second factor; a second start that
-// adds nobody; sign-in, save and publish in Chromium, Firefox and WebKit; the tag manager loaded
-// once the site is launched, and not before; updates by `konzilo update` (ADR 0013), from
+// adds nobody; sign-in, save and publish in Chromium, on which the later stages stand, as the live
+// run does them in all three engines (server/lib/live-part.js); the tag manager loaded once the
+// site is launched, and not before; updates by `konzilo update` (ADR 0013), from
 // stand-ins the test makes after this release: within the major, after a backup, which keeps the
 // content, the people and their second factors, and the site's files byte for byte; a repository
 // named later whose developer's files take a newer major, whose version does not come up, which
@@ -626,37 +627,36 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.equal(links.length, 1, 'one link to choose a password, and no second');
   });
 
-  for (const engine of ['chromium', 'firefox', 'webkit']) {
-    test(`signs in, saves and publishes in ${engine}`, at(`the post published in ${engine}`), async () => {
-      assert.ok(admin, 'the first Admin has signed in');
-      const session = await openEditor(engine, { origin: origins }, { start: `${origins.site}/admin`, launch });
-      try {
-        await signIn(session, { origin: origins }, admin);
-        const { page } = session;
-        await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        const title = `Published in ${engine}`;
-        await openNew(page, 'articles');
-        await page.getByRole('textbox', { name: 'Working name', exact: true }).fill(title);
-        await page.getByRole('textbox', { name: 'Main headline', exact: true }).fill(title);
-        await page.locator('section.field[data-key-path="group-status.status"], section.field [data-key-path="group-status.status"]').getByRole('radio', { name: 'Published', exact: true }).click();
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
-        await page.getByText('Entry saved.').first().waitFor({ timeout: 60_000 });
-        // Saved as the Admin, and live on the public site within minutes.
-        const saved = await until('the saved post', () => savedPost(title), 60_000);
-        const [commit] = await api('GET', `/repos/${SITE}/source/commits?sha=main&path=${encodeURIComponent(saved.path)}&limit=1`);
-        assert.equal(commit.author?.login ?? commit.commit.author.name, ADMIN.login);
-        const { address } = saved;
-        const shown = await until(`${address} on the public site`, async () => {
-          const answer = await ask({ name: names.site, path: address });
-          return answer.status === 200 && answer.body.includes(title) && answer;
-        }, 300_000, 3000);
-        assert.ok(shown);
-        assert.deepEqual([session.seen.outside, session.seen.refused], [[], []], 'nothing asked outside the site, and no policy broken');
-      } finally {
-        await session.browser.close();
-      }
-    });
-  }
+  // Firefox's and WebKit's are the live run's, on the budgets' site (server/lib/live-part.js).
+  test('signs in, saves and publishes in Chromium', at('the post published in chromium'), async () => {
+    assert.ok(admin, 'the first Admin has signed in');
+    const session = await openEditor('chromium', { origin: origins }, { start: `${origins.site}/admin`, launch });
+    try {
+      await signIn(session, { origin: origins }, admin);
+      const { page } = session;
+      await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+      const title = 'Published in chromium';
+      await openNew(page, 'articles');
+      await page.getByRole('textbox', { name: 'Working name', exact: true }).fill(title);
+      await page.getByRole('textbox', { name: 'Main headline', exact: true }).fill(title);
+      await page.locator('section.field[data-key-path="group-status.status"], section.field [data-key-path="group-status.status"]').getByRole('radio', { name: 'Published', exact: true }).click();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByText('Entry saved.').first().waitFor({ timeout: 60_000 });
+      // Saved as the Admin, and live on the public site within minutes.
+      const saved = await until('the saved post', () => savedPost(title), 60_000);
+      const [commit] = await api('GET', `/repos/${SITE}/source/commits?sha=main&path=${encodeURIComponent(saved.path)}&limit=1`);
+      assert.equal(commit.author?.login ?? commit.commit.author.name, ADMIN.login);
+      const { address } = saved;
+      const shown = await until(`${address} on the public site`, async () => {
+        const answer = await ask({ name: names.site, path: address });
+        return answer.status === 200 && answer.body.includes(title) && answer;
+      }, 300_000, 3000);
+      assert.ok(shown);
+      assert.deepEqual([session.seen.outside, session.seen.refused], [[], []], 'nothing asked outside the site, and no policy broken');
+    } finally {
+      await session.browser.close();
+    }
+  });
 
   // The builder fetches an image's original from Git LFS where Forgejo's answer leads, its public
   // name, which within the server is the web server's, with the CA's certificate, checked against

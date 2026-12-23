@@ -4,17 +4,19 @@
 import { chromium, firefox, webkit } from 'playwright-core';
 
 import { takeTurn } from '../../scripts/turn.js';
-import { isLocalName } from '../../src/local-names.js';
 import { browserNote } from './failure-report.js';
 import { noteBrowser } from './failure-watch.js';
 import { goingCalls, sendFromHere } from './going.js';
+import { liveCopy, opensOn } from './live-copy.js';
 import { BINDING, inEachFrame, lockAnswer, trailOf } from './trail.js';
 
 // Each engine as Playwright has it, but that a browser it launches waits for the machine's one
-// turn first, where the run has none (scripts/turn.js, ADR 0014).
+// turn first, where the run has none (scripts/turn.js, ADR 0014), and that on a live copy with
+// browsers of its own it is one of those, which this machine drives and does not run.
 const inTurn = (engine) => new Proxy(engine, {
   get(target, key) {
     const value = Reflect.get(target, key);
+    if (key === 'launch' && liveCopy?.browsers) return () => target.connect(liveCopy.browsers, { timeout: 60_000 });
     if (key === 'launch') return async (...args) => { await takeTurn(); return value.apply(target, args); };
     return typeof value === 'function' ? value.bind(target) : value;
   },
@@ -22,10 +24,17 @@ const inTurn = (engine) => new Proxy(engine, {
 
 export const ENGINES = { chromium: inTurn(chromium), firefox: inTurn(firefox), webkit: inTurn(webkit) };
 
+// This machine's time zone, which a browser that runs elsewhere is told, so that a test reads a time
+// in the editor as this machine writes it; a browser here has it already.
+const HERE = liveCopy?.browsers ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined;
+
+// Whether the browsers' keys are a Mac's, by the machine they run on.
+export const MAC_KEYS = process.platform === 'darwin' && !liveCopy?.browsers;
+
 // `timeZone`: the browser's, by its IANA name, this machine's where none is given. `start`: the
 // address the page first goes to, the editor's own by default. `launch`: the browser of `engine`,
 // one this machine starts where none is given, as a server's test has one on its server.
-export async function openEditor(engine, site, { locale = 'en-GB', timeZone, start = `${site.origin.admin}/`, launch = (name) => ENGINES[name].launch() } = {}) {
+export async function openEditor(engine, site, { locale = 'en-GB', timeZone = HERE, start = `${site.origin.admin}/`, launch = (name) => ENGINES[name].launch() } = {}) {
   const browser = await launch(engine);
   const viewport = { width: 1400, height: 900 };
   const context = await browser.newContext({ locale, viewport, ...(timeZone ? { timezoneId: timeZone } : {}) });
@@ -37,13 +46,13 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone, sta
   const seen = { outside: [], refused: [], errors: [], details: [], trail: trail.entries };
 
   // Nothing may leave this copy of the site: what is asked for outside its own hosts, a local
-  // copy's local names or a server's names, is noted and stopped, as a strict policy would. What a
-  // page sends as it goes still goes, as a browser sends it (going.js).
-  const own = new Set(Object.values(site.origin).map((origin) => new URL(origin).hostname));
+  // copy's local names or a live copy's names over HTTPS (live-copy.js), is noted and stopped, as a
+  // strict policy would. What a page sends as it goes still goes, as a browser sends it (going.js).
+  const opens = opensOn(site);
   const going = goingCalls(engine);
   await context.route('**/*', (route) => {
     const url = new URL(route.request().url());
-    if (isLocalName(url.hostname) || own.has(url.hostname) || !url.protocol.startsWith('http')) return going(route.request()) ? sendFromHere(route) : route.continue();
+    if (opens(url)) return going(route.request()) ? sendFromHere(route) : route.continue();
     seen.outside.push(url.href);
     return route.abort();
   });
@@ -200,10 +209,14 @@ export async function freshCode(login, make) {
 // A code a person has used elsewhere, as at their enrolment, which their next sign-in waits past.
 export const usedCode = (login, code) => lastCodes.set(login, code);
 
-// One of the people the seed makes, `login`, with the password they share and a code from
-// `konzilo-code <login>`; without one, the account a site's teams have as an Admin, with the
+// One of the people the seed makes, `login`, with the password they share, a live copy's own, and a
+// code from `konzilo-code <login>`; without one, the account a site's teams have as an Admin, with the
 // code `konzilo-code` gives without a name.
-export const seeded = (site, login) => ({ login: login ?? 'anna', password: 'local-only-account-password', code: () => site.code(login) });
+export const seeded = (site, login) => ({ login: login ?? 'anna', password: site.password ?? 'local-only-account-password', code: () => site.code(login) });
+
+// What the download `download` holds, read through the browser it came to, which may be on another
+// machine, where its file is not here.
+export const bytesOf = async (download) => Buffer.concat(await (await download.createReadStream()).toArray());
 
 // A new post of `collection` in Sveltia, once its own form is shown, with `ready` in it. Sveltia
 // changes its view inside a view transition, a frame or more after the address changes, and

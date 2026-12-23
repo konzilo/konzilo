@@ -8,6 +8,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -19,9 +20,10 @@ import { sharp } from '../tests/lib/images.js';
 import { readCsv } from '../tests/lib/csv.js';
 import { DEMO_SET, OWN_DEMO, writeDemoSet, writeOwnDemoContent } from '../tests/lib/demo-content.js';
 import { namedImages, NOW, sourcePost } from '../tests/lib/intake.js';
-import { ENGINES } from './lib/editor.js';
+import { bytesOf, ENGINES, MAC_KEYS } from './lib/editor.js';
 import { mailsTo } from './lib/mailbox.js';
-import { buildImages, freshCode, makeSite, openEditor, seeded, signIn } from './lib/site.js';
+import { buildImages, freshCode, machineNeeded, makeSite, openEditor, seeded, signIn } from './lib/site.js';
+import { waits } from './lib/waits.js';
 
 // Every file of the service's data, one after another, as `cat /service-data/*` gives them, read by
 // Node, since the service's image holds no shell (ADR 0005).
@@ -75,7 +77,7 @@ describe('a site in Compose', () => {
       const { content } = await api(`${repository()}/contents/${name}`);
       files.push({ path: name, contents: Buffer.from(content, 'base64').toString() });
     }
-    const description = readSiteDescription(join(site.directory, 'site-description.json'));
+    const description = readSiteDescription(site.description);
     return intake({ files, site: description, now: NOW, images: namedImages(), changes: {} });
   };
 
@@ -83,7 +85,7 @@ describe('a site in Compose', () => {
   const lastCommit = async (path) => (await api(`${repository()}/commits?path=${path}&limit=1`))[0];
 
   const waitForFile = async (page, path, holds) => {
-    const deadline = Date.now() + 30_000;
+    const deadline = Date.now() + waits(30_000);
     for (;;) {
       const { content } = await api(`${repository()}/contents/${path}`);
       const text = Buffer.from(content, 'base64').toString();
@@ -97,7 +99,7 @@ describe('a site in Compose', () => {
   // What a visitor would meet at an address, as it comes to hold these words, or what it held
   // when the time was up.
   const onTheSite = async (address, words, { within = 60_000, wait = (ms) => new Promise((go) => setTimeout(go, ms)) } = {}) => {
-    const deadline = Date.now() + within;
+    const deadline = Date.now() + waits(within);
     for (;;) {
       const answer = await get(`${site.origin.site}${address}`);
       const text = await answer.text();
@@ -218,7 +220,7 @@ describe('a site in Compose', () => {
     return answer.json();
   };
   const statusBecomes = async (file, wanted, { within = 60_000 } = {}) => {
-    const deadline = Date.now() + within;
+    const deadline = Date.now() + waits(within);
     for (;;) {
       const { posts } = await status();
       const post = posts.find((one) => one.file === file);
@@ -263,7 +265,7 @@ describe('a site in Compose', () => {
   // What the web server answers for (ADR 0002): a local copy's the loopback's names alone, which
   // never leave this machine. A page elsewhere that makes a name of its own lead here, to read
   // what answers as its own, gets nothing of any of the four hosts, with the port and without.
-  test('answers for the loopback\'s names alone, on each of its hosts, and refuses every other with nothing of its own', async () => {
+  test('answers for the loopback\'s names alone, on each of its hosts, and refuses every other with nothing of its own', { skip: machineNeeded('it asks each host by the loopback\'s names, which a local copy alone goes by') }, async () => {
     // As a browser asks once a name leads here: at this machine, with the name as the host.
     const ask = (port, host, path) => new Promise((resolve, reject) => {
       const asked = httpRequest({ host: '127.0.0.1', port, path, headers: { host }, agent: false }, (answer) => {
@@ -297,7 +299,7 @@ describe('a site in Compose', () => {
 
   // Each of the four on the loopback's two addresses, and on nothing beyond (ADR 0002).
   // The web server's four hosts, and the local mailbox's page (ADR 0003).
-  test('has ports on the web server and the local mailbox alone, on this machine alone', () => {
+  test('has ports on the web server and the local mailbox alone, on this machine alone', { skip: machineNeeded('it reads the ports on its loopback') }, () => {
     const services = site.compose('ps', '--format', 'json').trim().split('\n').map((line) => JSON.parse(line));
     const published = services.flatMap((service) => service.Publishers.filter((one) => one.PublishedPort > 0).map((one) => ({ ...one, service: service.Service })));
     assert.equal(published.length, 10);
@@ -309,7 +311,7 @@ describe('a site in Compose', () => {
     assert.deepEqual(published.filter((one) => one.URL === '::1').map((one) => one.PublishedPort).sort(), published.filter((one) => one.URL === '127.0.0.1').map((one) => one.PublishedPort).sort());
   });
 
-  test('runs every container locked down, with no one holding Docker\'s socket', () => {
+  test('runs every container locked down, with no one holding Docker\'s socket', { skip: machineNeeded('it asks its Docker of each container') }, () => {
     const ids = site.compose('ps', '--all', '--quiet').trim().split('\n');
     assert.ok(ids.length >= 5);
     for (const id of ids) {
@@ -374,7 +376,7 @@ describe('a site in Compose', () => {
   });
 
   test('makes no token through the proxy, however the address is written', async () => {
-    const authorization = `Basic ${Buffer.from('anna:local-only-account-password').toString('base64')}`;
+    const authorization = `Basic ${Buffer.from(`anna:${seeded(site).password}`).toString('base64')}`;
     for (const path of [
       '/api/v1/users/anna/tokens',
       '/API/v1/users/anna/tokens',
@@ -400,7 +402,7 @@ describe('a site in Compose', () => {
 
   test('gives a password alone nothing', async () => {
     const answer = await fetch(`${site.origin.git}/api/v1/user`, {
-      headers: { authorization: `Basic ${Buffer.from('anna:local-only-account-password').toString('base64')}` },
+      headers: { authorization: `Basic ${Buffer.from(`anna:${seeded(site).password}`).toString('base64')}` },
     });
     assert.ok([401, 403].includes(answer.status), String(answer.status));
   });
@@ -437,7 +439,7 @@ describe('a site in Compose', () => {
     assert.doesNotMatch(await (await get(`${site.origin.site}/`)).text(), /Distant workshops and the river/);
   });
 
-  test('gives the account write access through its team, and no ownership, and Reviewers a team that reads', async () => {
+  test('gives the account write access through its team, and no ownership, and Reviewers a team that reads', { skip: machineNeeded('it counts the people of a site its own seed made') }, async () => {
     const teams = await api(`/orgs/${site.name}/teams`);
     assert.deepEqual(teams.map((team) => team.name).sort(), ['Owners', 'admins', 'editors', 'reviewers']);
     const permission = (name) => teams.find((team) => team.name === name).permission;
@@ -509,7 +511,7 @@ describe('a site in Compose', () => {
         await page.getByRole('button', { name: 'Save', exact: true }).click();
 
         // "Saved" on screen is no proof, so ask Forgejo.
-        const deadline = Date.now() + 30_000;
+        const deadline = Date.now() + waits(30_000);
         let saved = null;
         while (saved === null && Date.now() < deadline) {
           saved = await fileNamed('articles', title);
@@ -561,10 +563,10 @@ describe('a site in Compose', () => {
         const word = `typed${engine}`;
         const editor = page.locator('.konzilo-body-visual .ProseMirror');
         await editor.locator('p').first().click();
-        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
+        await page.keyboard.press(MAC_KEYS ? 'Meta+ArrowUp' : 'Control+Home');
         await page.keyboard.type(`${word} `, { delay: 30 });
         assert.equal(await selectStart(editor.locator('p').first(), word.length), word);
-        await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+b`);
+        await page.keyboard.press(`${MAC_KEYS ? 'Meta' : 'Control'}+b`);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
 
         const saved = await fileNamed('articles', `A title saved in ${engine}`);
@@ -986,7 +988,7 @@ describe('a site in Compose', () => {
         assert.equal(await point.getAttribute('aria-valuetext'), '40 % from the left, 50 % from the top');
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         let entry;
-        for (const deadline = Date.now() + 30_000; !entry && Date.now() < deadline; await page.waitForTimeout(500)) entry = (await libraryEntries()).find(({ alt }) => alt === 'Made in the form');
+        for (const deadline = Date.now() + waits(30_000); !entry && Date.now() < deadline; await page.waitForTimeout(500)) entry = (await libraryEntries()).find(({ alt }) => alt === 'Made in the form');
         assert.ok(entry, 'the entry reached the repository');
         assert.equal(entry.caption, undefined);
         assert.match(entry.src, /^\/media\/from-the-form-2x-[0-9a-f]{10}\.webp$/, 'named as the library names an upload');
@@ -1011,7 +1013,7 @@ describe('a site in Compose', () => {
         await page.getByRole('button', { name: 'Show Editor Options' }).click();
         await page.getByRole('menuitem', { name: /Delete/ }).click();
         await page.locator('[role=alertdialog] button, [role=dialog] button').filter({ hasText: 'Delete' }).click();
-        for (const deadline = Date.now() + 30_000; (await libraryEntries()).some(({ alt }) => alt === 'Made in the form') && Date.now() < deadline;) await page.waitForTimeout(500);
+        for (const deadline = Date.now() + waits(30_000); (await libraryEntries()).some(({ alt }) => alt === 'Made in the form') && Date.now() < deadline;) await page.waitForTimeout(500);
         assert.equal((await libraryEntries()).some(({ alt }) => alt === 'Made in the form'), false, 'the entry went');
         assert.equal((await picture(entry.src.slice('/media/'.length))).status, 404, 'and its original with it, which no other entry names');
         assert.deepEqual(session.seen.refused, []);
@@ -1162,7 +1164,7 @@ describe('a site in Compose', () => {
         await bringNear(page, 'group-terms.category');
         await page.getByRole('radio', { name: 'Kitchens' }).first().click();
         await page.getByRole('button', { name: 'Save', exact: true }).click();
-        const deadline = Date.now() + 30_000;
+        const deadline = Date.now() + waits(30_000);
         let saved = null;
         while (saved === null && Date.now() < deadline) {
           saved = await fileNamed('articles', 'A new post');
@@ -1200,7 +1202,7 @@ describe('a site in Compose', () => {
 
     // A request through the web server, every header as given: { status, headers, body, json }.
     const toTheSite = (method, path, { headers = {}, body } = {}) => new Promise((resolve, reject) => {
-      const asked = httpRequest(new URL(path, site.origin.site), { method, headers, agent: false }, (answer) => {
+      const asked = (site.live ? httpsRequest : httpRequest)(new URL(path, site.origin.site), { method, headers, agent: false }, (answer) => {
         const chunks = [];
         answer.on('data', (chunk) => chunks.push(chunk));
         answer.on('end', () => {
@@ -1334,7 +1336,7 @@ describe('a site in Compose', () => {
           assert.equal(await page.getByRole('radio', { name: separator, exact: true }).isChecked(), true, `${separator}, offered by the interface language`);
           const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: download }).click()]);
           assert.match(file.suggestedFilename(), /^contact-\d{4}-\d\d-\d\d\.csv$/);
-          const bytes = readFileSync(await file.path());
+          const bytes = await bytesOf(file);
           assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'UTF-8 with a byte-order mark');
           const text = bytes.toString('utf8');
           assert.doesNotMatch(text, /[^\r]\n/, 'every row ended by CRLF');
@@ -1366,7 +1368,7 @@ describe('a site in Compose', () => {
     // gives its form recipients, which the service keeps and no file of the source holds; nothing
     // kept while the form had none is mailed. An Admin's own mail server then goes before it, its
     // password never given back.
-    test('mails each submission to its form\'s recipients, in the local mailbox the copy starts with, once an Admin gives it recipients on the Mail page, and lets an Admin name another server', async () => {
+    test('mails each submission to its form\'s recipients, in the local mailbox the copy starts with, once an Admin gives it recipients on the Mail page, and lets an Admin name another server', { skip: machineNeeded('its settings start at the mailbox a local copy alone has') }, async () => {
       const RECIPIENTS = ['recipient-one@example.com', 'recipient-two@example.com'];
       // How each of the contact form's submissions stands, read from the service's data.
       const mailOf = () => JSON.parse(site.compose('exec', '-T', 'editors', 'node', '--no-warnings', '--input-type=module', '-e', [
@@ -1375,7 +1377,7 @@ describe('a site in Compose', () => {
         "console.log(JSON.stringify(data.prepare(\"SELECT fields, spam, mail FROM submission WHERE form = 'contact' ORDER BY id\").all().map(({ fields, spam, mail }) => ({ message: JSON.parse(fields).find(({ name }) => name === 'message').value, spam, mail }))));",
       ].join('\n')));
       const settled = async (holds, within = 30_000) => {
-        const deadline = Date.now() + within;
+        const deadline = Date.now() + waits(within);
         for (let held = mailOf(); ; held = mailOf()) {
           if (holds(held) || Date.now() > deadline) return held;
           await wait(500);
@@ -1465,7 +1467,7 @@ describe('a site in Compose', () => {
     // editors at its start and each minute; and a person's submissions, which an Admin finds by
     // what they wrote on the Personal data page, downloads and erases, after which no page,
     // download or file of the service holds them.
-    test('keeps each form\'s submissions for the days an Admin sets beside its recipients, and spam for seven, also across a restart, and lets an Admin find, download and erase a person\'s', async () => {
+    test('keeps each form\'s submissions for the days an Admin sets beside its recipients, and spam for seven, also across a restart, and lets an Admin find, download and erase a person\'s', { skip: machineNeeded('it stops the service') }, async () => {
       const DAY = 24 * 60 * 60_000;
       const daysAgo = (days) => new Date(Date.now() - days * DAY).toISOString();
       const submission = (days, words, { name = 'Ada Lovelace', email = 'ada@example.com', spam = null } = {}) => ({
@@ -1543,7 +1545,7 @@ describe('a site in Compose', () => {
         for (const box of await found.all()) assert.equal(await box.isChecked(), true, 'each ticked');
         const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download as CSV' }).click()]);
         assert.match(file.suggestedFilename(), /^personal-data-\d{4}-\d\d-\d\d\.csv$/);
-        const [header, ...rows] = readCsv(readFileSync(await file.path()).toString('utf8'), ',');
+        const [header, ...rows] = readCsv((await bytesOf(file)).toString('utf8'), ',');
         assert.deepEqual(header.slice(1), ['Form', 'Name', 'Email', 'Message', 'I have read the privacy policy']);
         assert.deepEqual(rows.map((row) => row[4]), ['Grace\'s second message', 'Grace\'s first message']);
         await page.getByRole('button', { name: 'Erase those ticked' }).click();
@@ -1556,7 +1558,7 @@ describe('a site in Compose', () => {
         await page.getByText('Someone else\'s message', { exact: true }).waitFor();
         assert.equal(await page.getByText(/Grace/).count(), 0);
         const [form] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download as CSV' }).click()]);
-        const text = readFileSync(await form.path()).toString('utf8');
+        const text = (await bytesOf(form)).toString('utf8');
         assert.ok(text.includes('Someone else\'s message'));
         assert.doesNotMatch(text, /Grace/);
         assert.deepEqual(session.seen.outside, []);
@@ -1571,7 +1573,7 @@ describe('a site in Compose', () => {
 
     // The service mounts the site's folder whole, so that a site description replaced, as Git
     // writes one, reaches both its roles without a restart (ADR 0044).
-    test('takes a form its site description declares once the file is replaced, in both of the service\'s roles, without a restart', async () => {
+    test('takes a form its site description declares once the file is replaced, in both of the service\'s roles, without a restart', { skip: machineNeeded('it changes a file of the site\'s folder') }, async () => {
       const file = join(site.directory, 'site-description.json');
       const held = readFileSync(file, 'utf8');
       const replace = (text) => {
@@ -1604,7 +1606,7 @@ describe('a site in Compose', () => {
       assert.deepEqual(await becomes({ token: 404, listed: ['contact'] }), { token: 404, listed: ['contact'] }, 'gone with the file put back');
     });
 
-    test('is passed on by the web server with what ADR 0044 lists alone, and nothing kept holds the visitor\'s address or browser', async () => {
+    test('is passed on by the web server with what ADR 0044 lists alone, and nothing kept holds the visitor\'s address or browser', { skip: machineNeeded('it puts a stand-in in the service\'s place') }, async () => {
       const standIn = `${site.name}-visitors-stand-in`;
       const echo = "require('node:http').createServer((asked, answer) => { asked.resume(); asked.on('end', () => answer.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(asked.headers))); }).listen(4200);";
       site.compose('stop', 'visitors');
@@ -1672,7 +1674,7 @@ describe('a site in Compose', () => {
       assert.equal(refused.json.retryAfter, seconds);
     });
 
-    test('shows the release\'s page that says the message was not sent while the service is stopped, and the page\'s own message with JavaScript', async () => {
+    test('shows the release\'s page that says the message was not sent while the service is stopped, and the page\'s own message with JavaScript', { skip: machineNeeded('it stops the service') }, async () => {
       site.compose('stop', 'visitors');
       try {
         const down = await toTheSite('POST', '/_konzilo/forms/contact', { headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...fromThePage() }, body: `_page=${encodeURIComponent(CONTACT)}&message=Hello` });
@@ -1786,7 +1788,7 @@ describe('a site in Compose', () => {
 
         const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download as CSV' }).click()]);
         assert.match(file.suggestedFilename(), /^consent-records-\d{4}-\d\d-\d\d\.csv$/);
-        const [header, ...rows] = readCsv(readFileSync(await file.path()).toString('utf8'), ',');
+        const [header, ...rows] = readCsv((await bytesOf(file)).toString('utf8'), ',');
         assert.deepEqual(header.slice(0, 3), ['Consent ID', 'Made at (UTC)', 'Consent revision']);
         const mine = rows.find((one) => one[0] === id);
         assert.ok(mine, 'the record is in the file');
@@ -1821,6 +1823,30 @@ describe('a site in Compose', () => {
       }
     });
 
+    // An original is private, and becomes public only through the intake and a build (ADR 0022).
+    test('gives nobody without a login an original from Git LFS, by any address it has', async () => {
+      const { path: original } = (await api(`${repository()}/contents/media`)).find(({ name }) => /\.(?:jpe?g|png|webp)$/.test(name));
+      const signedIn = { authorization: `token ${token}` };
+      const pointer = await (await get(`${site.origin.git}/api/v1${repository()}/raw/${original}`, { headers: signedIn })).text();
+      const [, oid] = /^oid sha256:([0-9a-f]{64})$/m.exec(pointer);
+      const size = Number(/^size (\d+)$/m.exec(pointer)[1]);
+      const at = `${site.origin.git}/${site.name}/source`;
+      const lfs = { method: 'POST', headers: { accept: 'application/vnd.git-lfs+json', 'content-type': 'application/vnd.git-lfs+json' }, body: JSON.stringify({ operation: 'download', transfers: ['basic'], objects: [{ oid, size }] }) };
+      const byAddress = {
+        'its object': [`${at}.git/info/lfs/objects/${oid}`],
+        'a download asked for': [`${at}.git/info/lfs/objects/batch`, lfs],
+        'its file': [`${at}/media/branch/main/${original}`],
+        'its file by the API': [`${site.origin.git}/api/v1${repository()}/media/${original}`],
+      };
+      for (const [what, [address, init]] of Object.entries(byAddress)) {
+        const answer = await get(address, { redirect: 'manual', ...init });
+        assert.ok([401, 404].includes(answer.status), `${what} without a login: ${answer.status}`);
+      }
+      const held = await get(byAddress['its file by the API'][0], { headers: signedIn });
+      assert.equal(held.status, 200, 'it is there, for who may read it');
+      assert.equal((await held.arrayBuffer()).byteLength, size);
+    });
+
     test('tells nobody how publishing stands who may not write', async () => {
       assert.equal((await get(`${site.origin.admin}/_konzilo/status`)).status, 401);
       assert.equal((await get(`${site.origin.admin}/_konzilo/status`, { headers: { authorization: 'token nothing-at-all' } })).status, 401);
@@ -1838,7 +1864,7 @@ describe('a site in Compose', () => {
 
     // What the public host answers at an address, without following it, once it answers this.
     const answeredWith = async (address, status, { within = 15_000 } = {}) => {
-      const deadline = Date.now() + within;
+      const deadline = Date.now() + waits(within);
       for (;;) {
         const answer = await get(`${site.origin.site}${address}`, { redirect: 'manual' });
         if (answer.status === status || Date.now() > deadline) return answer;
@@ -1928,7 +1954,7 @@ describe('a site in Compose', () => {
     // Search (ADR 0053): what is published, through the web server's route to Typesense, which
     // every build indexes and writes the route to. What a search answers, once it answers so.
     const searched = async (query, { within = 60_000, until = () => true } = {}) => {
-      const deadline = Date.now() + within;
+      const deadline = Date.now() + waits(within);
       for (;;) {
         const answer = await get(`${site.origin.site}/_konzilo/search?${new URLSearchParams({ page: '1', ...query })}`);
         const body = answer.status === 200 ? await answer.json() : null;
@@ -2024,7 +2050,7 @@ describe('a site in Compose', () => {
       }
     });
 
-    test('shows the results on the search page, and says that search does not answer while Typesense is stopped, every other page still there', async () => {
+    test('shows the results on the search page, and says that search does not answer while Typesense is stopped, every other page still there', { skip: machineNeeded('it stops Typesense') }, async () => {
       const session = await openEditor('chromium', site);
       try {
         const { page } = session;
@@ -2109,7 +2135,7 @@ describe('a site in Compose', () => {
       await asAccount('PUT', `/teams/${teams.find(({ name }) => name === 'editors').id}/members/erik`, null, null);
       const { commit } = await saveFile(menu, withEntry('Forged by an Editor'), 'erik', { author: { name: 'anna', email: 'anna@localhost.invalid' }, committer: { name: 'anna', email: 'anna@localhost.invalid' } });
       assert.equal(commit.author.email, 'anna@localhost.invalid', 'the commit says it is the Admin\'s');
-      const deadline = Date.now() + 60_000;
+      const deadline = Date.now() + waits(60_000);
       let refusals = [];
       while (refusals.length === 0 && Date.now() < deadline) {
         ({ others: { refusals } } = await status());
@@ -2121,7 +2147,7 @@ describe('a site in Compose', () => {
       await saveFile(menu, withEntry('Saved by an Admin'), 'anna');
       assert.match(await onTheSite('/', 'Saved by an Admin'), /Saved by an Admin/);
       // Recorded only after the release is current.
-      const until = Date.now() + 10_000;
+      const until = Date.now() + waits(10_000);
       while ((await status()).others.refusals.length > 0 && Date.now() < until) await new Promise((go) => setTimeout(go, 200));
       assert.deepEqual((await status()).others.refusals, []);
     });
@@ -2154,14 +2180,14 @@ describe('a site in Compose', () => {
       assert.equal(await (await statusBecomes(file('eeeeeeeeeeee'), 'live')).status, 'live');
     }, { timeout: 180_000 });
 
-    test('finds a save by itself when the webhook never comes', async () => {
+    test('finds a save by itself when the webhook never comes', { skip: machineNeeded('it takes away the webhook, which only a start of the site makes again') }, async () => {
       for (const { id } of await api(`${repository()}/hooks`)) await asAccount('DELETE', `${repository()}/hooks/${id}`, null, null);
       await saveFile(file('ffffffffffff'), published('found-by-the-clock'), 'anna');
       assert.match(await onTheSite('/found-by-the-clock/', 'Plain words.', { within: 90_000 }), /Plain words\./);
     }, { timeout: 120_000 });
   });
 
-  describe('over its life', () => {
+  describe('over its life', { skip: machineNeeded('it stops and starts the site') }, () => {
     test('keeps a team to the source at a start, also one made when a team had every repository', async () => {
       const teams = await api(`/orgs/${site.name}/teams`);
       const editors = teams.find(({ name }) => name === 'editors');
@@ -2309,7 +2335,7 @@ describe('a site in Compose', () => {
 // Its documents too: each an entry of the document library, its original in LFS as an upload's, the
 // one a published report names published at its address by the first build, and the one only a
 // draft names at none.
-describe('a site with demo content of its own, in Compose', () => {
+describe('a site with demo content of its own, in Compose', { skip: machineNeeded('its site is seeded with content of its own') }, () => {
   let site;
   let token;
   let pdfs;
@@ -2412,7 +2438,7 @@ describe('a site with demo content of its own, in Compose', () => {
 // the first build. Both moments are whole minutes from one base, two minutes apart, so that a look
 // at the site and the content repository lies strictly between them, after the clock has looked at
 // the earlier one and a build it asked for then would have ended.
-describe('a site whose demo content holds a publishing set, in Compose', () => {
+describe('a site whose demo content holds a publishing set, in Compose', { skip: machineNeeded('its site is seeded with content of its own') }, () => {
   let site;
   let token;
   let moments;

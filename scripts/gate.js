@@ -53,6 +53,7 @@ import { lineOf, outcomeOf, selectFiles, summaryOf, took, wordsOf } from './gate
 import { collectReach, reachEnv, reachInputs, reachStore, storePath } from './gate-reach.js';
 import { lineIn, readOnly, recordAt, recordPath } from './gate-record.js';
 import { startSampler } from './gate-sampler.js';
+import { liveRunFor, owedSince } from './live-run.js';
 import { onPinnedNode } from './pinned-node.js';
 import { removeByName } from './teardown.js';
 import { takeTurn } from './turn.js';
@@ -299,5 +300,12 @@ if (overruns.length > 0 && !stoppedBy && !ended.interrupted && !ended.lost) {
     await runFiles({ selection: again, clone: first, env: { ...process.env, ...sampler.env, ...candidate.env() }, record: withBudgets(record, budgets, { second: true }), gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running, reach });
     return true;
   });
+}
+// The live run, where the change owes it and the environment names a lab (scripts/live-run.js).
+if (mode !== 'short' && !stoppedBy && !ended.interrupted) {
+  const { live } = owedSince({ cwd: root, head: full, runs: record.events(), parsers: parsersAt(first) });
+  const { run: starts, said } = liveRunFor({ owed: live, environment: process.env, release: mode === 'release' });
+  console.log(`\ngate: ${said}`);
+  if (starts) await phase('live run', async () => (await run('npm', ['run', 'server', '--', '--focus', 'live'], first)) || 'the live run failed');
 }
 end();

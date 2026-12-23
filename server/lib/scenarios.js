@@ -9,7 +9,7 @@
 //
 //   install    the installation checks through the launch: the line with no repository, on the
 //              built-in templates, from the candidate, the server, HTTPS, the first Admin, sign-in,
-//              save and publish in three engines, the tag manager
+//              save and publish in Chromium, the tag manager
 //   update     and an update within the major, to the patch after the candidate, after a backup,
 //              the site's files byte for byte as they were
 //   rollback   and a repository named later, whose developer's files take a newer major whose
@@ -24,6 +24,8 @@
 //              names an older major, refused
 //   site       the site test whole: and the data source
 //   budgets    the budgets of a site on the server type they were set on (server/budgets.test.js)
+//   live       the live run, the acceptance suite's live part, against the site the budgets are
+//              measured on, with the demo content alone (server/lib/live-part.js)
 
 const STAGES = ['install', 'update', 'rollback', 'restore', 'majors', 'rest'];
 
@@ -52,8 +54,6 @@ export const SITE_TESTS = Object.freeze({
   'a failed sign-in in the journal': { stage: 'install', on: [] },
   'the second start': { stage: 'install', on: [] },
   'the post published in chromium': { stage: 'install', on: ['the first Admin', 'the second start'] },
-  'the post published in firefox': { stage: 'install', on: ['the first Admin', 'the second start'] },
-  'the post published in webkit': { stage: 'install', on: ['the first Admin', 'the second start'] },
   'the image published': { stage: 'install', on: ['the first Admin', 'the post published in chromium'] },
   'the tag manager': { stage: 'install', on: ['the second start'] },
   'the update within the major': { stage: 'update', on: ['the first Admin', 'the post published in chromium', 'the tag manager'] },
@@ -73,7 +73,8 @@ export const SITE_TESTS = Object.freeze({
 // what }, the site whose names, the server, and what makes the data anew. An update keeps the web
 // server's data, whatever it takes, and so does a refused one, which changes nothing, and a start
 // of the whole project again; a scenario that starts one anew says so here, or the certificates'
-// count, and release.md's, would not follow it.
+// count, and release.md's, would not follow it. The live run asks the budgets' site, so it has none
+// of its own. Of the budgets' file, `part` is what a scenario runs, `measures` or `live`.
 export const SCENARIOS = Object.freeze({
   install: { files: ['site'], through: 'install', freshWebServers: [{ site: 'site', server: 'first', what: 'the install of the site, by the line' }] },
   update: { files: ['site'], through: 'update', freshWebServers: [] },
@@ -81,7 +82,8 @@ export const SCENARIOS = Object.freeze({
   restore: { files: ['site'], through: 'restore', freshWebServers: [{ site: 'site', server: 'second', what: 'the restore onto the second server, which takes the site\'s names' }] },
   majors: { files: ['site'], through: 'majors', freshWebServers: [] },
   site: { files: ['site'], through: 'rest', freshWebServers: [] },
-  budgets: { files: ['budgets'], through: null, freshWebServers: [{ site: 'budgets', server: 'budgets', what: 'the install of the budgets\' site, by the line' }] },
+  budgets: { files: ['budgets'], through: null, part: 'measures', freshWebServers: [{ site: 'budgets', server: 'budgets', what: 'the install of the budgets\' site, by the line' }] },
+  live: { files: ['budgets'], through: null, part: 'live', freshWebServers: [] },
 });
 
 // The focus `environment` names, KONZILO_SERVER_FOCUS, or null for every scenario.
@@ -93,12 +95,14 @@ export function focusFrom(environment) {
   return focus;
 }
 
-// Whether the focus `focus` leaves out the file `file`, `site` or `budgets`, or a site test of the
-// stage `stage`: false where it runs, else why it is skipped.
-export function outside(focus, file, stage) {
+// Whether the focus `focus` leaves out the file `file`, `site` or `budgets`, or of it `part`, a
+// stage of the site test, or the budgets' `measures` or their site's `live` run: false where it
+// runs, else why it is skipped.
+export function outside(focus, file, part) {
   if (focus === null) return false;
   const scenario = SCENARIOS[focus];
-  const runs = scenario.files.includes(file) && (file !== 'site' || STAGES.indexOf(stage) <= STAGES.indexOf(scenario.through));
+  const holds = file === 'site' ? STAGES.indexOf(part) <= STAGES.indexOf(scenario.through) : part === undefined || part === scenario.part;
+  const runs = scenario.files.includes(file) && holds;
   return runs ? false : `outside the focused check of ${focus}, which certifies no release`;
 }
 
