@@ -24,11 +24,13 @@ import { takeTurn } from '../../scripts/turn.js';
 import { candidateOf, takenFrom } from './candidate-images.js';
 import { freshCode, openEditor, seeded, signIn as signInThrough, throughForgejo, usedCode } from './editor.js';
 import { watchSite } from './failure-watch.js';
+import { liveCopy, machineNeeded } from './live-copy.js';
+import { liveSite } from './live-site.js';
 import { readReach, withReach } from './reach.js';
 import { BUILDER_FILES, namingFiles, stepsOfStart } from './start-steps.js';
 import { freePort, freePortNow, startOnFreePorts } from './taken-port.js';
 
-export { freshCode, openEditor, seeded, throughForgejo, usedCode };
+export { freshCode, machineNeeded, openEditor, seeded, throughForgejo, usedCode };
 
 const core = fileURLToPath(new URL('../../', import.meta.url));
 // The checkout, which a site of the suite runs as the release in use, its images built from it.
@@ -131,7 +133,12 @@ export function newSiteIn(within, name, { templates = 'own' } = {}) {
 // `people`: the site's people, as its `.env` lists them in `KONZILO_PEOPLE`, else the one Admin.
 // `localHost`: the local name the copy goes by, as its `.env` sets it in `KONZILO_LOCAL_HOST`,
 // else none, and `localhost` (ADR 0002). `templates`: its templates, as newSiteIn() takes them.
+//
+// Where the environment names a live copy (live-copy.js), it gives that in place of a site of its
+// own, the same object with `live: true`, with its own name, host and templates, and with `people`
+// on it (live-site.js).
 export async function makeSite({ name = `accept-${process.pid}`, people, localHost, templates = 'own' } = {}) {
+  if (liveCopy) return liveSite(liveCopy, { people });
   await takeTurn();
   const from = Date.now();
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-acceptance-')));

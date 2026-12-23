@@ -1,11 +1,12 @@
 // The live copy the acceptance suite runs against in place of a site of its own in Compose
 // (acceptance/lib/live-copy.js, ADR 0014): the file KONZILO_LIVE_COPY names, what is refused in it,
-// how a test says that it needs the machine, which addresses a browser may open there, and how long
-// a test waits there (acceptance/lib/waits.js).
+// how a test says that it needs the machine, which addresses a browser may open there, how long
+// a test waits there (acceptance/lib/waits.js), and the site a test is given there, the same object
+// as for Compose (acceptance/lib/site.js).
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -124,15 +125,15 @@ const suiteSays = (lines, environment, { as = environment.KONZILO_LIVE_COPY ? [A
 
 // Each wait's own limit, and what takes longer than it and less than three times as long.
 const WAITS = {
-  'a state waited for': ['const begun = Date.now();', 'await until(\'a moment\', () => Date.now() - begun > 1500, { within: 1000 });'],
-  'a deadline a test counts itself': ['assert.ok(waits(1000) > 1500);'],
-  'a test\'s own limit': ['test(\'slow\', { timeout: 1000 }, () => pause(1500));'],
-  'the limit of a test in a suite': ['describe(\'a suite\', () => { test(\'slow\', { timeout: 1000 }, () => pause(1500)); });'],
+  'a state waited for': ['const begun = Date.now();', 'await until(\'a moment\', () => Date.now() - begun > 900, { within: 500 });'],
+  'a deadline a test counts itself': ['assert.ok(waits(500) > 900);'],
+  'a test\'s own limit': ['test(\'slow\', { timeout: 500 }, () => pause(900));'],
+  'the limit of a test in a suite': ['describe(\'a suite\', () => { test(\'slow\', { timeout: 500 }, () => pause(900)); });'],
   'a wait of Playwright\'s': [
-    'const server = createServer((asked, answer) => setTimeout(() => answer.end(\'late\'), 1500)).listen(0, \'127.0.0.1\');',
+    'const server = createServer((asked, answer) => setTimeout(() => answer.end(\'late\'), 900)).listen(0, \'127.0.0.1\');',
     'await new Promise((go) => server.once(\'listening\', go));',
     'const api = await request.newContext();',
-    'try { await api.get(`http://127.0.0.1:${server.address().port}/`, { timeout: 1000 }); } finally { await api.dispose(); server.closeAllConnections(); server.close(); }',
+    'try { await api.get(`http://127.0.0.1:${server.address().port}/`, { timeout: 500 }); } finally { await api.dispose(); server.closeAllConnections(); server.close(); }',
   ],
 };
 for (const [what, lines] of Object.entries(WAITS)) {
@@ -147,4 +148,59 @@ test('a file of the suite run against a live copy by Node alone is refused, sinc
   const { status, said } = await suiteSays(['test(\'any\', () => {});'], named(COPY), { as: [] });
   assert.notEqual(status, 0);
   assert.match(said, /npm run acceptance/);
+});
+
+// A server whose operator is this machine's shell and whose Compose is a script that keeps each
+// call, its arguments and what it is handed, and answers as `konzilo-code` and `cat` would.
+const server = () => {
+  const calls = join(folder, `calls-${made += 1}`);
+  const compose = join(folder, `compose-${made}.sh`);
+  writeFileSync(compose, [
+    `printf '%s\\n' "$*" >> ${calls}`,
+    'case "$*" in',
+    `  *"--entrypoint node seed"*) cat >> ${calls} ;;`,
+    '  *" code ebba") echo 123456 ;;',
+    '  *" code anna") echo 654321 ;;',
+    '  *"code /state/instance-token") echo a-token ;;',
+    '  *) echo "no such command" >&2; exit 3 ;;',
+    'esac',
+  ].join('\n'));
+  return { called: () => readFileSync(calls, 'utf8'), env: named({ ...COPY, operator: ['sh', '-c'], compose: `sh ${compose}` }) };
+};
+const SITE_MODULE = `import { makeSite, seeded } from ${JSON.stringify(fileURLToPath(new URL('../acceptance/lib/site.js', import.meta.url)))};`;
+
+test('makeSite() gives a test the live copy as it gives it a site of its own, with live: true', async () => {
+  const { env, called } = server();
+  const { status, said } = await suiteSays([
+    SITE_MODULE,
+    'test(\'a site\', async () => {',
+    '  const site = await makeSite({ name: \'accept-share\', people: \'anna:admin,ebba:editor\' });',
+    '  assert.equal(site.live, true);',
+    '  assert.equal(site.name, \'acme\', \'the site\\\'s own name, whatever the test would call one of its own\');',
+    `  assert.deepEqual(site.origin, ${JSON.stringify({ ...COPY.origins, mail: COPY.mailbox })});`,
+    '  assert.equal(site.code(\'ebba\'), \'123456\');',
+    '  assert.equal(site.code(), \'654321\', \'the account a test signs in as where it names no one\');',
+    '  assert.equal(site.state(\'instance-token\'), \'a-token\');',
+    `  assert.equal(seeded(site, 'ebba').password, ${JSON.stringify(COPY.password)});`,
+    '  assert.throws(() => site.compose(\'stop\', \'web\'), /no such command/);',
+    '  site.up(\'--build\');',
+    '  assert.deepEqual(site.remove(), []);',
+    '});',
+  ], env);
+  assert.equal(status, 0, said);
+  assert.match(called(), /--entrypoint node seed/, 'its people are made there');
+  assert.match(called(), /anna:admin,ebba:editor/);
+  assert.doesNotMatch(called(), /^(?:up|down)/m, 'it stands already, and whoever made it removes it');
+});
+
+test('on a live copy what only a site on this machine has is refused, naming how a test says that it needs it', async () => {
+  const uses = ['site.directory', 'site.env.KONZILO_LAUNCHED = \'1\'', 'site.set(\'KONZILO_LAUNCHED\', \'1\')', 'site.move(\'site\')'];
+  const { status, said } = await suiteSays([
+    SITE_MODULE,
+    'test(\'a site\', async () => {',
+    '  const site = await makeSite();',
+    ...uses.map((use) => `  await assert.rejects(async () => ${use}, /machineNeeded\\(/);`),
+    '});',
+  ], server().env);
+  assert.equal(status, 0, said);
 });
