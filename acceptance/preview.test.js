@@ -17,7 +17,7 @@ import { after, before, describe, test } from 'node:test';
 import { DRAWN_MESSAGE } from '../src/cms/preview/paths.js';
 import { idOf } from '../src/demo-source.js';
 import { sharp } from '../tests/lib/images.js';
-import { ENGINES, openNew } from './lib/editor.js';
+import { ENGINES, errorsMet, openNew, reported } from './lib/editor.js';
 import { framesWhile, isBlank } from './lib/frames.js';
 import { readOfPage, showing } from './lib/pane-page.js';
 import { freshCode, makeSite, openEditor, seeded, signIn, throughForgejo } from './lib/site.js';
@@ -616,6 +616,7 @@ describe('the live preview', () => {
           await openPost(page, ARTICLE_TITLE);
           await frameOf(page).getByRole('heading', { level: 1, name: ARTICLE_TITLE }).waitFor({ timeout: ON_THE_PAGE });
           console.log(`# ${engine}: a later form's page shown ${((Date.now() - later) / 1000).toFixed(1)} s after it was opened`);
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         } finally {
           await session.browser.close();
         }
@@ -885,6 +886,7 @@ describe('the live preview', () => {
       assert.equal(await frameOf(page).locator('konzilo-preview-toolbar').count(), 0, 'none in the pane');
       // Signed in to Forgejo, the editor's browser passes its sign-in without a word.
       const tab = await session.context.newPage();
+      session.watch(tab);
       try {
         await tab.goto(`${site.origin.preview}${ARTICLE}`);
         await tab.getByRole('heading', { level: 1, name: ARTICLE_TITLE }).waitFor({ timeout: 120_000 });
@@ -901,6 +903,7 @@ describe('the live preview', () => {
 
     test('leads from a term\'s page in a tab of its own to the term\'s form', async () => {
       const tab = await session.context.newPage();
+      session.watch(tab);
       try {
         await tab.goto(`${site.origin.preview}/category/meadows/`);
         await tab.getByRole('heading', { level: 1, name: 'Meadows' }).waitFor({ timeout: 120_000 });
@@ -933,6 +936,7 @@ describe('the live preview', () => {
       };
       const chosen = await save({ ...settings, startPage: { page: id } }, sha, 'Choose a start page');
       const tab = await session.context.newPage();
+      session.watch(tab);
       try {
         // The preview reads what is saved at most every ten seconds, so the form is opened again
         // until its pane shows the page where the choice puts it.
@@ -969,6 +973,10 @@ describe('the live preview', () => {
       assert.doesNotMatch(await answer.text(), /Words only this draft holds/);
       const held = await fetch(`${site.origin.site}/pages/`);
       assert.doesNotMatch(await held.text(), /Words only this draft holds/);
+    });
+
+    test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     });
   });
 
@@ -1010,6 +1018,10 @@ describe('the live preview', () => {
       assert.match(await refused.textContent(), /no page to show/);
       assert.match(await refused.textContent(), /headline/);
       assert.equal(await paneOf(page).locator('iframe').count(), 0);
+    });
+
+    test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     });
   });
 
@@ -1053,6 +1065,7 @@ describe('the live preview', () => {
           assert.ok(drawn.scrolled > 0, 'the page could be scrolled');
           assert.equal(drawn.now, drawn.scrolled);
           noEmptyFrame(drawn);
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         } finally {
           await session.browser.close();
         }
@@ -1120,6 +1133,10 @@ describe('the live preview', () => {
           await untilInPane(page, (frame) => frame.locator('aside.recommended-reading').getByText(FURTHER, { exact: true }), ON_THE_PAGE * 2);
           assert.equal(await showingInPane(page, (frame) => frame.locator('aside.recommended-reading').getByText(FURTHER, { exact: true })), 1);
           assert.equal(await momentInPane(), '2099-08-01T09:00:00Z');
+          // Until the pane has the new moment, the dev server may have the page drawn again at the
+          // old one, where the post is no longer out.
+          const atOld = `404 ${site.origin.preview}/the-harbours-to-come/?konzilo-moment=${encodeURIComponent(AT)}`;
+          assert.deepEqual(errorsMet(session.seen).filter((one) => one !== atOld), []);
           // The link is in the form's toolbar, wherever the preview stands.
           const live = page.getByRole('link', { name: 'Live preview', exact: true });
           assert.equal(await paneOf(page).getByRole('link', { name: 'Live preview', exact: true }).count(), 0, 'not in the pane');
@@ -1140,6 +1157,7 @@ describe('the live preview', () => {
             await viewIn(page, /beside/);
             if (!popup.isClosed()) await popup.waitForEvent('close');
           }
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         } finally {
           await session.browser.close();
         }
@@ -1167,6 +1185,7 @@ describe('the live preview', () => {
             await viewIn(page, /beside/);
             if (!popup.isClosed()) await popup.waitForEvent('close');
           }
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         } finally {
           await session.browser.close();
         }

@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { idOf } from '../src/demo-source.js';
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, reported } from './lib/editor.js';
 import { mailsTo } from './lib/mailbox.js';
 import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
@@ -190,6 +190,8 @@ describe('share links', () => {
       });
       await ebba.page.getByText('Only an Admin may see every share link of the site.').waitFor({ timeout: 30_000 });
       assert.equal(await ebba.page.getByRole('table').count(), 0);
+      // The page asks the service, whose refusal it tells the Editor.
+      assert.deepEqual(reported(ebba.seen), { outside: [], refused: [], errors: [`403 ${site.origin.admin}/_konzilo/shares`] });
     } finally {
       await ebba.browser.close();
     }
@@ -212,6 +214,11 @@ describe('share links', () => {
     await table.locator('tbody tr[data-share="revoked"]').waitFor({ timeout: 30_000 });
     assert.equal((await opening(secret)).status, 403, 'and it answers 403');
   }, { timeout: 300_000 });
+
+  test('the editor asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
+    assert.ok(editor, 'the editor is open');
+    assert.deepEqual(reported(editor.seen), { outside: [], refused: [], errors: [] });
+  });
 
   test('neither the web server\'s log nor the service\'s holds the secret, the cookie or the post', () => {
     assert.ok(link, 'a link was made');

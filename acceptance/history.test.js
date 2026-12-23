@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, errorsMet, reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 
@@ -117,7 +117,7 @@ describe('a form\'s revisions', () => {
 
       beforeEach(async () => {
         for (const { page } of [anna, ebba]) {
-          await page.goto(`${site.origin.admin}/#/collections/articles`);
+          await go(page, '#/collections/articles');
           await page.reload();
           await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
         }
@@ -233,12 +233,13 @@ describe('a form\'s revisions', () => {
           assert.equal(await dialog.getByRole('button', { name: /^Restore/ }).count(), 0);
           await dialog.getByRole('button', { name: 'Close' }).click();
         }
+        // The service refuses an Editor the lock of an Admin's form, by which the form knows whose it is.
+        assert.deepEqual(errorsMet(ebba.seen), ['settings%2Fsettings', 'menus%2Fmain'].map((form) => `403 ${site.origin.admin}/_konzilo/locks/${form}`));
       });
 
-      test('asks nothing outside this copy of the site, and breaks no policy', () => {
+      test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
         for (const session of [anna, ebba]) {
-          assert.deepEqual(session.seen.outside, []);
-          assert.deepEqual(session.seen.refused, []);
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         }
       });
     });

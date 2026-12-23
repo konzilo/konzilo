@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { idOf } from '../src/demo-source.js';
-import { DRAWN, iconOf, openNew } from './lib/editor.js';
+import { DRAWN, errorsMet, iconOf, openNew, reported } from './lib/editor.js';
 import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
 
 const ARTICLE = '/golden-harbours-and-the-harbour/';
@@ -108,6 +108,9 @@ describe('the link to the live preview', () => {
       assert.equal(await frameOf(page).getByRole('heading', { level: 1 }).count(), 0, 'the pane has shown nothing yet');
       assert.equal(await linkIn(page).getAttribute('href'), ownAddress());
       await thereAndBack(session);
+      // The address answers so, with a notice that loads itself again, for as long as the preview
+      // starts.
+      assert.deepEqual([...new Set(errorsMet(session.seen))], [`503 ${ownAddress()}`]);
     });
 
     test('leads from a post\'s form to its page in the same window, and back to the form by the preview\'s toolbar', async () => {
@@ -190,6 +193,10 @@ describe('the link to the live preview', () => {
       await link.click({ force: true });
       assert.equal(new URL(page.url()).origin, site.origin.admin, 'leads nowhere');
     });
+
+    test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
+    });
   });
 
   describe('to an Admin', () => {
@@ -227,6 +234,10 @@ describe('the link to the live preview', () => {
         assert.equal(new URL(page.url()).origin, site.origin.admin);
         await tab.close();
       }
+    });
+
+    test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     });
   });
 });
