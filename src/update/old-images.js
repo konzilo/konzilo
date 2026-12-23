@@ -1,69 +1,46 @@
 // The core's images a server lets go of (ADR 0013): a release's come to gigabytes, and one that takes
 // each release by itself would fill its disk with them. Those of the releases in use and of the
-// ones before them stay, since a bring-back needs them, and of one an unfinished update took; any
-// other release's go, a failed one's among them, by the digests its Compose files name, and nothing
-// else Docker holds: no other project's image, and never a prune. The digests are kept in the store,
-// since a release's own files go at the next command (src/launcher/store.js), and an image Docker
-// refuses to remove while a container uses it goes at a later update.
+// ones before them stay, since a bring-back needs them, and of one an unfinished update took; every
+// other image of the core's goes, by the names the releases' Compose files have for them, a failed
+// release's among them, and those of releases this server ran before it began to, whose files are gone.
+// Nothing else Docker holds does: no other project's image, and never a prune. An image Docker
+// refuses to remove while a container uses it, as another account's site may, goes at a later update.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { writeWhole } from '../launcher/files.js';
 import { coreOf, standingReleases, storedReleases } from '../launcher/store.js';
 import { lastWords } from './refusals.js';
 import { imagesIn, RELEASE_COMPOSE_FILES } from './release-images.js';
 
-// An image's reference without its tag, as Docker lists it by its digest.
+// An image's reference without its tag, as Docker lists it by its digest; and its name alone.
 const byDigest = (reference) => reference.replace(/:[^/@]+@/, '@');
+const nameOf = (reference) => byDigest(reference).split('@')[0];
 
-// The file the images of the releases the store has held are noted in, by the release.
-const notesOf = (store) => join(store, 'images.json');
+// The core's images of the release `version` in the store `store`, none where its files are gone.
+const imagesOf = (store, version) => imagesIn(RELEASE_COMPOSE_FILES.map((path) => join(coreOf(store, version), path)).filter((path) => existsSync(path)).map((path) => readFileSync(path, 'utf8'))).map(byDigest);
 
-// The core's images of each release the store holds, or has held while they were not all removed:
-// a version to its images, each by its digest.
-function knownImages(store) {
-  let known = {};
-  try {
-    known = JSON.parse(readFileSync(notesOf(store), 'utf8'));
-  } catch {
-    // None noted yet.
-  }
-  for (const version of storedReleases(store)) {
-    const files = RELEASE_COMPOSE_FILES.map((path) => join(coreOf(store, version), path)).filter((path) => existsSync(path));
-    known[version] = imagesIn(files.map((path) => readFileSync(path, 'utf8'))).map(byDigest);
-  }
-  return known;
-}
-
-// Removes from Docker, as `docker`, dockerOf()'s, reaches it, the core's images of each release the
-// store `store` knows that none of its sites needs, once an update has ended, however it did; `log`
-// is told how many. Nothing that goes wrong here fails an update: it is said, and tried again after
-// the next.
+// Removes from Docker, as `docker`, dockerOf()'s, reaches it, each image of the core's that none of the
+// sites of the store `store` needs, once an update has gone through, failed its trial or been brought
+// back; `log` is told how many. Nothing that goes wrong here fails an update: it is said, and tried
+// again after the next.
 export function removeOldImages({ store, docker, log }) {
   try {
-    const known = knownImages(store);
-    writeWhole(notesOf(store), `${JSON.stringify(known)}\n`);
     // This process holds the release it took, which it is done with.
     const { staying } = standingReleases(store, { but: process.pid });
-    const needed = new Set([...staying].flatMap((version) => known[version] ?? []));
-    const held = new Set(docker.images());
-    const old = [...new Set(Object.values(known).flat())].filter((reference) => !needed.has(reference) && held.has(reference));
+    const needed = new Set([...staying].flatMap((version) => imagesOf(store, version)));
+    const names = new Set(storedReleases(store).flatMap((version) => imagesOf(store, version)).map(nameOf));
     let removed = 0;
-    for (const reference of old) {
+    for (const reference of new Set(docker.images())) {
+      if (!names.has(nameOf(reference)) || needed.has(reference)) continue;
       try {
         docker.removeImage(reference);
-        held.delete(reference);
         removed += 1;
       } catch (error) {
         log(`the image ${reference}, of a release no longer needed, could not be removed, so it takes up room until a later update: ${lastWords(error)}`);
       }
     }
     if (removed > 0) log(`removed ${removed} ${removed === 1 ? 'image' : 'images'} of Konzilo's that no release in use here needs any more`);
-    // A release whose files are gone, and its images too, is noted no longer.
-    const stored = new Set(storedReleases(store));
-    const left = Object.entries(known).filter(([version, images]) => stored.has(version) || images.some((reference) => held.has(reference)));
-    writeWhole(notesOf(store), `${JSON.stringify(Object.fromEntries(left))}\n`);
   } catch (error) {
     log(`the images of earlier releases could not be removed, so they take up room until a later update: ${lastWords(error)}`);
   }
