@@ -323,9 +323,10 @@ test('the instruction says what each part is, how to run and check the site, and
 
 test('the instruction of a scrubbed archive says how people get in, and what an Admin enters again', () => {
   const text = instructionOf(manifest({ kind: 'scrubbed' }));
-  for (const said of ['holds no password', 'npx konzilo first-password <name>', 'choose their own password', 'sets up a second factor', 'a link', 'local copy', 'local-secrets/account-password', 'docker compose run --rm code <name>', '*Mail*', '*Sources*']) {
+  for (const said of ['holds no password', '`konzilo first-password <name>`', 'choose their own password', 'sets up a second factor', 'a link', 'local copy', 'local-secrets/account-password', '`konzilo code <name>`', '*Mail*', '*Sources*']) {
     assert.ok(text.includes(said), said);
   }
+  assert.doesNotMatch(text, /npx konzilo|docker compose /, 'a site\'s folder holds neither Konzilo\'s package nor a Compose file of its own');
   assert.ok(text.includes(`On a local copy, at ${LOCAL_NAMES}, `), 'the local names, as the core knows them');
   assert.ok(!text.includes('forgejo/keys/'), 'no keys');
   for (const one of [text, instructionOf(manifest()), instructionOf(manifest({ kind: 'release', holds: ['release'] }))]) {
