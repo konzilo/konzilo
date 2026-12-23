@@ -364,11 +364,14 @@ ${script}`);
       ({ proven: marked } = await trial.build(core, { to: change }));
       await trial.handOver(core);
     }, (words) => assert.fail(words));
-    assert.ok(Object.hasOwn(marked.steps, article), JSON.stringify(marked).slice(0, 300));
+    const stepped = Object.entries(marked.steps ?? {}).find(([path]) => path.startsWith('articles/'));
+    assert.ok(stepped, `the step changes an article: ${JSON.stringify(marked.steps)}`);
     git('reset', '--quiet', '--hard', change);
     site.compose('restart', 'builder');
     await until('build of what the step saved', () => idle() && record().outcome === 'live' && record().source !== marked.source, 300_000);
-    assert.match((await fileOf(article)).text, /^eyebrow: "?Marked/m);
+    const saved = await fileOf(stepped[0]);
+    assert.match(saved.text, /^eyebrow: "?Marked/m);
+    assert.equal(saved.sha, stepped[1], 'as the trial had it');
     // That a post is gone is told of only where the source is the trial's with the step's save on top.
     assert.deepEqual(await trial.lost(core, marked), []);
     assert.deepEqual(await trial.lost(core, { ...marked, posts: { ...marked.posts, 'articles/gone.md': 'a' } }), ['articles/gone.md is no longer there']);

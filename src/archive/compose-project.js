@@ -22,6 +22,9 @@ export class ProjectRefusal extends Refusal {}
 // carries, and the releases, of which it carries the one in use.
 export const CARRIED = Object.freeze(['forgejo-data', 'service-data', 'state', 'site-public']);
 
+// How long a container that is going already may take to go, in ms.
+const GOING = 30_000;
+
 // The origins the site answers on, as its builder is given them, in the order of its hosts.
 const ORIGINS = ['KONZILO_SITE_ORIGIN', 'KONZILO_ADMIN_ORIGIN', 'KONZILO_FORGEJO_ORIGIN', 'KONZILO_PREVIEW_ORIGIN'];
 
@@ -189,11 +192,19 @@ export function dockerOf({ folder, env: given = process.env, person }) {
       child.stdin.end();
     }),
     // What the project's one-off containers of `services` left, removed: the containers, and those of
-    // its `volumes` and `networks`, by their names in the project, that Docker has.
+    // its `volumes` and `networks`, by their names in the project, that Docker has. A container that
+    // is going already, as one does by itself once it has ended, is waited for, since Docker removes
+    // none twice, nor a volume that a container still has.
     sweep({ services, volumes, networks }) {
       const { name } = JSON.parse(must(['compose', 'config', '--format', 'json']));
-      const left = services.flatMap((service) => must(['ps', '--all', '--quiet', '--filter', `label=com.docker.compose.project=${name}`, '--filter', `label=com.docker.compose.service=${service}`]).split('\n').filter(Boolean));
-      if (left.length > 0) must(['rm', '--force', '--volumes', ...left]);
+      const containers = () => services.flatMap((service) => must(['ps', '--all', '--quiet', '--filter', `label=com.docker.compose.project=${name}`, '--filter', `label=com.docker.compose.service=${service}`]).split('\n').filter(Boolean));
+      const until = Date.now() + GOING;
+      for (let left = containers(); left.length > 0; left = containers()) {
+        const done = sync(['rm', '--force', '--volumes', ...left]);
+        if (done.status === 0) break;
+        if (Date.now() > until || !/is already in progress|No such container/.test(done.stderr)) throw failed('docker rm --force', done);
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+      }
       for (const [kind, names] of [['volume', volumes], ['network', networks]]) {
         const listed = must([kind, 'ls', '--format', '{{.Name}}']).split('\n');
         for (const one of names.map((given) => `${name}_${given}`)) if (listed.includes(one)) must([kind, 'rm', one]);
