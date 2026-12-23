@@ -2,7 +2,7 @@
 // takes them from (ADR 0013).
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -23,6 +23,32 @@ export const holdsCredentials = (address) => {
 // The remote a repository named by --repository is fetched as, beside the folder's own, until the
 // update has passed.
 export const NAMED = UPDATE_REMOTE;
+
+// What the builder leaves out of the site's folder at its top as it takes the site's code from it
+// (compose/builder/prepare-site.sh, src/site-code.js), the server's settings and secrets among it.
+const LEFT_OUT = ['node_modules', 'dist', '.astro', '.git', 'local-secrets', '.env', 'server.env', 'content', 'demo-content'];
+
+// Whether `path` can be laid in the folder `to` beside what is there: nothing is at it, and each folder
+// it is in, where it is there, is a folder of its own and no link, which may lead out of `to`.
+function isFree(to, path) {
+  const at = (one) => lstatSync(join(to, one), { throwIfNoEntry: false });
+  for (let parent = dirname(path); parent !== '.'; parent = dirname(parent)) if (at(parent) && !at(parent).isDirectory()) return false;
+  return at(path) === undefined;
+}
+
+// Lays the files `paths` of the site's folder `folder`, which its repository does not hold, in `to`,
+// where the files of a commit are, which stay as they are. One that cannot be read, or has gone
+// meanwhile, is passed over, as the builder's copy passes it over.
+function layBeside(folder, to, paths) {
+  for (const path of paths) {
+    if (!isFree(to, path)) continue;
+    try {
+      cpSync(join(folder, path), join(to, path), { recursive: true, verbatimSymlinks: true, preserveTimestamps: true, mode: constants.COPYFILE_FICLONE });
+    } catch (error) {
+      if (!['EACCES', 'EPERM', 'ENOENT'].includes(error.code)) throw error;
+    }
+  }
+}
 
 // Git in the site's folder `folder`, as the account `home` is the home of, whose SSH key reaches a
 // repository named by SSH.
@@ -85,7 +111,8 @@ export function gitOf(folder, { home = homedir() } = {}) {
     contains: (ancestor, commit) => quiet('merge-base', '--is-ancestor', ancestor, commit).status === 0,
     show: (commit, path) => run('show', `${commit}:${path}`),
     // Lays the files of `commit` in the folder `to`, made anew, as a checkout would, by an index of its
-    // own, the site's folder as it is.
+    // own, with those the site's folder holds beside its repository, which the builder takes too, the
+    // ones Git ignores among them; the site's folder stays as it is.
     filesAt: (commit, to) => {
       rmSync(to, { recursive: true, force: true });
       mkdirSync(to);
@@ -97,6 +124,8 @@ export function gitOf(folder, { home = homedir() } = {}) {
       } finally {
         rmSync(work, { recursive: true, force: true });
       }
+      const beside = runWith({ maxBuffer: 1 << 28 }, 'ls-files', '--others', '-z', '--', '.', ...LEFT_OUT.map((name) => `:(top,exclude,literal)${name}`));
+      layBeside(folder, to, beside.split('\0').filter(Boolean).map((path) => path.replace(/\/$/, '')));
     },
     forward: (commit) => run('merge', '--ff-only', '--quiet', commit),
     // Brings the folder, its branch and its files, to `commit`, whatever history it is of.

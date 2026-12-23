@@ -4,9 +4,9 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { TrialFailure, UpdateRefusal } from '../src/update/refusals.js';
@@ -74,6 +74,69 @@ test('builds with the site\'s files at the commit to be taken, in a folder of th
   assert.deepEqual(swept, ['trial-work trial-data']);
   // The rules are read by the new version's web server, from the trial's own volume.
   assert.deepEqual([asked[1].release, asked[1].words[0], asked[1].options.volumes], ['next', 'web', ['site_trial-work:/srv/trial:ro']]);
+});
+
+// The live builder takes the site's folder as it stands, what the repository does not hold among it,
+// such as a data file the server's own program writes; the update leaves that in place.
+test('lays what the folder holds beside its repository with the commit\'s files, but for what the live builder leaves out', () => {
+  const site = join(folder, 'with-untracked');
+  const to = join(folder, 'laid');
+  const git = (...args) => execFileSync('git', args, { cwd: site, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const write = (path, text) => {
+    mkdirSync(dirname(join(site, path)), { recursive: true });
+    writeFileSync(join(site, path), text);
+  };
+  const save = () => {
+    git('add', '.gitignore', 'src');
+    git('-c', 'user.name=Developer', '-c', 'user.email=developer@example.org', 'commit', '--quiet', '--message=A change');
+    return git('rev-parse', 'HEAD');
+  };
+  mkdirSync(site);
+  git('init', '--quiet', '--initial-branch=main');
+  write('.gitignore', '/data/\n');
+  write('src/page.astro', 'the page the site runs');
+  const from = save();
+  // The commit to be taken holds a file where the folder has one of its own, a file where the folder has
+  // a folder, and a link that leads out where it has another.
+  write('src/taken.txt', 'the commit\'s');
+  write('src/tools', 'a file');
+  mkdirSync(join(folder, 'elsewhere'));
+  symlinkSync(join(folder, 'elsewhere'), join(site, 'src/parts'));
+  const next = save();
+  git('checkout', '--quiet', from);
+  write('src/taken.txt', 'the folder\'s');
+  write('src/tools/one.js', 'not here');
+  write('src/parts/one.js', 'not there');
+  write('data/prices.csv', 'a file Git ignores');
+  write('src/extra.json', 'a file Git does not know');
+  write('src/dist/kept.js', 'below the top');
+  symlinkSync('prices.csv', join(site, 'data/latest.csv'));
+  write('vendor/theme/theme.css', 'a repository of its own');
+  execFileSync('git', ['init', '--quiet'], { cwd: join(site, 'vendor/theme') });
+  // What the live builder leaves out at the top, as its script and the program that calls it say.
+  const root = new URL('../', import.meta.url);
+  const leftOut = ['compose/builder/prepare-site.sh', 'src/site-code.js'].flatMap((path) => [...readFileSync(new URL(path, root), 'utf8').matchAll(/--exclude=\.\/([\w.-]+)[' ]/g)].map(([, name]) => name)).filter((name) => name !== '.git');
+  assert.ok(leftOut.includes('server.env') && leftOut.includes('local-secrets') && leftOut.includes('content') && leftOut.length >= 8, leftOut.join());
+  for (const name of leftOut) write(name.includes('env') ? name : `${name}/secret`, 'left out');
+
+  gitOf(site).filesAt(next, to);
+  const laid = Object.fromEntries(readdirSync(to, { recursive: true, withFileTypes: true }).filter((one) => !one.isDirectory() && !one.parentPath.includes('/.git')).map((one) => {
+    const path = join(one.parentPath, one.name);
+    return [relative(to, path), one.isSymbolicLink() ? `-> ${readlinkSync(path)}` : readFileSync(path, 'utf8')];
+  }));
+  assert.deepEqual(laid, {
+    '.gitignore': '/data/\n',
+    'data/latest.csv': '-> prices.csv',
+    'data/prices.csv': 'a file Git ignores',
+    'src/dist/kept.js': 'below the top',
+    'src/extra.json': 'a file Git does not know',
+    'src/page.astro': 'the page the site runs',
+    'src/parts': `-> ${join(folder, 'elsewhere')}`,
+    'src/taken.txt': 'the commit\'s',
+    'src/tools': 'a file',
+    'vendor/theme/theme.css': 'a repository of its own',
+  });
+  assert.deepEqual(readdirSync(join(folder, 'elsewhere')), [], 'nothing is written outside the folder');
 });
 
 test('fails with each thing that is worse, the rules the web server does not take among them, but not a source the version in use cannot load either', async () => {
