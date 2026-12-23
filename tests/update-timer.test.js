@@ -31,7 +31,7 @@ function given(t, start = {}) {
     for (const one of [folder, join(folder, 'run')]) chmodSync(one, 0o700);
     rmSync(folder, { recursive: true, force: true });
   });
-  const site = { settings: {}, releases: ['1.4.2'], inUse: '1.4.2', named: '1', failures: [], files: FILES, runs: true, builtIn: true, unfinished: null, restoring: null, held: null, mail: true, post: null, update: null, answers: [], forgejo: ['anna@example.org'], later: [], units: true, node: null, whole: null, ...start };
+  const site = { settings: {}, releases: ['1.4.2'], inUse: '1.4.2', named: '1', failures: [], files: FILES, runs: true, builtIn: true, unfinished: null, restoring: null, held: null, mail: true, post: null, update: null, answers: [], forgejo: ['anna@example.org'], later: [], units: true, node: null, whole: null, backup: null, ...start };
   const did = [];
   const told = [];
   const said = [];
@@ -66,6 +66,7 @@ function given(t, start = {}) {
       if (site.whole !== null) Object.assign(site, { unfinished: null, runs: true, inUse: site.whole });
       return site.whole;
     },
+    backup: () => site.backup,
     units: () => site.units,
     node: () => site.node,
     tidy: () => {
@@ -153,6 +154,58 @@ test('takes a minor in the window of the server\'s settings', async (t) => {
   assert.deepEqual((await at('03:30')).did, ['asked']);
   assert.deepEqual((await at('13:05')).did, ['asked', 'held', 'updated {"releaseOnly":true,"bound":null}', 'tidied']);
   assert.equal(site.inUse, '1.5.0');
+});
+
+// The state the backup's program writes, of a destination it is at rest at and of one whose backup has
+// run since the clock `since` of the same day, or none has, null.
+const backingUp = (since) => {
+  const [hours, minutes] = since?.split(':').map(Number) ?? [];
+  return { destinations: [{ number: 1, trying: null }, { number: 2, trying: since && new Date(2026, 11, 23, hours, minutes).toISOString() }], refused: [] };
+};
+
+test('leaves an update for a later tick while a backup is under way, says so once, and counts it as no try', async (t) => {
+  // Both begin at 03:00, as the levels and the window have it.
+  const { site, at, run } = given(t, { releases: ['1.5.0', '1.4.2'], update: '1.5.0', backup: backingUp('3:00') });
+  const [first, ...later] = await run('3:00', 5);
+  assert.deepEqual([first.status, first.did, first.told], [0, ['asked'], []], 'the site is not even held');
+  assert.match(first.said, /^Konzilo 1\.5\.0 is out, and waits for the backup that has been under way since [^\n]*$/);
+  assert.deepEqual(later, [QUIET, QUIET, QUIET, QUIET]);
+  site.backup = backingUp(null);
+  const after = await at('3:25');
+  assert.deepEqual([after.did, after.told], [['asked', 'held', 'updated {"releaseOnly":true,"bound":null}', 'tidied'], []]);
+  // The next night's is said anew.
+  Object.assign(site, { releases: ['1.6.0', '1.5.0'], update: '1.6.0', backup: backingUp('3:30') });
+  assert.match((await at('3:30')).said, /Konzilo 1\.6\.0 is out, and waits for the backup/);
+});
+
+test('waits two hours at the most for a backup, so that a first one that takes a day keeps no patch out', async (t) => {
+  const { run } = given(t, { ...PATCH, backup: backingUp('14:00') });
+  const ticks = await run('14:00', 26);
+  assert.deepEqual(ticks.flatMap(({ did }, one) => (did.includes(TOOK) ? [one * 5] : [])), [120]);
+  assert.deepEqual(ticks.flatMap(({ told }) => told), ['example.org now runs Konzilo 1.4.3']);
+});
+
+test('finishes an update left half done whatever the backup does, and is held back by no state it cannot read', async (t) => {
+  const half = given(t, { ...PATCH, unfinished: { ...MARK }, backup: backingUp('14:15'), update: () => {
+    Object.assign(half.site, { unfinished: null, inUse: '1.4.3' });
+    return { release: '1.4.3', updated: true };
+  } });
+  assert.ok((await half.at('14:20')).did.includes(TOOK));
+  for (const backup of [null, {}, 'none', { destinations: 'none' }, { destinations: [null, {}, { trying: 'soon' }, { trying: null }] }]) {
+    assert.ok((await given(t, { ...PATCH, backup }).at('14:20')).did.includes(TOOK), JSON.stringify(backup));
+  }
+});
+
+test('tells what there is to tell while an update waits for a backup, and waits for one begun as the site was being held', async (t) => {
+  const { site, at } = given(t, { ...PATCH, units: false, backup: backingUp('14:15') });
+  assert.deepEqual((await at('14:20')).told, ['example.org: the server’s setup needs to be renewed']);
+  assert.deepEqual(await at('14:25'), QUIET);
+  site.backup = null;
+  assert.ok((await at('14:30')).did.includes(TOOK));
+  const between = given(t, { ...PATCH, onHold: () => { between.site.backup = backingUp('14:20'); } });
+  const met = await between.at('14:20');
+  assert.deepEqual([met.status, met.did, met.told], [0, ['asked', 'held'], []]);
+  assert.match(met.said, /waits for the backup/);
 });
 
 test('tells the Admins at once why a new version failed its trial, and does not try it again', async (t) => {
