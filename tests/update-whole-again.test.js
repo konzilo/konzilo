@@ -19,7 +19,10 @@ function given(state, { up, head = FROM, stored = true, lost = [], since = [], .
   let mark = { ...MARK, ...state };
   const server = {
     core: '1.4.2', coreOf: (version) => version, composeFiles: () => [stored ? 'services:' : ''],
-    inUse: () => '1.4.2', hosts: () => ['example.org'], answering: async () => ['example.org'], dataVersions: () => DATA, failedReleases: () => [],
+    inUse: () => '1.4.2', hosts: () => ['example.org'], answering: async () => ['example.org'], failedReleases: () => [],
+    // Asked while the site runs, it may say what the version that runs has written.
+    dataVersions: () => assert.fail('the data is asked while the site runs'),
+    up: () => assert.fail('the whole site is started'), startBuilder: () => did.push('builder'),
     git: { head: () => head, contains: (one, at) => one === at, follow: () => did.push('follow'), unname: () => did.push('unname') },
     notUp: async (at, options) => {
       since.push([at, options.since]);
@@ -35,11 +38,13 @@ function given(state, { up, head = FROM, stored = true, lost = [], since = [], .
 }
 
 test('ends an update by a person whose version before runs again, its files back, keeps its backup and records what failed', async () => {
-  const back = given({ stopped: true, repository: true }, { up: '1.4.2' });
+  const back = given({ stopped: true, unmoved: true, repository: true, backup: { file: '/srv/konzilo/updates/www.konzilo' } }, { up: '1.4.2' });
+  const said = [];
   assert.equal(await back.looks(), true);
   assert.deepEqual([back.did, back.marked()], [[], true], 'looking changes nothing');
-  assert.equal(await back.end(), '1.4.2');
+  assert.equal(await back.end({ log: (line) => said.push(line) }), '1.4.2');
   assert.deepEqual([back.did, back.marked()], [['failed 1.4.3 true', 'unname'], false]);
+  assert.match(said.at(-1), /the backup taken before the update is the archive \/srv\/konzilo\/updates\/www\.konzilo$/);
   // With the backup taken in again, whole.
   assert.equal(await given({ stopped: true, failed: true, backIn: { moved: ['forgejo'], done: true } }, { up: '1.4.2' }).end(), '1.4.2');
 });
@@ -57,20 +62,31 @@ test('finishes one whose new version is up, the programs that read the site\'s f
 test('takes a site for whole on neither version where that would keep files, data or a release that do not go together', async () => {
   for (const [state, site] of [
     // The version before runs on the update's files, or was never stopped.
-    [{ stopped: true }, { up: '1.4.2', head: TO }],
-    [{}, { up: '1.4.2', head: TO }],
+    [{ stopped: true, unmoved: true }, { up: '1.4.2', head: TO }],
+    [{ unmoved: true }, { up: '1.4.2', head: TO }],
     // The new one runs though it failed, or on the files before it, or its own files are gone.
     [{ failed: true }, { up: '1.4.3', head: TO }],
     [{ stopped: true }, { up: '1.4.3' }],
     [{}, { up: '1.4.3', head: TO, stored: false }],
     // Another release has been taken since.
-    [{ stopped: true }, { up: '1.4.2', inUse: () => '1.4.1' }],
-    [{ stopped: true }, { up: '1.4.2', dataVersions: () => ({ ...DATA, service: 2 }) }],
-    [{ stopped: true }, { up: '1.4.2', dataVersions: () => { throw new Error('docker compose run failed (1): no space left on device'); } }],
+    [{ stopped: true, unmoved: true }, { up: '1.4.2', inUse: () => '1.4.1' }],
+    // Its data was not looked at with the site stopped, or had moved, the backup not taken in whole.
+    [{ stopped: true }, { up: '1.4.2' }],
+    [{ stopped: true, unheld: true }, { up: '1.4.2' }],
+    [{ stopped: true, unmoved: true, backIn: { moved: ['service'], done: false } }, { up: '1.4.2' }],
     // Docker says nothing.
-    [{ stopped: true }, { up: '1.4.2', notUp: async () => { throw new Error('docker compose config failed (1): x'); } }],
+    [{ stopped: true, unmoved: true }, { up: '1.4.2', notUp: async () => { throw new Error('docker compose config failed (1): x'); } }],
   ]) {
     const { did, marked, end } = given(state, site);
     assert.deepEqual([await end({ start: true }), did, marked()], [null, [], true], JSON.stringify([state, site]));
   }
+});
+
+test('starts the builder alone, and does not wait for it, where that is all a site lacks whose data is known to be right', async () => {
+  const BUILDER = async () => [{ said: 'builder stopped with status 255', again: true }];
+  const site = given({ stopped: true, unmoved: true }, { up: '1.4.2', notUp: BUILDER });
+  assert.deepEqual([await site.end(), site.did], [null, []], 'not where it is only looked at');
+  assert.deepEqual([await site.end({ start: true }), site.did, site.marked()], [null, ['builder'], true]);
+  const unknown = given({ stopped: true }, { up: '1.4.2', notUp: BUILDER });
+  assert.deepEqual([await unknown.end({ start: true }), unknown.did], [null, []]);
 });

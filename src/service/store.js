@@ -18,7 +18,9 @@
 // Each change to what it holds is one step in STEPS, taken once, in order, and counted in the
 // database's own `user_version`, so that a later duty adds a step of its own, such as a column of
 // the form's, and a database made before it is brought up to it at the next start. A suite builds
-// such a database from the steps before its own.
+// such a database from the steps before its own. A release that opens a database a later one has
+// taken further leaves the count as it is, so that no step is taken twice, and so that an update
+// that is undone sees that the data has moved (src/update/choice.js).
 
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -184,7 +186,7 @@ export function openStore(file) {
   try {
     const done = database.prepare('PRAGMA user_version').get().user_version;
     for (const [at, step] of STEPS.entries()) if (at >= done) database.exec(step);
-    database.exec(`PRAGMA user_version = ${STEPS.length}`);
+    database.exec(`PRAGMA user_version = ${Math.max(done, STEPS.length)}`);
     database.prepare("INSERT OR IGNORE INTO secret (name, value) VALUES ('key', ?)").run(randomBytes(32));
     database.exec('COMMIT');
   } catch (error) {

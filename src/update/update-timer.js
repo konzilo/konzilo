@@ -315,6 +315,15 @@ export async function tick(at, { now: moment = new Date(), log }) {
     else if (undone && !about.files) queue('broughtBack', { ...about, said });
   };
 
+  // Whether Docker says that some of the site runs.
+  const seenToRun = () => {
+    try {
+      return at.runs();
+    } catch {
+      return false;
+    }
+  };
+
   // Takes the release of `update`, or finishes or undoes the update `update.mark` was left by: whether
   // the images no longer needed may go.
   const take = async ({ mark = null, version = mark?.version ?? null, bound = 'minor' }) => {
@@ -358,14 +367,24 @@ export async function tick(at, { now: moment = new Date(), log }) {
         tellUp(about, from, { undone: true, said: error.why ?? error.message });
         return true;
       }
-      if (error instanceof UpdateFailure) {
+      const left = unfinished();
+      // One stopped by a fault of the server's own may be down only where nothing of the site is seen
+      // to run.
+      if (error instanceof UpdateFailure && !(error.what === 'unfinished' && seenToRun())) {
         notes.refused = null;
-        stillDown(unfinished() ?? { version }, about, error.why ?? error.message);
+        stillDown(left ?? { version }, about, error.why ?? error.message);
         return false;
+      }
+      if (!left && at.inUse() !== inUse) {
+        // The update had passed, and only what came after it failed.
+        tellUp(about, at.inUse());
+        status = 1;
+        return true;
       }
       const { refused, tell } = refusedAgain(notes.refused, { from: inUse, error, version: version ?? 'unreadable', patch: version !== null && !mark && minorOf(version) === minorOf(inUse), now });
       notes.refused = refused;
-      if (tell) queue(error.what === 'unfinished' ? 'interrupted' : 'stuck', { ...about, what: error.what, said: error.message });
+      // Only where no update is unfinished does the site run as before, which `stuck` says.
+      if (tell) queue(left || error.what === 'unfinished' ? 'interrupted' : 'stuck', { ...about, what: error.what, said: error.message });
       if (!known) status = 1;
       return false;
     }

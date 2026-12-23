@@ -391,6 +391,29 @@ test('says a fault of its own with where it happened, tries again later, and fai
   assert.deepEqual(broke.told, []);
 });
 
+test('tells of the version the site runs, and not that it runs as before, where a fault came once the update had passed, or before it has', async (t) => {
+  const passed = given(t, { ...PATCH, update: () => {
+    passed.site.inUse = '1.4.3';
+    throw new Error('write EPIPE');
+  } });
+  assert.deepEqual((await passed.run('14:20', 3)).map(({ told }) => told), [[], ['example.org now runs Konzilo 1.4.3'], []]);
+  // A fault past the switch is told of after a day, as any, but as an update that was interrupted.
+  const midway = given(t, { ...PATCH, update: () => {
+    midway.site.unfinished = { ...MARK };
+    throw new TypeError('x is not a function');
+  } });
+  const told = [];
+  for (let hour = 0; hour < 30; hour += 1) told.push(...(await midway.at(`${hour % 24}:00`, 23 + Math.floor(hour / 24))).told);
+  assert.deepEqual(told, ['example.org: an update was interrupted']);
+  // One a full disk stopped, where Docker does not even say what runs.
+  const full = given(t, { ...PATCH, update: () => {
+    full.site.unfinished = { ...MARK };
+    Object.defineProperty(full.site, 'runs', { get() { throw new Error('docker compose ps failed (1): no daemon'); } });
+    throw new UpdateFailure('the update did not finish, since the server\'s disk is full', { broughtBack: false, what: 'unfinished' });
+  } });
+  assert.deepEqual((await full.at('14:20')).told, ['example.org may be down: an update failed']);
+});
+
 // A site whose update failed, and whose version before does not come up again, `why` what stops it,
 // as src/update/stopped-update.js throws it, its mark left where it began.
 const MARK = { at: '2026-12-23T03:00:00Z', from: FILES, to: FILES, inUse: '1.4.2', version: '1.4.3' };
