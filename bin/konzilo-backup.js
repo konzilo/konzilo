@@ -56,7 +56,8 @@ import { ARCHIVE_WITHOUT_RELEASE, diagnostic, Unreadable, WITHOUT_RELEASE } from
 import { backupMarks, collectionFor, markOfCollection } from '../src/backup/marks.js';
 import { backupProgram } from '../src/backup/program.js';
 import { purgesFile, recordWith } from '../src/backup/purges.js';
-import { readySsh, resticOf } from '../src/backup/restic.js';
+import { readySsh, resticCalls, resticOf } from '../src/backup/restic.js';
+import { updateHeldIn } from '../src/backup/update-hold.js';
 import { buildControl } from '../src/build/record.js';
 import { siteDescriptionFileOf } from '../src/built-in-templates.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
@@ -98,9 +99,15 @@ function leave() {
   if (markOfCollection(builds, collection)) control.releaseBuildsIf(builds);
   rmSync(own, { recursive: true, force: true });
 }
+// The calls of restic's this run makes, and the program at its times, where this is it.
+const calls = resticCalls();
+let atTimes = null;
 for (const signal of ['SIGTERM', 'SIGINT']) {
-  process.on(signal, () => {
+  process.on(signal, async () => {
+    const ended = calls.end();
     leave();
+    atTimes?.stopped();
+    await ended;
     process.exit(128 + constants.signals[signal]);
   });
 }
@@ -119,7 +126,7 @@ async function ready() {
   await mkdir(HOME, { recursive: true });
 }
 
-const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site });
+const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site, running: calls });
 const numbered = (number) => {
   const destination = destinations.find((one) => String(one.number) === String(number));
   if (!destination) refused(`there is no destination ${number}: ${destinations.length === 0 ? 'the site names none' : `the site names ${destinations.map((one) => one.number).join(', ')}`}${refusals.length > 0 ? `, and refuses ${refusals.map(({ setting }) => setting).join(', ')}` : ''}`);
@@ -197,7 +204,7 @@ async function unsent() {
   return record;
 }
 
-const program = () => backupProgram({ destinations, refusals, timeZone: timeZone(), archive, resticFor, handedOver: HANDED_OVER, collectingSince: () => archivesInHandSince(WORK), writeState, recall, sweep: () => sweepLeft({ log: say }), log: say, warn: say });
+const program = () => backupProgram({ destinations, refusals, timeZone: timeZone(), archive, resticFor, handedOver: HANDED_OVER, collectingSince: () => archivesInHandSince(WORK), writeState, recall, sweep: () => sweepLeft({ log: say }), updating: () => updateHeldIn(FOLDERS.backupControl), log: say, warn: say });
 
 try {
   try {
@@ -209,7 +216,8 @@ try {
     throw error;
   }
   if (command === 'run') {
-    await program().run();
+    atTimes = program();
+    await atTimes.run();
   } else if (command === 'now') {
     const numbers = rest.filter((one) => one !== '--keep');
     const chosen = numbers.length > 0 ? numbers.map(numbered) : destinations;
