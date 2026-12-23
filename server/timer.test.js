@@ -269,8 +269,8 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
     assert.equal(await inUse(), PATCH, 'the minor waits for the window');
     assert.equal(await filesOf(), files, 'the site\'s files byte for byte as they were');
     assert.equal((await ask({ name: names.site, path: refused.address })).status, 200);
-    // The mail came by way of the SMTP password's file, which the timer mounts for the program that
-    // sends it, and which that could not have gone past unread.
+    // The program that sent the mail reads the SMTP password's file before anything else, and fails
+    // where it cannot, so this mail shows that it could, though the stand-in asks for no password.
     assert.equal(await quiet(`sed -n 's/^KONZILO_FORGEJO_SMTP_PASSWORD_FILE=//p' ${site}/server.env`), `${PLACES.secrets}/forgejo-smtp-password`);
     assert.equal(await quiet(`stat -c %a ${PLACES.secrets}/forgejo-smtp-password`), '640');
     run?.mark({ mark: 'reached', file: 'timer', ...(await reached(remote, PATCH)) });
