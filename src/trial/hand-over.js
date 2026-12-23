@@ -34,7 +34,10 @@ export async function handOver({ work, to, control, made, since }) {
   try {
     await rm(making, { recursive: true, force: true });
     await mkdir(making, { recursive: true });
-    const { ino } = await stat(making);
+    // Goes with the folder where a build lets go of it meanwhile, and does not come back with one made
+    // anew under its name, whose inode may be the same on Linux.
+    const begun = join(making, 'begun');
+    await writeFile(begun, '');
     await cp(join(siteFolderIn(work), 'dist'), join(making, TRIAL_PAGES), { recursive: true });
     const cache = join(siteFolderIn(work), ASTRO_CACHE);
     await mkdir(join(making, TRIAL_CACHE));
@@ -47,7 +50,8 @@ export async function handOver({ work, to, control, made, since }) {
     await writeFile(join(making, TRIAL_MADE), JSON.stringify(made));
     // A purge may have come while they were copied, or a build of the live site's ended, which lets
     // go of what is there.
-    if (purgedSince(work, control) || (await stat(making)).ino !== ino) return await nothing();
+    if (purgedSince(work, control) || !existsSync(begun)) return await nothing();
+    await rm(begun);
     await rm(join(to, TRIAL_FOLDER), { recursive: true, force: true });
     await rename(making, join(to, TRIAL_FOLDER));
   } catch (error) {
