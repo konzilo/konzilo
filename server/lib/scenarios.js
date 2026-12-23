@@ -32,7 +32,8 @@
 //   live       the live run, the acceptance suite's live part, against the site the budgets are
 //              measured on, with the demo content alone (server/lib/live-part.js)
 //   timer      the update timer (server/timer.test.js), which no other scenario runs, a release's
-//              run neither, since it waits for the timer's own ticks: a patch taken at once and a
+//              run neither, since it waits for the timer's own ticks, so that a release runs it
+//              beside that run (docs/agents/release.md): a patch taken at once and a
 //              minor in its window, what stands in the way of one told of once, a patch that fails
 //              its trial, a newer major told of, and the modes
 

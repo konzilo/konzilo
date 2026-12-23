@@ -11,7 +11,8 @@
 // run again. A test that stands on one that failed is skipped (server/lib/standing.js).
 //
 //   npm run server -- --focus timer             this file alone, the one way it is run, since it
-//                                               waits for the timer, about five minutes a tick
+//                                               waits for the timer, about five minutes a tick; a
+//                                               release runs it so too (docs/agents/release.md)
 //
 // with the environment server/site.test.js says, and always the staging CA. It removes the server and
 // its names whatever happened.
