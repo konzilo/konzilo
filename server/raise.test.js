@@ -85,8 +85,10 @@ describe('sites on servers of their own, raised from the release before', { skip
   let releases;
   let made;
   let repository;
-  // Each site by its design, once its server is made: { remote, names, address, tunnels, site,
-  // mailbox, ... }.
+  // Each site by its design: { names, address, tunnels, remote, site }, its hosts' names, its own
+  // release address, the ways to and from its server, the server and the site as raise/lib/filled.js
+  // takes one; { timed, path }, whether the release before has a timer and the path it takes; and
+  // { known, images, held }, the people it is read by, and what it ran and held before the raise.
   const sites = {};
   const lookups = lookupsOf({ file: 'raise', zoneName: () => lab.names.zone, note: (mark, line) => {
     run?.mark(mark);
@@ -202,7 +204,7 @@ describe('sites on servers of their own, raised from the release before', { skip
   };
   // Publishes `version` at the site's own release address.
   const publish = (one, version) => one.address.publish(`v${version}`);
-  // The other key's file, where the release raised to is signed by another than the server holds.
+  // The option that names the key of the release raised to, where the server holds another.
   const withKey = () => (readFileSync(releases.keys.to, 'utf8').trim() === readFileSync(releases.keys.before, 'utf8').trim() ? '' : ` --key ${PLACES.shared}/to.pub`);
 
   before(async () => {
