@@ -168,20 +168,23 @@ ${script}`);
     })();
     const line = 'A line saved while the trial runs.';
     let saved = null;
-    await trial.whole(async () => {
-      const result = await times.of('trial', () => trial.build(core, { to: null, onCopied: () => {
-        copied += 1;
-        saved = addLine(line);
-      } }));
-      proven = result.proven;
-      for (const [name, ms] of Object.entries(result.times)) times.add(`trial: ${name}`, ms);
-      await saved;
-      await until('page with the save, published by the version in use', () => shows(line));
-      assert.deepEqual(running(), before.running, 'nothing of the live site was started again');
-      await times.of('hand-over', () => trial.handOver(core));
-    }, (words) => assert.fail(words));
-    watching = false;
-    await watched;
+    try {
+      await trial.whole(async () => {
+        const result = await times.of('trial', () => trial.build(core, { to: null, onCopied: () => {
+          copied += 1;
+          saved = addLine(line);
+        } }));
+        proven = result.proven;
+        for (const [name, ms] of Object.entries(result.times)) times.add(`trial: ${name}`, ms);
+        await saved;
+        await until('page with the save, published by the version in use', () => shows(line));
+        assert.deepEqual(running(), before.running, 'nothing of the live site was started again');
+        await times.of('hand-over', () => trial.handOver(core));
+      }, (words) => assert.fail(words));
+    } finally {
+      watching = false;
+      await watched;
+    }
     t.diagnostic(`seconds: ${times.said()}; the most disk ${(most.disk / 1e9).toFixed(2)} GB, the most memory ${(most.memory / 1e9).toFixed(2)} GB`);
     assert.equal(copied, 1);
     assert.ok(Object.keys(proven.posts).includes(article), JSON.stringify(proven).slice(0, 300));
