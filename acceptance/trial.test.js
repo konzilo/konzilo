@@ -24,6 +24,7 @@ import { dockerOf } from '../src/archive/compose-project.js';
 import { TrialFailure } from '../src/update/refusals.js';
 import { gitOf } from '../src/update/site-git.js';
 import { stepTimes, trialOn } from '../src/update/trial.js';
+import { reported } from './lib/editor.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -344,6 +345,7 @@ ${script}`);
       assert.equal(await killed.broken(), true);
       await killed.end();
       assert.deepEqual(left(), []);
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] }, 'and the editor, with no save of its own, meets nothing of all this but the notice');
     } finally {
       await session.browser.close();
     }
