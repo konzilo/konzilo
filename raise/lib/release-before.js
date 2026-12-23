@@ -4,13 +4,13 @@
 // anything of it is read; and the images a release's Compose files give each service.
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 
 import { parse } from 'yaml';
 
-import { AddressSilence, listedReleases, RELEASE_ADDRESS, whyUnfetched } from '../../src/launcher/address.js';
+import { AddressSilence, listedReleases, RELEASE_ADDRESS, releaseFiles, whyUnfetched } from '../../src/launcher/address.js';
 import { checkFile } from '../../src/launcher/signatures.js';
 
 const pause = (ms) => new Promise((go) => setTimeout(go, ms));
@@ -53,34 +53,40 @@ async function fetched(url) {
   throw new Unfetched(`${url} did not answer: it answered ${answer.status}`);
 }
 
-const LINE = 'konzilo-install.sh';
+// The line that installs a site, which a release attaches beside the files the launcher takes.
+export const LINE = 'konzilo-install.sh';
+const signed = (name) => [name, `${name}.sigstore.json`];
 
-// Takes `release`, as listedAgain() gives it, into the folder `into`: { version, listed, package,
-// core, line }. `listed` holds the release's files as a release address serves them, in
-// v<version>/ (tests/lib/launcher-releases.js); `package` its package unpacked, whose src/launcher/
-// is the command a person's computer has from that release; `core` its Compose files; and `line` a
-// folder with the line that installs a site at compose/konzilo-install.sh, as a checkout has it. The
-// line is beside the files the address names, as a release attaches it. A SignatureRefusal where a
-// file does not check against `key`, in PEM, and nothing is unpacked.
-export async function takeRelease({ release: { version, files }, into, key, say = () => {}, wait }) {
-  const listed = join(into, 'listed');
+// Takes `release`, as listedAgain() gives it, with its line, which is beside the files the address
+// names, into v<version>/ in the folder `listed`, as a release address serves it
+// (tests/lib/launcher-releases.js).
+export async function takeRelease({ release: { version, files }, listed, say = () => {}, wait }) {
   const at = join(listed, `v${version}`);
   mkdirSync(at, { recursive: true });
-  const compose = `konzilo-compose-${version}.tgz`;
-  const every = { ...files };
-  for (const name of [LINE, `${LINE}.sigstore.json`]) every[name] = new URL(name, files[compose]).href;
+  const beside = files[releaseFiles(version)[0]];
+  const every = { ...files, ...Object.fromEntries(signed(LINE).map((name) => [name, new URL(name, beside).href])) };
   for (const [name, url] of Object.entries(every)) writeFileSync(join(at, name), await again(() => fetched(url), { silent: (error) => error instanceof Unfetched, say, wait }));
-  for (const name of Object.keys(every).filter((one) => !one.endsWith('.sigstore.json'))) checkFile({ file: join(at, name), key });
+}
+
+// Checks the release `version` in the folder `listed` against `key`, in PEM, and unpacks it into the
+// folder `into`: { version, package, core, line }, `package` its package, whose src/launcher/ is the
+// command a person's computer has from that release; `core` its Compose files; and `line` a folder
+// with its line at compose/konzilo-install.sh, as a checkout has it. A SignatureRefusal where a file
+// does not check, and nothing is unpacked.
+export function unpackRelease({ version, listed, into, key }) {
+  const at = join(listed, `v${version}`);
+  const [pack, compose] = releaseFiles(version);
+  for (const name of [pack, compose, LINE]) checkFile({ file: join(at, name), key });
   const unpacked = (name, folder, ...more) => {
-    mkdirSync(folder);
+    mkdirSync(folder, { recursive: true });
     const done = spawnSync('tar', ['-x', '-z', '-f', join(at, name), '-C', folder, ...more], { encoding: 'utf8' });
     if (done.status !== 0) throw new Error(`cannot unpack ${name}: ${done.stderr}`);
     return folder;
   };
   const line = join(into, 'line');
   mkdirSync(join(line, 'compose'), { recursive: true });
-  writeFileSync(join(line, 'compose', LINE), readFileSync(join(at, LINE)));
-  return { version, listed, line, package: unpacked(`kntnt-konzilo-${version}.tgz`, join(into, 'package'), '--strip-components=1'), core: unpacked(compose, join(into, 'core')) };
+  copyFileSync(join(at, LINE), join(line, 'compose', LINE));
+  return { version, line, package: unpacked(pack, join(into, 'package'), '--strip-components=1'), core: unpacked(compose, join(into, 'core')) };
 }
 
 // The image of each service the release's Compose files in `core` have, by its name, each by its

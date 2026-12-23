@@ -9,15 +9,21 @@ import { compareVersions, majorOf, releaseToTake, versionOf } from '../../src/la
 export const releaseBefore = ({ listed, version }) => releaseToTake({ releases: listed.filter((one) => versionOf(one) && compareVersions(one, version) < 0), major: null, inUse: null });
 
 // The raise of a checkout whose versions are `versions`, its own and its stand-ins', as
-// server/lib/candidate.js gives them, with the releases `listed` out: { from, to, broken }, `to` the
-// release raised to, { version, role }, the candidate, or, where a release of the checkout's own
-// version is out already, as it is between two releases, that release raised to the stand-in of the
-// next major; and `broken` the stand-in that does not come up, by which a raise is brought back.
-export function raiseOf({ versions, listed }) {
-  if (listed.some((one) => versionOf(one) && compareVersions(one, versions.this) === 0)) return { from: versions.this, to: { version: versions.major, role: 'major' }, broken: versions.after };
+// server/lib/candidate.js gives them, with the releases `listed` out: { from, made, to, broken },
+// `from` the release before, which is fetched, `made` null; `to` the release raised to, { version,
+// role }, the candidate, or, where a release of the checkout's own version is out already, as it is
+// between two releases, that release raised to the stand-in of the next major; and `broken` the
+// stand-in that does not come up, by which a raise is brought back.
+//
+// `within`: the path within a major, which a release before of another major does not allow, proved
+// between what the checkout makes itself: the candidate, `made` its role, stands for the release
+// before, and is raised to the stand-in of its next patch.
+export function raiseOf({ versions, listed, within = false }) {
+  if (within) return { from: versions.this, made: 'candidate', to: { version: versions.patch, role: 'patch' }, broken: versions.after };
+  if (listed.some((one) => versionOf(one) && compareVersions(one, versions.this) === 0)) return { from: versions.this, made: null, to: { version: versions.major, role: 'major' }, broken: versions.after };
   const from = releaseBefore({ listed, version: versions.this });
   if (from === null) throw new Error(`there is no release before ${versions.this} to raise a site from: the release address lists ${listed.join(', ') || 'none'}`);
-  return { from, to: { version: versions.this, role: 'candidate' }, broken: versions.after };
+  return { from, made: null, to: { version: versions.this, role: 'candidate' }, broken: versions.after };
 }
 
 // The path a site takes from the release `from` to `to`, on the design `design`, `own` or `built-in`,

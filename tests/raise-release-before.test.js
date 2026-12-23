@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { listedAgain, takeRelease, wantedImages } from '../raise/lib/release-before.js';
+import { listedAgain, takeRelease, unpackRelease, wantedImages } from '../raise/lib/release-before.js';
 import { makeRelease, releaseAddress, signingKey } from './lib/launcher-releases.js';
 
 const VERSION = '0.43.1';
@@ -55,24 +55,27 @@ describe('the release before', () => {
     rmSync(folder, { recursive: true, force: true });
   });
 
-  test('is taken with the line that installs a site, each file beside its signature, checked, and its launcher and Compose files unpacked', async () => {
+  test('is taken with the line that installs a site, each file beside its signature, and unpacked once each checks: its launcher, its Compose files and its line', async () => {
     const [release] = await listedAgain({ address: address.address, say: assert.fail });
-    const into = join(folder, 'taken');
-    const taken = await takeRelease({ release, into, key: key.publicKey });
+    const listed = join(folder, 'taken/listed');
+    await takeRelease({ release, listed });
+    for (const name of [`kntnt-konzilo-${VERSION}.tgz`, `konzilo-compose-${VERSION}.tgz`, 'konzilo-install.sh']) for (const file of [name, `${name}.sigstore.json`]) assert.ok(existsSync(join(listed, `v${VERSION}`, file)), file);
+    const taken = unpackRelease({ version: VERSION, listed, into: join(folder, 'taken'), key: key.publicKey });
     assert.equal(taken.version, VERSION);
-    for (const name of [`kntnt-konzilo-${VERSION}.tgz`, `konzilo-compose-${VERSION}.tgz`, 'konzilo-install.sh']) for (const file of [name, `${name}.sigstore.json`]) assert.ok(existsSync(join(into, 'listed', `v${VERSION}`, file)), file);
     assert.equal(readFileSync(join(taken.line, 'compose/konzilo-install.sh'), 'utf8'), '#!/bin/bash\n');
     assert.ok(existsSync(join(taken.core, 'versions.env')));
     assert.equal(JSON.parse(readFileSync(join(taken.package, 'package.json'), 'utf8')).version, VERSION);
   });
 
-  test('is refused, and nothing of it unpacked, where a file is not the one that was signed', async () => {
+  test('is refused, and nothing of it unpacked, where a file is not the one that was signed, or another key signed it', async () => {
     const [release] = await listedAgain({ address: address.address, say: assert.fail });
-    appendFileSync(join(folder, 'out', `v${VERSION}`, 'konzilo-install.sh'), 'echo changed\n');
+    const listed = join(folder, 'refused/listed');
+    await takeRelease({ release, listed });
     const into = join(folder, 'refused');
-    await assert.rejects(takeRelease({ release, into, key: key.publicKey }), /konzilo-install\.sh does not match the bundle of its signature/);
+    assert.throws(() => unpackRelease({ version: VERSION, listed, into, key: signingKey().publicKey }), /is not signed by the key/);
+    appendFileSync(join(listed, `v${VERSION}`, 'konzilo-install.sh'), 'echo changed\n');
+    assert.throws(() => unpackRelease({ version: VERSION, listed, into, key: key.publicKey }), /konzilo-install\.sh does not match the bundle of its signature/);
     assert.equal(existsSync(join(into, 'package')), false);
-    await assert.rejects(takeRelease({ release, into: join(folder, 'other'), key: signingKey().publicKey }), /is not signed by the key/);
   });
 });
 

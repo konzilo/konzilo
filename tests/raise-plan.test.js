@@ -18,12 +18,16 @@ describe('the release before', () => {
 describe('a raise', () => {
   test('of a version not yet out goes to the candidate itself, from the release before', () => {
     const listed = ['0.43.1', '0.43.0'];
-    assert.deepEqual(raiseOf({ versions: versionsAfter('0.44.0'), listed }), { from: '0.43.1', to: { version: '0.44.0', role: 'candidate' }, broken: '0.45.1' });
-    assert.deepEqual(raiseOf({ versions: versionsAfter('0.43.2'), listed }), { from: '0.43.1', to: { version: '0.43.2', role: 'candidate' }, broken: '0.44.1' });
+    assert.deepEqual(raiseOf({ versions: versionsAfter('0.44.0'), listed }), { from: '0.43.1', made: null, to: { version: '0.44.0', role: 'candidate' }, broken: '0.45.1' });
+    assert.deepEqual(raiseOf({ versions: versionsAfter('0.43.2'), listed }), { from: '0.43.1', made: null, to: { version: '0.43.2', role: 'candidate' }, broken: '0.44.1' });
   });
 
   test('of a version that is out already, as between two releases, goes from that to the stand-in of the next major', () => {
-    assert.deepEqual(raiseOf({ versions: versionsAfter('0.43.1'), listed: ['0.43.1', '0.43.0'] }), { from: '0.43.1', to: { version: '0.44.0', role: 'major' }, broken: '0.44.1' });
+    assert.deepEqual(raiseOf({ versions: versionsAfter('0.43.1'), listed: ['0.43.1', '0.43.0'] }), { from: '0.43.1', made: null, to: { version: '0.44.0', role: 'major' }, broken: '0.44.1' });
+  });
+
+  test('within the major, asked for by name, goes from the candidate to the stand-in of its next patch, whatever is out', () => {
+    assert.deepEqual(raiseOf({ versions: versionsAfter('0.44.0'), listed: [], within: true }), { from: '0.44.0', made: 'candidate', to: { version: '0.44.1', role: 'patch' }, broken: '0.45.1' });
   });
 
   test('is refused where nothing is out before the version', () => {

@@ -12,8 +12,8 @@ const held = () => ({
     { login: 'rut', signsIn: true, reads: true, writes: false },
   ],
   posts: [
-    { path: 'articles/a1.md', text: '---\ntitle: One\n---\nWords.\n', address: '/one/', shown: true },
-    { path: 'articles/b2.md', text: '---\ntitle: Two\n---\nWords.\n', address: '/two/', shown: true },
+    { path: 'articles/a1.md', version: '1a', address: '/one/', shown: true },
+    { path: 'articles/b2.md', version: '2b', address: '/two/', shown: true },
   ],
   submissions: [{ id: 1, sentAt: '2026-01-02T03:04:05.000Z', language: 'en-GB', fields: [{ name: 'message', label: 'Message', value: 'Hello' }] }],
   consentRecords: [{ id: '00000000-0000-4000-8000-000000000001', chosen: '2026-01-02T03:04:05.000Z', control: 'accept', services: { film: true } }],
@@ -30,7 +30,7 @@ describe('what a raise keeps', () => {
   test('is everything the site held, where nothing changed, or something came to it', () => {
     assert.deepEqual(after(() => {}), []);
     assert.deepEqual(after((now) => {
-      now.posts.push({ path: 'articles/c3.md', text: 'New', address: '/three/', shown: true });
+      now.posts.push({ path: 'articles/c3.md', version: '3c', address: '/three/', shown: true });
       now.submissions.push({ id: 2, sentAt: '2026-01-03T00:00:00.000Z', language: 'en-GB', fields: [] });
       now.consentRecords[0].shown = { banner: {} };
     }), []);
@@ -48,7 +48,7 @@ describe('what a raise keeps', () => {
 
   test('tells of a post that is gone, whose source changed, or that visitors no longer meet', () => {
     assert.deepEqual(after((now) => now.posts.shift()), ['the post articles/a1.md is gone']);
-    assert.match(after((now) => { now.posts[0].text += 'More.\n'; }).join(), /^the post articles\/a1\.md has another text: /);
+    assert.deepEqual(after((now) => { now.posts[0].version = '9f'; }), ['the post articles/a1.md has another version: "9f", not "1a"']);
     assert.deepEqual(after((now) => { now.posts[1].shown = false; }), ['the post articles/b2.md has another shown: false, not true']);
   });
 
