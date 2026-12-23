@@ -162,7 +162,7 @@ test('builds a copy of the live site by the new version, passes one that is no w
   } });
   assert.deepEqual(trial.said, []);
   assert.equal(trial.seen.astro, 1);
-  assert.deepEqual(Object.keys(trial.proven).sort(), ['articles/aaaaaaaaaaaa.md', 'articles/bbbbbbbbbbbb.md']);
+  assert.deepEqual(Object.keys(trial.proven.posts).sort(), ['articles/aaaaaaaaaaaa.md', 'articles/bbbbbbbbbbbb.md']);
   assert.ok(let_go, 'the live site\'s builds go on once the copy is taken');
   assert.deepEqual({ record: readFileSync(join(it.live.control, 'published.json'), 'utf8'), release: releases(it.live.public).current(), log: it.logged().length }, before);
   assert.deepEqual(Object.keys(trial.times), ['copy', 'prepare', 'configure', 'build', 'sources']);

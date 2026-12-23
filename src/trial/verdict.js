@@ -90,13 +90,27 @@ export function verdictOn({ live, trial }) {
   return lost.length > 0 ? [...worse, { addresses: lost }] : worse;
 }
 
-// The version of each post of `record` that is live, by its file: what a trial that passed proved.
-export const provenIn = (record) => Object.fromEntries(Object.entries(record?.posts ?? {}).filter(([, { state }]) => state === 'live').map(([file, { version }]) => [file, version]));
+// What a trial that passed proved, by its build's record: { source, reason, posts }, the commit of the
+// source it built, why it made no site, as the live site's last build made none either, else null,
+// and the version of each post that is live, by its file.
+export const provenIn = (record) => ({
+  source: record?.source ?? null,
+  reason: record?.reason ?? null,
+  posts: Object.fromEntries(Object.entries(record?.posts ?? {}).filter(([, { state }]) => state === 'live').map(([file, { version }]) => [file, version])),
+});
 
-// The posts the new version lost at its first build on the live site, whose record is `record`, a
-// phrase each in British English: those whose version the trial proved, `proven`, as provenIn() gives them, that are
-// refused. A post saved after the trial's copy is at another version, and its refusal its own.
+// What the new version lost at its first build on the live site, whose record is `record`, of what
+// the trial `proven`, as provenIn() gives it, proved, a phrase each in British English: each post
+// that is refused at the version the trial built. A post saved after the trial's copy is at another
+// version, and its refusal its own; and only where the source is the very one the trial built is a
+// post that is gone, or a build that made no site, the new version's doing.
 export function lostSince(proven, record) {
   const posts = record?.posts ?? {};
-  return Object.entries(proven).filter(([file, version]) => posts[file]?.version === version && isRefused(posts[file])).map(([file]) => `${file} is refused: ${why(posts[file].refusals)}`);
+  const same = proven.source !== null && record?.source === proven.source;
+  if (same && record.reason && !sameReason(record.reason, proven.reason)) return [`the first build made no site: ${record.reason.reason ?? record.reason.name}`];
+  return Object.entries(proven.posts).flatMap(([file, version]) => {
+    const post = posts[file];
+    if (!post) return same ? [`${file} is no longer there`] : [];
+    return post.version === version && isRefused(post) ? [`${file} is refused: ${why(post.refusals)}`] : [];
+  });
 }

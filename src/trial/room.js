@@ -11,6 +11,9 @@ import { existsSync, readFileSync, statfsSync } from 'node:fs';
 const GIB = 2 ** 30;
 const MARGIN = GIB;
 const PLACES = 3;
+// What the images of a new version take of the disk before a trial of it, at the most: each image
+// anew, but for the layers it shares with the version the site runs.
+const IMAGES = 2 * GIB;
 const LEAST_MEMORY = GIB;
 const MEMORY_OF_A_POST = 1.5 * 2 ** 20;
 // What the trial's container may hold (compose.yaml), which no more helps.
@@ -19,13 +22,14 @@ const MOST_MEMORY = 3 * GIB;
 const shown = (bytes) => `${(bytes / 1e9).toFixed(1)} GB`;
 
 // Why there is no room for a trial build, or null where there is: `copied`, the size of what it
-// copies, `release`, that of the release in use, `posts`, how many the site has, and `free` and
-// `memory`, what the server has free of each, in bytes.
-export function noRoom({ copied, release, posts, free, memory }) {
-  const disk = copied + PLACES * release + MARGIN;
+// copies, `release`, that of the release in use, `posts`, how many the site has, `free` and
+// `memory`, what the server has free of each, in bytes, and `first`, whether the new version's
+// images are still to be fetched.
+export function noRoom({ copied, release, posts, free, memory, first = false }) {
+  const disk = copied + PLACES * release + MARGIN + (first ? IMAGES : 0);
   const held = Math.min(MOST_MEMORY, LEAST_MEMORY + posts * MEMORY_OF_A_POST);
   const lacking = [
-    ...(free < disk ? [`the trial build takes ${shown(disk)} of the server's disk for as long as it runs, and ${shown(free)} is free`] : []),
+    ...(free < disk ? [`${first ? 'the new version and its trial build take' : 'the trial build takes'} ${shown(disk)} of the server's disk, and ${shown(free)} is free`] : []),
     ...(memory < held ? [`the trial build takes ${shown(held)} of the server's memory, and ${shown(memory)} is free`] : []),
   ];
   return lacking.length === 0 ? null : lacking.join('; and ');

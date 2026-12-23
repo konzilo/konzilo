@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { lostSince, verdictOn, worseSaid } from '../src/trial/verdict.js';
+import { lostSince, provenIn, verdictOn, worseSaid } from '../src/trial/verdict.js';
 
 const V1 = '1'.repeat(40);
 const V2 = '2'.repeat(40);
@@ -106,7 +106,8 @@ test('passes anything on a site that has had no build', () => {
 });
 
 test('counts a post lost at the switch only where the version the trial proved is refused, not one saved after its copy', () => {
-  const proven = { 'articles/one.md': V1, 'articles/two.md': V1 };
+  const proven = provenIn(record({ 'articles/three.md': refused() }, { source: 'a'.repeat(40) }));
+  assert.deepEqual(proven, { source: 'a'.repeat(40), reason: null, posts: { 'articles/one.md': V1, 'articles/two.md': V1 } });
   assert.deepEqual(lostSince(proven, record()), []);
   assert.deepEqual(lostSince(proven, record({ 'articles/one.md': refused() })), ['articles/one.md is refused: the headline is too long']);
   assert.deepEqual(lostSince(proven, record({ 'articles/one.md': refused({ version: V2 }) })), []);
@@ -115,4 +116,17 @@ test('counts a post lost at the switch only where the version the trial proved i
   assert.deepEqual(lostSince(proven, { ...record(), posts: rest }), []);
   assert.deepEqual(lostSince(proven, record({ 'articles/three.md': refused() })), []);
   assert.deepEqual(lostSince(proven, null), []);
+});
+
+test('counts a post that is gone, and a build that makes no site, only where the first build built what the trial did', () => {
+  const at = (source, more = {}) => ({ ...record({}, more), source });
+  const [here, later] = ['a'.repeat(40), 'b'.repeat(40)];
+  const proven = provenIn(at(here));
+  const { 'articles/one.md': gone, ...rest } = posts();
+  assert.deepEqual(lostSince(proven, { ...at(here), posts: rest }), ['articles/one.md is no longer there']);
+  assert.deepEqual(lostSince(proven, { ...at(later), posts: rest }), []);
+  const reason = { name: 'failure.not-built', values: {}, reason: 'the site could not be built' };
+  assert.deepEqual(lostSince(proven, at(here, { reason })), ['the first build made no site: the site could not be built']);
+  assert.deepEqual(lostSince(proven, at(later, { reason })), []);
+  assert.deepEqual(lostSince(provenIn(at(here, { reason })), at(here, { reason })), [], 'as the live site\'s builds ended before');
 });

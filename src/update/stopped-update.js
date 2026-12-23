@@ -66,7 +66,7 @@ export const shownBackup = (backup) => (backup.file ? `the archive ${backup.file
 export const restoreLeft = (server, begun) => (begun?.backIn && !begun.backIn.done ? null : server.restoreUnfinished());
 
 // Forgejo's and the service's data, those of `moved` that moved forward, said.
-const partsSaid = (moved) => moved.map((part) => (part === 'forgejo' ? 'Forgejo\'s' : 'the service\'s')).join(' and ');
+export const partsSaid = (moved) => moved.map((part) => (part === 'forgejo' ? 'Forgejo\'s' : 'the service\'s')).join(' and ');
 
 // Waits until each of `hosts`, those of `server` that answered before an update, answers again, which
 // `log` says first: the words of each that does not.
@@ -116,7 +116,9 @@ async function whatIsDown(server, state, { log, opening, command, replace }) {
       down = failing.length > 0 ? failing : [{ said: lastWords(error) }];
     }
   }
-  return down.length > 0 ? down.map(({ said }) => said) : untilAnswered(server, state.hosts ?? server.hosts(), log);
+  if (down.length > 0) return down.map(({ said }) => said);
+  const silent = await untilAnswered(server, state.hosts ?? server.hosts(), log);
+  return silent.length > 0 || !state.proven ? silent : server.trial.lost(at, state.proven);
 }
 
 // Refuses, for `command`, to bring the site's files back to those before the update `state`, which
@@ -240,9 +242,10 @@ export function noteDown(write, unwritten, log) {
   }
 }
 
-// Records that `version` did not come up on the site of `server`, where it can, `files` the commit of
-// the site's files it was started with, and `why`, where they are known.
-export const noteFailed = (server, version, log, { files = null, why = null } = {}) => noteDown(() => server.recordFailed(version, { files, by: 'start', why }), `that Konzilo ${version} did not come up on this site could not be recorded, so a later import or restore may take it again`, log);
+// Records that `version` failed on the site of `server`, where it can, by its trial or as it was
+// started, `by`, `files` the commit of the site's files it was tried with, and `why`, where they are
+// known.
+export const noteFailed = (server, version, log, { files = null, by = 'start', why = null } = {}) => noteDown(() => server.recordFailed(version, { files, by, why }), by === 'start' ? `that Konzilo ${version} did not come up on this site could not be recorded, so a later import or restore may take it again` : `that Konzilo ${version} failed its trial could not be recorded, so it is tried again`, log);
 
 // Brings the previous version back, as the update `state`, as markUpdate() marked it, left the
 // site, `opening` what a failure's words open with: stops the new version, by the Compose files of

@@ -11,7 +11,8 @@
 # ceiling on the processor, so that a site takes what the server it runs on has, and a larger
 # server makes its work faster with no setting changed. What works in the background, `builder`,
 # `preview`, `sources`, `purge`, `backup` and `collect`, and on a server the data sources' proxy,
-# weighs 128, and every other container Docker's default, 1024, so that while the processors are
+# weighs 128, an update's trial build 64, less than the live site's own builds, and every other
+# container Docker's default, 1024, so that while the processors are
 # busy each of the others, the web server, `visitors`, Forgejo, which editors wait on, Typesense
 # and `editors` among them, gets several times the time of each of those, about five by the
 # weights Docker's runc makes of the two (ADR 0005), and a build takes what they leave free.
@@ -308,7 +309,7 @@ services:
       timeout: 3s
       retries: 300
     command: ["node", "/konzilo/bin/konzilo-builder.js"]
-    environment:
+    environment: &builder-environment
       KONZILO_SITE: ${KONZILO_SITE}
       KONZILO_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_SITE}
       KONZILO_SITE_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_SITE}
@@ -766,6 +767,73 @@ services:
       - purges-made:/purges-made
       - ${KONZILO_SITE_DIR:-.}:/site:ro
 
+  # An update's trial build beside the live site (ADR 0013), which `konzilo update` runs on a server
+  # by `docker compose run --rm trial`, by the images of the release to be tried: it builds a copy of
+  # the live site, whose builds it holds while it copies, in a work volume of its own, and says
+  # whether the site is any the worse for the new version (src/trial/). It reads the live site's work
+  # and pages read-only, holds no credential, and is in a network of its own with a way out, for the
+  # site's own packages alone. It asks no video's service anything. The site's files are those the
+  # update is to take, which it lays in a folder of their own where they move, and names as
+  # KONZILO_SITE_DIR to this container alone. Its volume, and the next service's, are removed once the
+  # trial has ended, however it ended.
+  trial:
+    <<: *hardened
+    build: *builder
+    image: konzilo-builder:${KONZILO_SITE}
+    profiles: [tools]
+    init: true
+    networks: [trial]
+    stop_grace_period: 1s
+    cpu_shares: 64
+    mem_limit: 3g
+    command: ["node", "/konzilo/bin/konzilo-trial.js", "build"]
+    environment:
+      <<: *builder-environment
+      KONZILO_VIDEO_SERVICES: "off"
+    volumes:
+      - trial-work:/work
+      - site-work:/live/work:ro
+      - site-public:/live/public:ro
+      - build-control:/live/control
+      - ${KONZILO_SITE_DIR:-.}:/site:ro
+
+  # The steps of an update that move Forgejo's or the service's data forward, proved on a copy of
+  # their databases before the live ones are touched (ADR 0013): `trial-data` makes the copy, and
+  # takes the service's steps on it, and `trial-forgejo` Forgejo's, by its own program, where the
+  # release brings another Forgejo. Neither has a network, and the copy goes before the trial build
+  # runs any of the site's code.
+  trial-data:
+    <<: *hardened
+    build: *backup-build
+    image: konzilo-backup:${KONZILO_SITE}
+    profiles: [tools]
+    init: true
+    network_mode: none
+    stop_grace_period: 1s
+    cpu_shares: 128
+    mem_limit: 1g
+    command: ["node", "/konzilo/bin/konzilo-trial-data.js", "copy"]
+    volumes:
+      - forgejo-data:/forgejo-data:ro
+      - service-data:/service-data
+      - trial-data:/trial-data
+  trial-forgejo:
+    <<: *hardened
+    image: data.forgejo.org/forgejo/forgejo:${FORGEJO}-rootless@sha256:${FORGEJO_DIGEST}
+    profiles: [tools]
+    network_mode: none
+    stop_grace_period: 1s
+    cpu_shares: 128
+    mem_limit: 1g
+    command: ["forgejo", "migrate"]
+    environment:
+      <<: *forgejo-environment
+      # No mail goes from it, and it gets no password.
+      FORGEJO__mailer__ENABLED: "false"
+      FORGEJO__mailer__PASSWD__FILE: /dev/null
+    volumes:
+      - trial-data:/var/lib/gitea
+
 # Files, since Compose can write no secret into a read-only container, and a secret
 # is never in the environment (ADR 0005). A local copy's passwords are known. Every person
 # the seed makes has account-password, unless the seed is given one of their own,
@@ -808,6 +876,8 @@ networks:
   backup:
   # A developer's own commands', with a way out and nothing else of the site's on it.
   develop:
+  # The trial build's way out, to the registry the site's own packages come from (ADR 0013).
+  trial:
 
 volumes:
   forgejo-data:
@@ -852,3 +922,7 @@ volumes:
   purges-made:
   # A developer's copy of the site's code, kept between runs for what it installed.
   develop-work:
+  # An update's trial (ADR 0013): the copy of the site it builds, and the copy of the databases its
+  # steps are proved on, neither of which outlives it.
+  trial-work:
+  trial-data:

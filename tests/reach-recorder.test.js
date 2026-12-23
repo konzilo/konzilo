@@ -244,8 +244,9 @@ test("what the builder reads of the core only to hash it, naming the site's code
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-  // The builder's hash of the site's code is still where the record looks for it.
-  assert.match(readFileSync(fileURLToPath(new URL('../bin/konzilo-builder.js', import.meta.url)), 'utf8'), /^function codeOf\(/m);
+  // The hash of the site's code is still the function the record looks for.
+  assert.match(readFileSync(fileURLToPath(new URL('../src/build/site-commands.js', import.meta.url)), 'utf8'), /^export function codeOf\(/m);
+  for (const caller of ['bin/konzilo-builder.js', 'src/trial/build.js']) assert.match(readFileSync(fileURLToPath(new URL(`../${caller}`, import.meta.url)), 'utf8'), /\bcodeOf\(/, caller);
 });
 
 test('npm copying the core into a site, the record of what a site was installed from, and the links to the image\'s core, record nothing', () => {

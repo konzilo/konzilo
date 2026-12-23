@@ -4,7 +4,24 @@
 import { Refusal } from '../archive/refusal.js';
 
 // What `start` or `update` will not do, said in plain words; nothing is changed where it is thrown.
-export class UpdateRefusal extends Refusal {}
+// `what` names what stands in the way, for the update timer, which meets the same refusal each time it
+// runs and tells of it once (ADR 0013), null where it is none of these:
+//
+//   room         no room for a trial on the server's disk or in its memory
+//   packages     the site's own packages could not be fetched for the trial
+//   copy         the live site could not be copied for the trial, as while a purge holds its builds
+//   backup       no backup was taken
+//   address      the release address does not answer
+//   release      the release, its signatures or its images could not be taken
+//   files        the site's files stand in the way, as where they were changed by hand
+//   down         the site is not running
+//   unfinished   an earlier update or restore has not finished, and needs a person
+export class UpdateRefusal extends Refusal {
+  constructor(message, { what = null } = {}) {
+    super(message);
+    this.what = what;
+  }
+}
 
 // An update whose new version did not come up, or that was stopped before it had passed, after the
 // previous one was brought back, `broughtBack`, or not.

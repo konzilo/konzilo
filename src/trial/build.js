@@ -98,8 +98,8 @@ export function answersIn(release) {
 
 // Runs the trial in the work folder `work` over the copy of the live site in `live`, as copyLive()
 // takes them, by the site's files in `site`: gives { worse, proven, made, times }, `worse` the
-// verdict's entries, none where it passed; `proven` the version of each post that is live in the
-// trial, by its file; `made` what the pages were made of, { fingerprint, code }, or null where it
+// verdict's entries, none where it passed; `proven` what the trial proved, as provenIn() of
+// verdict.js gives it, null where nothing was built; `made` what the pages were made of, { fingerprint, code }, or null where it
 // made none; and `times` how long each step took, in ms. It gives { skipped: true, worse: [] } where
 // the live site has had no build, which there is nothing to compare with. `prepare(work, site)`
 // prepares the site's code, throwing NotTried where its packages could not be fetched, `configure()` writes the editor's configuration for it, `describe()`
@@ -117,8 +117,8 @@ export async function trialBuild({ work, site, live, env, limit, commands, prepa
   };
   const was = await timed('copy', () => copyLive({ live, work, ...held }));
   onCopied();
-  if (was === null) return { skipped: true, worse: [], proven: {}, made: null, times };
-  const failed = (what, error) => ({ worse: [ownFailure(what, error)], proven: {}, made: null, times });
+  if (was === null) return { skipped: true, worse: [], proven: null, made: null, times };
+  const failed = (what, error) => ({ worse: [ownFailure(what, error)], proven: null, made: null, times });
   try {
     await timed('prepare', () => prepare(work, site));
   } catch (error) {

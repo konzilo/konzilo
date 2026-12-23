@@ -296,6 +296,9 @@ const ORIGINS = {
   // The hosts an archive names, which the backup writes into each (ADR 0006, ADR 0099).
   backup: { KONZILO_SITE_ORIGIN: 'site', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview' },
 };
+// An update's trial builds for the origins the builder builds for (ADR 0013).
+ORIGINS.trial = ORIGINS.builder;
+ORIGINS['trial-forgejo'] = ORIGINS.forgejo;
 const PORTS = { site: '4401', admin: '4402', git: '4403', preview: '4404', mail: '4405' };
 // The four hosts the web server answers on, beside the local mailbox's page.
 const HOSTS = ['site', 'admin', 'git', 'preview'];
@@ -542,7 +545,10 @@ test('holds no container to a ceiling on the processor, weighs the background be
   }
   const BACKGROUND = ['builder', 'preview', 'sources', 'sources-proxy', 'purge', 'backup', 'collect'];
   for (const name of BACKGROUND) assert.equal(all[name].cpu_shares, 128, `${name} works in the background`);
-  for (const [name, service] of Object.entries(all)) if (!BACKGROUND.includes(name)) assert.equal(service.cpu_shares, 1024, `${name} weighs Docker's default`);
+  // An update's trial weighs less than the live site's own builds, and the proof of its data's steps
+  // as much (ADR 0013).
+  for (const [name, weight] of [['trial', 64], ['trial-data', 128], ['trial-forgejo', 128]]) assert.equal(all[name].cpu_shares, weight, name);
+  for (const [name, service] of Object.entries(all)) if (!BACKGROUND.includes(name) && !name.startsWith('trial')) assert.equal(service.cpu_shares, 1024, `${name} weighs Docker's default`);
 });
 
 // The git host's part of the Caddyfile, Forgejo's, whose handles run in order.
@@ -702,7 +708,7 @@ test('runs the service for visitors in a container of its own, which the web ser
   // an export (ADR 0099).
   for (const backup of ['backup', 'collect']) assert.match(blocks[backup], /^ {6}- site-public:\/public:ro$/m, backup);
   for (const [name, block] of Object.entries(blocks)) {
-    if (!['web', 'builder', 'visitors', 'editors', 'backup', 'collect'].includes(name)) assert.doesNotMatch(block, /site-public:/, name);
+    if (!['web', 'builder', 'visitors', 'editors', 'backup', 'collect', 'trial'].includes(name)) assert.doesNotMatch(block, /site-public:/, name);
   }
   // The site's folder, not its description alone: a mount of one file holds on to the file it was
   // made with, and a description replaced, as Git writes one, would never reach the service.
@@ -716,7 +722,8 @@ test('runs the service for visitors in a container of its own, which the web ser
   for (const [name, block] of Object.entries(blocks)) {
     if (!['web', 'visitors'].includes(name)) assert.doesNotMatch(block, /^ {4}networks:.*visitors/m, name);
     // The backup copies it by SQLite's backup API, as the service writes it (ADR 0099).
-    if (!['visitors', 'editors', 'backup', 'collect'].includes(name)) assert.doesNotMatch(block, /service-data:/, name);
+    // An update's trial copies it likewise, to prove its steps on the copy (ADR 0013).
+    if (!['visitors', 'editors', 'backup', 'collect', 'trial-data'].includes(name)) assert.doesNotMatch(block, /service-data:/, name);
   }
   // A volume takes its first owner from the folder it is mounted on.
   assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/service-data\b[^\n]*&& chown 1000:1000 [^\n]*\/service-data\b/);
