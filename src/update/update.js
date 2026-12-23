@@ -377,7 +377,7 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     },
     // Says to the backup's program that the update has ended, so that its next backup lets go of the
     // snapshots its level no longer keeps, as none does from the update's own backup on
-    // (program.js). Where that program does not run, they stay until the next update says so.
+    // (program.js). Where that program does not run, they stay until the next start or update says so.
     keepNoLonger() {
       if (archives) return;
       try {

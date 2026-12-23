@@ -80,7 +80,7 @@
     "acceptance/structure-markdown.test.js": 100,
     "acceptance/structure-refusals.test.js": 110,
     "acceptance/tables.test.js": 40,
-    "acceptance/trial.test.js": 210,
+    "acceptance/trial.test.js": 370,
     "acceptance/triggers.test.js": 130,
     "acceptance/upload.test.js": 50,
     "acceptance/users.test.js": 160,

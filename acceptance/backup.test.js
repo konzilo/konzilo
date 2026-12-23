@@ -202,10 +202,19 @@ describe('a backup taken from within the project, and a restore that makes every
   }, { timeout: 120_000 });
 
   // The first of which makes up for the time above, so that no other is made for it.
-  test('stores almost nothing new in a second backup with nothing changed', async () => {
-    const now = () => JSON.parse(inBackup('node', '/konzilo/bin/konzilo-backup.js', 'now').trim().split('\n').at(-1)).destinations[0].last;
-    const first = now();
+  // It is taken as an update takes its own, so that none after it lets go of any snapshot until the
+  // update says that it has ended.
+  test('stores almost nothing new in a second backup with nothing changed, and lets go of no snapshot from the one an update took until the update has ended', async () => {
+    const now = (...args) => {
+      const done = spawnSync('docker', siteCompose(site.directory, ['exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now', ...args]), { cwd: site.directory, env: site.env, encoding: 'utf8' });
+      assert.equal(done.status, 0, done.stderr);
+      return { said: done.stderr, ...JSON.parse(done.stdout.trim().split('\n').at(-1)).destinations[0].last };
+    };
+    const first = now('--keep');
     const second = now();
+    assert.match(second.said, /every snapshot stays, since an update of the site has not ended/);
+    inBackup('node', '/konzilo/bin/konzilo-backup.js', 'let-go');
+    assert.equal(inBackup('ls', '/backup-control').trim(), 'state.json');
     const size = readArchiveSize();
     assert.ok(size > 24 << 20, `an archive of ${size} bytes, the original among them`);
     assert.ok(second.added < size / 10, `the second added ${second.added} bytes of an archive of ${size}, the first ${first.added}`);
