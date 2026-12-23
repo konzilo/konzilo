@@ -212,7 +212,8 @@ const program = () => backupProgram({ destinations, refusals, timeZone: timeZone
 
 try {
   try {
-    await ready();
+    // `let-go` reaches no destination, so one whose access cannot be read does not keep the mark.
+    if (command !== 'let-go') await ready();
   } catch (error) {
     // The program at its times says at each destination that it cannot start, before it ends, so
     // that the editor and the site's status address tell it, whatever Docker does with it next.

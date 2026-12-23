@@ -641,10 +641,14 @@ test('keeps a purge made after another run collected the archive it has yet to s
 test('says an SSH key file that is not there as a Unix program says a file it cannot read, after its name, and ends with 1', () => {
   const key = join(folder, 'bin-backup-key');
   writeFileSync(key, 'the backup\'s key\n');
-  const done = spawnSync(process.execPath, [fileURLToPath(new URL('../bin/konzilo-backup.js', import.meta.url)), 'snapshots', '1'], {
+  const run = (...command) => spawnSync(process.execPath, [fileURLToPath(new URL('../bin/konzilo-backup.js', import.meta.url)), ...command], {
     encoding: 'utf8',
     env: { PATH: process.env.PATH, KONZILO_SITE: 'acme', KONZILO_BACKUP_1: 'sftp:backup@example.org:/acme', KONZILO_BACKUP_KEY_FILE: key, KONZILO_BACKUP_SSH_KEY_FILE: join(folder, 'no-ssh-key'), KONZILO_BACKUP_KNOWN_HOSTS_FILE: join(folder, 'no-known-hosts') },
   });
+  const done = run('snapshots', '1');
   assert.equal(done.status, 1, done.stderr);
   assert.equal(done.stderr, `konzilo-backup: ${join(folder, 'no-ssh-key')}: No such file or directory\n`, 'no stack, as no fault of its own code');
+  // What an update says as it ends reaches no destination.
+  const letGo = run('let-go');
+  assert.deepEqual([letGo.status, letGo.stderr], [0, '']);
 });
