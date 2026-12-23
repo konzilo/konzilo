@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -134,7 +135,10 @@ if (compose) {
     if (command === 'down' && has('--volumes')) for (const name of readdirSync(volumes)) rmSync(join(volumes, name), { recursive: true });
   } else if (command === 'run' && has('/konzilo/bin/konzilo-data-versions.js')) process.stdout.write(`${JSON.stringify(dataVersions({ forgejo: join(volumes, 'acme_forgejo-data'), service: join(volumes, 'acme_service-data') }))}\n`);
   else if (command === 'run' && has('parts')) await parts();
-  else if (command === 'run' && trialOf >= 0) process.stdout.write(`${JSON.stringify(TRIAL[args[trialOf + 1]]())}\n`);
+  else if (command === 'run' && trialOf >= 0) {
+    const asked = args[trialOf + 1];
+    process.stdout.write(`${asked === 'build' ? `${JSON.stringify({ copied: true })}\n` : ''}${JSON.stringify(TRIAL[asked]())}\n`);
+  }
   else if (!['pull', 'logs'].includes(command)) fail(`the stand-in knows no docker compose ${args.join(' ')}`);
 } else if (command === 'inspect') {
   const one = held('containers.json').find(({ ID }) => ID === args.at(-1)) ?? fail(`no such container: ${args.at(-1)}`);
@@ -145,11 +149,12 @@ if (compose) {
   if (what === 'ls') process.stdout.write(readdirSync(volumes).map((one) => `${one}\n`).join(''));
   else if (what === 'create') mkdirSync(join(volumes, name));
   else rmSync(join(volumes, name), { recursive: true });
-} else if ((command === 'ps' && has('--filter')) || command === 'network') process.stdout.write('');
+} else if ((command === 'ps' && has('--filter')) || command === 'network' || command === 'image') process.stdout.write('');
 else if (command === 'run' && trialOf >= 0) {
-  // The hold of the saves, for as long as the command that asked for it runs.
+  // The hold of the saves, for as long as the command that asked for it runs, unbroken each time it
+  // asks.
   process.stdout.write('held\n');
-  await new Promise((go) => process.stdin.on('end', go).resume());
+  for await (const _ of createInterface({ input: process.stdin })) process.stdout.write('whole\n');
 } else if (command === 'run' && has('verify-attestation')) process.stdout.write(readFileSync(join(at, 'attested')));
 else if (command === 'run' && has('verify')) process.stdout.write('');
 else if (command === 'run' && has('-i')) {

@@ -15,7 +15,7 @@ import { lastWords } from './refusals.js';
 import { imagesIn, RELEASE_COMPOSE_FILES } from './release-images.js';
 
 // An image's reference without its tag, as Docker lists it by its digest.
-const byDigest = (reference) => reference.replace(/:[^/@]+@/, '@');
+export const byDigest = (reference) => reference.replace(/:[^/@]+@/, '@');
 
 // The file the images of the releases the store has held are noted in, by the release.
 const notesOf = (store) => join(store, 'images.json');
