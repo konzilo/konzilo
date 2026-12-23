@@ -14,6 +14,7 @@
 // and no engine's way with a page.
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
@@ -24,6 +25,18 @@ import { keptByTheMenus, savedAnew, savedAsTheyStand, savedCleared } from './lib
 import { reported } from './lib/editor.js';
 import { makeSite, sessionAs } from './lib/site.js';
 import { until } from './lib/waits.js';
+
+// The web server closes the connections that wait for a request as it takes new rules, which one
+// asked for at that moment meets: it is asked once more.
+const ask = async (url, init) => {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    if (!['ECONNRESET', 'UND_ERR_SOCKET'].includes(error.cause?.code)) throw error;
+    return fetch(url, init);
+  }
+};
+const hashOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 describe('every collection of the demo content, saved in the editor', () => {
   let site;
@@ -40,7 +53,7 @@ describe('every collection of the demo content, saved in the editor', () => {
     site.up('--build');
     const token = site.state('instance-token');
     const api = async (path) => {
-      const answer = await fetch(`${site.origin.git}/api/v1/repos/${site.name}/source/${path}`, { headers: { authorization: `token ${token}` } });
+      const answer = await ask(`${site.origin.git}/api/v1/repos/${site.name}/source/${path}`, { headers: { authorization: `token ${token}` } });
       assert.equal(answer.status, 200, path);
       return answer.json();
     };
@@ -50,7 +63,16 @@ describe('every collection of the demo content, saved in the editor', () => {
       return until(`the build of the source at ${head}`, () => {
         const now = record();
         return now.source === head ? now : null;
-      }, { within: 180_000, every: 250 });
+      }, { within: 180_000 });
+    };
+    // The pages of the release of the last build, each by its address with its hash. The web server
+    // takes a release's rules, and with them its pages, a second or two after it is out (ADR 0051),
+    // and answers with the release before until then.
+    let pages = {};
+    const pagesOf = ({ release }) => {
+      if (!release) return {};
+      const listed = site.compose('exec', '-T', 'web', 'sh', '-c', `cd /srv/site/releases/${release.name}/pages && find . -name index.html -exec sha256sum {} +`);
+      return Object.fromEntries(listed.trim().split('\n').map((line) => /^([0-9a-f]{64}) [ *]\.(\/.*)index\.html$/.exec(line).slice(1)).map(([hash, address]) => [address, hash]));
     };
     first = await built();
     // They are in Git LFS, and are no text to read.
@@ -78,12 +100,17 @@ describe('every collection of the demo content, saved in the editor', () => {
         } finally {
           site.compose('unpause', 'builder');
         }
-        return { result, record: await built() };
+        const record = await built();
+        pages = pagesOf(record);
+        return { result, record };
       },
-      get: async (address) => {
-        const answer = await fetch(new URL(address, site.origin.site));
-        return { status: answer.status, text: await answer.text() };
-      },
+      // The page as that release has it, or, where it has none, what is there.
+      get: (address) => until(`the page ${address} as the release that is out has it`, async () => {
+        const answer = await ask(new URL(address, site.origin.site));
+        const bytes = Buffer.from(await answer.arrayBuffer());
+        const released = pages[decodeURI(address)];
+        return released === undefined || hashOf(bytes) === released ? { status: answer.status, text: bytes.toString() } : null;
+      }),
     };
   });
 
