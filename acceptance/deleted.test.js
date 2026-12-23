@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, errorsMet, reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 
@@ -110,7 +110,7 @@ describe('the Deleted page', () => {
 
       beforeEach(async () => {
         for (const { page } of [anna, ebba]) {
-          await page.goto(`${site.origin.admin}/#/collections/articles`);
+          await go(page, '#/collections/articles');
           await page.reload();
           await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
         }
@@ -185,6 +185,8 @@ describe('the Deleted page', () => {
         const box = anna.page.getByRole('textbox', { name: 'Working name' });
         await box.waitFor({ timeout: 30_000 });
         assert.equal(await box.inputValue(), `Deleted ${engine}`);
+        // A restore takes the post out of its publishing set, and the site has no file of them.
+        assert.deepEqual(errorsMet(anna.seen), [`404 ${site.origin.git}/api/v1${repository()}/contents/publishing-sets.json?ref=main`]);
         const restored = (await fileOf(path)).text;
         assert.match(restored, /^status: "?draft"?$/m, 'a draft');
         assert.match(restored, new RegExp(`^title: Deleted ${engine}$`, 'm'));
@@ -213,10 +215,9 @@ describe('the Deleted page', () => {
         });
       }
 
-      test('asks nothing outside this copy of the site, and breaks no policy', () => {
+      test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
         for (const session of [anna, ebba]) {
-          assert.deepEqual(session.seen.outside, []);
-          assert.deepEqual(session.seen.refused, []);
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         }
       });
     });

@@ -196,6 +196,9 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
     }, [written, collection, id, tag]);
 
     React.useEffect(() => {
+      // A form closed as its pane was being drawn has taken the pane's frame with it, and a window
+      // without its frame has nothing to measure, and none of a browser's constructors.
+      if (!paneWindow.ResizeObserver) return undefined;
       paneDocument.body.style.margin = '0';
       const watched = holder.current;
       const measure = () => setSize({ width: watched.clientWidth, height: watched.clientHeight });

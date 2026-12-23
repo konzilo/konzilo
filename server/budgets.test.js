@@ -21,7 +21,10 @@
 //                          live preview has made its first run over the site since the last start,
 //                          with nothing else asked of it; the median of 21
 //
-// and reports each beside its limit. Around each sample of each measure, outside its time, it reads
+// and reports each beside its limit. Last, it updates the site to the patch after the candidate by
+// `konzilo update`, whose trial builds all of that content beside the live site (ADR 0013), and
+// records how long each step took and the most disk and memory the trial did, which no budget holds
+// (server/lib/update-steps.js). Around each sample of each measure, outside its time, it reads
 // what each container's cgroup says of it, the processor it took, in how many periods its ceiling
 // held it back and for how long, its memory peak and any memory killed, and the server's swap
 // (server/lib/readings.js), into the run's record, so that a ceiling can be judged by how much it
@@ -30,13 +33,18 @@
 // is then not the site's time alone. The type is never another: where no location has room for it, the test waits
 // and asks again, half an hour at most, and then fails (server/lib/lab.js); and where
 // KONZILO_TEST_SERVERS names another adapter than the one that makes it, or none, it measures
-// nothing and says why, so that the server test passes with any adapter (ADR 0003). It removes the
-// server and its names whatever happened.
+// nothing and says why, so that the server test passes with any adapter (ADR 0003).
+//
+// Then it runs the live run on the same site: the acceptance suite's live part, over HTTPS, with
+// the demo content alone, which it first takes the site back to (server/lib/live-part.js,
+// ADR 0014). It is here since this is the site with the demo content, and since a server of its
+// own would take five certificates more. It removes the server and its names whatever happened.
 //
 //   npm run server                                  with server/site.test.js, the demo content
 //   KONZILO_TEST_ARTICLES=1000 npm run server       at a release (docs/agents/release.md)
-//   npm run server -- --focus budgets               this file alone, a focused check, which
+//   npm run server -- --focus budgets               its measures alone, a focused check, which
 //                                                   certifies no release
+//   npm run server -- --focus live                  the live run alone, on a server of any type
 //
 // with the environment server/site.test.js says, KONZILO_TEST_CA=production among it at a release.
 // It writes the content on this machine while its server is made, named and reached, and installs
@@ -45,7 +53,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -53,27 +61,37 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { standInMail } from '../acceptance/lib/own-server.js';
+import { freePort } from '../acceptance/lib/taken-port.js';
 import { brokenBudget, budgetReport, readBudgets, serverBudgets } from '../scripts/budgets.js';
 import { givenRun } from '../scripts/gate-report.js';
 import { releaseAddress } from '../tests/lib/launcher-releases.js';
+import { serverBrowsers } from './lib/browsers.js';
 import { handedReleases, inputOf, THIS, VERSIONS } from './lib/candidate.js';
 import { siteNames } from './lib/certificates.js';
 import { budgetContent } from './lib/content.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
+import { copyFor, leftOutLine, PARTS, runPart, WITHIN } from './lib/live-part.js';
 import { heldBy, lookupsLine, lookupsOf } from './lib/lookups.js';
-import { compose, COMPOSE, install, PLACES, reached, upload } from './lib/prepare.js';
+import { asOwner, compose, COMPOSE, install, PLACES, reached, upload } from './lib/prepare.js';
 import { changeOf, heldBack, READ, readingsOf } from './lib/readings.js';
 import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/record.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, forgejoApi, removedOnce, together, until, wait } from './lib/run.js';
 import { focusFrom, outside, wantedReleases } from './lib/scenarios.js';
+import { buildOf, pushContent, sendContent } from './lib/source.js';
+import { noteUpdate, watchTrial } from './lib/update-steps.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
-// The budgets of the content measured, and the server type they were set on.
-const wanted = serverBudgets(readBudgets(), process.env);
+const focus = focusFrom(process.env);
+// The budgets of the content measured, and the server type they were set on. The live run by itself
+// measures none of them, so its site has the demo content alone, on a server of whichever type the
+// lab gives.
+const wanted = serverBudgets(readBudgets(), { ...process.env, ...(focus === 'live' ? { KONZILO_TEST_ARTICLES: '' } : {}) });
+const unmeasured = outside(focus, 'budgets', 'measures') || wanted.unmeasured || false;
+const TYPE = unmeasured ? null : wanted.type;
 
 const { production: PRODUCTION, directory: CA, roots: ROOTS, trusted: TRUSTED } = certificateAuthority(core, process.env);
 // What curl on the server checks a certificate against: the CA's roots alone, the staging roots the
@@ -83,48 +101,16 @@ const { production: PRODUCTION, directory: CA, roots: ROOTS, trusted: TRUSTED } 
 const CURL_ROOTS = `--cacert ${PLACES.test}/certificate-roots.pem`;
 const PRODUCTION_ROOTS = ['/etc/ssl/certs/ISRG_Root_X1.pem', '/etc/ssl/certs/ISRG_Root_X2.pem'];
 
-const focus = focusFrom(process.env);
 // The run's record, where the invocation gives one (scripts/server.js).
 const run = givenRun();
 const SITE = 'site';
 const STAND_IN = 'stand-in-mail';
 const ADMIN = { login: 'adam', name: 'Adam Admin', email: 'adam@example.org' };
-// Where the server keeps the content the test pushes, outside the site's folder, readable by the
-// containers' user; and where the push clones the source repository, on the server's disk, since
-// the container's temporary folder, in memory, holds less than the photographs twice over, as a
-// clone with them holds them.
 // The public key the line checks the images' signatures against, where another key than the core's
 // maintainers' signs them, as server/site.test.js has it.
 const PUBLIC_KEY = process.env.KONZILO_SIGNING_PUBLIC_KEY ? readFileSync(process.env.KONZILO_SIGNING_PUBLIC_KEY, 'utf8') : undefined;
-const CONTENT = '/var/tmp/konzilo-budget-content';
-const CLONE = '/var/tmp/konzilo-budget-clone';
 
-// Pushes the content in CONTENT to the site's source repository, in one commit, as the seed pushes a
-// local copy's demo content: from a container of the seed's own, in the web server's network, with
-// the instance's credential, each original by Git LFS, at the address an LFS answer names, which
-// the CA's roots the server's settings name are checked against, from a clone in CLONE. It says the
-// commit.
-const PUSH = [
-  'set -e',
-  'export HOME=/tmp/home GIT_TERMINAL_PROMPT=0',
-  'mkdir -p "$HOME"',
-  'if [ -n "${KONZILO_CERTIFICATE_ROOTS:-}" ]; then export GIT_SSL_CAINFO="$KONZILO_CERTIFICATE_ROOTS" GIT_SSL_CAPATH=/etc/ssl/certs; fi',
-  'export GIT_CONFIG_COUNT=4 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_KEY_1=user.name GIT_CONFIG_VALUE_1=Konzilo GIT_CONFIG_KEY_2=user.email GIT_CONFIG_VALUE_2=konzilo@localhost.invalid GIT_CONFIG_KEY_3=advice.ignoredHook GIT_CONFIG_VALUE_3=false',
-  'GIT_CONFIG_VALUE_0="Authorization: Basic $(printf \'konzilo:%s\' "$(cat /state/instance-token)" | base64 -w0)"',
-  'export GIT_CONFIG_VALUE_0',
-  `git clone --quiet http://forgejo:3000/${SITE}/source.git /clone/source`,
-  'cd /clone/source',
-  'git lfs install --local --skip-repo >/dev/null',
-  'cp -R /content/. .',
-  'git add --all',
-  'git commit --quiet --message="Add the content the budgets are measured against"',
-  // LFS's hooks are not installed, so LFS is pushed by name.
-  'git lfs push --all origin main >/dev/null',
-  'git push --quiet origin main',
-  'git rev-parse HEAD',
-].join('\n');
-
-describe(`the budgets of a site on a server of its own, with ${wanted.content}`, { skip: wanted.unmeasured ?? outside(focus, 'budgets') }, () => {
+describe(`the budgets of a site on a server of its own, with ${wanted.content}`, { skip: outside(focus, 'budgets') }, () => {
   // The run's own folder here: the server's key, and the content pushed to it.
   const work = mkdtempSync(join(tmpdir(), 'konzilo-budgets-test-'));
   const log = process.env.KONZILO_TEST_LOG || join(tmpdir(), `konzilo-budgets-test-${process.pid}.log`);
@@ -171,16 +157,6 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
   } });
   const ask = asking(TRUSTED, { find: lookups.find });
   const api = (method, path, body) => forgejoApi(ask, { name: names.git, token }, method, path, body);
-  // The record of the last build, as the builder keeps it, and a build of `commit`, once recorded.
-  const published = async () => JSON.parse(await compose(remote, site, 'exec -T builder cat /control/published.json', { quiet: true }));
-  const built = async (commit, within = 900_000) => {
-    const record = await until(`a build of ${commit}`, async () => {
-      const last = await published();
-      return last.source === commit && last;
-    }, within, 5000);
-    assert.equal(record.outcome, 'live', JSON.stringify(record));
-    return record;
-  };
   // The command that asks the public host for `path` on the server itself, as curl on its loopback,
   // over a new HTTPS connection, and writes `format`, curl's --write-out.
   const curl = (path, format) => `curl -s -o /dev/null --compressed ${CURL_ROOTS} --resolve ${names.site}:443:127.0.0.1 -w '${format}' https://${names.site}${path}`;
@@ -210,7 +186,14 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     assert.ok(broken === null, broken);
   };
 
+  // The live run's: the process of its part under way, and the tunnel to the browsers and the
+  // mailbox.
+  let part;
+  let tunnel;
+
   const removeAll = removedOnce(async () => {
+    part?.kill();
+    tunnel?.close();
     tunnelBack?.close();
     try {
       await making?.remove();
@@ -224,7 +207,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
   before(async () => {
     lab = labFrom(process.env, 'budgets');
     run?.mark({ mark: 'lab', file: 'budgets', label: lab.label });
-    say(`the log is ${log}; making ${lab.label} below ${lab.names.zone}, ${wanted.type} alone, with ${PRODUCTION ? 'Let\'s Encrypt\'s production' : 'Let\'s Encrypt\'s staging'} CA, and ${wanted.content}`);
+    say(`the log is ${log}; making ${lab.label} below ${lab.names.zone}, ${TYPE ? `${TYPE} alone` : lab.servers.where}, with ${PRODUCTION ? 'Let\'s Encrypt\'s production' : 'Let\'s Encrypt\'s staging'} CA, and ${wanted.content}`);
     making = makings(lab, { log: say });
     // The candidate, which the line installs the site from: the invocation's, made once for both
     // files, or, for this file run by itself, its own.
@@ -243,14 +226,14 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     // content and site description, which the candidate carries as this checkout holds them.
     say(`writing ${wanted.content} as source files, beside the server's making`);
     [{ articles }] = await together(() => setup('content', () => budgetContent({ site: join(core, 'site-template/files'), articles: wanted.articles, into: join(work, 'content') })), async () => {
-      server = await setup('server', () => making.server(lab.label, readFileSync(join(work, 'key.pub'), 'utf8').trim(), { ipv6: false, type: wanted.type }));
-      assert.equal(server.type, wanted.type);
+      server = await setup('server', () => making.server(lab.label, readFileSync(join(work, 'key.pub'), 'utf8').trim(), { ipv6: false, type: TYPE }));
+      if (TYPE) assert.equal(server.type, TYPE);
       await setup('names', () => making.point(Object.values(names), server.ipv4));
       remote = remoteServer({ address: server.ipv4, key: join(work, 'key'), knownHosts: join(work, 'known_hosts'), log });
       await setup('server', () => remote.reachable());
       await remote.run(`mkdir -p -m 0700 ${PLACES.test} && mkdir -p -m 0755 ${PLACES.shared}`, { quiet: true });
       // The stand-in SMTP server, the server's own Compose file, which server.env names.
-      await remote.write(`${PLACES.shared}/server-test.yaml`, ['services:', ...standInMail(), ''].join('\n'));
+      await remote.write(`${PLACES.shared}/server-test.yaml`, ['services:', ...standInMail({ page: '127.0.0.1:8025:8025' }), ''].join('\n'));
       if (ROOTS.length > 0) await remote.write(`${PLACES.test}/certificate-roots.pem`, TRUSTED.join('\n'));
       else await remote.run(`cat ${PRODUCTION_ROOTS.join(' ')} > ${PLACES.test}/certificate-roots.pem`, { quiet: true });
       tunnelBack = await remote.reverse({ [releases.port]: releases.port, [address.port]: address.port });
@@ -274,6 +257,8 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       '--backup', 'none',
       '--setting', `COMPOSE_FILE=${PLACES.shared}/server-test.yaml`,
       '--setting', `KONZILO_RELEASE_ADDRESS=${address.address}`,
+      // Nothing but the site itself runs beside a measure.
+      '--setting', 'KONZILO_AUTO_UPDATE=off',
     ], { publicKey: PUBLIC_KEY }));
     assert.equal(installed.status, 0, installed.said);
     run?.mark({ mark: 'reached', file: 'budgets', ...(await reached(remote, THIS)) });
@@ -284,20 +269,12 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     });
 
     say(`pushing ${wanted.content}, ${articles.length.toLocaleString('en-GB')} articles in all`);
-    await setup('upload', async () => {
-      await upload(remote, join(work, 'content'), ['.'], CONTENT);
-      await remote.run(`chmod -R a+rX ${CONTENT} && mkdir -p -m 1777 ${CLONE}`, { quiet: true });
-    });
+    await setup('upload', () => sendContent(remote, join(work, 'content')));
     const first = await reading();
     const pushed = Date.now();
-    const commit = await setup('push', async () => {
-      const said = (await compose(remote, site, `run --rm --no-deps -T --volume ${CONTENT}:/content:ro --volume ${CLONE}:/clone --entrypoint sh seed -s`, { input: PUSH })).trim().split('\n').at(-1);
-      await remote.run(`rm -rf ${CONTENT} ${CLONE}`, { quiet: true });
-      return said;
-    });
-    assert.match(commit, /^[0-9a-f]{40}$/);
+    const commit = await setup('push', () => pushContent(remote, SITE));
     say(`waiting for the first build of ${commit.slice(0, 8)}`);
-    await setup('first build', () => built(commit, 10_800_000));
+    await setup('first build', () => buildOf(remote, commit, { within: 10_800_000 }));
     await sampled('the first build', 1, (Date.now() - pushed) / 1000, first);
     say(`the first build with ${wanted.content} was public ${((Date.now() - pushed) / 60_000).toFixed(1)} min after the push`);
     // What a release holds on the disk, in megabytes of a million bytes, which ADR 0005 records
@@ -309,7 +286,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
 
   after(async () => {
     try {
-      for (const line of budgetReport(measured, wanted.limits)) say(`${line}${server ? `, with ${wanted.content}, on ${server.type} at ${server.location}` : ''}`);
+      for (const line of unmeasured ? [] : budgetReport(measured, wanted.limits)) say(`${line}${server ? `, with ${wanted.content}, on ${server.type} at ${server.location}` : ''}`);
       if (remote) {
         await cleanup('logs', () => compose(remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs\n${said}`), () => {}));
         // Each certificate the web server obtained, from the server's journal, which keeps a
@@ -331,7 +308,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     }
   }, { timeout: 600_000 });
 
-  test('holds the save to the public page to its budget', async () => {
+  test('holds the save to the public page to its budget', { skip: unmeasured }, async () => {
     const times = [];
     for (let n = 1; n <= 3; n += 1) {
       const marker = `Saved by the measure ${n} of ${lab.label}.`;
@@ -346,7 +323,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       say(`save ${n} was on the public page after ${times.at(-1).toFixed(1)} s`);
       await sampled('the save to the public page', n, times.at(-1), before, lookups.marks.slice(lookedUpBefore));
       // Its build recorded, before the next save.
-      await built(commit.sha);
+      await buildOf(remote, commit.sha);
     }
     measured.saveToPublicPageSeconds = median(times);
     taken('saveToPublicPageSeconds', measured.saveToPublicPageSeconds, times.length, 3);
@@ -357,7 +334,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
   // containerd, the page cache dropped, so that every image and volume is read from the disk again,
   // and Docker started; the clock runs from Docker answering. The test's stand-in SMTP server starts
   // first, outside the clock, since it is none of the site's.
-  test('holds the start to its budget', async () => {
+  test('holds the start to its budget', { skip: unmeasured }, async () => {
     const times = [];
     for (let n = 1; n <= 3; n += 1) {
       // Read before the containers stop; each starts in a new cgroup, read once the site is up,
@@ -386,7 +363,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     holds('startSeconds');
   }, { timeout: 3_600_000 });
 
-  test('holds the idle memory to its budget', async () => {
+  test('holds the idle memory to its budget', { skip: unmeasured }, async () => {
     const before = await reading();
     await wait(60_000);
     const samples = [];
@@ -402,12 +379,12 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     holds('idleMemoryMebibytes');
   }, { timeout: 600_000 });
 
-  // Last, once the site is at rest: left alone a while, so that no work a save left behind moves it,
+  // Last of the measures, once the site is at rest: left alone a while, so that no work a save left behind moves it,
   // and the live preview done with its first run over the site, which it begins anew at each start
   // and which makes a master of every photograph, for minutes with 1,000 articles, on every
   // processor the server has free. What a page takes while that run goes on is asked too, and said
   // beside the measure, which has the budget.
-  test('holds the first byte of a page to its budget', async () => {
+  test('holds the first byte of a page to its budget', { skip: unmeasured }, async () => {
     const asked = async () => (await onServer(saved.address, '%{http_code} %{time_starttransfer}', 21)).trim().split('\n').map((line) => {
       const [status, seconds] = line.split(' ');
       assert.equal(status, '200', line);
@@ -432,4 +409,75 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     taken('firstByteMilliseconds', measured.firstByteMilliseconds, times.length, 21);
     holds('firstByteMilliseconds');
   }, { timeout: 2_400_000 });
+
+  // The site is as it was at the last build, so the first build after the switch takes the trial's
+  // pages over.
+  test('updates the site, after a trial build of all its content beside it, and records the time of each step', { skip: unmeasured }, async () => {
+    const { patch } = VERSIONS;
+    address.publish(`v${patch}`);
+    say(`updating the site from ${THIS} to ${patch}`);
+    const done = `${PLACES.test}/updated`;
+    const watching = remote.run(watchTrial({ project: SITE, until: done }), { quiet: true });
+    const { status, said } = await asOwner(remote, 'konzilo update').finally(() => remote.run(`touch ${done}`, { quiet: true }));
+    const most = JSON.parse((await watching).trim().split('\n').at(-1));
+    assert.equal(status, 0, said);
+    assert.match(said, /passed its trial/);
+    say(noteUpdate(run, { file: 'budgets', version: patch, content: wanted.content, said, most }));
+    assert.equal((await ask({ name: names.site, path: saved.address })).status, 200);
+    assert.ok((await compose(remote, site, 'logs --no-log-prefix builder', { quiet: true })).split('\n').some((line) => line.startsWith('{') && JSON.parse(line).trial === true), 'the first build took the trial\'s pages over');
+  }, { timeout: 7_200_000 });
+
+  // The live run (server/lib/live-part.js), after the measures, which are of a site nobody asks.
+  describe('the acceptance suite against the site, over HTTPS', { skip: outside(focus, 'budgets', 'live') }, () => {
+    const copy = join(work, 'live-copy.json');
+    const parts = [];
+
+    before(async () => {
+      if (wanted.articles > 0) {
+        say('taking the site back to the demo content, which the suite\'s tests are of');
+        await setup('the demo content alone', async () => {
+          mkdirSync(join(work, 'demo'));
+          await budgetContent({ site: join(core, 'site-template/files'), articles: 0, into: join(work, 'demo') });
+          await sendContent(remote, join(work, 'demo'));
+          await buildOf(remote, await pushContent(remote, SITE, { alone: true }), { within: 3_600_000, removes: true });
+        });
+      }
+      say('starting the browsers');
+      await setup('browsers', async () => {
+        await serverBrowsers(remote, core, ROOTS);
+        const ports = { browsers: await freePort(), mail: await freePort() };
+        tunnel = await remote.tunnel({ [ports.browsers]: 3000, [ports.mail]: 8025 });
+        writeFileSync(copy, JSON.stringify(copyFor({ name: SITE, names, address: server.ipv4, operator: remote.operator, ports, roots: ROOTS })), { mode: 0o600 });
+      });
+    }, { timeout: 4_800_000 });
+
+    for (const one of PARTS) {
+      test(`passes ${one.name}`, async () => {
+        const begun = performance.now();
+        const came = await timer.time('live', one.name, () => runPart(one, {
+          core,
+          copy,
+          work,
+          say: (chunk) => {
+            appendFileSync(log, chunk);
+            process.stdout.write(chunk);
+          },
+          started: (child) => { part = child; },
+        }));
+        const seconds = (performance.now() - begun) / 1000;
+        parts.push({ name: one.name, seconds, ...came });
+        run?.mark({ mark: 'live', part: one.name, seconds, ...came });
+        say(`${one.name}: ${came.passed} passed, ${came.failed.length} failed and ${came.skipped.length} left out in ${seconds.toFixed(0)} s`);
+        assert.deepEqual(came.failed, [], `${one.name}, whose tests' own words stand above and in ${log}`);
+      });
+    }
+
+    test('is done within its time budget', () => {
+      const took = parts.reduce((sum, { seconds }) => sum + seconds, 0);
+      say(`the live run took ${took.toFixed(0)} s of the ${WITHIN} its budget gives it: ${parts.map(({ name, seconds }) => `${name} ${seconds.toFixed(0)} s`).join(', ')}`);
+      say(leftOutLine(parts));
+      assert.equal(parts.length, PARTS.length, 'every part ran');
+      assert.ok(took <= WITHIN, `the live run took ${took.toFixed(0)} s, over its budget of ${WITHIN} (server/lib/live-part.js)`);
+    });
+  });
 });

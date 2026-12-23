@@ -12,7 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { STORE_FILE } from '../service/store.js';
 
 // Forgejo's database in its data folder, as its rootless image keeps it.
-const FORGEJO_DATABASE = 'data/gitea.db';
+export const FORGEJO_DATABASE = 'data/gitea.db';
 
 // What `read(database)` gives of the database `file`; or null where there is no database. Throws an
 // error that names the file where it cannot be read.

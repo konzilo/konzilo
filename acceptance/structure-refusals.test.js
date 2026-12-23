@@ -17,7 +17,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { ENGINES, openNew } from './lib/editor.js';
+import { ENGINES, openNew, reported } from './lib/editor.js';
 import { askedOfPage, readOfPage, showing } from './lib/pane-page.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
 
@@ -389,8 +389,7 @@ describe('a refused block in the structure field\'s tree', () => {
         assert.deepEqual(await component.locator('> .konzilo-tree-kids > li').evaluateAll((kids) => kids.map((kid) => kid.dataset.kind)), ['heading', 'paragraph', 'list']);
         assert.deepEqual((await toldIn(component)).map((told) => told.parts), [[TAKES_NO_LIST]]);
         assert.equal(await component.getAttribute('data-selected'), 'true');
-        assert.deepEqual(session.seen.outside, []);
-        assert.deepEqual(session.seen.refused, []);
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
       }, { timeout: 300_000 });
     });
   }

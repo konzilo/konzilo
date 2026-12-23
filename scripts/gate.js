@@ -44,14 +44,16 @@ import { fileURLToPath } from 'node:url';
 
 import { candidateImages } from './candidate-images.js';
 import { BUDGETS_FILE, OVERRUNS, overrunsOf, readBudgets, unbudgeted, withBudgets } from './gate-budgets.js';
+import { parsersAt } from './gate-effect.js';
 import { runChild, runFiles } from './gate-files.js';
 import { dockerOf, identityOf, nodeEntry, treeOf } from './gate-identity.js';
 import { linuxSaid, optionsOf } from './gate-options.js';
 import { driftOf, linesOf as machineLines, readMachine, readinessOf, toolchainOf } from './machine-check.js';
-import { lineOf, outcomeOf, selectFiles, summaryOf, took } from './gate-passes.js';
+import { lineOf, outcomeOf, ranNothing, selectFiles, summaryOf, took } from './gate-passes.js';
 import { collectReach, reachEnv, reachInputs, reachStore, storePath } from './gate-reach.js';
 import { lineIn, readOnly, recordAt, recordPath } from './gate-record.js';
 import { startSampler } from './gate-sampler.js';
+import { liveRunFor, owedSince } from './live-run.js';
 import { onPinnedNode } from './pinned-node.js';
 import { removeByName } from './teardown.js';
 import { takeTurn } from './turn.js';
@@ -247,10 +249,11 @@ for (const [name, work] of [
 }
 const history = record.history();
 const line = lineOf(history, lineIn(root, full));
-// What each file reached when it passed, and what changed since (ADR 0103).
+// What each file reached when it passed, and what changed since (ADR 0103), a change to comments or
+// layout alone told by the parsers the clone installed.
 const store = reachStore(storePath(recordPath()));
-const { changes, reaches } = reachInputs({ history, files: identity.files, cwd: root, head: full, store });
-const chosen = selectFiles({ files: identity.files, history, current: { parts: identity.parts, own: identity.own }, mode: mode === 'short' ? 'gate' : mode, line, changes, reaches });
+const { changes, reaches } = reachInputs({ history, files: identity.files, cwd: root, head: full, store, parsers: parsersAt(first) });
+const chosen = selectFiles({ files: identity.files, history, current: { parts: identity.parts, own: identity.own, texts: identity.texts }, mode: mode === 'short' ? 'gate' : mode, line, changes, reaches });
 // A short check runs the files given, and says what a gate now would run.
 let selection = chosen;
 if (mode === 'short') {
@@ -263,7 +266,13 @@ record.append({ kind: 'select', gate, identity: identity.parts, own: identity.ow
 for (const { file, from } of selection.filter(({ run: runs }) => !runs)) record.append({ kind: 'file', gate, file, result: 'kept', from });
 const toRun = selection.filter(({ run: runs }) => runs);
 console.log(`gate: runs ${toRun.length} of ${selection.length} acceptance files${toRun.length < selection.length ? ` and keeps ${selection.length - toRun.length} passes` : ''}`);
-for (const { file, run: runs, why, from } of selection) console.log(`  ${file}: ${runs ? `runs, ${why}` : `kept from ${from.gate}`}`);
+for (const { file, run: runs, why, from } of selection) console.log(`  ${file}: ${runs ? `runs, ${why}` : `kept from ${from.gate}, ${why}`}`);
+// Each file whose change runs nothing, so that a kept pass can be followed to its reason.
+if (toRun.length < selection.length) {
+  const { comments, prose } = ranNothing({ files: identity.files, history, changes, reaches });
+  if (comments.length > 0) console.log(`gate: comments or layout alone changed, which runs nothing, in ${comments.join(', ')}`);
+  if (prose.length > 0) console.log(`gate: prose that no file's run read changed, which runs nothing, in ${prose.join(', ')}`);
+}
 
 // Each file that is to run, alone and timed; a red or a file lost to the machine is the file's,
 // in the record, and the phase itself has run.
@@ -291,5 +300,12 @@ if (overruns.length > 0 && !stoppedBy && !ended.interrupted && !ended.lost) {
     await runFiles({ selection: again, clone: first, env: { ...process.env, ...sampler.env, ...candidate.env() }, record: withBudgets(record, budgets, { second: true }), gate, report: sampler.run.path, stopped: () => Boolean(stoppedBy), running, reach });
     return true;
   });
+}
+// The live run, where the change owes it and the environment names a lab (scripts/live-run.js).
+if (mode !== 'short' && !stoppedBy && !ended.interrupted) {
+  const { live } = owedSince({ cwd: root, head: full, runs: record.events(), parsers: parsersAt(first) });
+  const { run: starts, said } = liveRunFor({ owed: live, environment: process.env, release: mode === 'release' });
+  console.log(`\ngate: ${said}`);
+  if (starts) await phase('live run', async () => (await run('npm', ['run', 'server', '--', '--focus', 'live'], first)) || 'the live run failed');
 }
 end();

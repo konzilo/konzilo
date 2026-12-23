@@ -84,6 +84,20 @@ export function gitOf(folder, { home = homedir() } = {}) {
     },
     contains: (ancestor, commit) => quiet('merge-base', '--is-ancestor', ancestor, commit).status === 0,
     show: (commit, path) => run('show', `${commit}:${path}`),
+    // Lays the files of `commit` in the folder `to`, made anew, as a checkout would, by an index of its
+    // own, the site's folder as it is.
+    filesAt: (commit, to) => {
+      rmSync(to, { recursive: true, force: true });
+      mkdirSync(to);
+      const work = mkdtempSync(join(tmpdir(), 'konzilo-update-index-'));
+      try {
+        const env = { ...process.env, GIT_INDEX_FILE: join(work, 'index') };
+        runWith({ env }, 'read-tree', commit);
+        runWith({ env }, 'checkout-index', '--all', `--prefix=${to}/`);
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+    },
     forward: (commit) => run('merge', '--ff-only', '--quiet', commit),
     // Brings the folder, its branch and its files, to `commit`, whatever history it is of.
     reset: (commit) => run('reset', '--hard', '--quiet', commit),

@@ -233,7 +233,7 @@ Compose's own `--project-directory`, `COMPOSE_FILE` and `COMPOSE_ENV_FILES`, whi
 
 ### The konzilo command
 
-What `konzilo` does in a site's folder, and `new-site` where the site's folder goes, each subcommand with its options; `-h` or `--help` prints a usage, and `--version` the core's version. Its exit status is 0 where it did what was asked, 1 where it says in plain words why it will not, and 2 for a request it cannot take; `konzilo update` exits 3 where the new version did not come up and the previous one runs again, and 4 where bringing it back failed too, as `konzilo start` does where it brings back an update that did not finish, and says on its standard output, where it exits 0, `updated` or `up to date` ([konzilo.js](../bin/konzilo.js), [Updating a site on a server](../compose/README.md#updating-a-site-on-a-server)).
+What `konzilo` does in a site's folder, and `new-site` where the site's folder goes, each subcommand with its options; `-h` or `--help` prints a usage, and `--version` the core's version. Its exit status is 0 where it did what was asked, 1 where it says in plain words why it will not, and 2 for a request it cannot take; `konzilo update` exits 3 where the new version did not come up and the previous one runs again, and 4 where bringing it back failed too, as `konzilo start` does where it brings back an update that did not finish, and 5 where the new version failed its trial and the site is as it was, and says on its standard output, where it exits 0, `updated` or `up to date` ([konzilo.js](../bin/konzilo.js), [Updating a site on a server](../compose/README.md#updating-a-site-on-a-server)).
 
 | Command | Options | What it does | Detail |
 |---|---|---|---|
@@ -242,6 +242,7 @@ What `konzilo` does in a site's folder, and `new-site` where the site's folder g
 | `konzilo restore` | `--destination`, `--replace`, `--key`, `--list` | Makes the folder's project the site a backup holds, or lists the snapshots | [Backing a site up](../compose/README.md#backing-a-site-up), [ADR 0099](adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md) |
 | `konzilo start` | `--key`, `--replace` | Starts a server's site once its images' signatures check, first finishing an update that was stopped where its new version came up, and else bringing the version before it back; `--replace` lets what was saved since the update go where the backup before it must take its place | [A site on a server of its own](../compose/README.md#a-site-on-a-server-of-its-own), [Updating a site on a server](../compose/README.md#updating-a-site-on-a-server) |
 | `konzilo update` | `--key`, `--replace`, and at most one of `--release-only`, `--major` and `--repository` | Takes a server's site to the newest release of the major its files name, and to its repository's new commit where it follows one, bringing the files and the release before back together where the new ones do not come up; `--release-only` takes the release alone, `--major` a newer major for a site on the built-in templates with no repository, `--repository` the site's files from a repository named later, and `--replace` meets an update that was stopped as `konzilo start --replace` does | [Updating a site on a server](../compose/README.md#updating-a-site-on-a-server), [ADR 0013](adr/0013-update-a-site-through-its-repository-and-land-a-security-fix-when-the-suites-pass.md) |
+| `konzilo auto-update` | | Says what the update timer does on a server, or, with `take`, `tell` or `off`, sets it; with `run`, does once what the timer does every five minutes, exiting 0 whatever came of an update it took, 1 where a setting of the timer's or a fault stops it, and 4 where the site may be down | [The update timer](../compose/README.md#the-update-timer), [ADR 0013](adr/0013-update-a-site-through-its-repository-and-land-a-security-fix-when-the-suites-pass.md) |
 | `konzilo first-password` | | Gives a person a first password | [Moving a site](../compose/README.md#moving-a-site) |
 | `konzilo new-site` | `--major` | Makes a site on the built-in templates, a Git repository of one commit whose files name the major of the release in use, or of the newest release of the major given | [A developer's day](../site-template/README.md#a-developers-day), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 | `konzilo eject` | | Writes the built-in templates into the site's folder as its own, and commits them on a server | [The built-in templates](../site-template/README.md#the-built-in-templates), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
@@ -259,6 +260,15 @@ What `konzilo` does in a site's folder, and `new-site` where the site's folder g
 |---|---|---|
 | `konzilo-install.sh`, with the options its `--help` prints | Prepares a fresh Ubuntu server and installs a site on it | [Installing a site by one line](../compose/README.md#installing-a-site-by-one-line) |
 | `konzilo-computer.sh` | Checks a developer's computer for Docker, running, with Compose v2 (on Linux, for another user ID than 1000 or where Docker runs rootless, 2.24.4 or later), Node, npm and Git, says how to install what is missing, installs none of them, and installs Konzilo's command, the launcher, for the person, without sudo | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer) |
+
+### The update timer's settings
+
+What a server's `server.env` sets for the update timer.
+
+| Setting | What it sets | Detail |
+|---|---|---|
+| `KONZILO_AUTO_UPDATE` | The timer's mode: `take`, which is the default, `tell` or `off` | [The update timer](../compose/README.md#the-update-timer) |
+| `KONZILO_AUTO_UPDATE_WINDOW` | The hours in which it takes a minor, `03:00-05:00` by default, in the server's time | [The update timer's settings](../compose/README.md#the-update-timers-settings) |
 
 ### The launcher's settings
 

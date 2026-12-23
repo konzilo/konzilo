@@ -18,6 +18,7 @@ import { COLLECTION_GROUPS, PAGE_GROUPS } from '../src/cms/list-groups.js';
 import { COLUMN_TYPES } from '../src/format/column-types.js';
 import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
 import { CHECK_NAMES } from '../src/service/status-address.js';
+import { TIMER_SETTINGS } from '../src/update/timer-settings.js';
 import { CORE_FIELDS, FIELD_KINDS, FIELD_TYPES, SEO_FIELD, SETTING_TYPES, SITE_DESCRIPTION_KEYS, siteDescription } from '../src/site-description.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -70,6 +71,7 @@ const SOURCES = [
   { heading: 'The package\'s commands', what: 'command of the package', names: () => Object.keys(pkg.bin) },
   { heading: 'The settings Compose reads', what: 'setting Compose reads from `.env` or `server.env`', names: composeSettings },
   { heading: 'The konzilo command', what: '`konzilo` subcommand', names: () => subcommands().map((name) => `konzilo ${name}`) },
+  { heading: 'The update timer\'s settings', what: 'setting of the update timer', names: () => [...TIMER_SETTINGS] },
   { heading: 'The launcher\'s settings', what: 'setting the launcher reads from its environment', names: launcherSettings },
   { heading: 'The groups of collections', what: 'group of the editor\'s list of collections', names: () => [...COLLECTION_GROUPS] },
   { heading: 'Konzilo\'s own pages', what: 'page of the editor\'s own', names: () => PAGE_GROUPS.flatMap(({ members }) => members) },

@@ -15,6 +15,7 @@ import { MAJOR } from '../launcher/site.js';
 import { ARCHIVE_EXTENSION } from './index.js';
 import { identitiesIn, LOCKED_EXTENSION, LOCKED_TO_KEY, lockOn, recipientFault, recipientsIn } from './lock.js';
 import { isPersonName } from '../people.js';
+import { MODES } from '../update/timer-choice.js';
 import { askPassphrase } from './passphrase.js';
 import { ArchiveRefusal } from './refusal.js';
 
@@ -90,12 +91,15 @@ const USAGES = {
          newest release of a newer major, naming it in the site's package.json in a commit of its
          own. --repository takes the site's files from the repository at <address> from then on,
          whatever the folder held. It checks each file of the release, and then its images'
-         signatures, against the key start checks them against; takes a backup to each of the
-         site's backup destinations, and changes nothing where none took it, or, where the site
-         names none, a whole archive of the site, unlocked, into the folder updates beside the
-         site's, /srv/konzilo/updates on a server the install line prepared, which only the
-         account reads, and which goes once the update has passed; takes the files and the
-         images, starts them, and waits until each host that answered before answers again.
+         signatures, against the key start checks them against; tries the new version beside the
+         live site, on a copy of it, and goes no further where the site would be the worse for it,
+         such as by a post that is refused; takes a backup to each of the site's backup
+         destinations, and changes nothing where none took it, or, where the site names none, a
+         whole archive of the site, unlocked, into the folder updates beside the site's,
+         /srv/konzilo/updates on a server the install line prepared, which only the account
+         reads, and which goes once the update has passed; takes the files, starts the new
+         version, and waits until each host that answered before answers again. Where the new
+         version moves the site's data, what people save meanwhile waits, about a minute.
          Where the new version does not come up, it brings the previous files and release back
          together, with the backup where Forgejo's or the service's data had moved forward, and
          says what failed; and where an update was stopped before it had passed, or bringing the
@@ -105,7 +109,25 @@ const USAGES = {
          restore passes over it. It exits 0 where it updated the site or found it up to date,
          which its standard output tells apart, updated or up to date, 1 where it refused, having
          changed nothing, 2 where it was asked wrongly, 3 where the new version did not come up
-         and the previous one runs again, and 4 where bringing the previous one back failed too.`,
+         and the previous one runs again, 4 where bringing the previous one back failed too, and 5
+         where the new version failed its trial, the site as it was.`,
+  },
+  'auto-update': {
+    lines: ['konzilo auto-update [take|tell|off]', 'konzilo auto-update run'],
+    text: `auto-update
+         sets what the update timer does on a server the install line prepared, by
+         KONZILO_AUTO_UPDATE in the site's server.env, or says what it does now where no mode is
+         given. take, which the install line sets: it takes each release of the major the site's
+         files name, by itself, as konzilo update --release-only does, a patch at once and a minor
+         between the hours KONZILO_AUTO_UPDATE_WINDOW names, 03:00-05:00 where it names none, in the
+         server's time, and tells the site's Admins by mail. tell: it takes nothing, and tells them
+         of each release that waits. off: it does not run, so that nothing asks for a new release.
+         A newer major is never taken by itself, and its Admins are told of it once. A release that
+         failed is not tried again until a newer one comes or the site's files change. run does once,
+         now, what the timer does every five minutes, which is how it runs it: it goes away where
+         another command runs on the site, and exits 0 whatever came of what it took, 1 where one of
+         its settings or a fault stops it, and 4 where the site may be down. Its journal, on the
+         server: journalctl -u konzilo-auto-update.`,
   },
   'first-password': {
     lines: ['konzilo first-password <name>'],
@@ -116,8 +138,7 @@ const USAGES = {
   },
 };
 
-// The usage of `command`, `export`, `import`, `restore`, `start`, `update` or `first-password`, or of
-// all where it is none.
+// The usage of `command`, one of the table's, or of all where it is none.
 export function usageOf(command) {
   const shown = Object.hasOwn(USAGES, command) ? [USAGES[command]] : Object.values(USAGES);
   return [
@@ -311,6 +332,18 @@ export function serverRequest(command, args) {
   const [repository = null, ...repositories] = given.get('--repository') ?? [];
   if (repositories.length > 0) throw new UsageError('update takes one repository');
   return { key, replace, releaseOnly: given.has('--release-only'), major, repository };
+}
+
+// What `konzilo auto-update <args>` asks: { mode }, the mode to set, or { run: true }, a tick of the
+// timer's, or {}, what it does now.
+export function autoUpdateRequest(args) {
+  const { rest } = split(args, []);
+  if (rest.length > 1) throw new UsageError(`auto-update takes one mode, and was given ${rest.length}: ${rest.join(', ')}`);
+  const [given] = rest;
+  if (given === undefined) return {};
+  if (given === 'run') return { run: true };
+  if (!MODES.includes(given)) throw new UsageError(`auto-update takes take, tell or off, or run, and was given ${given}`);
+  return { mode: given };
 }
 
 // A refusal that says `file` cannot be read, for `error`.

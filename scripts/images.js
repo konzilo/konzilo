@@ -28,6 +28,7 @@
 //   images.js release --registry <registry> --version <X.Y.Z> --out <folder> --key <cosign.key>
 //                     [--package <kntnt-konzilo-X.Y.Z.tgz>] [--network <network>] [--auth <folder>]
 //   images.js check --key <cosign.pub> --out <folder> [--network <network>] [<file>...]
+//   images.js scan [--out <folder>]
 //
 // `--registry` is where the images go, such as ghcr.io/konzilo or 127.0.0.1:5000/konzilo, the
 // latter's plain HTTP being taken for a registry on the loopback alone. `--network` runs each tool
@@ -45,6 +46,15 @@
 // of its own and empty, it pulls each image for each platform, checks each signature and each
 // list's attestation against the public key, that the version's tag names the image signed, and
 // each of the files given against the bundle of its signature.
+//
+// `scan` is the release's scan alone, for before the gate, so that what would stop the release is
+// found before hours are spent on what a raise makes run again: it asks each maker's registry for
+// a newer patch of the images the core takes as their makers build them, those no scan here reads
+// among them (scripts/makers-images.js), and then builds, lists and scans the core's images as
+// `release` does, in a registry of its own, publishes nothing and needs no key. It exits 0 where
+// nothing found would stop a release, a newer patch being told and no more, and 1 where the scan
+// would, or where it cannot tell of a maker's image. `--out` keeps lists/ and scans/, which else go
+// with the run.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -54,9 +64,10 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parse } from 'yaml';
+import { isCollection, isPair, parse, parseDocument, visit } from 'yaml';
 
 import { cosignImage, dockerHere, howItEnded, manifestOf, onLoopback, PLATFORMS, toolRun, verifyFiles, verifyImages } from '../src/core-signatures.js';
+import { askMakers, makersImages } from './makers-images.js';
 import { onPinnedNode } from './pinned-node.js';
 import { pinsNow } from './pins.js';
 import { takeTurn } from './turn.js';
@@ -70,9 +81,9 @@ const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 // Runs `command` with `args`, its output to this one's, or, with `capture`, gives what it printed;
 // where it fails, an error that says `what` it did and how it ended, what the command said on
-// standard error being this one's.
-export function run(command, args, { capture = false, input, env, what = `${command} ${args[0] ?? ''}`.trim() } = {}) {
-  const done = spawnSync(command, args, { cwd: ROOT, input, env: env ?? process.env, encoding: 'utf8', maxBuffer: 1 << 30, stdio: [input === undefined ? 'ignore' : 'pipe', capture ? 'pipe' : 'inherit', 'inherit'] });
+// standard error being this one's. It runs in the core's folder, or in `cwd`.
+export function run(command, args, { capture = false, input, env, cwd = ROOT, what = `${command} ${args[0] ?? ''}`.trim() } = {}) {
+  const done = spawnSync(command, args, { cwd, input, env: env ?? process.env, encoding: 'utf8', maxBuffer: 1 << 30, stdio: [input === undefined ? 'ignore' : 'pipe', capture ? 'pipe' : 'inherit', 'inherit'] });
   if (done.error) throw new Error(`${what}: ${done.error.message}`);
   if (done.status !== 0) throw new Error(`${what}: ${howItEnded(done.status, done.signal)}`);
   return done.stdout;
@@ -113,34 +124,68 @@ export function serviceImageOf(text, service, given) {
   return withPins(image, given);
 }
 
-// A line's indentation.
-const indentOf = (line) => /^ */.exec(line)[0].length;
+// The core's Compose file `text` as YAML that knows where each part of it stands, or an error that
+// says what in it is none.
+const composeDocument = (text) => {
+  const document = parseDocument(text, { merge: true });
+  if (document.errors.length > 0) throw document.errors[0];
+  return document;
+};
+
+// Where a node of such a document ends, its last part's end where it is written over lines, since
+// what YAML counts to the whole may hold the comments after it.
+const endOf = (node) => {
+  const last = isCollection(node) && !node.flow ? node.items.at(-1) : null;
+  if (!last) return node.range[1];
+  return endOf(isPair(last) ? last.value ?? last.key : last);
+};
 
 // The core's Compose file `text`, as a release carries it: each image it builds by `references`,
 // name to its reference by digest, no build, and no mount of a checkout of the core, a core pinned
-// by a release being the package in the site's own folder; every other line as it is.
+// by a release being the package in the site's own folder; every other character as it is. What to
+// change is found in the YAML the text is, as Compose reads it, whatever its comments and its
+// layout, since a change to those alone runs no acceptance file again (scripts/gate-effect.js).
 function released(text, references) {
-  const out = [];
-  const lines = text.split('\n');
-  for (let at = 0; at < lines.length; at += 1) {
-    const line = lines[at];
-    if (/^\s+build:/.test(line)) {
-      const depth = indentOf(line);
-      while (at + 1 < lines.length && lines[at + 1].trim() !== '' && indentOf(lines[at + 1]) > depth) at += 1;
-      continue;
-    }
-    if (/^\s+- \$\{KONZILO_CORE\}:\$\{KONZILO_CORE\}:ro$/.test(line)) continue;
-    const image = /^(\s+image: )(konzilo-[a-z]+):\$\{KONZILO_SITE\}$/.exec(line);
-    if (image) {
-      const reference = references[image[2]];
-      if (!reference) throw new Error(`no reference by digest for ${image[2]}`);
-      if (!/^[^\s@]+:[^\s@:/]+@sha256:[0-9a-f]{64}$/.test(reference)) throw new Error(`${image[2]}'s reference has no tag and digest: ${reference}`);
-      out.push(`${image[1]}${reference}`);
-      continue;
-    }
-    out.push(line);
+  const cuts = [];
+  // The whole lines from `start` to `end`, which nothing else but a comment may share.
+  const cutLines = (start, end, what) => {
+    const from = text.lastIndexOf('\n', start - 1) + 1;
+    const to = text.indexOf('\n', end);
+    const after = text.slice(end, to === -1 ? undefined : to);
+    if (!/^\s*(?:-\s+)?$/.test(text.slice(from, start)) || !/^\s*(?:#.*)?$/.test(after)) throw new Error(`${what} shares a line with something else, which the release's Compose file could not keep`);
+    cuts.push([from, to === -1 ? text.length : to + 1, '']);
+  };
+  visit(composeDocument(text), {
+    Pair(_, { key, value }, path) {
+      if (key?.value !== 'build' || !value || path.length < 3) return undefined;
+      cutLines(key.range[0], endOf(value), 'a build');
+      return visit.SKIP;
+    },
+    Scalar(key, node) {
+      if (typeof node.value !== 'string') return;
+      if (key !== 'key' && node.value === '${KONZILO_CORE}:${KONZILO_CORE}:ro') cutLines(node.range[0], node.range[1], 'the mount of the core');
+      const image = /^(konzilo-[a-z]+):\$\{KONZILO_SITE\}$/.exec(node.value)?.[1];
+      if (!image) return;
+      const reference = references[image];
+      if (!reference) throw new Error(`no reference by digest for ${image}`);
+      if (!/^[^\s@]+:[^\s@:/]+@sha256:[0-9a-f]{64}$/.test(reference)) throw new Error(`${image}'s reference has no tag and digest: ${reference}`);
+      cuts.push([node.range[0], node.range[1], reference]);
+    },
+  });
+  let made = text;
+  for (const [from, to, put] of cuts.sort(([one], [other]) => other - one)) made = `${made.slice(0, from)}${put}${made.slice(to)}`;
+  return made;
+}
+
+// Holds the Compose file `text` made for a release to what a release is: nothing built, each of the
+// core's images by its digest, and no checkout of the core mounted.
+function assertReleased(text) {
+  const core = /^\$(?:KONZILO_CORE|\{KONZILO_CORE[^}]*\})(?:\/\.?)?(?::|$)/;
+  for (const [name, service] of Object.entries(composeDocument(text).toJS().services ?? {})) {
+    if (service?.build) throw new Error(`${name} still builds, in the release's Compose file`);
+    if (/konzilo-/.test(service?.image ?? '') && !/@sha256:[0-9a-f]{64}$/.test(service.image)) throw new Error(`${name} runs ${service.image}, not the release's image by its digest`);
+    if ((service?.volumes ?? []).some((mount) => core.test(mount?.source ?? mount))) throw new Error(`${name} still mounts the core, in the release's Compose file`);
   }
-  return out.join('\n');
 }
 
 // The core's own Compose files, by what releaseCompose() and writeComposeAsset() call each: the
@@ -165,10 +210,22 @@ export function releaseCompose({ compose, server, person, references, version })
     server: `${header('The server overlay')}\n${released(server, references)}`,
     person: `${header('The overlay for a person\'s own files')}\n${released(person, references)}`,
   };
-  for (const [name, service] of Object.entries(parse(made.compose, { merge: true }).services)) {
-    if (service.build) throw new Error(`${name} still builds`);
-  }
+  for (const text of Object.values(made)) assertReleased(text);
   return made;
+}
+
+// The paths of the core that the Compose files `texts` name, each once, in their order: by what the
+// files say, and by no comment in them.
+export function filesNamed(texts) {
+  const paths = new Set();
+  for (const text of texts) {
+    visit(composeDocument(text), {
+      Scalar(_, { value }) {
+        for (const [, path] of String(value).matchAll(/\$\{KONZILO_CORE\}\/([^\s:}]+)/g)) paths.add(path);
+      },
+    });
+  }
+  return [...paths];
 }
 
 // The paths, from the checkout `root`, of what a release carries beside its package for Compose:
@@ -186,8 +243,7 @@ export function releaseFiles(root) {
     }
   };
   files.push(...Object.values(COMPOSE_FILES));
-  const text = Object.values(COMPOSE_FILES).map((path) => readFileSync(join(root, path), 'utf8')).join('\n');
-  for (const [, path] of text.matchAll(/\$\{KONZILO_CORE\}\/([^\s:}]+)/g)) {
+  for (const path of filesNamed(Object.values(COMPOSE_FILES).map((file) => readFileSync(join(root, file), 'utf8')))) {
     if (files.includes(path) || files.some((file) => file.startsWith(`${path}/`))) continue;
     if (statSync(join(root, path)).isDirectory()) below(path);
     else files.push(path);
@@ -279,8 +335,29 @@ export function contentsOf({ spdx, syft }) {
 
 // --- What runs Docker. ---
 
+// The folders this run keeps for itself while it works, each made by temporary(), which a run
+// stopped by a signal takes with it.
+const folders = new Set();
+const temporary = (name) => {
+  const folder = mkdtempSync(join(tmpdir(), name));
+  folders.add(folder);
+  return folder;
+};
+
+// Has this run, stopped by a signal, take its own registry, the container `stageName`, and its own
+// `folders` with it, and end as the signal would have ended it.
+export function endedBySignal(stageName, folders, { once = (signal, end) => process.once(signal, end), exit = (status) => process.exit(status), removeContainer = (name) => spawnSync('docker', ['rm', '--force', '--volumes', name], { stdio: 'ignore' }) } = {}) {
+  for (const [signal, number] of [['SIGINT', 2], ['SIGTERM', 15]]) {
+    once(signal, () => {
+      removeContainer(stageName);
+      for (const folder of folders) rmSync(folder, { recursive: true, force: true });
+      exit(128 + number);
+    });
+  }
+}
+
 // The image of the tool `name`, by the digest versions.env pins.
-const toolImage = (name) => {
+export const toolImage = (name) => {
   const all = pins();
   if (name === 'cosign') return cosignImage(all);
   const images = {
@@ -341,7 +418,7 @@ function build({ stage: { registry }, version, day }) {
   const built = {};
   for (const image of imagesOf(readFileSync(join(ROOT, 'compose/compose.yaml'), 'utf8'), pins())) {
     const staged = `${registry}/${image.name}:${version}`;
-    const metadata = join(mkdtempSync(join(tmpdir(), 'konzilo-images-')), 'metadata.json');
+    const metadata = join(temporary('konzilo-images-'), 'metadata.json');
     run('docker', ['buildx', 'build', '--platform', PLATFORMS.join(','), '--provenance=false', '--sbom=false', '--file', image.dockerfile,
       ...Object.entries({ ...image.args, UPDATED: day }).flatMap(([key, value]) => ['--build-arg', `${key}=${value}`]),
       '--label', `org.opencontainers.image.version=${version}`, '--tag', staged, '--push', '--metadata-file', metadata, '.'], { what: `docker buildx, building ${image.name}` });
@@ -416,7 +493,7 @@ function signingConfig(folder) {
 function withKey(key, then) {
   if (!existsSync(key)) throw new Error(`no signing key at ${key}`);
   if (!process.env.COSIGN_PASSWORD) throw new Error('COSIGN_PASSWORD holds the signing key\'s password');
-  const work = mkdtempSync(join(tmpdir(), 'konzilo-signing-'));
+  const work = temporary('konzilo-signing-');
   try {
     copyFileSync(key, join(work, 'cosign.key'));
     signingConfig(work);
@@ -471,7 +548,7 @@ export function signFiles({ files, key }) {
 export function writeComposeAsset({ out, version, references }) {
   const texts = Object.fromEntries(Object.entries(COMPOSE_FILES).map(([name, path]) => [name, readFileSync(join(ROOT, path), 'utf8')]));
   const made = releaseCompose({ ...texts, references, version });
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-compose-'));
+  const folder = temporary('konzilo-compose-');
   try {
     const files = releaseFiles(ROOT);
     for (const file of files) {
@@ -482,8 +559,9 @@ export function writeComposeAsset({ out, version, references }) {
     mkdirSync(out, { recursive: true });
     const asset = join(resolve(out), `konzilo-compose-${version}.tgz`);
     // macOS's tar, libarchive's, writes a file's own metadata as files of their own unless told not to.
-    const noMetadata = /bsdtar/.test(run('tar', ['--version'], { capture: true })) ? ['--no-mac-metadata', '--no-xattrs'] : [];
-    run('tar', ['-c', '-z', '-f', asset, ...noMetadata, '-C', folder, ...files], { env: { ...process.env, COPYFILE_DISABLE: '1' }, what: `tar, writing ${basename(asset)}` });
+    // It runs in the folder it packs, and so reaches nothing else of the core (scripts/reach-recorder.js).
+    const noMetadata = /bsdtar/.test(run('tar', ['--version'], { capture: true, cwd: folder })) ? ['--no-mac-metadata', '--no-xattrs'] : [];
+    run('tar', ['-c', '-z', '-f', asset, ...noMetadata, ...files], { cwd: folder, env: { ...process.env, COPYFILE_DISABLE: '1' }, what: `tar, writing ${basename(asset)}` });
     return asset;
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -524,14 +602,12 @@ export const STEPS = {
   signFiles,
 };
 
-// Makes the release `version` of the core's images into `registry`, as the header says, each step
-// by `steps`, with `out` its folder, `key` the signing key's file, `package` the release's package
-// where given, `network` and `auth` how a tool reaches the registry, `stageName` the stage's
-// container's name, and `say` what tells of each step: { images, files }, what was pushed, as
-// `out`/images.json records it, and the files signed.
-export async function release({ registry, version, out, key, package: pack, network, auth, stageName = `konzilo-release-stage-${process.pid}`, day = today(), say = (text) => console.log(`images: ${text}`) }, steps = STEPS) {
+// Builds the core's images into a registry of this run's own, the stage, lists what each holds and
+// scans it, each step by `steps`, and gives what `then` makes of { staged, built, said }, `said` the
+// scan's verdict, before the stage goes, as it does whatever happened.
+async function scanned({ version, out, stageName, day, say }, steps, then) {
   mkdirSync(out, { recursive: true });
-  say(`starting the release's own registry, ${stageName}`);
+  say(`starting the run's own registry, ${stageName}`);
   const staged = await steps.stage(stageName);
   try {
     say(`building the images for ${PLATFORMS.join(' and ')} into ${staged.registry}`);
@@ -539,7 +615,27 @@ export async function release({ registry, version, out, key, package: pack, netw
     say('listing what each image holds');
     steps.list({ stage: staged, built, out });
     say('scanning the lists');
-    const said = steps.scan({ built, out, day });
+    return await then({ staged, built, said: steps.scan({ built, out, day }) });
+  } finally {
+    staged.remove();
+  }
+}
+
+// The name of the stage's container, by this process, which its signals take it by.
+const stageOf = () => `konzilo-release-stage-${process.pid}`;
+const saying = (text) => console.log(`images: ${text}`);
+
+// The release's scan alone, of the images as they would be released as `version` today: its verdict,
+// { passed, text }, with nothing published.
+export const scanAlone = ({ version, out, stageName = stageOf(), day = today(), say = saying }, steps = STEPS) => scanned({ version, out, stageName, day, say }, steps, ({ said }) => said);
+
+// Makes the release `version` of the core's images into `registry`, as the header says, each step
+// by `steps`, with `out` its folder, `key` the signing key's file, `package` the release's package
+// where given, `network` and `auth` how a tool reaches the registry, `stageName` the stage's
+// container's name, and `say` what tells of each step: { images, files }, what was pushed, as
+// `out`/images.json records it, and the files signed.
+export async function release({ registry, version, out, key, package: pack, network, auth, stageName = stageOf(), day = today(), say = saying }, steps = STEPS) {
+  return scanned({ version, out, stageName, day, say }, steps, ({ staged, built, said }) => {
     if (!said.passed) throw new Error(`the scan stops the release:\n${said.text}`);
     say(`copying the images into ${registry} by their digests`);
     const images = steps.publish({ stage: staged, built, registry, version });
@@ -552,9 +648,7 @@ export async function release({ registry, version, out, key, package: pack, netw
     say(`signing ${files.map((file) => basename(file)).join(' and ')}`);
     steps.signFiles({ files, key });
     return { images, files };
-  } finally {
-    staged.remove();
-  }
+  });
 }
 
 // The address of the Docker this machine's Docker config leads to, for a check run with a config of
@@ -564,10 +658,10 @@ const dockerHost = () => process.env.DOCKER_HOST || run('docker', ['context', 'i
 // Checks the release `out` records as anyone reads it, signed out, against the public key `key`, as
 // the header says, with `network` how cosign reaches the registry, and each of `files` against the
 // bundle of its signature beside it.
-export async function check({ out, key, network, files = [], say = (text) => console.log(`images: ${text}`) }) {
+export async function check({ out, key, network, files = [], say = saying }) {
   const { version, images } = record(out);
   const references = Object.values(images).map(({ reference }) => reference);
-  const config = mkdtempSync(join(tmpdir(), 'konzilo-signed-out-'));
+  const config = temporary('konzilo-signed-out-');
   const env = { ...process.env, DOCKER_CONFIG: config, DOCKER_HOST: dockerHost() };
   const byDigest = (reference) => reference.replace(/:[^:/@]+@/, '@');
   try {
@@ -615,14 +709,8 @@ const need = (given, ...names) => {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await onPinnedNode();
-  // A release stopped by a signal takes its own registry with it.
-  const stageName = `konzilo-release-stage-${process.pid}`;
-  for (const [signal, number] of [['SIGINT', 2], ['SIGTERM', 15]]) {
-    process.once(signal, () => {
-      spawnSync('docker', ['rm', '--force', '--volumes', stageName], { stdio: 'ignore' });
-      process.exit(128 + number);
-    });
-  }
+  const stageName = stageOf();
+  endedBySignal(stageName, folders);
   try {
     const [step, ...rest] = process.argv.slice(2);
     const given = options(rest);
@@ -635,8 +723,23 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } else if (step === 'check') {
       need(given, 'out', 'key');
       await check({ ...given, files: given.rest });
+    } else if (step === 'scan') {
+      // The makers' registries first, outside the turn: what they say waits for no build.
+      const { unknown, text } = await askMakers(makersImages(pins()));
+      process.stdout.write(text);
+      await takeTurn({ command: 'node scripts/images.js scan' });
+      const out = given.out ?? temporary('konzilo-scan-');
+      try {
+        const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+        const said = await scanAlone({ version, out, stageName });
+        if (said.text) console.log(said.text);
+        console.log(`images: ${said.passed ? 'the scan would let a release of these images through' : 'the scan would stop a release of these images'}${unknown.length > 0 ? `; of ${unknown.map(({ name }) => name).join(', ')} it cannot tell whether a newer patch is out` : ''}`);
+        if (!said.passed || unknown.length > 0) process.exitCode = 1;
+      } finally {
+        if (!given.out) rmSync(out, { recursive: true, force: true });
+      }
     } else {
-      throw new Error('usage: images.js release | check [--option value]… [file]…');
+      throw new Error('usage: images.js release | check | scan [--option value]… [file]…');
     }
   } catch (error) {
     console.error(`images: ${error.message}`);

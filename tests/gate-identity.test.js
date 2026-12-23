@@ -63,6 +63,8 @@ test('a change to one acceptance file changes its own part alone, and a shared h
     assert.notEqual(second.own['acceptance/a.test.js'], first.own['acceptance/a.test.js']);
     assert.equal(second.own['acceptance/b.test.js'], first.own['acceptance/b.test.js']);
     assert.equal(second.shared, first.shared);
+    // The acceptance files whose texts are each one's own.
+    assert.deepEqual(second.texts, { 'acceptance/a.test.js': ['acceptance/a.test.js'], 'acceptance/b-helper.test.js': ['acceptance/b-helper.test.js'], 'acceptance/b.test.js': ['acceptance/b-helper.test.js', 'acceptance/b.test.js'] });
     // A file another imports is part of that one's own.
     repo.change('acceptance/b-helper.test.js', 'export const helper = 2;\n');
     const third = treeOf(repo.folder);
