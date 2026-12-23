@@ -5,23 +5,11 @@
 // A site is `{ origin, get, repository }`: `origin` its hosts, { site, admin, git }, `get` asking as
 // fetch does, and `repository` its source repository in Forgejo, `<site>/source`.
 
-const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+import { until as found } from '../../server/lib/run.js';
 
-// What `look` finds, asked every two seconds for `within` ms at most. The error it ends with says what
-// the last look threw.
-export async function until(what, look, within = 300_000) {
-  const deadline = Date.now() + within;
-  for (let last = null; ; ) {
-    try {
-      const found = await look();
-      if (found) return found;
-    } catch (error) {
-      last = error;
-    }
-    if (Date.now() > deadline) throw new Error(`no ${what} within ${within / 1000} s${last ? `: ${last.message}` : ''}`);
-    await wait(2000);
-  }
-}
+// What `look` finds, asked every two seconds for `within` ms at most, which holds a build on a small
+// server.
+export const until = (what, look, within = 300_000) => found(what, look, within);
 
 // What the site answers `method` at `address` with `body`, as JSON, asked with `credential`. An answer
 // that is a refusal is an error that says it.

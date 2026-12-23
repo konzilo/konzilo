@@ -111,7 +111,7 @@ export function handedReleases(file, { wanted, input, publicKey }) {
 export const reachedOf = ({ version, sha256sum, compose }) => ({ version, package: sha256sum.trim().split(/\s/)[0], images: coreImagesIn(compose) });
 
 // Where what reached each file, `reached`, [{ file, version, package, images }], is not what the
-// invocation made, as `manifest` records it: none where both files took the same.
+// invocation made, as `manifest` records it: none where every file took the same.
 export function unlikeMade(manifest, reached) {
   const unlike = [];
   for (const { file, version, package: packed, images } of reached) {

@@ -38,8 +38,8 @@
 //              minor in its window, what stands in the way of one told of once, a patch that fails
 //              its trial, a newer major told of, and the modes
 //   raise      two sites raised from the release before (server/raise.test.js), which a run with no
-//              focus has beside the site test: one on the built-in design, brought back first from
-//              a release that does not come up, and one on a design of its own
+//              focus has beside the site test: one on the built-in templates, brought back first
+//              from a release that does not come up, and one on templates of its own
 //   raise-within   the same from this checkout's release to the patch after it, the path within a
 //              major, which the release before may not allow
 
@@ -100,7 +100,7 @@ export const TIMER_TESTS = Object.freeze({
   'the mode off': { on: ['the mode tell'] },
 });
 
-// Each test of the raise's file, by the design of the site it is of, as SITE_TESTS has the site
+// Each test of the raise's file, by whose templates the site it is of runs on, as SITE_TESTS has the site
 // test's: each goes on from the release that the one before it left.
 export const RAISE_TESTS = Object.freeze({
   'built-in': { 'brought back': { on: [] }, raised: { on: ['brought back'] }, kept: { on: ['raised'] }, saves: { on: ['raised'] } },
