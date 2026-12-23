@@ -77,6 +77,13 @@ async function bring(remote, there, here) {
 // server. An error says what stopped it, and then `into` holds no LEFT. Gives what LEFT holds.
 export async function leave({ site, remote, credential, person, version, into, say, there = '/srv/konzilo/leaving/site.konzilo' }) {
   mkdirSync(into, { recursive: true, mode: 0o700 });
+  // What it planted on the site, and the archive on the server, taken away.
+  const cleared = async () => {
+    await remote.run(`rm -f ${there}`, { quiet: true });
+    const planted = (await asked(site, credential, `${site.origin.admin}/_konzilo/submissions/${FORM}`)).submissions.map(({ id }) => id);
+    if (planted.length > 0) await asked(site, credential, `${site.origin.admin}/_konzilo/personal-data?ids=${planted.join(',')}`, 'DELETE');
+  };
+  let left;
   try {
     await sendsForm(site, 2);
     const consentIds = await consents(site, 2);
@@ -85,12 +92,12 @@ export async function leave({ site, remote, credential, person, version, into, s
     const { status, said } = await asOwner(remote, `mkdir -p ${dirname(there)} && konzilo export --scrubbed --unlocked ${there}`);
     if (status !== 0) throw new Error(`the export for leaving ended with ${status}: ${said.trim()}`);
     await bring(remote, there, join(into, ARCHIVE));
-    const left = { site: site.repository.split('/')[0], version, person, consentIds, held };
-    writeFileSync(join(into, LEFT), `${JSON.stringify(left, null, 2)}\n`, { mode: 0o600 });
-    return left;
-  } finally {
-    await remote.run(`rm -f ${there}`, { quiet: true });
-    const planted = (await asked(site, credential, `${site.origin.admin}/_konzilo/submissions/${FORM}`)).submissions.map(({ id }) => id);
-    if (planted.length > 0) await asked(site, credential, `${site.origin.admin}/_konzilo/personal-data?ids=${planted.join(',')}`, 'DELETE');
+    left = { site: site.repository.split('/')[0], version, person, consentIds, held };
+  } catch (error) {
+    await cleared().catch(() => {});
+    throw error;
   }
+  await cleared();
+  writeFileSync(join(into, LEFT), `${JSON.stringify(left, null, 2)}\n`, { mode: 0o600 });
+  return left;
 }

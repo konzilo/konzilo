@@ -120,3 +120,12 @@ test('an archive that does not come here whole is refused', async () => {
   await assert.rejects(leave({ site, remote, credential: 'token the-instance', person: 'adam', version: '1.2.3', into: join(folder, 'exit'), there: join(folder, 'on-the-server.konzilo'), say: () => {} }), /did not come here whole/);
   assert.equal(existsSync(join(folder, 'exit', 'left.json')), false);
 });
+
+test('where the server goes in the middle of it, says what stopped the export and not what its cleanup then met', async () => {
+  const folder = mkdtempSync(join(work, 'gone-'));
+  const { site } = standInSite();
+  const remote = { asOperator: ['sh', '-c'], run: async (script) => {
+    throw new Error(script.includes('konzilo export') ? 'the connection was closed during the export' : 'the server answers nothing');
+  } };
+  await assert.rejects(leave({ site, remote, credential: 'token the-instance', person: 'adam', version: '1.2.3', into: join(folder, 'exit'), say: () => {} }), /closed during the export/);
+});
