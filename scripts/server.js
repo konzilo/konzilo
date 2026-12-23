@@ -38,7 +38,7 @@ import { handOver, inputOf, ROLES, THIS, unlikeMade, VERSIONS } from '../server/
 import { certificatesOf, countedLine } from '../server/lib/certificates.js';
 import { runFiles } from '../server/lib/files.js';
 import { labFrom, leftOf, namesTaken } from '../server/lib/lab.js';
-import { cameThrough, leftOutLine } from '../server/lib/live-part.js';
+import { cameThrough, leftOutLine, outsideLines } from '../server/lib/live-part.js';
 import { lookupsLine } from '../server/lib/lookups.js';
 import { certificatesLine, summaryOf, timerOf, verdictOf } from '../server/lib/record.js';
 import { makeReleases } from '../server/lib/release.js';
@@ -151,7 +151,7 @@ const candidate = releases?.made?.[THIS];
 if (candidate) lines.push(`the candidate, ${THIS}${candidate.scanned ? ', scanned' : ', not scanned'}: its package's SHA-256 ${candidate.package.sha256}, ${Object.keys(candidate.images).length} images by digest`);
 const unlike = releases ? unlikeMade({ made: releases.made }, of('reached')) : [];
 if (of('reached').length > 0) lines.push(unlike.length === 0 ? `each file's server took what was made: ${[...new Set(of('reached').map(({ file }) => file))].join(' and ')}` : `not what was made: ${unlike.join('; ')}`);
-if (of('live').length > 0) lines.push(`the live run: ${of('live').reduce((sum, part) => sum + part.passed, 0)} tests passed, ${of('live').reduce((sum, part) => sum + part.failed.length, 0)} failed; ${leftOutLine(of('live'))}`);
+if (of('live').length > 0) lines.push(`the live run: ${of('live').reduce((sum, part) => sum + part.passed, 0)} tests passed, ${of('live').reduce((sum, part) => sum + part.failed.length, 0)} failed; ${leftOutLine(of('live'))}`, ...outsideLines(of('live')));
 const unfound = lookupsLine(marks);
 if (unfound) lines.push(unfound);
 let left = [];

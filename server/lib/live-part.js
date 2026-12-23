@@ -16,24 +16,22 @@ import { COMPOSE, PLACES } from './prepare.js';
 const IN_COMPOSE = { file: 'acceptance/compose.test.js', suite: 'a site in Compose' };
 
 // Each part by its name: the suite's `file`, and, where it is not the whole of it, the file's
-// `suite`, what in it runs, `only`, and of that the tests whose names begin as `tests` says, or all.
-// The live preview and the share link come before the editor in Firefox, which gives an article
-// they start from another title. The editor runs what a browser and HTTPS decide between them, its
-// sign-in, a save and its way to a visitor, and no more of its fields, which are the same on any
-// site. Nothing here is a test of its own: what a part's tests need the machine for they say
+// `suite`, the suites in it that run, `only`, or none where it is of the tests beside them, and of
+// those the tests whose names begin as `tests` says, or all; and `within`, the most seconds it takes
+// (ADR 0014). The live preview and the share link come before the editor in Firefox, which gives an
+// article they start from another title. The editor runs what a browser and HTTPS decide between
+// them, its sign-in, a save and its way to a visitor, and no more of its fields, which are the same
+// on any site. Nothing here is a test of its own: what a part's tests need the machine for they say
 // themselves, and are left out.
 export const PARTS = Object.freeze([
-  { name: 'the live preview', file: 'acceptance/live-link.test.js' },
-  { name: 'the share link', file: 'acceptance/share.test.js' },
-  { name: 'sign-in, saving and publishing in three engines', ...IN_COMPOSE, only: ['chromium', 'firefox', 'webkit'], tests: ['signs in with both factors', 'saves a change to a post', 'shows it to visitors', 'asks nothing outside this copy'] },
-  { name: 'the forms and the consent', ...IN_COMPOSE, only: ['a visitor\'s form', 'a visitor\'s consent'] },
-  { name: 'the publishing, its headers, redirects, feeds and search', ...IN_COMPOSE, only: ['a new post', 'publishing'] },
-  { name: 'the Redirects page', file: 'acceptance/redirects.test.js' },
+  { name: 'its hosts, and Forgejo behind the proxy', ...IN_COMPOSE, tests: ['answers on its hosts', 'keeps Forgejo closed at the proxy', 'makes no token through the proxy', 'gives a password alone nothing'], within: 90 },
+  { name: 'the live preview', file: 'acceptance/live-link.test.js', within: 120 },
+  { name: 'the share link', file: 'acceptance/share.test.js', within: 240 },
+  { name: 'sign-in, saving and publishing in three engines', ...IN_COMPOSE, only: ['chromium', 'firefox', 'webkit'], tests: ['signs in with both factors', 'saves a change to a post', 'shows it to visitors', 'asks nothing outside this copy'], within: 200 },
+  { name: 'the forms and the consent', ...IN_COMPOSE, only: ['a visitor\'s form', 'a visitor\'s consent'], within: 160 },
+  { name: 'the publishing, its headers, redirects, feeds and search', ...IN_COMPOSE, only: ['a new post', 'publishing'], within: 520 },
+  { name: 'the Redirects page', file: 'acceptance/redirects.test.js', within: 150 },
 ]);
-
-// The most seconds the live run takes in all, its parts one after the other (ADR 0014): they took
-// 725 on a server of the type the budgets were set on, asked over the internet.
-export const WITHIN = 1200;
 
 // The site named `name` at its `names`, by host, as a live copy's file and its server's mark say it.
 const siteOf = ({ name, names }) => ({
@@ -63,10 +61,10 @@ export const copyFor = ({ name, names, address, asOperator, ports, roots }) => (
 const asPattern = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Runs `part`, one of PARTS, of the checkout `core`, against the live copy the file `copy` names,
-// with `work` a folder of the run's: { passed, failed, skipped }, as the suite's reporter gives
-// them (acceptance/lib/live-reporter.js), `failed` never empty where the run was red or ran no
+// with `work` a folder of the run's: { passed, failed, skipped, unchosen }, as the suite's reporter
+// gives them (acceptance/lib/live-reporter.js), `failed` never empty where the run was red or ran no
 // test. `say` is told what it prints, and `started` its process, which a run that is stopped ends.
-export async function runPart({ file, suite, only, tests = [''] }, { core, copy, work, say, started = () => {} }) {
+export async function runPart({ file, suite, only, tests }, { core, copy, work, say, started = () => {} }) {
   const result = join(work, 'live-result.json');
   rmSync(result, { force: true });
   const environment = { ...process.env, KONZILO_LIVE_COPY: copy, KONZILO_LIVE_RESULT: result };
@@ -74,7 +72,7 @@ export async function runPart({ file, suite, only, tests = [''] }, { core, copy,
   // report to it and not by itself.
   delete environment.NODE_TEST_CONTEXT;
   const oneOf = (texts) => `(?:${texts.map(asPattern).join('|')})`;
-  const pattern = only ? ['--test-name-pattern', `^${asPattern(suite)} ${oneOf(only)} ${oneOf(tests)}`] : [];
+  const pattern = suite ? ['--test-name-pattern', `^${[asPattern(suite), ...[only, tests].filter(Boolean).map(oneOf)].join(' ')}${tests ? '' : ' '}`] : [];
   const run = spawn(process.execPath, [join(core, 'scripts/acceptance.js'), ...pattern, file], { cwd: core, env: environment, stdio: ['ignore', 'pipe', 'pipe'] });
   started(run);
   for (const stream of [run.stdout, run.stderr]) stream.setEncoding('utf8').on('data', say);
@@ -86,7 +84,7 @@ export async function runPart({ file, suite, only, tests = [''] }, { core, copy,
   try {
     came = JSON.parse(readFileSync(result, 'utf8'));
   } catch {
-    came = { passed: 0, failed: [], skipped: [] };
+    came = { passed: 0, failed: [], skipped: [], unchosen: [] };
   }
   if (came.failed.length === 0 && status !== 0) came.failed.push(`the run ended with ${status}`);
   if (came.failed.length === 0 && came.passed === 0) came.failed.push('no test ran');
@@ -104,7 +102,17 @@ export function leftOutLine(came) {
     const reason = why.replace(/^needs the machine: /, '');
     by.set(reason, (by.get(reason) ?? 0) + 1);
   }
-  if (by.size === 0) return 'every test of the live run ran';
+  if (by.size === 0) return 'none of the live run\'s tests was left out';
   const reasons = [...by].sort(([, a], [, b]) => b - a);
   return `${reasons.reduce((sum, [, count]) => sum + count, 0)} of the live run's tests need the machine, and were not run: ${reasons.map(([why, count]) => `${why} (${count})`).join(', ')}`;
+}
+
+// A line for each file of the parts `came`, each as runPart() gives it with the part's `file`, that
+// names its tests no part chose, so that nobody takes them for proved on a server.
+export function outsideLines(came) {
+  return [...new Set(came.map(({ file }) => file))].flatMap((file) => {
+    const [first, ...others] = came.filter((one) => one.file === file).map(({ unchosen }) => unchosen.map(({ name }) => name));
+    const left = first.filter((name) => others.every((names) => names.includes(name)));
+    return left.length === 0 ? [] : [`${left.length} tests of ${file} are in no part of the live run: ${left.join('; ')}`];
+  });
 }

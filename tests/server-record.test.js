@@ -101,6 +101,13 @@ test('times a file\'s setup as it took, steps run beside each other once, each s
   ]);
 });
 
+test('leaves out what the acceptance suite\'s own sign-ins note in the same record, as the live run\'s do', () => {
+  const live = { mark: 'step', file: 'budgets', part: 'live', step: 'the share link', begun: 100_000, ms: 38_000, ok: true };
+  const signIn = { mark: 'step', project: 'site', step: 'sign-in', login: 'anna', ms: 5000, from: '2026-12-23T12:00:00.000Z', to: '2026-12-23T12:00:05.000Z' };
+  assert.deepEqual(summaryOf([live, signIn]), summaryOf([live]));
+  assert.deepEqual(summaryOf([signIn]), []);
+});
+
 test('says no step ran beside another that only followed it, its times rounded', async () => {
   // The first begun at 1000.75 ms on the clock and ended at 1001.25, as the second begins, which
   // ends at 1001.75.

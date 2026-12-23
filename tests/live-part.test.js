@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { liveCopyOf, THROWAWAY } from '../acceptance/lib/live-copy.js';
 import { siteNames } from '../server/lib/certificates.js';
-import { copyFor, leftOutLine, markThrowaway, PARTS, runPart } from '../server/lib/live-part.js';
+import { cameThrough, copyFor, leftOutLine, markThrowaway, outsideLines, PARTS, runPart } from '../server/lib/live-part.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 
@@ -110,14 +110,59 @@ describe('the live run', () => {
     assert.deepEqual({ passed, failed }, { passed: 1, failed: [] });
   });
 
+  test('says each test of the file that its pattern did not choose, and why one needs the machine', async () => {
+    const { unchosen, said } = await ran([
+      'describe(\'a site\', () => {',
+      '  test(\'answers\', () => {});',
+      '  test(\'stops the service\', { skip: \'needs the machine: it stops the service\' }, () => {});',
+      '  describe(\'publishing\', () => { test(\'finds a post\', () => {}); test(\'keeps a post\', () => {}); });',
+      '  describe(\'over its life\', { skip: \'needs the machine: it starts Docker again\' }, () => { test(\'comes up\', () => {}); });',
+      '});',
+    ].join('\n'), { suite: 'a site', only: ['publishing'], tests: ['finds'] });
+    assert.deepEqual(unchosen, [
+      { name: 'a site > answers', why: null },
+      { name: 'a site > stops the service', why: 'needs the machine: it stops the service' },
+      { name: 'a site > publishing > keeps a post', why: null },
+      { name: 'a site > over its life', why: 'needs the machine: it starts Docker again' },
+    ]);
+    assert.match(said, /not chosen by the name pattern, 4:\n {2}a site > answers\n/);
+    assert.doesNotMatch(said, /every test/);
+  });
+
+  test('says that every test was run where every one was', async () => {
+    const { unchosen, skipped, said } = await ran('describe(\'a site\', () => { test(\'answers\', () => {}); });');
+    assert.deepEqual([unchosen, skipped], [[], []]);
+    assert.match(said, /every test was run on the live copy/);
+  });
+
   test('takes a file that breaks before its tests, or has none a part names, as failed', async () => {
     assert.equal((await ran('throw new Error(\'broken\');')).failed.length, 1);
     assert.deepEqual((await ran('describe(\'a site\', () => { test(\'answers\', () => {}); });', { suite: 'a site', only: ['renamed'] })).failed, ['no test ran']);
   });
 
+  test('sums up the tests of the parts\' files that no part chose, a file at a time', () => {
+    const left = (...names) => names.map((name) => ({ name, why: null }));
+    assert.deepEqual(outsideLines([
+      { file: 'acceptance/compose.test.js', unchosen: left('a', 'b', 'c') },
+      { file: 'acceptance/share.test.js', unchosen: [] },
+      { file: 'acceptance/compose.test.js', unchosen: [...left('b', 'd'), { name: 'c', why: 'needs the machine: it stops the service' }] },
+    ]), ['2 tests of acceptance/compose.test.js are in no part of the live run: b; c']);
+    assert.deepEqual(outsideLines([{ file: 'acceptance/share.test.js', unchosen: [] }]), []);
+  });
+
   test('sums up what every part left out, by why', () => {
     const skipped = (...whys) => whys.map((why, n) => ({ name: `test ${n}`, why: `needs the machine: ${why}` }));
     assert.equal(leftOutLine([{ skipped: skipped('it stops the service', 'it stops Typesense') }, { skipped: skipped('it stops the service') }]), '3 of the live run\'s tests need the machine, and were not run: it stops the service (2), it stops Typesense (1)');
-    assert.equal(leftOutLine([{ skipped: [] }]), 'every test of the live run ran');
+    assert.equal(leftOutLine([{ skipped: [] }]), 'none of the live run\'s tests was left out');
+  });
+
+  test('passed where every part did, each within its own time budget', () => {
+    const came = PARTS.map(({ within }) => ({ failed: [], seconds: within, within }));
+    assert.equal(cameThrough(came), true);
+    assert.equal(cameThrough(came.slice(1)), false, 'a part that did not run');
+    assert.equal(cameThrough([{ ...came[0], seconds: came[0].within + 1 }, ...came.slice(1)]), false, 'over its budget');
+    assert.equal(cameThrough([{ ...came[0], failed: ['a test'] }, ...came.slice(1)]), false);
+    assert.equal(cameThrough([]), null, 'never begun');
+    for (const { name, within } of PARTS) assert.ok(Number.isInteger(within) && within > 0, name);
   });
 });
