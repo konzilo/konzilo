@@ -2,7 +2,8 @@
 // server takes a release: installed by the line of the release before, with a backup destination, its
 // schedule and its key; filled with one of each thing a raise has to keep (raise/lib/filled.js); and
 // raised to this checkout's release by the path the two releases allow (raise/lib/plan.js): two sites,
-// each on a server, side by side.
+// each on a server, side by side where the lab has room for both, else one after the other, since each
+// gives its server back as soon as its own tests are done.
 //
 //   on the built-in templates   a release that does not come up first, which the release before brings
 //                               back from, and then, across a major, the owner's
@@ -90,14 +91,13 @@ describe('sites on servers of their own, raised from the release before', { skip
   };
   const timer = timerOf({ file: 'raise', run });
   let lab;
-  let making;
   let raise;
   let releases;
   let made;
   let repository;
-  // Each site by its design: { names, address, tunnels, remote, site }, its hosts' names, its own
-  // release address, the ways to and from its server, the server and the site as raise/lib/filled.js
-  // takes one; `path`, the path it takes; and { known, ran, held, brought }, what it is read by, what
+  // Each site by its design: { making, names, address, tunnels, remote, site }, what it has in the
+  // lab, its hosts' names, its own release address, the ways to and from its server, the server and
+  // the site as raise/lib/filled.js takes one; `path`, the path it takes; and { known, ran, held, brought }, what it is read by, what
   // it ran and held before the raise, and what the new release's own steps are to change of its source.
   const sites = {};
   const lookups = lookupsOf({ file: 'raise', zoneName: () => lab.names.zone, note: (mark, line) => {
@@ -106,10 +106,18 @@ describe('sites on servers of their own, raised from the release before', { skip
   } });
   const ask = asking(TRUSTED, { find: lookups.find });
 
+  // Removes the server of the site of `design` and its names, once its own tests are done, so that the
+  // room it had in the lab is the other's, where that waits for some.
+  const removeSite = async (design) => {
+    const one = sites[design];
+    if (!one) return;
+    for (const tunnel of one.tunnels.splice(0)) tunnel.close();
+    await (one.removal ??= one.making.remove());
+  };
   const removeAll = removedOnce(async () => {
-    for (const { tunnels } of Object.values(sites)) for (const tunnel of tunnels) tunnel.close();
     try {
-      await making?.remove();
+      const failed = (await Promise.allSettled(DESIGNS.map(removeSite))).find(({ status }) => status === 'rejected');
+      if (failed) throw failed.reason;
     } finally {
       repository?.remove();
       for (const { address } of Object.values(sites)) await address?.close();
@@ -125,7 +133,8 @@ describe('sites on servers of their own, raised from the release before', { skip
   const siteOn = async (design) => {
     const server = nameOf(design);
     const names = siteNames(`${design === 'own' ? 'own.' : ''}${lab.label}.${lab.names.zone}`);
-    const one = sites[design] = { names, tunnels: [], address: await releases.open() };
+    const making = makings(lab, { log: say });
+    const one = sites[design] = { making, names, tunnels: [], address: await releases.open() };
     const key = join(work, server);
     execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `${server}-key`, '-f', key]);
     const { ipv4 } = await timer.time('setup', 'servers', () => making.server(server, readFileSync(`${key}.pub`, 'utf8').trim(), { ipv6: false }));
@@ -227,7 +236,6 @@ describe('sites on servers of their own, raised from the release before', { skip
     lab = labFrom(process.env, 'raise');
     run?.mark({ mark: 'lab', file: 'raise', label: lab.label });
     say(`the log is ${log}; making ${DESIGNS.map(nameOf).join(' and ')} below ${lab.names.zone}, ${lab.servers.where}, with Let's Encrypt's staging CA`);
-    making = makings(lab, { log: say });
     const taken = process.env.KONZILO_RAISE_BEFORE ? handedBefore(process.env.KONZILO_RAISE_BEFORE) : await takenBefore({ within: focus === 'raise-within', core, folder: work, say });
     raise = taken.raise;
     say(`from Konzilo ${raise.from} to ${raise.to.version}, and first to ${raise.broken}, which does not come up`);
@@ -254,22 +262,16 @@ describe('sites on servers of their own, raised from the release before', { skip
   }, { timeout: 3_600_000 });
 
   after(async () => {
-    try {
-      for (const [design, one] of Object.entries(sites)) {
-        if (one.remote) await compose(one.remote, folder, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs of ${called(design)}\n${said}`), () => {});
-      }
-    } finally {
-      const failed = await timer.time('cleanup', 'removal', () => removeAll()).then(() => null, (error) => error);
-      let left = [];
-      if (lab) {
-        for (const design of DESIGNS) await lab.servers.remove({ name: nameOf(design) });
-        left = await leftOf(lab);
-      }
-      for (const line of [...summaryOf(timer.marks), lookupsLine(lookups.marks)].filter(Boolean)) say(line);
-      if (failed) throw failed;
-      assert.deepEqual(left, [], 'nothing of the run left in the lab');
-      say(`removed the servers and their names; not looked at: ${UNREAD.join(', ')}, and, on the built-in templates, a dataset`);
+    const failed = await timer.time('cleanup', 'removal', () => removeAll()).then(() => null, (error) => error);
+    let left = [];
+    if (lab) {
+      for (const design of DESIGNS) await lab.servers.remove({ name: nameOf(design) });
+      left = await leftOf(lab);
     }
+    for (const line of [...summaryOf(timer.marks), lookupsLine(lookups.marks)].filter(Boolean)) say(line);
+    if (failed) throw failed;
+    assert.deepEqual(left, [], 'nothing of the run left in the lab');
+    say(`removed the servers and their names; not looked at: ${UNREAD.join(', ')}, and, on the built-in templates, a dataset`);
   }, { timeout: 600_000 });
 
   for (const design of DESIGNS) {
@@ -277,6 +279,12 @@ describe('sites on servers of their own, raised from the release before', { skip
       const test = standing(nodeTest, RAISE_TESTS[design]);
 
       before(() => siteOn(design), { timeout: 5_400_000 });
+
+      after(async () => {
+        const { remote } = sites[design] ?? {};
+        if (remote) await compose(remote, folder, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs of ${called(design)}\n${said}`), () => {});
+        await timer.time('cleanup', 'removal', () => removeSite(design), { of: design });
+      }, { timeout: 600_000 });
 
       if (design === 'built-in') {
         test('is brought back from a release that does not come up, every service on the image it ran before, with all it held', { key: 'brought back' }, async () => {
