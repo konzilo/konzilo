@@ -23,10 +23,10 @@ export async function planned({ within = false, say }) {
 // The releases of the raise `raise`, as planned() gives it, laid out in the folder `work`, `made` what
 // makeReleases() made for it, and `core` the checkout: { open(), before, images, keys }. `open()`
 // opens a release address, as releaseAddress() gives it, one for each site raised, the release before
-// alone published at it; `before` that
-// release unpacked, as unpackRelease() gives it; `images` the image each release gives each service,
-// { before, to }, as wantedImages() reads them; and `keys` the public keys' files, { before, to },
-// the core's maintainers' for a release fetched, and the one that checks what this checkout made.
+// alone published at it; `before` that release unpacked, as unpackRelease() gives it; `images` the
+// image each release gives each service, { before, to }, as wantedImages() reads them; and `keys` the
+// public keys' files, { before, to }, the core's maintainers' for a release fetched, and the one that
+// checks what this checkout made.
 export async function releasesOf({ raise, made, core, work, say }) {
   const listed = join(work, 'listed');
   mkdirSync(listed);
@@ -41,6 +41,8 @@ export async function releasesOf({ raise, made, core, work, say }) {
     for (const name of [LINE, `${LINE}.sigstore.json`]) copyFileSync(join(dirname(made.releases), `images-${raise.from}`, name), join(listed, tag, name));
   }
   const before = unpackRelease({ version: raise.from, listed, into: work, key: readFileSync(keys.before, 'utf8') });
+  // The key the line holds, by which install() (server/lib/prepare.js) finds it to put another in its place.
+  copyFileSync(join(core, 'compose/image-signing-key.pub'), join(before.line, 'compose/image-signing-key.pub'));
   for (const version of [raise.to.version, raise.broken]) if (made.made[version]) symlinkSync(join(made.releases, `v${version}`), join(listed, `v${version}`));
   const compose = join(work, 'to');
   mkdirSync(compose);

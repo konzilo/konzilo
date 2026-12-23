@@ -43,6 +43,7 @@ import { imagesOff, lostIn } from '../raise/lib/kept.js';
 import { comeIn, signIn } from '../raise/lib/person.js';
 import { pathOf } from '../raise/lib/plan.js';
 import { planned, releasesOf } from '../raise/lib/releases.js';
+import { runningIn } from '../raise/lib/running.js';
 import { givenRun } from '../scripts/gate-report.js';
 import { majorOf } from '../src/launcher/pick.js';
 import { commandOf } from '../src/launcher/store.js';
@@ -181,9 +182,11 @@ describe('sites on servers of their own, raised from the release before', { skip
   };
   // The site's own files, each its SHA-256 by its path, its server.env among them, but Git's.
   const filesOf = async (one) => Object.fromEntries((await quiet(one, `cd ${folder} && find . -path ./.git -prune -o -type f -print0 | sort -z | xargs -0 sha256sum`)).split('\n').map((line) => [line.slice(68), line.slice(0, 64)]));
-  // The image each of the site's containers was made from, by its service, but the test's own.
-  const running = async (one) => Object.fromEntries((await quiet(one, `docker ps --all --filter label=com.docker.compose.project=${SITE} --filter label=com.docker.compose.oneoff=False --format '{{.Label "com.docker.compose.service"}} {{.Image}}'`))
-    .split('\n').map((line) => line.split(' ')).filter(([service]) => service !== 'stand-in-mail'));
+  // The image each of the site's services runs, but the test's own.
+  const running = async (one) => {
+    const { 'stand-in-mail': mail, ...images } = await runningIn(SITE, (script) => quiet(one, script));
+    return images;
+  };
   const everything = async (one) => ({ ...await heldBy(one.site, one.known), files: await filesOf(one) });
   // What the site `one` has lost of what it held, `changes` the files that were to change. A build of
   // the release's own may still be under way as its hosts answer, so it is asked until nothing is.

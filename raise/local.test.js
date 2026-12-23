@@ -40,6 +40,7 @@ import { imagesOff, lostIn } from './lib/kept.js';
 import { signIn } from './lib/person.js';
 import { pathOf } from './lib/plan.js';
 import { planned, releasesOf } from './lib/releases.js';
+import { runningIn } from './lib/running.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const within = process.env.KONZILO_RAISE_WITHIN === '1';
@@ -88,9 +89,7 @@ describe('a site on a computer, raised from the release before', () => {
     .map((one) => join(one.parentPath, one.name))
     .filter((file) => !relative(folder, file).startsWith('.git/'))
     .map((file) => [relative(folder, file), createHash('sha256').update(readFileSync(file)).digest('hex')]));
-  // The image each of the site's containers was made from, by its service.
-  const running = () => Object.fromEntries(execFileSync('docker', ['ps', '--all', '--filter', `label=com.docker.compose.project=${name}`, '--filter', 'label=com.docker.compose.oneoff=False', '--format', '{{.Label "com.docker.compose.service"}} {{.Image}}'], { encoding: 'utf8' })
-    .trim().split('\n').filter(Boolean).map((line) => line.split(' ')));
+  const running = () => runningIn(name, (script) => execFileSync('sh', ['-c', script], { encoding: 'utf8' }));
   const everything = async () => ({ ...await heldBy(site, known), files: filesOf() });
   const isHere = (image) => spawnSync('docker', ['image', 'inspect', image], { stdio: 'ignore' }).status === 0;
 
@@ -119,7 +118,7 @@ describe('a site on a computer, raised from the release before', () => {
     say('filling it');
     const key = (await ran(['compose', 'run', '--rm', '--no-deps', '--entrypoint', 'cat', 'code', '/state/account-totp'])).stdout.trim();
     known = await fill(site, { admin: { login: 'anna', password: PASSWORD, key }, mailbox: at('MAIL') });
-    images = running();
+    images = await running();
     assert.deepEqual(imagesOff({ running: images, before: [], wanted: releases.images.before }), [], `the site runs Konzilo ${raise.from}`);
     held = await everything();
     say(`it holds ${held.people.length} people, ${held.posts.length} posts, ${held.submissions.length} submissions and ${held.consentRecords.length} consent records`);
@@ -150,8 +149,8 @@ describe('a site on a computer, raised from the release before', () => {
     assert.ok(stderr.includes(`took Konzilo ${raise.to.version}, the newest release of ${majorOf(raise.to.version)}`), stderr);
   });
 
-  test('runs the image the release names for each service', () => {
-    assert.deepEqual(imagesOff({ running: running(), before: Object.keys(images), wanted: releases.images.to }), []);
+  test('runs the image the release names for each service', async () => {
+    assert.deepEqual(imagesOff({ running: await running(), before: Object.keys(images), wanted: releases.images.to }), []);
   });
 
   test('holds what it held: each person by the same second factor, every post published as it was, the submissions, the consent records and its own files', async () => {
