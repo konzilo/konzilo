@@ -1,14 +1,14 @@
 // The update timer on a server of its own (ADR 0013), as the line sets it up: the site installed by
 // the line with no repository, on the built-in templates, from a stand-in of this checkout, 1.0.0,
 // since below it no minor waits for the night; then, by the timer's own ticks and with nobody at the
-// server, a patch taken at once, the site's files byte for byte as they were, while the minor beside
-// it waits for the window; what stands in the way of the minor, a file of the site's changed by hand,
+// server, a patch set out for within a tick, the site's files byte for byte as they were, while the
+// minor beside it waits for the window; what stands in the way of the minor, a file of the site's changed by hand,
 // met again at the next try and told of once; the minor taken once that is put right, and the images
 // of the release no longer needed gone; a patch that refuses a post the site shows, so that it fails
 // its trial, not taken and not tried again, with why; a newer major never taken; each told to the
-// Admins by mail through the stand-in SMTP server, once; and the modes `tell`, which takes nothing, and `off`, which asks
-// nothing, set by `konzilo auto-update` or by hand in server.env, and left as they are by the line
-// run again. A test that stands on one that failed is skipped (server/lib/standing.js).
+// Admins by mail through the stand-in SMTP server, once; and the modes `tell`, which takes nothing,
+// and `off`, which asks nothing, set by `konzilo auto-update` or by hand in server.env, and left as
+// they are by the line run again. A test that stands on one that failed is skipped (server/lib/standing.js).
 //
 //   npm run server -- --focus timer             this file alone, the one way it is run, since it
 //                                               waits for the timer, about five minutes a tick; a
@@ -250,6 +250,7 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
     const { status, said } = await asOwner(remote, 'konzilo auto-update');
     assert.equal(status, 0, said);
     assert.equal(said.trim().split('\n').at(-1), 'take');
+    assert.doesNotMatch(said, /install line/, 'what the line set up is as the release wants it');
     const asked = address.asked.length;
     await ticks(2);
     const since = address.asked.slice(asked);
@@ -262,6 +263,7 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
     const files = await filesOf();
     for (const version of [PATCH, MINOR]) address.publish(`v${version}`);
     say(`published ${PATCH} and ${MINOR}, outside the window`);
+    await until(`the timer setting out for ${PATCH}`, async () => (await triedOf(PATCH)) === 1, TICK, 5000);
     await until(`${PATCH} in use`, async () => (await inUse()) === PATCH, UPDATE, 10_000);
     // Sent at the tick after the update, by the release then in use, which so leaves the minor alone.
     const { text } = await mailOf(`Konzilo ${PATCH}`, 2 * TICK);
@@ -283,6 +285,7 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
     say(`opened the window for ${MINOR}, with a file of the site's changed by hand`);
     const { text } = await mailOf(`Konzilo ${MINOR}`, 2 * TICK);
     assert.match(text, /changed them by hand/);
+    assert.match(text, /\n\nFor whoever runs the server:\n\n[^]*package\.json/);
     // Tried again, five minutes later and then ever more seldom, and said each time in the journal.
     await until('a second try', async () => (await triedOf(MINOR)) >= 2, 4 * TICK, 5000);
     await ticks(1);
