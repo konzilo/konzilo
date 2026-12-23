@@ -38,7 +38,8 @@ export function signingKey() {
 // The release `version` of a stand-in core, in `folder`/v<version>/, as a release attaches its files,
 // each signed by `key`: its package, `kntnt-konzilo-<version>.tgz`, whose command, bin/konzilo.js,
 // prints what it was given as JSON, { version, args, cwd, node, pid, env }, the launcher's settings of
-// it among them, or its version alone with --version, then runs on until the file after `--wait`,
+// it among them, and `launcherNode`, the launcher's Node where it says one, or its version alone with
+// --version, then runs on until the file after `--wait`,
 // or the one STAND_IN_WAITS names, is there where one is given, and exits with the number after
 // `--exit` where one is given; and its Compose files,
 // `konzilo-compose-<version>.tgz`, with the Node they pin, `node` (NODE_RELEASE), and a lock of no
@@ -50,6 +51,7 @@ export function makeRelease({ folder, version, key, node = '26.15.0', change }) 
     '#!/usr/bin/env node',
     `const said = { version: ${JSON.stringify(version)}, args: process.argv.slice(2), cwd: process.cwd(), node: process.execPath, pid: process.pid, env: {} };`,
     'for (const name of ["KONZILO_RELEASE", "KONZILO_CORE", "KONZILO_STORE", "KONZILO_SITE_DIR", "KONZILO_SITE", "KONZILO_RELEASE_ADDRESS"]) said.env[name] = process.env[name] ?? null;',
+    'if (process.env.KONZILO_LAUNCHER_NODE) said.launcherNode = process.env.KONZILO_LAUNCHER_NODE;',
     'if (process.env.STAND_IN_READS) { said.holds = process.env.KONZILO_HOLDS_SITE; const { readFileSync } = await import("node:fs"); try { said.read = readFileSync(Number(process.env.STAND_IN_READS), "utf8"); } catch { said.read = null; } }',
     'process.stdout.write(process.argv.includes("--version") ? `${said.version}\\n` : `${JSON.stringify(said)}\\n`);',
     'const at = process.argv.indexOf("--wait");',

@@ -17,7 +17,7 @@ import { shownArgument } from './shown-address.js';
 export const CHANGING = Object.freeze(['start', 'update', 'import', 'restore', 'eject']);
 
 // The command of the update timer, which the site's account alone runs too: its tick takes the hold
-// itself, only once there is something to take, and setting its mode takes none, so that the timer can
+// itself, only once there is something to take or to tell, and setting its mode takes none, so that the timer can
 // be stopped while an update runs.
 const TIMER = 'auto-update';
 

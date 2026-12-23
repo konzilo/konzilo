@@ -31,8 +31,9 @@
 //
 // It hands the release's command, beside what it was given, KONZILO_RELEASE, the release it runs;
 // KONZILO_CORE, the folder of its Compose files, or the checkout; KONZILO_STORE;
-// KONZILO_RELEASE_ADDRESS, the address it asked; and, in a site's folder, KONZILO_SITE_DIR, that
-// folder. Every line it writes itself is on standard error, as
+// KONZILO_RELEASE_ADDRESS, the address it asked; in a site's folder, KONZILO_SITE_DIR, that folder;
+// and, on a server, KONZILO_LAUNCHER_NODE, the Node this runs on, which the install line put there and
+// no update renews, for the release to say where it is behind (src/update/timer-units.js). Every line it writes itself is on standard error, as
 // `konzilo: ` and a diagnostic, and what it will not do exits 1; else it exits as the release's
 // command did.
 
@@ -240,11 +241,19 @@ export async function launch({ args, cwd, env, say }) {
   }
   const key = readFileSync(keyFileOf(env), 'utf8');
   const version = await releaseToRun({ site, asked: site ? null : majorAsked(args), store, address, key, say, server });
-  recordUse(store, site?.folder ?? null, version, { untried: Boolean(site?.server) });
-  removeUnused(store);
+  try {
+    recordUse(store, site?.folder ?? null, version, { untried: Boolean(site?.server) });
+    removeUnused(store);
+  } catch (error) {
+    // A full disk, which the update timer is there to tell of, so it runs by the release in use, whose
+    // place in the store nothing takes.
+    if (does !== 'timer' || !error.code || siteRecord(store, site.folder)?.release !== version) throw error;
+    say(`the store ${store} takes no file, ${error.message}: running Konzilo ${version}, the release in use, all the same`);
+  }
   const core = coreOf(store, version);
   let node = process.execPath;
   if (server) {
+    given.KONZILO_LAUNCHER_NODE = process.versions.node;
     node = nodeFromImage(store, core);
   } else {
     const needed = Number(pinOf(core, 'NODE_RELEASE').split('.')[0]);
