@@ -358,7 +358,9 @@ function standIn(script = {}) {
       // The trial beside the live site: which data moves, `script.moves`, what its build gives or
       // throws, `script.build`, and what the first build then lost, `script.lost`.
       trial: {
-        clear: () => {},
+        clear: () => {
+          if (script.left instanceof Error) throw script.left;
+        },
         whole: async (work) => {
           try {
             return await work();
@@ -943,6 +945,18 @@ test('holds the saves from before the backup until the new version has been foun
   assert.match((await updated(broken.server)).error.message, /failed its trial .*: the step that brings the service's data forward failed on a copy of it: no such table: submission$/);
   untouched(broken.steps);
   assert.ok(!broken.steps.includes('backup'));
+});
+
+test('starts the site whatever a stopped update\'s trial left, and takes no update while it is there', async () => {
+  const left = new Error('docker volume rm failed (1): volume is in use');
+  const starting = standIn({ left });
+  const { said, done } = await started(starting.server);
+  assert.deepEqual(done, { release: '0.43.0' });
+  assert.ok(said.some((line) => /^what the trial of an update that was stopped left could not be removed, .*: volume is in use$/.test(line)), said.join('\n'));
+  const updating = standIn({ left });
+  const { error } = await updated(updating.server);
+  assert.ok(error instanceof UpdateRefusal && /left could not be removed, so nothing is updated: volume is in use$/.test(error.message), error?.message);
+  assert.deepEqual(updating.steps, []);
 });
 
 test('brings the previous version back where the first build by the new one loses a post its trial proved, a stopped update\'s too', async () => {

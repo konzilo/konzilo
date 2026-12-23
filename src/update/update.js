@@ -373,7 +373,8 @@ function majorAt(server, commit) {
 export async function startSite(server, { log = () => {}, replace = false } = {}) {
   const unfinished = restoreLeft(server, server.unfinishedUpdate());
   if (unfinished) throw new UpdateRefusal(unfinishedSaid('the site is not started', unfinished));
-  server.trial.clear();
+  // Nothing of a trial's stands in the way of a start.
+  noteDown(() => server.trial.clear(), 'what the trial of an update that was stopped left could not be removed, which the next konzilo update does', log);
   const resumed = await resumeUpdate(server, { log, command: 'konzilo start', replace });
   if (resumed?.finished) return { release: resumed.state.version };
   if (resumed) {
@@ -459,7 +460,11 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
   const unfinished = restoreLeft(server, server.unfinishedUpdate());
   if (unfinished) throw new UpdateRefusal(unfinishedSaid('nothing is updated', unfinished), { what: 'unfinished' });
   if (repository && holdsCredentials(repository)) throw new UpdateRefusal('the repository\'s address holds a password, or over HTTP or HTTPS a name, which Git would keep in the site\'s folder, where other accounts on the server read it, and which the update would show: give the address without it, and let the server in by a deploy key over SSH, or by a credential helper, so nothing is updated');
-  server.trial.clear();
+  try {
+    server.trial.clear();
+  } catch (error) {
+    throw new UpdateRefusal(`what the trial of an update that was stopped left could not be removed, so nothing is updated: ${lastWords(error)}`);
+  }
   const resumed = await resumeUpdate(server, { log, command: 'konzilo update', replace }).catch((error) => {
     if (error instanceof UpdateRefusal) error.what ??= 'unfinished';
     throw error;
