@@ -1604,6 +1604,10 @@ test('says that the snapshot it took need stay no longer once it has ended or re
   assert.deepEqual(await ends({ backup: new UpdateRefusal('no backup destination took the backup, so nothing is updated') }), [false, 'UpdateRefusal']);
   // One that was killed in its trial left it standing.
   assert.deepEqual(await ends({ upstream: AT, inUse: '0.43.1' }), [false, 'updated']);
+  // A start says it too, since no update may come for months after one that was killed.
+  const starting = standIn({ upstream: AT, inUse: '0.43.1', runs: false });
+  await startSite(starting.server);
+  assert.equal(starting.snapshots.kept, false);
   assert.deepEqual(await ends({ moves: ['service'], up: new Error('docker compose up failed (1): x'), failing: [{ said: 'editors is unhealthy' }], after: { forgejo: FORGEJO, service: 24 }, broken: 'up' }), [true, 'UpdateFailure']);
 });
 

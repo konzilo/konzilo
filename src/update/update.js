@@ -465,6 +465,9 @@ export async function startSite(server, { log = () => {}, replace = false } = {}
     throw new UpdateRefusal(`the site did not start: ${(failed.length > 0 ? failed : [lastWords(error)]).join('; ')}\n\n${await waysOn(server, { isNew })}`);
   }
   server.recordUp();
+  // One killed before its mark, or refused as the site had been stopped, left its word to the backup,
+  // and no update may come for months.
+  server.keepNoLonger();
   return { release: releaseOf(files[0]) };
 }
 
