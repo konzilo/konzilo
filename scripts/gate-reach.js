@@ -72,10 +72,9 @@ export const PROGRAMS = {
 // The sources of the editor's bundle, which a site's web server serves to the browsers of a run:
 // what the web image's Dockerfile copies into its stage `editor`, which builds it, but the
 // manifests its dependencies are installed by.
-export const editorSources = (dockerfile) => copiedBy(dockerfile, 'editor');
+export const editorSources = (dockerfile) => copiedBy(dockerfile, 'editor').filter((source) => !['package.json', 'package-lock.json'].includes(source));
 
-// What a Dockerfile copies of the tree, in its stage `stage` alone where one is named, but the
-// manifests its dependencies are installed by.
+// What a Dockerfile copies of the tree, in its stage `stage` alone where one is named.
 function copiedBy(dockerfile, stage = null) {
   const sources = [];
   let within = stage === null;
@@ -85,7 +84,7 @@ function copiedBy(dockerfile, stage = null) {
     const copy = within && /^COPY\s+(?!--from)(.+)$/i.exec(line.trim());
     if (!copy) continue;
     const words = copy[1].split(/\s+/).filter((word) => !word.startsWith('--'));
-    for (const source of words.slice(0, -1)) if (!['package.json', 'package-lock.json'].includes(source)) sources.push(source.replace(/\/+$/, ''));
+    sources.push(...words.slice(0, -1).map((source) => source.replace(/\/+$/, '')));
   }
   return [...new Set(sources)].sort();
 }
@@ -162,8 +161,8 @@ export function reachedBy(reach, changes) {
 
 // I/O
 
-// What the core's images hold of the tree in `clone`, by their Dockerfiles, but the manifests, or null
-// where there is none to read.
+// What the core's images hold of the tree in `clone`, by their Dockerfiles, the manifests among it,
+// since the core reads its version there, or null where there is none to read.
 export function imageSources(clone) {
   try {
     const sources = readdirSync(join(clone, 'compose'), { withFileTypes: true }).filter((one) => one.isDirectory())

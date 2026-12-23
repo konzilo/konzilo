@@ -58,8 +58,8 @@ test("a run with a container that recorded nothing reaches all that the core's i
 
 test("what the core's images hold is what their Dockerfiles copy of the tree, and no prose beside a site's content", () => {
   const sources = imageSources(core);
-  for (const source of ['bin', 'src', 'site-template/files', 'site-template/demo-content', 'compose/seed', 'scripts/build-editor.js']) assert.ok(sources.includes(source), source);
-  assert.ok(!sources.some((source) => source === '.' || source.endsWith('.md') || source.startsWith('docs') || source.startsWith('/') || source.startsWith('package')), sources.join(', '));
+  for (const source of ['bin', 'src', 'site-template/files', 'site-template/demo-content', 'compose/seed', 'scripts/build-editor.js', 'package.json']) assert.ok(sources.includes(source), source);
+  assert.ok(!sources.some((source) => source === '.' || source.endsWith('.md') || source.startsWith('docs') || source.startsWith('/')), sources.join(', '));
   assert.equal(imageSources(join(core, 'docs')), null);
 });
 
