@@ -178,7 +178,7 @@ describe('sites on servers of their own, raised from the release before', { skip
     one.path = pathOf({ from: raise.from, to: raise.to.version, design, place: 'server', timer: timed });
     const port = await freePort();
     one.tunnels.push(await remote.tunnel({ [port]: 8025 }));
-    one.site = { origin: { site: `https://${names.site}`, admin: `https://${names.admin}`, git: `https://${names.git}` }, get: fetchBy(ask), repository: `${SITE}/source` };
+    one.site = { origin: { site: `https://${names.site}`, admin: `https://${names.admin}`, git: `https://${names.git}` }, get: fetchBy(ask, { say }), repository: `${SITE}/source` };
     await timer.time('setup', 'certificates', () => certified(one));
 
     say(`filling ${called(design)}`);
@@ -190,8 +190,7 @@ describe('sites on servers of their own, raised from the release before', { skip
     });
     assert.deepEqual(await off(one, releases.images.before), [], `${called(design)} runs Konzilo ${raise.from}`);
     one.ran = await running(one);
-    one.held = await everything(one);
-    assert.deepEqual(notWhole(one.held), [], `what the raise is to keep of ${called(design)}`);
+    assert.deepEqual(await settled(`all ${called(design)} was filled with`, async () => notWhole(one.held = await everything(one)), { within: 120_000, say }), []);
     one.brought = await broughtForward(one.site, await signIn(one.site, one.known.people[0]), one.held.source);
     say(`${called(design)} holds ${countOf(one.held)}`);
   };

@@ -168,8 +168,7 @@ describe('a site on a computer, raised from the release before', () => {
     await backedUp(compose);
     assert.deepEqual(await off(releases.images.before, await servicesNow()), [], `the site runs Konzilo ${raise.from}`);
     ran = await running();
-    held = await everything();
-    assert.deepEqual(notWhole(held), [], 'what the raise is to keep');
+    assert.deepEqual(await settled('all it was filled with', async () => notWhole(held = await everything()), { within: 120_000, say }), []);
     brought = await broughtForward(site, await signIn(site, known.people[0]), held.source);
     say(`it holds ${countOf(held)}`);
   }, { timeout: 2_400_000 });

@@ -125,7 +125,7 @@ async function fillSource(site, { admin, editor, dataset }) {
     'menus/main.json': written({ items: [{ title: 'Our hill', post: HILL }, { title: 'Elsewhere', url: 'https://example.com/' }] }),
     'redirects.json': written({ rules: [{ from: '/the-old-hill/', post: HILL, status: 301 }, { from: '/closed/', status: 410 }] }),
     'settings.json': written({ ...await held('settings.json', '{}'), title: 'The garden on the hill', footerText: 'The lantern is lit at dusk.' }),
-    ...(dataset ? { 'datasets/results.csv': 'quarter,revenue\n2026-Q1,12.5\n2026-Q2,13.75\n' } : {}),
+    ...(dataset ? { 'datasets/results.csv': 'quarter,revenue,_status,_date\n2026-Q1,12.5,published,\n2026-Q2,13.75,published,\n2026-Q3,,draft,\n' } : {}),
   };
   await save(site, admin, 'Fill the site', files);
   await save(site, editor, 'Take a name out of the draft', { [`articles/${DRAFT}.md`]: drafted(DRAFTED) });
