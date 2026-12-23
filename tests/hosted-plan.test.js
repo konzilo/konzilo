@@ -174,7 +174,7 @@ test('names its inputs by a hash, which changes with any of them and with nothin
 
 test('gives every check that stays off the runners its owner', () => {
   const { checks } = planOf({ commit: COMMIT, files: [], budgets: budgets({}) });
-  assert.deepEqual(checks.map(({ owner }) => owner), ['the gate on the Mac', 'the workflow Linux', 'the release, on a throwaway server of the lab']);
+  assert.deepEqual(checks.map(({ owner }) => owner), ['the gate on the Mac', 'the workflow Linux', 'the release, on the Mac', 'the release, on a throwaway server of the lab']);
   for (const { check } of checks) assert.ok(check.length > 0);
 });
 
