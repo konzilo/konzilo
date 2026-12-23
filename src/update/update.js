@@ -47,7 +47,7 @@
 // ended, as its help says.
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { constants } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -79,6 +79,7 @@ import { askedFirst, bringBack, hasMoved, letGoOf, lostOf, noteDown, noteFailed,
 import { isFull } from '../trial/room.js';
 import { stepTimes, trialOn } from './trial.js';
 import { containersIn, hasFailed, stateSaid, untilUp } from './up.js';
+import { ownArchive, removeLeftArchive, strikeOwnArchive } from './update-archive.js';
 import { forgetUnfinishedUpdate, markUpdate, unfinishedUpdate } from './update-mark.js';
 import { endOf } from './whole-again.js';
 import { cosignImage, onLoopback, pinsFrom, verifyImages } from '../core-signatures.js';
@@ -333,17 +334,17 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     // A backup to each of the site's backup destinations, or to `to` alone, by the backup's own
     // program in its container, as `now` takes it, which lets go of no snapshot there, since one of
     // the same day may be what the site is to be brought back from: { destination, snapshot, said,
-    // withoutRelease }, as backupTaken() gives it. Where the site names no destination, a whole archive of the site,
-    // unlocked, in `updates` beside the site's folder, a folder only the account reads, mode 700
-    // whatever it was, as a file only the account reads: { file, withoutRelease }, the last, where
-    // the export left out the release in use, why, else null.
+    // withoutRelease }, as backupTaken() gives it. Where the site names no destination, a whole
+    // archive of the site, unlocked, in `updates` beside the site's folder, which only the account
+    // reads, as a file only the account reads, noted as the update's own (update-archive.js):
+    // { file, withoutRelease }, the last, where the export left out the release in use, why, else
+    // null.
     async backup(log, { to = null } = {}) {
       if (archives) {
-        const updates = join(dirname(folder), 'updates');
-        mkdirSync(updates, { recursive: true, mode: 0o700 });
-        chmodSync(updates, 0o700);
-        log(`the site names no backup destination, so the backup is a whole archive of it, unlocked, in ${updates}, which only the account reads, and which goes once the update has passed`);
-        const { file, withoutRelease = null } = await exportArchive({ folder, file: `${updates}/`, holds: ['site', 'release'], kind: 'whole', lock: null, docker: current, log });
+        const made = new Date();
+        const own = ownArchive(folder, { site: current.project().site, made });
+        log(`the site names no backup destination, so the backup is a whole archive of it, unlocked, in ${dirname(own)}, which only the account reads, and which goes once the update has passed`);
+        const { file, withoutRelease = null } = await exportArchive({ folder, file: own, made, holds: ['site', 'release'], kind: 'whole', lock: null, docker: current, log });
         chmodSync(file, 0o600);
         return { file, withoutRelease };
       }
@@ -362,7 +363,11 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     updateMark: updateMarkOf(folder),
     // Marks an update begun, `state` what bringing the previous version back needs, beside the
     // site's folder, in a file only the account reads, written whole.
-    markUpdate: (state) => markUpdate(folder, state),
+    markUpdate: (state) => {
+      markUpdate(folder, state);
+      // From here on the mark names the archive.
+      strikeOwnArchive(folder);
+    },
     unmarkUpdate: () => forgetUnfinishedUpdate(folder),
     // Lets go of the images of releases that no site here needs any more (old-images.js).
     removeOldImages: (log) => removeOldImages({ store, docker: current, log }),
@@ -382,12 +387,23 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     // Lets go of `backup` where the update kept it: an archive goes, and a snapshot stays at its
     // destination, which its level lets go of in time.
     forget: (backup) => {
-      if (backup.file) rmSync(backup.file, { force: true });
+      if (!backup.file) return;
+      rmSync(backup.file, { force: true });
+      strikeOwnArchive(folder);
+    },
+    // Lets go of the archive an update left that was stopped before its mark named it, and says so.
+    removeLeftArchive(log) {
+      const file = removeLeftArchive(folder, { named: unfinishedUpdate(folder)?.backup?.file });
+      if (file) log(`removed ${file}, the archive of the site an update that was stopped had left, which held every secret of it`);
     },
   };
 }
 
 const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+
+// Lets go of the archive an update left that was stopped before its mark named it, on the server of
+// `server`, which goes on where that fails.
+const letGoOfLeft = (server, log) => noteDown(() => server.removeLeftArchive(log), 'the archive of the site an update that was stopped left could not be removed, and holds every secret of the site', log);
 
 // The major the site's files at `commit` name, as engines.konzilo in their package.json, by
 // `server`'s Git, or a refusal that says why none is.
@@ -414,6 +430,7 @@ export async function startSite(server, { log = () => {}, replace = false } = {}
   if (unfinished) throw new UpdateRefusal(unfinishedSaid('the site is not started', unfinished));
   // Nothing of a trial's stands in the way of a start.
   noteDown(() => server.trial.clear(), 'what the trial of an update that was stopped left could not be removed, which the next konzilo update does', log);
+  letGoOfLeft(server, log);
   const resumed = await resumeUpdate(server, { log, command: 'konzilo start', replace });
   if (resumed?.finished) return { release: resumed.state.version };
   if (resumed) {
@@ -531,6 +548,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
   } catch (error) {
     throw new UpdateRefusal(`what the trial of an update that was stopped left could not be removed, so nothing is updated: ${lastWords(error)}`, { what: 'trial' });
   }
+  letGoOfLeft(server, log);
   const resumed = await resumeUpdate(server, { log, command: 'konzilo update', replace }).catch((error) => {
     if (error instanceof UpdateRefusal) error.what ??= 'unfinished';
     throw error;

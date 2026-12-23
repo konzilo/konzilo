@@ -457,6 +457,12 @@ function standIn(script = {}) {
       stop: () => step('stop'),
       restore: async () => step('restore'),
       forget: () => step('forget'),
+      // The archive an earlier update left, `script.leftArchive`, gone, or an error where it cannot go.
+      removeLeftArchive: () => {
+        assert.deepEqual(steps, [], 'before anything else');
+        if (script.leftArchive instanceof Error) throw script.leftArchive;
+        script.leftArchive = null;
+      },
       removeOldImages: () => {},
       makeRoomFor: (core) => {
         assert.equal(core, coreFor(versionAt(core)));
@@ -1163,6 +1169,17 @@ test('says what runs where a fault that is no full disk ends an update past its 
   assert.ok(!(plain instanceof UpdateFailure) && plain.code === 'EROFS' && early.marked === null, plain?.stack);
 });
 
+test('lets go of the archive an earlier update left at each start and update, and goes on where it cannot, saying so', async () => {
+  for (const run of [started, updated]) {
+    const left = { leftArchive: 'www.konzilo' };
+    await run(standIn(left).server);
+    assert.equal(left.leftArchive, null);
+    const { said, error } = await run(standIn({ leftArchive: new Error('EPERM: operation not permitted, unlink') }).server);
+    assert.equal(error, undefined);
+    assert.ok(said.includes('the archive of the site an update that was stopped left could not be removed, and holds every secret of the site: EPERM: operation not permitted, unlink'), said.join('\n'));
+  }
+});
+
 test('keeps an update that passed where what only saves time, or only looks, fails, and says so', async () => {
   const site = standIn({ 'hand-over': new Error('ENOSPC: no space left on device, write'), lost: new Error('docker compose run failed (125): no such network'), forget: new Error('EPERM: operation not permitted, unlink') });
   const { said, done } = await updated(site.server);
@@ -1353,10 +1370,10 @@ function siteIn(folder, { environment = 'KONZILO_PUBLIC_HOST=example.org\n', don
   const site = join(folder, 'site');
   mkdirSync(site);
   writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
-  const docker = { compose: (...args) => (args[0] === 'config' && args[1] === '--environment' ? environment : assert.fail(args.join(' '))), done: async (...args) => done(args) };
+  const docker = { compose: (...args) => (args[0] === 'config' && args[1] === '--environment' ? environment : assert.fail(args.join(' '))), done: async (...args) => done(args), project: () => ({ site: 'site' }) };
   const exportArchive = async ({ file }) => {
-    writeFileSync(`${file}site-2026-12-17T12-00-00Z.konzilo`, 'the whole site', { mode: 0o644 });
-    return { file: `${file}site-2026-12-17T12-00-00Z.konzilo`, manifest: { holds: ['site'] }, withoutRelease: 'the site has none yet; its first build makes one' };
+    writeFileSync(file, 'the whole site', { mode: 0o644 });
+    return { file, manifest: { holds: ['site'] }, withoutRelease: 'the site has none yet; its first build makes one' };
   };
   return serverOf({ folder: site, env, docker, git: {}, exportArchive });
 }
