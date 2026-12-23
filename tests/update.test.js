@@ -444,7 +444,7 @@ function standIn(script = {}) {
       updateMark: '/srv/konzilo/update-unfinished',
       markUpdate: (state) => {
         if (script.full && steps.includes('up')) throw script.full;
-        steps.push('mark');
+        step('mark');
         marked = state;
       },
       unmarkUpdate: () => {
@@ -681,6 +681,17 @@ test('puts the commit and the folder\'s repository back where the site\'s files 
   const writing = standIn({ remote: null, upstream: null, write: new Error('git commit-tree failed (1): error: unable to write the commit') });
   refused((await updated(writing.server, { major: '0.44' })).error, /^the site's package\.json could not name 0\.44, so nothing is updated: error: unable to write the commit$/);
   assert.equal(writing.steps.at(-1), 'write', 'nothing of the site was moved');
+});
+
+// The archive an update takes where the site names no backup destination holds every secret of it.
+test('lets the backup and the repository named go where the update cannot be marked as begun, the site as it was', async () => {
+  const site = standIn({ remote: null, upstream: null, contains: false, mark: new Error('ENOSPC: no space left on device, write') });
+  const { error } = await updated(site.server, { repository: 'https://git.example.org/site.git' });
+  refused(error, /^the server's disk is full, so nothing is updated: ENOSPC: no space left on device, write$/);
+  assert.equal(error.what, 'room');
+  assert.deepEqual(site.steps.slice(-3), ['mark', 'unname', 'forget']);
+  assert.deepEqual([site.named, site.remote], [null, null]);
+  untouched(site.steps.filter((one) => one !== 'mark'));
 });
 
 const TAKEN = '2026-12-17T12:00:00Z';

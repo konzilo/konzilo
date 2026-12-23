@@ -758,7 +758,12 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
   async function switchOver() {
     const asked = [...(releaseOnly ? ['--release-only'] : []), ...(major ? ['--major', major] : []), ...(repository ? ['--repository', repository] : [])];
     const state = { at, from, to, inUse, version, data: before.data, hosts: before.hosts, backup, moved, repository: Boolean(repository), asked, proven };
-    server.markUpdate(state);
+    try {
+      server.markUpdate(state);
+    } catch (error) {
+      letGo();
+      throw error;
+    }
     try {
       if (moved) {
         log(writing ? `the site's package.json names ${major} in a commit of its own, ${to.slice(0, 8)}` : `taking the site's files at ${to.slice(0, 8)}`);
