@@ -1,10 +1,12 @@
 // An update's trial beside the live site (ADR 0013), its steps run as `konzilo update` runs them on a
 // server, on a site in Compose of this checkout's own: the room is looked at, the data's steps are
 // taken on a copy, the site is built a second time beside itself while a save goes on being published,
-// and the builder started again takes the trial's pages over; a developer's change that refuses a
-// published post, or whose design does not build, fails the trial by its own reason; and while an
+// and the builder started again on what was tried takes the trial's pages over; a developer's change
+// that refuses a published post, or whose design does not build, and rules the web server refuses,
+// fail the trial by their own reason, and a backup that fails ends it; and while an
 // update that moves data holds the saves, the editor says so, a save waits, what a visitor sends is
-// not taken and says so, and the hold ends by itself where its command is killed. The live site's
+// not taken and says so, the hold ends by itself where its command is killed, and the command is told
+// where the hold is. The live site's
 // release, record and containers are as they were after each. Chromium alone, since the editor is
 // proved in every engine elsewhere (ADR 0014). The whole of `konzilo update` is the server test's
 // (server/site.test.js).
@@ -69,11 +71,17 @@ describe('an update\'s trial beside a site in Compose', () => {
   const current = () => site.compose('exec', '-T', 'web', 'readlink', '/srv/site/current').trim();
   // Each container of the site that runs, by its service, and when it was started.
   const running = () => execFileSync('docker', ['ps', '--filter', `label=com.docker.compose.project=${site.project}`, '--format', '{{.Label "com.docker.compose.service"}} {{.ID}}'], { encoding: 'utf8' }).trim().split('\n').sort();
-  // What of a trial Docker still has.
+  // What of a trial Docker still has: its services' containers, and the one that holds the saves, which
+  // is of no service; its volumes, and one by the name JavaScript gives a volume nobody named; and its
+  // network.
   const left = () => [
-    ...execFileSync('docker', ['ps', '--all', '--filter', `label=com.docker.compose.project=${site.project}`, '--format', '{{.Label "com.docker.compose.service"}} {{.Names}}'], { encoding: 'utf8' }).split('\n').filter((line) => /^trial|update-hold/.test(line)),
+    ...execFileSync('docker', ['ps', '--all', '--filter', `label=com.docker.compose.project=${site.project}`, '--format', '{{.Label "com.docker.compose.service"}} {{.Names}}'], { encoding: 'utf8' }).split('\n').filter((line) => line.startsWith('trial')),
+    ...execFileSync('docker', ['ps', '--all', '--filter', `name=^${site.project}-update-hold$`, '--format', '{{.Names}}'], { encoding: 'utf8' }).split('\n').filter(Boolean),
+    ...execFileSync('docker', ['volume', 'ls', '--quiet', '--filter', 'name=^undefined$'], { encoding: 'utf8' }).split('\n').filter(Boolean),
     ...['volume', 'network'].flatMap((kind) => execFileSync('docker', [kind, 'ls', '--filter', `label=com.docker.compose.project=${site.project}`, '--format', '{{.Name}}'], { encoding: 'utf8' }).split('\n').filter((name) => /_trial/.test(name))),
   ];
+  // The container of the trial's build that runs.
+  const trialContainer = () => execFileSync('docker', ['ps', '--quiet', '--filter', `label=com.docker.compose.project=${site.project}`, '--filter', 'label=com.docker.compose.service=trial'], { encoding: 'utf8' }).trim();
   // The site's own Git, a commit of `change()` on it, the folder's files as they were after.
   const git = (...args) => execFileSync('git', ['-c', 'user.name=Developer', '-c', 'user.email=developer@example.org', ...args], { cwd: site.directory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const committed = (path, change) => {
@@ -122,6 +130,7 @@ ${script}`);
 
   test('looks at the room, takes the data\'s steps on a copy, and leaves nothing of either', async () => {
     assert.equal(await trial.room(), null);
+    assert.equal(await trial.room({ held: true }), null);
     assert.deepEqual(await trial.moves(core), [], 'the same version moves nothing');
     // Another image of Forgejo, though it is the same version, whose migration is therefore run.
     const other = { ...docker, project: () => ({ ...docker.project(), images: { ...docker.project().images, forgejo: 'another' } }) };
@@ -153,7 +162,7 @@ ${script}`);
     // What the trial takes most of, looked at as it runs.
     const watched = (async () => {
       while (watching) {
-        const id = execFileSync('docker', ['ps', '--quiet', '--filter', `label=com.docker.compose.project=${site.project}`, '--filter', 'label=com.docker.compose.service=trial'], { encoding: 'utf8' }).trim();
+        const id = trialContainer();
         if (id) {
           try {
             const [disk, memory] = execFileSync('docker', ['exec', id, 'sh', '-c', 'du -sk /work | cut -f1; awk \'$1 == "anon" { print $2 }\' /sys/fs/cgroup/memory.stat'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').map(Number);
@@ -196,11 +205,23 @@ ${script}`);
     assert.deepEqual(await trial.lost(core, proven), []);
     assert.equal(await shows(line), true);
 
-    // With nothing saved since, the builder takes the pages over.
-    await trial.whole(async () => {
-      ({ proven } = await trial.build(core, { to: null }));
-      await trial.handOver(core);
+    // With nothing saved since, the builder takes over the pages of a developer's change, which it
+    // would else build. The trial has the time and the memory the site gives its builder, and the
+    // update writes an archive beside it.
+    const given = { limit: '7m', memory: String(2 * 1024 ** 3) };
+    const arranged = trialOn({ folder: site.directory, current: { ...docker, project: () => ({ ...docker.project(), builder: given }) }, projectAt: () => docker, git: gitOf(site.directory), archive: true });
+    const change = committed('src/layouts/Site.astro', (text) => `${text}\n<!-- Changed by its developer. -->\n`);
+    let inspected;
+    await arranged.whole(async () => {
+      assert.equal(await arranged.room(), null);
+      ({ proven } = await arranged.build(core, { to: change, onCopied: () => {
+        [inspected] = JSON.parse(execFileSync('docker', ['inspect', trialContainer()], { encoding: 'utf8' }));
+      } }));
+      await arranged.handOver(core);
     }, (words) => assert.fail(words));
+    assert.equal(String(inspected.HostConfig.Memory), given.memory);
+    assert.ok(inspected.Config.Env.includes('KONZILO_COMMAND_TIME_LIMIT=7m'), inspected.Config.Env.join(' '));
+    git('reset', '--quiet', '--hard', change);
     site.compose('restart', 'builder');
     const taken = await until('build of the trial\'s pages', () => site.compose('logs', '--no-log-prefix', 'builder').split('\n').filter((one) => one.startsWith('{')).map((one) => JSON.parse(one)).find((one) => one.trial === true));
     assert.equal(taken.outcome, 'live');
@@ -209,7 +230,7 @@ ${script}`);
     assert.deepEqual(await trial.lost(core, { ...proven, posts: { ...proven.posts, 'articles/gone.md': 'a' } }), ['articles/gone.md is no longer there'], 'and a post the trial proved that is not there is told of');
   });
 
-  test('fails by its own reason with a developer\'s change that refuses a published post, or whose design does not build, the live site as it was', async () => {
+  test('fails by its own reason with a developer\'s change that refuses a published post, or whose design does not build, or rules the web server refuses, and ends where the backup beside it fails, the live site as it was', async () => {
     const before = { current: current(), running: running(), record: record() };
     const refusing = committed('site-description.json', (text) => {
       const description = JSON.parse(text);
@@ -225,6 +246,20 @@ ${script}`);
     });
     const broken = committed('src/layouts/Site.astro', (text) => `${text}\n{nothingOfThisName.at(0)}\n`);
     await assert.rejects(trial.whole(() => trial.build(core, { to: broken }), assert.fail), (error) => error instanceof TrialFailure && /nothingOfThisName is not defined/.test(error.message));
+    // A line that is no rule, put in what the trial's build wrote before the web server reads it.
+    const spoiling = { ...docker, startService: (service, ...rest) => {
+      if (service === 'web') execFileSync('docker', ['run', '--rm', '--user', '0', '--volume', `${site.project}_trial-work:/trial`, docker.project().images.core, 'sh', '-c', 'echo no_rule_of_this_name >> /trial/public/current/web-rules.caddy']);
+      return docker.startService(service, ...rest);
+    } };
+    const spoilt = trialOn({ folder: site.directory, current: docker, projectAt: () => spoiling, git: gitOf(site.directory) });
+    await assert.rejects(spoilt.whole(() => spoilt.build(core, { to: null }), assert.fail), (error) => {
+      assert.ok(error instanceof TrialFailure, error.stack);
+      assert.deepEqual(error.worse.map((one) => Object.keys(one)), [['rules']]);
+      assert.match(error.message, /no_rule_of_this_name/);
+      return true;
+    });
+    const unbacked = new Error('no backup destination took the backup');
+    await assert.rejects(trial.whole(() => trial.build(core, { to: null, onCopied: () => Promise.reject(unbacked) }), assert.fail), unbacked);
     assert.deepEqual({ current: current(), running: running(), record: record() }, before);
     assert.deepEqual(left(), []);
     assert.equal(git('status', '--short'), '');
@@ -277,6 +312,7 @@ ${script}`);
       assert.equal((await service('/_konzilo/shares', 'POST')).status, 503, 'nor anything the service would write for an editor');
       assert.equal((await service('/_konzilo/submissions/contact')).status, 200, 'what only reads goes on');
       assert.equal(went, false, 'the save waits');
+      assert.equal(await hold.broken(), false);
       await hold.end();
       await saving;
       await until('page with the save', () => shows(line));
@@ -293,6 +329,13 @@ ${script}`);
       const later = 'A line saved after the hold\'s command was killed.';
       await addLine(later);
       await until('page with the save', () => shows(later));
+
+      // The hold's own container killed, the command is told that a save may have gone through.
+      const killed = await trial.holdSaves();
+      assert.equal(await killed.broken(), false);
+      execFileSync('docker', ['kill', `${site.project}-update-hold`]);
+      assert.equal(await killed.broken(), true);
+      await killed.end();
       assert.deepEqual(left(), []);
     } finally {
       await session.browser.close();

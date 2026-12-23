@@ -117,7 +117,7 @@ async function liveSite(files, { described = description() } = {}) {
       live: releases(live.public),
       intake: siteCommands({ work: live.work, limit: ENDS_WITHIN, env, program: join(root, 'bin/konzilo-intake.js') }).intake,
       astro: astroIn(join(live.work, 'site'), seen),
-      proven,
+      handed: proven,
       warn: (words) => seen.warned.push(words),
       ...more,
     })();

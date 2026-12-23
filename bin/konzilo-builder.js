@@ -128,8 +128,8 @@ shares.start();
 
 // The pages the trial build of the update that started this version made (ADR 0013), which the first
 // build takes over where it would make the same.
-const proven = provenPages({ work, siteFolder: SITE_FOLDER, code });
-await proven.warm();
+const handed = provenPages({ work, siteFolder: SITE_FOLDER, code });
+await handed.warm();
 
 // The check of the waiting posts (ADR 0031): the intake, writing nothing, from the source as the
 // last build read it and the content folder it left, which gives way at once to a build asked for.
@@ -161,7 +161,7 @@ const build = siteBuild({
   steps,
   bringIn,
   forgetShares: () => shares.forget(),
-  proven,
+  handed,
   // Of the site's code as it stands, which is the same for this builder's life; its documents by
   // the core the site has installed, which has the site's Astro to read its content files with.
   index: siteSearch({
