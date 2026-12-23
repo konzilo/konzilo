@@ -71,7 +71,7 @@ import { isNewHere, waysOn } from './failed-start.js';
 import { markedWhile, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
 import { byDigest, removeOldImages } from './old-images.js';
-import { openedSince, webStopped } from './opened-since.js';
+import { openedSince, siteRuns, webStopped } from './opened-since.js';
 import { lastWords, TrialFailure, UpdateFailure, UpdateRefusal } from './refusals.js';
 import { checkedImages, checkImages, imagesIn, RELEASE_COMPOSE_FILES, releaseOf } from './release-images.js';
 import { bySsh, gitOf, holdsCredentials, NAMED } from './site-git.js';
@@ -322,8 +322,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
       const config = JSON.parse(project.compose('config', '--format', 'json'));
       return untilUp(() => containersIn(project.compose('ps', '--all', '--format', 'json')), { config, reading: readingSite(config), since }, { within });
     },
-    // Whether any container of the project runs, whatever release it is of.
-    runs: () => containersIn(current.compose('ps', '--all', '--format', 'json')).some(({ State }) => State === 'running' || State === 'restarting'),
+    // Whether the site runs, whatever release it is of.
+    runs: () => siteRuns(containersIn(current.compose('ps', '--all', '--format', 'json'))),
     // How the web server stands once the site is stopped, for the update's mark, and why people may
     // have saved on the site since it stood as `web`, that, or null where nobody can have
     // (opened-since.js).
@@ -790,6 +790,9 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
     const asked = [...(releaseOnly ? ['--release-only'] : []), ...(major ? ['--major', major] : []), ...(repository ? ['--repository', repository] : [])];
     const state = { at, from, to, inUse, version, data: before.data, hosts: before.hosts, down: before.down, backup, moved, repository: Boolean(repository), asked, proven };
     try {
+      // A person may stop the site by `konzilo compose stop`, which takes no hold of it, while the
+      // trial runs, for minutes and by the update timer unseen.
+      if (!server.runs()) throw new UpdateRefusal('the site was stopped while the new version was tried, so nothing is updated, and it stays stopped: start it with konzilo start, and run konzilo update again', { what: 'down' });
       server.markUpdate(state);
     } catch (error) {
       letGo();

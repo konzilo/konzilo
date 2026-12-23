@@ -105,7 +105,7 @@ async function standsSaid(server, state) {
   try {
     const seen = await standing(server, state);
     if (seen?.lacking.length === 0) return `Konzilo ${seen.release} runs on the site${stillDownSaid(seen.still)}`;
-    return server.runs() ? 'Some of the site runs, and not all of it' : 'Nothing of the site runs';
+    return server.runs() ? 'Some of the site runs, and not all of it' : 'The site does not run';
   } catch (error) {
     return `How the site stands could not be read: ${lastWords(error).replace(/\.$/, '')}`;
   }
