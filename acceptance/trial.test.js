@@ -285,7 +285,15 @@ ${script}`);
     await until('page with the save', () => shows(line));
   });
 
-  test('holds what people save and visitors send while an update moves the site\'s data, says so in the editor and to the visitor, and lets go once the command ends, killed or not', async () => {
+  test('holds what people save and visitors send while an update moves the site\'s data, says so in the editor and to the visitor, and lets go once the command ends, killed or not', async (t) => {
+    // What each step took, and how long each push a build read had waited for Forgejo's feed to name it
+    // (ADR 0008), so that a run that took longer than the others says where.
+    const took = [];
+    let since = performance.now();
+    const done = (step) => {
+      took.push(`${step} ${((performance.now() - since) / 1000).toFixed(1)}`);
+      since = performance.now();
+    };
     const session = await openEditor('chromium', site);
     try {
       const { page } = session;
@@ -300,7 +308,9 @@ ${script}`);
       const service = (path, method = 'GET') => fetch(`${site.origin.admin}${path}`, { method, headers: { authorization: `token ${token}` } });
       const messages = async () => (await (await service('/_konzilo/submissions/contact')).json()).submissions.map(({ fields }) => fields.find(({ name }) => name === 'message').value);
 
+      done('sign-in');
       const hold = await trial.holdSaves();
+      done('hold');
       await notice.getByText(NOTICE).waitFor({ timeout: 15_000 });
       let went = false;
       const line = 'A line saved while the saves are held.';
@@ -320,22 +330,29 @@ ${script}`);
       assert.equal((await service('/_konzilo/submissions/contact')).status, 200, 'what only reads goes on');
       assert.equal(went, false, 'the save waits');
       assert.equal(await hold.broken(), false);
+      done('held');
       await hold.end();
       await saving;
+      done('save let go');
       await until('page with the save', () => shows(line));
+      done('its page');
       await page.waitForFunction(() => document.querySelector('.konzilo-updating').textContent === '', null, { timeout: 15_000 });
       assert.equal((await send('application/json', 'Sent once it is let go')).status, 200);
       assert.deepEqual(await messages(), ['Sent once it is let go']);
 
+      done('notice gone, message sent');
       // The command killed, the hold ends by itself.
       const command = commandOf('await trial.holdSaves(); console.log(\'holds\'); setInterval(() => {}, 1000);');
       await says(command, 'holds');
       await notice.getByText(NOTICE).waitFor({ timeout: 15_000 });
       command.kill('SIGKILL');
       await page.waitForFunction(() => document.querySelector('.konzilo-updating').textContent === '', null, { timeout: 20_000 });
+      done('killed hold over');
       const later = 'A line saved after the hold\'s command was killed.';
       await addLine(later);
+      done('save');
       await until('page with the save', () => shows(later));
+      done('its page');
 
       // The hold's own container killed, the command is told that a save may have gone through.
       const killed = await trial.holdSaves();
@@ -344,8 +361,11 @@ ${script}`);
       assert.equal(await killed.broken(), true);
       await killed.end();
       assert.deepEqual(left(), []);
+      done('hold whose container is killed');
       assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] }, 'and the editor, with no save of its own, meets nothing of all this but the notice');
     } finally {
+      const named = site.compose('exec', '-T', 'builder', 'cat', '/control/build-log.jsonl').trim().split('\n').flatMap((one) => JSON.parse(one).pushes ?? []).map(({ seen, named: at }) => (at ? ((Date.parse(at) - Date.parse(seen)) / 1000).toFixed(1) : 'none'));
+      t.diagnostic(`seconds: ${took.join(', ')}; each push named after ${named.join(', ')}`);
       await session.browser.close();
     }
   });
