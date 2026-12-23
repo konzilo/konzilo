@@ -1,6 +1,7 @@
 // When a gate owes the runs on a throwaway server (ADR 0014): the live run, the acceptance suite
-// against a live copy, which `npm run server -- --focus live` makes and removes, and the exit test,
-// a site taken off its server. A release's `npm run server` runs the live run on the release's
+// against a live copy, which `npm run server -- --focus live` makes and removes; and the exit test,
+// that copy's site taken off its server and brought up on this machine, `--focus exit`; or both, on
+// one server, `--focus live-exit`. A release's `npm run server` runs both on the release's
 // commit; any other change owes them where it touches what a site on a server stands on: the Compose
 // files, the suite's library, the server test or the archive's code. A gate reads that from the
 // changes since `main`, a change to comments or prose alone being none. The latest run on the line of
@@ -13,12 +14,18 @@
 import { spawnSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 
+import { outside } from '../server/lib/scenarios.js';
 import { changesBetween } from './gate-reach.js';
 
 const TREES = ['compose/', 'acceptance/lib/', 'server/', 'src/archive/'];
 // What is under them and no run on a server reads: prose, and the vulnerabilities a scan accepts.
 const UNREAD = (path) => path.endsWith('.md') || path === 'compose/accepted-vulnerabilities.json';
-const RUNS = ['live', 'exit'];
+// The runs, by what each is called, which is the gate's phase of it too.
+const CALLED = Object.freeze({ live: 'live run', exit: 'exit test' });
+const RUNS = Object.keys(CALLED);
+const calledOf = (runs) => runs.map((run) => CALLED[run]).join(' and ');
+// The gate's phase of the runs it starts on one server, by its name: which they are.
+export const SERVER_PHASES = Object.freeze(Object.fromEntries([['live'], ['exit'], RUNS].map((runs) => [calledOf(runs), runs])));
 
 const named = (paths) => (paths.length <= 3 ? paths.join(', ') : `${paths.slice(0, 3).join(', ')} and ${paths.length - 3} more`);
 
@@ -32,8 +39,6 @@ export function owedBy(paths) {
   return Object.fromEntries(RUNS.map((run) => [run, owed]));
 }
 
-export const LIVE_RUN = 'npm run server -- --focus live';
-
 // Why a run of this machine's does not start in `environment`, or null: with KONZILO_LIVE_COPY set
 // every acceptance file it starts would run against that copy, without the tests that need the
 // machine, and be recorded as passed here.
@@ -41,27 +46,40 @@ export const liveCopyRefusal = (environment) => (environment.KONZILO_LIVE_COPY
   ? `the environment names a live copy, KONZILO_LIVE_COPY=${environment.KONZILO_LIVE_COPY}, so the acceptance files would run there and not on this machine, and what needs the machine would be left out: unset it first`
   : null);
 
-// What a gate does with the live run, `owed` as owedBy() gives it, in `environment`, on a release's
-// commit or not, `red` where something in the gate failed already: { run, owed, said }, whether it
-// starts it, whether it leaves it owed, and what it says.
-export function liveRunFor({ owed, environment, release = false, red = false }) {
-  if (release) return { run: false, owed: false, said: 'the release\'s server test, `npm run server`, runs the live run on this commit' };
-  if (!owed.owed) return { run: false, owed: false, said: `no live run is owed: ${owed.why}` };
-  const left = (why) => ({ run: false, owed: true, said: `a live run is owed, since ${owed.why}, and ${why}` });
-  if (!environment.KONZILO_TEST_SERVERS || !environment.KONZILO_TEST_DNS) return left(`the environment names no servers to run it on (server/lib/lab.js): run it by \`${LIVE_RUN}\` where it does`);
-  if (red) return left(`this gate is red already, so it starts none: the next one does, or \`${LIVE_RUN}\``);
-  return { run: true, owed: false, said: `the live run, since ${owed.why}` };
+// What a gate does with the runs on a server, `owed` as owedBy() gives them, in `environment`, on a
+// release's commit or not, `red` where something in the gate failed already: { focus, called, owed,
+// said }, the focused check of the server test it starts, or null, and what that is called; the line that
+// says at its end what it leaves owed, or null; and what it says as it comes to them.
+export function serverRunFor({ owed, environment, release = false, red = false }) {
+  const none = { focus: null, called: null, owed: null };
+  if (release) return { ...none, said: 'the release\'s server test, `npm run server`, runs the live run and the exit test on this commit' };
+  const due = RUNS.filter((run) => owed[run].owed);
+  // The runs `runs`, those with one reason together, each as `as(called, why)` says it.
+  const each = (runs, as) => [...new Set(runs.map((run) => owed[run].why))].map((why) => as(runs.filter((run) => owed[run].why === why).map((run) => CALLED[run]), why));
+  const others = each(RUNS.filter((run) => !due.includes(run)), (called, why) => `${called.map((one) => `no ${one}`).join(' and ')} is owed: ${why}`);
+  if (due.length === 0) return { ...none, said: others.join('; ') };
+  const focus = due.join('-');
+  const command = `\`npm run server -- --focus ${focus}\``;
+  const several = due.length > 1;
+  const starts = each(due, (called, why) => `${called.map((one) => `the ${one}`).join(' and ')}, since ${why}`).join('; ');
+  const left = (why) => ({ ...none, owed: `${due.map((run) => `the ${CALLED[run]}`).join(' and ')} ${several ? 'are' : 'is'} owed, and no gate's green stands in for ${several ? 'them' : 'it'}: ${command}`, said: `owed: ${[starts, ...others].join('; ')}; and ${why}` });
+  if (!environment.KONZILO_TEST_SERVERS || !environment.KONZILO_TEST_DNS) return left(`the environment names no servers to run ${several ? 'them' : 'it'} on (server/lib/lab.js): run ${several ? 'them' : 'it'} by ${command} where it does`);
+  if (red) return left(`this gate is red already, so it starts none: the next one does, or ${command}`);
+  return { focus, called: calledOf(due), owed: null, said: [starts, ...others].join('; ') };
 }
 
-// What a server test with the focus `focus`, or none, null, tells the gate record of the live run:
-// `input` what its checkout held as it began and `now` as it ended, each as inputOf() gives it
-// (server/lib/candidate.js), `passed` whether the whole of it passed, and `live` whether its live
-// part did, null where it never came to it. Null where it ran none, or ran files that are not those
-// of the commit it began on.
-export function ranLive({ focus, input, now, passed, live }) {
-  if (!input.clean || !isDeepStrictEqual(input, now)) return null;
-  if (focus === 'live') return { kind: 'live', commit: input.commit, passed };
-  return focus === null && live !== null ? { kind: 'live', commit: input.commit, passed: live } : null;
+// What a server test with the focus `focus`, or none, null, tells the gate record of the runs on a
+// server, an event each: `input` what its checkout held as it began and `now` as it ended, each as
+// inputOf() gives it (server/lib/candidate.js), `passed` whether the whole of it passed, and `came`
+// whether each run in it did, { live, exit }, null where it never came to it. A focused check that
+// did not come to a run it was for is a red of that run; and one that is red with none of its runs
+// red, as by its cleanup, is a red of each. None where it ran neither, or ran files that are not
+// those of the commit it began on.
+export function ranOnServer({ focus, input, now, passed, came }) {
+  if (!input.clean || !isDeepStrictEqual(input, now)) return [];
+  const runs = focus === null ? RUNS.filter((run) => came[run] !== null) : RUNS.filter((run) => !outside(focus, 'budgets', run));
+  const alone = focus !== null && !passed && runs.every((run) => came[run] === true);
+  return runs.map((run) => ({ kind: run, commit: input.commit, passed: came[run] === true && !alone }));
 }
 
 // I/O
@@ -84,7 +102,7 @@ export function owedSince({ cwd, head, runs = [], parsers }) {
   const since = changed(left);
   return Object.fromEntries(RUNS.map((run) => {
     if (!since) return [run, { owed: true, why: 'what it changes since main cannot be told' }];
-    const named = run === 'live' ? 'live run' : 'exit test';
+    const named = CALLED[run];
     const latest = runs.findLast(({ kind, commit }) => kind === run && holds(commit, head));
     // One that failed on what `main` held already is this change's to run again only where the
     // change owes the run by itself.

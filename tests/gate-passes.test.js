@@ -82,6 +82,29 @@ test('a gate whose live run failed is cleared by a live run passed later, by han
   assert.equal(lineOf(historyOf([...both, live('c2', true), ...without]), upTo('c2')), 'red');
 });
 
+test('a gate whose exit test failed is cleared by an exit test passed later, and one that ran both runs on one server by each of them that failed', () => {
+  const at = () => new Date((clock += 60_000)).toISOString();
+  const ran = (kind, commit, passed) => ({ kind, at: at(), commit, passed });
+  const red = (name, ...runs) => [
+    ...gate('g1', { commit: 'c1', results: allPassed }),
+    ...runs.map((run) => run()),
+    { kind: 'phase', gate: 'g1', at: at(), name, ms: 1000, ok: false },
+    { kind: 'end', gate: 'g1', at: at(), outcome: 'red' },
+  ];
+  const green = () => gate('g2', { commit: 'c2', results: allPassed, outcome: 'passed' });
+  const line = (...events) => lineOf(historyOf(events.flat()), { onLine: (commit) => commit <= 'c2', contains: (earlier, later) => earlier <= later });
+  const exit = () => red('exit test', () => ran('exit', 'c1', false));
+  assert.equal(line(exit(), ran('live', 'c2', true), green()), 'red', 'a live run is no exit test');
+  assert.equal(line(exit(), ran('exit', 'c2', true), green()), 'passed');
+  const both = () => red('live run and exit test', () => ran('live', 'c1', true), () => ran('exit', 'c1', false));
+  assert.equal(line(both(), green()), 'red');
+  assert.equal(line(both(), ran('live', 'c2', true), green()), 'red', 'the one that failed is still red');
+  assert.equal(line(both(), ran('exit', 'c2', true), green()), 'passed', 'the other passed in that very gate');
+  assert.equal(line(both(), ran('exit', 'c2', true), ran('live', 'c2', false), green()), 'red', 'the latest of each decides');
+  const before = ran('exit', 'c1', true);
+  assert.equal(line(before, red('exit test'), green()), 'red', 'one that passed before the gate says nothing of it');
+});
+
 test('a pass days old is kept while nothing it runs on has changed, with no limit of time', () => {
   clock = Date.parse('2026-09-01T08:00:00Z');
   const history = historyOf(gate('g-old', { results: allPassed, outcome: 'passed' }));

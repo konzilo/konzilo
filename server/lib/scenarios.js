@@ -32,6 +32,9 @@
 //              patch after the candidate, each step timed (server/budgets.test.js)
 //   live       the live run, the acceptance suite's live part, against the site the budgets are
 //              measured on, with the demo content alone (server/lib/live-part.js)
+//   exit       the exit test: that site exported for leaving, scrubbed (server/lib/leaving.js), and,
+//              once its server is gone, imported on this machine (server/exit.test.js)
+//   live-exit  both, on one server, as a gate that owes both runs them (scripts/live-run.js)
 //   timer      the update timer (server/timer.test.js), which no other scenario runs, a release's
 //              run neither, since it waits for the timer's own ticks, so that a release runs it
 //              beside that run (docs/agents/release.md): a patch taken at once and a
@@ -118,7 +121,9 @@ export const RAISE_TESTS = Object.freeze({
 // of the whole project again; a scenario that starts one anew says so here, or the certificates'
 // count, and release.md's, would not follow it. The live run asks the budgets' site, so it has none
 // of its own; and the raise's take theirs from the staging CA whatever the run's is, which counts
-// against no limit a release has to keep to. Of the budgets' file, `part` is what a scenario runs, `measures` or `live`.
+// against no limit a release has to keep to. Of the budgets' file, `parts` is what a scenario runs, of
+// `measures`, `live` and `exit`; the last takes the site's archive there, which server/exit.test.js,
+// none of `files` since it makes no server, then imports (server/lib/exit-run.js).
 export const SCENARIOS = Object.freeze({
   install: { files: ['site'], through: 'install', freshWebServers: [{ site: 'site', server: 'first', what: 'the install of the site, by the line' }] },
   update: { files: ['site'], through: 'update', freshWebServers: [] },
@@ -126,8 +131,10 @@ export const SCENARIOS = Object.freeze({
   restore: { files: ['site'], through: 'restore', freshWebServers: [{ site: 'site', server: 'second', what: 'the restore onto the second server, which takes the site\'s names' }] },
   majors: { files: ['site'], through: 'majors', freshWebServers: [] },
   site: { files: ['site'], through: 'rest', freshWebServers: [] },
-  budgets: { files: ['budgets'], through: null, part: 'measures', freshWebServers: [{ site: 'budgets', server: 'budgets', what: 'the install of the budgets\' site, by the line' }] },
-  live: { files: ['budgets'], through: null, part: 'live', freshWebServers: [] },
+  budgets: { files: ['budgets'], through: null, parts: ['measures'], freshWebServers: [{ site: 'budgets', server: 'budgets', what: 'the install of the budgets\' site, by the line' }] },
+  live: { files: ['budgets'], through: null, parts: ['live'], freshWebServers: [] },
+  exit: { files: ['budgets'], through: null, parts: ['exit'], freshWebServers: [] },
+  'live-exit': { files: ['budgets'], through: null, parts: ['live', 'exit'], freshWebServers: [] },
   timer: { files: ['timer'], through: null, freshWebServers: [{ site: 'timer', server: 'timer', what: 'the install of the timer\'s site, by the line' }] },
   raise: { files: ['raise'], through: null, freshWebServers: [] },
   'raise-within': { files: ['raise'], through: null, freshWebServers: [] },
@@ -143,13 +150,13 @@ export function focusFrom(environment) {
 }
 
 // Whether the focus `focus` leaves out the file `file`, `site`, `budgets`, `timer` or `raise`, or of it
-// `part`, a stage of the site test, or the budgets' `measures` or their site's `live` run: false
-// where it runs, else why it is skipped.
+// `part`, a stage of the site test, or the budgets' `measures` or their site's `live` run or `exit`:
+// false where it runs, else why it is skipped.
 export function outside(focus, file, part) {
   if (focus === null && file === 'timer') return 'run by its own focused check alone, --focus timer';
   if (focus === null) return false;
   const scenario = SCENARIOS[focus];
-  const holds = file === 'site' ? STAGES.indexOf(part) <= STAGES.indexOf(scenario.through) : part === undefined || part === scenario.part;
+  const holds = file === 'site' ? STAGES.indexOf(part) <= STAGES.indexOf(scenario.through) : part === undefined || Boolean(scenario.parts?.includes(part));
   const runs = scenario.files.includes(file) && holds;
   return runs ? false : `outside the focused check of ${focus}, which certifies no release`;
 }
@@ -159,7 +166,7 @@ export function outside(focus, file, part) {
 // stages reach, never scanned, being no release: the patch, for the update; the newer major, out as
 // the restore's line makes the site, for the restore and the majors, and for the update the budgets'
 // file times, since it moves the site's data; and the release after that, which does not come up, for
-// the rollback. The live run updates nothing, and the timer's file has its own. A raise goes to the
+// the rollback. The live run and the exit test update nothing, and the timer's file has its own. A raise goes to the
 // candidate, or, where that is out already, to the newer major, and first to the release that does
 // not come up, all of which a run with no focus makes; within the major, from the candidate to the
 // patch. `versions` gives each role's version (server/lib/candidate.js),
@@ -170,7 +177,7 @@ export function wantedReleases({ focus, versions, file = null }) {
   if (files.includes('timer')) return Object.entries(TIMER_VERSIONS).map(([role, version]) => ({ version, role: role === 'this' ? 'candidate' : role, scan: false }));
   if (files.includes('raise')) return ['candidate', focus === 'raise-within' ? 'patch' : 'major', 'after'].map((role) => ({ version: role === 'candidate' ? versions.this : versions[role], role, scan: false }));
   const site = files.includes('site');
-  const measures = files.includes('budgets') && (focus === null || SCENARIOS[focus].part === 'measures');
+  const measures = files.includes('budgets') && (focus === null || SCENARIOS[focus].parts.includes('measures'));
   return [
     ...(files.length > 0 ? [{ version: versions.this, role: 'candidate', scan: focus === null }] : []),
     ...(site && reaches('update') ? [{ version: versions.patch, role: 'patch', scan: false }] : []),

@@ -49,7 +49,7 @@ import { STOPS, writesOn } from '../server/lib/run.js';
 import { focusFrom, SCENARIOS, wantedReleases } from '../server/lib/scenarios.js';
 import { recordAt, recordPath } from './gate-record.js';
 import { openRun } from './gate-report.js';
-import { liveCopyRefusal, ranLive } from './live-run.js';
+import { liveCopyRefusal, ranOnServer } from './live-run.js';
 import { onPinnedNode } from './pinned-node.js';
 
 await onPinnedNode();

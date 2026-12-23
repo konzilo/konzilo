@@ -13,7 +13,7 @@ test('takes no focus where none is given, which runs every scenario of both file
 });
 
 test('refuses a scenario it does not know, naming those it does', () => {
-  assert.throws(() => focusFrom({ KONZILO_SERVER_FOCUS: 'backup' }), /backup.*install, update, rollback, restore, majors, site, budgets, live, timer, raise, raise-within/);
+  assert.throws(() => focusFrom({ KONZILO_SERVER_FOCUS: 'backup' }), /backup.*install, update, rollback, restore, majors, site, budgets, live, exit, live-exit, timer, raise, raise-within/);
 });
 
 test('refuses a focused check with the production CA, whose certificates only a release takes', () => {
@@ -47,6 +47,13 @@ test('runs a site test\'s stage where the focus reaches it, and skips the rest s
   assert.equal(outside('live', 'budgets', 'measures'), 'outside the focused check of live, which certifies no release');
   assert.equal(outside('live', 'site', 'install'), 'outside the focused check of live, which certifies no release');
   assert.equal(outside('budgets', 'site', 'install'), 'outside the focused check of budgets, which certifies no release');
+  assert.equal(outside(null, 'budgets', 'exit'), false, 'a release proves leaving');
+  assert.equal(outside('exit', 'budgets', 'exit'), false, 'the export is taken from the budgets\' site');
+  assert.equal(outside('exit', 'budgets', 'live'), 'outside the focused check of exit, which certifies no release');
+  assert.equal(outside('exit', 'budgets', 'measures'), 'outside the focused check of exit, which certifies no release');
+  assert.equal(outside('live', 'budgets', 'exit'), 'outside the focused check of live, which certifies no release');
+  for (const part of ['live', 'exit']) assert.equal(outside('live-exit', 'budgets', part), false, `${part}, on one server`);
+  assert.equal(outside('live-exit', 'budgets', 'measures'), 'outside the focused check of live-exit, which certifies no release');
   assert.equal(outside('timer', 'timer'), false);
   assert.equal(outside('budgets', 'timer'), 'outside the focused check of budgets, which certifies no release');
   assert.equal(outside(null, 'timer'), 'run by its own focused check alone, --focus timer');
@@ -63,6 +70,8 @@ test('names the files each focus runs', () => {
   assert.deepEqual(SCENARIOS.majors.files, ['site']);
   assert.deepEqual(SCENARIOS.budgets.files, ['budgets']);
   assert.deepEqual(SCENARIOS.live.files, ['budgets']);
+  assert.deepEqual(SCENARIOS.exit.files, ['budgets']);
+  assert.deepEqual(SCENARIOS['live-exit'].files, ['budgets']);
   assert.deepEqual(SCENARIOS.timer.files, ['timer']);
   assert.deepEqual(SCENARIOS.raise.files, ['raise']);
   assert.deepEqual(SCENARIOS['raise-within'].files, ['raise']);
@@ -89,6 +98,8 @@ test('builds for a focused check only what its scenario reaches, nothing of it s
   assert.deepEqual(roles('site'), ['candidate', 'patch', 'major', 'after']);
   assert.deepEqual(roles('budgets'), ['candidate', 'major'], 'the update that is timed there, which moves the site\'s data');
   assert.deepEqual(roles('live'), ['candidate']);
+  assert.deepEqual(roles('exit'), ['candidate'], 'the release the site is taken away to');
+  assert.deepEqual(roles('live-exit'), ['candidate']);
 });
 
 test('builds for one file what that file needs of the run\'s', () => {
