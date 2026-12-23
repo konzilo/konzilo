@@ -50,6 +50,21 @@ describe('the installed browsers after the live run', () => {
     assert.match(said, /against copy\.json undefined/);
   });
 
+  // Whoever starts the server test has the leave to give, or has not.
+  test('are handed the leave to open Safari as it was given to the run, and never given one', async () => {
+    const text = 'console.log(`leave: ${process.env.KONZILO_MAY_OPEN_SAFARI}`); process.send({ turn: true });';
+    const before = process.env.KONZILO_MAY_OPEN_SAFARI;
+    try {
+      delete process.env.KONZILO_MAY_OPEN_SAFARI;
+      assert.match((await ask('without', text)).said, /leave: undefined/);
+      process.env.KONZILO_MAY_OPEN_SAFARI = '1';
+      assert.match((await ask('with', text)).said, /leave: 1/);
+    } finally {
+      if (before === undefined) delete process.env.KONZILO_MAY_OPEN_SAFARI;
+      else process.env.KONZILO_MAY_OPEN_SAFARI = before;
+    }
+  });
+
   test('may wait for the machine\'s turn longer than they may take once they have it', async () => {
     const { asked, unasked } = await ask('patient', `
       setTimeout(() => {

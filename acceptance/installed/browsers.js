@@ -11,6 +11,9 @@
 // itself is never ended or signalled, nor driven where the person started it: whoever opens Safari
 // while a check's runs has their windows in that very process, and nothing tells it from one with
 // none of theirs. So a Safari that a check had started stays, with no window, and the next drives it.
+// And since its window comes up on the screen of whoever uses the computer, Safari is driven only
+// with their leave for that very run, KONZILO_MAY_OPEN_SAFARI=1, which nothing but they, or whoever
+// they gave it to, sets: without it Safari waits, whoever asks.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -27,10 +30,11 @@ import { command, NoAnswer, openSession } from './webdriver.js';
 // The guided script that makes a browser ready where a person has to.
 export const GUIDE = 'scripts/ready-browsers.sh';
 
-// What a browser waits on before it can be checked, in words that follow `waits for`.
+// What a browser waits on before it can be checked, in words that follow `waits for`, and `how` it
+// is had, the guided script where nothing else is said.
 export class Waiting extends Error {
-  constructor(what) {
-    super(`${what}: bash ${GUIDE}`);
+  constructor(what, how = `bash ${GUIDE}`) {
+    super(`${what}: ${how}`);
     this.name = 'Waiting';
   }
 }
@@ -55,12 +59,18 @@ function running(program) {
   return lines.every((line) => / --automation\b/.test(line)) ? 'driven' : 'own';
 }
 
+// Throws what Safari, the program `safari`, waits for before a driver may be started at all.
+function mayDrive(safari = SAFARI) {
+  if (process.env.KONZILO_MAY_OPEN_SAFARI !== '1') throw new Waiting('the leave of whoever uses this computer, since it opens a window on their screen', 'KONZILO_MAY_OPEN_SAFARI=1, for this run alone');
+  if (running(safari) === 'own') throw new Waiting('the person\'s own Safari, which runs, to be quit');
+}
+
 // A session in Safari, as openSession() gives one, by a safaridriver of its own, `driver`, a program
 // and its arguments, at a port free just now. The session and the driver end together, with the run
 // too, however it ends, and where a command is not answered `within` its time. `say` tells the
 // person at the computer when to leave Safari alone, and what is left of it.
 export async function startSafari({ driver: [program, ...args] = ['/usr/bin/safaridriver'], safari = SAFARI, within, say = () => {} } = {}) {
-  if (running(safari) === 'own') throw new Waiting('the person\'s own Safari, which runs, to be quit');
+  mayDrive(safari);
   const port = await freePort();
   say('Safari is driven for the next half-minute or so, in a window of its own: leave Safari alone until this says that it is done');
   const driver = spawn(program, [...args, '-p', String(port)], { stdio: 'ignore' });
@@ -132,8 +142,9 @@ export async function startSafari({ driver: [program, ...args] = ['/usr/bin/safa
 
 // `ready`: opens the browser and ends it, or throws what it waits on. `open`: a session of it at
 // `start`, as openEditor() gives one. Both `say` what the person at the computer is to know.
-// `signsIn`: how one signs in there, but for Forgejo's form, and `but`: what that leaves unproved,
-// in words that follow `passed`.
+// `mayDrive`: throws what it is known to wait on before anything is started, which `ready` and `open`
+// throw too. `signsIn`: how one signs in there, but for Forgejo's form, and `but`: what that leaves
+// unproved, in words that follow `passed`.
 const byPlaywright = (engine, channel, program, env = {}) => {
   const launch = (app) => () => playwright[engine].launch({ channel, executablePath: join(app, 'Contents/MacOS', program), env: { ...process.env, ...env } });
   return {
@@ -148,6 +159,7 @@ export const BROWSERS = Object.freeze({
   safari: {
     name: 'Safari',
     program: 'Safari.app',
+    mayDrive: () => mayDrive(),
     signsIn: signInHanded,
     but: 'its session handed over, so that Forgejo\'s sign-in form is not proved there',
     ready: async (app, say) => (await startSafari({ say })).browser.close(),

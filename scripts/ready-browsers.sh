@@ -31,7 +31,10 @@ wait_for_enter() {
 look() {
   tell "Looking whether it is ready. It is started for a moment, once no other test runs on this Mac."
   local status=0
-  answer=$(node "$here/browsers.js" --ready "$1") || status=$?
+  # Safari opens a window, for which the person here has given their leave by going on.
+  local leave=""
+  if [[ $1 == safari ]]; then leave=1; fi
+  answer=$(KONZILO_MAY_OPEN_SAFARI=$leave node "$here/browsers.js" --ready "$1") || status=$?
   # What it says first is which Node it runs on.
   answer=$(grep -v '^node: ' <<< "$answer" || true)
   tell "" "$answer"
@@ -74,6 +77,8 @@ installed chrome "Google Chrome" "https://www.google.com/chrome/"
 installed firefox "Firefox" "https://www.firefox.com/"
 
 heading "Safari"
+tell "To look at it, Safari opens a window of its own for a moment, now and after each step here. Leave it alone until it has closed."
+wait_for_enter "Press Enter to let it."
 if look_at_safari; then
   tell "Its remote automation is allowed already. Nothing to do."
 elif [[ $answer != *"waits for its remote automation"* ]]; then

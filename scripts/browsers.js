@@ -7,6 +7,10 @@
 //   npm run browsers -- firefox safari        those named
 //   npm run browsers -- --ready [<browser>…]  only whether each can be driven, with no site
 //
+// Safari opens a window on the screen, so it waits, and is not started, unless whoever uses this
+// computer has given their leave for this very run, KONZILO_MAY_OPEN_SAFARI=1
+// (acceptance/installed/browsers.js).
+//
 // Where KONZILO_LIVE_COPY names a live copy (acceptance/lib/live-copy.js), it is against that, over
 // HTTPS, whose certificates each browser checks as it checks any site's, against what this Mac
 // trusts, and whose names it looks up as it looks up any.
@@ -94,10 +98,19 @@ if (ready) {
 const { checkIn, sourceOf } = await import('../acceptance/installed/check.js');
 const { makeSite } = await import('../acceptance/lib/site.js');
 
+// Whether `one` of BROWSERS is there, and nothing known keeps it from being driven.
+const drivable = (one) => {
+  try {
+    BROWSERS[one].mayDrive?.();
+    return foundAt(BROWSERS[one]) !== null;
+  } catch {
+    return false;
+  }
+};
 let results;
-if (!named.some((one) => foundAt(BROWSERS[one]))) {
-  // Each waits to be installed, and no site is made for that.
-  results = await inEach(() => {});
+if (!named.some(drivable)) {
+  // Each waits, and no site is made for that.
+  results = await inEach(({ mayDrive }) => mayDrive());
 } else {
   // A browser looks a name up by this computer's resolver, which may keep an answer from before the
   // name was moved.
@@ -124,5 +137,5 @@ if (!named.some((one) => foundAt(BROWSERS[one]))) {
 }
 
 console.log(`\n${toldOf(results, liveCopy ? `${liveCopy.origins.site}, a live copy` : 'a site in Compose on this computer').join('\n')}`);
-if (results.some(({ outcome }) => outcome === 'waits')) console.log(`what a browser waits for, ${GUIDE} goes through step by step`);
+if (results.some(({ outcome, why }) => outcome === 'waits' && why.includes(GUIDE))) console.log(`${GUIDE} goes through what a person has to do, step by step`);
 process.exit(statusOf(results));

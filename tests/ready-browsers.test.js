@@ -27,6 +27,7 @@ describe('the guided script for the installed browsers', () => {
     // the last for good; `ready` without one. The Node the command runs on is said before it.
     standIn('node', `
       echo "node: the one it runs on"
+      echo "$3 $KONZILO_MAY_OPEN_SAFARI" >> "$FOLDER/leaves"
       file="$FOLDER/$3"
       answer=ready
       if [ -e "$file" ]; then
@@ -75,6 +76,15 @@ describe('the guided script for the installed browsers', () => {
     assert.deepEqual([status, ran], [2, ['open https://www.google.com/chrome/', 'sudo safaridriver --enable']]);
     assert.match(said, /under Developer.*Allow remote automation/s);
     assert.match(said, /Still to be done:\n.*Google Chrome.*\n.*Safari/);
+  });
+
+  test('opens Safari only once it has said so and the person has gone on, and gives that leave for Safari alone', () => {
+    const { said } = run();
+    assert.deepEqual(readFileSync(join(folder, 'leaves'), 'utf8').split('\n').slice(0, 3), ['chrome ', 'firefox ', 'safari 1']);
+    assert.match(said, /Safari opens a window.*Leave it alone.*Press Enter to let it/s);
+    rmSync(join(folder, 'leaves'));
+    assert.equal(run({ enters: 1 }).status, 1);
+    assert.deepEqual(readFileSync(join(folder, 'leaves'), 'utf8'), 'chrome \nfirefox \n', 'nobody answered, so that no leave was given');
   });
 
   // What is private, or written and not sent, is lost with the Safari that is quit.

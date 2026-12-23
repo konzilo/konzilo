@@ -90,13 +90,28 @@ describe('Safari\'s driver', () => {
       return false;
     }
   };
+  // The leave of whoever uses the computer, which these stand-ins need of nobody.
+  beforeEach(() => {
+    process.env.KONZILO_MAY_OPEN_SAFARI = '1';
+  });
   // The stand-in for Safari is this file's own to end.
   afterEach(async () => {
+    delete process.env.KONZILO_MAY_OPEN_SAFARI;
     if (!existsSync(join(folder, 'safari.pid'))) return;
     const pid = safariOf();
     process.kill(pid);
     while (runs(pid)) await new Promise((go) => { setTimeout(go, 20); });
     rmSync(join(folder, 'safari.pid'));
+  });
+
+  // Safari opens a window on the screen of whoever uses the computer.
+  test('is not started without the leave of whoever uses the computer, given for that run', async () => {
+    for (const leave of [undefined, '', '0', 'no']) {
+      if (leave === undefined) delete process.env.KONZILO_MAY_OPEN_SAFARI;
+      else process.env.KONZILO_MAY_OPEN_SAFARI = leave;
+      await assert.rejects(startSafari({ driver: standIn('unasked'), safari }), (error) => error instanceof Waiting && /^the leave of whoever uses this computer/.test(error.message) && error.message.includes('KONZILO_MAY_OPEN_SAFARI=1') && !error.message.includes(GUIDE), String(leave));
+      assert.equal(existsSync(join(folder, 'unasked.asked')), false, String(leave));
+    }
   });
 
   // A person who opens Safari while the check's runs has their windows in that very process, and
@@ -252,6 +267,38 @@ describe('npm run browsers', () => {
     assert.match(stderr, /no browser opera/);
     assert.match(stderr, /usage: npm run browsers \[-- \[--ready\] \[chrome\] \[firefox\] \[safari\]\]/);
   });
+
+  // The command as it is, on this Mac's own Safari, but where it would start a driver, or Docker for
+  // a site, that is written down and refused.
+  for (const args of [['--ready', 'safari'], ['safari']]) {
+    test(`starts no driver, and makes no site, for \`${args.join(' ')}\` without the leave of whoever uses the computer`, { skip: process.platform === 'darwin' ? false : 'only a Mac has Safari' }, () => {
+      const folder = mkdtempSync(join(tmpdir(), 'konzilo-leave-'));
+      try {
+        const started = join(folder, 'started');
+        writeFileSync(join(folder, 'guard.mjs'), `
+          import child from 'node:child_process';
+          import { appendFileSync } from 'node:fs';
+          import { syncBuiltinESMExports } from 'node:module';
+          for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {
+            const real = child[name];
+            child[name] = (program, ...rest) => {
+              if (!/safaridriver|docker/.test(JSON.stringify([program, ...rest.filter(Array.isArray)]))) return real(program, ...rest);
+              appendFileSync(${JSON.stringify(started)}, program + '\\n');
+              throw new Error('refused: ' + program);
+            };
+          }
+          syncBuiltinESMExports();
+        `);
+        const { status, stdout, stderr } = run(args, { NODE_OPTIONS: `--import=${join(folder, 'guard.mjs')}`, KONZILO_TURN_FOLDER: join(folder, 'turn'), KONZILO_TURN: '', KONZILO_MAY_OPEN_SAFARI: '' });
+        assert.equal(existsSync(started) ? readFileSync(started, 'utf8') : '', '');
+        assert.equal(status, 2, stderr);
+        assert.match(stdout, /Safari [\d.]+: waits for the leave of whoever uses this computer/);
+        assert.doesNotMatch(stdout, /ready-browsers/);
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    });
+  }
 
   // An installed browser trusts what the computer trusts, and no check of a certificate is turned off.
   test('refuses a live copy whose certificates only given roots vouch for, before anything starts', () => {
