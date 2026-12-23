@@ -153,8 +153,10 @@ export function dockerOf({ folder, env: given = process.env, person }) {
     // removes it.
     createVolume: (project, volume, name) => must(['volume', 'create', '--label', `com.docker.compose.project=${project}`, '--label', `com.docker.compose.volume=${volume}`, name]),
     removeVolume: (name) => must(['volume', 'rm', name]),
-    // The images Docker has by their digests, each `<name>@sha256:<digest>`.
-    images: () => [...new Set(must(['image', 'ls', '--digests', '--format', '{{.Repository}}@{{.Digest}}']).split('\n').filter((one) => /@sha256:[0-9a-f]{64}$/.test(one)))],
+    // The images Docker has by their digests, each `<name>@sha256:<digest>`. One pulled by its digest
+    // alone, as the core's are, has no tag, and is listed only among all of them where Docker keeps its
+    // images by overlay2, as it does with a server's user namespaces.
+    images: () => [...new Set(must(['image', 'ls', '--all', '--digests', '--format', '{{.Repository}}@{{.Digest}}']).split('\n').filter((one) => /@sha256:[0-9a-f]{64}$/.test(one)))],
     // Removes the image `reference`, unless a container uses it, which Docker then refuses.
     removeImage: (reference) => must(['image', 'rm', reference]),
     // Runs a throwaway container to its end, `input` its standard input, and gives what it wrote.

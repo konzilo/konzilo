@@ -32,12 +32,15 @@ export class UpdateRefusal extends Refusal {
 
 // An update whose new version did not come up, or that was stopped before it had passed, after the
 // previous one was brought back, `broughtBack`, or not. `why` is what stopped bringing it back, alone,
-// by which one that fails again is known (timer-standing.js), or null.
+// by which one that fails again is known (timer-standing.js), or null. `what` is `unfinished`, as a
+// refusal's, where the update was stopped past the switch by something of the server's own, such as a
+// full disk, the site as its message says, which may be well; else null.
 export class UpdateFailure extends Refusal {
-  constructor(message, { broughtBack, why = null }) {
+  constructor(message, { broughtBack, why = null, what = null }) {
     super(message);
     this.broughtBack = broughtBack;
     this.why = why;
+    this.what = what;
   }
 }
 
