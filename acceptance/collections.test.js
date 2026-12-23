@@ -8,8 +8,10 @@
 // collection added to the demo content is covered as it is added (lib/collections.js,
 // lib/collections-editor.js). The saves of each of the three are gathered into one build, with the
 // site's builder held still while they are made, since a build after each save would take the
-// file's time many times over and prove no more. It runs in Chromium alone: what it holds is the
-// form's values, Sveltia's save and the site's reading of it, and no engine's way with a page.
+// file's time many times over and prove no more. The other two menus that change a whole form are
+// pressed once each, where they could take what the form gives nobody a way to put back. It runs in
+// Chromium alone: what it holds is the form's values, Sveltia's save and the site's reading of it,
+// and no engine's way with a page.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -18,7 +20,7 @@ import { after, before, describe, test } from 'node:test';
 import { readSiteDescription } from '../src/site-description.js';
 import { plainImage, sharp } from '../tests/lib/images.js';
 import { pdfOf } from '../tests/lib/pdf.js';
-import { savedAnew, savedAsTheyStand, savedCleared } from './lib/collections-editor.js';
+import { keptByTheMenus, savedAnew, savedAsTheyStand, savedCleared } from './lib/collections-editor.js';
 import { reported } from './lib/editor.js';
 import { makeSite, sessionAs } from './lib/site.js';
 import { until } from './lib/waits.js';
@@ -116,6 +118,10 @@ describe('every collection of the demo content, saved in the editor', () => {
     assert.deepEqual(faults, []);
     assert.ok(added.length > 0, 'a new image and a new document are uploaded');
     assert.deepEqual(met, added.map((path) => `404 ${site.origin.git}/api/v1/repos/${site.name}/source/contents/${path}?ref=main`).sort());
+  });
+
+  test('keeps a published post published by Restore Default, and a coming version its post by Revert All Changes', async () => {
+    assert.deepEqual(await keptByTheMenus(session), []);
   });
 
   test('has the browser report nothing else', () => {

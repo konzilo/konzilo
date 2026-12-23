@@ -15,7 +15,7 @@
 //
 // A form's values are read and set in Sveltia's draft of it, by the seam the core's patch gives
 // (`konziloForms`), since how each field takes what is typed is another test's; what is pressed is
-// what a person presses, the menu's *Clear All*, *New coming version* and *Save*.
+// what a person presses, the menus of the form, *New coming version* and *Save*.
 
 import { TEXT_WIDGET } from '../../src/cms/parts/widgets.js';
 import { VERSION_OF } from '../../src/format/coming-version.js';
@@ -54,17 +54,23 @@ async function beginEntry(page, form, post) {
   if (form.begun === 'file') return openEntry(page, { form, id: form.file });
   if (form.begun === 'from-post') {
     await openEntry(page, post);
-    await page.locator('[data-act="new-version"]:enabled').click({ timeout: WITHIN });
-    const question = page.locator('dialog.konzilo-question[open]');
-    await question.getByRole('radio', { name: 'Nothing, an empty form' }).check();
-    await question.getByRole('button', { name: 'Begin', exact: true }).click();
-    const store = await formShown(page, { collection: form.collection, entry: null });
-    // The form is filled once it is shown, with the post it is a coming version of first of all.
-    await page.waitForFunction(([one, path]) => Object.values(one.current.currentValues).every((values) => values[path]), [store, VERSION_OF], { timeout: WITHIN });
-    return store;
+    return beginVersion(page, form, { from: 'Nothing, an empty form' });
   }
   await goTo(page, `#/collections/${form.collection}/new`);
   return formShown(page, { collection: form.collection, entry: null });
+}
+
+// The form `form` of a new coming version of the post whose form is open, by the button there: from
+// what the question names `from`, else from what it offers first, the post as its form holds it.
+async function beginVersion(page, form, { from = null } = {}) {
+  await page.locator('[data-act="new-version"]:enabled').click({ timeout: WITHIN });
+  const question = page.locator('dialog.konzilo-question[open]');
+  if (from) await question.getByRole('radio', { name: from }).check();
+  await question.getByRole('button', { name: 'Begin', exact: true }).click();
+  const store = await formShown(page, { collection: form.collection, entry: null });
+  // The form is filled once it is shown, with the post it is a coming version of first of all.
+  await page.waitForFunction(([one, path]) => Object.values(one.current.currentValues).every((values) => values[path]), [store, VERSION_OF], { timeout: WITHIN });
+  return store;
 }
 
 // What the form holds, flat, by the language as Sveltia names it, `_default` on a site in one.
@@ -83,10 +89,11 @@ const put = (store, values) => store.evaluate(({ current }, given) => {
   }
 }, values);
 
-// Clears every field of the form by its own menu: false where the menu has nothing to clear.
-async function clearAll(page) {
+// Does what the form's own menu names `name` to every field of the form, *Clear All*, *Restore
+// Default* or *Revert All Changes*, saying yes to it: false where the menu has nothing to do.
+async function byMenu(page, name) {
   await page.getByRole('button', { name: 'Show Editor Options' }).click();
-  const item = page.getByRole('menuitem', { name: 'Clear All' });
+  const item = page.getByRole('menuitem', { name });
   await item.waitFor();
   if (await item.isDisabled()) {
     await page.keyboard.press('Escape');
@@ -95,10 +102,14 @@ async function clearAll(page) {
   }
   await item.click();
   const question = page.getByRole('alertdialog');
-  await question.getByRole('button', { name: 'Clear All' }).click();
+  await question.getByRole('button', { name }).click();
   await question.waitFor({ state: 'detached' });
   return true;
 }
+
+// Whether the form holds each of `values`, { locale, path, value }, now or in a moment, as the core
+// gives back what a menu took.
+const holds = (page, store, values) => page.waitForFunction(([one, all]) => all.every(({ locale, path, value }) => one.current.currentValues[locale][path] === value), [store, values], { timeout: 5000 }).then(() => true, () => false);
 
 // What stops the form's Save, in the editor's words: its dialog's, or each field's it marks.
 const refusalShown = (store) => store.evaluate(({ current }) => {
@@ -206,9 +217,9 @@ export async function savedCleared(session) {
     const store = await openEntry(page, entry);
     const kept = Object.fromEntries(Object.entries(await valuesIn(store)).map(([locale, values]) => [locale, keptOf(entry.form, values)]));
     const words = wordsOf(entry.form, kept);
-    if (!await clearAll(page)) return { words };
+    if (!await byMenu(page, 'Clear All')) return { words };
     const still = Object.entries(kept).flatMap(([locale, one]) => Object.entries(one.still).map(([path, value]) => ({ locale, path, value })));
-    const lost = await page.waitForFunction(([one, all]) => all.every(({ locale, path, value }) => one.current.currentValues[locale][path] === value), [store, still], { timeout: 5000 }).then(() => null, () => still.map(({ path }) => path).join(', '));
+    const lost = await holds(page, store, still) ? null : still.map(({ path }) => path).join(', ');
     await put(store, Object.fromEntries(Object.entries(kept).map(([locale, { again }]) => [locale, again])));
     if (!await store.evaluate((one) => one.modified)) return { lost, words };
     saved += 1;
@@ -260,6 +271,31 @@ export async function savedAnew(session, uploads, given = {}) {
     return { words: Object.values(required.values).filter((value) => typeof value === 'string') };
   });
   return { faults, saved: made.length, record };
+}
+
+/**
+ * Presses the form's other two menus where they could take what a form gives nobody a way to put
+ * back: *Restore Default* in the form of a published post, which keeps its status, and *Revert All
+ * Changes* in a coming version begun from that form with its changes unsaved, which keeps its post.
+ * Nothing is saved.
+ * @returns {Promise<string[]>} what went wrong
+ */
+export async function keptByTheMenus({ page, description, source }) {
+  const files = await source();
+  const forms = formsOf(description);
+  const post = entriesIn(forms, Object.keys(files)).find(({ form, files: [path] }) => forms.some(({ posts }) => posts === form.name) && statusOf(files[path]) === PUBLISHED);
+  const faults = [];
+  const keeps = async (name, menu, store, kept) => {
+    const before = await valuesIn(store);
+    const all = Object.entries(before).flatMap(([locale, values]) => kept(values).map((path) => ({ locale, path, value: values[path] })));
+    if (!await byMenu(page, menu)) faults.push(`${name}: ${menu} has nothing to do in its form`);
+    await page.waitForFunction(([one, was]) => JSON.stringify(one.current.currentValues) !== was, [store, JSON.stringify(before)], { timeout: WITHIN });
+    if (!await holds(page, store, all)) faults.push(`${name}: ${menu} took ${all.map(({ path }) => path).join(', ')} from its form`);
+  };
+  await keeps(named(post), 'Restore Default', await openEntry(page, post), (values) => Object.keys(keptOf(post.form, values).still));
+  const form = forms.find(({ posts }) => posts === post.form.name);
+  await keeps(`a new entry of ${form.name}`, 'Revert All Changes', await beginVersion(page, form), () => [VERSION_OF]);
+  return faults;
 }
 
 // Uploads a file in the field at `path`, and settles once the form holds it, a document's with the
