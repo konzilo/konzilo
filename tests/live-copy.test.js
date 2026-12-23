@@ -7,12 +7,14 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { liveCopyOf, machineNeeded, opensOn } from '../acceptance/lib/live-copy.js';
+import { selfSigned } from './lib/tls.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-live-copy-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -152,7 +154,7 @@ test('a file of the suite run against a live copy by Node alone is refused, sinc
 
 // A server whose operator is this machine's shell and whose Compose is a script that keeps each
 // call, its arguments and what it is handed, and answers as `konzilo-code` and `cat` would.
-const server = () => {
+const server = (more = {}) => {
   const calls = join(folder, `calls-${made += 1}`);
   const compose = join(folder, `compose-${made}.sh`);
   writeFileSync(compose, [
@@ -165,7 +167,7 @@ const server = () => {
     '  *) echo "no such command" >&2; exit 3 ;;',
     'esac',
   ].join('\n'));
-  return { called: () => readFileSync(calls, 'utf8'), env: named({ ...COPY, operator: ['sh', '-c'], compose: `sh ${compose}` }) };
+  return { called: () => readFileSync(calls, 'utf8'), env: named({ ...COPY, operator: ['sh', '-c'], compose: `sh ${compose}`, ...more }) };
 };
 const SITE_MODULE = `import { makeSite, seeded } from ${JSON.stringify(fileURLToPath(new URL('../acceptance/lib/site.js', import.meta.url)))};`;
 
@@ -203,4 +205,38 @@ test('on a live copy what only a site on this machine has is refused, naming how
     '});',
   ], server().env);
   assert.equal(status, 0, said);
+});
+
+// A live copy whose public host is a server of this machine's, which shows a certificate for
+// `covered`, trusted as the copy's own root, and what a file of the suite that asks it comes to.
+const askedWithCertificateFor = async (covered) => {
+  const { key, cert } = selfSigned(covered);
+  const root = join(folder, `root-${made += 1}.pem`);
+  writeFileSync(root, cert);
+  const host = createServer({ key, cert }, (asked, answer) => answer.end('The start page')).listen(0, '127.0.0.1');
+  await new Promise((go) => host.once('listening', go));
+  const origin = `https://acme.example:${host.address().port}`;
+  try {
+    return await suiteSays([
+      SITE_MODULE,
+      'test(\'the start page\', async () => {',
+      '  const site = await makeSite();',
+      '  assert.equal(await (await fetch(site.origin.site)).text(), \'The start page\');',
+      '});',
+    ], server({ origins: { ...COPY.origins, site: origin }, address: '127.0.0.1', roots: [root] }).env);
+  } finally {
+    host.closeAllConnections();
+    host.close();
+  }
+};
+
+test('a run asks a live copy\'s hosts where the copy says they are, its certificates checked against the copy\'s roots', async () => {
+  const { status, said } = await askedWithCertificateFor('acme.example');
+  assert.equal(status, 0, said);
+});
+
+test('a certificate that does not cover the host\'s name fails the run', async () => {
+  const { status, said } = await askedWithCertificateFor('another.example');
+  assert.notEqual(status, 0);
+  assert.match(said, /ERR_TLS_CERT_ALTNAME_INVALID/);
 });
