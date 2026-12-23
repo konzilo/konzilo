@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { focusFrom, outside, wantedReleases, SCENARIOS } from '../server/lib/scenarios.js';
+import { focusFrom, outside, wantedReleases, SCENARIOS, TIMER_VERSIONS } from '../server/lib/scenarios.js';
 
 test('takes no focus where none is given, which runs every scenario of both files', () => {
   assert.equal(focusFrom({}), null);
@@ -13,7 +13,7 @@ test('takes no focus where none is given, which runs every scenario of both file
 });
 
 test('refuses a scenario it does not know, naming those it does', () => {
-  assert.throws(() => focusFrom({ KONZILO_SERVER_FOCUS: 'backup' }), /backup.*install, update, rollback, restore, majors, site, budgets/);
+  assert.throws(() => focusFrom({ KONZILO_SERVER_FOCUS: 'backup' }), /backup.*install, update, rollback, restore, majors, site, budgets, timer/);
 });
 
 test('refuses a focused check with the production CA, whose certificates only a release takes', () => {
@@ -40,6 +40,9 @@ test('runs a site test\'s stage where the focus reaches it, and skips the rest s
   assert.equal(outside('site', 'budgets'), 'outside the focused check of site, which certifies no release');
   assert.equal(outside('budgets', 'budgets'), false);
   assert.equal(outside('budgets', 'site', 'install'), 'outside the focused check of budgets, which certifies no release');
+  assert.equal(outside('timer', 'timer'), false);
+  assert.equal(outside('budgets', 'timer'), 'outside the focused check of budgets, which certifies no release');
+  assert.equal(outside(null, 'timer'), 'run by its own focused check alone, --focus timer');
 });
 
 test('names the files each focus runs', () => {
@@ -47,6 +50,7 @@ test('names the files each focus runs', () => {
   assert.deepEqual(SCENARIOS.restore.files, ['site']);
   assert.deepEqual(SCENARIOS.majors.files, ['site']);
   assert.deepEqual(SCENARIOS.budgets.files, ['budgets']);
+  assert.deepEqual(SCENARIOS.timer.files, ['timer']);
 });
 
 const versions = { this: '0.42.0', patch: '0.42.1', major: '0.43.0', after: '0.43.1' };
@@ -75,4 +79,14 @@ test('builds for one file what that file needs of the run\'s', () => {
   assert.deepEqual(wantedReleases({ focus: null, versions, file: 'budgets' }), [{ version: '0.42.0', role: 'candidate', scan: true }]);
   assert.deepEqual(wantedReleases({ focus: null, versions, file: 'site' }).map(({ role }) => role), ['candidate', 'patch', 'major', 'after']);
   assert.deepEqual(wantedReleases({ focus: 'install', versions, file: 'budgets' }), []);
+  assert.deepEqual(wantedReleases({ focus: null, versions, file: 'timer' }), []);
+});
+
+test('builds for the timer\'s check stand-ins from 1.0.0 on, whatever the candidate is, since below it no minor waits for the night', () => {
+  assert.deepEqual(wantedReleases({ focus: 'timer', versions }), [
+    { version: '1.0.0', role: 'candidate', scan: false },
+    { version: '1.0.1', role: 'patch', scan: false },
+    { version: '1.1.0', role: 'minor', scan: false },
+  ]);
+  assert.deepEqual(wantedReleases({ focus: 'timer', versions, file: 'timer' }).map(({ version }) => version), [TIMER_VERSIONS.this, TIMER_VERSIONS.patch, TIMER_VERSIONS.minor]);
 });

@@ -1,0 +1,290 @@
+// The update timer on a server of its own (ADR 0013), as the line sets it up: the site installed by
+// the line with no repository, on the built-in templates, from a stand-in of this checkout, 1.0.0,
+// since below it no minor waits for the night; then, by the timer's own ticks and with nobody at the
+// server, a patch taken at once, the site's files byte for byte as they were, while the minor beside
+// it waits for the window; the minor taken once the window is open, and the images of the release no
+// longer needed gone; a newer major never taken; each told to the Admins by mail through the
+// stand-in SMTP server, once; and the modes `tell`, which takes nothing, and `off`, which asks
+// nothing, set by `konzilo auto-update` or by hand in server.env, and left as they are by the line
+// run again. A test that stands on one that failed is skipped (server/lib/standing.js).
+//
+//   npm run server -- --focus timer             this file alone, the one way it is run, since it
+//                                               waits for the timer, about five minutes a tick
+//
+// with the environment server/site.test.js says, and always the staging CA. It removes the server and
+// its names whatever happened.
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test as nodeTest } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { mailsTo } from '../acceptance/lib/mailbox.js';
+import { standInMail } from '../acceptance/lib/own-server.js';
+import { freePort } from '../acceptance/lib/site.js';
+import { givenRun } from '../scripts/gate-report.js';
+import { releaseAddress } from '../tests/lib/launcher-releases.js';
+import { handedReleases, inputOf, VERSIONS } from './lib/candidate.js';
+import { siteNames } from './lib/certificates.js';
+import { labFrom, leftOf, made as makings } from './lib/lab.js';
+import { lookupsLine, lookupsOf } from './lib/lookups.js';
+import { asOwner, compose, install, PLACES, reached } from './lib/prepare.js';
+import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/record.js';
+import { makeReleases } from './lib/release.js';
+import { remoteServer } from './lib/remote.js';
+import { asking, certificateAuthority, removedOnce, until, wait } from './lib/run.js';
+import { focusFrom, outside, TIMER_TESTS, TIMER_VERSIONS, wantedReleases } from './lib/scenarios.js';
+import { standing } from './lib/standing.js';
+
+const core = fileURLToPath(new URL('../', import.meta.url));
+const { directory: CA, roots: ROOTS, trusted: TRUSTED } = certificateAuthority(core, process.env);
+const focus = focusFrom(process.env);
+const run = givenRun();
+const test = standing(nodeTest, TIMER_TESTS);
+
+const { this: FIRST, patch: PATCH, minor: MINOR } = TIMER_VERSIONS;
+// Releases the timer tells of and never takes, listed with files nothing fetches.
+const [NEXT_MINOR, MAJOR] = ['1.2.0', '2.0.0'];
+const SITE = 'site';
+const ADMIN = { login: 'adam', name: 'Adam Admin', email: 'adam@example.org' };
+const UNITS = { timer: 'konzilo-auto-update.timer', service: 'konzilo-auto-update' };
+const MINUTE = 60_000;
+// The longest between two ticks, with what a tick itself takes.
+const TICK = 6 * MINUTE;
+// The longest an update by the timer may take from its release's publishing: a tick, and the update.
+const UPDATE = 40 * MINUTE;
+const site = PLACES.site;
+
+describe('the update timer on a server of its own', { skip: outside(focus, 'timer') }, () => {
+  const work = mkdtempSync(join(tmpdir(), 'konzilo-timer-test-'));
+  const log = process.env.KONZILO_TEST_LOG || join(tmpdir(), `konzilo-timer-test-${process.pid}.log`);
+  const say = (line) => {
+    appendFileSync(log, `\n# ${new Date().toISOString()} ${line}\n`);
+    console.log(`timer: ${line}`);
+  };
+  let lab;
+  let making;
+  let remote;
+  let releases;
+  let address;
+  let tunnelBack;
+  let tunnel;
+  let names;
+  let mailbox;
+  let answers;
+  const publicKey = process.env.KONZILO_SIGNING_PUBLIC_KEY ? readFileSync(process.env.KONZILO_SIGNING_PUBLIC_KEY, 'utf8') : undefined;
+  const timer = timerOf({ file: 'timer', run });
+  const setup = (step, does) => timer.time('setup', step, does);
+  const cleanup = (step, does) => timer.time('cleanup', step, does);
+  const lookups = lookupsOf({ file: 'timer', zoneName: () => lab.names.zone, note: (mark, line) => {
+    run?.mark(mark);
+    say(line);
+  } });
+  const ask = asking(TRUSTED, { find: lookups.find });
+
+  const quiet = async (script) => (await remote.run(script, { quiet: true })).trim();
+  const inUse = async () => {
+    const { status, said } = await asOwner(remote, 'konzilo --version');
+    assert.equal(status, 0, said);
+    return said.trim().split('\n').at(-1);
+  };
+  // The site's files, byte for byte, but its server.env, whose window the test sets, and the commit.
+  const filesOf = async () => `${await quiet(`git -c safe.directory=${site} -C ${site} rev-parse HEAD`)}\n${await quiet(`cd ${site} && find . -path ./.git -prune -o -type f ! -name server.env -print0 | sort -z | xargs -0 sha256sum`)}`;
+  const enabled = () => quiet(`systemctl is-enabled ${UNITS.timer} || true`);
+  const journal = () => quiet(`journalctl --no-pager -o cat -u ${UNITS.service}`);
+  // The mails the Admins got from the timer, but Forgejo's own, by their subjects.
+  const told = async () => (await mailsTo(mailbox, ADMIN.email)).filter(({ subject }) => /Konzilo \d/.test(subject));
+  const mailOf = (words, within) => until(`a mail to the Admins whose subject has ${words}`, async () => (await told()).find(({ subject }) => subject.includes(words)), within, 5000);
+  // Writes `value` as the setting `name` by hand in server.env, as whoever runs the server may.
+  const setByHand = async (name, value) => {
+    const { status, said } = await asOwner(remote, `sed -i '/^${name}=/d' server.env && echo '${name}=${value}' >> server.env`);
+    assert.equal(status, 0, said);
+  };
+  // A window of two hours in the server's time that begins `from` hours from the hour it is.
+  const windowFrom = async (from) => {
+    const hour = Number(await quiet('date +%-H'));
+    const at = (more) => `${String((hour + more + 24) % 24).padStart(2, '0')}:00`;
+    return `${at(from)}-${at(from + 2)}`;
+  };
+  // Waits until the timer has run `ticks` times more.
+  const ticks = async (many) => {
+    for (let left = many; left > 0; left -= 1) {
+      const last = await quiet(`systemctl show -p InactiveEnterTimestampMonotonic --value ${UNITS.service}`);
+      await until('the timer\'s next tick', async () => (await quiet(`systemctl show -p InactiveEnterTimestampMonotonic --value ${UNITS.service}`)) !== last, TICK, 5000);
+    }
+  };
+  // The images of the core's that Docker holds on the server, by their digests.
+  const imagesHeld = async () => (await quiet('docker image ls --digests --format \'{{.Digest}}\'')).split('\n');
+  const digestsOf = (version) => Object.values(releases.made[version].images).map(({ reference }) => reference.replace(/^.*@/, ''));
+  // Lists `version` at the release address, with files that hold nothing.
+  const listed = (version) => {
+    const at = join(releases.releases, `v${version}`);
+    mkdirSync(at, { recursive: true });
+    for (const name of [`kntnt-konzilo-${version}.tgz`, `konzilo-compose-${version}.tgz`]) for (const suffix of ['', '.sigstore.json']) writeFileSync(join(at, `${name}${suffix}`), '');
+    address.publish(`v${version}`);
+  };
+
+  const removeAll = removedOnce(async () => {
+    tunnel?.close();
+    tunnelBack?.close();
+    try {
+      await making?.remove();
+    } finally {
+      await address?.close();
+      releases?.remove();
+    }
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  before(async () => {
+    lab = labFrom(process.env, 'timer');
+    run?.mark({ mark: 'lab', file: 'timer', label: lab.label });
+    say(`the log is ${log}; making ${lab.label} below ${lab.names.zone}, ${lab.servers.where}, with Let's Encrypt's staging CA`);
+    making = makings(lab, { log: say });
+    const versions = wantedReleases({ focus, versions: VERSIONS, file: 'timer' });
+    releases = process.env.KONZILO_SERVER_RELEASES
+      ? handedReleases(process.env.KONZILO_SERVER_RELEASES, { wanted: versions, input: inputOf(core), publicKey: process.env.KONZILO_SIGNING_PUBLIC_KEY || join(core, 'compose/image-signing-key.pub') })
+      : await setup('images', () => makeReleases({ core, name: `konzilo-server-test-${lab.label}`, versions, say }));
+    address = await releaseAddress({ folder: releases.releases, published: [`v${FIRST}`] });
+    names = siteNames(`${lab.label}.${lab.names.zone}`);
+    execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `${lab.label}-key`, '-f', join(work, 'key')]);
+    const server = await setup('server', () => making.server(lab.label, readFileSync(join(work, 'key.pub'), 'utf8').trim(), { ipv6: false }));
+    await setup('names', () => making.point(Object.values(names), server.ipv4));
+    remote = remoteServer({ address: server.ipv4, key: join(work, 'key'), knownHosts: join(work, 'known_hosts'), log });
+    await setup('server', () => remote.reachable());
+    await remote.run(`mkdir -p -m 0700 ${PLACES.test} && mkdir -p -m 0755 ${PLACES.shared}`, { quiet: true });
+    await remote.write(`${PLACES.shared}/server-test.yaml`, ['services:', ...standInMail({ page: '127.0.0.1:8025:8025' }), ''].join('\n'));
+    if (ROOTS.length > 0) await remote.write(`${PLACES.test}/certificate-roots.pem`, TRUSTED.join('\n'));
+    // A password with no username, which signs nobody in, so that the timer's mails take it from the
+    // file the line keeps it in, with the rights it has there, though the stand-in asks for none.
+    await remote.write(`${PLACES.test}/smtp-password`, 'a-password-of-the-test\n', '0600');
+    tunnelBack = await remote.reverse({ [releases.port]: releases.port, [address.port]: address.port });
+    await setup('names', () => making.served());
+    answers = [
+      '--public-host', names.site,
+      '--admin-host', names.admin,
+      '--certificate-email', `${lab.label}@${lab.names.zone}`,
+      '--certificate-ca', CA,
+      ...(ROOTS.length > 0 ? ['--certificate-roots', `${PLACES.test}/certificate-roots.pem`] : []),
+      '--smtp', 'stand-in-mail:1025',
+      '--smtp-protocol', 'smtp',
+      '--smtp-password-file', `${PLACES.test}/smtp-password`,
+      '--mail-from', `konzilo@${names.site}`,
+      '--first-admin-username', ADMIN.login,
+      '--first-admin-name', ADMIN.name,
+      '--first-admin-email', ADMIN.email,
+      '--backup', 'none',
+      '--setting', `COMPOSE_FILE=${PLACES.shared}/server-test.yaml`,
+      '--setting', `KONZILO_RELEASE_ADDRESS=${address.address}`,
+    ];
+    say(`installing the site, on the built-in templates of ${FIRST}, by the line`);
+    const installed = await setup('install', () => install(remote, core, answers, { publicKey }));
+    assert.equal(installed.status, 0, installed.said);
+    assert.match(installed.said, /The server takes new versions of Konzilo by itself, and tells the Admins by mail/);
+    run?.mark({ mark: 'reached', file: 'timer', ...(await reached(remote, FIRST)) });
+    const port = await freePort();
+    tunnel = await remote.tunnel({ [port]: 8025 });
+    mailbox = `http://127.0.0.1:${port}`;
+    await setup('certificates', async () => {
+      for (const name of Object.values(names)) await until(`a certificate for ${name}`, async () => (await ask({ name, path: name === names.git ? '/api/healthz' : '/' })).status > 0, 600_000, 5000);
+    });
+  }, { timeout: 3_600_000 });
+
+  after(async () => {
+    try {
+      if (remote) {
+        await cleanup('logs', async () => {
+          appendFileSync(log, `\n# the timer's journal\n${await journal().catch((error) => error.message)}\n`);
+          await compose(remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs\n${said}`), () => {});
+        });
+        await cleanup('certificates counted', async () => {
+          const found = certificatesIn(await remote.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-web-1 | grep -F 'certificate obtained successfully' || true`, { quiet: true }).catch(() => ''));
+          run?.mark({ mark: 'certificates', file: 'timer', server: lab.label, found });
+          say(`certificates: ${certificatesLine(found)}`);
+        });
+      }
+    } finally {
+      const failed = await cleanup('removal', () => removeAll()).then(() => null, (error) => error);
+      const left = lab ? await lab.servers.remove({ name: lab.label }).then(() => leftOf(lab)) : [];
+      for (const line of [...summaryOf(timer.marks), lookupsLine(lookups.marks)].filter(Boolean)) say(line);
+      if (failed) throw failed;
+      assert.deepEqual(left, [], 'nothing of the run left in the lab');
+      say('removed the server and its names');
+    }
+  }, { timeout: 600_000 });
+
+  test('is set up by the line, in the mode take, and asks the release address for its list alone, with nothing to say in the journal where nothing is out', { key: 'the timer set up' }, async () => {
+    assert.equal(await enabled(), 'enabled');
+    const { status, said } = await asOwner(remote, 'konzilo auto-update');
+    assert.equal(status, 0, said);
+    assert.equal(said.trim().split('\n').at(-1), 'take');
+    const asked = address.asked.length;
+    await ticks(2);
+    const since = address.asked.slice(asked);
+    assert.ok(since.length >= 2 && since.every((path) => /^\/releases(\?|$)/.test(path)), since.join('\n'));
+    assert.equal(await journal(), '', 'a tick with nothing to do is not in the journal');
+  });
+
+  test('takes a patch at once and tells the Admins, the site\'s files byte for byte as they were, while the minor beside it waits for the window', { key: 'a patch at once' }, async () => {
+    await setByHand('KONZILO_AUTO_UPDATE_WINDOW', await windowFrom(6));
+    const files = await filesOf();
+    for (const version of [PATCH, MINOR]) address.publish(`v${version}`);
+    say(`published ${PATCH} and ${MINOR}, outside the window`);
+    await until(`${PATCH} in use`, async () => (await inUse()) === PATCH, UPDATE, 10_000);
+    // Sent at the tick after the update, by the release then in use, which so leaves the minor alone.
+    const { text } = await mailOf(`Konzilo ${PATCH}`, 2 * TICK);
+    assert.match(text, new RegExp(`from Konzilo ${FIRST.replaceAll('.', '\\.')} to Konzilo ${PATCH.replaceAll('.', '\\.')}`));
+    assert.equal(await inUse(), PATCH, 'the minor waits for the window');
+    assert.equal(await filesOf(), files, 'the site\'s files byte for byte as they were');
+    assert.equal((await ask({ name: names.site, path: '/' })).status, 200);
+    run?.mark({ mark: 'reached', file: 'timer', ...(await reached(remote, PATCH)) });
+  });
+
+  test('takes the minor once the window is open, and lets go of the images of the release before the one before', { key: 'a minor in the window' }, async () => {
+    await setByHand('KONZILO_AUTO_UPDATE_WINDOW', await windowFrom(-1));
+    await until(`${MINOR} in use`, async () => (await inUse()) === MINOR, UPDATE, 10_000);
+    await mailOf(`Konzilo ${MINOR}`, 2 * TICK);
+    const held = await imagesHeld();
+    for (const digest of [...digestsOf(PATCH), ...digestsOf(MINOR)]) assert.ok(held.includes(digest), `${digest} stays`);
+    const stay = new Set([...digestsOf(PATCH), ...digestsOf(MINOR)]);
+    for (const digest of digestsOf(FIRST).filter((one) => !stay.has(one))) assert.ok(!held.includes(digest), `${digest}, of ${FIRST}, is gone`);
+    run?.mark({ mark: 'reached', file: 'timer', ...(await reached(remote, MINOR)) });
+  });
+
+  test('never takes a newer major, and tells the Admins of it once', { key: 'a newer major' }, async () => {
+    listed(MAJOR);
+    const { text } = await mailOf('Konzilo 2', 2 * TICK);
+    assert.ok(text.includes('konzilo update --major 2'), text);
+    await ticks(2);
+    assert.equal((await told()).filter(({ subject }) => subject.includes('Konzilo 2')).length, 1);
+    assert.equal(await inUse(), MINOR);
+  });
+
+  test('takes nothing in the mode tell, and tells the Admins once of a release that waits', { key: 'the mode tell' }, async () => {
+    const { status, said } = await asOwner(remote, 'konzilo auto-update tell');
+    assert.equal(status, 0, said);
+    listed(NEXT_MINOR);
+    await mailOf(`Konzilo ${NEXT_MINOR}`, 2 * TICK);
+    await ticks(2);
+    assert.equal((await told()).filter(({ subject }) => subject.includes(`Konzilo ${NEXT_MINOR}`)).length, 1);
+    assert.equal(await inUse(), MINOR);
+  });
+
+  test('runs nothing and asks nothing in the mode off, which the line run again leaves, and runs again once take is written by hand', { key: 'the mode off' }, async () => {
+    const { status, said } = await asOwner(remote, 'konzilo auto-update off');
+    assert.equal(status, 0, said);
+    assert.equal(await enabled(), 'disabled');
+    const asked = address.asked.length;
+    await wait(TICK);
+    assert.equal(address.asked.length, asked, 'nothing asks the release address');
+    const again = await install(remote, core, answers, { publicKey });
+    assert.equal(again.status, 0, again.said);
+    assert.equal(await enabled(), 'disabled', 'the line run again leaves the mode');
+    address.withdraw(`v${NEXT_MINOR}`);
+    await setByHand('KONZILO_AUTO_UPDATE', 'take');
+    await until('the timer enabled', async () => (await enabled()) === 'enabled', MINUTE, 2000);
+  });
+});

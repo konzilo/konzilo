@@ -37,7 +37,7 @@ const labelsOf = (text) => Object.fromEntries((text || 'konzilo-test=server').sp
 }));
 
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,40}[a-z0-9])?$/;
-const FILES = ['site', 'budgets'];
+const FILES = ['site', 'budgets', 'timer'];
 
 // The label of an ended run each file takes again, by the file, as KONZILO_TEST_NAMES gives them;
 // nothing for a file given none. Two files never share names, nor may one's hold the other's, since
@@ -52,7 +52,7 @@ export function namesTaken(environment) {
 }
 
 // The lab the environment names: { servers, names, labels, label }, `label` the run's fresh one, or
-// the ended run's that `file`, `site` or `budgets`, takes again.
+// the ended run's that `file`, one of FILES, takes again.
 export function labFrom(environment, file = null) {
   const servers = SERVERS[environment.KONZILO_TEST_SERVERS];
   const names = NAMES[environment.KONZILO_TEST_DNS];

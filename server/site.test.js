@@ -232,7 +232,8 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   // the stand-in SMTP server, the first Admin, and the backup to the second server by SFTP, with
   // the test's own key for it and the second server's host key, and no level, which gives the
   // smallest; and the server's settings beside them, the test's own Compose file, the test's
-  // release address, and the private host a data source may reach.
+  // release address, the private host a data source may reach, and the update timer off, since the
+  // test updates the site itself, at its own moments (server/timer.test.js has the timer).
   const answers = () => [
     '--public-host', names.site,
     '--admin-host', names.admin,
@@ -251,6 +252,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     '--setting', `COMPOSE_FILE=${PLACES.shared}/server-test.yaml`,
     '--setting', `KONZILO_RELEASE_ADDRESS=${address.address}`,
     '--setting', `KONZILO_SOURCE_PRIVATE_HOSTS=${PRIVATE_HOST}`,
+    '--setting', 'KONZILO_AUTO_UPDATE=off',
   ];
   // The test's own Compose file, a server's own, which server.env names: the stand-in SMTP server,
   // the local mailbox's image, which keeps each mail and shows them on its page on the server's
