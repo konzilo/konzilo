@@ -100,14 +100,16 @@ export function dockerOf({ folder, env: given = process.env, person }) {
     return spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env, stdio: stdio() });
   };
   // The arguments of a throwaway container: removed when it ends, with no network, with each of
-  // `volumes`, by its name in Docker, at its path.
-  const throwaway = ({ image, volumes = {}, user, entrypoint, interactive = false, command }) => [
-    'run', '--rm', '--network', 'none', ...(interactive ? ['-i'] : []),
+  // `volumes`, by its name in Docker, at its path, and called `name` where it is given one.
+  const throwaway = ({ image, volumes = {}, user, entrypoint, name, interactive = false, command }) => [
+    'run', '--rm', '--network', 'none', ...(name ? ['--name', name] : []), ...(interactive ? ['-i'] : []),
     ...(user ? ['--user', user] : []),
     ...(entrypoint !== undefined ? ['--entrypoint', entrypoint] : []),
     ...Object.entries(volumes).flatMap(([volume, path]) => ['--volume', `${volume}:${path}`]),
     image, ...command,
   ];
+  // The arguments that run a service's command in a container of its own.
+  const serviceRun = (service, command, volumes) => ['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', ...volumes.flatMap((volume) => ['--volume', volume]), service, ...command];
   return {
     // The project as `docker compose config` resolves it.
     project() {
@@ -116,10 +118,6 @@ export function dockerOf({ folder, env: given = process.env, person }) {
       return projectOf(JSON.parse(done.stdout));
     },
     compose: (...args) => must(['compose', ...args]),
-    // The project's command `args` run to its end, whatever its status, as spawnSync() gives it:
-    // { status, signal, stdout, stderr, error }, for a program whose status and output say more
-    // than that it failed.
-    composeDone: (...args) => sync(['compose', ...args]),
     // The project's command `args`, `input` its standard input.
     composeWith: ({ input }, ...args) => must(['compose', ...args], { input }),
     // Why Docker does not answer this account, its own last words, or null where it does.
@@ -149,6 +147,10 @@ export function dockerOf({ folder, env: given = process.env, person }) {
     // removes it.
     createVolume: (project, volume, name) => must(['volume', 'create', '--label', `com.docker.compose.project=${project}`, '--label', `com.docker.compose.volume=${volume}`, name]),
     removeVolume: (name) => must(['volume', 'rm', name]),
+    // The images Docker has by their digests, each `<name>@sha256:<digest>`.
+    images: () => [...new Set(must(['image', 'ls', '--digests', '--format', '{{.Repository}}@{{.Digest}}']).split('\n').filter((one) => /@sha256:[0-9a-f]{64}$/.test(one)))],
+    // Removes the image `reference`, unless a container uses it, which Docker then refuses.
+    removeImage: (reference) => must(['image', 'rm', reference]),
     // Runs a throwaway container to its end, `input` its standard input, and gives what it wrote.
     run: (options) => must(throwaway({ ...options, interactive: options.input !== undefined }), { input: options.input }),
     // Starts a throwaway container, and gives the child process, its streams piped.
@@ -164,7 +166,34 @@ export function dockerOf({ folder, env: given = process.env, person }) {
     backup: (args) => programIn('backup', args),
     // Runs a service's command in a container of its own, which mounts what the service mounts and
     // `volumes`, `input` its standard input, and gives what it wrote.
-    runService: (service, command, { input, volumes = [] } = {}) => must(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', ...volumes.flatMap((volume) => ['--volume', volume]), service, ...command], { input }),
+    runService: (service, command, { input, volumes = [] } = {}) => must(serviceRun(service, command, volumes), { input }),
+    // Starts the same, and gives the child process, its streams piped, so that what it writes is read
+    // as it writes it, and so that it can be told that this process has gone by its standard input's
+    // end. `site`: the folder its container has as the site's, where it is another.
+    startService: (service, command, { volumes = [], site } = {}) => spawn('docker', full(serviceRun(service, command, volumes)), { cwd: folder, env: site === undefined ? env : { ...env, KONZILO_SITE_DIR: site }, stdio: stdio() }),
+    // Runs Docker's command `args`, one of the project's where it is Compose's, to its end, whatever its
+    // status, while this process goes on: { status, signal, stdout, stderr, error }, as spawnSync()
+    // gives it, for a program whose status and output say more than that it failed.
+    done: (...args) => new Promise((resolve) => {
+      const child = spawn('docker', full(args), { cwd: folder, env, stdio: stdio() });
+      const said = { stdout: [], stderr: [] };
+      for (const stream of ['stdout', 'stderr']) child[stream].on('data', (chunk) => said[stream].push(chunk));
+      const answer = (more) => resolve({ status: null, signal: null, stdout: Buffer.concat(said.stdout).toString(), stderr: Buffer.concat(said.stderr).toString(), ...more });
+      child.on('error', (error) => answer({ error }));
+      child.on('close', (status, signal) => answer({ status, signal }));
+      child.stdin.end();
+    }),
+    // What the project's one-off containers of `services` left, removed: the containers, and those of
+    // its `volumes` and `networks`, by their names in the project, that Docker has.
+    sweep({ services, volumes, networks }) {
+      const { name } = JSON.parse(must(['compose', 'config', '--format', 'json']));
+      const left = services.flatMap((service) => must(['ps', '--all', '--quiet', '--filter', `label=com.docker.compose.project=${name}`, '--filter', `label=com.docker.compose.service=${service}`]).split('\n').filter(Boolean));
+      if (left.length > 0) must(['rm', '--force', '--volumes', ...left]);
+      for (const [kind, names] of [['volume', volumes], ['network', networks]]) {
+        const listed = must([kind, 'ls', '--format', '{{.Name}}']).split('\n');
+        for (const one of names.map((given) => `${name}_${given}`)) if (listed.includes(one)) must([kind, 'rm', one]);
+      }
+    },
   };
 }
 

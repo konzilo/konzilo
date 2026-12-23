@@ -6,7 +6,8 @@
 // release's service moves its data, which a release that reads less far refuses, so that its web
 // server, which waits for the rest, is made and not started; `broken` the releases whose editors
 // never come up; `hangs` the command, `up` of such a release or `down`, that waits on, as the command
-// it was run by is stopped; and `clock` how far the server's clock has been set, in ms. The release a
+// it was run by is stopped; an update's trial finds the site none the worse, and that a release
+// which reads further moves the service's data; and `clock` how far the server's clock has been set, in ms. The release a
 // command is of is the one whose Compose files it is given, and as Compose does, `up` keeps a
 // container of that release's image, and makes any other anew.
 
@@ -63,7 +64,7 @@ const CONFIG = {
     seed: { image, environment: { KONZILO_SITE: 'acme' } },
     web: { image, restart: 'unless-stopped', healthcheck: {} },
   },
-  volumes: { state: {}, 'forgejo-data': {}, 'service-data': {}, 'site-public': {}, 'caddy-data': {} },
+  volumes: { 'backup-control': {}, 'site-work': {}, 'trial-work': {}, state: {}, 'forgejo-data': {}, 'service-data': {}, 'site-public': {}, 'caddy-data': {} },
   secrets: { 'instance-password': { file: join(at, 'password') } },
 };
 
@@ -110,6 +111,17 @@ async function up() {
   if (!well) fail(data > reads ? `the service's data is at ${data}, and Konzilo ${version} reads ${reads}` : 'container acme-editors-1 is unhealthy');
 }
 
+// An update's trial, by its program's command: what the real one answers of a site that is none the
+// worse for the release.
+const TRIAL = {
+  room: () => ({ refused: null }),
+  build: () => ({ result: { refused: null, what: null, worse: [], proven: { source: 'a', reason: null, posts: {} }, made: null, times: {} } }),
+  lost: () => [],
+  copy: () => ({ service: schemas[version] > dataVersions({ forgejo: join(volumes, 'acme_forgejo-data'), service: join(volumes, 'acme_service-data') }).service, failed: null }),
+  versions: () => ({ live: dataVersions({ forgejo: join(volumes, 'acme_forgejo-data'), service: join(volumes, 'acme_service-data') }), copy: { forgejo: null, service: schemas[version] } }),
+};
+const trialOf = args.findIndex((one) => /^\/konzilo\/bin\/konzilo-trial(-data)?\.js$/.test(one));
+
 if (compose) {
   if (command === 'config') process.stdout.write(has('--environment') ? readFileSync(join(process.env.KONZILO_SITE_DIR, 'server.env')) : JSON.stringify(CONFIG));
   else if (command === 'ps') process.stdout.write(held('containers.json').map((one) => `${JSON.stringify(one)}\n`).join(''));
@@ -122,6 +134,7 @@ if (compose) {
     if (command === 'down' && has('--volumes')) for (const name of readdirSync(volumes)) rmSync(join(volumes, name), { recursive: true });
   } else if (command === 'run' && has('/konzilo/bin/konzilo-data-versions.js')) process.stdout.write(`${JSON.stringify(dataVersions({ forgejo: join(volumes, 'acme_forgejo-data'), service: join(volumes, 'acme_service-data') }))}\n`);
   else if (command === 'run' && has('parts')) await parts();
+  else if (command === 'run' && trialOf >= 0) process.stdout.write(`${JSON.stringify(TRIAL[args[trialOf + 1]]())}\n`);
   else if (!['pull', 'logs'].includes(command)) fail(`the stand-in knows no docker compose ${args.join(' ')}`);
 } else if (command === 'inspect') {
   const one = held('containers.json').find(({ ID }) => ID === args.at(-1)) ?? fail(`no such container: ${args.at(-1)}`);
@@ -132,6 +145,11 @@ if (compose) {
   if (what === 'ls') process.stdout.write(readdirSync(volumes).map((one) => `${one}\n`).join(''));
   else if (what === 'create') mkdirSync(join(volumes, name));
   else rmSync(join(volumes, name), { recursive: true });
+} else if ((command === 'ps' && has('--filter')) || command === 'network') process.stdout.write('');
+else if (command === 'run' && trialOf >= 0) {
+  // The hold of the saves, for as long as the command that asked for it runs.
+  process.stdout.write('held\n');
+  await new Promise((go) => process.stdin.on('end', go).resume());
 } else if (command === 'run' && has('verify-attestation')) process.stdout.write(readFileSync(join(at, 'attested')));
 else if (command === 'run' && has('verify')) process.stdout.write('');
 else if (command === 'run' && has('-i')) {

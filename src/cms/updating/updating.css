@@ -1,0 +1,22 @@
+/* The notice that Konzilo is being updated (ADR 0013), over the foot of every page, clear of the
+   toolbar's Save; nothing while it is empty. */
+.konzilo-updating {
+  position: fixed;
+  z-index: 1000;
+  inset-block-end: 16px;
+  inset-inline: 16px;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(44rem, calc(100vw - 32px));
+  margin-inline: auto;
+  padding: 10px 16px;
+  border: 1px solid var(--sui-warning-foreground-color, #9a6700);
+  border-radius: 8px;
+  background: #fff;
+  color: #222;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+
+.konzilo-updating:empty {
+  display: contents;
+}

@@ -31,6 +31,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { BUDGETS_FILE, lowered, orphaned, proposalsOf, readBudgets, unbudgeted } from './gate-budgets.js';
+import { changesBetween } from './gate-reach.js';
 import { CAUSES, historyOf, lineOf, outcomeOf, settlementOf, took } from './gate-passes.js';
 
 export const recordPath = (env = process.env) => env.KONZILO_GATE_RECORD || join(homedir(), '.konzilo', 'gate-record.jsonl');
@@ -103,12 +104,6 @@ export const lineIn = (cwd, head = 'HEAD') => {
   return { onLine: (commit) => contains(commit, head), contains };
 };
 
-// The paths changed from `from` to `to` in the repository at `cwd`, or null where git cannot tell.
-export const changedBetween = (cwd, from, to) => {
-  const listed = git(['diff', '--name-only', from, to], cwd);
-  return listed === null ? null : listed.split('\n').filter(Boolean);
-};
-
 const here = fileURLToPath(import.meta.url);
 
 if (process.argv[1] && resolve(process.argv[1]) === here) {
@@ -162,7 +157,7 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
     const gate = option('gate') ?? gates.filter((one) => one.outcome === 'red' && line.onLine(one.commit)).at(-1)?.id;
     if (!gate) fail(`no red gate on the line of ${commit.slice(0, 8)} in the record`);
     if (lineOf(history, line) === 'settled') console.log(`gate-record: the latest gate on this line is settled in part already`);
-    const result = settlementOf({ history, gate, commit, changedSince: (from) => changedBetween(cwd, from, commit), contains: line.contains });
+    const result = settlementOf({ history, gate, commit, changedSince: (from) => changesBetween(cwd, from, commit), contains: line.contains });
     console.log(`${gate}, red, on ${history.gates.get(gate).commit.slice(0, 8)}, for ${commit.slice(0, 8)}:`);
     for (const { rule, met, says } of result.conditions) console.log(`  ${rule}. ${met ? 'met' : 'NOT met'}: ${says}`);
     if (!result.settled) {

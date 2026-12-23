@@ -26,6 +26,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join } from 'node:path';
 
 import { removeMarkIf } from '../mark-file.js';
+import { updateHeldIn } from './update-hold.js';
 
 export const COLLECTING = 'collecting';
 const SAVES_HELD = 'saves-held';
@@ -48,8 +49,9 @@ const secondOf = (ms) => Math.floor(ms / 1000);
 const savesHeldFile = (second) => `${SAVES_HELD}-${second}`;
 const HELD_FILE = new RegExp(`^${SAVES_HELD}-(\\d+)$`);
 
-// Whether the saves are held in `folder` at the moment `at`, in ms.
-export const savesHeldIn = (folder, at = Date.now()) => existsSync(join(folder, savesHeldFile(secondOf(at))));
+// Whether the saves are held in `folder` at the moment `at`, in ms, by a backup or by an update
+// that moves the site's data (update-hold.js), as the service asks before it saves anything itself.
+export const savesHeldIn = (folder, at = Date.now()) => existsSync(join(folder, savesHeldFile(secondOf(at)))) || updateHeldIn(folder, at);
 
 // A collection, { by, id }: whom it collects for, `backup` or `export`, and an identity of its own.
 export const collectionFor = (by) => Object.freeze({ by, id: randomBytes(8).toString('hex') });

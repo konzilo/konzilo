@@ -74,6 +74,7 @@ test('writes server.env from the flags alone, with no terminal', () => {
     KONZILO_PUBLIC_HOST: 'example.org',
     KONZILO_ADMIN_HOST: 'cms.example.org',
     KONZILO_CERTIFICATE_EMAIL: 'web@example.org',
+    KONZILO_AUTO_UPDATE: 'take',
     KONZILO_FORGEJO_MAIL: 'true',
     KONZILO_FORGEJO_MAIL_FROM: 'konzilo@example.org',
     KONZILO_FORGEJO_SMTP_ADDR: 'smtp.example.net',
@@ -755,6 +756,60 @@ test('is given in the guide with the release it is of and its SHA-256, which the
 
 // One command at a time changes a server's site (src/update/site-hold.js), the line among them: it
 // holds the site as Konzilo's commands do, from before it changes anything, by the same file.
+// The update timer (ADR 0013): its units, and what starts and stops it after the mode in server.env,
+// as the release the site runs says it, `help` what that says of the subcommand. systemd is a stand-in
+// that says what it is asked, and has the units `enabled` names enabled.
+const TIMER_HELP = 'Usage, in a site\'s folder:\n  konzilo auto-update [take|tell|off]\n  konzilo auto-update run';
+const timerSet = (root, { help = TIMER_HELP, enabled = '' } = {}) => line([], `write_file() { mkdir -p "$(dirname "$1")"; cat >"$1.now"; if cmp -s "$1.now" "$1"; then rm "$1.now"; return 1; fi; mv "$1.now" "$1"; chmod "$2" "$1"; changed=1; }; cd() { :; }; as_owner() { printf '%b\\n' '${help.replaceAll("'", "'\\''")}'; }; systemctl() { if [ "$1" = is-enabled ]; then [[ ' ${enabled} ' == *" $3 "* ]]; else echo "systemctl $*"; fi; }; in_use=7.4.2; update_timer; echo "changed=$changed"`, { root });
+const unitOf = (root, name) => Object.fromEntries(readFileSync(join(root, 'etc/systemd/system', name), 'utf8').split('\n').filter((one) => /^[A-Z]\w*=/.test(one)).map((one) => [one.slice(0, one.indexOf('=')), one.slice(one.indexOf('=') + 1)]));
+
+test('sets up the update timer: every five minutes, at a second of the server\'s own, as the account that owns the site, in the site\'s folder', () => inFolder((root) => {
+  const first = timerSet(root);
+  assert.equal(first.status, 0, first.err);
+  assert.equal(first.out, 'systemctl daemon-reload\nsystemctl enable --quiet --now konzilo-auto-update-mode.path\nsystemctl start konzilo-auto-update-mode.service\nchanged=1\n');
+  const timer = unitOf(root, 'konzilo-auto-update.timer');
+  assert.deepEqual([timer.OnCalendar, timer.RandomizedDelaySec, timer.FixedRandomDelay, timer.AccuracySec, timer.WantedBy], ['*:0/5', '5min', 'yes', '1s', 'timers.target']);
+  const service = unitOf(root, 'konzilo-auto-update.service');
+  assert.deepEqual([service.Type, service.User, service.WorkingDirectory, service.ExecStart, service.TimeoutStartSec], ['oneshot', 'konzilo', join(root, 'srv/konzilo/site'), `${join(root, 'usr/local/bin/konzilo')} auto-update run`, 'infinity']);
+  assert.deepEqual([unitOf(root, 'konzilo-auto-update-mode.path').PathChanged, unitOf(root, 'konzilo-auto-update-mode.service').ExecStart], [join(root, 'srv/konzilo/site/server.env'), join(root, 'usr/local/sbin/konzilo-auto-update-mode')]);
+  // Run again, it changes nothing, and leaves the mode to server.env.
+  assert.equal(timerSet(root, { enabled: 'konzilo-auto-update-mode.path' }).out, 'systemctl start konzilo-auto-update-mode.service\nchanged=0\n');
+}));
+
+test('says at its end that the server updates itself, and how that is changed, only where its timer takes updates', () => inFolder((root) => {
+  timerSet(root);
+  const said = (mode) => line([], `settings_read='KONZILO_PUBLIC_HOST=example.org\nKONZILO_ADMIN_HOST=cms.example.org\n${mode}'; addresses() { :; }; tell`, { root }).out;
+  assert.match(said(''), /takes new versions of Konzilo by itself, and tells the Admins by mail\. .*\n.*konzilo auto-update tell'\n.*konzilo auto-update off'\n$/);
+  assert.match(said('KONZILO_AUTO_UPDATE=off'), /\nUpdate the site with: .*konzilo update'\n$/);
+}));
+
+test('sets no update timer up where the release the site runs has none, and says what to do', () => inFolder((root) => {
+  const { out, err } = timerSet(root, { help: 'Usage, in a site\'s folder:\n  konzilo update [--key <file>]' });
+  assert.equal(out, 'changed=0\n');
+  assert.match(err, /^konzilo-install: Konzilo 7\.4\.2, which the site runs, has no update timer.*konzilo update'.*run the line again/);
+  assert.equal(existsSync(join(root, 'etc/systemd/system')), false);
+}));
+
+test('starts and stops the update timer after the mode in server.env, once more where that changed meanwhile, and leaves it as it is where the mode cannot be read', () => inFolder((root) => {
+  timerSet(root);
+  const site = join(root, 'srv/konzilo/site');
+  const bin = join(root, 'bin');
+  mkdirSync(site, { recursive: true });
+  mkdirSync(bin);
+  writeFileSync(join(site, 'server.env'), 'off\n');
+  const program = (name, text) => writeFileSync(join(bin, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+  program('systemctl', 'echo "$*"');
+  // The mode is the file's one line, which the first look finds changed under it where `then` says so.
+  program('runuser', `cat server.env\nif [ -n "$THEN" ] && [ ! -e '${root}/changed' ]; then touch '${root}/changed'; echo "$THEN" >server.env.new; mv server.env.new server.env; fi\ngrep -q '^[a-z]*$' server.env`);
+  const run = (env = {}) => spawnSync('bash', [join(root, 'usr/local/sbin/konzilo-auto-update-mode')], { encoding: 'utf8', env: { PATH: `${bin}:${process.env.PATH}`, ...env } });
+  assert.equal(run().stdout, 'disable --quiet --now konzilo-auto-update.timer\n');
+  assert.equal(run({ THEN: 'tell' }).stdout, 'disable --quiet --now konzilo-auto-update.timer\nenable --quiet --now konzilo-auto-update.timer\n');
+  assert.equal(run().stdout, 'enable --quiet --now konzilo-auto-update.timer\n');
+  writeFileSync(join(site, 'server.env'), 'WRONG\n');
+  const wrong = run();
+  assert.deepEqual([wrong.status, wrong.stdout], [1, '']);
+}));
+
 const owner = 'as_owner() { "$@"; }; id() { return 0; }';
 test('holds the site while it runs, and refuses, changing nothing, while a command that changes the site does', () => inFolder((root) => {
   mkdirSync(join(root, 'srv/konzilo/site'), { recursive: true });
@@ -778,7 +833,7 @@ test('holds the site while it runs, and refuses, changing nothing, while a comma
 }));
 
 test('holds the site before it asks or changes anything, and on a new server as soon as it has the account that owns it', () => inFolder((root) => {
-  const steps = ['check_system', 'restore_key', 'kept_files', 'gather', 'system_packages', 'owner_account', 'docker_engine', 'firewall', 'konzilo_command', 'site_folder', 'server_settings', 'site_release', 'read_settings', 'secrets', 'restore_site', 'start_site', 'tell'];
+  const steps = ['check_system', 'restore_key', 'kept_files', 'gather', 'system_packages', 'owner_account', 'docker_engine', 'firewall', 'konzilo_command', 'site_folder', 'server_settings', 'site_release', 'read_settings', 'secrets', 'restore_site', 'start_site', 'update_timer', 'tell'];
   const ran = (there) => line([], `for one in ${steps.join(' ')}; do eval "$one() { echo $one; }"; done; as_owner() { :; }; id() { ${there ? ':' : 'false'}; }; take_hold() { echo hold; }; main`, { root }).out.split('\n').filter(Boolean);
   mkdirSync(join(root, 'srv/konzilo'), { recursive: true });
   assert.deepEqual(ran(true), ['check_system', 'hold', ...steps.slice(1)]);

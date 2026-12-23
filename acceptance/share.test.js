@@ -16,7 +16,8 @@ import { after, before, describe, test } from 'node:test';
 import { idOf } from '../src/demo-source.js';
 import { ENGINES, reported } from './lib/editor.js';
 import { mailsTo } from './lib/mailbox.js';
-import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
+import { machineNeeded, makeSite, openEditor, seeded, signIn } from './lib/site.js';
+import { waits } from './lib/waits.js';
 
 const ID = 'a5a4e000000a';
 const PATH = `articles/${ID}.md`;
@@ -24,6 +25,9 @@ const TITLE = 'A shared draft of the harbours';
 const SLUG = 'a-shared-draft-of-the-harbours';
 // A share's build is a whole build of the site, which takes a while on a busy machine.
 const BUILT_WITHIN = 300_000;
+
+// Why what stands on a mail is skipped on a live copy.
+const MAILS = machineNeeded('its mail settings start at the mailbox a local copy alone has');
 
 describe('share links', () => {
   let site;
@@ -54,7 +58,7 @@ describe('share links', () => {
       .replace(/^eyebrow: .*\n/m, '');
     const saved = await fetch(`${contents}/${PATH}?sudo=anna`, { method: 'POST', headers, body: JSON.stringify({ content: Buffer.from(draft).toString('base64'), message: 'A save' }) });
     assert.equal(saved.status, 201);
-    const deadline = Date.now() + 180_000;
+    const deadline = Date.now() + waits(180_000);
     for (;;) {
       const answer = await fetch(`${site.origin.admin}/_konzilo/status`, { headers });
       const { posts } = answer.status === 200 ? await answer.json() : { posts: [] };
@@ -102,7 +106,7 @@ describe('share links', () => {
       const [id] = at.pathname.split('/').slice(2, 3);
       // The cookies the page's own address is sent, which a cookie for another path is not.
       const cookies = await context.cookies(page.url());
-      assert.deepEqual(cookies.map(({ name, path, httpOnly, sameSite, secure }) => ({ name, path, httpOnly, sameSite, secure })), [{ name: 'konzilo-share', path: `/share/${id}/`, httpOnly: true, sameSite: 'Lax', secure: false }]);
+      assert.deepEqual(cookies.map(({ name, path, httpOnly, sameSite, secure }) => ({ name, path, httpOnly, sameSite, secure })), [{ name: at.protocol === 'https:' ? '__Secure-konzilo-share' : 'konzilo-share', path: `/share/${id}/`, httpOnly: true, sameSite: 'Lax', secure: at.protocol === 'https:' }]);
       // Nothing of it at the share's address without the cookie.
       assert.equal((await fetch(`${site.origin.preview}/share/${id}/${SLUG}/`)).status, 403);
     }, { timeout: BUILT_WITHIN + 60_000 });
@@ -120,7 +124,7 @@ describe('share links', () => {
     }
   }, { timeout: 120_000 });
 
-  test('an editor makes a personal link for one address, which the service mails, here to the local mailbox', async () => {
+  test('an editor makes a personal link for one address, which the service mails, here to the local mailbox', { skip: MAILS }, async () => {
     assert.ok(editor, 'the editor is open');
     await editor.page.reload();
     const kind = editor.page.getByRole('radio', { name: 'Personal link, for one e-mail address' });
@@ -140,7 +144,7 @@ describe('share links', () => {
     personal = { link: found[0] };
   }, { timeout: 180_000 });
 
-  test('a browser with no session types the code mailed to the address, and reads the draft, and the form names the opening', async () => {
+  test('a browser with no session types the code mailed to the address, and reads the draft, and the form names the opening', { skip: MAILS }, async () => {
     assert.ok(personal, 'a personal link was made');
     const browser = await ENGINES.chromium.launch();
     personal.browser = browser;
@@ -171,7 +175,7 @@ describe('share links', () => {
     await editor.page.locator('[data-share-opening]').filter({ hasText: /^Opened \d/ }).waitFor({ timeout: 30_000 });
   }, { timeout: BUILT_WITHIN + 120_000 });
 
-  test('an Admin revokes an Editor\'s link on the Share links page, and it answers 403, while the Editor is told the page is an Admin\'s', async () => {
+  test('an Admin revokes an Editor\'s link on the Share links page, and it answers 403, while the Editor is told the page is an Admin\'s', { skip: MAILS }, async () => {
     assert.ok(personal?.cookie, 'a personal link was opened');
     // A secret posted as the page that loads nothing posts it: 303 while its link is open.
     const opening = (secret) => fetch(`${site.origin.preview}/share/`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `secret=${encodeURIComponent(secret)}` });
@@ -220,7 +224,7 @@ describe('share links', () => {
     assert.deepEqual(reported(editor.seen), { outside: [], refused: [], errors: [] });
   });
 
-  test('neither the web server\'s log nor the service\'s holds the secret, the cookie or the post', () => {
+  test('neither the web server\'s log nor the service\'s holds the secret, the cookie or the post', { skip: MAILS }, () => {
     assert.ok(link, 'a link was made');
     const logs = site.compose('logs', '--no-color', 'web', 'editors');
     const secret = link.split('#')[1];

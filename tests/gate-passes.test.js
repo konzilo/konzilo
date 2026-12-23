@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { historyOf, lineOf, outcomeOf, selectFiles, settlementOf, summaryOf } from '../scripts/gate-passes.js';
+import { historyOf, lineOf, outcomeOf, selectFiles, settlementOf, summaryOf, wordsOf } from '../scripts/gate-passes.js';
 
 const A = 'acceptance/archive.test.js';
 const B = 'acceptance/backup.test.js';
@@ -40,6 +40,10 @@ const gate = (id, { commit = `commit-${id}`, parts = machine, owns = own, result
   ];
 };
 const allPassed = { [A]: 'passed', [B]: 'passed', [C]: 'passed' };
+
+// The paths a history names as changed, as git's changes; one said to have changed in comments alone
+// ends with ` (comments)`.
+const asChanges = (paths) => paths?.map((path) => ({ status: 'M', path: path.replace(' (comments)', ''), effect: !path.endsWith(' (comments)') })) ?? null;
 
 const run = (selection) => selection.filter((one) => one.run).map((one) => one.file);
 const kept = (selection) => selection.filter((one) => !one.run).map((one) => one.file);
@@ -174,12 +178,12 @@ test('a red gate with reds of both kinds is settled once the fixed ones passed i
     { kind: 'repeat', at: '2026-12-03T02:00:00Z', file: B, commit: 'c3', browsers: machine.browsers, times: 10, passed: 10, reds: 0, clean: true },
   ];
   const changed = { c1: ['src/service/index.js'], c2: ['docs/agents/waves.md'] };
-  const result = settlementOf({ history: historyOf(events), gate: 'g1', commit: 'c3', changedSince: (commit) => changed[commit] ?? null, contains });
+  const result = settlementOf({ history: historyOf(events), gate: 'g1', commit: 'c3', changedSince: (commit) => asChanges(changed[commit]), contains });
   assert.deepEqual(unmet(result), [], result.conditions.map(({ says }) => says).join('\n'));
   assert.deepEqual(result.files, [B]);
   assert.deepEqual(result.gates, ['g1', 'g2']);
   // With no green gate on a later commit, the fix is not gated, and the change since is the product's.
-  const ungated = settlementOf({ history: historyOf(events.filter(({ gate: name }) => name !== 'g2')), gate: 'g1', commit: 'c3', changedSince: (commit) => changed[commit] ?? null, contains });
+  const ungated = settlementOf({ history: historyOf(events.filter(({ gate: name }) => name !== 'g2')), gate: 'g1', commit: 'c3', changedSince: (commit) => asChanges(changed[commit]), contains });
   assert.deepEqual(unmet(ungated), [2, 3]);
 });
 
@@ -295,7 +299,7 @@ const settling = ({ later = { [A]: 'passed', [B]: 'red', [C]: 'passed' }, laterK
   ...extra,
 ];
 const prose = { 'c-l': ['docs/agents/waves.md'] };
-const settle = (events, changed = prose) => settlementOf({ history: historyOf(events), gate: 'l', commit: 'c-m', changedSince: (commit) => changed[commit] ?? null });
+const settle = (events, changed = prose) => settlementOf({ history: historyOf(events), gate: 'l', commit: 'c-m', changedSince: (commit) => asChanges(changed[commit]) });
 const unmet = (result) => result.conditions.filter(({ met }) => !met).map(({ rule }) => rule);
 
 test('a red gate is settled, passing with its red filed open, where every condition holds', () => {
@@ -325,11 +329,15 @@ test('a red gate stays red where a red lies in its test or the product, came aga
   assert.deepEqual(unmet(settle(settling({ repeat: { times: 10, passed: 3, reds: 1, clean: true } }))), [2, 4]);
 });
 
-test('a red gate stays red where anything but its red files and prose changed since', () => {
+test('a red gate stays red where anything but its red files, prose and comments changed since', () => {
   assert.deepEqual(unmet(settle(settling(), { 'c-l': [B, 'docs/agents/waves.md', 'README.md', 'compose/accepted-vulnerabilities.json'] })), []);
   assert.deepEqual(unmet(settle(settling(), { 'c-l': ['acceptance/lib/site.js'] })), [3]);
   assert.deepEqual(unmet(settle(settling(), { 'c-l': [A] })), [3]);
   assert.deepEqual(unmet(settle(settling(), { 'c-l': null })), [3]);
+  // Comments alone changed run nothing, and are named so.
+  const reworded = settle(settling(), { 'c-l': ['README.md', 'acceptance/lib/site.js (comments)'] });
+  assert.deepEqual(unmet(reworded), []);
+  assert.match(reworded.conditions.find(({ rule }) => rule === 3).says, /README\.md, comments or layout alone in acceptance\/lib\/site\.js$/);
 });
 
 test('a red gate stays red without the checks and ten clean runs alone on the commit that merges', () => {
@@ -474,6 +482,59 @@ test("a reach stands in for the tree and the images' digests, never for the imag
   assert.deepEqual(run(selectFiles({ files: FILES, history: historyOf(gate('g1', { results: allPassed, outcome: 'passed', reach: measured })), current: { parts: product, own: { ...own, [B]: 'b-2' } }, line: 'passed', changes: { 'commit-g1': [] }, reaches: REACHES })), [B]);
 });
 
+// The same changes, each to comments or layout alone, as the change says.
+const reworded = (...paths) => changed(...paths).map((one) => ({ ...one, effect: false }));
+
+test('a change to comments alone keeps every pass, whatever it is in, and says so', () => {
+  const selection = select(reworded('src/archive/version.js', 'src/build/roles.js'));
+  assert.deepEqual(run(selection), []);
+  assert.equal(selection[0].why, 'nothing it reached has changed but comments or layout, in src/archive/version.js, src/build/roles.js');
+  assert.equal(selection[1].why, 'nothing it reached has changed but comments or layout, in src/build/roles.js');
+  assert.equal(selection[2].why, 'nothing it reached has changed');
+  // The Compose files, the shared harness, the dependencies' manifests and the gate's own code among it.
+  assert.deepEqual(run(select(reworded('compose/compose.yaml', 'acceptance/lib/site.js', 'package.json'))), []);
+  assert.deepEqual(run(select([{ status: 'M', path: 'scripts/gate-passes.js', version: false, gate: true, effect: false }])), []);
+  // Beside a change of code, only that one runs what it reaches.
+  const beside = select([...reworded('src/archive/version.js'), ...changed('src/service/index.js')]);
+  assert.deepEqual(run(beside), [C]);
+  assert.equal(beside[2].why, 'reached: src/service/index.js');
+});
+
+test('a file with no recorded reach keeps its pass where comments alone changed, its images held to their packages', () => {
+  const reach = { [A]: 'r-a', [B]: 'r-b', [C]: null };
+  const selection = select(reworded('src/archive/version.js', 'acceptance/lib/site.js'), { reach });
+  assert.deepEqual(run(selection), []);
+  assert.equal(selection[2].why, 'nothing it runs on has changed but comments or layout, in src/archive/version.js, acceptance/lib/site.js');
+  assert.deepEqual(run(select(reworded('src/archive/version.js'), { reach, parts: { ...product, packages: 'packages-2' } })), FILES);
+  // Another change beside them, prose too, which it may read, runs it.
+  assert.deepEqual(run(select([...reworded('src/archive/version.js'), ...changed('docs/x.md')], { reach })), [C]);
+  // Images that changed with no change of the tree are held to their digests.
+  assert.deepEqual(run(select([], { reach, parts: { ...machine, images: 'images-2' } })), [C]);
+});
+
+test("a comment alone in an acceptance file, or in one it imports, keeps the file's pass", () => {
+  const texts = { [A]: [A], [B]: [B, A], [C]: [C] };
+  const choose = (changes, owns) => selectFiles({ files: FILES, history: historyOf(gate('g1', { results: allPassed, outcome: 'passed', reach: { ...measured, [B]: null } })), current: { parts: machine, own: owns, texts }, line: 'passed', changes: { 'commit-g1': changes }, reaches: REACHES });
+  const both = { ...own, [A]: 'a-2', [B]: 'b-2' };
+  const selection = choose(reworded(A), both);
+  assert.deepEqual(run(selection), []);
+  assert.equal(selection[0].why, `nothing it reached has changed but comments or layout, in ${A}`);
+  assert.equal(selection[1].why, `nothing it runs on has changed but comments or layout, in ${A}`);
+  assert.equal(selection[2].why, 'nothing it reached has changed');
+  assert.deepEqual(run(choose(changed(A), both)), [A, B]);
+  assert.deepEqual(run(choose([...reworded(A), ...changed(B)], both)), [B]);
+  // A file whose own text differs with no such change named runs.
+  assert.deepEqual(run(choose([], { ...own, [C]: 'c-2' })), [C]);
+});
+
+test('a gate names each file where comments or prose alone changed, and prose a run read as neither', () => {
+  const words = (changes, reaches = REACHES) => wordsOf({ files: FILES, history: historyOf(gate('g1', { results: allPassed, outcome: 'passed', reach: measured })), changes: { 'commit-g1': changes }, reaches });
+  const read = { ...REACHES, 'r-b': { ...REACHES['r-b'], trees: ['site-template/demo-content'] } };
+  assert.deepEqual(words([...reworded('src/z.js', 'src/archive/version.js'), ...changed('compose/README.md', 'docs/a.md', 'src/b.js', 'site-template/demo-content/articles/a.md')], read), { comments: ['src/archive/version.js', 'src/z.js'], prose: ['compose/README.md', 'docs/a.md'] });
+  assert.deepEqual(words([]), { comments: [], prose: [] });
+  assert.deepEqual(words(null), { comments: [], prose: [] });
+});
+
 test('the summary names a file that ran with the change it reached, and says what recording the reach cost', () => {
   clock = Date.parse('2026-12-21T08:00:00Z');
   const events = [
@@ -485,8 +546,15 @@ test('the summary names a file that ran with the change it reached, and says wha
   const lines = summaryOf({ history, id: '20261221T120000Z-gate-2', outcome: outcomeOf(history, '20261221T120000Z-gate-2'), ms: 600_000 });
   assert.ok(lines.includes(`  ${A}: ran, passed in 2 min (2 min before); reached: src/archive/version.js`), lines.join('\n'));
   assert.ok(lines.includes(`  ${C}: ran, passed in 2 min (2 min before); changed: compose/compose.yaml, which no measure reaches`));
-  assert.ok(lines.some((line) => line.startsWith(`  ${B}: kept from 20261221T080000Z-gate-1`)));
+  assert.ok(lines.some((line) => line.startsWith(`  ${B}: kept from 20261221T080000Z-gate-1`) && line.endsWith('; nothing it reached has changed')), lines.join('\n'));
   assert.ok(lines.includes('  reach: recorded for 1 of the 2 files that ran, incomplete for compose; its records read in 1 s; the 2 files that ran before without it took 4 min, against 4 min then'), lines.join('\n'));
+});
+
+test("the summary names the files whose reach is all that the core's images hold", () => {
+  const events = gate('g1', { results: { [A]: 'passed', [B]: 'passed' }, reach: { [A]: 'r-a', [B]: 'r-b' }, outcome: 'passed' }).map((event) => (event.kind === 'file' && event.file === B ? { ...event, unrecorded: ['docker run konzilo-backup:x'] } : event));
+  const history = historyOf(events);
+  const lines = summaryOf({ history, id: 'g1', outcome: outcomeOf(history, 'g1'), ms: 60_000 });
+  assert.ok(lines.includes("  reach: recorded for 2 of the 2 files that ran, with all that the core's images hold for backup, which ran containers that recorded nothing; its records read in 1 s"), lines.join('\n'));
 });
 
 test('the summary names each file as ran or kept from its gate, and lists the files of each kind apart', () => {

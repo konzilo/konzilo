@@ -694,7 +694,7 @@ test('has the builder count none of what the copy leaves out as the site\'s code
   const script = readFileSync(SCRIPT, 'utf8');
   const left = [...script.replace(/^#.*$/gm, '').matchAll(/--exclude=\.\/([\w.-]+)/g)].map(([, name]) => name);
   assert.ok(left.includes('server.env'));
-  const builder = readFileSync(fileURLToPath(new URL('../bin/konzilo-builder.js', import.meta.url)), 'utf8');
+  const builder = readFileSync(fileURLToPath(new URL('../src/build/site-commands.js', import.meta.url)), 'utf8');
   const [, listed] = /const own = readdirSync\(site\)\.filter\(\(name\) => !\[([^\]]*)\]\.includes\(name\) && !name\.startsWith\('\.'\)\)/.exec(builder) ?? [];
   assert.ok(listed, 'the builder lists what it leaves out of the site\'s code');
   const skipped = [...listed.matchAll(/'([^']+)'/g)].map(([, name]) => name);

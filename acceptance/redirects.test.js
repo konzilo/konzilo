@@ -7,11 +7,11 @@
 // file that imports unchanged. An Editor, and anyone signed out, is told nothing.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 
-import { reported } from './lib/editor.js';
+import { bytesOf, reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
+import { waits } from './lib/waits.js';
 
 
 describe('the Redirects page', () => {
@@ -30,7 +30,7 @@ describe('the Redirects page', () => {
   };
   // What the public host answers at an address, without following it, once it answers this.
   const answeredWith = async (address, status, { within = 120_000 } = {}) => {
-    const deadline = Date.now() + within;
+    const deadline = Date.now() + waits(within);
     for (;;) {
       const answer = await get(`${site.origin.site}${address}`, { redirect: 'manual' });
       await answer.arrayBuffer();
@@ -157,7 +157,7 @@ describe('the Redirects page', () => {
       await page.getByRole('radio', { name: 'Commas' }).check();
       const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export as CSV' }).click()]);
       assert.match(file.suggestedFilename(), /^redirects-\d{4}-\d\d-\d\d\.csv$/);
-      const exported = readFileSync(await file.path());
+      const exported = await bytesOf(file);
       const text = exported.toString('utf8');
       assert.ok(text.startsWith('\uFEFFfrom,to,status\r\n'), text);
       assert.ok(text.includes(`${moved},${target},301\r\n`), text);
