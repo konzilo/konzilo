@@ -5,7 +5,10 @@
 // with the next page, where there is one, in a `Link` header's `rel="next"`, as GitHub pages it.
 //
 // GitHub answers 60 requests an hour from one IP address signed out, so the launcher on a computer
-// keeps the last answer in the store and asks again only once it is older than a while.
+// keeps the last answer in the store and asks again only once it is older than a while, and a server's
+// update timer, which asks every five minutes, reads no more pages than it needs, and stays away for
+// as long as an answer asks it to. That nothing has changed since the last answer, which GitHub says
+// for free to those who sign in, it counts for those who do not.
 
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -29,13 +32,24 @@ const WAIT = 20_000;
 // its cause, else its own message.
 export const whyUnfetched = (error) => error.cause?.code ?? error.cause?.message ?? error.message;
 
-// The address did not answer, or answered with nothing it could read: `why` says how.
+// The address did not answer, or answered with nothing it could read: `why` says how, and `until`
+// when it asked not to be asked before, in ms, or null.
 export class AddressSilence extends Error {
-  constructor(address, why) {
+  constructor(address, why, { until = null } = {}) {
     super(`the release address ${address} did not answer: ${why}`);
     this.address = address;
     this.why = why;
+    this.until = until;
   }
+}
+
+// When the answer whose headers are `headers`, which turned a request away at the moment `now`, asks
+// not to be asked before, in ms, or null: `Retry-After`, in seconds or as a date, else the moment
+// GitHub counts anew from, where it has counted all it answers.
+function leftAloneUntil(headers, now) {
+  const after = headers.get('retry-after');
+  const until = after === null ? (headers.get('x-ratelimit-remaining') === '0' ? Number(headers.get('x-ratelimit-reset') ?? NaN) * 1000 : NaN) : /^\d+$/.test(after) ? now + Number(after) * 1000 : Date.parse(after);
+  return Number.isFinite(until) ? until : null;
 }
 
 // The releases `listed`, one page of the address's answer, that the launcher may take: each one
@@ -65,9 +79,10 @@ const keptFile = (store) => join(store, 'listed.json');
 // The releases the address `address` lists, as releasesIn() gives them, read by `fetch`: the answer
 // the store `store` kept where it was of this address and is younger than `maxAge` milliseconds,
 // else the address's own, which the store then keeps. { releases, asked }, `asked` whether the
-// address was asked. An AddressSilence where the address does not answer, or answers with what is
-// no list of releases.
-export async function listedReleases({ address, store, maxAge = 0, fetch: get = globalThis.fetch, now = Date.now() }) {
+// address was asked. `enough(releases)` says of those read so far whether no further page is needed;
+// with none given, every page is read. Without `store`, nothing is kept. An AddressSilence where the
+// address does not answer, or answers with what is no list of releases.
+export async function listedReleases({ address, store, maxAge = 0, enough = () => false, fetch: get = globalThis.fetch, now = Date.now() }) {
   if (store && maxAge > 0 && existsSync(keptFile(store))) {
     try {
       const kept = JSON.parse(readFileSync(keptFile(store), 'utf8'));
@@ -87,13 +102,13 @@ export async function listedReleases({ address, store, maxAge = 0, fetch: get = 
     } catch (error) {
       throw new AddressSilence(address, whyUnfetched(error));
     }
-    if (!answer.ok) throw new AddressSilence(address, `it answered ${answer.status}${answer.statusText ? ` ${answer.statusText}` : ''}`);
+    if (!answer.ok) throw new AddressSilence(address, `it answered ${answer.status}${answer.statusText ? ` ${answer.statusText}` : ''}`, { until: leftAloneUntil(answer.headers, now) });
     try {
       releases.push(...releasesIn(await answer.json()));
     } catch (error) {
       throw new AddressSilence(address, error instanceof SyntaxError ? 'its answer is not JSON' : error.message);
     }
-    page = nextPage(answer.headers.get('link'));
+    page = enough(releases) ? null : nextPage(answer.headers.get('link'));
   }
   if (store) {
     mkdirSync(store, { recursive: true });

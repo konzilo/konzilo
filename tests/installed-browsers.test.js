@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 import { BROWSERS, chosen, foundAt, GUIDE, startSafari, Waiting } from '../acceptance/installed/browsers.js';
 import { sessionOf } from '../acceptance/installed/handed-over.js';
-import { asLiveResult, STATUS, statusOf, toldOf } from '../acceptance/installed/outcome.js';
+import { STATUS, statusOf, toldOf } from '../acceptance/installed/outcome.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 
@@ -241,14 +241,6 @@ describe('what a run in installed browsers says at its end', () => {
     assert.deepEqual(STATUS, { passed: 0, failed: 1, waits: 2 });
     assert.equal(statusOf([]), 1, 'a run of none proves nothing');
   });
-
-  test('gives the server test what it reads of a part of the live run, one that waits among what was left out', () => {
-    assert.deepEqual(asLiveResult([passed, failed, waits]), {
-      passed: 1,
-      failed: ['Firefox 162.0.2: waited 30000 ms in vain for the button "Save"'],
-      skipped: [{ name: 'Safari 27.2', why: `Safari 27.2 waits for its remote automation to be allowed, once: bash ${GUIDE}`, waits: true }],
-    });
-  });
 });
 
 describe('npm run browsers', () => {
@@ -270,7 +262,7 @@ describe('npm run browsers', () => {
         name: 'site',
         origins: { site: 'https://example.org', admin: 'https://cms.example.org', git: 'https://git.cms.example.org', preview: 'https://preview.cms.example.org' },
         mailbox: 'http://127.0.0.1:4002',
-        operator: ['ssh'],
+        asOperator: ['ssh'],
         compose: 'konzilo compose',
         password: 'a password',
         roots: [join(core, 'server/roots/none.pem')],

@@ -7,8 +7,13 @@ import { Refusal } from '../archive/refusal.js';
 // `what` names what stands in the way, for the update timer, which meets the same refusal each time it
 // runs and tells of it once (ADR 0013), null where it is none of these:
 //
-//   trial        what an earlier trial left cannot be removed
-//   room         no room for a trial on the server's disk or in its memory
+//   trial        what an earlier trial left cannot be removed, or no trial could be made, as where
+//                Docker started none, or the trial ended with no answer, or what people save could
+//                not be held while the site's data moves: a fault of the server's, or one whose cause
+//                is not clear, which says nothing of the new version, so that it is tried again
+//   room         no room for the new version and its trial on the server's disk, which waits for a
+//                person
+//   memory       too little of the server's memory free for a trial, which passes by itself
 //   packages     the site's own packages could not be fetched for the trial
 //   copy         the live site could not be copied for the trial, as while a purge holds its builds
 //   backup       no backup was taken
@@ -26,11 +31,13 @@ export class UpdateRefusal extends Refusal {
 }
 
 // An update whose new version did not come up, or that was stopped before it had passed, after the
-// previous one was brought back, `broughtBack`, or not.
+// previous one was brought back, `broughtBack`, or not. `why` is what stopped bringing it back, alone,
+// by which one that fails again is known (timer-standing.js), or null.
 export class UpdateFailure extends Refusal {
-  constructor(message, { broughtBack }) {
+  constructor(message, { broughtBack, why = null }) {
     super(message);
     this.broughtBack = broughtBack;
+    this.why = why;
   }
 }
 

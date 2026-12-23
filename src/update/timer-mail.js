@@ -1,24 +1,30 @@
 // The mails the update timer sends a site's Admins (ADR 0013), in the site's interface language (ADR
-// 0066), for an owner who is no developer: each says what happened, whether anything must be done,
-// and what happens next, and names a command only where one is needed, for whoever runs the server.
+// 0066), for an owner who is no developer: each says what the reader has to do, if anything, first,
+// then what happened and what happens next, in no word of the server's own; what whoever runs the
+// server needs, the server's own words and a command, stands last, under a line of its own.
 // Why a trial beside the site failed is said as the *Publishing* page says why a post or a build
 // was refused (src/refusals.js); any other reason is the server's own words, in English, and said
 // to be. No mail holds a stack trace: the server's log has it.
 
-import { catalogueFor, text } from '../catalogues.js';
+import { catalogueFor, labelIn, text } from '../catalogues.js';
 import { majorOf } from '../launcher/pick.js';
 import { placeIn, reasonIn, wordsIn } from '../refusals.js';
 
 // Where a release's news is read: its notes, which are its section of the changelog.
 const NEWS = 'https://github.com/konzilo/konzilo/releases/tag/v';
 
+// Where the guide of the release `version` gives the line that installs a site.
+const guideOf = (version) => `https://github.com/konzilo/konzilo/blob/v${version}/compose/README.md#installing-a-site-by-one-line`;
+
 // What stands in an update's way, and who can put it right, by the refusal's name.
 const STUCK = {
   room: 'updateMail.stuckRoom',
+  memory: 'updateMail.stuckMemory',
   packages: 'updateMail.stuckPackages',
   backup: 'updateMail.stuckBackup',
   release: 'updateMail.stuckRelease',
   files: 'updateMail.stuckFiles',
+  trial: 'updateMail.stuckTrial',
 };
 
 // How many reasons a mail gives, and how long one of the server's own may be.
@@ -52,17 +58,35 @@ function ownWords(said) {
   return words.length > LONGEST ? `${words.slice(0, LONGEST).trimEnd()} …` : words;
 }
 
+// The files that are no post's, by the names the editor has for them.
+const EDITORS = { 'settings.json': 'form.settings', 'services.json': 'form.services', 'redirects.json': 'redirects.page' };
+function fileIn(language, { file, refusals }) {
+  if (Object.hasOwn(EDITORS, file)) return text(language, EDITORS[file]);
+  const menu = /^menus\/(.+)\.json$/.exec(file);
+  if (menu) return text(language, 'about.part', { group: text(language, 'form.menus'), part: menu[1] });
+  const dataset = refusals.find((one) => one.dataset)?.dataset;
+  return dataset ? labelIn(dataset.label, language) : file;
+}
+
+// The first few of a refused post's or file's refusals, and how many more it has.
+function refusalsIn(language, refusals = []) {
+  const count = refusals.length - REASONS;
+  return [...refusals.slice(0, REASONS).map((refusal) => refusalIn(language, refusal)), ...(count > 0 ? [text(language, 'updateMail.worseMore', { count })] : [])].join('; ');
+}
+
 // What would be worse with the new version, a line each: `worse` as a TrialFailure has it, the
-// entries of src/trial/verdict.js. What a program said is quoted, and said to be its own words.
+// entries of src/trial/verdict.js, which are the new version's, so that one may be of a kind this has
+// no words for. What a program said is quoted, and said to be its own words.
 function worseIn(language, worse) {
   const say = (name, values) => text(language, name, values);
   const lines = worse.map((one) => {
     if (one.post) {
       const title = one.post.title ?? one.post.address ?? one.post.file;
-      const reasons = (one.refusals ?? []).map((refusal) => refusalIn(language, refusal)).join('; ');
+      const reasons = refusalsIn(language, one.refusals);
       if (!one.missing) return say('updateMail.worsePost', { title, reasons });
       return reasons ? say('updateMail.worseMissingWhy', { title, reasons }) : say('updateMail.worseMissing', { title });
     }
+    if (one.file !== undefined) return say('updateMail.worsePost', { title: fileIn(language, one), reasons: refusalsIn(language, one.refusals) });
     if (one.addresses) {
       const addresses = one.addresses.slice(0, REASONS).join(', ');
       const count = one.addresses.length - REASONS;
@@ -71,47 +95,89 @@ function worseIn(language, worse) {
     if (one.reason) return known(() => wordsIn(language, one.reason), one.reason.reason ?? '');
     if (one.source !== undefined) return say('updateMail.worseSource', { source: one.source, said: ownWords(one.message) ?? '' });
     if (one.rules !== undefined) return say('updateMail.worseRules', { said: ownWords(one.rules) ?? '' });
-    return say(one.data === 'forgejo' ? 'updateMail.worseForgejo' : 'updateMail.worseService', { said: ownWords(one.message) ?? '' });
+    if (one.data === 'forgejo') return say('updateMail.worseForgejo', { said: ownWords(one.message) ?? '' });
+    if (one.data === 'service') return say('updateMail.worseService', { said: ownWords(one.message) ?? '' });
+    return say('updateMail.worseOther');
   }).filter(Boolean);
   return lines.length <= REASONS ? lines : [...lines.slice(0, REASONS), say('updateMail.worseMore', { count: lines.length - REASONS })];
 }
 
-// The mail of the kind `kind` in `language`, { subject, text, language }:
-//   kept         the update was made
+// Whether an entry of `worse` is one the site's editors know, from the *Publishing* page or the site
+// itself; of any other the server's own words, or its log, say what it is, which is for whoever runs it.
+const isEditors = ({ post, file, addresses, reason }) => Boolean(post || file !== undefined || addresses || reason);
+
+// Each kind of mail: `subject`, the name of its subject's text; `own`, the part for its reader, which
+// begins with what the reader has to do, if anything; and `servers`, the part for whoever runs the
+// server. Each is made with `say`, which gives a text of the catalogue's by its name, `how`, a sentence
+// and the command it is about, `own`, the server's own words, `listed`, some of what a trial found
+// worse, and `about`, what updateMail() was given.
+//
+//   kept         an update was made
 //   failed       the new version failed its trial, the site never touched
 //   broughtBack  it was started, and the version before brought back
-//   down         bringing that back failed too
+//   down         bringing that back failed too, and is tried again
+//   left         it has failed too often, and is tried no more
+//   runsAgain    a site that may have been down is up again
+//   restoring    a person's restore or import was left unfinished
 //   waits        in the mode `tell`, a release waits
 //   major        a newer major is out, which the timer never takes
 //   stuck        the update cannot be made yet, for the reason `what`
 //   interrupted  an update that was stopped cannot be finished without a person
-//
-// `site`: the public site's name. `from`: the release the site runs, or ran. `version`: the other.
-// `worse`: what would be worse, as a TrialFailure has it, or `said`, the server's own words, where
-// there is a reason. `builtIn`: whether the site runs the built-in templates and has no repository,
-// so that its owner takes a major. `what`: the name of what refuses the update, as an UpdateRefusal
-// has it (refusals.js), or null. `commands`: { update, major, start, log }, each whole, as whoever
-// runs the server types it.
-export function updateMail(kind, { language: given, site, from, version, worse = null, said = null, builtIn = false, what = null, commands }) {
+//   silent       the release address has not answered for a week
+//   units        the timer's units are older than the release in use wants
+const MAILS = {
+  kept: ({ say, news }) => ({ subject: 'updateMail.keptSubject', own: [say('updateMail.nothingToDo'), say('updateMail.kept'), news] }),
+  failed: ({ say, how, own, listed, about: { worse, builtIn } }) => {
+    const [editors, servers] = [worse.filter(isEditors), worse.filter((one) => !isEditors(one))].map(listed);
+    const mends = worse.some(({ refusals }) => refusals?.length > 0);
+    const untried = worse.length === 0;
+    return {
+      subject: 'updateMail.failedSubject',
+      own: [
+        say(mends ? 'updateMail.failedMend' : untried || servers.length > 0 ? 'updateMail.failedServer' : builtIn ? 'updateMail.asBefore' : 'updateMail.failedDeveloper'),
+        say(untried ? 'updateMail.failedUntried' : 'updateMail.failed'),
+        ...editors,
+        ...(editors.length === 0 ? [say('updateMail.whyLast')] : []),
+        say(mends ? 'updateMail.mended' : builtIn ? 'updateMail.notAgain' : 'updateMail.notAgainDeveloper'),
+      ],
+      servers: [...(untried ? own : servers), ...(servers.length > 0 ? [how('updateMail.logDo', 'log')] : []), how('updateMail.againDo', 'update')],
+    };
+  },
+  broughtBack: ({ say, how, own, about: { builtIn } }) => ({ subject: 'updateMail.broughtBackSubject', own: [say('updateMail.asBefore'), say('updateMail.broughtBack'), say(builtIn ? 'updateMail.notAgain' : 'updateMail.notAgainDeveloper')], servers: [...own, how('updateMail.againDo', 'update')] }),
+  down: ({ say, how, own, about: { files } }) => ({ subject: 'updateMail.downSubject', own: [say('updateMail.downDo'), say(files ? 'updateMail.downFiles' : 'updateMail.down'), say('updateMail.downNext')], servers: [...own, how('updateMail.logDo', 'log'), how('updateMail.startDo', 'start')] }),
+  left: ({ say, how, own }) => ({ subject: 'updateMail.leftSubject', own: [say('updateMail.downDo'), say('updateMail.left'), say('updateMail.leftNext')], servers: [...own, how('updateMail.logDo', 'log'), how('updateMail.startDo', 'start')] }),
+  runsAgain: ({ say }) => ({ subject: 'updateMail.runsAgainSubject', own: [say('updateMail.nothingToDo'), say('updateMail.runsAgain')] }),
+  restoring: ({ say, how }) => ({ subject: 'updateMail.restoringSubject', own: [say('updateMail.downDo'), say('updateMail.restoring'), say('updateMail.leftNext')], servers: [how('updateMail.restoringDo', 'start')] }),
+  waits: ({ say, how, news }) => ({ subject: 'updateMail.waitsSubject', own: [say('updateMail.waitsDo'), say('updateMail.waits'), news], servers: [how('updateMail.updateDo', 'update')] }),
+  major: ({ say, how, news, about: { builtIn } }) => (builtIn
+    ? { subject: 'updateMail.majorSubject', own: [say('updateMail.majorBuiltInDo'), say('updateMail.majorBuiltIn'), news], servers: [how('updateMail.majorDo', 'major')] }
+    : { subject: 'updateMail.majorSubject', own: [say('updateMail.majorDeveloperDo'), say('updateMail.majorDeveloper'), news], servers: [how('updateMail.majorNamedDo', 'update')] }),
+  stuck: ({ say, own, about: { what } }) => ({ subject: 'updateMail.stuckSubject', own: [say(STUCK[what] ?? 'updateMail.stuckOther'), say('updateMail.stuck'), say('updateMail.stuckNext')], servers: own }),
+  interrupted: ({ say, how, own }) => ({ subject: 'updateMail.interruptedSubject', own: [say('updateMail.interruptedDo'), say('updateMail.interrupted')], servers: [...own, how('updateMail.finishDo', 'start')] }),
+  silent: ({ say, own }) => ({ subject: 'updateMail.silentSubject', own: [say('updateMail.silentDo'), say('updateMail.silent')], servers: own }),
+  units: ({ say, about: { version } }) => ({ subject: 'updateMail.unitsSubject', own: [say('updateMail.unitsDo'), say('updateMail.units')], servers: [say('updateMail.unitsHow'), `  ${guideOf(version)}`] }),
+};
+export const KINDS = Object.freeze(Object.keys(MAILS));
+
+// The mail of the kind `kind`, one of KINDS, { subject, text, language }, in the site's interface
+// language `language`, of the site `site`, which runs or ran the release `from`, and the release
+// `version`, or none known, null. `files`: whether the update was of the site's files alone.
+// `builtIn`: whether nobody develops the site, which runs the built-in templates and follows no
+// repository. `what`: the name of the refusal that stands in the way (refusals.js). `worse`: what
+// failed a trial, as a TrialFailure has it. `said`: the server's own words of what stopped it.
+// `commands`: { update, major, start, log }, each whole, as whoever runs the server types it.
+export function updateMail(kind, { language: given, site, from, version, files = false, builtIn = false, what = null, worse = [], said = '', commands }) {
   const language = catalogueFor(given);
-  const values = { site, from, version, major: version ? majorOf(version) : null };
-  const say = (name, more) => text(language, name, { ...values, ...more });
-  const reasons = worse?.length > 0 ? worseIn(language, worse) : [];
-  const own = reasons.length === 0 ? ownWords(said) : null;
-  const why = reasons.length > 0 ? [`${say('updateMail.why')}\n${reasons.map((line) => `- ${line}`).join('\n')}`] : own ? [`${say('updateMail.whyServer')}\n- ${own}`] : [];
-  const command = (name) => `  ${commands[name]}`;
-  const news = say('updateMail.news', { link: `${NEWS}${version}` });
-  const notAgain = [...why, say('updateMail.nothingToDoFailed'), say('updateMail.sooner'), command('update')];
-  const mails = {
-    kept: () => [say('updateMail.keptSubject'), say('updateMail.kept'), say('updateMail.nothingToDo'), news],
-    failed: () => [say('updateMail.failedSubject'), say('updateMail.failed'), ...notAgain],
-    broughtBack: () => [say('updateMail.broughtBackSubject'), say('updateMail.broughtBack'), ...notAgain],
-    down: () => [say('updateMail.downSubject'), say('updateMail.down'), say('updateMail.downDo'), command('log'), say('updateMail.downNext'), ...why],
-    waits: () => [say('updateMail.waitsSubject'), say('updateMail.waits'), say('updateMail.waitsDo'), command('update'), news],
-    major: () => [say('updateMail.majorSubject'), say('updateMail.major'), ...(builtIn ? [say('updateMail.majorBuiltIn'), command('major')] : [say('updateMail.majorDeveloper')]), news],
-    stuck: () => [say('updateMail.stuckSubject'), say('updateMail.stuck'), say(STUCK[what] ?? 'updateMail.stuckOther'), ...why, say('updateMail.stuckNext')],
-    interrupted: () => [say('updateMail.interruptedSubject'), say('updateMail.interrupted'), ...why, say('updateMail.interruptedDo'), command('start')],
-  };
-  const [subject, ...paragraphs] = mails[kind]();
-  return { subject, text: `${[...paragraphs, say('updateMail.from')].join('\n\n')}\n`, language };
+  const major = version ? majorOf(version) : '';
+  const say = (name, values = {}) => text(language, name, { site, from, version: version ?? '', major, ...values });
+  const listOf = (head, lines) => (lines.length > 0 ? [`${say(head)}\n${lines.map((line) => `- ${line}`).join('\n')}`] : []);
+  const { subject, own, servers = [] } = MAILS[kind]({
+    say,
+    how: (name, command) => `${say(name)}\n\n  ${commands[command]}`,
+    own: listOf('updateMail.whyServer', [ownWords(said)].filter(Boolean)),
+    listed: (some) => listOf('updateMail.why', worseIn(language, some)),
+    news: say('updateMail.news', { link: `${NEWS}${version}` }),
+    about: { version, files, builtIn, what, worse },
+  });
+  return { subject: say(subject), text: `${[...own, ...(servers.length > 0 ? [say('updateMail.forServer'), ...servers] : []), say('updateMail.from')].join('\n\n')}\n`, language };
 }

@@ -210,6 +210,8 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   };
   // The record of the last build, as the builder keeps it.
   const published = async () => JSON.parse(await compose(live, site, 'exec -T builder cat /control/published.json', { quiet: true }));
+  // Each build of the site's, by the build log, the first of all first.
+  const buildsLogged = async () => (await compose(live, site, 'exec -T builder cat /control/build-log.jsonl', { quiet: true })).trim().split('\n').map((line) => JSON.parse(line));
   const landed = async (page, to) => {
     try {
       await page.waitForURL(to, { timeout: 60_000 });
@@ -782,6 +784,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     const from = await headOn();
     const files = await filesOf();
     address.publish(`v${PATCH}`);
+    const { length: builds } = await buildsLogged();
     say(`updating the site from ${THIS} to ${PATCH}`);
     const { status, said, at } = await update();
     assert.equal(status, 0, said);
@@ -805,8 +808,11 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.equal(await inUse(), PATCH);
     assert.ok(at(/^updated$/) >= 0, 'said on its standard output');
     // The first build took the trial's pages over, without Astro.
-    const builds = (await compose(live, site, 'logs --no-log-prefix builder', { quiet: true })).split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line));
-    assert.deepEqual([builds[0].outcome, builds[0].trial], ['live', true], JSON.stringify(builds));
+    const [first] = await until('the patch\'s first build in the build log', async () => {
+      const since = (await buildsLogged()).slice(builds);
+      return since.length > 0 && since;
+    }, 30_000, 1000);
+    assert.deepEqual([first.trial, [...new Set(first.failures.map(({ file }) => file))]], [true, [alike.path]], JSON.stringify(first));
     assert.equal((await live.run(`docker volume ls --quiet --filter name=${SITE}_trial; docker ps --all --quiet --filter label=com.docker.compose.service=trial`, { quiet: true })).trim(), '', 'nothing of the trial is left');
     await deletePost(alike.path, 'The post with no headline goes');
     // The content and the people as they were, and the first Admin signs in with the same second

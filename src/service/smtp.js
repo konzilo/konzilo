@@ -117,8 +117,9 @@ function opening(socket, event, timeout) {
 // Sends `data`, a message whole, its lines ended by CRLF, from `from` to each of `to`, through the
 // server `host` at `port`: `security` one of SECURITIES, and `username` and `password` where it
 // signs in. `tls`: what the check of the server's certificate is given beside its name, such as a
-// test's own `ca`. Gives { refused }, the recipients the server refused, where it took the message
-// for one at least; throws a MailFailure, saying why, where it took it for none.
+// test's own `ca`. Gives { refused, later }, the recipients the server refused, and those of them it
+// only put off for the moment, as one that lists senders it does not know does, where it took the
+// message for one at least; throws a MailFailure, saying why, where it took it for none.
 export async function sendBySmtp({ host, port, security, username = '', password = '' }, { from, to, data }, { tls = {}, timeout = ANSWER_WITHIN } = {}) {
   const servername = isIP(host) ? undefined : host;
   const encrypt = (options) => connectTls({ ...tls, ...options, servername });
@@ -170,12 +171,14 @@ export async function sendBySmtp({ host, port, security, username = '', password
     }
     await ask(`MAIL FROM:<${from}>`, 'sender', 'the sender', 250);
     const refused = [];
+    const later = [];
     let last = null;
     for (const recipient of to) {
       socket.write(`RCPT TO:<${recipient}>\r\n`);
       const answer = await read.next();
       if (answer.code === 250 || answer.code === 251) continue;
       refused.push(recipient);
+      if (answer.code >= 400 && answer.code < 500) later.push(recipient);
       last = answer;
     }
     if (refused.length === to.length) throw new MailFailure('recipients', `${host} answered ${said(last)} to every recipient`, { reply: said(last) });
@@ -185,7 +188,7 @@ export async function sendBySmtp({ host, port, security, username = '', password
     await expect('message', 'the message', 250);
     socket.write('QUIT\r\n');
     await read.next().catch(() => null);
-    return { refused };
+    return { refused, later };
   } catch (error) {
     throw failureOf(error);
   } finally {

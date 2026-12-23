@@ -163,7 +163,7 @@ describe('a mail handed to its adapter', () => {
   test('goes by SMTP as UTF-8 that a mail program reads, answering to the visitor, dated when it was sent, in its language, as sent by a program', async () => {
     server = await smtpServer({ tls: certificate, account });
     const deliver = mailDelivery({ tls: trusted });
-    assert.deepEqual(await deliver(settings(server.port), mail), { refused: [] });
+    assert.deepEqual(await deliver(settings(server.port), mail), { refused: [], later: [] });
     const [kept] = server.received;
     assert.deepEqual([kept.from, kept.to], ['site@example.com', ['anna@example.com', 'bo@example.com']]);
     assert.ok(kept.data.split('\r\n').every((line) => line.length <= 78 && /^[\x20-\x7e]*$/.test(line)), 'lines of printable ASCII, none too long');

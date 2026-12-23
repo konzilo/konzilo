@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { liveCopyOf, machineNeeded, opensOn } from '../acceptance/lib/live-copy.js';
+import { liveCopyOf, machineNeeded, opensOn, THROWAWAY } from '../acceptance/lib/live-copy.js';
 import { selfSigned } from './lib/tls.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-live-copy-'));
@@ -23,7 +23,7 @@ const COPY = {
   name: 'acme',
   origins: { site: 'https://acme.example', admin: 'https://cms.acme.example', git: 'https://git.cms.acme.example', preview: 'https://preview.cms.acme.example' },
   mailbox: 'http://127.0.0.1:40125',
-  operator: ['ssh', 'root@192.0.2.7'],
+  asOperator: ['ssh', 'root@192.0.2.7'],
   compose: 'cd /srv/konzilo/acme && konzilo compose',
   password: 'a-password-of-the-run',
 };
@@ -72,7 +72,7 @@ test('a file that says too little, or is none, is refused by its setting', () =>
   assert.throws(() => liveCopyOf({ KONZILO_LIVE_COPY: join(folder, 'none.json') }), /KONZILO_LIVE_COPY/);
   assert.throws(() => liveCopyOf(named('{')), /KONZILO_LIVE_COPY/);
   assert.throws(() => liveCopyOf(named({ ...COPY, name: '' })), /KONZILO_LIVE_COPY.*name/s);
-  assert.throws(() => liveCopyOf(named({ ...COPY, operator: 'ssh root@192.0.2.7' })), /KONZILO_LIVE_COPY.*operator/s);
+  assert.throws(() => liveCopyOf(named({ ...COPY, asOperator: 'ssh root@192.0.2.7' })), /KONZILO_LIVE_COPY.*asOperator/s);
   assert.throws(() => liveCopyOf(named({ ...COPY, compose: undefined })), /KONZILO_LIVE_COPY.*compose/s);
   assert.throws(() => liveCopyOf(named({ ...COPY, password: undefined })), /KONZILO_LIVE_COPY.*password/s);
 });
@@ -153,8 +153,9 @@ test('a file of the suite run against a live copy by Node alone is refused, sinc
 });
 
 // A server whose operator is this machine's shell and whose Compose is a script that keeps each
-// call, its arguments and what it is handed, and answers as `konzilo-code` and `cat` would.
-const server = (more = {}) => {
+// call, its arguments and what it is handed, and answers as `konzilo-code` and `cat` would. `mark`:
+// what the server says it was made for, the copy's own site where none is given, null for none.
+const server = ({ mark, ...more } = {}) => {
   const calls = join(folder, `calls-${made += 1}`);
   const compose = join(folder, `compose-${made}.sh`);
   writeFileSync(compose, [
@@ -167,7 +168,13 @@ const server = (more = {}) => {
     '  *) echo "no such command" >&2; exit 3 ;;',
     'esac',
   ].join('\n'));
-  return { called: () => readFileSync(calls, 'utf8'), env: named({ ...COPY, operator: ['sh', '-c'], compose: `sh ${compose}`, ...more }) };
+  const copy = { ...COPY, compose: `sh ${compose}`, ...more };
+  const marked = join(folder, `mark-${made}.json`);
+  if (mark !== null) writeFileSync(marked, JSON.stringify(mark ?? { name: copy.name, origins: copy.origins }));
+  const shell = join(folder, `shell-${made}.sh`);
+  writeFileSync(shell, `case "$1" in "cat ${THROWAWAY}") exec cat ${marked} ;; esac\nexec sh -c "$1"\n`);
+  writeFileSync(calls, '');
+  return { called: () => readFileSync(calls, 'utf8'), env: named({ ...copy, asOperator: ['sh', shell] }) };
 };
 const SITE_MODULE = `import { makeSite, seeded } from ${JSON.stringify(fileURLToPath(new URL('../acceptance/lib/site.js', import.meta.url)))};`;
 
@@ -193,6 +200,26 @@ test('makeSite() gives a test the live copy as it gives it a site of its own, wi
   assert.match(called(), /--entrypoint node seed/, 'its people are made there');
   assert.match(called(), /anna:admin,ebba:editor/);
   assert.doesNotMatch(called(), /^(?:up|down)/m, 'it stands already, and whoever made it removes it');
+});
+
+// What a file of the suite that takes a site comes to on the server `there`.
+const takesSite = (there) => suiteSays([SITE_MODULE, 'test(\'a site\', async () => { await makeSite(); });'], there.env);
+
+test('a server that nobody marked as a throwaway one is refused before anything is changed there', async () => {
+  const real = server({ mark: null });
+  const { status, said } = await takesSite(real);
+  assert.notEqual(status, 0);
+  assert.match(said, /throwaway/);
+  assert.match(said, /nothing was changed/);
+  assert.equal(real.called(), '', 'nothing ran there');
+});
+
+test('hosts that are not those the throwaway server was made for are refused before anything is changed', async () => {
+  const mixed = server({ mark: { name: COPY.name, origins: { ...COPY.origins, admin: 'https://cms.another.example' } } });
+  const { status, said } = await takesSite(mixed);
+  assert.notEqual(status, 0);
+  assert.match(said, /cms\.another\.example/);
+  assert.equal(mixed.called(), '', 'nothing ran there');
 });
 
 test('on a live copy what only a site on this machine has is refused, naming how a test says that it needs it', async () => {

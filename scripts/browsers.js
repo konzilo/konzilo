@@ -18,11 +18,11 @@
 // It takes the machine's one turn, touches no profile, window or session of anybody's, and ends by
 // saying of each browser its version and whether it passed, failed, or waits, and then for what and
 // which script says how. It ends with 0 where each passed, 1 where one failed, and 2 where none
-// failed and one waits, which is no pass (acceptance/installed/outcome.js). KONZILO_LIVE_RESULT
-// names a file that is given the same as JSON, as the live run of the server test reads it.
+// failed and one waits, which is no pass (acceptance/installed/outcome.js). The server test, which
+// runs it after its live run, is told when it holds the turn, and then what each browser came to
+// (server/lib/installed-browsers.js).
 
 import { lookup } from 'node:dns/promises';
-import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 import { onPinnedNode } from './pinned-node.js';
@@ -37,7 +37,7 @@ await onPinnedNode();
 // The waits first, since on a live copy it makes every limit longer, before anything reads one.
 const { until } = await import('../acceptance/lib/waits.js');
 const { BROWSERS, chosen, foundAt, GUIDE, Waiting } = await import('../acceptance/installed/browsers.js');
-const { asLiveResult, statusOf, toldOf } = await import('../acceptance/installed/outcome.js');
+const { statusOf, toldOf } = await import('../acceptance/installed/outcome.js');
 const { liveCopy } = await import('../acceptance/lib/live-copy.js');
 
 let named;
@@ -53,7 +53,13 @@ if (liveCopy?.roots) refuse(`the live copy ${liveCopy.origins.site} cannot be ch
 if (process.platform !== 'darwin') refuse('the browsers checked are those installed on a Mac');
 
 const say = (line) => console.error(`browsers: ${line}`);
+// Tells the process that started this one, where it listens.
+const report = (message) => new Promise((told) => {
+  if (process.send) process.send(message, () => told());
+  else told();
+});
 await takeTurn();
+await report({ turn: true });
 
 // What each browser came to: `work(browser, app)` done in it, where it is there and can be driven.
 const inEach = async (work) => {
@@ -74,6 +80,7 @@ const inEach = async (work) => {
       if (result.outcome === 'failed') console.error(error);
     }
     results.push({ ...result, seconds: (performance.now() - from) / 1000 });
+    await report({ browser: results.at(-1) });
   }
   return results;
 };
@@ -118,5 +125,4 @@ if (!named.some((one) => foundAt(BROWSERS[one]))) {
 
 console.log(`\n${toldOf(results, liveCopy ? `${liveCopy.origins.site}, a live copy` : 'a site in Compose on this computer').join('\n')}`);
 if (results.some(({ outcome }) => outcome === 'waits')) console.log(`what a browser waits for, ${GUIDE} goes through step by step`);
-if (process.env.KONZILO_LIVE_RESULT) writeFileSync(process.env.KONZILO_LIVE_RESULT, JSON.stringify(asLiveResult(results)));
 process.exit(statusOf(results));

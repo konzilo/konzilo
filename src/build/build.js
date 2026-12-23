@@ -117,7 +117,7 @@ const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { 
 // (ADR 0093); none where it is switched off. `bringIn`: the save that brings each coming version
 // that has gone out into its post's own source file, as versionSave() of version-save.js gives it,
 // made once a build has left its release current, with what that build read and who pushed each
-// commit, as `roles` wrote it (ADR 0098); none where the builder makes none. `proven`: the pages an
+// commit, as `roles` wrote it (ADR 0098); none where the builder makes none. `handed`: the pages an
 // update's trial build made, as provenPages() of proven.js gives them, which the first build takes in
 // place of Astro's where they are what it would make (ADR 0013), and lets go whatever it does; none
 // where none are handed over.
@@ -126,7 +126,7 @@ const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { 
 // holds a command up, Node's deadlock as it exits (nodejs/node#67596), comes by chance; its line in
 // the build log says why. One that takes too long again fails, with a reason of its own, and the
 // release in use stays. A build that fails otherwise is not tried again.
-export function siteBuild({ site, origin, launched = false, code, source, content, roles, control, live, intake, astro, adminPaths = [], steps = null, bringIn = null, index = async () => {}, purges = { take: async () => false, done: () => {} }, forgetShares = () => {}, proven = { take: () => null, forget: () => {} }, now = () => new Date(), warn = console.error }) {
+export function siteBuild({ site, origin, launched = false, code, source, content, roles, control, live, intake, astro, adminPaths = [], steps = null, bringIn = null, index = async () => {}, purges = { take: async () => false, done: () => {} }, forgetShares = () => {}, handed = { take: () => null, forget: () => {} }, now = () => new Date(), warn = console.error }) {
   // A release's moment, in ISO 8601's basic form, to the millisecond: a builder makes one build at
   // a time, each running Git and the intake, so no two start within one, while two of one save may
   // well start within a second, as a launch soon after a build, and a name they shared would
@@ -258,7 +258,7 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
       source.forget();
       content.forget();
       forgetShares();
-      proven.forget();
+      handed.forget();
     }
 
     // When each data source last succeeded, read before the source is, so that whatever a success
@@ -387,7 +387,7 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
       return finish({ source: head, reason: CHECK_BROKE, report, versions });
     }
 
-    let built = proven.take(fingerprint);
+    let built = handed.take(fingerprint);
     taken = built !== null;
     try {
       built ??= await astro({ environment: { [SOURCE_SUCCESSES]: JSON.stringify(successes) } });
@@ -429,7 +429,7 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
       warn(`A command of the build took too long, so the build runs once more from the start: ${tried.message}`);
       return await attempt({ confirmed, retried: tried });
     } finally {
-      proven.forget();
+      handed.forget();
     }
   };
 }

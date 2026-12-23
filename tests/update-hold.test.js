@@ -2,13 +2,16 @@
 // service and the editor each find it.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 
 import { backupMarks, collectionFor, savesHeldIn } from '../src/backup/marks.js';
 import { updateHeldIn, updateHold } from '../src/backup/update-hold.js';
+import { holdWhileAsked } from '../src/backup/update-holder.js';
+import { buildControl } from '../src/build/record.js';
 
 const at = (iso) => Date.parse(iso);
 
@@ -17,7 +20,7 @@ test('holds the saves for as long as it is renewed, ends by itself within second
   try {
     let now = at('2026-12-23T03:00:00.400Z');
     const hold = updateHold(folder, { now: () => now });
-    hold.renew();
+    hold.begin();
     assert.ok(existsSync(join(folder, `update-held-${Math.floor(now / 1000)}`)), 'as the web server looks for it');
     // The backup taken under it.
     const marks = backupMarks(folder, { now: () => now });
@@ -38,6 +41,95 @@ test('holds the saves for as long as it is renewed, ends by itself within second
     assert.equal(updateHeldIn(folder, now), false);
     assert.deepEqual(readdirSync(folder), []);
   } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('goes on holding where a file cannot be written for a moment, and says so from then on where a second passed unheld', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-hold-'));
+  try {
+    let now = at('2026-12-23T03:00:00.400Z');
+    const hold = updateHold(folder, { now: () => now });
+    hold.begin();
+    // A folder that takes no file, as on a full disk.
+    chmodSync(folder, 0o500);
+    now += 3000;
+    assert.equal(hold.renew(), true, 'the seconds written ahead stand');
+    chmodSync(folder, 0o700);
+    now += 1000;
+    assert.equal(hold.renew(), true);
+    assert.equal(updateHeldIn(folder, now + 5000), true, 'written ahead again');
+    chmodSync(folder, 0o500);
+    now += 7000;
+    assert.equal(hold.renew(), false);
+    chmodSync(folder, 0o700);
+    now += 500;
+    assert.equal(hold.renew(), false, 'whatever it holds from now on');
+    assert.equal(updateHeldIn(folder, now), true);
+  } finally {
+    chmodSync(folder, 0o700);
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// The program that holds them, asked by a line on its standard input, over a clock of its own.
+test('holds the saves once the site\'s builds and backups are at rest, answers whether it has held unbroken, and lets go once nobody asks any more', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-hold-'));
+  try {
+    const [backups, builds] = ['backup-control', 'build-control'].map((name) => join(folder, name));
+    const control = buildControl(builds);
+    const marks = backupMarks(backups);
+    const collection = collectionFor('backup');
+    marks.take(collection);
+    control.building(true);
+    let ahead = 0;
+    const input = new PassThrough();
+    const said = [];
+    const hearing = [];
+    const say = (words) => (hearing.length > 0 ? hearing.shift()(words) : said.push(words));
+    const heard = () => (said.length > 0 ? Promise.resolve(said.shift()) : new Promise((go) => hearing.push(go)));
+    const asked = async () => {
+      input.write('held?\n');
+      return heard();
+    };
+    const done = holdWhileAsked({ folder: backups, builds, input, say, every: 5, now: () => Date.now() + ahead });
+    await new Promise((go) => setTimeout(go, 40));
+    assert.equal(updateHeldIn(backups), false, 'while a build and a backup run');
+    marks.release(collection);
+    await new Promise((go) => setTimeout(go, 40));
+    assert.equal(updateHeldIn(backups), false, 'while a build runs');
+    control.building(false);
+    assert.equal(await heard(), 'held');
+    assert.equal(updateHeldIn(backups), true);
+    assert.equal(await asked(), 'whole');
+    // Kept from it for longer than it writes ahead, as where the server stood still.
+    ahead = 20_000;
+    assert.equal(await asked(), 'broken');
+    assert.equal(await asked(), 'broken', 'for good');
+    input.end();
+    await done;
+    assert.deepEqual(readdirSync(backups), []);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('holds the saves all the same where builds follow on each other for longer than it waits, and refuses where it cannot begin', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-hold-'));
+  try {
+    const builds = join(folder, 'build-control');
+    buildControl(builds).building(true);
+    const input = new PassThrough();
+    let done;
+    assert.equal(await new Promise((say) => {
+      done = holdWhileAsked({ folder: join(folder, 'backup-control'), builds, input, say, every: 5, within: 30 });
+    }), 'held');
+    input.end();
+    await done;
+    chmodSync(folder, 0o500);
+    await assert.rejects(holdWhileAsked({ folder: join(folder, 'another'), builds, input: new PassThrough(), say: assert.fail, every: 5, within: 0 }), { code: 'EACCES' });
+  } finally {
+    chmodSync(folder, 0o700);
     rmSync(folder, { recursive: true, force: true });
   }
 });

@@ -26,11 +26,3 @@ export function statusOf(results) {
   if (results.length === 0 || count(results, 'failed') > 0) return STATUS.failed;
   return count(results, 'waits') > 0 ? STATUS.waits : STATUS.passed;
 }
-
-// `results` as the server test reads what a part of the live run came to (server/lib/live-part.js),
-// each browser a test of it.
-export const asLiveResult = (results) => ({
-  passed: count(results, 'passed'),
-  failed: results.filter(({ outcome }) => outcome === 'failed').map((one) => `${called(one)}: ${one.why}`),
-  skipped: results.filter(({ outcome }) => outcome === 'waits').map((one) => ({ name: called(one), why: `${called(one)} waits for ${one.why}`, waits: true })),
-});

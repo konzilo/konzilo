@@ -51,6 +51,7 @@
     "acceptance": "node scripts/acceptance.js",
     "repeat": "node scripts/repeat.js",
     "server": "node scripts/server.js",
+    "raise": "node scripts/raise.js",
     "browsers": "node scripts/browsers.js"
   },
   "dependencies": {

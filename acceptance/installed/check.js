@@ -81,10 +81,13 @@ export async function checkIn(session, { site, source, post, signsIn = signIn })
 
   await page.getByRole('radio', { name: 'Published', exact: true }).click();
   await saved([words, /^status: "?published"?$/m], 'the status Published');
+  const from = Date.now();
   await until(`a visitor to meet the post at ${address}`, async () => {
     const answer = await fetch(address);
     return (await answer.text()).includes(title) && answer.ok;
   }, { within: 60_000, every: 250 });
+  // A minute on a live copy too, where every wait is longer, since that is what is promised.
+  assert.ok(Date.now() - from <= 60_000, `a visitor met it after ${((Date.now() - from) / 1000).toFixed(0)} s, more than the minute a publish may take`);
   await page.goto(address);
   await page.getByRole('heading', { name: title }).first().waitFor({ timeout: waits(30_000) });
 

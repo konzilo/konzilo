@@ -478,6 +478,13 @@ http://:2082 {
 				}
 			}
 		}
+		# Every other path below the prefix, which none of the editor's own files is at: never the
+		# editor's page, which would answer a monitor at a mistyped status address `200` for ever.
+		@unknown path /_konzilo /_konzilo/*
+		handle @unknown {
+			header Cache-Control "no-store"
+			respond 404
+		}
 		handle {
 			root * /srv/admin
 			try_files {path} /index.html

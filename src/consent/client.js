@@ -308,7 +308,8 @@ export function consentClient({ name = 'konzilo-consent', months = 12, domain = 
     }
   };
   // The records that wait from an earlier page are sent once more, and then
-  // given up.
+  // given up, but for one the server says it cannot store now, by 503, as while
+  // an update holds what is saved, which waits until it is stored.
   const waiting = kept();
   if (sending && unsent(waiting).length > 0) {
     keep(own(waiting));

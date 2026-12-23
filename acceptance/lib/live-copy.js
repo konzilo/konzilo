@@ -7,8 +7,8 @@
 //   origins    its hosts, `site`, `admin`, `git` and `preview`, each an https:// origin
 //   mailbox    the page of the mailbox its mail lands in, at this machine's loopback, which a
 //              tunnel brings here
-//   operator   the command, an argument each, that runs one more argument, a line of shell, as the
-//              one who runs the server, such as ssh and where to
+//   asOperator the command, an argument each, that runs one more argument, a line of shell, on the
+//              server as its operator, such as ssh and where to
 //   compose    the line of shell that runs Compose for the site there, before Compose's arguments
 //   password   the password the suite gives the people it adds there
 //   address    where the hosts' names lead, where this machine is not to look them up
@@ -32,7 +32,7 @@ const isTexts = (value) => Array.isArray(value) && value.length > 0 && value.eve
 const FIELDS = {
   name: [isText, 'the site\'s name'],
   mailbox: [isLocalOrigin, 'the mailbox\'s page at this machine\'s loopback, http://127.0.0.1:<port>'],
-  operator: [isTexts, 'a list, the command that runs a line of shell on the server and its arguments'],
+  asOperator: [isTexts, 'a list, the command that runs a line of shell on the server and its arguments'],
   compose: [isText, 'the line of shell that runs Compose for the site on the server'],
   password: [isText, 'the password of the people the suite adds'],
   address: [(value) => value === undefined || isText(value), 'an address, or none'],
@@ -63,6 +63,12 @@ export function liveCopyOf(environment = process.env) {
   }
   return Object.freeze(copy);
 }
+
+// Where a server says that it is a throwaway one, and of what site: whoever made it for a run writes
+// there, as JSON, the site's name and its origins, as the copy's file gives them. The suite makes
+// people, posts, rules and menus and takes them away, so no site without it is ever touched
+// (live-site.js), whatever a file somebody wrote by hand names.
+export const THROWAWAY = '/etc/konzilo-throwaway.json';
 
 // The live copy this process runs against, or null.
 export const liveCopy = liveCopyOf();

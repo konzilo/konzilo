@@ -200,7 +200,14 @@ async function unsent() {
 const program = () => backupProgram({ destinations, refusals, timeZone: timeZone(), archive, resticFor, handedOver: HANDED_OVER, collectingSince: () => archivesInHandSince(WORK), writeState, recall, sweep: () => sweepLeft({ log: say }), log: say, warn: say });
 
 try {
-  await ready();
+  try {
+    await ready();
+  } catch (error) {
+    // The program at its times says at each destination that it cannot start, before it ends, so
+    // that the editor and the site's status address tell it, whatever Docker does with it next.
+    if (command === 'run') program().cannotStart(error);
+    throw error;
+  }
   if (command === 'run') {
     await program().run();
   } else if (command === 'now') {

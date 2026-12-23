@@ -10,6 +10,7 @@ import { rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 
+import { isFull } from '../trial/room.js';
 import { worseSaid } from '../trial/verdict.js';
 import { movedParts } from './choice.js';
 import { lastWords, TrialFailure, UpdateRefusal } from './refusals.js';
@@ -23,8 +24,9 @@ const FILES = 'update-trial-files';
 
 // The check of the rules the trial's build wrote, by the new version's own web server, with its own
 // configuration but for where the releases lie: nothing is started, and nothing is written but in the
-// container's memory.
-const RULES_CHECK = 'sed "s#/srv/site#/srv/trial/public#g" /etc/caddy/Caddyfile >/tmp/Caddyfile && XDG_DATA_HOME=/tmp XDG_CONFIG_HOME=/tmp caddy validate --config /tmp/Caddyfile --adapter caddyfile';
+// container's memory. Caddy takes a configuration whose import finds no file, so the check first
+// sees that there is one.
+const RULES_CHECK = 'ls /srv/trial/public/current/web-rules*.caddy >/dev/null 2>&1 || { echo "Error: the build wrote no rules" >&2; exit 1; }; sed "s#/srv/site#/srv/trial/public#g" /etc/caddy/Caddyfile >/tmp/Caddyfile && XDG_DATA_HOME=/tmp XDG_CONFIG_HOME=/tmp caddy validate --config /tmp/Caddyfile --adapter caddyfile';
 
 const jsonIn = (line) => {
   try {
@@ -35,8 +37,25 @@ const jsonIn = (line) => {
 };
 // The last line of `text` that is JSON, read.
 const answerIn = (text) => text.split('\n').map((line) => (line.trim() === '' ? undefined : jsonIn(line))).findLast((value) => value !== undefined);
-// The last line a program said, on its standard error.
-const lastSaid = (text) => text.trim().split('\n').filter(Boolean).at(-1) ?? '';
+// Why a program failed, from what it wrote on its standard error: the trial's own program's error,
+// without the stack below it, else the last line.
+const OWN = 'konzilo-trial: ';
+const lastSaid = (text) => {
+  const lines = text.trim().split('\n').filter(Boolean);
+  return lines.findLast((line) => line.startsWith(OWN))?.slice(OWN.length) ?? lines.at(-1) ?? '';
+};
+// Docker's own words, where it did not start a container, or lost it.
+const DOCKERS = /^(?:docker: |unable to |failed to |(?:Error response from|Cannot connect to the Docker) daemon|error (?:during connect|waiting for container|while creating mount))/i;
+
+// That the new version could not be tried, which says nothing of it: `what`, as a clause that opens
+// with it, by a container that ended with `status` and wrote `stderr`. A disk that is full is told by
+// a name of its own.
+function notTried(what, { status, stderr }) {
+  const why = lastSaid(stderr);
+  if (isFull(stderr)) return new UpdateRefusal(`the server's disk filled as the new version was tried: ${why}, so nothing is updated`, { what: 'room' });
+  const ended = status === null || status > 128 ? `${what} was ended by the server (${status ?? 'by a signal'})${status === 137 ? ', as where the memory it may take is not enough' : ''}${why ? `: ${why}` : ''}` : null;
+  return new UpdateRefusal(`${ended ?? (why ? `${what} could not be made: ${why}` : `${what} ended with ${status} and said nothing`)}, so nothing is updated`, { what: 'trial' });
+}
 
 // That the update was stopped by the signal `signal`, nothing of the site changed.
 const stoppedBy = (signal) => new UpdateRefusal(`the update was stopped by ${signal}, so nothing is updated`);
@@ -48,12 +67,23 @@ const rulesSaid = (text) => {
 };
 
 // The trial's steps for the server's site in `folder`. `current`: the project by the release in use,
-// as dockerOf() gives it; `projectAt(core)` by the release in `core`; and `git` the site's own Git.
-export function trialOn({ folder, current, projectAt, git }) {
+// as dockerOf() gives it; `projectAt(core)` by the release in `core`; `git` the site's own Git; and
+// `archive` whether the update's backup is an archive on this disk, as where the site names no
+// backup destination.
+//
+// A step that shows the new version at fault throws a TrialFailure, which is recorded, so that the
+// version is not taken to the site by itself. One the server ended or never began, or whose end does
+// not show what it was, throws an UpdateRefusal, and the version is tried again: a trial made again
+// costs minutes, and a version passed over for good may cost a security fix.
+export function trialOn({ folder, current, projectAt, git, archive = false }) {
   const files = join(dirname(folder), FILES);
   // The children at work and the signal that stopped them, where one has.
   const children = new Set();
   let stopped = null;
+  // What is said of what the trial cannot remove, by whole()'s log.
+  let tell = () => {};
+  // How much of the disk the update's archive takes beside the trial, as room() found it.
+  let beside = 0;
   const goOn = () => {
     if (stopped) throw stoppedBy(stopped);
   };
@@ -83,15 +113,40 @@ export function trialOn({ folder, current, projectAt, git }) {
     child.stdin.end(input);
     return ended;
   };
-  const answered = async (project, service, command, options) => {
-    const { status, stdout, stderr } = await run(project, service, command, options);
-    if (status !== 0) throw new Error(`${command.slice(1).join(' ')} failed (${status}): ${lastSaid(stderr)}`);
-    return answerIn(stdout);
+  // The answer of a service's program, `what` it is to the update.
+  const answered = async (what, project, service, command, options) => {
+    const done = await run(project, service, command, options);
+    if (done.status !== 0) throw notTried(what, done);
+    return answerIn(done.stdout);
   };
   const program = (...args) => ['node', TRIAL, ...args];
+  // The time and the memory the site gives its builder, which the trial's build has too
+  // (compose.yaml).
+  const asBuilder = () => {
+    const { limit, memory } = current.project().builder;
+    return { settings: memory ? { KONZILO_TRIAL_MEMORY: memory } : {}, environment: limit ? { KONZILO_COMMAND_TIME_LIMIT: limit } : {} };
+  };
+  // Lays the site's files at the commit `to` beside its folder.
+  const lay = (to) => {
+    try {
+      git.filesAt(to, files);
+    } catch (error) {
+      if (isFull(error.message)) throw notTried('', { status: 1, stderr: error.message });
+      throw new UpdateRefusal(`the site's files to be tried could not be laid beside its folder: ${lastWords(error)}, so nothing is updated`, { what: 'trial' });
+    }
+  };
   const clear = () => {
     current.sweep(LEFT);
     rmSync(files, { recursive: true, force: true });
+  };
+  // Removes by `remove()` what the trial left, which is said by `log` where it cannot be, and never
+  // stands in the way of what came of the trial.
+  const cleared = (remove, log) => {
+    try {
+      remove();
+    } catch (error) {
+      log(`what the trial left could not be removed, which the next konzilo update or konzilo start does: ${lastWords(error)}`);
+    }
   };
 
   return {
@@ -99,6 +154,7 @@ export function trialOn({ folder, current, projectAt, git }) {
     // throw an UpdateRefusal that says so, and removes what the trial left, however it ended.
     async whole(work, log) {
       stopped = null;
+      tell = log ?? tell;
       const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
       const stop = (signal) => {
         stopped ??= signal;
@@ -111,111 +167,190 @@ export function trialOn({ folder, current, projectAt, git }) {
         return done;
       } finally {
         for (const signal of SIGNALS) process.off(signal, stop);
-        try {
-          clear();
-        } catch (error) {
-          log(`what the trial left could not be removed, which the next konzilo update or konzilo start does: ${lastWords(error)}`);
-        }
+        cleared(clear, tell);
       }
     },
     // Removes what a trial an update that was killed had begun left.
     clear,
 
-    // Why the server has no room for the new version and its trial, before anything of it is fetched,
-    // by the release in use, or null.
-    room: async () => (await answered(current, 'trial', program('room', 'first'))).refused,
+    // Why the server has no room for the new version and its trial, by the release in use, or null:
+    // { refused, what }, `what` the name of what is short, `room`, the disk, or `memory`. `held`:
+    // whether the server holds the new version's images already; `laid`: whether the site's files are
+    // to be laid beside its folder, as build() does for another commit's, and so are copied twice, the
+    // second time into the trial's own work.
+    async room({ held = false, laid = false } = {}) {
+      const { refused, what = 'room', archive: taken = 0 } = await answered('the look at the server\'s room', current, 'trial', program('room', ...(held ? [] : ['first']), ...(archive ? ['archive'] : []), String(git.laidSize() * (laid ? 2 : 1))), { ...asBuilder(), volumes: archive ? [`${current.project().volumes['forgejo-data']}:/live/forgejo:ro`] : [] });
+      beside = taken;
+      return refused === null ? null : { refused, what };
+    },
 
-    // Which of Forgejo's and the service's data the release in `next` moves forward, found by taking its
-    // steps on a copy: `forgejo` and `service`. Throws a TrialFailure where a step fails.
+    // Which of Forgejo's and the service's data the release in `next` moves forward, found by taking
+    // its steps on a copy: `forgejo` and `service`. Throws a TrialFailure where a step fails, and an
+    // UpdateRefusal where none could be taken.
     async moves(next) {
       const project = projectAt(next);
       const withForgejo = project.project().images.forgejo !== current.project().images.forgejo;
+      const what = 'the trial of the data\'s steps, on a copy,';
       const failed = (data, message) => {
+        if (isFull(message)) return notTried(what, { status: 1, stderr: message });
         const worse = [{ data, message }];
         return new TrialFailure(worse.map(worseSaid).join('; '), { worse });
       };
       try {
-        const { service, failed: why } = await answered(project, 'trial-data', ['node', DATA, 'copy', ...(withForgejo ? ['forgejo'] : [])]);
+        const { service, failed: why } = await answered(what, project, 'trial-data', ['node', DATA, 'copy', ...(withForgejo ? ['forgejo'] : [])]);
         if (why) throw failed('service', why);
         if (withForgejo) {
-          const { status, stderr, stdout } = await run(project, 'trial-forgejo', ['forgejo', 'migrate']);
-          if (status !== 0) throw failed('forgejo', lastSaid(stderr) || lastSaid(stdout) || `it ended with ${status}`);
+          const done = await run(project, 'trial-forgejo', ['forgejo', 'migrate']);
+          const said = lastSaid(done.stderr) || lastSaid(done.stdout);
+          if (done.status !== 0 && (done.status === null || done.status >= 125 || DOCKERS.test(said))) throw notTried(what, done);
+          if (done.status !== 0) throw failed('forgejo', said || `it ended with ${done.status}`);
         }
         if (!service && !withForgejo) return [];
-        const { live, copy } = await answered(project, 'trial-data', ['node', DATA, 'versions']);
+        const { live, copy } = await answered(what, project, 'trial-data', ['node', DATA, 'versions']);
         return movedParts(live, { forgejo: copy.forgejo ?? live.forgejo, service: copy.service ?? live.service });
       } finally {
-        current.sweep({ services: ['trial-data', 'trial-forgejo'], volumes: ['trial-data'], networks: [] });
+        cleared(() => current.sweep({ services: ['trial-data', 'trial-forgejo'], volumes: ['trial-data'], networks: [] }), tell);
       }
     },
 
     // Builds a copy of the live site by the release in `next`, with the site's files at the commit
     // `to`, or as they are where it is null, `onCopied()` called once the live site's builds go on:
-    // { proven, made, times }, as trialBuild() of src/trial/build.js gives them. Throws a TrialFailure
-    // where the site would be the worse for it, and an UpdateRefusal where no trial could be made.
+    // { proven, made, times }, as trialBuild() of src/trial/build.js gives them. Where what
+    // `onCopied()` gives fails, as the backup taken beside it, the trial ends at once with its error.
+    // Throws a TrialFailure where the site would be the worse for it, and an UpdateRefusal where no
+    // trial could be made. Where nothing is worse but that addresses have no page, the release in use
+    // builds the site too, and one it makes no page at either is not held against the new version: a
+    // template may make a page by the clock, which the live site shows until its next build. The
+    // pages of the trial are gone then, so that `made` is null.
     async build(next, { to, onCopied = () => {}, log = () => {} }) {
       goOn();
-      if (to !== null) git.filesAt(to, files);
+      if (to !== null) lay(to);
       const project = projectAt(next);
-      const child = project.startService('trial', program('build'), to === null ? {} : { site: files });
-      let result = null;
-      const { status, stderr } = await toEnd(child, (line) => {
-        const said = jsonIn(line);
-        if (said?.copied) onCopied();
-        if (said?.result) result = said.result;
-      });
-      if (result === null) {
-        const why = lastSaid(stderr);
-        throw new TrialFailure(`the trial build ended with ${status}${status === 137 ? ', as where the memory it may take is not enough' : ''}${why ? `: ${why}` : ''}`);
+      let failedBeside = null;
+      const endFor = (error) => {
+        failedBeside = error;
+        for (const child of children) child.kill('SIGTERM');
+      };
+      const builtBy = async (what, one, { site, onCopied: tellCopied = () => {} } = {}) => {
+        const child = one.startService('trial', program('build', ...(beside > 0 ? [String(beside)] : [])), { ...asBuilder(), ...(site ? { site } : {}) });
+        let result = null;
+        let copied = false;
+        const done = await toEnd(child, (line) => {
+          const said = jsonIn(line);
+          if (said?.copied) {
+            copied = true;
+            Promise.resolve(tellCopied()).catch(endFor);
+          }
+          if (said?.result) result = said.result;
+        });
+        if (failedBeside) throw failedBeside;
+        if (result === null) {
+          // The new version's own program, once it had its copy, says itself what it broke on.
+          const own = copied && done.status === 1 && done.stderr.includes(OWN) && !DOCKERS.test(lastSaid(done.stderr)) && !isFull(done.stderr);
+          throw own ? new TrialFailure(`${what} ended with ${done.status}: ${lastSaid(done.stderr)}`) : notTried(what, done);
+        }
+        if (result.refused) throw new UpdateRefusal(`${result.refused}, so nothing is updated`, { what: result.what });
+        return result;
+      };
+      // Those of `addresses` that the release in use makes a page at, or all of them where it cannot say.
+      const alone = async (addresses) => {
+        log(`${addresses.length === 1 ? 'an address' : `${addresses.length} addresses`} the live site answers ${addresses.length === 1 ? 'has' : 'have'} no page in the trial, so the version in use builds a copy of the site too, to say whether it still makes ${addresses.length === 1 ? 'it' : 'them'}`);
+        cleared(() => current.sweep({ services: ['trial'], volumes: ['trial-work'], networks: [] }), log);
+        try {
+          const { made } = await builtBy('the build by the version in use', current);
+          if (made === null) return addresses;
+        } catch (error) {
+          if (error instanceof TrialFailure) return addresses;
+          throw error;
+        }
+        const lacking = await answered('the look at what the version in use builds', current, 'trial', program('lacking'), { input: JSON.stringify(addresses) });
+        return addresses.filter((address) => !lacking.includes(address));
+      };
+      const building = async () => {
+        const result = await builtBy('the trial build', project, { site: to === null ? undefined : files, onCopied });
+        let { worse } = result;
+        if (worse.some(({ source }) => source !== undefined)) {
+          // One the live site's own version cannot load either is no worse.
+          const already = await answered('the look at the data sources', current, 'trial', program('loads'));
+          worse = worse.filter(({ source }) => source === undefined || !already.includes(source));
+        }
+        if (result.made !== null) {
+          // By its name in Docker, since Compose names no volume that no service that runs uses.
+          const checked = await run(project, 'web', ['sh', '-c', RULES_CHECK], { volumes: [`${current.project().name}_trial-work:/srv/trial:ro`] });
+          if (checked.status === null || checked.status >= 125 || (checked.status !== 0 && DOCKERS.test(lastSaid(checked.stderr)))) throw notTried('the check of the web server\'s rules', checked);
+          if (checked.status !== 0) worse = [...worse, { rules: rulesSaid(checked.stderr) }];
+        }
+        if (worse.length > 0 && worse.every(({ addresses }) => addresses)) {
+          const lost = await alone(worse.flatMap(({ addresses }) => addresses));
+          if (lost.length === 0) return { ...result, worse: [], made: null };
+          worse = [{ addresses: lost }];
+        }
+        if (worse.length > 0) throw new TrialFailure(worse.map(worseSaid).join('; '), { worse });
+        return result;
+      };
+      try {
+        const result = await building();
+        if (failedBeside) throw failedBeside;
+        return result;
+      } catch (error) {
+        throw failedBeside ?? error;
       }
-      if (result.refused) throw new UpdateRefusal(`${result.refused}, so nothing is updated`, { what: result.what });
-      let { worse } = result;
-      if (worse.some(({ source }) => source !== undefined)) {
-        // One the live site's own version cannot load either is no worse.
-        const already = await answered(current, 'trial', program('loads'));
-        worse = worse.filter(({ source }) => source === undefined || !already.includes(source));
-      }
-      if (result.made !== null) {
-        const checked = await run(project, 'web', ['sh', '-c', RULES_CHECK], { volumes: [`${current.project().volumes['trial-work']}:/srv/trial:ro`] });
-        if (checked.status !== 0) worse = [...worse, { rules: rulesSaid(checked.stderr) }];
-      }
-      if (worse.length > 0) throw new TrialFailure(worse.map(worseSaid).join('; '), { worse });
-      return result;
     },
 
     // Puts the pages of the trial that passed in the live builder's work folder, for the builder of the
     // release in `next` to take over.
     async handOver(next) {
-      const project = projectAt(next);
-      const { status, stderr } = await run(project, 'trial', program('hand-over'), { volumes: [`${current.project().volumes['site-work']}:/into`] });
-      if (status !== 0) throw new Error(lastSaid(stderr));
+      const { status, stderr } = await run(projectAt(next), 'trial', program('hand-over'), { volumes: [`${current.project().volumes['site-work']}:/into`] });
+      if (status !== 0) throw new Error(lastSaid(stderr) || `it ended with ${status}`);
     },
 
     // What of the posts the trial proved, `proven`, the first build by the release in `at` lost, a
-    // phrase each.
-    async lost(at, proven) {
+    // phrase each. Throws where it cannot be told, which says nothing of the site.
+    async lost(at, proven, log) {
       const { status, stdout, stderr } = await run(projectAt(at), 'trial', program('lost'), { input: JSON.stringify(proven) });
-      current.sweep({ services: ['trial'], volumes: ['trial-work'], networks: ['trial'] });
-      if (status !== 0) throw new Error(lastSaid(stderr));
+      cleared(() => current.sweep({ services: ['trial'], volumes: ['trial-work'], networks: ['trial'] }), log);
+      if (status !== 0) throw new Error(lastSaid(stderr) || `it ended with ${status}`);
       return answerIn(stdout);
     },
 
     // Holds what people save on the site until `end()` is called, or this process is gone, once it
-    // holds: { end() }.
-    async holdSaves() {
+    // holds, which waits until the site's builds and backups are at rest: { broken(), end() }.
+    // `broken()` says whether a save may have gone through since: where the hold is gone, where its
+    // program says that it did not stand all the while, or where it does not answer `within` ms. It
+    // asks, since this process hears nothing while a command it waits for runs.
+    async holdSaves({ within = 10_000 } = {}) {
       goOn();
       const { name, volumes, images } = current.project();
-      const child = current.start({ name: `${name}-update-hold`, image: images.core, volumes: { [volumes['backup-control']]: '/backup-control' }, command: program('hold') });
+      const child = current.start({ name: `${name}-update-hold`, image: images.core, volumes: { [volumes['backup-control']]: '/backup-control', [volumes['build-control']]: '/live/control:ro' }, command: program('hold') });
       const said = [];
       child.stderr.on('data', (chunk) => said.push(chunk));
       child.stdin.on('error', () => {});
-      const closed = new Promise((resolve) => child.on('close', resolve));
-      const held = new Promise((resolve) => {
-        createInterface({ input: child.stdout }).on('line', (line) => line === 'held' && resolve(true));
-      });
-      if (await Promise.race([held, closed.then(() => false)]) !== true) throw new UpdateRefusal(`the saves could not be held while the site's data moves, so nothing is updated: ${lastSaid(Buffer.concat(said).toString())}`);
+      const answers = [];
+      const waiting = [];
+      createInterface({ input: child.stdout }).on('line', (line) => (waiting.length > 0 ? waiting.shift()(line) : answers.push(line)));
+      const closed = new Promise((resolve) => child.on('close', () => resolve(null)));
+      const answer = () => Promise.race([answers.length > 0 ? answers.shift() : new Promise((resolve) => waiting.push(resolve)), closed]);
+      if (await answer() !== 'held') throw new UpdateRefusal(`what people save could not be held while the site's data moves, so nothing is updated: ${lastSaid(Buffer.concat(said).toString())}`, { what: 'trial' });
+      let whole = true;
+      let ended = false;
+      const ask = async () => {
+        if (ended || !whole) return;
+        let timer;
+        const silence = new Promise((resolve) => {
+          timer = setTimeout(resolve, within, null);
+        });
+        child.stdin.write('held?\n');
+        whole = await Promise.race([answer(), silence]) === 'whole' && whole;
+        clearTimeout(timer);
+      };
       return {
+        async broken() {
+          await ask();
+          return !whole;
+        },
         async end() {
+          await ask();
+          ended = true;
           child.stdin.end();
           await closed;
         },
@@ -224,8 +359,9 @@ export function trialOn({ folder, current, projectAt, git }) {
   };
 }
 
-// The seconds each step of an update took, for its log: { of(name, work), said() }, `work()` timed as
-// the step `name`, one timed again added to what it took before.
+// The seconds each step of an update took, for its log: { of(name, work), add(name, ms), said() },
+// `work()` timed as the step `name`, or `ms` of it that was timed elsewhere, one timed again added to
+// what it took before.
 export function stepTimes({ now = Date.now } = {}) {
   const took = new Map();
   return {

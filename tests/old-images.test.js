@@ -1,6 +1,6 @@
 // What a server lets go of its core images (ADR 0013): those of the releases its sites neither run
-// nor would be brought back to, by the digests the releases' own Compose files name, and nothing
-// else that Docker holds.
+// nor would be brought back to, by the names of them that the releases' own Compose files have,
+// and nothing else that Docker holds.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -45,7 +45,7 @@ function given(t, { releases, ran = [], held, used = [] }) {
 }
 
 const THREE = { '1.0.0': { web: '1', builder: '2' }, '1.0.1': { web: '3', builder: '4' }, '1.0.2': { web: '5', builder: '6' } };
-const FOREIGN = [`data.example/forgejo@${digest('f')}`, `registry.example/konzilo/konzilo-web@${digest('9')}`, `other/web@${digest('1')}`];
+const FOREIGN = [`data.example/forgejo@${digest('f')}`, `registry.example/konzilo/konzilo-website@${digest('9')}`, `other/konzilo-web@${digest('1')}`];
 
 test('removes the images of a release a site neither runs nor ran before it, and leaves every other image', (t) => {
   const { images, said, tidy } = given(t, { releases: THREE, ran: ['1.0.0', '1.0.1', '1.0.2'], held: [image('web', '1'), image('builder', '2'), image('web', '3'), image('builder', '4'), image('web', '5'), image('builder', '6'), ...FOREIGN] });
@@ -54,6 +54,12 @@ test('removes the images of a release a site neither runs nor ran before it, and
   assert.deepEqual(said, ['removed 2 images of Konzilo\'s that no release in use here needs any more']);
   tidy();
   assert.equal(said.length, 1, 'says nothing where it removes nothing');
+});
+
+test('removes the images of the releases that a server ran before it began to, whose files are gone', (t) => {
+  const { images, tidy } = given(t, { releases: { '1.0.1': THREE['1.0.1'], '1.0.2': THREE['1.0.2'] }, ran: ['1.0.1', '1.0.2'], held: [image('web', '8'), image('builder', '9'), image('web', '3'), image('builder', '4'), image('web', '5'), image('builder', '6'), ...FOREIGN] });
+  tidy();
+  assert.deepEqual([...images], [image('web', '3'), image('builder', '4'), image('web', '5'), image('builder', '6'), ...FOREIGN]);
 });
 
 test('removes those of a release that failed, and keeps an image a release that stays shares with it', (t) => {

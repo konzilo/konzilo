@@ -10,13 +10,16 @@ import { join } from 'node:path';
 
 import { UpdateRefusal } from './refusals.js';
 import { setMode, timerSettings } from './timer-settings.js';
+import { behind, nodeBehind, unitsBehind } from './timer-units.js';
 import { tick, timerOn } from './update-timer.js';
 import { serverSettings } from './update.js';
 
 const TIMER = 'konzilo-auto-update.timer';
+const SERVICE = 'konzilo-auto-update.service';
 
-// How long the server's timer is given to follow the mode, in ms.
-const WITHIN = 15_000;
+// How long the server's timer is given to follow the mode, in ms: the unit that has it do so runs this
+// command itself, which takes a while on a small server that has much else to do.
+const WITHIN = 60_000;
 
 // Whether the server starts the timer, or null where it has none, by systemd.
 function timerRuns() {
@@ -24,6 +27,9 @@ function timerRuns() {
   const said = stdout?.trim();
   return said === 'enabled' ? true : said === 'disabled' ? false : null;
 }
+
+// The form of the timer's units on this server, as they say it to the runs they start.
+const formOfUnits = () => /\bKONZILO_TIMER_UNITS=(\d+)/.exec(spawnSync('systemctl', ['show', '--property=Environment', '--value', SERVICE], { encoding: 'utf8' }).stdout ?? '')?.[1];
 
 const time = (minute) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 
@@ -50,9 +56,15 @@ export async function autoUpdate({ mode = null, run = false }, { folder, log, sa
     if (wanted) log('this server has no update timer yet, so nothing is taken by itself: run the install line again on it, which sets one up, and changes nothing of the site');
     return 0;
   }
-  if (!mode) return 0;
+  if (!mode) {
+    const { units, node } = behind({ ...process.env, KONZILO_TIMER_UNITS: formOfUnits() });
+    const release = process.env.KONZILO_RELEASE;
+    if (units) log(unitsBehind(release));
+    if (node) log(nodeBehind(release, node));
+    return 0;
+  }
   for (const until = Date.now() + within; timerRuns() !== wanted;) {
-    if (Date.now() >= until) throw new UpdateRefusal(`server.env now has KONZILO_AUTO_UPDATE=${mode}, but the server's timer does not follow it: see why by\n  sudo systemctl status konzilo-auto-update-mode`);
+    if (Date.now() >= until) throw new UpdateRefusal(`server.env now has KONZILO_AUTO_UPDATE=${mode}, but the server's timer does not follow it yet: see why by\n  sudo systemctl status konzilo-auto-update-mode`);
     await new Promise((go) => setTimeout(go, 200));
   }
   return 0;

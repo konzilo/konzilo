@@ -76,6 +76,10 @@ async function fill(draft, { post, from, values, locales, keep }) {
   const currentLocales = Object.fromEntries(Object.keys(on).map((locale) => [locale, locales && Object.hasOwn(locales, locale) ? locales[locale] === true : on[locale]]));
   await hands.restore(draft, { currentLocales, currentSlugs: copied(draft.currentSlugs), currentValues, files: {}, pendingEntries: [] });
   if (keep) {
+    // Its post alone is where it starts from, and the rest counts as changed: Sveltia's *Revert All
+    // Changes* gives each field what the form starts from, and nobody could name the post again.
+    // Each language's values are given anew, whole, since Sveltia looks once at each it is given.
+    for (const locale of Object.keys(currentValues)) draft.originalValues[locale] = { ...copied(draft.originalValues[locale]), [VERSION_OF]: post };
     draft.interacted = true;
     await hands.saveBackup(draft);
     return;

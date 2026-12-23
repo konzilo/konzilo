@@ -31,20 +31,23 @@ export function mailServerOf(settings) {
 
 // Sends `mail`, { subject, text, language }, from `from` through `smtp`, as mailServerOf() gives both,
 // its password among them, to every Admin of the site, by the addresses `accounts`, forgejoAccounts(),
-// has for them, else to `known`, those it had before, else to `first`, the first Admin's: { addresses,
-// refused }, whom it went to and whom of them the mail server refused. With no mail, it only asks who
-// they are. Throws, saying why, where it reached nobody.
-export async function tellAdmins({ mail = null, from, smtp, accounts, known = [], first = '', date = new Date() }) {
-  let addresses = [];
+// has for them, else to `known`, those it named last, else to `first`, the first Admin's by the
+// server's settings, who may have left since, where whoever asks gives it; or to `only`, some of them,
+// whom an earlier try did not reach: { addresses, asked, refused, later }, whom it went to, whether
+// Forgejo named them now, and whom of them the mail server refused, and only put off for the moment
+// (smtp.js). With no mail, it only asks who they are. Throws, saying why, where it reached nobody.
+export async function tellAdmins({ mail = null, from, smtp, accounts, known = [], only = null, first = '', date = new Date() }) {
+  let addresses = only ?? [];
   let silent = '';
   try {
-    addresses = await accounts.adminAddresses();
+    if (!only) addresses = await accounts.adminAddresses();
   } catch (error) {
     silent = `, since Forgejo did not say who they are: ${error.message}`;
   }
+  const asked = !only && addresses.length > 0;
   if (addresses.length === 0) addresses = known.length > 0 ? known : [first].filter(Boolean);
-  if (!mail) return { addresses, refused: [] };
+  if (!mail) return { addresses, asked, refused: [], later: [] };
   if (addresses.length === 0) throw new Error(`no Admin of the site is known to mail${silent}`);
-  const { refused } = await sendBySmtp(smtp, { from, to: addresses, data: mimeMessage({ ...mail, from, to: addresses, date }) });
-  return { addresses, refused };
+  const { refused, later } = await sendBySmtp(smtp, { from, to: addresses, data: mimeMessage({ ...mail, from, to: addresses, date }) });
+  return { addresses, asked, refused, later };
 }

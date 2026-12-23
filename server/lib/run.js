@@ -75,13 +75,25 @@ export async function together(...works) {
   return ended.map(({ value }) => value);
 }
 
+// The signals that stop a run: the keyboard's, another process's, and that of a terminal closed.
+export const STOPS = Object.freeze(['SIGINT', 'SIGTERM', 'SIGHUP']);
+
+// Keeps a run whose terminal is gone from ending at the next word it writes there, before it has
+// removed what it made.
+export const writesOn = () => {
+  for (const stream of [process.stdout, process.stderr]) stream.on('error', () => {});
+};
+
 // `remove`, which removes what a run made, run once however often it is asked for, at the run's end
-// or on SIGINT or SIGTERM, after which the run ends.
+// or on a signal of STOPS, after which the run ends. A closed terminal may say so more than once.
 export function removedOnce(remove) {
   let removed = null;
   const once = () => (removed ??= remove());
-  for (const signal of ['SIGINT', 'SIGTERM']) {
-    process.once(signal, () => once().finally(() => process.exit(1)));
+  for (const signal of STOPS) {
+    process[signal === 'SIGHUP' ? 'on' : 'once'](signal, () => {
+      writesOn();
+      once().finally(() => process.exit(1));
+    });
   }
   return once;
 }

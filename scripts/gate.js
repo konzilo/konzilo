@@ -49,11 +49,11 @@ import { runChild, runFiles } from './gate-files.js';
 import { dockerOf, identityOf, nodeEntry, treeOf } from './gate-identity.js';
 import { linuxSaid, optionsOf } from './gate-options.js';
 import { driftOf, linesOf as machineLines, readMachine, readinessOf, toolchainOf } from './machine-check.js';
-import { lineOf, outcomeOf, ranNothing, selectFiles, summaryOf, took } from './gate-passes.js';
+import { lineOf, LIVE_PHASE, outcomeOf, ranNothing, selectFiles, summaryOf, took } from './gate-passes.js';
 import { collectReach, reachEnv, reachInputs, reachStore, storePath } from './gate-reach.js';
 import { lineIn, readOnly, recordAt, recordPath } from './gate-record.js';
 import { startSampler } from './gate-sampler.js';
-import { liveRunFor, owedSince } from './live-run.js';
+import { LIVE_RUN, liveCopyRefusal, liveRunFor, owedSince } from './live-run.js';
 import { onPinnedNode } from './pinned-node.js';
 import { removeByName } from './teardown.js';
 import { takeTurn } from './turn.js';
@@ -97,6 +97,8 @@ const stop = (message, status = 1) => {
 
 const install = async (cwd) => (await run('npm', ['ci', '--no-fund'], cwd)) || 'npm ci failed';
 
+const refused = liveCopyRefusal(process.env);
+if (refused) stop(refused, 2);
 const given = process.argv.slice(2);
 // `linux`: 'here', where the gate runs the Linux part itself, 'workflow', or null for a short check.
 const { short, linux, usage } = optionsOf(given);
@@ -105,7 +107,7 @@ if (usage) stop(usage, 2);
 if (read('git', ['status', '--porcelain'], root).stdout !== '') stop('commit first: the gate checks commits, not a working tree');
 if (!await run('docker', ['info', '--format', 'Docker {{.ServerVersion}}'], root)) stop('Docker is not running');
 // The machine's one turn (scripts/turn.js), taken before anything starts and given back as the gate ends.
-await takeTurn({ command: ['npm run gate', ...given].join(' '), worktree: root });
+const turn = await takeTurn({ command: ['npm run gate', ...given].join(' '), worktree: root });
 // The machine, ready for the gate once it holds the turn, and its toolchain, read again as the gate
 // ends, which says what changed meanwhile (scripts/machine-check.js).
 const purpose = short ? 'acceptance' : 'gate';
@@ -185,10 +187,12 @@ const end = ({ interrupted = Boolean(stoppedBy), failed = null } = {}) => {
   const red = outcome.outcome === 'passed' && mode !== 'short' && lineOf(history, lineIn(root, full)) === 'red';
   if (red) console.log(`\ngate passed on its own files, but its line stays red: a red gate before it on this line is neither fixed and gated on a later commit nor settled; \`node scripts/gate-record.js\` says its open reds, and \`settle\` what it lacks`);
   else if (outcome.outcome === 'passed' && mode !== 'short') console.log(`\ngate passed: ${commit}, on this machine and in Compose with three browser engines${outcome.whole ? '' : `, ${outcome.kept.length} of its files' passes kept`}; ${linuxSaid(linux, commit)}`);
+  if (liveOwed) console.log(`gate: a live run is owed, and no gate's green stands in for it: \`${LIVE_RUN}\``);
   process.exit(stoppedBy ? 128 + constants.signals[stoppedBy] : outcome.outcome === 'passed' && !red ? 0 : 1);
 };
 let identity = null;
 let budgets = null;
+let liveOwed = false;
 let first = null;
 finish = () => end({ interrupted: true });
 
@@ -301,11 +305,17 @@ if (overruns.length > 0 && !stoppedBy && !ended.interrupted && !ended.lost) {
     return true;
   });
 }
-// The live run, where the change owes it and the environment names a lab (scripts/live-run.js).
+// The live run, where the change owes it, the environment names a lab and nothing of the gate has
+// failed (scripts/live-run.js). It needs this machine for the images alone, for which it takes a turn
+// of its own, so the gate gives its back first.
 if (mode !== 'short' && !stoppedBy && !ended.interrupted) {
   const { live } = owedSince({ cwd: root, head: full, runs: record.events(), parsers: parsersAt(first) });
-  const { run: starts, said } = liveRunFor({ owed: live, environment: process.env, release: mode === 'release' });
+  const { run: starts, owed, said } = liveRunFor({ owed: live, environment: process.env, release: mode === 'release', red: outcomeOf(record.history(), gate).outcome !== 'passed' });
+  liveOwed = owed;
   console.log(`\ngate: ${said}`);
-  if (starts) await phase('live run', async () => (await run('npm', ['run', 'server', '--', '--focus', 'live'], first)) || 'the live run failed');
+  if (starts) {
+    turn.release();
+    await phase(LIVE_PHASE, async () => (await run('npm', ['run', 'server', '--', '--focus', 'live'], first)) || 'the live run failed');
+  }
 }
 end();

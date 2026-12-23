@@ -100,6 +100,21 @@ export function wentOutValues(values, date) {
 }
 
 /**
+ * What the form of a post that stands published holds in a language once its fields have been
+ * cleared or given their defaults, by Sveltia's menu of the form, which gives the status group a
+ * value of its own, whole, in the place of its fields, or by the group's own: the status published
+ * still, with nothing over it, and the rest as it was cleared. The form draws no choice of a status
+ * for such a post, so nobody could give it back, and a default, a draft's, would take the post off
+ * the site at the next save, which *Unpublish* alone does, and asks first.
+ * @param {object} values what the form holds in the language, flat
+ * @returns {object} the form's values, flat
+ */
+export function stillPublishedValues(values) {
+  const { [STATUS_GROUP]: _whole, ...held } = values;
+  return { ...held, [`${STATUS_GROUP}.status`]: PUBLISHED };
+}
+
+/**
  * Whether a save would take a post that stands published off the site by its date: it is saved as
  * published with a date that lies ahead, and the site shows a post from its date on (ADR 0031).
  * @param {{ published: boolean, status: string, date: *, now: string }} post whether it stands

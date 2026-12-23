@@ -767,8 +767,10 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       otherAddresses: () => (type.address === null ? null : otherAddressesField()),
       // The post a coming version is of, by its ID, which its field shows as what the form is: a
       // coming version of that post, named by its title and leading to its form in the collection
-      // of its type (coming-version/register.js).
-      versionOf: () => ({ name: VERSION_OF, label: say('comingVersion'), widget: VERSION_OF_WIDGET, required: false, collection: type.collection, ...within(SAME_IN_EACH) }),
+      // of its type (coming-version/register.js). Read-only to Sveltia, whose menus then leave it
+      // alone as they clear a form or give it its defaults: nobody could name the post again, and
+      // a coming version that names none never goes out.
+      versionOf: () => ({ name: VERSION_OF, label: say('comingVersion'), widget: VERSION_OF_WIDGET, required: false, readonly: true, collection: type.collection, ...within(SAME_IN_EACH) }),
     };
     const part = (name) => (Object.hasOwn(parts, name) ? parts[name]() : fieldOf(name));
     const form = built ? (built === ARTICLE ? ARTICLE_FORM : PAGE_FORM) : OWN_FORM;
