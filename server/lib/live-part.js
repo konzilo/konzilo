@@ -89,7 +89,7 @@ export function leftOutLine(came) {
     const reason = why.replace(/^needs the machine: /, '');
     by.set(reason, (by.get(reason) ?? 0) + 1);
   }
-  if (by.size === 0) return 'every test of the live run\'s files ran';
+  if (by.size === 0) return 'every test of the live run ran';
   const reasons = [...by].sort(([, a], [, b]) => b - a);
-  return `${reasons.reduce((sum, [, count]) => sum + count, 0)} tests of the live run's files need the machine, and were not run: ${reasons.map(([why, count]) => `${why} (${count})`).join(', ')}`;
+  return `${reasons.reduce((sum, [, count]) => sum + count, 0)} of the live run's tests need the machine, and were not run: ${reasons.map(([why, count]) => `${why} (${count})`).join(', ')}`;
 }

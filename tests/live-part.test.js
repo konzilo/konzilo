@@ -110,7 +110,7 @@ describe('the live run', () => {
 
   test('sums up what every part left out, by why', () => {
     const skipped = (...whys) => whys.map((why, n) => ({ name: `test ${n}`, why: `needs the machine: ${why}` }));
-    assert.equal(leftOutLine([{ skipped: skipped('it stops the service', 'it stops Typesense') }, { skipped: skipped('it stops the service') }]), '3 tests of the live run\'s files need the machine, and were not run: it stops the service (2), it stops Typesense (1)');
-    assert.equal(leftOutLine([{ skipped: [] }]), 'every test of the live run\'s files ran');
+    assert.equal(leftOutLine([{ skipped: skipped('it stops the service', 'it stops Typesense') }, { skipped: skipped('it stops the service') }]), '3 of the live run\'s tests need the machine, and were not run: it stops the service (2), it stops Typesense (1)');
+    assert.equal(leftOutLine([{ skipped: [] }]), 'every test of the live run ran');
   });
 });
