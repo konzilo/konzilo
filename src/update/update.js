@@ -463,7 +463,7 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
   try {
     server.trial.clear();
   } catch (error) {
-    throw new UpdateRefusal(`what the trial of an update that was stopped left could not be removed, so nothing is updated: ${lastWords(error)}`);
+    throw new UpdateRefusal(`what the trial of an update that was stopped left could not be removed, so nothing is updated: ${lastWords(error)}`, { what: 'trial' });
   }
   const resumed = await resumeUpdate(server, { log, command: 'konzilo update', replace }).catch((error) => {
     if (error instanceof UpdateRefusal) error.what ??= 'unfinished';

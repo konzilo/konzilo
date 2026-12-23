@@ -956,6 +956,7 @@ test('starts the site whatever a stopped update\'s trial left, and takes no upda
   const updating = standIn({ left });
   const { error } = await updated(updating.server);
   assert.ok(error instanceof UpdateRefusal && /left could not be removed, so nothing is updated: volume is in use$/.test(error.message), error?.message);
+  assert.equal(error.what, 'trial', 'which the timer meets at each tick, and tells of once');
   assert.deepEqual(updating.steps, []);
 });
 
