@@ -28,6 +28,9 @@ const FILES = 'update-trial-files';
 // sees that there is one.
 const RULES_CHECK = 'ls /srv/trial/public/current/web-rules*.caddy >/dev/null 2>&1 || { echo "Error: the build wrote no rules" >&2; exit 1; }; sed "s#/srv/site#/srv/trial/public#g" /etc/caddy/Caddyfile >/tmp/Caddyfile && XDG_DATA_HOME=/tmp XDG_CONFIG_HOME=/tmp caddy validate --config /tmp/Caddyfile --adapter caddyfile';
 
+// How many addresses the log names of many.
+const NAMED = 10;
+
 const jsonIn = (line) => {
   try {
     return JSON.parse(line);
@@ -220,8 +223,10 @@ export function trialOn({ folder, current, projectAt, git, archive = false }) {
     // Throws a TrialFailure where the site would be the worse for it, and an UpdateRefusal where no
     // trial could be made. Where nothing is worse but that addresses have no page, the release in use
     // builds the site too, and one it makes no page at either is not held against the new version: a
-    // template may make a page by the clock, which the live site shows until its next build. The
-    // pages of the trial are gone then, so that `made` is null.
+    // template may make a page by the clock, which the live site shows until its next build. Where
+    // the release in use makes no site there is nothing to compare with, and the new version, which may
+    // be what mends the site, is held to the addresses the site's content gives alone, a post's own
+    // page among them. The pages of the trial are gone then, so that `made` is null.
     async build(next, { to, onCopied = () => {}, log = () => {} }) {
       goOn();
       if (to !== null) lay(to);
@@ -252,15 +257,24 @@ export function trialOn({ folder, current, projectAt, git, archive = false }) {
         if (result.refused) throw new UpdateRefusal(`${result.refused}, so nothing is updated`, { what: result.what });
         return result;
       };
-      // Those of `addresses` that the release in use makes a page at, or all of them where it cannot say.
-      const alone = async (addresses) => {
+      // Those of the addresses the entries `worse` name that the release in use makes a page at, or,
+      // where it makes no site, those the site's content gives: all of an entry that does not say
+      // which they are.
+      const alone = async (worse) => {
+        const addresses = worse.flatMap((one) => one.addresses);
+        const unbuilt = () => {
+          const lost = worse.flatMap((one) => one.ofContent ?? one.addresses);
+          const letGo = addresses.filter((address) => !lost.includes(address));
+          if (letGo.length > 0) log(`the version in use makes no site, so there is nothing to compare ${letGo.length === 1 ? 'the address with, and it is' : 'the addresses with, and they are'} not held against the new version: ${letGo.slice(0, NAMED).join(', ')}${letGo.length > NAMED ? ` and ${letGo.length - NAMED} more` : ''}`);
+          return lost;
+        };
         log(`${addresses.length === 1 ? 'an address' : `${addresses.length} addresses`} the live site answers ${addresses.length === 1 ? 'has' : 'have'} no page in the trial, so the version in use builds a copy of the site too, to say whether it still makes ${addresses.length === 1 ? 'it' : 'them'}`);
         cleared(() => current.sweep({ services: ['trial'], volumes: ['trial-work'], networks: [] }), log);
         try {
           const { made } = await builtBy('the build by the version in use', current);
-          if (made === null) return addresses;
+          if (made === null) return unbuilt();
         } catch (error) {
-          if (error instanceof TrialFailure) return addresses;
+          if (error instanceof TrialFailure) return unbuilt();
           throw error;
         }
         const lacking = await answered('the look at what the version in use builds', current, 'trial', program('lacking'), { input: JSON.stringify(addresses) });
@@ -281,7 +295,7 @@ export function trialOn({ folder, current, projectAt, git, archive = false }) {
           if (checked.status !== 0) worse = [...worse, { rules: rulesSaid(checked.stderr) }];
         }
         if (worse.length > 0 && worse.every(({ addresses }) => addresses)) {
-          const lost = await alone(worse.flatMap(({ addresses }) => addresses));
+          const lost = await alone(worse);
           if (lost.length === 0) return { ...result, worse: [], made: null };
           worse = [{ addresses: lost }];
         }

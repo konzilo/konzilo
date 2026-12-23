@@ -61,7 +61,7 @@ test('fails one that lacks an address the live site answers, but where the trial
 
 test('gives each thing that is worse as data, for whoever says it in their own language', () => {
   const one = { file: 'articles/one.md', title: 'One', address: '/articles/one/' };
-  assert.deepEqual(entries({ trial: record({ 'articles/one.md': refused() }), has: ['/articles/', '/articles/two/'] }), [{ post: one, refusals: [TOO_LONG] }, { addresses: ['/'] }]);
+  assert.deepEqual(entries({ trial: record({ 'articles/one.md': refused() }), has: ['/articles/', '/articles/two/'] }), [{ post: one, refusals: [TOO_LONG] }, { addresses: ['/'], ofContent: ['/'] }]);
   assert.deepEqual(entries({ trial: record({ 'articles/one.md': post({ state: 'waiting', shown: false }) }) }), [{ post: one, missing: true, refusals: [] }]);
   const reason = { name: 'failure.not-built', values: {}, reason: 'the site could not be built' };
   assert.deepEqual(entries({ trial: record({}, { reason }), has: null }), [{ reason }]);
@@ -137,6 +137,25 @@ test('fails one that no longer leads on from an address the live site does', () 
   // One an Admin may have taken away since.
   const live = record({}, { reason: BROKEN, source: S2, release: inUse() });
   assert.deepEqual(judged({ live, trial: record({}, { source: S2 }), led }), []);
+});
+
+// Where the version in use makes no site to compare with, the update holds a new version to these
+// alone (src/update/trial.js): a template may have made any other by the clock.
+test('names which of the lost addresses the site\'s content gives, a post\'s own page among them, and no other', () => {
+  const had = [...ADDRESSES, '/articles/two.md', '/calendar/december/', '/calendar/january.md', '/calendar/january/', '/documents/', '/documents/prices.pdf', '/feed/', '/sitemap.xml', '/topics/new/'];
+  const trial = record({}, { terms: { 'topics/new.json': '/topics/new/' } });
+  const led = [
+    leading('/old/', '/articles/two/#prices'), leading('/shop/', 'https://shop.example.org/'), leading('^/blog/(.*)$', '/articles/$1'),
+    // One that led to the page the clock took goes with it.
+    leading('/advent/', '/calendar/december/'),
+  ];
+  const [lost, ...others] = entries({ live: trial, trial, had, has: ['/articles/', '/articles/two/', '/calendar/january/'], led });
+  assert.deepEqual(others, []);
+  assert.deepEqual(lost.ofContent, ['/', '/articles/one/', '/articles/two.md', '/documents/prices.pdf', '/sitemap.xml', '/topics/new/', '/old/', '/shop/', '^/blog/(.*)$']);
+  assert.deepEqual(lost.addresses.filter((address) => !lost.ofContent.includes(address)), ['/calendar/december/', '/calendar/january.md', '/documents/', '/feed/', '/advent/']);
+  assert.deepEqual(entries({ had: [...ADDRESSES, '/calendar/december/'] }), [{ addresses: ['/calendar/december/'], ofContent: [] }]);
+  // A command that knows no such name says the same of the entry.
+  assert.equal(worseSaid(lost), worseSaid({ addresses: lost.addresses }));
 });
 
 // Another form of the same pattern cannot be told from another pattern, but one fewer can.

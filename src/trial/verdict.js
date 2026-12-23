@@ -15,8 +15,11 @@
 //   { file, refusals }                                          a file that is no post's, such as the
 //                                                               settings, a menu or the redirects,
 //                                                               refused
-//   { addresses }                                               addresses with no page, and nothing
-//                                                               that leads on from them
+//   { addresses, ofContent }                                    addresses with no page, and nothing
+//                                                               that leads on from them; `ofContent`
+//                                                               those of them the site's content
+//                                                               gives, a post's own page among them,
+//                                                               which no template's clock takes
 //   { reason, detail }                                          why no site was built, as the
 //                                                               record's reason, { name, values, reason },
 //                                                               `name` null for one of the trial's own,
@@ -31,6 +34,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 
+import { documentOfAddress } from '../format/documents.js';
 import { markdownAddress } from '../markdown-negotiation.js';
 
 // How many addresses, or refusals, the words name of many.
@@ -120,22 +124,29 @@ const hasGoneOut = (live, trial) => {
 // The addresses every site has, whatever its content.
 const ALWAYS = ['/', '/sitemap.xml', '/robots.txt'];
 
+// The addresses of the pages the trial's own record says are there: the posts' and the terms', and those
+// every site has. `notFound`: the ID of the post the page for addresses not found is made of, which has
+// no page at its own address.
+function saidThere({ record, notFound = null }) {
+  const posts = Object.values(record?.posts ?? {}).filter(({ shown, id }) => shown && (notFound === null || id !== notFound));
+  return new Set([...ALWAYS, ...posts.map(({ address }) => address), ...Object.values(record?.terms ?? {})]);
+}
+
 // Of the addresses the release in use answers, whether one is the site's still, so that a trial
 // without it has lost it: `(address)`. Where the trial read the source that release is of, each is,
 // but what a post that has gone out since may have taken with it: the page of a term the trial says
 // has none, with what is below it, and a document. Where it read another, as the live site's builds
 // have failed since, a person may have taken any of them away, and only what the trial's own
-// record says is there is. `notFound`: the ID of the post the page for addresses not found is made of,
-// which has no page at its own address.
-function stillThere(live, { record, notFound = null }) {
+// record says is there is.
+function stillThere(live, trial) {
+  const { record } = trial;
   if (sourceInUse(live.record, record)) {
     if (!hasGoneOut(live.record, record)) return () => true;
     const terms = new Set(Object.values(record.terms ?? {}));
     const gone = Object.values(live.record.terms ?? {}).filter((address) => address && !terms.has(address));
     return (address) => !address.startsWith('/documents/') && !gone.some((term) => address.startsWith(term));
   }
-  const posts = Object.values(record?.posts ?? {}).filter(({ shown, id }) => shown && (notFound === null || id !== notFound));
-  const there = new Set([...ALWAYS, ...posts.map(({ address }) => address), ...Object.values(record?.terms ?? {})]);
+  const there = saidThere(trial);
   return (address) => there.has(address);
 }
 
@@ -151,7 +162,9 @@ const LEADS_ON = new Set(['301', '302', '307', '308']);
 const isPattern = ({ from }) => from.startsWith('^');
 
 // The addresses of the live site that the trial neither has nor leads on from, nor says are gone for
-// good, each once. `told`: the addresses of the posts told of already.
+// good, each once: { addresses, ofContent }, `ofContent` those of them the site's content gives: a page
+// the trial's own record says is there, its Markdown, a document, and a redirect, but one whose own
+// target is gone, which goes with it. `told`: the addresses of the posts told of already.
 function lostAddresses(live, trial, told) {
   const had = new Set(live.addresses);
   const has = new Set(trial.addresses);
@@ -172,7 +185,17 @@ function lostAddresses(live, trial, told) {
   const before = leading(live.rules).filter((rule) => isPattern(rule) && isThere(rule.from));
   const now = leading(trial.rules).filter(isPattern);
   const patterns = now.length < before.length ? before.filter(({ from }) => !now.some((one) => one.from === from)) : [];
-  return [...new Set([...files, ...exact.map(({ from }) => from), ...patterns.map(({ from }) => from)])];
+  const there = saidThere(trial);
+  const isOfContent = (address) => there.has(address) || there.has(pageOf.get(address)) || documentOfAddress(address) !== null;
+  const leadsSomewhere = ({ to }) => {
+    const [target] = to.split(/[?#]/);
+    return !target.startsWith('/') || has.has(target) || has.has(`${target}/`) || trial.answers(target);
+  };
+  const said = (rules) => rules.map(({ from }) => from);
+  return {
+    addresses: [...new Set([...files, ...said(exact), ...said(patterns)])],
+    ofContent: [...new Set([...files.filter(isOfContent), ...said(exact.filter(leadsSomewhere)), ...said(patterns)])],
+  };
 }
 
 // What is worse in the trial, an entry each, none where it passes. `live`: the live site's last
@@ -213,7 +236,7 @@ export function verdictOn({ live, trial }) {
   if (unbuilt) return [...worse, { reason }];
   if (trial.addresses === null) return worse;
   const lost = lostAddresses(live, trial, told);
-  return lost.length > 0 ? [...worse, { addresses: lost }] : worse;
+  return lost.addresses.length > 0 ? [...worse, lost] : worse;
 }
 
 // What a trial that passed proved, by its build's record: { source, reason, posts, steps }, the commit
