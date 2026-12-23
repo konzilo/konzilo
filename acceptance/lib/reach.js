@@ -77,6 +77,23 @@ export function reachOverride(config, { root = core, folder }) {
   return { services, kept, untouched: untouched.sort() };
 }
 
+// What the services of `config` are given of the core at `root`, as lines of the record
+// (scripts/reach-recorder.js): each folder or file mounted, and each secret and setting taken from a
+// file, reached throughout, since what reads it in the container knows it by another path; but for
+// the core at its own path, whose Node records itself. An image built of the core by any but one of
+// the core's own Dockerfiles cannot be followed.
+export function givenOf(config, { root = core } = {}) {
+  const at = (path) => (path === root ? '.' : String(path ?? '').startsWith(`${root}/`) ? path.slice(root.length + 1) : null);
+  const lines = [];
+  for (const [name, { volumes = [], build }] of Object.entries(config?.services ?? {})) {
+    for (const { type, source, target } of volumes) if (type === 'bind' && at(source) && !(source === root && target === root)) lines.push(`t ${at(source)}`);
+    const own = build?.context === root && /^compose\/[a-z]+\/Dockerfile$/.test(at(build.dockerfile) ?? build.dockerfile ?? '');
+    if (build && !own && (at(build.context) || at(build.dockerfile))) lines.push(`u the image of ${name}, built of the core by no Dockerfile of its own`);
+  }
+  for (const { file } of [...Object.values(config?.secrets ?? {}), ...Object.values(config?.configs ?? {})]) if (at(file)) lines.push(`t ${at(file)}`);
+  return [...new Set(lines)].sort();
+}
+
 // The COMPOSE_FILE the env files `names` give, COMPOSE_ENV_FILES's list, else the folder's `.env`,
 // in `directory`, the last word of the last file winning, as Compose reads them; null for none.
 const fromEnvFiles = (directory, names) => composeFileIn(envFilesOf(names).map((name) => {
@@ -121,7 +138,7 @@ export function namingReach(env, { directory, file, made = () => {} }) {
 
 // A record of the run's reach from the harness itself, the file `file`: a line of the kind `kind`
 // (scripts/reach-recorder.js), `c` of a container that recorded nothing, or whose record is not
-// read, and `u` of what leaves the reach incomplete.
+// read, `t` of what a container is given of the core, and `u` of what leaves the reach incomplete.
 const mark = (file, why, kind = 'c') => writeFileSync(file, `# ["acceptance/lib/reach.js"]\n${kind} ${why}\n`);
 
 // Such a record in the folder `reach`, of its own.
@@ -252,7 +269,9 @@ export function withReach({ env, directory, folder }) {
       markIn(reach, `the services of ${directory} could not be read: ${String(config.stderr).trim().split('\n').at(-1)}`, 'u');
       return;
     }
-    const { services, kept: inside, untouched } = reachOverride(JSON.parse(config.stdout), { folder: reach });
+    const composed = JSON.parse(config.stdout);
+    for (const line of givenOf(composed)) markIn(reach, line.slice(2), line[0]);
+    const { services, kept: inside, untouched } = reachOverride(composed, { folder: reach });
     const keeping = new Set(inside.map(({ service }) => service));
     for (const name of Object.keys(services)) if (!keeping.has(name)) mkdirSync(join(reach, name), { recursive: true });
     writeFileSync(file, JSON.stringify({ services }));

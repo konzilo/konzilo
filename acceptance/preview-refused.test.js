@@ -19,7 +19,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { ENGINES, openNew } from './lib/editor.js';
+import { ENGINES, openNew, reported } from './lib/editor.js';
 import { framesWhile, isBlank } from './lib/frames.js';
 import { askedOfPage, readOfPage, showing } from './lib/pane-page.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
@@ -330,6 +330,7 @@ describe('a refused block in the live preview', () => {
       inChromium('a tab of the live preview marks the blocks too, and leads nowhere from them', async () => {
         const address = new URL(await paneOf(page).locator('iframe').getAttribute('src')).pathname;
         const tab = await session.context.newPage();
+        session.watch(tab);
         try {
           await tab.goto(`${site.origin.preview}${address}`);
           await tab.getByText(second, { exact: true }).waitFor({ timeout: ON_THE_PAGE });
@@ -355,7 +356,7 @@ describe('a refused block in the live preview', () => {
         assert.match(await note.textContent(), /^The site cannot publish this yet\. What to change:/);
         assert.match(await note.textContent(), /surface/i);
         assert.doesNotMatch(await note.textContent(), /last good/);
-        assert.deepEqual(session.seen.refused, []);
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
       }, { timeout: 300_000 });
     });
   }

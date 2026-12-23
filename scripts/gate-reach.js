@@ -71,22 +71,51 @@ export const PROGRAMS = {
 
 // The sources of the editor's bundle, which a site's web server serves to the browsers of a run:
 // what the web image's Dockerfile copies into its stage `editor`, which builds it, but the
-// manifests its dependencies are installed by.
-export const editorSources = (dockerfile) => copiedBy(dockerfile, 'editor').filter((source) => !['package.json', 'package-lock.json'].includes(source));
+// manifests its dependencies are installed by; or null where that cannot be told.
+export const editorSources = (dockerfile) => copiedBy(dockerfile, 'editor')?.filter((source) => !['package.json', 'package-lock.json'].includes(source)) ?? null;
 
-// What a Dockerfile copies of the tree, in its stage `stage` alone where one is named.
+// The instructions of a Dockerfile that copy nothing of the tree, a RUN's mount apart.
+const COPIES_NOTHING = new Set(['ARG', 'CMD', 'ENTRYPOINT', 'ENV', 'EXPOSE', 'HEALTHCHECK', 'LABEL', 'RUN', 'SHELL', 'STOPSIGNAL', 'USER', 'VOLUME', 'WORKDIR']);
+
+// What a Dockerfile copies of the tree, in its stage `stage` alone where one is named, or null where
+// it has anything this does not read: an instruction not known here, a COPY on more than one line, of
+// a list, a pattern, a variable or a text of its own, or with an option but these, or a RUN that
+// mounts anything but a cache, a secret or a space of its own.
 function copiedBy(dockerfile, stage = null) {
+  const text = String(dockerfile ?? '');
+  if (/^#\s*escape\s*=/im.test(text)) return null;
   const sources = [];
+  const stages = new Set();
   let within = stage === null;
-  for (const line of String(dockerfile ?? '').split('\n')) {
-    const from = /^FROM\s.*\sAS\s+(\S+)\s*$/i.exec(line);
-    if (stage !== null && (from || /^FROM\s/i.test(line))) within = from?.[1] === stage;
-    const copy = within && /^COPY\s+(?!--from)(.+)$/i.exec(line.trim());
-    if (!copy) continue;
-    const words = copy[1].split(/\s+/).filter((word) => !word.startsWith('--'));
-    sources.push(...words.slice(0, -1).map((source) => source.replace(/\/+$/, '')));
+  let lines = [];
+  for (const line of text.split('\n')) {
+    if (/^\s*(?:#|$)/.test(line)) continue;
+    lines.push(line.trim());
+    if (/\\\s*$/.test(line)) continue;
+    const [name, ...words] = lines.join('\n').split(/\s+/);
+    const continued = lines.length > 1;
+    lines = [];
+    const instruction = name.toUpperCase();
+    if (instruction === 'FROM') {
+      const as = words.findIndex((word) => word.toUpperCase() === 'AS');
+      const called = as === -1 ? null : words[as + 1];
+      if (called) stages.add(called);
+      if (stage !== null) within = called === stage;
+    } else if (instruction === 'COPY') {
+      const options = words.filter((word) => word.startsWith('--'));
+      const paths = words.filter((word) => !word.startsWith('--'));
+      if (continued || options.some((option) => !/^--(?:from|chown|chmod|link)(?:=|$)/.test(option))) return null;
+      const from = options.find((option) => option.startsWith('--from='))?.slice('--from='.length);
+      if (from !== undefined) {
+        if (!stages.has(from)) return null;
+        continue;
+      }
+      if (paths.length < 2 || paths.some((path) => /[[\]*?$<"'\\]/.test(path))) return null;
+      if (within) sources.push(...paths.slice(0, -1).map((source) => source.replace(/^\.\//, '').replace(/\/+$/, '') || '.'));
+    } else if (!COPIES_NOTHING.has(instruction)) return null;
+    else if (instruction === 'RUN' && (words.some((word) => /^--mount=/.test(word) && !/^--mount=(?:.*,)?type=(?:cache|secret|tmpfs|ssh)(?:,|$)/.test(word)) || /<<-?\s*["']?[A-Za-z_]/.test(words.join(' ')))) return null;
   }
-  return [...new Set(sources)].sort();
+  return lines.length > 0 ? null : [...new Set(sources)].sort();
 }
 
 const sorted = (set) => [...set].sort();
@@ -94,7 +123,8 @@ const sorted = (set) => [...set].sort();
 // The reach a run's records give, from their lines: { files, lists, trees, unmeasured }, each a
 // sorted list of paths of the tree, `unmeasured` what the records could not follow, which leaves
 // the run with no reach. `editor` is the editor's sources, which a run that drove a browser and
-// started a site in containers reaches, the site's web server serving its bundle; `processes` how
+// started a site in containers reaches, the site's web server serving its bundle, or null where
+// they could not be read; `processes` how
 // many processes wrote a record, and `containers` how many of them ran in a site's containers.
 // `images` is what the core's images hold, all of it reached by a run with a container of theirs that
 // recorded nothing, which `unrecorded` names, or null where it could not be read.
@@ -113,7 +143,10 @@ export function reachFrom(lines, { editor = [], images = [], processes = 1, cont
     else if (kind === 't') trees.add(path);
     else if (kind === 'u') left.add(path);
     else if (kind === 'c') unrecorded.add(path);
-    else if (kind === 'b' && containers > 0) for (const source of editor) trees.add(source);
+    else if (kind === 'b' && containers > 0) {
+      if (editor === null) left.add("the editor's sources, which the web image's Dockerfile names, could not be read, and a browser loaded its bundle");
+      for (const source of editor ?? []) trees.add(source);
+    }
     else if (kind === 'x') {
       files.add(path);
       const program = PROGRAMS[path];
@@ -163,12 +196,13 @@ export function reachedBy(reach, changes) {
 // I/O
 
 // What the core's images hold of the tree in `clone`, by their Dockerfiles, the manifests among it,
-// since the core reads its version there, or null where there is none to read.
+// since the core reads its version there, or null where there is none, or one that cannot be told.
 export function imageSources(clone) {
   try {
-    const sources = readdirSync(join(clone, 'compose'), { withFileTypes: true }).filter((one) => one.isDirectory())
-      .map(({ name }) => join(clone, 'compose', name, 'Dockerfile')).filter((file) => existsSync(file)).flatMap((file) => copiedBy(readFileSync(file, 'utf8')));
-    return sources.length > 0 ? [...new Set(sources)].sort() : null;
+    const each = readdirSync(join(clone, 'compose'), { withFileTypes: true }).filter((one) => one.isDirectory())
+      .map(({ name }) => join(clone, 'compose', name, 'Dockerfile')).filter((file) => existsSync(file)).map((file) => copiedBy(readFileSync(file, 'utf8')));
+    const sources = [...new Set(each.flat())].sort();
+    return sources.length > 0 && !each.includes(null) ? sources : null;
   } catch {
     return null;
   }

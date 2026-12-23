@@ -44,6 +44,9 @@ export function projectOf(config) {
     site: seed.environment?.KONZILO_SITE ?? config.name,
     volumes,
     images: { core: builder.image, forgejo: forgejo.image },
+    // What the site gives its builder: how long it waits for a command, or null where it says
+    // nothing, and how much memory it may hold, in bytes.
+    builder: { limit: builder.environment?.KONZILO_COMMAND_TIME_LIMIT || null, memory: builder.mem_limit ? String(builder.mem_limit) : null },
     builds: Boolean(seed.build),
     forgejo: forgejoVersion,
     hosts,
@@ -109,7 +112,7 @@ export function dockerOf({ folder, env: given = process.env, person }) {
     image, ...command,
   ];
   // The arguments that run a service's command in a container of its own.
-  const serviceRun = (service, command, volumes) => ['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', ...volumes.flatMap((volume) => ['--volume', volume]), service, ...command];
+  const serviceRun = (service, command, { volumes = [], environment = {} }) => ['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', ...volumes.flatMap((volume) => ['--volume', volume]), ...Object.entries(environment).flatMap(([name, value]) => ['--env', `${name}=${value}`]), service, ...command];
   return {
     // The project as `docker compose config` resolves it.
     project() {
@@ -166,11 +169,13 @@ export function dockerOf({ folder, env: given = process.env, person }) {
     backup: (args) => programIn('backup', args),
     // Runs a service's command in a container of its own, which mounts what the service mounts and
     // `volumes`, `input` its standard input, and gives what it wrote.
-    runService: (service, command, { input, volumes = [] } = {}) => must(serviceRun(service, command, volumes), { input }),
+    runService: (service, command, { input, volumes = [] } = {}) => must(serviceRun(service, command, { volumes }), { input }),
     // Starts the same, and gives the child process, its streams piped, so that what it writes is read
     // as it writes it, and so that it can be told that this process has gone by its standard input's
-    // end. `site`: the folder its container has as the site's, where it is another.
-    startService: (service, command, { volumes = [], site } = {}) => spawn('docker', full(serviceRun(service, command, volumes)), { cwd: folder, env: site === undefined ? env : { ...env, KONZILO_SITE_DIR: site }, stdio: stdio() }),
+    // end. `site`: the folder its container has as the site's, where it is another. `settings`: what
+    // the Compose files read beside the project's own. `environment`: what the container's own is
+    // beside the service's.
+    startService: (service, command, { volumes, site, settings = {}, environment } = {}) => spawn('docker', full(serviceRun(service, command, { volumes, environment })), { cwd: folder, env: { ...env, ...settings, ...(site === undefined ? {} : { KONZILO_SITE_DIR: site }) }, stdio: stdio() }),
     // Runs Docker's command `args`, one of the project's where it is Compose's, to its end, whatever its
     // status, while this process goes on: { status, signal, stdout, stderr, error }, as spawnSync()
     // gives it, for a program whose status and output say more than that it failed.

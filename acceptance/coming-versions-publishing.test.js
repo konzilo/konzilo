@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { sourcePost } from '../tests/lib/intake.js';
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, reported } from './lib/editor.js';
 import { keptSignIn, makeSite, seeded, sessionAs } from './lib/site.js';
 
 // The post the coming versions are of, which the demo content publishes.
@@ -157,8 +157,7 @@ describe('the coming versions\' publish status, and their part of the Publishing
         assert.equal(await row(scheduled).getByText('It will be refused').count(), 0);
         assert.equal(await row(scheduled).getByRole('link').textContent(), 'Early lanterns and the library');
         assert.equal(await part(page).locator('tbody tr').count(), 2);
-        assert.deepEqual(session.seen.refused, []);
-        assert.deepEqual(session.seen.outside, []);
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
       } finally {
         await session.browser.close();
       }
@@ -190,8 +189,7 @@ describe('the coming versions\' publish status, and their part of the Publishing
           const { page } = session;
           assert.equal(await page.locator('section[data-coming]').count(), 0);
           assert.equal(await page.getByRole('heading', { name: 'Coming versions' }).count(), 0);
-          assert.deepEqual(session.seen.refused, []);
-          assert.deepEqual(session.seen.outside, []);
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         } finally {
           await session.browser.close();
         }
@@ -284,8 +282,7 @@ describe('the coming versions\' publish status, and their part of the Publishing
           await among.getByText(REFUSAL).waitFor();
           assert.equal(await among.getByRole('link').getAttribute('href'), `#/collections/articles-coming/entries/${FAILED}`);
           assert.equal(await page.locator('table').first().getByRole('link', { name: TITLE, exact: true }).count(), 1, 'the post stands once among the posts');
-          assert.deepEqual(session.seen.refused, []);
-          assert.deepEqual(session.seen.outside, []);
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         } finally {
           await session.browser.close();
         }
@@ -320,8 +317,7 @@ describe('the coming versions\' publish status, and their part of the Publishing
           await editing.getByRole('option', { name: new RegExp(TITLE) }).click();
           assert.equal(await address.inputValue(), `konzilo:${post.id}`, 'and it is the post');
           await address.press('Escape');
-          assert.deepEqual(session.seen.refused, []);
-          assert.deepEqual(session.seen.outside, []);
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         } finally {
           await session.browser.close();
         }

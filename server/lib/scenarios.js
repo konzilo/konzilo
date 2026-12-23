@@ -138,9 +138,9 @@ export function outside(focus, file, part) {
 
 // The releases of this checkout a run builds, in order, by its focus: the candidate, which both
 // files install from, scanned in a run with no focus; and the stand-ins after it the site test's
-// stages reach, never scanned, being no release: the patch, for the update, the budgets' too, the
-// newer major, out as the restore's line makes the site, for the restore and the majors, and the
-// release after that, which does not come up, for the rollback. The live run updates nothing,
+// stages reach, never scanned, being no release: the patch, for the update, the newer major, out as
+// the restore's line makes the site, for the restore and the majors, and for the update the budgets'
+// file times, since it moves the site's data, and the release after that, which does not come up, for the rollback. The live run updates nothing,
 // and the timer's file has its own. `versions` gives each role's version (server/lib/candidate.js),
 // and `file`, where given, the one file, `site`, `budgets` or `timer`, that needs them.
 export function wantedReleases({ focus, versions, file = null }) {
@@ -151,8 +151,8 @@ export function wantedReleases({ focus, versions, file = null }) {
   const measures = files.includes('budgets') && (focus === null || SCENARIOS[focus].part === 'measures');
   return [
     ...(files.length > 0 ? [{ version: versions.this, role: 'candidate', scan: focus === null }] : []),
-    ...((site && reaches('update')) || measures ? [{ version: versions.patch, role: 'patch', scan: false }] : []),
-    ...(site && reaches('restore') ? [{ version: versions.major, role: 'major', scan: false }] : []),
+    ...(site && reaches('update') ? [{ version: versions.patch, role: 'patch', scan: false }] : []),
+    ...((site && reaches('restore')) || measures ? [{ version: versions.major, role: 'major', scan: false }] : []),
     ...(site && reaches('rollback') ? [{ version: versions.after, role: 'after', scan: false }] : []),
   ];
 }

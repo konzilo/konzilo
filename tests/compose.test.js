@@ -18,6 +18,7 @@ import { parse } from 'yaml';
 import { ARRANGEMENT } from '../src/arrangement.js';
 import { policySource } from '../src/local-names.js';
 import { STATUS_ADDRESS } from '../src/service/status-address.js';
+import { MOST_MEMORY } from '../src/trial/room.js';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
 
@@ -555,6 +556,11 @@ test('holds no container to a ceiling on the processor, weighs the background be
   // An update's trial weighs less than the live site's own builds, and the proof of its data's steps
   // as much (ADR 0013).
   for (const [name, weight] of [['trial', 64], ['trial-data', 128], ['trial-forgejo', 128]]) assert.equal(all[name].cpu_shares, weight, name);
+  // It may hold what the builder may, or what the site gives its builder, and the look at the
+  // server's memory counts on as much.
+  assert.equal(all.builder.mem_limit, '3g');
+  assert.equal(all.trial.mem_limit, '${KONZILO_TRIAL_MEMORY:-3g}');
+  assert.equal(MOST_MEMORY, 3 * 1024 ** 3);
   for (const [name, service] of Object.entries(all)) if (!BACKGROUND.includes(name) && !name.startsWith('trial')) assert.equal(service.cpu_shares, 1024, `${name} weighs Docker's default`);
 });
 

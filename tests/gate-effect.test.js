@@ -38,7 +38,9 @@ test('a change to comments, blank lines or layout alone has no effect on a progr
   for (const path of ['src/developer/person.js', 'scripts/gate.js', 'acceptance/lib/site.js', 'compose/seed/seed.js', 'acceptance/lib/feed-stand-in.mjs']) {
     assert.match(without(path, MODULE, after), /comments/);
   }
-  without('src/a.js', 'const a = { b: 1 };\n', 'const a = {\n  b: 1,\n};\n');
+  without('src/a.js', 'const a = { b: 1 };\n', 'const a = {\n  b: 1\n};\n');
+  // Its layout is its spaces and line breaks, and no sign.
+  withEffect('src/a.js', 'const a = { b: 1 };\n', 'const a = {\n  b: 1,\n};\n');
 });
 
 test('a change of one character of code beside a comment has effect', () => {
@@ -65,6 +67,9 @@ test('a program that does not parse, before or after, has effect', () => {
 test('a comment that a tool acts on is code, and so is where it stands', () => {
   withEffect('bin/a.js', '#!/usr/bin/env node\nf();\n', '#!/usr/bin/env -S node --test\nf();\n');
   withEffect('bin/a.js', '#!/usr/bin/env node\nf();\n', 'f();\n');
+  // A system takes the first line as it is written: with a carriage return, it looks for `node\r`.
+  withEffect('bin/a.js', '#!/usr/bin/env node\nf();\n', '#!/usr/bin/env node\r\nf();\n');
+  withEffect('bin/a.js', '#!/usr/bin/env node\nf();\n', '#!/usr/bin/env node \nf();\n');
   for (const [one, other] of [
     ['import(/* @vite-ignore */ a);\n', 'import(a);\n'],
     ['const a = /* @__PURE__ */ f();\n', 'const a = f();\n'],
@@ -82,6 +87,13 @@ test('a comment that a tool acts on is code, and so is where it stands', () => {
   without('bin/a.js', '#!/usr/bin/env node\n// one\nf();\n', '#!/usr/bin/env node\n// two\nf();\n');
 });
 
+test('a parenthesis more or less outside a comment has effect, since a function takes its name by it', () => {
+  withEffect('src/a.js', '(a) = () => {};\n', 'a = () => {};\n');
+  withEffect('src/a.js', '(a) ??= () => {};\n', 'a ??= () => {};\n');
+  withEffect('src/a.js', '({ b: (a) = () => {} } = {});\n', '({ b: a = () => {} } = {});\n');
+  without('src/a.js', '// f(a)\nf(a);\n', '// f(a) and (b)\nf(a);\n');
+});
+
 test("a comment that changes which modules the service's image is told to hold is code", () => {
   // compose/service/files.js reads the names of modules by a pattern, comments among it.
   withEffect('src/a.js', 'f();\n', "f(); // as import('./b.js') does\n");
@@ -96,11 +108,14 @@ test("a site's own files, which are read and changed by their text, have effect 
 
 test('settings whose data are the same have no effect, and any other change of them has', () => {
   const compose = 'services:\n  # The web server.\n  web:\n    image: "caddy"\n    ports: !override\n      - "22:22" # for all\n    user: 017\n    init: yes\n';
-  assert.match(without('compose/compose.yaml', compose, compose.replace('  # The web server.\n', '').replace(' # for all', '').replace('"caddy"', 'caddy')), /comments/);
+  assert.match(without('compose/compose.yaml', compose, compose.replace('  # The web server.\n', '').replace(' # for all', '').replace('user: 017', 'user:   017')), /comments/);
   for (const [from, to] of [['"22:22"', '"22:23"'], ['"22:22"', '22:22'], ['!override', '!reset'], [' !override', ''], ['017', '17'], ['yes', '"yes"'], ['# The', 'The']]) {
     assert.notEqual(compose.replace(from, to), compose, from);
     withEffect('compose/compose.yaml', compose, compose.replace(from, to));
   }
+  // Quoted or not, since Compose's reader takes for a number what this one takes for a text.
+  for (const [from, to] of [['a: "0X1F"\n', 'a: 0X1F\n'], ['a: "0B1"\n', 'a: 0B1\n'], ['a: "caddy"\n', 'a: caddy\n'], ["a: ['0B1']\n", 'a: [0B1]\n'], ['"0B1": a\n', '0B1: a\n']]) withEffect('compose/compose.yaml', from, to);
+  without('compose/compose.yaml', 'a: "caddy"\n', "a: 'caddy'\n");
   withEffect('.github/workflows/linux.yml', 'a: 1\nb: 2\n', 'b: 2\na: 1\n');
   assert.match(withEffect('a.yml', '# a\na: 1\na: 2\n', '# b\na: 1\na: 2\n'), /parse/);
   // A sign in a value is no comment.

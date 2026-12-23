@@ -6,7 +6,7 @@
 // was refused (src/refusals.js); any other reason is the server's own words, in English, and said
 // to be. No mail holds a stack trace: the server's log has it.
 
-import { catalogueFor, text } from '../catalogues.js';
+import { catalogueFor, labelIn, text } from '../catalogues.js';
 import { majorOf } from '../launcher/pick.js';
 import { placeIn, reasonIn, wordsIn } from '../refusals.js';
 
@@ -58,17 +58,35 @@ function ownWords(said) {
   return words.length > LONGEST ? `${words.slice(0, LONGEST).trimEnd()} …` : words;
 }
 
+// The files that are no post's, by the names the editor has for them.
+const EDITORS = { 'settings.json': 'form.settings', 'services.json': 'form.services', 'redirects.json': 'redirects.page' };
+function fileIn(language, { file, refusals }) {
+  if (Object.hasOwn(EDITORS, file)) return text(language, EDITORS[file]);
+  const menu = /^menus\/(.+)\.json$/.exec(file);
+  if (menu) return text(language, 'about.part', { group: text(language, 'form.menus'), part: menu[1] });
+  const dataset = refusals.find((one) => one.dataset)?.dataset;
+  return dataset ? labelIn(dataset.label, language) : file;
+}
+
+// The first few of a refused post's or file's refusals, and how many more it has.
+function refusalsIn(language, refusals = []) {
+  const count = refusals.length - REASONS;
+  return [...refusals.slice(0, REASONS).map((refusal) => refusalIn(language, refusal)), ...(count > 0 ? [text(language, 'updateMail.worseMore', { count })] : [])].join('; ');
+}
+
 // What would be worse with the new version, a line each: `worse` as a TrialFailure has it, the
-// entries of src/trial/verdict.js. What a program said is quoted, and said to be its own words.
+// entries of src/trial/verdict.js, which are the new version's, so that one may be of a kind this has
+// no words for. What a program said is quoted, and said to be its own words.
 function worseIn(language, worse) {
   const say = (name, values) => text(language, name, values);
   const lines = worse.map((one) => {
     if (one.post) {
       const title = one.post.title ?? one.post.address ?? one.post.file;
-      const reasons = (one.refusals ?? []).map((refusal) => refusalIn(language, refusal)).join('; ');
+      const reasons = refusalsIn(language, one.refusals);
       if (!one.missing) return say('updateMail.worsePost', { title, reasons });
       return reasons ? say('updateMail.worseMissingWhy', { title, reasons }) : say('updateMail.worseMissing', { title });
     }
+    if (one.file !== undefined) return say('updateMail.worsePost', { title: fileIn(language, one), reasons: refusalsIn(language, one.refusals) });
     if (one.addresses) {
       const addresses = one.addresses.slice(0, REASONS).join(', ');
       const count = one.addresses.length - REASONS;
@@ -77,14 +95,16 @@ function worseIn(language, worse) {
     if (one.reason) return known(() => wordsIn(language, one.reason), one.reason.reason ?? '');
     if (one.source !== undefined) return say('updateMail.worseSource', { source: one.source, said: ownWords(one.message) ?? '' });
     if (one.rules !== undefined) return say('updateMail.worseRules', { said: ownWords(one.rules) ?? '' });
-    return say(one.data === 'forgejo' ? 'updateMail.worseForgejo' : 'updateMail.worseService', { said: ownWords(one.message) ?? '' });
+    if (one.data === 'forgejo') return say('updateMail.worseForgejo', { said: ownWords(one.message) ?? '' });
+    if (one.data === 'service') return say('updateMail.worseService', { said: ownWords(one.message) ?? '' });
+    return say('updateMail.worseOther');
   }).filter(Boolean);
   return lines.length <= REASONS ? lines : [...lines.slice(0, REASONS), say('updateMail.worseMore', { count: lines.length - REASONS })];
 }
 
-// What of `worse` only the server's own words say, which are for whoever runs the server; the rest
-// the site's editors know from the *Publishing* page.
-const inServersWords = ({ source, rules, data }) => source !== undefined || rules !== undefined || data !== undefined;
+// Whether an entry of `worse` is one the site's editors know, from the *Publishing* page or the site
+// itself; of any other the server's own words, or its log, say what it is, which is for whoever runs it.
+const isEditors = ({ post, file, addresses, reason }) => Boolean(post || file !== undefined || addresses || reason);
 
 // Each kind of mail: `subject`, the name of its subject's text; `own`, the part for its reader, which
 // begins with what the reader has to do, if anything; and `servers`, the part for whoever runs the
@@ -108,7 +128,7 @@ const inServersWords = ({ source, rules, data }) => source !== undefined || rule
 const MAILS = {
   kept: ({ say, news }) => ({ subject: 'updateMail.keptSubject', own: [say('updateMail.nothingToDo'), say('updateMail.kept'), news] }),
   failed: ({ say, how, own, listed, about: { worse, builtIn } }) => {
-    const [editors, servers] = [worse.filter((one) => !inServersWords(one)), worse.filter(inServersWords)].map(listed);
+    const [editors, servers] = [worse.filter(isEditors), worse.filter((one) => !isEditors(one))].map(listed);
     const mends = worse.some(({ refusals }) => refusals?.length > 0);
     const untried = worse.length === 0;
     return {
@@ -120,7 +140,7 @@ const MAILS = {
         ...(editors.length === 0 ? [say('updateMail.whyLast')] : []),
         say(mends ? 'updateMail.mended' : builtIn ? 'updateMail.notAgain' : 'updateMail.notAgainDeveloper'),
       ],
-      servers: [...(untried ? own : servers), how('updateMail.againDo', 'update')],
+      servers: [...(untried ? own : servers), ...(servers.length > 0 ? [how('updateMail.logDo', 'log')] : []), how('updateMail.againDo', 'update')],
     };
   },
   broughtBack: ({ say, how, own, about: { builtIn } }) => ({ subject: 'updateMail.broughtBackSubject', own: [say('updateMail.asBefore'), say('updateMail.broughtBack'), say(builtIn ? 'updateMail.notAgain' : 'updateMail.notAgainDeveloper')], servers: [...own, how('updateMail.againDo', 'update')] }),
