@@ -130,6 +130,7 @@ export function spawnedLines({ program, args = [], cwd = process.cwd(), env = pr
       for (const path of treePathsIn(text, roots)) lines.push(`t ${path}`);
       if (folder) lines.push(`t ${folder}`);
       if (!recorded && /(^|[\s;&|(/])(node|npm|npx)(\s|$)/.test(text)) lines.push(`u a shell started Node with no record of its reach: ${oneLine(text)}`);
+      if (/(^|[\s;&|(/])docker(\s|$)/.test(text)) lines.push(`u a shell started docker, whose words are not read here: ${oneLine(text)}`);
     }
   } else if (NODE_PROGRAMS.has(name) || program === process.execPath || SCRIPT.test(String(program ?? ''))) {
     if (!recorded) lines.push(`u Node started with no record of its reach: ${oneLine([program, ...words].join(' '))}`);

@@ -352,6 +352,13 @@ test('a build other than of one of the core\'s images, and a docker command the 
     ...['ps', 'config', 'exec', 'logs', 'stop', 'start', 'restart', 'kill', 'images', 'top', 'port', 'version', 'pull', 'ls', 'events', 'wait'].map((word) => ['compose', word]), ['compose']]) assert.deepEqual(said(...args), [], args.join(' '));
 });
 
+test('a docker command that a shell runs reaches everything, since only the command line is seen', () => {
+  const env = { NODE_OPTIONS: '--import=/clone/scripts/reach-recorder.js', KONZILO_REACH: '/r' };
+  for (const [program, args] of [['sh', ['-c', 'cd tests && docker run --volume ./fixtures:/f konzilo-builder:x']], ['/bin/sh', ['-c', '/usr/local/bin/docker compose up']]]) assert.match(spawnedLines({ program, args, cwd: '/tmp', env }, ['/clone']).join('\n'), /^u a shell started docker/m);
+  assert.match(spawnedLines({ program: 'docker ps', args: [], cwd: '/tmp', env, shell: true }, ['/clone']).join('\n'), /^u a shell started docker/m);
+  assert.deepEqual(spawnedLines({ program: 'sh', args: ['-c', 'cat docker-notes.txt'], cwd: '/tmp', env }, ['/clone']), []);
+});
+
 test('a path of the tree that a call gives a container by a relative name, or copies into one, is reached', () => {
   const given = { COMPOSE_FILE: 'compose.yaml:/f/konzilo-reach.json' };
   const said = (args, options = {}) => dockerLines(args, given, { roots: ['/clone'], cwd: '/clone', ...options });
