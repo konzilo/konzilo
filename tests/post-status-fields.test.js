@@ -219,6 +219,55 @@ describe('a post that went out at its moment', () => {
   });
 });
 
+// *Clear All* and *Restore Default* in Sveltia's menu of the form give the status group a value of its
+// own, whole, `''` or its default, a draft's, in the place of its fields, and the group's own menu
+// gives the status alone one. The form of a post that stands published draws no choice of a
+// status, so nobody could put it back, and a default saved would take the post off the site, unasked.
+describe('the form of a post that stands published, once its fields are cleared or given their defaults', () => {
+  const RESETS = {
+    'Clear All': (held) => { delete held[STATUS]; delete held['group-status.date']; held['group-status'] = ''; },
+    'Restore Default of the form': (held) => { delete held[STATUS]; delete held['group-status.date']; held['group-status'] = { status: 'draft' }; },
+    'Clear in the group\'s menu': (held) => { held[STATUS] = ''; held['group-status.date'] = ''; },
+    'Restore Default in the group\'s menu': (held) => { held[STATUS] = 'draft'; held['group-status.date'] = ''; },
+  };
+
+  test('holds the status published, as its line says, and nothing over it that would be saved in its place', async () => {
+    for (const [menu, reset] of Object.entries(RESETS)) {
+      service();
+      const form = formOf({ saved: 'published' });
+      reset(form.draft.currentValues._default);
+      const tree = await editor().status(form);
+      assert.deepEqual(lines(tree), ['Published'], menu);
+      const { [STATUS]: status, 'group-status': whole } = form.draft.currentValues._default;
+      assert.deepEqual([status, whole], ['published', undefined], menu);
+    }
+  });
+
+  test('keeps the rest of what was cleared as it was cleared', async () => {
+    service();
+    const form = formOf({ saved: 'published' });
+    Object.assign(form.draft.currentValues._default, { [STATUS]: '', 'group-status.date': '', 'group-name.title': '' });
+    await editor().status(form);
+    assert.deepEqual(form.draft.currentValues._default, { [STATUS]: 'published', 'group-status.date': '', 'group-name.title': '' });
+    assert.equal(form.draft.originalValues._default['group-name.title'], 'The offer', 'what it was opened with stands, so that Sveltia tells it as changed');
+  });
+
+  test('holds it for a post that went out at its moment too, and for no post that is a draft or that waits', async () => {
+    for (const saved of ['draft', 'scheduled', null]) {
+      service({ status: liveStatus('waiting') });
+      const form = formOf({ saved });
+      form.draft.currentValues._default[STATUS] = '';
+      await editor().status(form);
+      assert.equal(form.draft.currentValues._default[STATUS], '', String(saved));
+    }
+    service({ status: liveStatus('live') });
+    const out = formOf({ saved: 'scheduled' });
+    out.draft.currentValues._default[STATUS] = '';
+    await editor().status(out);
+    assert.equal(out.draft.currentValues._default[STATUS], 'published');
+  });
+});
+
 // A published post dated ahead leaves the site until its date (ADR 0031), which a save from its
 // form must not do with no question: the form offers the status no choice that would say so.
 describe('a Save of a post that stands published', () => {

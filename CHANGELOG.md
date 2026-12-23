@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The Compose guide no longer asks a developer on Linux to use Docker Engine. Docker Desktop for Linux has now been tried, with its version 4.103.0: `konzilo new-site`, `dev`, `build`, `run`, `eject` and `up` work there, for user 1000 and for others, also under `umask 077`, and each file is the person's own. Nothing in the commands is changed. (ADR 0011)
 
+### Fixed
+
+- A published post stays published when its form is given its defaults or cleared. After *Restore Default*, in the form's menu or in the menu of *Status and date*, the form still said *Published*, and the next Save made the post a draft: the page left the site, with no question asked, as *Unpublish* asks one. After *Clear All* or *Clear* the Save was stopped for want of a status, which the form of a published post gives no way to choose. (ADR 0098)
+- A coming version still belongs to its post when its form is cleared or given its defaults. *Clear All*, and *Clear* and *Restore Default* on the line that names the post, took the post's name out of it, with no way to put it back, so that once saved it never went out. A coming version saved so before says in its form that its post is no longer there, though it is: begin a new one from the post by *New coming version*. (ADR 0098)
+
 ## [0.43.1] – 2026-12-23
 
 ### Fixed
