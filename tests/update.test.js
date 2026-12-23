@@ -1783,7 +1783,7 @@ test('starts again the programs that read the site\'s folder, as Compose resolve
 
 test('says in its help that it backs up to the destinations, and archives the site only where there are none', () => {
   const help = usageOf('update').replace(/\s+/g, ' ');
-  assert.match(help, /It exits 0 where it updated the site or found it up to date, which its standard output tells apart, updated or up to date, 1 where it refused, having changed nothing, 2 where it was asked wrongly, 3 where the new version did not come up and the previous one runs again, 4 where bringing the previous one back failed too, or the server's disk filled as the site was switched, and 5 where the new version failed its trial, the site as it was\./);
+  assert.match(help, /It exits 0 where it updated the site or found it up to date, which its standard output tells apart, updated or up to date, 1 where it refused, having changed nothing, 2 where it was asked wrongly, 3 where the new version did not come up and the previous one runs again, 4 where bringing the previous one back failed too, or a fault of the server's own, such as a full disk, ended it as the site was switched, and 5 where the new version failed its trial, the site as it was\./);
   assert.match(help, /tries the new version beside the live site, on a copy of it, and goes no further where the site would be the worse for it/);
   assert.match(help, /takes a backup to each of the site's backup destinations, and changes nothing where none took it/);
   // The folder `updates` beside the site's, which is /srv/konzilo/updates on a server the line
