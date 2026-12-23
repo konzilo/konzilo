@@ -17,7 +17,7 @@ import { cmsConfig } from '../src/cms/config.js';
 import { DRAWN_MESSAGE, PLACE_MESSAGE, READY_MESSAGE, SHOW_MESSAGE, STOPPED_MESSAGE } from '../src/cms/preview/paths.js';
 import { siteDescription } from '../src/site-description.js';
 import { declared as twoLanguages } from '../tests/lib/two-languages.js';
-import { ENGINES, openNew } from './lib/editor.js';
+import { ENGINES, openNew, reported } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
 import { drawn, until } from './lib/waits.js';
 
@@ -465,9 +465,8 @@ describe('the preview\'s pane, on a site in two languages', () => {
     assert.equal(await page.getByRole('textbox', { name: 'Title' }).first().inputValue(), 'Två');
   });
 
-  test('breaks no policy, and asks nothing outside', () => {
-    assert.deepEqual(seen.refused, []);
-    assert.deepEqual(seen.errors.filter((one) => !/preview/i.test(one)), []);
+  test('asks nothing outside, breaks no policy and reports no error', () => {
+    assert.deepEqual(reported(seen), { outside: [], refused: [], errors: [] });
   });
 });
 
