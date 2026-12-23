@@ -1107,6 +1107,29 @@ test('marks a new version as stopped only with whether what people saved until t
   }
 });
 
+// By the exit status a person, or a program, tells an update that changed nothing from one that did.
+test('says what runs where a fault that is no full disk ends an update past its switch, and calls it no refusal', async () => {
+  const fault = (words) => Object.assign(new Error(words), { code: words.split(':')[0] });
+  for (const [step, words] of [['record', 'EROFS: read-only file system, open'], ['unmarkUpdate', 'EACCES: permission denied, unlink']]) {
+    const site = standIn({ down: [] });
+    const work = site.server[step];
+    site.server[step] = () => { throw fault(words); };
+    const { said, error } = await updated(site.server);
+    assert.ok(error instanceof UpdateFailure && !error.broughtBack && error.what === 'unfinished', error?.stack);
+    assert.equal(error.message, `the update to Konzilo 0.43.1, at bbbbbbbb, did not finish: ${words}. Konzilo 0.43.1 runs on the site. Once that is put right, konzilo start goes on from the mark the update left, /srv/konzilo/update-unfinished`);
+    assert.match(said.at(-1), /^Error: .*\n {4}at /, 'where it came from is not lost');
+    // The next command finishes it.
+    site.server[step] = work;
+    assert.equal((await started(site.server)).error, undefined, step);
+    assert.deepEqual([site.marked, site.steps.includes('stop'), site.steps.includes('record 0.43.1')], [null, false, true], step);
+  }
+  // Before the switch nothing has changed, and the fault is told as the one it is.
+  const early = standIn();
+  early.server.dataVersions = () => { throw fault('EROFS: read-only file system, open'); };
+  const { error: plain } = await updated(early.server);
+  assert.ok(!(plain instanceof UpdateFailure) && plain.code === 'EROFS' && early.marked === null, plain?.stack);
+});
+
 test('keeps an update that passed where what only saves time, or only looks, fails, and says so', async () => {
   const site = standIn({ 'hand-over': new Error('ENOSPC: no space left on device, write'), lost: new Error('docker compose run failed (125): no such network'), forget: new Error('EPERM: operation not permitted, unlink') });
   const { said, done } = await updated(site.server);

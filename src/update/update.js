@@ -507,7 +507,9 @@ export async function updateSite(server, { tidy = true, ...options } = {}) {
     return done;
   } catch (error) {
     ended = error instanceof TrialFailure || (error instanceof UpdateFailure && error.broughtBack);
-    throw await endOf(server, error);
+    const end = await endOf(server, error);
+    if (end.cause && end !== error) options.log?.(end.cause.stack);
+    throw end;
   } finally {
     if (ended && tidy) server.removeOldImages(options.log ?? (() => {}));
   }

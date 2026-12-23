@@ -110,12 +110,14 @@ async function standsSaid(server, state) {
 
 // What the update on the server of `server` that `error` ended is to end with. Only where no update is
 // marked as unfinished does the site run as before: a full disk there refuses as `room`, wherever it was
-// met, but what a backup's destination says of its own. While one is, a refusal is `unfinished`,
-// whatever it is about, and a full disk a failure by the same name, which says how the site stands.
+// met, but what a backup's destination says of its own, and any other fault is told as the one it is.
+// While one is, a refusal is `unfinished`, whatever it is about, and a fault, of the disk or of anything
+// else, a failure by the same name, which says how the site stands.
 export async function endOf(server, error) {
   const isRefusal = error instanceof UpdateRefusal;
-  const full = isFull(error.message) && (isRefusal ? error.what === 'release' : !(error instanceof Refusal));
-  if (!isRefusal && !full) return error;
+  const isFault = !(error instanceof Refusal);
+  if (!isRefusal && !isFault) return error;
+  const full = isFull(error.message) && (isFault || error.what === 'release');
   let state;
   try {
     state = server.unfinishedUpdate();
@@ -125,5 +127,7 @@ export async function endOf(server, error) {
   if (state === null) return full ? new UpdateRefusal(`the server's disk is full, so nothing is updated: ${lastWords(error)}`, { what: 'room' }) : error;
   if (isRefusal) return Object.assign(error, { what: 'unfinished' });
   const why = lastWords(error).replace(/\.$/, '');
-  return new UpdateFailure(`the update to Konzilo ${state.version}, at ${state.to.slice(0, 8)}, did not finish, since the server's disk is full: ${why}. ${await standsSaid(server, state)}. Once there is room, konzilo start goes on from the mark the update left, ${server.updateMark}`, { broughtBack: false, why, what: 'unfinished' });
+  const failure = new UpdateFailure(`the update to Konzilo ${state.version}, at ${state.to.slice(0, 8)}, did not finish${full ? ', since the server\'s disk is full' : ''}: ${why}. ${await standsSaid(server, state)}. Once ${full ? 'there is room' : 'that is put right'}, konzilo start goes on from the mark the update left, ${server.updateMark}`, { broughtBack: false, why, what: 'unfinished' });
+  if (!full) failure.cause = error;
+  return failure;
 }
