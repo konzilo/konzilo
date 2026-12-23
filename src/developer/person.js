@@ -5,8 +5,9 @@
 // one would be refused each file, and the container runs by the person's user and group IDs instead.
 // Where Docker itself runs as the person, rootless, a container's root is the person, with no more
 // right than theirs, and 1000 is nobody of the computer's. Under user namespaces, as on a server, no
-// ID is the person's, and the image's own stays. Docker Desktop for Linux has not been tried, so the
-// guide asks for Docker Engine there.
+// ID is the person's, and the image's own stays. Docker Desktop for Linux gives the person what a
+// container of any user writes, as on macOS, and does not say so, so that it is taken for a
+// computer's own Docker, run by root, which does no harm there.
 //
 // The work volume, where the site's code is copied, is the image's user's. That user first makes a
 // folder there that anyone may write in, as /tmp is, for the person's copy, so that no container

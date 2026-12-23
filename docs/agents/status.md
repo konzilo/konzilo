@@ -20,7 +20,6 @@ Nothing. A run says here what it builds as it starts, and its close brings this 
 - **On Thomas:**
   - konzilo/konzilo-design#82, a few minutes at the start of 04D, `ready-for-human`, by a guided script the package's first session writes: the first version on npm, and npm's trust in the workflow that publishes the rest, with no token (Thomas, 2026-12-21). The npm organisation `konzilo` exists.
   - #399, the packages under Kntnt that Konzilo's have replaced, deleted last in 04D, `ready-for-human`.
-  - #405, whether Docker Desktop for Linux may be tried on a throwaway runner of GitHub's, which takes his yes to Docker's Subscription Service Agreement; closed without an answer, and opened again by that yes.
   - #307, renaming the repository `konzilo-cms`: `needs-triage`, its package to be given at its triage, and a repository's name is his (`autonomy.md`).
   - The choices each closing comment lists, which he may veto. Package 05, several languages (#129), named its first to look at only here: #203's term slugs per language, #214's and #216's review fixes, and konzilo/konzilo-demo#6's Swedish words.
 - **The demo's lockstep is set aside** for 04C's core release, as it was for those of 04B, 04B2 and 04B3: no site is built until 04D, so the demo stays on its present releases until then (Thomas, 2026-12-20; #350, #360).

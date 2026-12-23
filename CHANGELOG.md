@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The Compose guide no longer asks a developer on Linux to use Docker Engine. Docker Desktop for Linux has now been tried, with its version 4.103.0: `konzilo new-site`, `dev`, `build`, `run`, `eject` and `up` work there, for user 1000 and for others, also under `umask 077`, and each file is the person's own. Nothing in the commands is changed. (ADR 0011)
+
 ## [0.43.1] – 2026-12-23
 
 ### Fixed
