@@ -148,6 +148,8 @@ describe('the link to the live preview', () => {
       await openArticle(page);
       const headline = page.getByRole('textbox', { name: 'Main headline', exact: true });
       await headline.fill(`${ARTICLE_TITLE}, not saved`);
+      // The page beside the form shows what is typed, from the preview's host, before any save.
+      await frameOf(page).getByRole('heading', { level: 1, name: `${ARTICLE_TITLE}, not saved`, exact: true }).waitFor({ timeout: ON_THE_PAGE });
       const question = page.getByRole('alertdialog', { name: 'Leave the form for the live preview?' });
       await linkIn(page).click();
       await question.waitFor();
