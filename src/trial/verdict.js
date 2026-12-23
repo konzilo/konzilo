@@ -90,10 +90,59 @@ export function worseSaid(entry) {
 // The refusals of a build that are no post's, by the file each is of.
 const refusedFiles = (record) => Map.groupBy(record?.refusals ?? [], ({ file }) => file);
 
+// Whether the live site's last build, by its record `live`, read the source the trial did. A builder
+// that was killed as it built left a newer one, with no record of it.
+const sourceRead = (live, trial) => live?.source == null || trial?.source == null || live.source === trial.source;
+
+// Whether the release in use is of the source the trial read: a build's that went well is, and one
+// that failed keeps the release before it, which may be of the same source where only the site's code
+// has changed.
+const sourceInUse = (live, trial) => ((live?.reason ?? null) === null && sourceRead(live, trial)) || (live?.release?.source != null && live.release.source === trial?.source);
+
+// Whether the live site's last build checked every post of the source the trial read, so that what it
+// refused or lacked is known. One that failed before that keeps what the build before it found.
+function checkedAlike(live, trial) {
+  if (sourceInUse(live, trial)) return true;
+  const { reason, stopped, read } = live;
+  const checked = Boolean(stopped) || ['failure.not-built', 'failure.not-released'].includes(reason?.name) || (reason?.name === 'failure.took-too-long' && read === undefined);
+  return checked && sourceRead(live, trial);
+}
+
+// Whether what the trial shows has something live that the release in use has not, let out since by the
+// clock, or taken by the new version where the last build refused it.
+const hasGoneOut = (live, trial) => {
+  const held = live?.release?.held;
+  return held !== undefined && Object.entries(trial?.posts ?? {}).some(([file, { state }]) => state === 'live' && !Object.hasOwn(held, file));
+};
+
+// The addresses every site has, whatever its content.
+const ALWAYS = ['/', '/sitemap.xml', '/robots.txt'];
+
+// Of the addresses the release in use answers, whether one is the site's still, so that a trial
+// without it has lost it: `(address)`. Where the trial read the source that release is of, each is,
+// but what a post that has gone out since may have taken with it: the page of a term the trial says
+// has none, with what is below it, and a document. Where it read another, as the live site's builds
+// have failed since, a person may have taken any of them away, and only what the trial's own
+// record says is there is. `notFound`: the ID of the post the page for addresses not found is made of,
+// which has no page at its own address.
+function stillThere(live, { record, notFound = null }) {
+  if (sourceInUse(live.record, record)) {
+    if (!hasGoneOut(live.record, record)) return () => true;
+    const terms = new Set(Object.values(record.terms ?? {}));
+    const gone = Object.values(live.record.terms ?? {}).filter((address) => address && !terms.has(address));
+    return (address) => !address.startsWith('/documents/') && !gone.some((term) => address.startsWith(term));
+  }
+  const posts = Object.values(record?.posts ?? {}).filter(({ shown, id }) => shown && (notFound === null || id !== notFound));
+  const there = new Set([...ALWAYS, ...posts.map(({ address }) => address), ...Object.values(record?.terms ?? {})]);
+  return (address) => there.has(address);
+}
+
 // What is worse in the trial, an entry each, none where it passes. `live`: the live site's last
 // build, { record, addresses }, `record` null where it has had none, and `addresses` the pages of
 // the release in use. `trial`: the trial's, the same, `addresses` null where it made no site, with
-// `answers(address)`, whether its redirects lead on from an address or say that it is gone for good.
+// `answers(address)`, whether its redirects lead on from an address or say that it is gone for good;
+// `versions`, the version of each file of the source it read, by its path; and `notFound`, the ID
+// of the post its page for addresses not found is made of, or null.
 export function verdictOn({ live, trial }) {
   const worse = [];
   const { reason = null } = trial.record ?? {};
@@ -101,24 +150,32 @@ export function verdictOn({ live, trial }) {
   // post it refused is told of first, which may be why: the site keeps such a post's last version,
   // which the new code then may not build.
   const unbuilt = Boolean(reason) && !sameReason(reason, live.record?.reason);
+  // Where the live site's last build did not check this source, what differs may be a person's doing: a
+  // refusal, after which visitors keep the version accepted last, for something saved since; and a post
+  // that is no longer there, unless its file is as it was. And a change nobody was yet known to have
+  // pushed may be refused for who did.
+  const checked = checkedAlike(live.record, trial.record);
+  const unconfirmed = new Set((live.record?.unconfirmed ?? []).map(({ file }) => file));
+  const standing = (file) => checked || (trial.versions?.[file] !== undefined && trial.versions[file] === live.record.posts[file].version);
   const told = new Set();
   for (const [file, was] of Object.entries(live.record?.posts ?? {})) {
     if (!was.shown && was.state !== 'live') continue;
     const now = trial.record?.posts?.[file];
     const refusals = now?.refusals ?? [];
     const post = { file, title: was.title ?? null, address: was.address ?? null };
-    if (now && isRefused(now) && !isRefused(was)) worse.push({ post, refusals });
+    if (checked && now && isRefused(now) && !isRefused(was) && was.state !== 'unconfirmed' && !unconfirmed.has(file)) worse.push({ post, refusals });
     else if (unbuilt) continue;
-    else if (!now || (was.shown && !now.shown)) worse.push({ post, missing: true, refusals });
+    else if ((!now || (was.shown && !now.shown)) && standing(file)) worse.push({ post, missing: true, refusals });
     else continue;
     told.add(was.address);
   }
   const before = refusedFiles(live.record);
-  for (const [file, refusals] of refusedFiles(trial.record)) if (!before.has(file)) worse.push({ file, refusals });
+  for (const [file, refusals] of checked ? refusedFiles(trial.record) : []) if (!before.has(file) && !unconfirmed.has(file)) worse.push({ file, refusals });
   if (unbuilt) return [...worse, { reason }];
   if (trial.addresses === null) return worse;
   const has = new Set(trial.addresses);
-  const lost = live.addresses.filter((address) => !has.has(address) && !told.has(address) && !has.has(firstPageOf(address)) && !trial.answers(address));
+  const isThere = stillThere(live, trial);
+  const lost = live.addresses.filter((address) => !has.has(address) && isThere(address) && !told.has(address) && !has.has(firstPageOf(address)) && !trial.answers(address));
   return lost.length > 0 ? [...worse, { addresses: lost }] : worse;
 }
 

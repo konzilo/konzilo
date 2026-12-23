@@ -17,9 +17,9 @@ const posts = (given = {}) => ({ 'articles/one.md': post(), 'articles/two.md': p
 const record = (given = {}, more = {}) => ({ reason: null, posts: posts(given), refusals: [], ...more });
 const ADDRESSES = ['/', '/articles/', '/articles/one/', '/articles/two/'];
 
-const entries = ({ live = record(), trial = record(), had = ADDRESSES, has = ADDRESSES, answered = [] } = {}) => verdictOn({
+const entries = ({ live = record(), trial = record(), had = ADDRESSES, has = ADDRESSES, answered = [], ...more } = {}) => verdictOn({
   live: { record: live, addresses: had },
-  trial: { record: trial, addresses: has, answers: (address) => answered.includes(address) },
+  trial: { record: trial, addresses: has, answers: (address) => answered.includes(address), ...more },
 });
 // As the update's log says it.
 const judged = (given) => entries(given).map(worseSaid);
@@ -140,6 +140,95 @@ test('takes a build that made no site for the same named failure as the same, wh
   const unnamed = (reason) => record({}, { reason: { name: null, reason } });
   assert.deepEqual(judged({ live: unnamed('no room'), trial: unnamed('no room'), has: null }), []);
   assert.deepEqual(judged({ live: unnamed('no room'), trial: unnamed('no light'), has: null }), ['no light']);
+});
+
+// The live site's last build may have made no site, while the release in use is of a source before the
+// one it read. What a person has taken away since is no loss, and the new version may be what mends
+// the build.
+const BROKEN = { name: 'failure.not-built', values: {}, reason: 'the site could not be built' };
+const CHECK = { name: 'failure.check-broke', values: {}, reason: 'the check broke' };
+const S1 = 'a'.repeat(40);
+const S2 = 'b'.repeat(40);
+const inUse = (more = {}) => ({ name: 'r1', source: S1, held: { 'articles/one.md': V1, 'articles/two.md': V1 }, ...more });
+const without = (file, given = posts()) => Object.fromEntries(Object.entries(given).filter(([one]) => one !== file));
+
+test('passes a post taken away since the release in use, and its address, where the live site\'s builds have failed since', () => {
+  // The last build read the source without the post, and its design broke.
+  const live = record({}, { reason: BROKEN, source: S2, release: inUse(), posts: without('articles/one.md') });
+  const trial = record({}, { source: S2, posts: without('articles/one.md') });
+  const has = ADDRESSES.filter((one) => one !== '/articles/one/');
+  assert.deepEqual(judged({ live, trial, has, versions: { 'articles/two.md': V1 } }), []);
+  assert.deepEqual(judged({ live: { ...live, source: undefined, release: undefined }, trial, has }), [], 'nor where nothing says which source the release is of');
+  // The last build's check broke, so that its record is of the source before it.
+  const unread = record({}, { reason: CHECK, source: S2, release: inUse() });
+  assert.deepEqual(judged({ live: unread, trial, has, versions: { 'articles/two.md': V1 } }), []);
+  const draft = record({ 'articles/one.md': post({ state: 'off', shown: false, version: V2 }) }, { source: S2 });
+  assert.deepEqual(judged({ live: unread, trial: draft, has, versions: { 'articles/one.md': V2, 'articles/two.md': V1 } }), [], 'or made a draft');
+});
+
+// A builder killed in the middle of each build, as where the memory runs out, records nothing, while
+// the source it left is newer than its last record.
+test('passes a post taken away since a last build that went well, where the source read is another', () => {
+  const live = record({}, { source: S1, release: inUse(), terms: { 'topics/old.json': '/topics/old/' } });
+  const trial = record({}, { source: S2, posts: without('articles/one.md'), terms: {} });
+  assert.deepEqual(judged({ live, trial, had: [...ADDRESSES, '/topics/old/'], has: ADDRESSES.filter((one) => one !== '/articles/one/'), versions: { 'articles/two.md': V1 } }), []);
+});
+
+test('fails one that lacks a post nobody has changed, though the live site\'s builds have failed since', () => {
+  const live = record({}, { reason: CHECK, source: S2, release: inUse() });
+  const versions = { 'articles/one.md': V1, 'articles/two.md': V1 };
+  assert.deepEqual(judged({ live, trial: record({ 'articles/one.md': post({ state: 'off', shown: false }) }, { source: S2 }), versions }), ['articles/one.md, which the live site shows, is no longer there']);
+  assert.deepEqual(judged({ live, trial: record({}, { source: S2, posts: without('articles/one.md') }), versions }), ['articles/one.md, which the live site shows, is no longer there']);
+});
+
+// A save since, such as a rule at the post's own address, may be why it is refused, and visitors keep
+// the version accepted last.
+test('passes a refusal the live site\'s last build did not come to, and fails one it would have made', () => {
+  const versions = { 'articles/one.md': V1, 'articles/two.md': V1 };
+  const settings = { file: 'settings.json', setting: 'colours', reason: 'the setting is not one the site has' };
+  const trial = record({ 'articles/one.md': refused() }, { source: S2, refusals: [settings] });
+  const failed = (reason, more = {}) => record({}, { reason, source: S2, release: inUse(), ...more });
+  const both = ['articles/one.md, which the live site shows, is refused: the headline is too long', 'settings.json, which the live site takes, is refused: the setting is not one the site has'];
+  assert.deepEqual(judged({ live: failed(CHECK), trial, versions }), []);
+  const long = { name: 'failure.took-too-long', values: {}, reason: 'the build took too long' };
+  assert.deepEqual(judged({ live: failed(long, { read: versions }), trial, versions }), []);
+  assert.deepEqual(judged({ live: failed(long), trial, versions }), both, 'as where its design took too long');
+  assert.deepEqual(judged({ live: failed(BROKEN), trial, versions }), both);
+  assert.deepEqual(judged({ live: failed({ name: 'failure.stopped-rows', values: {}, reason: 'the guard stopped it' }, { stopped: { code: 'x' } }), trial, versions }), both);
+  // Nobody has saved since the release in use.
+  assert.deepEqual(judged({ live: failed(CHECK, { release: inUse({ source: S2 }) }), trial, versions }), both);
+});
+
+// Who pushed a change, which its author's role may forbid, comes to be known with time.
+test('passes a refusal of what the live site\'s last build had not confirmed', () => {
+  const live = record({ 'articles/one.md': post({ state: 'unconfirmed' }) }, { unconfirmed: [{ file: 'articles/one.md' }, { file: 'settings.json' }] });
+  const settings = { file: 'settings.json', reason: 'only an Admin may change it' };
+  assert.deepEqual(judged({ live, trial: record({ 'articles/one.md': refused() }, { refusals: [settings] }) }), []);
+  assert.deepEqual(judged({ live, trial: record({}, { posts: without('articles/one.md') }) }), ['articles/one.md, which the live site shows, is no longer there']);
+});
+
+test('fails one without a page of what the trial itself says is there, though the content is not what the release in use shows', () => {
+  const live = record({}, { reason: BROKEN, source: S2, release: inUse(), terms: { 'topics/old.json': '/topics/old/' } });
+  const trial = record({}, { source: S2, terms: { 'topics/new.json': '/topics/new/' } });
+  const had = [...ADDRESSES, '/topics/old/', '/topics/new/'];
+  assert.deepEqual(judged({ live, trial, had, has: [...ADDRESSES, '/topics/new/'] }), [], 'a term no post has any more');
+  assert.deepEqual(judged({ live, trial, had, has: ['/articles/one/'] }), ['3 addresses the live site answers have no page, and nothing leads on from them: /, /articles/two/ and /topics/new/']);
+  assert.deepEqual(judged({ live, trial, had, has: ['/articles/one/'], answered: ['/', '/articles/two/', '/topics/new/'] }), []);
+  // The page for addresses not found is made of a post, which has no page at its own address then.
+  const chosen = record({ 'articles/two.md': post({ id: 'two', address: '/articles/two/' }) }, { source: S2 });
+  assert.deepEqual(judged({ live, trial: chosen, has: ADDRESSES.filter((one) => one !== '/articles/two/'), notFound: 'two' }), []);
+});
+
+// The clock, which lets a scheduled post or a coming version out between the live site's last build and
+// the trial, may take a term's last post with it, and with it the term's page, or a document's last use.
+test('passes a term\'s page and a document that what has gone out since took away', () => {
+  const live = record({ 'articles/three.md': post({ state: 'waiting', shown: false, address: null }) }, { source: S1, release: inUse(), terms: { 'topics/old.json': '/topics/old/' } });
+  const trial = record({ 'articles/three.md': post({ address: '/articles/three/' }) }, { source: S1, terms: {} });
+  const had = [...ADDRESSES, '/documents/prices.pdf', '/feed/', '/topics/old/', '/topics/old/feed/'];
+  assert.deepEqual(judged({ live, trial, had, has: [...ADDRESSES, '/feed/'] }), []);
+  assert.deepEqual(judged({ live, trial, had }), ['/feed/, which the live site answers, has no page, and nothing leads on from it']);
+  assert.deepEqual(judged({ live, trial: { ...trial, terms: live.terms }, had: [...ADDRESSES, '/topics/old/'] }), ['/topics/old/, which the live site answers, has no page, and nothing leads on from it'], 'the trial says that the term has a page');
+  assert.deepEqual(judged({ live, trial: record({}, { source: S1, terms: {} }), had, has: [...ADDRESSES, '/feed/'] }), ['3 addresses the live site answers have no page, and nothing leads on from them: /documents/prices.pdf, /topics/old/ and /topics/old/feed/'], 'nothing has gone out');
 });
 
 // A refused post stays in its last version, which a design that asks for more of it cannot build.
