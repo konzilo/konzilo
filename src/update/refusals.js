@@ -34,7 +34,8 @@ export class UpdateRefusal extends Refusal {
 // previous one was brought back, `broughtBack`, or not. `why` is what stopped bringing it back, alone,
 // by which one that fails again is known (timer-standing.js), or null. `what` is `unfinished`, as a
 // refusal's, where the update was stopped past the switch by something of the server's own, such as a
-// full disk, the site as its message says, which may be well; else null.
+// full disk, the site as its message says, which may be well; else null. Its `cause` is the fault, but
+// for a full disk, for its stack.
 export class UpdateFailure extends Refusal {
   constructor(message, { broughtBack, why = null, what = null }) {
     super(message);

@@ -540,7 +540,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Candidate**: The release of the checkout that the server test makes once an invocation, as a release makes it, and all its files prove, its package as `npm pack` made it, which a release publishes once the server test certifies it (ADR 0107). _Avoid_: build, artefact, release candidate (for the stand-ins the server test makes after it, a patch, a newer major and that major's patch, each a plain version, which no release publishes).
 
-**Raise**: The proof that a release keeps what a site holds: a site made and filled by the release before, taken to the candidate by the path that release knows, on a computer by `npm run raise` and on servers in the server test, and then held to its people, posts, submissions, consent records and files (ADR 0014). _Avoid_: upgrade test, migration test, **Update** (what a site's owner does).
+**Raise**: The proof that a release keeps what a site holds: a site made and filled by the release before, taken to the candidate by the path that release knows, on a computer by `npm run raise` and on servers in the server test, and then held to what it held: its people, its source, its posts, its visitors' records, its backup and its own files (ADR 0014). _Avoid_: upgrade test, migration test, **Update** (what a site's owner does).
 
 **Focused check**: A run of one scenario of the server test, `npm run server -- --focus <scenario>`, on fresh servers, with the setup it needs and nothing after it, which says so and certifies no release (ADR 0107). _Avoid_: quick server test, partial run, smoke test.
 

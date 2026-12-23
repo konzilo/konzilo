@@ -36,5 +36,5 @@ The workflow `Hosted trial` (`.github/workflows/hosted-trial.yml`, ADR 0109) run
 - **On the runners, in the trial:** the acceptance files the plan does not leave on the Mac, each whole, one site at a time a runner.
 - **On the Mac:** the gate, which stays authoritative: the unit suite on macOS and every acceptance file. The files `LOCAL` in `scripts/hosted-plan.js` names, each with why, fail in Linux's engines or over their budgets on a runner and run nowhere else; a change that makes one pass on a runner, twice, takes it out of `LOCAL`.
 - **In the workflow `Linux`:** `npm ci`, the audit, one Markdown reader and the unit suite in Linux, at every push.
-- **On the Mac, at a release:** the installed browsers (`npm run browsers`).
-- **On a throwaway server of the lab:** the server test, for a release (`npm run server`).
+- **On the Mac, at a release:** the installed browsers (`npm run browsers`), and the raise of a site from the release before (`npm run raise`).
+- **On throwaway servers of the lab:** the server test, for a release (`npm run server`).
