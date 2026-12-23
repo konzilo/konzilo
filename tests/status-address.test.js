@@ -161,7 +161,7 @@ describe('the address, as the service for editors answers it', () => {
     for (const method of ['GET', 'HEAD']) {
       const answer = await ask({ method });
       assert.equal(answer.status, 200, method);
-      assert.deepEqual(['content-type', 'cache-control', 'x-content-type-options', 'set-cookie', 'etag'].map((name) => answer.headers.get(name)), ['text/plain; charset=utf-8', 'no-store', 'nosniff', null, null], method);
+      assert.deepEqual(['content-type', 'cache-control', 'set-cookie', 'etag'].map((name) => answer.headers.get(name)), ['text/plain; charset=utf-8', 'no-store', null, null], method);
       assert.equal(await answer.text(), method === 'GET' ? 'ok\n' : '');
     }
   }));

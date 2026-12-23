@@ -110,12 +110,13 @@ const METHODS = 'GET, HEAD';
 
 // The answer to a request at the status address, which anyone may make: `failing()` the names of the
 // checks that fail, as failingChecks() gives them; `now()` the moment, in ms. Plain text, kept by no
-// one, with nothing in it but what statusText() says.
+// one, with nothing in it but what statusText() says; the admin host's own headers the web server
+// adds.
 export function statusAnswer({ failing, now = Date.now }) {
   let held = null;
   return (incoming, outgoing) => {
     incoming.resume();
-    const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+    const headers = { 'cache-control': 'no-store' };
     if (!METHODS.split(', ').includes(incoming.method)) {
       outgoing.writeHead(405, { ...headers, allow: METHODS, 'content-length': 0 });
       return outgoing.end();
