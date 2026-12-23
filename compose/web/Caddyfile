@@ -81,7 +81,8 @@ import hosts_{$KONZILO_WEB_HTTPS:off}
 # as a save, waits while the backup holds the saves, as the web server's own check below tells it
 # each second, for the seconds the backup takes a consistent point of the site, which it bounds
 # well under the minute and a half a request waits here, and then goes through, so that no save
-# fails for a backup (ADR 0099); every other request goes at once. A host's block names what
+# fails for a backup (ADR 0099), and while an update that moves the site's data holds them, about a
+# minute (ADR 0013); every other request goes at once. A host's block names what
 # writes, `@konzilo_write`, since a snippet's matcher would be named again in each place it is put.
 (forgejo_proxy) {
 	reverse_proxy @konzilo_write {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
@@ -98,16 +99,16 @@ import hosts_{$KONZILO_WEB_HTTPS:off}
 	}
 }
 
-# Whether the saves may go to Forgejo: 503 while the backup's hold of them is there for the present
-# second, a file named by that second's Unix time in the volume the backup shares with the web
-# server, which the backup writes a few seconds ahead, so that a hold whose holder is gone ends by
+# Whether the saves may go to Forgejo: 503 while the backup's hold of them, or an update's, is there
+# for the present second, a file named by that second's Unix time in the volume the backup shares with
+# the web server, which each writes a few seconds ahead, so that a hold whose holder is gone ends by
 # itself within seconds; and 200 otherwise, on the loopback alone, locally and on a server alike,
-# for the web server's own checks above (ADR 0099).
+# for the web server's own checks above (ADR 0099, ADR 0013).
 http://127.0.0.1:2081 {
 	bind 127.0.0.1
 	@konzilo_saves_held file {
 		root /srv/backup-control
-		try_files /saves-held-{time.now.unix}
+		try_files /saves-held-{time.now.unix} /update-held-{time.now.unix}
 	}
 	handle @konzilo_saves_held {
 		respond 503
@@ -229,6 +230,24 @@ http://127.0.0.1:2081 {
 				path /_konzilo/consent/*
 				method GET HEAD
 			}
+		}
+		# While an update that moves the site's data holds the saves (ADR 0013), nothing a visitor sends
+		# is taken, a form's message, a consent record or a violation's report, since bringing the
+		# version before it back would lose it: the form says that the message was not sent and may be
+		# sent again, by what a service that does not answer gets it below, and the consent script sends
+		# its record at the visitor's next page.
+		@konzilo_visitors_held {
+			path /_konzilo/*
+			not path /_konzilo/search /_konzilo/search/*
+			not method GET HEAD OPTIONS
+			file {
+				root /srv/backup-control
+				try_files /update-held-{time.now.unix}
+			}
+		}
+		handle @konzilo_visitors_held {
+			header Retry-After 60
+			error 503
 		}
 		handle @konzilo_visitors {
 			request_body {
@@ -373,6 +392,33 @@ http://127.0.0.1:2081 {
 		# /_konzilo/coming-versions (ADR 0098), and what the Redirects page lists, at
 		# /_konzilo/redirects (ADR 0036), from the service, which asks Forgejo who is asking.
 		@service path /_konzilo/status /_konzilo/thumbnail /_konzilo/submissions /_konzilo/submissions/* /_konzilo/mail /_konzilo/personal-data /_konzilo/personal-data.csv /_konzilo/locks /_konzilo/locks/* /_konzilo/revisions /_konzilo/deleted /_konzilo/steps /_konzilo/purge /_konzilo/purge/search /_konzilo/consent-records /_konzilo/consent-records.csv /_konzilo/not-found /_konzilo/not-found/* /_konzilo/searches-without-results /_konzilo/searches-without-results.csv /_konzilo/searches-without-results/* /_konzilo/violations /_konzilo/feeds /_konzilo/feeds/* /_konzilo/sources /_konzilo/sources/* /_konzilo/users /_konzilo/users/* /_konzilo/privacy-texts /_konzilo/titles /_konzilo/documents /_konzilo/coming-versions /_konzilo/shares /_konzilo/shares/* /_konzilo/redirects
+		# Whether an update holds the saves (ADR 0013), which the editor asks and says, and which the web
+		# server answers by itself, whatever of the site is being started again.
+		@update_held file {
+			root /srv/backup-control
+			try_files /update-held-{time.now.unix}
+		}
+		handle /_konzilo/updating {
+			header Content-Type `application/json; charset=utf-8`
+			header Cache-Control no-store
+			respond @update_held `{"updating":true}`
+			respond `{"updating":false}`
+		}
+		# Meanwhile nothing the service would write into its data is taken either, whoever asks: what
+		# writes nothing there goes on, the locks and what the migration steps answer.
+		@service_held {
+			path /_konzilo/*
+			not path /_konzilo/locks /_konzilo/locks/* /_konzilo/steps /_konzilo/purge/search
+			not method GET HEAD OPTIONS
+			file {
+				root /srv/backup-control
+				try_files /update-held-{time.now.unix}
+			}
+		}
+		handle @service_held {
+			header Retry-After 60
+			respond 503
+		}
 		handle @service {
 			reverse_proxy {$KONZILO_PEER_EDITORS:http://editors:4100} {
 				header_up -X-Real-IP

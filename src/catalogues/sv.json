@@ -945,6 +945,7 @@
   "publishing.sourceUnconfirmedDataset": "Datakällan {source}: det gick inte att bekräfta att den senaste ändringen av datamängden {dataset} kommer från datakällan.",
   "publishing.sourcesZone": "Tiderna är i webbläsarens tidszon, {zone}.",
   "publishing.sourcesZoneNotSite": "Tiderna är i webbläsarens tidszon, {zone}, som inte är webbplatsens, {site}.",
+  "updating.notice": "Konzilo uppdateras. Det du sparar nu väntar och sparas när uppdateringen är klar, inom en minut eller två. Om det inte går att spara, spara igen när meddelandet har försvunnit.",
   "publishing.backup": "Säkerhetskopiering",
   "publishing.backupNone": "Webbplatsen har inget mål för säkerhetskopior, så inget av den säkerhetskopieras. Den som driver servern anger ett i serverns inställningar.",
   "publishing.backupFailed": "Säkerhetskopieringen till {destination} misslyckades {at}: {reason}",

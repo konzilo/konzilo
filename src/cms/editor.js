@@ -30,6 +30,7 @@ import { registerPostStatus } from './post-status/register.js';
 import { registerPublishingSets } from './publishing-sets/register.js';
 import { registerStructureField } from './structure/register.js';
 import { registerPublishing } from './publishing/register.js';
+import { registerUpdating } from './updating/notice.js';
 import { registerSubmissions } from './submissions/register.js';
 import { registerMail } from './mail/register.js';
 import { registerPersonalData } from './personal-data/register.js';
@@ -111,6 +112,8 @@ function start() {
   giveGoOnWords({ forgejo: given.backend.base_url, words: say('signIn.goOnToEditor'), lang: languageTag() });
   useComponents(konzilo.components);
   useBodyStyles(konzilo.bodyStyles);
+  // What an update that holds the saves says meanwhile (ADR 0013).
+  registerUpdating();
   // First, so that its check of the lock comes before every other check at Save (ADR 0073).
   const lock = registerLock(CMS);
   const history = registerHistory(CMS, config);
