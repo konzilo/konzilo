@@ -258,6 +258,7 @@ The line, [`konzilo-install.sh`](konzilo-install.sh), prepares the server and in
 8. **The release** the site runs: the newest of the major the site's files name, as `engines.konzilo` in their `package.json`, which Konzilo's command takes into its store, each file checked against its signature, and runs from then on, until `konzilo update` takes another. Files that name no major, or a major with no release, stop the line here, before anything starts, saying why; where they are a site repository's, the next run takes its branch again, so that a fix their developer committed there goes through.
 9. **The secrets**, in `/srv/konzilo/secrets`, readable by `konzilo` and the containers' user alone: the instance's password, the backup's key, and, for an SFTP destination, the backup's SSH key, whose public half it shows, to be let in at the SFTP server, and the SFTP server's host key, whose fingerprint it shows, to be checked against what its provider says.
 10. **The start**, by `konzilo start`, which checks the signatures of the release's images, and the lists of their contents, against that key, and starts nothing where one does not check; with `--restore`, `konzilo restore` first, which checks them the same way before it runs any of them.
+11. **The update timer**, which takes Konzilo's new versions by itself, `KONZILO_AUTO_UPDATE=take` in `server.env`, and what starts and stops it after that setting ([The update timer](#the-update-timer)). A site whose release has no such timer gets none, and the line says what to do.
 
 It then says which DNS records to set, shows the backup's key once, to be kept apart from the server, without which no backup can be read, and for an SFTP destination the backup's SSH key's public half, and says where the first Admin's mail went. A run that stops after it made the key, before it showed it, leaves it to the next run, which shows it at its end.
 
@@ -306,13 +307,54 @@ An update that was stopped, such as by a reboot or a lost SSH connection, or who
 
 An update is made by the release the site ran before it, and so is what these commands do where it was stopped. A site's first update from 0.43.1 or an earlier release is thus made without a trial, as that release makes its updates. The first update from 0.42.0 thus runs 0.42.0's code, whose `konzilo start` and `konzilo update` finish no update and ask nothing: they bring 0.42.0 back, and where the new version had moved the data forward, what was saved since is lost. Where that update was stopped, run the line again before either. It leaves the site as it is, running or not, and gives the commands that keep what was saved, which 0.42.0 takes. An update from 0.43.0 likewise runs 0.43.0's code. Where that update was stopped as it brought 0.43.0 back, `konzilo start` and `konzilo update` ask only while a container of the site runs. With none running they put the backup taken before the update in place of what was saved since, without a word, and so does the line run again, which runs `konzilo start`. So where the site was opened again after that, such as by `konzilo compose start`, and is down, run `konzilo compose up --detach sources-proxy` before any of them. It starts one container, which reads none of the site's data, and they then change nothing, and give the commands of each way on.
 
-One command at a time changes the site. While `konzilo update`, `start`, `import`, `restore` or `eject`, or the line, runs, another changes nothing, exits 1, and says which command runs and since when: run it again once that has ended. A command that was killed holds the site only until what it began in Docker has ended, which it then says, and a restart of the server ends every hold. The file by which the site is held, `/srv/konzilo/site-hold`, stays there all the same: it names the command that held the site last, and by itself holds nothing up.
+One command at a time changes the site, the update timer's own update among them. While `konzilo update`, `start`, `import`, `restore` or `eject`, or the line, runs, another changes nothing, exits 1, and says which command runs and since when: run it again once that has ended. A command that was killed holds the site only until what it began in Docker has ended, which it then says, and a restart of the server ends every hold. The file by which the site is held, `/srv/konzilo/site-hold`, stays there all the same: it names the command that held the site last, and by itself holds nothing up.
 
 Each of these five commands runs as `konzilo`, the account that owns the site's folder: run by another, such as `root`, it changes nothing, writes nothing in that account's home, and gives the whole command to run instead, by `sudo`. What reads the site, such as `konzilo code` or `konzilo compose ps`, runs all the same, and so does the nightly backup. `konzilo restore --list` runs as any account that can read what it needs, such as `root`: the release the site runs, in `konzilo`'s home, `server.env` and Docker. Another is told what it could not read, and the command that works. The `konzilo` command that asks this first is the one the line installs, and an update does not renew it, so on a server installed by 0.43.0 or before, run the line again to have it. For another account's `konzilo restore --list`, update the site as well, since the release the site runs answers it, and 0.43.0 refuses it. Until the line is run again, a refused command still leaves a release in that account's `~/.local/share/konzilo`, which it may remove.
 
 The line, run again over a site that does not run, else meets the mark as `konzilo start` does; one that runs it leaves as it is, saying what is left to do; an import or a restore that has finished takes the mark away. Nothing else reads the mark, a reboot neither, which starts the containers as they were.
 
 A person runs `konzilo update`. It exits 0 where it updated the site or found it up to date, which its standard output says, `updated` or `up to date`; 1 where it refused, having changed nothing; 2 where it was asked wrongly; 3 where the new version did not come up and the previous one runs again; 4 where bringing the previous one back failed too, which a person finishes by hand, as it says; and 5 where the new version failed its trial, the site as it was. Its last line says how many seconds each step took. A trial that was stopped, by Ctrl-C or a kill, ends by itself, and the next `konzilo start` or `konzilo update` removes what it left.
+
+### The update timer
+
+A server the line prepared takes Konzilo's new versions by itself ([ADR 0013](../docs/adr/0013-update-a-site-through-its-repository-and-land-a-security-fix-when-the-suites-pass.md)). Every five minutes, at a second that the server has for its own, the update timer asks the release address what is out. What it then does is its mode:
+
+| Mode | What it takes | Whom it tells |
+| --- | --- | --- |
+| `take`, which the line sets | Each later version of the major the site's files name: a patch, such as 1.4.3 after 1.4.2, at once, and a minor, such as 1.5.0, at night | The site's Admins, by mail, of each update made, and of each that failed |
+| `tell` | Nothing | The site's Admins, by mail, once of each version that waits |
+| `off` | Nothing. The timer does not run, and nothing asks for a new version | Nobody |
+
+To see or change the mode:
+
+1. Sign in to the server.
+2. Run `sudo -u konzilo -i sh -c 'cd site && konzilo auto-update'`, which says the mode, or with `take`, `tell` or `off` after `auto-update`, which sets it.
+
+The command writes `KONZILO_AUTO_UPDATE` in the site's `server.env`, and the server starts or stops the timer as that file changes, so writing the setting there by hand does the same. The line, run again, leaves the mode as it is.
+
+**When.** A minor is taken between 03:00 and 05:00 in the server's time, or within the hours `KONZILO_AUTO_UPDATE_WINDOW` names ([The update timer's settings](#the-update-timers-settings)). `timedatectl` says the server's time zone, and `sudo timedatectl set-timezone Europe/Stockholm` sets it. A minor that waits for the night holds no patch back. A new major is never taken by itself: the Admins are told of it once, and it waits for the site's developer to name it in the site's files, or, on a site of the server's own on the built-in templates, for `konzilo update --major <major>`. Below 1.0.0 the minor is the major, so there only a patch is taken.
+
+**How.** As `konzilo update --release-only` does it, the site's files left as they are, and so with a backup first, a trial beside the site, and the version before brought back where the new one does not come up ([Updating a site on a server](#updating-a-site-on-a-server)). A version that failed on the site is not tried again until a newer one is out or the site's files change; `konzilo update` tries it whenever you ask. A site that is stopped is left alone until it runs. While a command such as `konzilo update` runs on the site, the timer goes away until the next time, and while the timer's own update runs, such a command says so and changes nothing.
+
+**The mails** go to every Admin who can sign in, in the language of the site's editor, through the mail server that `server.env` names for Forgejo:
+
+| When | What it says |
+| --- | --- |
+| An update was made | From which version to which, and where to read what is new |
+| A new version failed its trial, or was brought back | Why, that the site runs as before, and that the version is not tried again by itself |
+| The version before could not be brought back | That the site may be down, and what to do now. The timer goes on trying |
+| Something keeps the update from being made | What it is, and who can put it right: at once where only a person can, such as too little room on the disk, else once it has lasted for a day, and again only where the reason is another |
+| An update was interrupted, and the timer cannot finish it | The command that does |
+| In the mode `tell`, a version waits | How to take it |
+| A new major is out | Who takes it, and how |
+
+A mail that cannot be sent is tried again every five minutes for a week. A server that sends no mail, `KONZILO_FORGEJO_MAIL=false`, takes updates all the same, and tells its journal alone, which has everything the mails say: `sudo journalctl -u konzilo-auto-update`.
+
+**What the timer sends** to the release address is a request for its list, with nothing of the site in it: neither its name nor its version. Where the address does not answer, the timer asks again the next time.
+
+**Room on the disk.** The images of one version of Konzilo take about 3.4 GB. After each update, whether the timer or a person makes it, the server removes the images of every version but the one in use and the one before it, those of a version that failed among them. It removes only images that Konzilo's own releases name, and none that a container uses.
+
+**A server installed before this version** has no update timer. Update the site, and then run the line again, as [Installing a site by one line](#installing-a-site-by-one-line) gives it. It sets the timer up in the mode `take`, unless `server.env` names another, and changes nothing else of the site.
 
 ### A jail against guessing passwords
 
@@ -403,6 +445,15 @@ A local copy runs with the defaults below, and a server sets each in its `server
 | `KONZILO_FIRST_ADMIN_EMAIL` | Empty | The first Admin's e-mail address, where Forgejo mails the link |
 | `KONZILO_RELEASE_ADDRESS` | GitHub's list of Konzilo's releases | The release address a server's site takes its releases from, for Konzilo's command and `konzilo update`, where the environment names none, such as a mirror's, which answers as GitHub's list of releases does ([Konzilo's command on a computer](#konzilos-command-on-a-computer)) |
 | `COMPOSE_FILE` | Empty | The server's own Compose files, apart by colons, which go after the release's and the site's own override, such as a service of the server's own; a path is the site's folder's where it is not absolute |
+
+### The update timer's settings
+
+What [the update timer](#the-update-timer) does, which a server's `server.env` sets, and which no program of the site's own reads. With a value it does not know, the timer takes and asks nothing, and says so in its journal.
+
+| Variable | Default | What it sets |
+|---|---|---|
+| `KONZILO_AUTO_UPDATE` | `take` | The timer's mode: `take`, `tell` or `off`, as `konzilo auto-update` sets it |
+| `KONZILO_AUTO_UPDATE_WINDOW` | `03:00-05:00` | The hours a minor is taken in, two times of the day in the server's time, which may pass midnight, such as `23:00-04:00`; `00:00-24:00` is any hour |
 
 ### The backup's settings
 

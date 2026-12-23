@@ -257,6 +257,8 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       '--backup', 'none',
       '--setting', `COMPOSE_FILE=${PLACES.shared}/server-test.yaml`,
       '--setting', `KONZILO_RELEASE_ADDRESS=${address.address}`,
+      // Nothing but the site itself runs beside a measure.
+      '--setting', 'KONZILO_AUTO_UPDATE=off',
     ], { publicKey: PUBLIC_KEY }));
     assert.equal(installed.status, 0, installed.said);
     run?.mark({ mark: 'reached', file: 'budgets', ...(await reached(remote, THIS)) });
