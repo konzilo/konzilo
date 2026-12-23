@@ -225,7 +225,7 @@ The seed on a server makes no person, keeps no person's key and seeds no demo co
 
 `KONZILO_LAUNCHED=1` has the builder hand each build the launch beside its origin, which has the release load the tag manager the site settings choose ([ADR 0050](../docs/adr/0050-load-a-tag-manager-by-its-container-after-consent-to-statistics.md)); a build without it loads none.
 
-The files editors upload are private, and become public only through a build ([ADR 0022](../docs/adr/0022-make-each-images-master-from-its-original-and-write-images-and-galleries-in-markdown.md)). To see that a site gives no original to anyone without a login, ask Forgejo for one as a stranger, on any computer: `<site>` is the site's name, `KONZILO_SITE`, and `<SHA-256>` what `shasum -a 256` prints of a PDF an editor has uploaded, which is kept byte for byte. It prints `401` or `404`, and never `200`:
+The files editors upload are private, and become public only through a build ([ADR 0022](../docs/adr/0022-make-each-images-master-from-its-original-and-write-images-and-galleries-in-markdown.md)). To see that a site gives no original to anyone without a login, ask Forgejo for one as a stranger, on any computer: `<site>` is the site's name, `KONZILO_SITE`, and `<SHA-256>` what `shasum -a 256` prints of a document an editor has uploaded to the document library, which is kept byte for byte. The command prints `401` or `404`, and never `200`:
 
 ```sh
 curl -s -o /dev/null -w '%{http_code}\n' https://git.cms.example.org/<site>/source.git/info/lfs/objects/<SHA-256>
