@@ -2612,7 +2612,7 @@ tell() {
 	if [ -f "$UNSHOWN/backup-ssh-key" ]; then show_ssh_key; fi
 	printf '\nThe first Admin gets a link by mail to choose a password. If none comes, run:\n  %s\n' "$(as_typed "first-password $(setting KONZILO_FIRST_ADMIN_USERNAME)")"
 	case $(timer_mode) in
-	take) printf 'The server takes new versions of Konzilo by itself, and tells the Admins by mail. Only to be told, or neither:\n  %s\n  %s\n' "$(as_typed 'auto-update tell')" "$(as_typed 'auto-update off')" ;;
+	take) printf 'The server installs new versions of Konzilo by itself, and tells the Admins by mail. To be told only, or to switch that off, run:\n  %s\n  %s\n' "$(as_typed 'auto-update tell')" "$(as_typed 'auto-update off')" ;;
 	*) printf 'Update the site with: %s\n' "$(as_typed update)" ;;
 	esac
 }

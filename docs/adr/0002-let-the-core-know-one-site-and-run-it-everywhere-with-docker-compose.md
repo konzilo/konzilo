@@ -39,7 +39,7 @@ Anyone should be able to run Konzilo on their own machine or server, Kntnt shoul
 - A core that knows one site draws the line between open and closed by itself. The hosting layer becomes a user of the core, so closing it takes nothing from the open part, and a fix in the core reaches both.
 - With a Forgejo per customer (ADR 0004), hosting is many Compose projects. Running it any other way keeps two ways to run Konzilo, which can drift apart.
 - Containers add what Linux users lack: a network per customer, read-only file systems and fewer rights.
-- The local copy runs what the live copy runs, so one acceptance suite proves both.
+- The local copy runs what the site on its server runs, so one acceptance suite proves both.
 - Settings whose defaults are Compose's let another arrangement run the programs as they are, rather than patch their files, and leave Compose as it was. Names chosen by programs alone would hold every program to Compose's network and to a container each.
 - A setting in the site's `.env` reaches whoever runs the core as documented, since Compose is the one arrangement the core ships; a build that took the names alone would reach no one.
 - The ports are published on the loopback alone, but a page on another site can make a name of its own lead to `127.0.0.1`, and a browser then reads what answers there as that page's own origin. Only a host the web server refuses keeps it out, since the browser sends the page's own name. `421` is the status for a request sent to a server that does not answer for its host; a closed connection would say nothing, and look like a fault. The web server logs no request, so it logs no refusal either.
