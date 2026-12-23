@@ -33,9 +33,9 @@
 // KONZILO_CORE, the folder of its Compose files, or the checkout; KONZILO_STORE;
 // KONZILO_RELEASE_ADDRESS, the address it asked; in a site's folder, KONZILO_SITE_DIR, that folder;
 // and, on a server, KONZILO_LAUNCHER_NODE, the Node this runs on, which the install line put there and
-// no update renews, for the release to say where it is behind (src/update/timer-units.js). Every line it writes itself is on standard error, as
-// `konzilo: ` and a diagnostic, and what it will not do exits 1; else it exits as the release's
-// command did.
+// no update renews, for the release to say where it is behind (src/update/timer-units.js). Every line
+// it writes itself is on standard error, as `konzilo: ` and a diagnostic, and what it will not do
+// exits 1; else it exits as the release's command did.
 
 import { spawn } from 'node:child_process';
 import { existsSync, fstatSync, readFileSync, realpathSync } from 'node:fs';

@@ -80,8 +80,8 @@ const keptFile = (store) => join(store, 'listed.json');
 // the store `store` kept where it was of this address and is younger than `maxAge` milliseconds,
 // else the address's own, which the store then keeps. { releases, asked }, `asked` whether the
 // address was asked. `enough(releases)` says of those read so far whether no further page is needed;
-// with none given, every page is read. An AddressSilence where the address does not answer, or answers with what is
-// no list of releases.
+// with none given, every page is read. Without `store`, nothing is kept. An AddressSilence where the
+// address does not answer, or answers with what is no list of releases.
 export async function listedReleases({ address, store, maxAge = 0, enough = () => false, fetch: get = globalThis.fetch, now = Date.now() }) {
   if (store && maxAge > 0 && existsSync(keptFile(store))) {
     try {

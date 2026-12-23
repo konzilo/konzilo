@@ -123,8 +123,8 @@ const keptFile = (store) => join(store, 'listed.json');
 // the store `store` kept where it was of this address and is younger than `maxAge` milliseconds,
 // else the address's own, which the store then keeps. { releases, asked }, `asked` whether the
 // address was asked. `enough(releases)` says of those read so far whether no further page is needed;
-// with none given, every page is read. An AddressSilence where the address does not answer, or answers with what is
-// no list of releases.
+// with none given, every page is read. Without `store`, nothing is kept. An AddressSilence where the
+// address does not answer, or answers with what is no list of releases.
 export async function listedReleases({ address, store, maxAge = 0, enough = () => false, fetch: get = globalThis.fetch, now = Date.now() }) {
   if (store && maxAge > 0 && existsSync(keptFile(store))) {
     try {
@@ -210,9 +210,9 @@ KONZILO_FILE
 // KONZILO_CORE, the folder of its Compose files, or the checkout; KONZILO_STORE;
 // KONZILO_RELEASE_ADDRESS, the address it asked; in a site's folder, KONZILO_SITE_DIR, that folder;
 // and, on a server, KONZILO_LAUNCHER_NODE, the Node this runs on, which the install line put there and
-// no update renews, for the release to say where it is behind (src/update/timer-units.js). Every line it writes itself is on standard error, as
-// `konzilo: ` and a diagnostic, and what it will not do exits 1; else it exits as the release's
-// command did.
+// no update renews, for the release to say where it is behind (src/update/timer-units.js). Every line
+// it writes itself is on standard error, as `konzilo: ` and a diagnostic, and what it will not do
+// exits 1; else it exits as the release's command did.
 
 import { spawn } from 'node:child_process';
 import { existsSync, fstatSync, readFileSync, realpathSync } from 'node:fs';
@@ -478,8 +478,8 @@ import { shownArgument } from './shown-address.js';
 export const CHANGING = Object.freeze(['start', 'update', 'import', 'restore', 'eject']);
 
 // The command of the update timer, which the site's account alone runs too: its tick takes the hold
-// itself, only once there is something to take or to tell, and setting its mode takes none, so that the timer can
-// be stopped while an update runs.
+// itself, only once there is something to take or to tell, and setting its mode takes none, so that
+// the timer can be stopped while an update runs.
 const TIMER = 'auto-update';
 
 // The account that owns the site's folder `folder`: { uid, name }, `name` null where it has none.
