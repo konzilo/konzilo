@@ -1,0 +1,50 @@
+// How the server test's invocation runs the exit test's second half (scripts/server.js, ADR 0014): the
+// import on this machine, server/exit.test.js, once its other files are done, the server the archive
+// came from given back, so that the lab holds nothing while this machine's turn is waited for. The
+// export left the archive in a folder of the invocation's, which goes with its releases.
+//
+// It runs whatever the files before it came to, a release's run among them, since it makes no server
+// and takes no certificate, and is evidence of its own; and a red of it is a red of the run.
+
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+import { takeTurn } from '../../scripts/turn.js';
+import { runFiles } from './files.js';
+import { timerOf } from './record.js';
+
+// Where the export leaves the archive, beside the invocation's `releases`, as makeReleases() and
+// handedReleases() give them (server/lib/release.js, server/lib/candidate.js).
+export const archiveFolder = (releases) => join(dirname(releases.releases), 'exit');
+
+// The file in that folder that says what the site held, written last, so that where it is there the
+// archive is whole.
+export const LEFT = 'left.json';
+
+// Runs `file`, which imports what is in `folder`, after files that came to `before`, as runFiles()
+// gives it, and gives the same of them all, with `exit`, whether the exit test passed, or null where
+// it was never come to. It takes this machine's turn first, by `turn`, and notes how long it waited
+// by itself in the run's record `run`, since the machine's queue is none of the test's own time.
+// `signal` stops the wait, and the file.
+export async function thenExit(before, { file, folder, signal, say, out, run = null, turn = takeTurn }) {
+  const red = (exit) => ({ ...before, success: false, first: before.first ?? 'the export for leaving, which left no archive', exit });
+  if (!existsSync(join(folder, LEFT))) {
+    say('the exit test imports nothing: the export left no archive');
+    return red(existsSync(folder) ? false : null);
+  }
+  const stopped = new Promise((done) => {
+    if (signal?.aborted) done(null);
+    signal?.addEventListener('abort', () => done(null), { once: true });
+  });
+  const held = await timerOf({ file: 'exit', run }).time('wait', 'the turn', () => Promise.race([signal?.aborted ? null : turn(), stopped]));
+  if (!held) return { ...before, success: false, exit: null };
+  process.env.KONZILO_EXIT_ARCHIVE = folder;
+  try {
+    const ran = await runFiles({ files: [file], production: false, signal, say, out });
+    const counts = Object.fromEntries(Object.entries(before.counts).map(([kind, count]) => [kind, count + ran.counts[kind]]));
+    const exit = ran.success && ran.counts.skipped === 0;
+    return { ...before, counts, success: before.success && exit, first: before.first ?? ran.first, exit };
+  } finally {
+    held.release();
+  }
+}
