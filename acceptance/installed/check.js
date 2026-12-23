@@ -48,12 +48,13 @@ export function sourceOf(site) {
 
 // Goes through it all in `session`, a browser at the public site's admin path of `site`, as
 // openEditor() gives one, with `post`, a draft `source`, as sourceOf() gives it, made for it.
-export async function checkIn(session, { site, source, post }) {
+// `signsIn`: how it signs in, through Forgejo's form where nothing else is given.
+export async function checkIn(session, { site, source, post, signsIn = signIn }) {
   const { page, seen } = session;
   const title = `Published in this browser, ${post.id}`;
   const address = `${site.origin.site}/${post.slug}/`;
 
-  await signIn(session, site);
+  await signsIn(session, site);
   await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
 
   // "Entry saved." on screen is no proof, so the repository is asked too.
@@ -69,8 +70,11 @@ export async function checkIn(session, { site, source, post }) {
   await page.evaluate((hash) => {
     window.location.hash = hash;
   }, `#/collections/articles/entries/${post.id}`);
-  await page.getByRole('textbox', { name: 'Working name' }).fill(title);
-  await page.getByRole('textbox', { name: 'Main headline' }).fill(title);
+  // Key by key, as a person types: Playwright's fill() in an installed Firefox sets a field's value by
+  // a script, which React, whose field this is, takes for no change.
+  const headline = page.getByRole('textbox', { name: 'Main headline' });
+  await headline.fill('');
+  await headline.pressSequentially(title, { delay: 30 });
   const words = new RegExp(`^headline: "?${title}"?$`, 'm');
   await saved([words, /^status: "?draft"?$/m], 'the new headline, a draft still');
   assert.equal((await fetch(address)).status, 404, 'a draft is not on the site');

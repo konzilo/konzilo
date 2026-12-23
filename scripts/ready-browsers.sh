@@ -212,15 +212,19 @@ run_wizard() {
 TOTAL_STAGES=3
 local here; here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# ready NAME says whether the browser NAME can be driven, by starting it and ending it.
+# ready NAME says whether the browser NAME can be driven, by starting it and ending it, and leaves
+# what was answered in ANSWER.
+ANSWER=""
 ready() {
   note "Looking whether it is ready. This starts it for a moment, and waits for any test run on this Mac to end."
   local line
   # Its last line is of the browser, and the one before it of the Node it runs on.
   if line=$(node "$here/browsers.js" --ready "$1" | tail -n 1); then
+    ANSWER="$line"
     printf '  %s✓%s %s\n' "$GREEN" "$RESET" "$line"
     return 0
   fi
+  ANSWER="$line"
   warn "${line:-it could not be asked, for the reason above}"
   return 1
 }
@@ -241,6 +245,15 @@ installed() {
   pause
 }
 
+# ready_safari is ready for Safari, which is looked at only while none runs.
+ready_safari() {
+  while ! ready safari; do
+    [[ "$ANSWER" == *"to be quit"* ]] || return 1
+    step "Choose Safari > Quit Safari in the menu bar. Its windows can be opened again afterwards, under History."
+    pause "Quit Safari, and press Enter"
+  done
+}
+
 banner "The browsers a release is checked in"
 
 stage "Google Chrome"
@@ -250,20 +263,21 @@ stage "Firefox"
 installed firefox "Firefox" "https://www.firefox.com/"
 
 stage "Safari: allow it to be driven"
-if ready safari; then
-  pause "Already done. Press Enter to go on"
+if ready_safari; then
+  pause "Its remote automation is allowed already, and nothing more is to be done. Press Enter to go on"
 else
   say "Safari lets no program drive it until an administrator of the Mac allows it, once."
   say "It is driven in a window of its own, which knows nothing of your history or your sign-ins."
   step "Type your password where the next line asks for it. Nothing is shown as you type."
   sudo safaridriver --enable || warn "safaridriver did not say that it is allowed"
-  if ! ready safari; then
+  if ! ready_safari; then
     say "The setting can be made in Safari too:"
     step "Open Safari, and choose Safari > Settings… in the menu bar."
     step "Under Advanced, tick 'Show features for web developers'."
     step "Under Developer, which is there from then on, tick 'Allow remote automation', and confirm."
-    pause "Press Enter once it is ticked"
-    if ! ready safari; then SKIPPED+=("Safari: allow remote automation, under Developer in its settings, and run this script again"); fi
+    step "Quit Safari again."
+    pause "Press Enter once it is ticked, and Safari has been quit"
+    if ! ready_safari; then SKIPPED+=("Safari: allow remote automation, under Developer in its settings, and run this script again"); fi
   fi
   pause
 fi

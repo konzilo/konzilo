@@ -1,6 +1,7 @@
 // What a run in installed browsers came to (scripts/browsers.js, ADR 0014): each browser `passed`,
 // `failed`, with why, or `waits`, with what it waits for, { name, version, outcome, why, seconds },
 // `version` null where it is not installed. One that waits was not checked, and so has not passed.
+// `but`: what is not proved in a browser that passed, where something is not.
 
 export const STATUS = Object.freeze({ passed: 0, failed: 1, waits: 2 });
 
@@ -11,7 +12,7 @@ const count = (results, outcome) => results.filter((one) => one.outcome === outc
 export function toldOf(results, site) {
   const line = (one) => {
     if (one.outcome === 'waits') return `${called(one)}${one.version ? '' : ', not installed'}: waits for ${one.why}`;
-    return `${called(one)}: ${one.outcome === 'passed' ? `passed in ${one.seconds.toFixed(0)} s` : `failed: ${one.why}`}`;
+    return `${called(one)}: ${one.outcome === 'passed' ? `passed in ${one.seconds.toFixed(0)} s${one.but ? `, ${one.but}` : ''}` : `failed: ${one.why}`}`;
   };
   return [
     `sign-in with both factors, a save and a publish in the browsers installed here, against ${site}:`,

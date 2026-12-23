@@ -7,8 +7,9 @@
 // of its own in a temporary folder, which goes with it, beside one that already runs, and Firefox is
 // told to leave an update that waits for its next start alone, since it would be put in under the
 // one that runs. Safari has no such start: safaridriver opens an automation window, which knows
-// nothing of the person's history, sign-ins or settings, beside any window of theirs, and it alone
-// is closed.
+// nothing of the person's history, sign-ins or settings. It opens in the Safari that runs, where one
+// does, so that Safari is driven only where none runs: the one then started is the check's own, and is
+// ended with it, however it stands, so that nothing of it is left on the screen.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -19,6 +20,7 @@ import * as playwright from 'playwright-core';
 
 import { openEditor } from '../lib/editor.js';
 import { freePort } from '../lib/taken-port.js';
+import { signInHanded } from './handed-over.js';
 import { command, openSession } from './webdriver.js';
 
 // The guided script that makes a browser ready where a person has to.
@@ -32,16 +34,30 @@ export class Waiting extends Error {
   }
 }
 
-// How long safaridriver may take to answer once started, and to end once told to.
+// How long safaridriver may take to answer once started.
 const DRIVER_WITHIN = 15_000;
+// How long the Safari it started may take to go by itself once its session is ended, and then once
+// it is told to.
+const GOES_WITHIN = 5000;
+// Safari's own program, wherever macOS keeps it.
+const SAFARI = '/Safari.app/Contents/MacOS/Safari';
 
 const pause = (ms) => new Promise((go) => {
   setTimeout(go, ms);
 });
 
+// The processes that run the program whose path ends with `program`: { pid, automated }, `automated`
+// where a driver had it started.
+const running = (program) => spawnSync('ps', ['-Axww', '-o', 'pid=,command='], { encoding: 'utf8' }).stdout.split('\n').flatMap((line) => {
+  const [, pid, path, rest] = /^\s*(\d+) (\S+)(.*)$/.exec(line) ?? [];
+  return path?.endsWith(program) ? [{ pid: Number(pid), automated: / --automation\b/.test(rest) }] : [];
+});
+
 // A session in Safari, as openSession() gives one, by a safaridriver of its own, `driver`, a program
-// and its arguments, at a port free just now, which ends with the session.
-export async function startSafari({ driver: [program, ...args] = ['/usr/bin/safaridriver'] } = {}) {
+// and its arguments, at a port free just now. The driver and the Safari it had started, `safari`,
+// end with the session, with the run, and where a command is not answered `within` its time.
+export async function startSafari({ driver: [program, ...args] = ['/usr/bin/safaridriver'], safari = SAFARI, within } = {}) {
+  if (running(safari).length > 0) throw new Waiting('the Safari that runs to be quit, since it would be driven in that one');
   const port = await freePort();
   const driver = spawn(program, [...args, '-p', String(port)], { stdio: 'ignore' });
   let ended = null;
@@ -51,17 +67,36 @@ export async function startSafari({ driver: [program, ...args] = ['/usr/bin/safa
   driver.on('exit', (code, signal) => {
     ended ??= new Error(`${program} ended with ${code ?? signal}`);
   });
-  // A driver started here never outlives the run, however the run ends.
-  const endWithRun = () => driver.kill();
-  process.once('exit', endWithRun);
-  const stop = async () => {
-    process.off('exit', endWithRun);
-    if (ended) return;
-    const gone = new Promise((go) => {
-      driver.once('exit', go);
-    });
+  // None ran before, so one that a driver had started is this one's.
+  const tell = (signal) => {
+    const own = running(safari).filter(({ automated }) => automated);
+    for (const { pid } of own) {
+      try {
+        process.kill(pid, signal);
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error;
+      }
+    }
+    return own.length;
+  };
+  // Neither outlives the run, however the run ends.
+  const endWithRun = () => {
     driver.kill();
-    await gone;
+    tell('SIGKILL');
+  };
+  process.once('exit', endWithRun);
+  const stop = async ({ asked = false } = {}) => {
+    if (!ended) {
+      const gone = new Promise((go) => {
+        driver.once('exit', go);
+      });
+      driver.kill();
+      await gone;
+    }
+    for (const signal of [...(asked ? [0] : []), 'SIGTERM', 'SIGKILL']) {
+      for (const deadline = Date.now() + GOES_WITHIN; tell(signal) > 0 && Date.now() < deadline;) await pause(100);
+    }
+    process.off('exit', endWithRun);
   };
 
   const address = `http://127.0.0.1:${port}`;
@@ -73,13 +108,15 @@ export async function startSafari({ driver: [program, ...args] = ['/usr/bin/safa
       if (Date.now() > deadline) throw new Error(`${program} did not answer within ${DRIVER_WITHIN / 1000} s`);
       await pause(100);
     }
-    const session = await openSession(address, { browserName: 'safari' });
+    const session = await openSession(address, { browserName: 'safari' }, { within });
     const close = session.browser.close;
     session.browser.close = async () => {
+      let asked = false;
       try {
         await close();
+        asked = true;
       } finally {
-        await stop();
+        await stop({ asked });
       }
     };
     return { ...session, driver };
@@ -91,7 +128,8 @@ export async function startSafari({ driver: [program, ...args] = ['/usr/bin/safa
 }
 
 // `ready`: opens the browser and ends it, or throws what it waits on. `open`: a session of it at
-// `start`, as openEditor() gives one.
+// `start`, as openEditor() gives one. `signsIn`: how one signs in there, but for Forgejo's form, and
+// `but`: what that leaves unproved, in words that follow `passed`.
 const byPlaywright = (engine, channel, program, env = {}) => {
   const launch = (app) => () => playwright[engine].launch({ channel, executablePath: join(app, 'Contents/MacOS', program), env: { ...process.env, ...env } });
   return {
@@ -106,6 +144,8 @@ export const BROWSERS = Object.freeze({
   safari: {
     name: 'Safari',
     program: 'Safari.app',
+    signsIn: signInHanded,
+    but: 'its session handed over, so that Forgejo\'s sign-in form is not proved there',
     ready: async () => (await startSafari()).browser.close(),
     open: async (app, site, start) => {
       const session = await startSafari();

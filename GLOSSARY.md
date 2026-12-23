@@ -536,7 +536,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Live run**: The part of the acceptance suite run against a live copy, in the server test at each release and, by `npm run server -- --focus live`, on a change to what a site on a server stands on; what needs the machine the site runs on is left out, saying why (ADR 0014). _Avoid_: live test, smoke test, end-to-end test.
 
-**Installed browsers**: Google Chrome, Firefox and Safari as people have them on a Mac, in each of which `npm run browsers` signs in, saves and publishes at a release (ADR 0014); not the engines the acceptance suite runs in, which are Playwright's own builds of Chromium, Firefox and WebKit. One that is not installed, or that a person has not yet allowed to be driven, waits, and has not passed. _Avoid_: real browsers, system browsers.
+**Installed browsers**: Google Chrome, Firefox and Safari as people have them on a Mac, in each of which `npm run browsers` signs in, saves and publishes at a release (ADR 0014); not the engines the acceptance suite runs in, which are Playwright's own builds of Chromium, Firefox and WebKit. One that is not installed, or that a person has not yet allowed to be driven, waits, and has not passed; so does Safari while the person's own runs. _Avoid_: real browsers, system browsers.
 
 **Candidate**: The release of the checkout that the server test makes once an invocation, as a release makes it, and both its files prove, its package as `npm pack` made it, which a release publishes once the server test certifies it (ADR 0107). _Avoid_: build, artefact, release candidate (for the stand-ins the server test makes after it, a patch, a newer major and that major's patch, each a plain version, which no release publishes).
 

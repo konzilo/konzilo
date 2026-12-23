@@ -11,6 +11,9 @@
 // HTTPS, whose certificates each browser checks as it checks any site's, against what this Mac
 // trusts, and whose names it looks up as it looks up any.
 //
+// Into Safari Forgejo's session is handed over, so that the sign-in form itself is not proved there
+// (acceptance/installed/handed-over.js), and Safari waits while the person's own runs.
+//
 // It takes the machine's one turn, touches no profile, window or session of anybody's, and ends by
 // saying of each browser its version and whether it passed, failed, or waits, and then for what and
 // which script says how. It ends with 0 where each passed, 1 where one failed, and 2 where none
@@ -57,7 +60,7 @@ const inEach = async (work) => {
   for (const one of named) {
     const { name, ...browser } = BROWSERS[one];
     const found = foundAt(BROWSERS[one]);
-    const result = { name, version: found?.version ?? null };
+    const result = { name, version: found?.version ?? null, ...(browser.but ? { but: browser.but } : {}) };
     const from = performance.now();
     try {
       if (!found) throw new Waiting('it to be installed');
@@ -96,11 +99,11 @@ if (readyNow.some(({ outcome }) => outcome === 'passed')) {
   try {
     site.up('--build');
     const source = sourceOf(site);
-    results = await inEach(async ({ one, open }, app) => {
+    results = await inEach(async ({ one, open, signsIn }, app) => {
       const post = await source.draft(one);
       const session = await open(app, site, `${site.origin.site}/admin`);
       try {
-        await checkIn(session, { site, source, post });
+        await checkIn(session, { site, source, post, signsIn });
       } finally {
         await session.browser.close();
       }

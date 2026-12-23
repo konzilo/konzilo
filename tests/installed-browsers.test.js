@@ -4,14 +4,16 @@
 // it refuses. Safari's driver is a stand-in's.
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, before, describe, test } from 'node:test';
+import { after, before, beforeEach, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { BROWSERS, chosen, foundAt, GUIDE, startSafari, Waiting } from '../acceptance/installed/browsers.js';
+import { sessionOf } from '../acceptance/installed/handed-over.js';
 import { asLiveResult, STATUS, statusOf, toldOf } from '../acceptance/installed/outcome.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -41,19 +43,35 @@ describe('the browsers a computer has', () => {
 
 describe('Safari\'s driver', () => {
   let folder;
+  // The stand-in for Safari's own program, which no other process has.
+  let safari;
   before(() => {
     folder = mkdtempSync(join(tmpdir(), 'konzilo-safari-'));
+    mkdirSync(join(folder, 'Safari.app/Contents/MacOS'), { recursive: true });
+    safari = join(folder, 'Safari.app/Contents/MacOS/Safari');
+    symlinkSync(process.execPath, safari);
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 
   // A stand-in for safaridriver, started as it is, `-p <port>`, that opens a session or refuses it
-  // with `refusal`, the protocol's word and the driver's own.
-  const standIn = (name, refusal) => {
+  // with `refusal`, the protocol's word and the driver's own. With a session it starts a stand-in
+  // for Safari, a program of its own that outlives it, as macOS starts Safari, and that goes when the
+  // session is ended, but where it is `stuck`: then nothing is answered once the session is open.
+  const standIn = (name, refusal, { stuck = false } = {}) => {
     const file = join(folder, `${name}.mjs`);
     writeFileSync(file, `
+      import { spawn } from 'node:child_process';
+      import { writeFileSync } from 'node:fs';
       import { createServer } from 'node:http';
       const refusal = ${JSON.stringify(refusal ?? null)};
+      let safari;
       createServer((request, response) => {
+        if (request.url === '/session' && !refusal) {
+          safari = spawn(${JSON.stringify(safari)}, ['-e', 'setInterval(() => {}, 1000)', '--', '--automation'], { detached: true, stdio: 'ignore' });
+          writeFileSync(${JSON.stringify(join(folder, `${name}.pid`))}, String(safari.pid));
+        }
+        if (${stuck} && request.url.startsWith('/session/')) return;
+        if (request.method === 'DELETE') safari.kill();
         const [status, value] = request.url === '/session' && refusal ? [500, refusal]
           : request.url === '/session' ? [200, { sessionId: 's1', capabilities: { browserVersion: '27.2' } }]
           : request.url === '/status' ? [200, { ready: true }] : [200, request.url.endsWith('/window') ? 'w1' : null];
@@ -63,6 +81,7 @@ describe('Safari\'s driver', () => {
     `);
     return [process.execPath, file];
   };
+  const safariOf = (name) => Number(readFileSync(join(folder, `${name}.pid`), 'utf8'));
   const runs = (pid) => {
     try {
       process.kill(pid, 0);
@@ -73,26 +92,86 @@ describe('Safari\'s driver', () => {
   };
 
   test('opens a session of its own, and is stopped with it', async () => {
-    const session = await startSafari({ driver: standIn('open') });
+    const session = await startSafari({ driver: standIn('open'), safari });
     assert.equal(session.browser.version(), '27.2');
-    assert.equal(runs(session.driver.pid), true);
+    assert.deepEqual([runs(session.driver.pid), runs(safariOf('open'))], [true, true]);
     await session.browser.close();
-    assert.equal(runs(session.driver.pid), false);
+    assert.deepEqual([runs(session.driver.pid), runs(safariOf('open'))], [false, false]);
+  });
+
+  // A Safari that shows a question of the system's answers its driver nothing, and would stand on
+  // the person's screen for as long as nobody answered it.
+  test('ends the Safari it started, and the driver, where a command is not answered in time', async () => {
+    const from = Date.now();
+    await assert.rejects(startSafari({ driver: standIn('stuck', null, { stuck: true }), safari, within: 500 }), /did not answer GET \/window within 500 ms/);
+    assert.equal(runs(safariOf('stuck')), false);
+    assert.ok(Date.now() - from < 15_000);
+  });
+
+  // An automation window would open in the Safari that runs, which is then nobody's to end but the
+  // person's.
+  test('waits, and starts nothing, where a Safari already runs', async () => {
+    const own = spawn(safari, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+    try {
+      await new Promise((go) => { own.once('spawn', go); });
+      await assert.rejects(startSafari({ driver: standIn('beside'), safari }), (error) => error instanceof Waiting && error.message === `the Safari that runs to be quit, since it would be driven in that one: bash ${GUIDE}`);
+      assert.equal(existsSync(join(folder, 'beside.pid')), false);
+      assert.equal(runs(own.pid), true);
+    } finally {
+      own.kill();
+      await new Promise((go) => { own.once('exit', go); });
+    }
   });
 
   // The words are Apple's own, as safaridriver of Safari 27 gives them.
   test('waits, naming the script, where its remote automation is not allowed', async () => {
     const driver = standIn('refused', { error: 'session not created', message: "Could not create a session: You must enable 'Allow remote automation' in the Developer section of Safari Settings to control Safari via WebDriver." });
-    await assert.rejects(startSafari({ driver }), (error) => error instanceof Waiting && error.message === `its remote automation to be allowed, once: bash ${GUIDE}`);
+    await assert.rejects(startSafari({ driver, safari }), (error) => error instanceof Waiting && error.message === `its remote automation to be allowed, once: bash ${GUIDE}`);
   });
 
   test('fails, and does not wait, where a session is refused for anything else', async () => {
     const driver = standIn('paired', { error: 'session not created', message: 'Could not create a session: The Safari instance is already paired with another WebDriver session.' });
-    await assert.rejects(startSafari({ driver }), (error) => !(error instanceof Waiting) && /already paired/.test(error.message));
+    await assert.rejects(startSafari({ driver, safari }), (error) => !(error instanceof Waiting) && /already paired/.test(error.message));
   });
 
   test('fails where there is no driver to start', async () => {
-    await assert.rejects(startSafari({ driver: [join(folder, 'none')] }), (error) => !(error instanceof Waiting) && /ENOENT/.test(error.message));
+    await assert.rejects(startSafari({ driver: [join(folder, 'none')], safari }), (error) => !(error instanceof Waiting) && /ENOENT/.test(error.message));
+  });
+});
+
+// Safari's sign-in form is never touched, so its session is had by the form's own requests.
+describe('a session of Forgejo\'s to hand over', () => {
+  // A stand-in for Forgejo's sign-in: a password, then a code, the first of which it refuses.
+  let forgejo;
+  let origin;
+  let asked;
+  before(async () => {
+    forgejo = createServer(async (request, response) => {
+      const fields = Object.fromEntries(new URLSearchParams(Buffer.concat(await request.toArray()).toString()));
+      const cookie = request.headers.cookie ?? '';
+      asked.push([request.method, request.url, cookie, fields]);
+      const answer = (status, headers = {}) => response.writeHead(status, headers).end();
+      if (request.method === 'GET') return cookie.includes('session=whole') ? answer(303, { location: '/' }) : answer(200, { 'set-cookie': ['session=none; Path=/; HttpOnly; SameSite=Lax', 'csrf=x; Path=/'] });
+      if (request.url === '/user/login') return fields.password === 'a password' ? answer(303, { location: '/user/two_factor', 'set-cookie': 'session=half; Path=/; HttpOnly; SameSite=Lax' }) : answer(200);
+      return fields.passcode === '222222' ? answer(303, { location: '/', 'set-cookie': ['session=whole; Path=/; HttpOnly; Secure; SameSite=Lax', 'csrf=; Path=/; Max-Age=0'] }) : answer(200);
+    });
+    await new Promise((go) => { forgejo.listen(0, '127.0.0.1', go); });
+    origin = `http://127.0.0.1:${forgejo.address().port}`;
+  });
+  after(() => forgejo.close());
+  beforeEach(() => {
+    asked = [];
+  });
+
+  test('is one signed in with both factors, as cookies a browser can be given', async () => {
+    const codes = ['111111', '222222'];
+    const cookies = await sessionOf(origin, { login: 'berit', password: 'a password', code: () => codes.shift() });
+    assert.deepEqual(cookies, [{ name: 'session', value: 'whole', path: '/', httpOnly: true, secure: true, sameSite: 'Lax' }]);
+    assert.deepEqual(asked.map(([method, url]) => `${method} ${url}`), ['GET /user/login', 'POST /user/login', 'POST /user/two_factor', 'POST /user/two_factor', 'GET /user/login']);
+  });
+
+  test('is none where Forgejo refuses the password, and the password is not told', async () => {
+    await assert.rejects(sessionOf(origin, { login: 'berit', password: 'wrong words', code: () => '222222' }), (error) => /did not sign berit in/.test(error.message) && !error.message.includes('wrong words'));
   });
 });
 
@@ -115,6 +194,12 @@ describe('what a run in installed browsers says at its end', () => {
       '  Firefox 162.0.2: failed: waited 30000 ms in vain for the button "Save"',
       '1 passed, 1 failed, 0 wait',
     ]);
+  });
+
+  test('says of a browser that was handed its session that the sign-in form is not proved there', () => {
+    assert.equal(toldOf([{ ...passed, name: 'Safari', version: '27.2', but: 'its session handed over, so that Forgejo\'s sign-in form is not proved there' }], 'https://example.org')[1], '  Safari 27.2: passed in 41 s, its session handed over, so that Forgejo\'s sign-in form is not proved there');
+    assert.match(BROWSERS.safari.but, /sign-in form is not proved there/);
+    assert.deepEqual([BROWSERS.chrome.but, BROWSERS.firefox.but], [undefined, undefined]);
   });
 
   test('ends well only where every browser passed, and tells one that waits from one that failed', () => {

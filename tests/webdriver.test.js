@@ -26,6 +26,9 @@ const PAGES = {
     <div role="radio" aria-label="Published" id="published"></div>
     <p>Entry <b>saved.</b></p>`,
   'http://git.test/': '<!doctype html><title>Sign in</title><form><input id="user_name"></form>',
+  'http://git.test/search': '<!doctype html><title>Search</title><form><input id="words"></form>',
+  'http://git.test/login': '<!doctype html><title>Sign in</title><form><input id="user_name" value="old"><input id="password" type="password"><button>Sign in</button></form>',
+  'http://git.test/two_factor': '<!doctype html><title>Two factors</title><form><input name="passcode" autocomplete="one-time-code"></form>',
 };
 
 describe('a WebDriver client of the suite\'s own', () => {
@@ -77,6 +80,12 @@ describe('a WebDriver client of the suite\'s own', () => {
       return null;
     }],
     ['GET', /\/url$/, () => held.windows.get(held.current).location.href],
+    ['POST', /\/timeouts$/, () => null],
+    ['POST', /\/cookie$/, ({ cookie }) => {
+      held.cookies.push(cookie);
+      return null;
+    }],
+    ['GET', /\/cookie$/, () => held.cookies],
     ['POST', /\/execute\/sync$/, ({ script, args }) => {
       const window = held.windows.get(held.current);
       if (!window) throw failure('no such window');
@@ -106,6 +115,7 @@ describe('a WebDriver client of the suite\'s own', () => {
         response.end(JSON.stringify({ value }));
       };
       held.asked.push(`${request.method} ${request.url.replace('/session/s1', '')}`);
+      if (held.silent?.test(request.url)) return undefined;
       try {
         const next = held.asked.at(-1).endsWith('/click') ? held.clicks.shift() : undefined;
         if (next) throw failure(next);
@@ -129,7 +139,7 @@ describe('a WebDriver client of the suite\'s own', () => {
     driver.closeAllConnections();
   }));
   beforeEach(() => {
-    held = { windows: new Map([['w1', windowAt('http://editor.test/')]]), current: 'w1', asked: [], elements: new Map(), clicks: [], entered: () => {}, refuses: null, ended: false };
+    held = { windows: new Map([['w1', windowAt('http://editor.test/')]]), current: 'w1', asked: [], elements: new Map(), clicks: [], entered: () => {}, refuses: null, silent: null, cookies: [], ended: false };
   });
 
   const open = () => openSession(address, { browserName: 'safari' });
@@ -210,21 +220,64 @@ describe('a WebDriver client of the suite\'s own', () => {
 
   test('drives a window the page opens beside the page itself, until the window closes itself', async () => {
     const { page, context } = await open();
-    inEditor().querySelector('#sign-in').addEventListener('click', () => held.windows.set('w2', windowAt('http://git.test/')));
+    inEditor().querySelector('#sign-in').addEventListener('click', () => held.windows.set('w2', windowAt('http://git.test/search')));
     const [popup] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: /Forgejo/ }).click()]);
     const closed = popup.waitForEvent('close');
     await popup.waitForURL(/git\.test/);
-    await popup.locator('#user_name').fill('anna');
-    assert.equal(held.windows.get('w2').document.querySelector('#user_name').value, 'anna');
+    await popup.locator('#words').fill('lamps');
+    assert.equal(held.windows.get('w2').document.querySelector('#words').value, 'lamps');
     assert.equal(await page.url(), 'http://editor.test/');
     // The key that sends the form away takes the window with it, before the driver has answered.
     held.entered = () => {
       held.windows.delete('w2');
       throw failure('no such window');
     };
-    await popup.locator('#user_name').press('Enter');
+    await popup.locator('#words').press('Enter');
     await closed;
     assert.equal(await page.url(), 'http://editor.test/');
+  });
+
+  // Safari's AutoFill offers what it knows for a sign-in's fields, takes Enter for a yes, and asks the
+  // person, on their screen, to unlock their passwords. So no such field is ever touched.
+  test('refuses to touch a field that AutoFill knows, or anything in its form', async () => {
+    const { page } = await open();
+    for (const [url, fields] of [['http://git.test/login', ['#user_name', '#password', 'button']], ['http://git.test/two_factor', ['input[name=passcode]']], ['http://git.test/', ['#user_name']]]) {
+      await page.goto(url);
+      for (const css of fields) {
+        const field = page.locator(css);
+        for (const touch of [() => field.click(), () => field.fill('anna'), () => field.press('Enter'), () => field.pressSequentially('anna')]) {
+          await assert.rejects(touch(), /signs in, and is not touched here/, `${url} ${css}`);
+        }
+      }
+    }
+    assert.deepEqual(held.asked.filter((one) => /\/(?:value|clear|click)$/.test(one)), []);
+  });
+
+  test('types key by key after what a field holds, and empties it by filling it with nothing', async () => {
+    const { page } = await open();
+    const name = page.getByRole('textbox', { name: 'Working name' });
+    await name.fill('');
+    await name.pressSequentially('New name', { delay: 30 });
+    assert.equal(held.windows.get('w1').document.querySelector('#name').value, 'New name');
+  });
+
+  test('gives the site shown cookies, and tells which it holds', async () => {
+    const { page, context } = await open();
+    await page.goto('http://git.test/');
+    await context.addCookies([{ name: 'session', value: 'abc', path: '/', httpOnly: true, secure: false, sameSite: 'Lax' }]);
+    assert.deepEqual(held.cookies, [{ name: 'session', value: 'abc', path: '/', httpOnly: true, secure: false, sameSite: 'Lax' }]);
+    assert.deepEqual((await context.cookies()).map(({ name }) => name), ['session']);
+  });
+
+  test('names the command a driver does not answer, and asks it nothing more', async () => {
+    const session = await openSession(address, { browserName: 'safari' }, { within: 300 });
+    held.silent = /\/url$/;
+    await assert.rejects(session.page.goto('http://git.test/'), /the driver did not answer POST \/url within 300 ms/);
+    held.silent = null;
+    const asked = held.asked.length;
+    await assert.rejects(session.page.url(), /did not answer POST \/url/);
+    await assert.rejects(session.browser.close(), /did not answer POST \/url/);
+    assert.equal(held.asked.length, asked);
   });
 
   test('runs a function in the page with what it is given, and gives what it gives', async () => {

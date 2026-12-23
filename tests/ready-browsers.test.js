@@ -19,7 +19,7 @@ describe('the guided script for the installed browsers', () => {
     folder = mkdtempSync(join(tmpdir(), 'konzilo-ready-'));
     mkdirSync(join(folder, 'bin'));
     // A browser is ready once a file bears its name, which is said after the Node the command runs on.
-    standIn('node', 'echo "node: the one it runs on"; if [ -e "$READY/$3" ]; then echo "$3 1.0: ready"; else echo "$3: waits for a person"; exit 2; fi');
+    standIn('node', 'echo "node: the one it runs on"; if [ "$3" = safari ] && [ -e "$READY/runs" ]; then rm "$READY/runs"; echo "Safari 1.0: waits for the Safari that runs to be quit"; exit 2; elif [ -e "$READY/$3" ]; then echo "$3 1.0: ready"; else echo "$3: waits for a person"; exit 2; fi');
     for (const name of ['xdg-open', 'wslview', 'explorer.exe', 'open']) standIn(name, 'echo "open $*" >> "$READY/ran"');
     standIn('sudo', 'echo "sudo $*" >> "$READY/ran"; [ -z "$ALLOWS" ] || : > "$READY/safari"');
   });
@@ -42,7 +42,8 @@ describe('the guided script for the installed browsers', () => {
     isReady('chrome', 'firefox', 'safari');
     const { said, ran } = run();
     assert.deepEqual(ran, []);
-    assert.equal(said.match(/Already done/g).length, 3);
+    assert.equal(said.match(/Already done/g).length, 2);
+    assert.match(said, /remote automation is allowed already, and nothing more is to be done/);
     assert.doesNotMatch(said, /still to do/);
   });
 
@@ -52,6 +53,15 @@ describe('the guided script for the installed browsers', () => {
     assert.deepEqual(ran, ['sudo safaridriver --enable']);
     assert.match(said, /✓ safari 1\.0: ready/);
     assert.doesNotMatch(said, /still to do/);
+  });
+
+  // Whether it is allowed cannot be told before the person's own Safari has been quit.
+  test('asks for a Safari that runs to be quit, and looks again, before anything else is asked', () => {
+    isReady('chrome', 'firefox', 'safari', 'runs');
+    const { said, ran } = run();
+    assert.deepEqual(ran, []);
+    assert.match(said, /to be quit\n.*Quit Safari, and press Enter/s);
+    assert.match(said, /remote automation is allowed already/);
   });
 
   test('opens the page of the browser that is missing, and names at its end what is still to be done', () => {
