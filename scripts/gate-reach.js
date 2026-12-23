@@ -6,7 +6,8 @@
 // What no measure reaches runs every file: the Compose files, a Dockerfile, the Caddyfile, the pins
 // in versions.env, the lock and the dependencies, the harness's shared code, the gate itself and
 // this selection's own code. A file whose run started what the record cannot follow has no reach,
-// and keeps a pass only as the gate keeps one without it (scripts/gate-passes.js).
+// and keeps a pass only as the gate keeps one without it (scripts/gate-passes.js). A change to
+// comments or layout alone is no change, whatever it is in (scripts/gate-effect.js).
 //
 // What the functions above `// I/O` do depends on their arguments alone.
 
@@ -17,6 +18,8 @@ import { hostname } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
+
+import { effectOf, readsByMeaning } from './gate-effect.js';
 
 // What no measure reaches, and so runs every file when it changes: `version` says that a change to
 // package.json or the lock is to the core's version alone, which the record reaches as a file, and
@@ -121,9 +124,9 @@ const ancestors = (path) => {
   return parts.slice(0, -1).map((_, at) => parts.slice(0, at + 1).join('/'));
 };
 
-// What of `changes`, as [{ status, path, version }] from the commit a file passed on, the file's
-// `reach` takes: { always, reached }, `always` the changes no measure reaches, `reached` the paths
-// its run reached. A path changed is reached where the run reached it, or a folder throughout that
+// What of `changes`, as [{ status, path, version, gate, effect }] from the commit a file passed on,
+// the file's `reach` takes: { always, reached }, `always` the changes no measure reaches, `reached`
+// the paths its run reached. A change with no effect is taken by none. A path changed is reached where the run reached it, or a folder throughout that
 // holds it; a path added or removed also where the run listed or looked at a folder that holds it.
 export function reachedBy(reach, changes) {
   const files = new Set(reach.files);
@@ -131,7 +134,8 @@ export function reachedBy(reach, changes) {
   const trees = new Set(reach.trees);
   const always = [];
   const reached = [];
-  for (const { status, path, version = false, gate = false } of changes) {
+  for (const { status, path, version = false, gate = false, effect = true } of changes) {
+    if (!effect) continue;
     if (unmeasured(path, { version, gate })) {
       always.push(path);
       continue;
@@ -241,39 +245,70 @@ export function versionOnly(before, after, path) {
   }
 }
 
+// The texts of git's `objects` in the repository at `cwd`, by their hashes, each null where it is
+// not UTF-8 throughout, or cannot be read.
+function textsOf(objects, cwd) {
+  const texts = new Map();
+  if (objects.length === 0) return texts;
+  const { status, stdout } = spawnSync('git', ['cat-file', '--batch'], { cwd, input: `${objects.join('\n')}\n`, maxBuffer: 256 * 1024 * 1024 });
+  if (status !== 0) return texts;
+  let at = 0;
+  for (const object of objects) {
+    const end = stdout.indexOf('\n', at);
+    const size = / blob (\d+)$/.exec(stdout.toString('latin1', at, end))?.[1];
+    at = end + 1;
+    if (size === undefined) continue;
+    try {
+      texts.set(object, new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(stdout.subarray(at, at + Number(size))));
+    } catch {
+      texts.set(object, null);
+    }
+    at += Number(size) + 1;
+  }
+  return texts;
+}
+
 // What changed from the commit `from` to `to` in the repository at `cwd`: [{ status, path,
-// version }], or null where git cannot tell, as where `from` is no longer there.
-export function changesBetween(cwd, from, to) {
-  const listed = git(['diff', '--name-status', '--no-renames', '-z', from, to], cwd);
+// version, gate, effect }], or null where git cannot tell, as where `from` is no longer there.
+// `effect` is false where comments or layout alone changed, by `parsers`, those installed beside
+// this file unless others are given (scripts/gate-effect.js); a file whose mode changed has effect.
+export function changesBetween(cwd, from, to, { parsers } = {}) {
+  const listed = git(['diff', '--raw', '--no-renames', '--no-abbrev', '-z', from, to], cwd);
   if (listed === null) return null;
+  // Each change as git gives it: `:<mode> <mode> <object> <object> <status>`, then its path.
   const words = listed.split('\0').filter((word) => word !== '');
+  const entries = [];
+  for (let at = 0; at + 1 < words.length; at += 2) {
+    const [was, is, before, after, status] = words[at].slice(1).split(' ');
+    entries.push({ status: status[0], path: words[at + 1], before, after, read: status[0] === 'M' && was === is && readsByMeaning(words[at + 1]) });
+  }
+  const texts = textsOf([...new Set(entries.filter(({ read }) => read).flatMap(({ before, after }) => [before, after]))], cwd);
   // The gate's code on either side: a module it gained or lost is its code too.
   const code = new Set(['from', 'to'].flatMap((side) => gateCode((path) => git(['show', `${side === 'from' ? from : to}:${path}`], cwd))));
   const changes = [];
-  for (let at = 0; at + 1 < words.length; at += 2) {
-    const status = words[at][0];
-    const path = words[at + 1];
+  for (const { status, path, before: was, after: is, read } of entries) {
     let version = false;
     if (status === 'M' && (path === 'package.json' || path === 'package-lock.json')) {
       const before = git(['show', `${from}:${path}`], cwd);
       const after = git(['show', `${to}:${path}`], cwd);
       version = before !== null && after !== null && versionOnly(before, after, path);
     }
-    changes.push({ status, path, version, gate: code.has(path) });
+    const effect = !read || !texts.get(was) || !texts.get(is) || effectOf(path, texts.get(was), texts.get(is), { parsers }).effect;
+    changes.push({ status, path, version, gate: code.has(path), effect });
   }
   return changes;
 }
 
-// What the selection needs of the record's reaches: what changed from each commit a pass with a
-// reach was earned on to `head`, and each such reach, by its hash.
-export function reachInputs({ history, files, cwd, head, store }) {
+// What the selection needs of the tree and of the record's reaches: what changed from each commit a
+// pass was earned on to `head`, told with `parsers`, and each reach a pass has, by its hash.
+export function reachInputs({ history, files, cwd, head, store, parsers }) {
   const changes = {};
   const reaches = {};
   for (const file of files) {
     const pass = history.files[file]?.pass;
-    if (!pass?.reach) continue;
-    if (!(pass.commit in changes)) changes[pass.commit] = changesBetween(cwd, pass.commit, head);
-    if (!(pass.reach in reaches)) reaches[pass.reach] = store.load(pass.reach);
+    if (!pass) continue;
+    if (!(pass.commit in changes)) changes[pass.commit] = changesBetween(cwd, pass.commit, head, { parsers });
+    if (pass.reach && !(pass.reach in reaches)) reaches[pass.reach] = store.load(pass.reach);
   }
   return { changes, reaches };
 }

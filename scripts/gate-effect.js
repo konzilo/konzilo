@@ -24,6 +24,9 @@ const PROGRAM = /\.m?js$/;
 const DOCUMENTS = /\.ya?ml$/;
 const DATA = /\.json$/;
 
+// Whether a file is told by what it means, by its `path`, and not by its text alone.
+export const readsByMeaning = (path) => [PROGRAM, DOCUMENTS, DATA].some((kind) => kind.test(path));
+
 // The parsers the packages installed in `folder` hold: `program(path, text)` gives a program and its
 // comments, `documents(text, version)` the documents of a YAML text. Each throws where its package is
 // not installed or the text does not parse. A package is loaded once it is first asked for, so that
