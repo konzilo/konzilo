@@ -1006,8 +1006,8 @@ function nodeImage(core) {
 export const keptNode = (store, core) => join(store, 'node', nodeImage(core).kept, 'node');
 
 // The releases launchers still running run, by their holds, each hold of a process that has ended
-// removed.
-function heldReleases(store) {
+// removed; without the process `but`'s, where it is given.
+function heldReleases(store, { but = null } = {}) {
   const holds = join(store, 'holds');
   const held = new Set();
   for (const name of existsSync(holds) ? readdirSync(holds).filter((one) => /^\d+$/.test(one)) : []) {
@@ -1015,6 +1015,7 @@ function heldReleases(store) {
       rmSync(join(holds, name), { force: true });
       continue;
     }
+    if (Number(name) === but) continue;
     try {
       const version = readFileSync(join(holds, name), 'utf8').trim();
       if (versionOf(version)) held.add(version);
@@ -1025,13 +1026,12 @@ function heldReleases(store) {
   return held;
 }
 
-// Removes each release that no site's folder runs or ran before, nor an update of it that has not
-// finished took, and that no launcher or update still running holds, that is older than one of its
-// major a folder runs, or, where no folder runs one of its major, that was taken an hour ago or
-// more, so that one another run has just taken stays; a record of a site's folder that is gone; the
-// hold of a process that has ended; and on a server, Node of a release removed.
-export function removeUnused(store) {
-  const staying = heldReleases(store);
+// The releases that stay, { staying, inUse }: `staying`, a set of each one a site's folder runs or ran
+// before, or an update of it that has not finished took, and of those that launchers and updates
+// still running hold, without the process `but`'s, where it is given; `inUse` those a folder runs. The
+// record of a site's folder that is gone goes.
+export function standingReleases(store, { but } = {}) {
+  const staying = heldReleases(store, { but });
   const sites = join(store, 'sites');
   const inUse = [];
   for (const name of existsSync(sites) ? readdirSync(sites).filter((one) => one.endsWith('.json')) : []) {
@@ -1049,6 +1049,16 @@ export function removeUnused(store) {
     for (const version of [record?.release, record?.before, begun]) if (versionOf(version)) staying.add(version);
     if (versionOf(record?.release)) inUse.push(record.release);
   }
+  return { staying, inUse };
+}
+
+// Removes each release that no site's folder runs or ran before, nor an update of it that has not
+// finished took, and that no launcher or update still running holds, that is older than one of its
+// major a folder runs, or, where no folder runs one of its major, that was taken an hour ago or
+// more, so that one another run has just taken stays; a record of a site's folder that is gone; the
+// hold of a process that has ended; and on a server, Node of a release removed.
+export function removeUnused(store) {
+  const { staying, inUse } = standingReleases(store);
   const folder = join(store, 'releases');
   for (const name of existsSync(folder) ? readdirSync(folder) : []) {
     const at = join(folder, name);
