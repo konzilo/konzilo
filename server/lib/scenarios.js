@@ -1,7 +1,8 @@
 // The server test's focused checks: a scenario a developer chooses, `npm run server -- --focus
 // <scenario>`, run on fresh servers with the setup it needs and nothing after it, which certifies
 // no release, and takes no production certificate. A release's run has no focus: every scenario of
-// both files, every sample of every measure, on servers made for it (docs/agents/release.md).
+// the site test and the budgets, every sample of every measure, on servers made for it, with the
+// focused check `timer`, which it leaves out, run beside it (docs/agents/release.md).
 //
 // The site test's stages run in order, each needing those before it, since a later one stands on
 // what they leave: the first Admin, the release in use, the backup, the site on the second server.

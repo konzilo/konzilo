@@ -321,7 +321,7 @@ A server the line prepared takes Konzilo's new versions by itself ([ADR 0013](..
 
 | Mode | What it takes | Whom it tells |
 | --- | --- | --- |
-| `take`, which the line sets | Each later version of the major the site's files name: a patch, such as 1.4.3 after 1.4.2, at once, and a minor, such as 1.5.0, at night | The site's Admins, by mail, of each update made, and of each that failed |
+| `take`, which the line sets | Each later version of the major the site's files name: a patch, such as 1.4.3 after 1.4.2, at once, and a minor, such as 1.5.0, at night | The site's Admins, by mail, of each update made, of each that failed, and of what keeps one from being made |
 | `tell` | Nothing | The site's Admins, by mail, once of each version that waits |
 | `off` | Nothing. The timer does not run, and nothing asks for a new version | Nobody |
 
@@ -336,7 +336,9 @@ The command writes `KONZILO_AUTO_UPDATE` in the site's `server.env`, and the ser
 
 **When.** A minor is taken between 03:00 and 05:00 in the server's time, or within the hours `KONZILO_AUTO_UPDATE_WINDOW` names ([The update timer's settings](#the-update-timers-settings)). `timedatectl` says the server's time zone, and `sudo timedatectl set-timezone Europe/Stockholm` sets it. A minor that waits for the night holds no patch back. A new major is never taken by itself: the Admins are told of it once, and it waits for the site's developer to name it in the site's files, or, on a site of the server's own on the built-in templates, for `konzilo update --major <major>`. Below 1.0.0 the minor is the major, so there only a patch is taken.
 
-**How.** As `konzilo update --release-only` does it, the site's files left as they are, and so with a trial beside the site and a backup first, and the version before brought back where the new one does not come up ([Updating a site on a server](#updating-a-site-on-a-server)). A version that failed on the site is not tried again until a newer one is out or the site's files change; `konzilo update` tries it whenever you ask. A site that is stopped is left alone until it runs. While a command such as `konzilo update` runs on the site, the timer leaves the site alone until its next run, and while the timer's own update runs, such a command says so and changes nothing.
+**How.** As `konzilo update --release-only` does it, the site's files left as they are, and so with a trial beside the site and a backup first, and the version before brought back where the new one does not come up ([Updating a site on a server](#updating-a-site-on-a-server)). A version that failed on the site is not tried again until a newer one is out or the site's files change; `konzilo update` tries it whenever you ask. While a command such as `konzilo update` runs on the site, the timer leaves the site alone until its next run, and while the timer's own update runs, such a command says so and changes nothing. An update that is refused, as where no backup destination answers, is tried again after five minutes, then after ever longer, an hour at the most; a later version is not held up by it.
+
+**A site that is stopped** is left alone until it runs, but for one an update left half way, as where the server was restarted in the middle: the timer finishes that update, or brings the version before it back, though nothing of the site runs. So before you work by hand on a site whose update went wrong, run `konzilo auto-update off`, and `konzilo auto-update take` after. Where the version before cannot be brought back, the timer tries again as seldom as above. After three tries that end alike, or at once where some of the site still answers, it stops trying, touches none of the site's containers, and says at each run in its journal that a person has to see to it.
 
 **The mails** go to every Admin who can sign in, in the language of the site's editor, through the mail server that `server.env` names for Forgejo. Each begins with what the reader has to do, if anything:
 
@@ -344,19 +346,26 @@ The command writes `KONZILO_AUTO_UPDATE` in the site's `server.env`, and the ser
 | --- | --- |
 | An update was made | From which version to which, and where to read what is new |
 | A new version failed its trial, or was brought back | Why, that the site runs as before, and that the version is not tried again by itself |
-| The version before could not be brought back | That the site may be down, and what to do now. The timer goes on trying |
-| Something keeps the update from being made | What it is, and who can put it right: at once where only a person can, such as too little room on the disk; where a trial ends with no clear cause, the third time running; else once it has lasted for a day; and again only where the reason is another |
+| The version before could not be brought back | That the site may be down, and what to do now. Once more where the timer stops trying, and once the site runs again |
+| A restore or an import has not been finished for an hour | That the site may be down, and the command that says how to finish it |
+| Something keeps the update from being made | What it is, and who can put it right: at once where only a person can, such as too little room on the disk; where a trial ends with no clear cause, the third time running; else once updates have been refused for a day, whatever the reasons. Again after a month, or when a newer patch waits |
 | An update was interrupted, and the timer cannot finish it | The command that does |
 | In the mode `tell`, a version waits | How to take it |
 | A new major is out | Who takes it, and how |
+| The release address has not answered for a week | That the site may miss a new version |
+| What the line set up is older than the version in use wants | That the line is to be run again |
 
-A mail that cannot be sent is tried again every five minutes for a week. A server that sends no mail, `KONZILO_FORGEJO_MAIL=false`, takes updates all the same, and tells its journal alone, which has everything the mails say: `sudo journalctl -u konzilo-auto-update`.
+A mail that cannot be sent is tried again every five minutes for a week. So is one to an Admin whom the mail server puts off, and one for which Forgejo, asked who the Admins are, does not answer, where it never has. Else the mail then goes to those it named last. The first Admin in `server.env`, who may have left, gets a mail only where nobody else is known, and then at once only where the site may be down, else after a day. A server that sends no mail, `KONZILO_FORGEJO_MAIL=false`, takes updates all the same, and tells its journal alone, which has everything the mails say: `sudo journalctl -u konzilo-auto-update`.
 
-**What the timer sends** to the release address is a request for its list, with nothing of the site in it: neither its name nor its version. Where the address does not answer, the timer asks again the next time.
+**What the timer sends** to the release address is a request for its list, with nothing of the site in it: neither its name nor its version. Where the address does not answer, the timer asks again the next time, or when the address asks it to.
 
-**Room on the disk.** The images of one version of Konzilo take about 3.4 GB. After each update, whether the timer or a person makes it, the server removes the images of every version but the one in use and the one before it, those of a version that failed among them. It removes only images that Konzilo's own releases name, and none that a container uses.
+GitHub, which is the address unless `KONZILO_RELEASE_ADDRESS` names another, answers 60 such requests an hour from one IP address, and a server makes 12. So no more than five servers should share one, as behind a NAT gateway. Where more do, have one of them keep a copy of the list, as JSON at an address of your own, and name that by `KONZILO_RELEASE_ADDRESS` in each site's `server.env`: the files it names are still fetched from GitHub, and still checked by their signatures.
 
-**A server installed before this version** has no update timer. Update the site, and then run the line again, as [Installing a site by one line](#installing-a-site-by-one-line) gives it. It sets the timer up in the mode `take`, unless `server.env` names another, and changes nothing else of the site.
+**What an update does not renew.** An update renews Konzilo, with Forgejo, Caddy and the Node its programs run on. It does not renew what the line put on the server itself: Docker, the `konzilo` command with a Node of its own, which picks the version to run and starts it, and the timer's units in systemd. Run the line again to renew them, as [Installing a site by one line](#installing-a-site-by-one-line) of the version in use gives it. The Admins get a mail when a version needs the units renewed. That the command's own Node is older than the version in use has, the journal and `konzilo auto-update` say. Ubuntu's own packages are renewed by its unattended upgrades.
+
+**Room on the disk.** The images of one version of Konzilo take about 3.4 GB. After each update, whether the timer or a person makes it, the server removes the images of every version but the one in use and the one before it, those of a version that failed among them, and those of versions it ran before it began to do so. It removes only images that have the names of Konzilo's own, and none that a container uses.
+
+**A server installed before this version** has no update timer. Update the site, and then run the line again, as [Installing a site by one line](#installing-a-site-by-one-line) gives it. It sets the timer up in the mode `take`, unless `server.env` names another, and leaves the site's files, its data and its settings as they are. It writes `/etc/docker/daemon.json` as its own, and where you have changed that file, or the line brings another version of Docker, it restarts Docker, and the site is away for a minute.
 
 ### A jail against guessing passwords
 
@@ -455,7 +464,7 @@ What [the update timer](#the-update-timer) does, which a server's `server.env` s
 | Variable | Default | What it sets |
 |---|---|---|
 | `KONZILO_AUTO_UPDATE` | `take` | The timer's mode: `take`, `tell` or `off`, as `konzilo auto-update` sets it |
-| `KONZILO_AUTO_UPDATE_WINDOW` | `03:00-05:00` | The hours a minor is taken in, two times of the day in the server's time, which may pass midnight, such as `23:00-04:00`; `00:00-24:00` is any hour |
+| `KONZILO_AUTO_UPDATE_WINDOW` | `03:00-05:00` | The hours a minor is taken in, two times of the day in the server's time, at least ten minutes apart, which may pass midnight, such as `23:00-04:00`; `00:00-24:00` is any hour |
 
 ### The backup's settings
 
