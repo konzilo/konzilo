@@ -23,7 +23,10 @@
 //   on the preview's host from the share's build, which the builder writes, read-only, and it alone
 //   sets a cookie, the share's (ADR 0032). It shows an Admin who has a role on the site, and asks
 //   the accounts' own program to add a colleague or send them a new link (ADR 0008). It gives an
-//   Admin the suggested privacy texts, made from what the site runs with (ADR 0052). It has
+//   Admin the suggested privacy texts, made from what the site runs with (ADR 0052). It answers
+//   anyone at the site's status address whether all is well with the site, naming what fails and
+//   nothing of the content, for which it asks each program now and then whether it answers
+//   (ADR 0003). It has
 //   a credential that can only read the source repository, one that can only read who is an
 //   Admin, a read-only token of the instance's account, by which it reads who pushed what, and
 //   the feed reader's, which writes the posts made from a feed, and each data source's, which
@@ -64,6 +67,7 @@ import { mailDelivery } from '../src/service/mail-delivery.js';
 import { notFoundLog } from '../src/service/not-found.js';
 import { retentionDuty } from '../src/service/retention.js';
 import { searchesWithoutResults } from '../src/service/searches-without-results.js';
+import { programWatch } from '../src/service/status-address.js';
 import { siteSteps } from '../src/service/steps.js';
 import { openStore, STORE_FILE } from '../src/service/store.js';
 import { thumbnails } from '../src/service/thumbnails.js';
@@ -116,7 +120,10 @@ const SHARE_REQUESTS_FILE = join('/control', SHARE_REQUESTS);
 // holds the saves, while which the feed reader and the data sources write nothing (ADR 0099).
 const BACKUP_CONTROL = '/backup-control';
 
-const { forgejo: FORGEJO, typesense: TYPESENSE, secrets, listen } = arrangement();
+// How often the service asks each program whether it answers, in milliseconds, for the status address.
+const PROGRAMS_LOOK_EVERY = 10_000;
+
+const { forgejo: FORGEJO, typesense: TYPESENSE, web: WEB, secrets, listen } = arrangement();
 
 // A request answered, or 500 where the service broke, which it says in its own log, with nothing
 // of the request, by a server that keeps an idle connection longer than the web server does.
@@ -226,6 +233,14 @@ function editors(store) {
   // What hands each mail to the adapter an Admin chose, the forms' submissions and a personal share
   // link alike.
   const deliver = mailDelivery();
+  // The programs the status address tells of, each by its own health check, the two whose networks
+  // this role is not in through the web server, so that one is told too when the web server is gone
+  // from the site's network.
+  const programs = programWatch({ addresses: { forgejo: `${FORGEJO}/api/healthz`, typesense: `${TYPESENSE}/health`, visitors: `${WEB}/visitors`, preview: `${WEB}/preview` } });
+  const lookAtPrograms = () => void programs.look();
+  lookAtPrograms();
+  setInterval(lookAtPrograms, PROGRAMS_LOOK_EVERY).unref();
+
   const service = editorsService({
     forgejo: FORGEJO,
     repository,
@@ -253,6 +268,7 @@ function editors(store) {
     steps: siteSteps({ siteFolder: '/site', site: described }),
     // How the site's backup stands, which it shows Admins (ADR 0099).
     backup: () => backupStateIn(BACKUP_CONTROL),
+    programs: programs.since,
     feeds,
     sources,
     releases: RELEASES,

@@ -276,7 +276,9 @@ export function consentClient({ name = 'konzilo-consent', months = 12, domain = 
   const unsent = (value) => (Array.isArray(value?.unsent) ? value.unsent : []);
   // The record of a choice, sent to the endpoint without waiting for it.
   // Once the endpoint has stored it, it no longer waits beside the choice;
-  // every other record that waits still does. A page without the registry
+  // every other record that waits still does. One the server asks to come
+  // back with, by 503, as while an update holds what would be written,
+  // waits for the next page view, however often it is sent. A page without the registry
   // has nothing a record could name. An objection alone is no choice, and
   // sends none.
   const sending = typeof records === 'string' && typeof fetch === 'function' && typeof registry.revision === 'string' && typeof registry.language === 'string';
@@ -287,12 +289,17 @@ export function consentClient({ name = 'konzilo-consent', months = 12, domain = 
       const left = unsent(now).filter((other) => other.id !== record.id || other.chosen !== record.chosen);
       keep(left.length > 0 ? { ...own(now), unsent: left } : own(now));
     };
+    const waits = () => {
+      const now = kept();
+      if (now && !unsent(now).some((other) => other.id === record.id && other.chosen === record.chosen)) keep({ ...own(now), unsent: [...unsent(now), record] });
+    };
     // The answer's body is read, so that the request ends: a browser keeps
     // one whose body nobody reads open.
     try {
       fetch(records, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(record), keepalive: true })
         .then((answer) => {
           if (answer.status === 204) stored();
+          if (answer.status === 503) waits();
           return answer.text();
         })
         .catch(() => {});

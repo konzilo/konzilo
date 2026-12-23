@@ -29,7 +29,7 @@ export const hasSignedIn = (user) => Date.parse(user?.last_login ?? '') > 0;
 //
 // Gives { add(colleague), setRole(login, role), remove(login), removed(), restore(login, role),
 // delete(login, typed), sendLink(login), firstAdmin(colleague) }, each with what came of it, or a
-// refusal by its reason.
+// refusal by its reason, and adminAddresses().
 export function forgejoAccounts({ forgejo, organisation, token, get = fetch, password = () => randomBytes(24).toString('base64url') }) {
   const call = async (method, path, body) => {
     const answer = await get(`${forgejo}/api/v1${path}`, {
@@ -280,6 +280,13 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
       const admin = [...people.values()].find(({ user, role }) => role === 'admin' && user.prohibit_login !== true);
       if (admin) return { admin: admin.user.login };
       return accounts.add({ ...colleague, role: 'admin' });
+    },
+
+    // The addresses of the site's Admins, counted as setRole() counts them, in order, which an
+    // update's mail goes to (src/update/tell-admins.js).
+    async adminAddresses() {
+      const people = await withRoles(await teams());
+      return [...people.values()].filter(({ user, role }) => role === 'admin' && user.prohibit_login !== true && user.email).map(({ user }) => user.email).sort();
     },
   };
   return accounts;

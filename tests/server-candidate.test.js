@@ -109,6 +109,10 @@ describe('the Compose files of the release after', () => {
     execFileSync('tar', ['-x', '-z', '-f', asset, '-C', out]);
     assert.equal(readFileSync(join(out, 'compose/compose.yaml'), 'utf8'), breakEditors(readFileSync(join(core, 'compose/compose.yaml'), 'utf8')));
     assert.equal(readFileSync(join(out, 'versions.env'), 'utf8'), 'NODE_RELEASE=1\n');
+    // With files of its own beside them.
+    rewriteCompose(asset, (text) => text, [{ path: 'changed/src/one.js', body: 'one' }]);
+    assert.deepEqual(execFileSync('tar', ['-t', '-z', '-f', asset], { encoding: 'utf8' }).trim().split('\n'), ['versions.env', 'compose/compose.yaml', 'compose/server.yaml', 'changed/src/one.js']);
+    assert.equal(execFileSync('tar', ['-x', '-z', '-O', '-f', asset, 'changed/src/one.js'], { encoding: 'utf8' }), 'one');
   });
 });
 

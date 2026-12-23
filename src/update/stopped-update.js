@@ -66,7 +66,7 @@ export const shownBackup = (backup) => (backup.file ? `the archive ${backup.file
 export const restoreLeft = (server, begun) => (begun?.backIn && !begun.backIn.done ? null : server.restoreUnfinished());
 
 // Forgejo's and the service's data, those of `moved` that moved forward, said.
-const partsSaid = (moved) => moved.map((part) => (part === 'forgejo' ? 'Forgejo\'s' : 'the service\'s')).join(' and ');
+export const partsSaid = (moved) => moved.map((part) => (part === 'forgejo' ? 'Forgejo\'s' : 'the service\'s')).join(' and ');
 
 // Waits until each of `hosts`, those of `server` that answered before an update, answers again, which
 // `log` says first: the words of each that does not.
@@ -116,7 +116,9 @@ async function whatIsDown(server, state, { log, opening, command, replace }) {
       down = failing.length > 0 ? failing : [{ said: lastWords(error) }];
     }
   }
-  return down.length > 0 ? down.map(({ said }) => said) : untilAnswered(server, state.hosts ?? server.hosts(), log);
+  if (down.length > 0) return down.map(({ said }) => said);
+  const silent = await untilAnswered(server, state.hosts ?? server.hosts(), log);
+  return silent.length > 0 || !state.proven ? silent : server.trial.lost(at, state.proven);
 }
 
 // Refuses, for `command`, to bring the site's files back to those before the update `state`, which
@@ -240,15 +242,16 @@ export function noteDown(write, unwritten, log) {
   }
 }
 
-// Records that `version` did not come up on the site of `server`, where it can, `files` the commit of
-// the site's files it was started with, and `why`, where they are known.
-export const noteFailed = (server, version, log, { files = null, why = null } = {}) => noteDown(() => server.recordFailed(version, { files, by: 'start', why }), `that Konzilo ${version} did not come up on this site could not be recorded, so a later import or restore may take it again`, log);
+// Records that `version` failed on the site of `server`, where it can, by its trial or as it was
+// started, `by`, `files` the commit of the site's files it was tried with, and `why`, where they are
+// known.
+export const noteFailed = (server, version, log, { files = null, by = 'start', why = null } = {}) => noteDown(() => server.recordFailed(version, { files, by, why }), by === 'start' ? `that Konzilo ${version} did not come up on this site could not be recorded, so a later import or restore may take it again` : `that Konzilo ${version} failed its trial could not be recorded, so it is tried again`, log);
 
 // Brings the previous version back, as the update `state`, as markUpdate() marked it, left the
 // site, `opening` what a failure's words open with: stops the new version, by the Compose files of
 // the release in `next`, the previous one's where it is not given, and marks that it has, and how
 // its web server then stands, by which a later start tells whether anything was saved from then on
-// (opened-since.js); puts the previous commit back where `resetsFiles` says so, as where the update
+// (opened-since.js); waits for `down()`, which is told that the site is stopped; puts the previous commit back where `resetsFiles` says so, as where the update
 // had moved the site's files, and the folder's repository; reads how far forward Forgejo's and the
 // service's data moved since `state.data`; takes the backup in again where they had, marked in
 // `state.backIn`, { moved, done }, the parts that moved and whether it is all in, since a project
@@ -256,7 +259,7 @@ export const noteFailed = (server, version, log, { files = null, why = null } = 
 // away; then gives `closing` what is said of the version that runs again. A step that fails leaves
 // the mark, so that the next start or update tries again, `resumed` where this one does, and throws
 // an UpdateFailure that says which, and the commands that finish it by hand.
-export async function bringBack(server, state, { log, opening, closing, next = server.core, resetsFiles = state.moved, resumed = false }) {
+export async function bringBack(server, state, { log, opening, closing, next = server.core, resetsFiles = state.moved, resumed = false, down = async () => {} }) {
   const { git } = server;
   const { from, inUse, backup, moved, data } = state;
   const previous = server.core;
@@ -289,6 +292,7 @@ export async function bringBack(server, state, { log, opening, closing, next = s
     }, 'how the web server stands, now that it is stopped, could not be read, so where this is stopped too, a later start may ask about what was saved since the update', log);
     noteDown(() => server.markUpdate({ ...state, ...stopped }), `that Konzilo ${state.version} is stopped could not be marked, so where this is stopped too, a later start may ask about what was saved since the update`, log);
   }, ['stop', 'back', 'restore', 'up']);
+  await down();
   await stepBack('brought the previous commit back', () => {
     if (resetsFiles) git.reset(from);
     if (state.repository) git.unname();

@@ -45,6 +45,7 @@ test('counts what each focused check obtains, the stages up to its own, or the b
   assert.deepEqual(of('site'), { obtained: 15, names: 5, mostOfOne: 3 });
   assert.deepEqual(of('budgets'), { obtained: 5, names: 5, mostOfOne: 1 });
   assert.deepEqual(of('live'), { obtained: 5, names: 5, mostOfOne: 1 }, 'the live run is on the budgets\' site, and takes no certificate of its own');
+  assert.deepEqual(of('timer'), { obtained: 5, names: 5, mostOfOne: 1 }, 'an update keeps the web server\'s data');
 });
 
 test('derives each making of a web server\'s data from the scenarios, each marking the web servers its own stage starts with no data of Caddy\'s', () => {
@@ -53,6 +54,7 @@ test('derives each making of a web server\'s data from the scenarios, each marki
     ['site', 'rollback', 'site', 'first'],
     ['site', 'restore', 'site', 'second'],
     ['budgets', null, 'budgets', 'budgets'],
+    ['timer', null, 'timer', 'timer'],
   ]);
   for (const [name, { freshWebServers }] of Object.entries(SCENARIOS)) assert.ok(Array.isArray(freshWebServers), `${name} says which web servers it starts with no data of Caddy's`);
   // A new scenario that starts one counts, and the counts above and release.md's follow it.

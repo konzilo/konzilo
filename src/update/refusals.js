@@ -4,7 +4,26 @@
 import { Refusal } from '../archive/refusal.js';
 
 // What `start` or `update` will not do, said in plain words; nothing is changed where it is thrown.
-export class UpdateRefusal extends Refusal {}
+// `what` names what stands in the way, for the update timer, which meets the same refusal each time it
+// runs and tells of it once (ADR 0013), null where it is none of these:
+//
+//   trial        what an earlier trial left cannot be removed
+//   room         no room for a trial on the server's disk or in its memory
+//   packages     the site's own packages could not be fetched for the trial
+//   copy         the live site could not be copied for the trial, as while a purge holds its builds
+//   backup       no backup was taken
+//   address      the release address does not answer
+//   release      the release, its signatures or its images could not be taken
+//   repository   the site's files could not be fetched from their repository
+//   files        the site's files stand in the way, as where they were changed by hand
+//   down         the site is not running
+//   unfinished   an earlier update or restore has not finished, and needs a person
+export class UpdateRefusal extends Refusal {
+  constructor(message, { what = null } = {}) {
+    super(message);
+    this.what = what;
+  }
+}
 
 // An update whose new version did not come up, or that was stopped before it had passed, after the
 // previous one was brought back, `broughtBack`, or not.
@@ -17,8 +36,15 @@ export class UpdateFailure extends Refusal {
 
 // An update that its trial beside the live site stopped (trial.js), before the live site was touched:
 // a developer's change, or a release, under which the site would be worse than it is, or whose step
-// of Forgejo's or the service's data failed on a copy.
-export class TrialFailure extends Refusal {}
+// of Forgejo's or the service's data failed on a copy. Its message says why in British English, and
+// `worse` the same as data, an entry each, as src/trial/verdict.js gives them, for whoever tells of it
+// in another language; none where nothing more is known.
+export class TrialFailure extends Refusal {
+  constructor(message, { worse = [] } = {}) {
+    super(message);
+    this.worse = worse;
+  }
+}
 
 // The last line of what a failed command said, without the words that name the command, by its first
 // word, as git's (site-git.js), or its first two, as Docker's (compose-project.js).

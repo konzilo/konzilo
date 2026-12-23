@@ -33,11 +33,13 @@ export const MAC_KEYS = process.platform === 'darwin' && !liveCopy?.browsers;
 
 // `timeZone`: the browser's, by its IANA name, this machine's where none is given. `start`: the
 // address the page first goes to, the editor's own by default. `launch`: the browser of `engine`,
-// one this machine starts where none is given, as a server's test has one on its server.
-export async function openEditor(engine, site, { locale = 'en-GB', timeZone = HERE, start = `${site.origin.admin}/`, launch = (name) => ENGINES[name].launch() } = {}) {
+// one this machine starts where none is given, as a server's test has one on its server. `held`:
+// what the browser's local storage holds of the editor's from the start, by its keys.
+export async function openEditor(engine, site, { locale = 'en-GB', timeZone = HERE, start = `${site.origin.admin}/`, launch = (name) => ENGINES[name].launch(), held = null } = {}) {
   const browser = await launch(engine);
   const viewport = { width: 1400, height: 900 };
-  const context = await browser.newContext({ locale, viewport, ...(timeZone ? { timezoneId: timeZone } : {}) });
+  const storageState = held ? { cookies: [], origins: [{ origin: site.origin.admin, localStorage: Object.entries(held).map(([name, value]) => ({ name, value })) }] } : undefined;
+  const context = await browser.newContext({ locale, viewport, storageState, ...(timeZone ? { timezoneId: timeZone } : {}) });
   // `details`: each of `errors` as a failure report keeps it, with its time, its stack, the frame
   // it came from and the trail before it, and each promise a frame left rejected with the frame
   // it was in, which a test that clears `errors` leaves. `trail`: the last of what the browser
@@ -103,6 +105,9 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone = HE
       if (message.type() !== 'error') return;
       const text = message.text();
       if (closing && /downloadable font: download failed .*status=2152398850 /.test(text)) return;
+      // Sveltia's viewport says how a phone's keyboard takes its room, a key WebKit does not know,
+      // and which WebKit on Linux, as a live copy's browsers are, reports and WebKit on macOS does not.
+      if (/^Viewport argument key "interactive-widget" not recognized/.test(text)) return;
       if (/content.security.policy|refused to/i.test(text)) into.refused.push(text);
       else if (!/^Failed to load resource/.test(text)) {
         into.errors.push(text);
@@ -173,6 +178,11 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone = HE
 // was refused and the errors. `details` and `trail` are a failure report's, and hold what any
 // session meets.
 export const reported = ({ outside, refused, errors }) => ({ outside, refused, errors });
+
+// The errors of `seen` so far, taken out of it, for a test to hold to exactly what it provoked:
+// each without what no two of the same share, the stack below a logged error's words and the tab a
+// form's lock is asked for.
+export const errorsMet = (seen) => seen.errors.splice(0).map((one) => one.replace(/\n {4}at [^]*$/, '').replace(/\?tab=[0-9a-f-]+$/, ''));
 
 // How an icon of the core's own beside its words, in `control`, is drawn: its font, its size, its
 // box, a glyph's and not its name's in words, whether it stands before the words, and whether its

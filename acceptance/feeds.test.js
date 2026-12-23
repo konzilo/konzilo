@@ -22,6 +22,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { errorsMet, reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -225,6 +226,8 @@ describe('incoming feeds', () => {
   test('an Admin adds feeds in RSS and in Atom, which an Editor cannot, and their items make no posts', async () => {
     await go(ebba.page, '#/pages/feeds');
     await ebba.page.getByText('Only an Admin may see and change the feeds the site reads.').waitFor({ timeout: 30_000 });
+    // The page asks the service, whose refusal it tells the Editor.
+    assert.deepEqual(errorsMet(ebba.seen), [`403 ${site.origin.admin}/_konzilo/feeds`]);
 
     const before = { articles: await filesIn('articles'), pages: await filesIn('pages') };
     await go(anna.page, '#/pages/feeds');
@@ -286,10 +289,12 @@ describe('incoming feeds', () => {
       test('a feed\'s post opens read-only to an Admin and an Editor, and the build refuses an Editor\'s change pushed outside the editor', async () => {
         const path = await postOf(C.id);
         const id = path.split('/').at(-1).replace('.md', '');
-        for (const { page } of [anna, ebba]) {
+        for (const { page, seen } of [anna, ebba]) {
           await go(page, `#/collections/articles/entries/${id}`);
           await page.getByText('This post is made from a feed, and only the feed changes it.').first().waitFor({ timeout: 30_000 });
           assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).count(), 0, 'no Save');
+          // The service refuses anyone the form's lock, by which the form knows whose it is.
+          assert.deepEqual(errorsMet(seen), [`403 ${site.origin.admin}/_konzilo/locks/articles%2F${id}`]);
           await go(page, '#/collections/articles');
         }
 
@@ -312,7 +317,7 @@ describe('incoming feeds', () => {
         assert.doesNotMatch(text, /^feed: /m);
         assert.match(text, /^originalAddress: /m);
 
-        await ebba.page.goto(`${site.origin.admin}/#/collections/articles`);
+        await go(ebba.page, '#/collections/articles');
         await ebba.page.reload();
         await ebba.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
         await go(ebba.page, `#/collections/articles/entries/${id}`);
@@ -373,10 +378,9 @@ describe('incoming feeds', () => {
     }, { timeout: 600_000 });
   });
 
-  test('asks nothing outside this copy of the site, and breaks no policy', () => {
+  test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
     for (const session of [anna, ebba, annaToo, ebbaToo]) {
-      assert.deepEqual(session.seen.outside, []);
-      assert.deepEqual(session.seen.refused, []);
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     }
   });
 });

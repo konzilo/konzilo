@@ -340,20 +340,12 @@ export async function keptSignIn(site, login, { within = 60_000 } = {}) {
   return site.signIns.get(login);
 }
 
-// The editor of `site` in `page`, signed in as `login` by their kept sign-in, as a tab opened
-// later finds it: loaded again with it, its collections shown within `within`.
-export async function restoreSignIn(page, site, login, { within = 60_000 } = {}) {
+// A session of the editor of `site` in `engine`, signed in as `login` by their kept sign-in, as a
+// tab opened later finds it: its browser holds it before the editor first loads, so that no load is
+// cut off by another, and its collections are shown within `within`. `options`: openEditor()'s.
+export async function sessionAs(engine, site, login, { within = 60_000, ...options } = {}) {
   const user = await keptSignIn(site, login, { within });
-  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [USER, user]);
-  await page.reload();
-  await page.getByText('Articles').first().waitFor({ timeout: within });
-}
-
-// A session of the editor of `site` in `engine`, signed in as `login` by their kept sign-in, as
-// restoreSignIn() leaves it. `options`: openEditor()'s, and `within`.
-export async function sessionAs(engine, site, login, { within, ...options } = {}) {
-  await keptSignIn(site, login, { within });
-  const session = await openEditor(engine, site, options);
-  await restoreSignIn(session.page, site, login, { within });
+  const session = await openEditor(engine, site, { ...options, held: { [USER]: user } });
+  await session.page.getByText('Articles').first().waitFor({ timeout: within });
   return session;
 }

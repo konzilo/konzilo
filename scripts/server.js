@@ -4,7 +4,8 @@
 // releases of this checkout made once, on this machine, for both: this one, the candidate, which
 // both install from, and the stand-ins after it the site test updates to, a patch, a newer major
 // and a release after that, which does not come up, each as server/lib/release.js makes it, in
-// the machine's one turn, which it gives back before any server is made. Each file refuses
+// the machine's one turn, which it gives back before any server is made. The update timer's file,
+// server/timer.test.js, runs by its own focused check alone, `--focus timer`, with stand-ins of its own. Each file refuses
 // releases made of other files than the checkout holds (server/lib/candidate.js). The releases go
 // once both files are done, whatever happened.
 //

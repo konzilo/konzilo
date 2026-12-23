@@ -376,7 +376,7 @@ export async function launch({ args, cwd, env, say }) {
   const server = Boolean(site?.server || env.KONZILO_ON_SERVER === '1');
   // Asked before anything of a release's is taken into this account's own store, or run.
   const does = site?.server ? doesToSite(args) : null;
-  const refused = does === 'changes' ? refusedToOther(site.folder, args) : null;
+  const refused = ['changes', 'timer'].includes(does) ? refusedToOther(site.folder, args) : null;
   if (refused) throw new LauncherRefusal(refused);
   const given = { ...env, KONZILO_STORE: store };
   if (site) given.KONZILO_SITE_DIR = site.folder;
@@ -453,6 +453,11 @@ import { shownArgument } from './shown-address.js';
 // (bin/konzilo.js) refuse another account, and the latter holds the site against any other of them.
 export const CHANGING = Object.freeze(['start', 'update', 'import', 'restore', 'eject']);
 
+// The command of the update timer, which the site's account alone runs too: its tick takes the hold
+// itself, only once there is something to take, and setting its mode takes none, so that the timer can
+// be stopped while an update runs.
+const TIMER = 'auto-update';
+
 // The account that owns the site's folder `folder`: { uid, name }, `name` null where it has none.
 export function ownerOf(folder) {
   const { uid } = statSync(folder);
@@ -467,11 +472,13 @@ export const shownAccount = ({ uid, name }) => name ?? `the user ${uid}`;
 // types it: by sudo, which takes one with no name by `#<uid>`.
 export const asOwner = (folder, owner, args) => `sudo -u ${shellWord(owner.name ?? `#${owner.uid}`)} -i sh -c ${shellWord(`cd ${shellWord(folder)} && ${['konzilo', ...args].map(shellWord).join(' ')}`)}`;
 
-// Whether `konzilo` with `args` changes a server's site, `changes`, lists its backups, `lists`, or
-// does neither, null, as where it says how it is run: each of the last two by an option, before `--`.
+// Whether `konzilo` with `args` changes a server's site, `changes`, is the update timer's, `timer`,
+// lists the site's backups, `lists`, or does none of them, null, as where it says how it is run: each
+// of the last two by an option, before `--`.
 export function doesToSite(args) {
   const options = args.includes('--') ? args.slice(0, args.indexOf('--')) : args;
-  if (!CHANGING.includes(args[0]) || ['-h', '--help', '--version'].some((option) => options.includes(option))) return null;
+  if (![...CHANGING, TIMER].includes(args[0]) || ['-h', '--help', '--version'].some((option) => options.includes(option))) return null;
+  if (args[0] === TIMER) return 'timer';
   return args[0] === 'restore' && options.includes('--list') ? 'lists' : 'changes';
 }
 
@@ -1006,8 +1013,8 @@ function nodeImage(core) {
 export const keptNode = (store, core) => join(store, 'node', nodeImage(core).kept, 'node');
 
 // The releases launchers still running run, by their holds, each hold of a process that has ended
-// removed.
-function heldReleases(store) {
+// removed; without the process `but`'s, where it is given.
+function heldReleases(store, { but = null } = {}) {
   const holds = join(store, 'holds');
   const held = new Set();
   for (const name of existsSync(holds) ? readdirSync(holds).filter((one) => /^\d+$/.test(one)) : []) {
@@ -1015,6 +1022,7 @@ function heldReleases(store) {
       rmSync(join(holds, name), { force: true });
       continue;
     }
+    if (Number(name) === but) continue;
     try {
       const version = readFileSync(join(holds, name), 'utf8').trim();
       if (versionOf(version)) held.add(version);
@@ -1025,13 +1033,12 @@ function heldReleases(store) {
   return held;
 }
 
-// Removes each release that no site's folder runs or ran before, nor an update of it that has not
-// finished took, and that no launcher or update still running holds, that is older than one of its
-// major a folder runs, or, where no folder runs one of its major, that was taken an hour ago or
-// more, so that one another run has just taken stays; a record of a site's folder that is gone; the
-// hold of a process that has ended; and on a server, Node of a release removed.
-export function removeUnused(store) {
-  const staying = heldReleases(store);
+// The releases that stay, { staying, inUse }: `staying`, a set of each one a site's folder runs or ran
+// before, or an update of it that has not finished took, and of those that launchers and updates
+// still running hold, without the process `but`'s, where it is given; `inUse` those a folder runs. The
+// record of a site's folder that is gone goes.
+export function standingReleases(store, { but } = {}) {
+  const staying = heldReleases(store, { but });
   const sites = join(store, 'sites');
   const inUse = [];
   for (const name of existsSync(sites) ? readdirSync(sites).filter((one) => one.endsWith('.json')) : []) {
@@ -1049,6 +1056,16 @@ export function removeUnused(store) {
     for (const version of [record?.release, record?.before, begun]) if (versionOf(version)) staying.add(version);
     if (versionOf(record?.release)) inUse.push(record.release);
   }
+  return { staying, inUse };
+}
+
+// Removes each release that no site's folder runs or ran before, nor an update of it that has not
+// finished took, and that no launcher or update still running holds, that is older than one of its
+// major a folder runs, or, where no folder runs one of its major, that was taken an hour ago or
+// more, so that one another run has just taken stays; a record of a site's folder that is gone; the
+// hold of a process that has ended; and on a server, Node of a release removed.
+export function removeUnused(store) {
+  const { staying, inUse } = standingReleases(store);
   const folder = join(store, 'releases');
   for (const name of existsSync(folder) ? readdirSync(folder) : []) {
     const at = join(folder, name);

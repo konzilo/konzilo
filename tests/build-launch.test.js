@@ -4,12 +4,13 @@
 // setting loads it in tag-manager-client.test.js; the server test proves the whole on a server.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { isLaunched, launchedOf, pageTagManager } from '../src/astro/tag-manager.js';
+import { siteCommands } from '../src/build/site-commands.js';
 
 const MATOMO = { manager: 'Matomo Tag Manager', address: 'https://matomo.example.com/', container: 'aBcD1234' };
 
@@ -41,11 +42,12 @@ test('hands a build no launch where the server says none, and no tag manager loa
   }
 });
 
-test('the builder hands each build its launch beside its origin', () => {
-  const builder = readFileSync(new URL('../bin/konzilo-builder.js', import.meta.url), 'utf8');
-  // Its origin and its launch, beside what the builder gives every build of its own: the thread
-  // pool and the page workers its processors allow (src/processors.js), the launch last.
-  const [line] = builder.match(/^const environment = \{.*\};$/m) ?? [''];
-  assert.match(line, /^const environment = \{ PATH: process\.env\.PATH, HOME, ASTRO_TELEMETRY_DISABLED: '1', KONZILO_ORIGIN: origin, /);
-  assert.match(line, /, \.\.\.launchedOf\(process\.env\) \};$/);
+test('hands each build its launch beside its origin, in the builder and in a trial build alike', () => {
+  const env = { PATH: '/usr/bin', KONZILO_ORIGIN: 'https://example.org', KONZILO_ADMIN_ORIGIN: 'https://admin.example.org' };
+  const environmentOf = (more) => siteCommands({ work: '/work', limit: 1000, env: { ...env, ...more } }).environment;
+  assert.equal(environmentOf({ KONZILO_LAUNCHED: '1' }).KONZILO_LAUNCHED, '1');
+  assert.equal(environmentOf({ KONZILO_LAUNCHED: '1' }).KONZILO_ORIGIN, 'https://example.org');
+  assert.equal('KONZILO_LAUNCHED' in environmentOf({ KONZILO_LAUNCHED: '' }), false);
+  // Nothing else of the program's own environment reaches the site's build.
+  assert.equal('KONZILO_OTHER' in environmentOf({ KONZILO_OTHER: '1' }), false);
 });
