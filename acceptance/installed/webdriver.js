@@ -25,6 +25,8 @@ const WINDOW = { width: 1400, height: 1000 };
 // little sooner, with an answer.
 const COMMAND = 20_000;
 const LOAD = 15_000;
+// How long the end of a session whose driver has fallen silent is waited for.
+const ENDS_WITHIN = 5000;
 // What a driver says of an element that the page drew anew, or laid something over, meanwhile.
 const AGAIN = new Set(['stale element reference', 'element click intercepted', 'element not interactable']);
 const GONE = 'no such window';
@@ -43,7 +45,7 @@ export class DriverError extends Error {
 }
 
 // A command the driver did not answer in time: whatever stands in the browser's way, nothing more is
-// asked of it.
+// asked of it but the session's end.
 export class NoAnswer extends Error {
   constructor(what, within) {
     super(`the driver did not answer ${what} within ${within} ms`);
@@ -125,16 +127,22 @@ const said = ({ css, role, name, text }) => {
 // A session of the driver at `address` with a browser of `capabilities`: { browser, context, page,
 // watch }, as acceptance/lib/editor.js's openEditor() gives one, each with what of Playwright's the
 // check uses. WebDriver tells nothing of what a page logs or asks for, so nothing is watched. A
-// command not answered `within` its time is the session's last.
-export async function openSession(address, capabilities, { within = COMMAND } = {}) {
+// command not answered `within` its time is the session's last but for its end, which is asked for
+// once. `opened` is told the session's path as soon as there is one.
+export async function openSession(address, capabilities, { within = COMMAND, opened = () => {} } = {}) {
   const { sessionId, capabilities: given } = await command(address, 'POST', '/session', { capabilities: { alwaysMatch: capabilities } }, { within });
+  opened(`/session/${sessionId}`);
   let lost = null;
+  const end = () => command(address, 'DELETE', `/session/${sessionId}`, {}, { within: Math.min(within, ENDS_WITHIN) });
   const ask = async (method, path, body) => {
     if (lost) throw lost;
     try {
       return await command(address, method, `/session/${sessionId}${path}`, body, { within });
     } catch (error) {
-      if (error instanceof NoAnswer) lost = error;
+      if (error instanceof NoAnswer) {
+        lost = error;
+        await end().catch(() => {});
+      }
       throw error;
     }
   };
@@ -255,7 +263,10 @@ export async function openSession(address, capabilities, { within = COMMAND } = 
   return {
     browser: {
       version: () => given.browserVersion,
-      close: () => inOrder(() => ask('DELETE', '')),
+      close: () => inOrder(async () => {
+        if (lost) throw lost;
+        await end();
+      }),
     },
     context: {
       // A context's one event: `page`, a window that was not there before.

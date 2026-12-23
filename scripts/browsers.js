@@ -12,7 +12,8 @@
 // trusts, and whose names it looks up as it looks up any.
 //
 // Into Safari Forgejo's session is handed over, so that the sign-in form itself is not proved there
-// (acceptance/installed/handed-over.js), and Safari waits while the person's own runs.
+// (acceptance/installed/handed-over.js). Safari waits while the person's own runs, and is never ended
+// here: one started for the check stays, with no window (acceptance/installed/browsers.js).
 //
 // It takes the machine's one turn, touches no profile, window or session of anybody's, and ends by
 // saying of each browser its version and whether it passed, failed, or waits, and then for what and
@@ -77,8 +78,8 @@ const inEach = async (work) => {
   return results;
 };
 
-const readyNow = await inEach((browser, app) => browser.ready(app));
 if (ready) {
+  const readyNow = await inEach((browser, app) => browser.ready(app, say));
   for (const { name, version, outcome, why } of readyNow) console.log(`${name}${version ? ` ${version}` : ''}: ${outcome === 'passed' ? 'ready' : `${outcome === 'waits' ? 'waits for ' : ''}${why}`}`);
   process.exit(statusOf(readyNow));
 }
@@ -86,8 +87,11 @@ if (ready) {
 const { checkIn, sourceOf } = await import('../acceptance/installed/check.js');
 const { makeSite } = await import('../acceptance/lib/site.js');
 
-let results = readyNow;
-if (readyNow.some(({ outcome }) => outcome === 'passed')) {
+let results;
+if (!named.some((one) => foundAt(BROWSERS[one]))) {
+  // Each waits to be installed, and no site is made for that.
+  results = await inEach(() => {});
+} else {
   // A browser looks a name up by this computer's resolver, which may keep an answer from before the
   // name was moved.
   if (liveCopy?.address) {
@@ -100,10 +104,9 @@ if (readyNow.some(({ outcome }) => outcome === 'passed')) {
     site.up('--build');
     const source = sourceOf(site);
     results = await inEach(async ({ one, open, signsIn }, app) => {
-      const post = await source.draft(one);
-      const session = await open(app, site, `${site.origin.site}/admin`);
+      const session = await open(app, site, `${site.origin.site}/admin`, say);
       try {
-        await checkIn(session, { site, source, post, signsIn });
+        await checkIn(session, { site, source, post: await source.draft(one), signsIn });
       } finally {
         await session.browser.close();
       }

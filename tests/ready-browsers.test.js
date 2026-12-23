@@ -1,11 +1,12 @@
 // The guided script that makes a Mac's browsers ready for `npm run browsers`
 // (scripts/ready-browsers.sh, ADR 0014), with stand-ins on its PATH for what it runs, `node`, which
 // says whether a browser is ready, `open` and `sudo`: what it finds done it says and leaves alone,
-// it does the rest and looks again, and at its end it says what is still to be done.
+// it asks for the rest only where the answer says that a person is waited for, and looks again, and
+// at its end it says what is still to be done.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
@@ -18,10 +19,24 @@ describe('the guided script for the installed browsers', () => {
   beforeEach(() => {
     folder = mkdtempSync(join(tmpdir(), 'konzilo-ready-'));
     mkdirSync(join(folder, 'bin'));
-    // A browser is ready once a file bears its name, which is said after the Node the command runs on.
-    standIn('node', 'echo "node: the one it runs on"; if [ "$3" = safari ] && [ -e "$READY/runs" ]; then rm "$READY/runs"; echo "Safari 1.0: waits for the Safari that runs to be quit"; exit 2; elif [ -e "$READY/$3" ]; then echo "$3 1.0: ready"; else echo "$3: waits for a person"; exit 2; fi');
-    for (const name of ['xdg-open', 'wslview', 'explorer.exe', 'open']) standIn(name, 'echo "open $*" >> "$READY/ran"');
-    standIn('sudo', 'echo "sudo $*" >> "$READY/ran"; [ -z "$ALLOWS" ] || : > "$READY/safari"');
+    // The script stands in a repository of its own here, whose packages are installed.
+    mkdirSync(join(folder, 'core/scripts'), { recursive: true });
+    mkdirSync(join(folder, 'core/node_modules/playwright-core'), { recursive: true });
+    copyFileSync(script, join(folder, 'core/scripts/ready-browsers.sh'));
+    // What a browser's answer is stands in a file with its name, one line for each time it is asked,
+    // the last for good; `ready` without one. The Node the command runs on is said before it.
+    standIn('node', `
+      echo "node: the one it runs on"
+      file="$FOLDER/$3"
+      answer=ready
+      if [ -e "$file" ]; then
+        answer=$(head -n 1 "$file")
+        if [ "$(wc -l < "$file")" -gt 1 ]; then tail -n +2 "$file" > "$file.next"; mv "$file.next" "$file"; fi
+      fi
+      printf '%b\\n' "$3 1.0: $answer"
+      case "$answer" in ready) exit 0;; waits*) exit 2;; *) exit 1;; esac`);
+    for (const name of ['xdg-open', 'wslview', 'explorer.exe', 'open']) standIn(name, 'echo "open $*" >> "$FOLDER/ran"');
+    standIn('sudo', 'echo "sudo $*" >> "$FOLDER/ran"');
   });
   afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -29,46 +44,72 @@ describe('the guided script for the installed browsers', () => {
     writeFileSync(join(folder, 'bin', name), `#!/bin/sh\n${line}\n`);
     chmodSync(join(folder, 'bin', name), 0o755);
   };
-  const isReady = (...names) => {
-    for (const name of names) writeFileSync(join(folder, name), '');
-  };
-  const run = (env = {}) => {
-    const { status, stdout, stderr } = spawnSync('bash', [script], { encoding: 'utf8', input: '\n'.repeat(12), env: { PATH: `${join(folder, 'bin')}:/usr/bin:/bin`, READY: folder, ...env } });
-    assert.equal(status, 0, stderr);
-    return { said: stdout, ran: existsSync(join(folder, 'ran')) ? readFileSync(join(folder, 'ran'), 'utf8').trim().split('\n') : [] };
+  const answers = (name, ...lines) => writeFileSync(join(folder, name), `${lines.join('\n')}\n`);
+  const INSTALL = 'waits for it to be installed: bash scripts/ready-browsers.sh';
+  const ALLOW = 'waits for its remote automation to be allowed, once: bash scripts/ready-browsers.sh';
+  const QUIT = "waits for the person's own Safari, which runs, to be quit: bash scripts/ready-browsers.sh";
+  const run = ({ enters = 12, path = `${join(folder, 'bin')}:/usr/bin:/bin` } = {}) => {
+    const { status, stdout, stderr } = spawnSync('bash', [join(folder, 'core/scripts/ready-browsers.sh')], { encoding: 'utf8', input: '\n'.repeat(enters), timeout: 20_000, env: { PATH: path, FOLDER: folder } });
+    return { status, said: `${stdout}${stderr}`, ran: existsSync(join(folder, 'ran')) ? readFileSync(join(folder, 'ran'), 'utf8').trim().split('\n') : [] };
   };
 
-  test('says of each browser that it is done, opens nothing and asks for no password, where all are ready', () => {
-    isReady('chrome', 'firefox', 'safari');
-    const { said, ran } = run();
-    assert.deepEqual(ran, []);
-    assert.equal(said.match(/Already done/g).length, 2);
-    assert.match(said, /remote automation is allowed already, and nothing more is to be done/);
-    assert.doesNotMatch(said, /still to do/);
+  test('says of each browser that it is done, Safari\'s remote automation among it, opens nothing and asks for no password, where all are ready', () => {
+    const { status, said, ran } = run();
+    assert.deepEqual([status, ran], [0, []]);
+    assert.equal(said.match(/Nothing to do/g).length, 3);
+    assert.match(said, /remote automation is allowed already/);
+    assert.match(said, /All three browsers are ready/);
   });
 
   test('allows Safari to be driven, and then finds it ready', () => {
-    isReady('chrome', 'firefox');
-    const { said, ran } = run({ ALLOWS: 'yes' });
-    assert.deepEqual(ran, ['sudo safaridriver --enable']);
-    assert.match(said, /✓ safari 1\.0: ready/);
-    assert.doesNotMatch(said, /still to do/);
-  });
-
-  // Whether it is allowed cannot be told before the person's own Safari has been quit.
-  test('asks for a Safari that runs to be quit, and looks again, before anything else is asked', () => {
-    isReady('chrome', 'firefox', 'safari', 'runs');
-    const { said, ran } = run();
-    assert.deepEqual(ran, []);
-    assert.match(said, /to be quit\n.*Quit Safari, and press Enter/s);
-    assert.match(said, /remote automation is allowed already/);
+    answers('safari', ALLOW, 'ready');
+    const { status, said, ran } = run();
+    assert.deepEqual([status, ran], [0, ['sudo safaridriver --enable']]);
+    assert.match(said, /All three browsers are ready/);
   });
 
   test('opens the page of the browser that is missing, and names at its end what is still to be done', () => {
-    isReady('firefox');
-    const { said, ran } = run();
-    assert.deepEqual(ran, ['open https://www.google.com/chrome/', 'sudo safaridriver --enable']);
-    assert.match(said, /Under Developer, which is there from then on, tick 'Allow remote automation'/);
-    assert.match(said, /still to do by hand:\n.*Google Chrome: run this script again.*\n.*Safari: allow remote automation/);
+    answers('chrome', INSTALL);
+    answers('safari', ALLOW);
+    const { status, said, ran } = run();
+    assert.deepEqual([status, ran], [2, ['open https://www.google.com/chrome/', 'sudo safaridriver --enable']]);
+    assert.match(said, /under Developer.*Allow remote automation/s);
+    assert.match(said, /Still to be done:\n.*Google Chrome.*\n.*Safari/);
+  });
+
+  // What is private, or written and not sent, is lost with the Safari that is quit.
+  test('asks for the person\'s own Safari to be quit only once it has said what is lost, and looks again', () => {
+    answers('safari', QUIT, 'ready');
+    const { status, said, ran } = run();
+    assert.deepEqual([status, ran], [0, []]);
+    assert.ok(said.indexOf('private windows') > 0 && said.indexOf('private windows') < said.indexOf('⌘Q'), said);
+  });
+
+  // Neither an installation nor a password mends a browser that is there and does not start.
+  for (const browser of ['chrome', 'firefox', 'safari']) {
+    test(`stops with the whole answer, and asks for nothing, where ${browser} fails for anything else`, () => {
+      answers(browser, 'browserType.launch: it ended at once\\nCall log:\\n  - its own words');
+      const { status, said, ran } = run();
+      assert.deepEqual([status, ran], [1, []]);
+      assert.match(said, /it ended at once\n.*Call log:\n.*its own words/);
+    });
+  }
+
+  test('stops before it asks anything where the repository\'s packages, or Node, are not there', () => {
+    rmSync(join(folder, 'core/node_modules'), { recursive: true });
+    assert.deepEqual([run().status, run().ran], [1, []]);
+    assert.match(run().said, /npm ci/);
+    mkdirSync(join(folder, 'core/node_modules/playwright-core'), { recursive: true });
+    rmSync(join(folder, 'bin/node'));
+    const { status, said } = run({ path: `${join(folder, 'bin')}:/usr/bin:/bin` });
+    assert.equal(status, 1);
+    assert.match(said, /no `node`/);
+  });
+
+  test('ends, and asks no browser again, where there is nobody to answer it', () => {
+    answers('safari', QUIT);
+    const { status, said } = run({ enters: 2 });
+    assert.equal(status, 1);
+    assert.match(said, /in a terminal/);
   });
 });

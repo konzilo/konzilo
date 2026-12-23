@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, before, beforeEach, describe, test } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { BROWSERS, chosen, foundAt, GUIDE, startSafari, Waiting } from '../acceptance/installed/browsers.js';
@@ -54,24 +54,23 @@ describe('Safari\'s driver', () => {
   after(() => rmSync(folder, { recursive: true, force: true }));
 
   // A stand-in for safaridriver, started as it is, `-p <port>`, that opens a session or refuses it
-  // with `refusal`, the protocol's word and the driver's own. With a session it starts a stand-in
-  // for Safari, a program of its own that outlives it, as macOS starts Safari, and that goes when the
-  // session is ended, but where it is `stuck`: then nothing is answered once the session is open.
+  // with `refusal`, the protocol's word and the driver's own, and keeps what it was asked. With a
+  // session it starts a stand-in for Safari, unless one runs, a program of its own that outlives it,
+  // as macOS starts Safari. Where it is `stuck` nothing is answered once the session is open.
   const standIn = (name, refusal, { stuck = false } = {}) => {
     const file = join(folder, `${name}.mjs`);
     writeFileSync(file, `
       import { spawn } from 'node:child_process';
-      import { writeFileSync } from 'node:fs';
+      import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
       import { createServer } from 'node:http';
       const refusal = ${JSON.stringify(refusal ?? null)};
-      let safari;
       createServer((request, response) => {
-        if (request.url === '/session' && !refusal) {
-          safari = spawn(${JSON.stringify(safari)}, ['-e', 'setInterval(() => {}, 1000)', '--', '--automation'], { detached: true, stdio: 'ignore' });
-          writeFileSync(${JSON.stringify(join(folder, `${name}.pid`))}, String(safari.pid));
+        appendFileSync(${JSON.stringify(join(folder, `${name}.asked`))}, request.method + ' ' + request.url + '\\n');
+        if (request.url === '/session' && !refusal && !existsSync(${JSON.stringify(join(folder, 'safari.pid'))})) {
+          const safari = spawn(${JSON.stringify(safari)}, ['-e', 'setInterval(() => {}, 1000)', '--', '--automation'], { detached: true, stdio: 'ignore' });
+          writeFileSync(${JSON.stringify(join(folder, 'safari.pid'))}, String(safari.pid));
         }
         if (${stuck} && request.url.startsWith('/session/')) return;
-        if (request.method === 'DELETE') safari.kill();
         const [status, value] = request.url === '/session' && refusal ? [500, refusal]
           : request.url === '/session' ? [200, { sessionId: 's1', capabilities: { browserVersion: '27.2' } }]
           : request.url === '/status' ? [200, { ready: true }] : [200, request.url.endsWith('/window') ? 'w1' : null];
@@ -81,7 +80,8 @@ describe('Safari\'s driver', () => {
     `);
     return [process.execPath, file];
   };
-  const safariOf = (name) => Number(readFileSync(join(folder, `${name}.pid`), 'utf8'));
+  const safariOf = () => Number(readFileSync(join(folder, 'safari.pid'), 'utf8'));
+  const askedOf = (name) => readFileSync(join(folder, `${name}.asked`), 'utf8').trim().split('\n');
   const runs = (pid) => {
     try {
       process.kill(pid, 0);
@@ -90,32 +90,66 @@ describe('Safari\'s driver', () => {
       return false;
     }
   };
+  // The stand-in for Safari is this file's own to end.
+  afterEach(async () => {
+    if (!existsSync(join(folder, 'safari.pid'))) return;
+    const pid = safariOf();
+    process.kill(pid);
+    while (runs(pid)) await new Promise((go) => { setTimeout(go, 20); });
+    rmSync(join(folder, 'safari.pid'));
+  });
 
-  test('opens a session of its own, and is stopped with it', async () => {
-    const session = await startSafari({ driver: standIn('open'), safari });
+  // A person who opens Safari while the check's runs has their windows in that very process, and
+  // nothing tells that from one with none of theirs.
+  test('opens a session of its own, and ends it and the driver, but never Safari itself, and says that it stays', async () => {
+    const said = [];
+    const session = await startSafari({ driver: standIn('open'), safari, say: (line) => said.push(line) });
     assert.equal(session.browser.version(), '27.2');
-    assert.deepEqual([runs(session.driver.pid), runs(safariOf('open'))], [true, true]);
+    assert.deepEqual([runs(session.driver.pid), runs(safariOf())], [true, true]);
+    assert.match(said.join('\n'), /leave Safari alone until/);
     await session.browser.close();
-    assert.deepEqual([runs(session.driver.pid), runs(safariOf('open'))], [false, false]);
+    assert.equal(askedOf('open').at(-1), 'DELETE /session/s1');
+    assert.deepEqual([runs(session.driver.pid), runs(safariOf())], [false, true]);
+    assert.match(said.at(-1), /Safari still runs, with no window of the check's/);
   });
 
-  // A Safari that shows a question of the system's answers its driver nothing, and would stand on
-  // the person's screen for as long as nobody answered it.
-  test('ends the Safari it started, and the driver, where a command is not answered in time', async () => {
-    const from = Date.now();
-    await assert.rejects(startSafari({ driver: standIn('stuck', null, { stuck: true }), safari, within: 500 }), /did not answer GET \/window within 500 ms/);
-    assert.equal(runs(safariOf('stuck')), false);
-    assert.ok(Date.now() - from < 15_000);
+  test('where a command is not answered in time, asks once for the session\'s end, ends the driver, and says what may stand on the screen', async () => {
+    const said = [];
+    await assert.rejects(startSafari({ driver: standIn('stuck', null, { stuck: true }), safari, within: 500, say: (line) => said.push(line) }), /did not answer GET \/window within 500 ms/);
+    assert.deepEqual(askedOf('stuck').slice(-3), ['POST /session', 'GET /session/s1/window', 'DELETE /session/s1']);
+    assert.equal(runs(safariOf()), true);
+    assert.match(said.at(-1), /did not answer.*may still show the check's window.*Cancel/);
   });
 
-  // An automation window would open in the Safari that runs, which is then nobody's to end but the
-  // person's.
-  test('waits, and starts nothing, where a Safari already runs', async () => {
+  test('ends the session, and leaves no driver, where the run is stopped in the midst of it', async () => {
+    const script = join(folder, 'the-run.mjs');
+    writeFileSync(script, `
+      const { startSafari } = await import(${JSON.stringify(new URL('../acceptance/installed/browsers.js', import.meta.url).href)});
+      const { driver } = await startSafari(${JSON.stringify({ driver: standIn('stopped'), safari })});
+      process.stdout.write(String(driver.pid));
+      process.exit(3);
+    `);
+    const { status, stdout, stderr } = spawnSync(process.execPath, [script], { encoding: 'utf8', timeout: 10_000 });
+    assert.equal(status, 3, stderr);
+    assert.equal(askedOf('stopped').at(-1), 'DELETE /session/s1');
+    for (let tries = 0; runs(Number(stdout)) && tries < 100; tries += 1) await new Promise((go) => { setTimeout(go, 20); });
+    assert.deepEqual([runs(Number(stdout)), runs(safariOf())], [false, true]);
+  });
+
+  test('drives the Safari that an earlier check left running', async () => {
+    await (await startSafari({ driver: standIn('earlier'), safari, say: () => {} })).browser.close();
+    const left = safariOf();
+    await (await startSafari({ driver: standIn('later'), safari, say: () => {} })).browser.close();
+    assert.equal(safariOf(), left);
+    assert.equal(askedOf('later').at(-1), 'DELETE /session/s1');
+  });
+
+  test('waits, and starts nothing, where the person\'s own Safari runs', async () => {
     const own = spawn(safari, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
     try {
       await new Promise((go) => { own.once('spawn', go); });
-      await assert.rejects(startSafari({ driver: standIn('beside'), safari }), (error) => error instanceof Waiting && error.message === `the Safari that runs to be quit, since it would be driven in that one: bash ${GUIDE}`);
-      assert.equal(existsSync(join(folder, 'beside.pid')), false);
+      await assert.rejects(startSafari({ driver: standIn('beside'), safari }), (error) => error instanceof Waiting && error.message === `the person's own Safari, which runs, to be quit: bash ${GUIDE}`);
+      assert.equal(existsSync(join(folder, 'beside.asked')), false);
       assert.equal(runs(own.pid), true);
     } finally {
       own.kill();

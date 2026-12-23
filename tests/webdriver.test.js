@@ -269,15 +269,14 @@ describe('a WebDriver client of the suite\'s own', () => {
     assert.deepEqual((await context.cookies()).map(({ name }) => name), ['session']);
   });
 
-  test('names the command a driver does not answer, and asks it nothing more', async () => {
+  test('names the command a driver does not answer, and asks it nothing more but the session\'s end, once', async () => {
     const session = await openSession(address, { browserName: 'safari' }, { within: 300 });
     held.silent = /\/url$/;
     await assert.rejects(session.page.goto('http://git.test/'), /the driver did not answer POST \/url within 300 ms/);
     held.silent = null;
-    const asked = held.asked.length;
     await assert.rejects(session.page.url(), /did not answer POST \/url/);
     await assert.rejects(session.browser.close(), /did not answer POST \/url/);
-    assert.equal(held.asked.length, asked);
+    assert.deepEqual([held.asked.slice(-2), held.ended], [['POST /url', 'DELETE '], true]);
   });
 
   test('runs a function in the page with what it is given, and gives what it gives', async () => {
