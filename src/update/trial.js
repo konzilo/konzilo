@@ -176,9 +176,10 @@ export function trialOn({ folder, current, projectAt, git, archive = false }) {
     // Why the server has no room for the new version and its trial, by the release in use, or null:
     // { refused, what }, `what` the name of what is short, `room`, the disk, or `memory`. `held`:
     // whether the server holds the new version's images already; `laid`: whether the site's files are
-    // to be laid beside its folder, as build() does for another commit's.
+    // to be laid beside its folder, as build() does for another commit's, and so are copied twice, the
+    // second time into the trial's own work.
     async room({ held = false, laid = false } = {}) {
-      const { refused, what = 'room', archive: taken = 0 } = await answered('the look at the server\'s room', current, 'trial', program('room', ...(held ? [] : ['first']), ...(archive ? ['archive'] : []), ...(laid ? [String(git.laidSize())] : [])), { ...asBuilder(), volumes: archive ? [`${current.project().volumes['forgejo-data']}:/live/forgejo:ro`] : [] });
+      const { refused, what = 'room', archive: taken = 0 } = await answered('the look at the server\'s room', current, 'trial', program('room', ...(held ? [] : ['first']), ...(archive ? ['archive'] : []), String(git.laidSize() * (laid ? 2 : 1))), { ...asBuilder(), volumes: archive ? [`${current.project().volumes['forgejo-data']}:/live/forgejo:ro`] : [] });
       beside = taken;
       return refused === null ? null : { refused, what };
     },

@@ -11,7 +11,7 @@
 //                  fetched, which take room too; and with `archive`, where the update's backup is an
 //                  archive on this disk, with about how much it takes, by the size of Forgejo's
 //                  data, which the container is given to read, for this alone, at /live/forgejo;
-//                  `bytes` is what the site's files take where they are laid beside its folder
+//                  `bytes` is what the copies of the site's files take
 //   build [bytes]  the trial build, `bytes` what is written beside it on the same disk meanwhile, as
 //                  a line of JSON for each thing it has to say: { copied: true }
 //                  once the live site's builds are let go, and last { result }, as trialBuild() of
