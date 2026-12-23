@@ -1,6 +1,6 @@
 # ADR 0034: Answer each public address from one holder, in a fixed order
 
-**Date:** 2026-10-29, amended 2026-11-13 and 2026-12-10 · **Status:** Accepted. Settled by Thomas on 2026-10-29: an address belongs to one place, and saving one that a post has, or that is another post's other address or a rule, is refused, naming where it is. The order is a technical choice; Thomas may veto, and so is the start page an Admin chose holding `/` as a post's own address (2026-11-13).
+**Date:** 2026-10-29, amended 2026-11-13, 2026-12-10 and 2026-12-23 · **Status:** Accepted. Settled by Thomas on 2026-10-29: an address belongs to one place, and saving one that a post has, or that is another post's other address or a rule, is refused, naming where it is. The order is a technical choice Thomas may veto, and so are the start page an Admin chose holding `/` as a post's own address (2026-11-13) and what an address taken away must do (2026-12-23).
 
 ## Decision
 
@@ -20,11 +20,13 @@
 - **Reserved addresses.** One list, in the rule data: `/`, everything below `/_konzilo/` and `/_astro/`, and the files the core writes, `/_redirects` first; `{n}` stands for a whole number from 1. Each feature that writes a file adds its address. Beside the list, each site reserves its admin path, `/admin` by default, at its root and under each language's prefix, which its description names ([ADR 0093](0093-lead-a-path-on-the-public-site-to-the-editor-admin-by-default.md)).
 - **The start page an Admin chose** ([ADR 0033](0033-keep-menus-settings-and-the-sites-identity-in-files-an-admin-edits.md)) is a post at `/`, its own address, at level 2, the one post the reserved `/` is open to; no other post, other address or rule may take it. A list with pages of its own on it holds every address below `/page/`.
 - **Patterns** never apply below `/_konzilo/`.
+- **An address taken away.** A release of the core, or a change of a site's code, that takes away an address someone may keep, be it a page, a feed, a file or one that led on, leads on from it to what took its place, or says `410`, that it is gone for good. That holds for the core's own as for a site's. An update that does neither fails its trial ([ADR 0013](0013-update-a-site-through-its-repository-and-land-a-security-fix-when-the-suites-pass.md)). Free to go are the addresses nobody keeps: those below `/_konzilo/` and `/_astro/`, which the release's own pages alone name, a file named by its contents, a sitemap's numbered files, and a list's later pages while its first is there.
 
 ## Why
 
 - One rule serves every feature that makes an address, so no two can disagree.
 - The order makes the build deterministic, however the data came in.
+- A reader's program, a search engine or a link elsewhere asks for an address long after the release that had it, and no one tells the site that it got nothing.
 - Refusing a clash at save tells the person who chose the address, at the moment they chose it.
 
 ## Considered and rejected

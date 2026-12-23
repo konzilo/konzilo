@@ -80,6 +80,40 @@ test('says each way a trial may be worse than the site, and no more than ten of 
   assert.match(addresses, /\/page-10\/ and 2 more\n/);
 });
 
+test('names a file that is no post\'s as an Admin knows it, and says no more of its reasons than there is room for', () => {
+  const refused = (file, more = {}) => ({ file, refusals: [{ file, reason: 'its own words', ...more }] });
+  const dataset = { name: 'prices', label: 'Price list' };
+  const worse = [
+    refused('settings.json', { setting: 'search.publisher.kind' }),
+    refused('menus/main.json', { entry: 2 }),
+    refused('menus/sv-SE/main.json'),
+    refused('redirects.json', { entry: 3 }),
+    refused('services.json'),
+    refused('datasets/prices.csv', { dataset, row: 'chair' }),
+    refused('categories/news.json'),
+  ];
+  const linesOf = (language, given) => mail('failed', { language, worse: given }).text.split('\n').filter((line) => line.startsWith('- '));
+  assert.deepEqual(linesOf('en', worse), [
+    '- ‘Site settings’ could not be published: the setting search.publisher.kind: its own words',
+    '- ‘Menus: main’ could not be published: entry 2: its own words',
+    '- ‘Menus: sv-SE/main’ could not be published: its own words',
+    '- ‘Redirects’ could not be published: entry 3: its own words',
+    '- ‘Services’ could not be published: its own words',
+    '- ‘Price list’ could not be published: the row chair: its own words',
+    '- ‘categories/news.json’ could not be published: its own words',
+  ]);
+  assert.equal(linesOf('sv', worse)[3], '- ”Omdirigeringar” kunde inte publiceras: post 3: its own words');
+  const rows = { file: 'datasets/prices.csv', refusals: Array.from({ length: 4000 }, (_, at) => ({ file: 'datasets/prices.csv', dataset, reason: `no price ${at + 1}` })) };
+  assert.match(linesOf('en', [rows])[0], /^- ‘Price list’ could not be published: no price 1; .*; no price 10; and 3990 more$/);
+});
+
+// The newer version tries itself, and may find a thing the version in use, which writes the mail,
+// has no words for.
+test('says of a thing it has no words for that there is one, and where the server tells it', () => {
+  assert.match(mail('failed', { worse: [{ page: '/prices/', weight: 3 }] }).text, /\n- Something else on the site would be worse, which the server’s log names\.\n/);
+  assert.match(mail('failed', { language: 'sv', worse: [{ page: '/prices/', weight: 3 }] }).text, /\n- Något annat på webbplatsen skulle bli sämre, vilket serverns logg anger\.\n/);
+});
+
 test('gives the server\'s own words, as such, where a reason has none of its own, and never a stack trace', () => {
   const stack = 'web is unhealthy: listen EACCES\n    at Server.setupListenHandle (node:net:1855:21)\n    at node:internal/main/run_main_module:36:49';
   const { subject, text } = mail('broughtBack', { said: stack });

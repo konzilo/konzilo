@@ -8,7 +8,7 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { constants } from 'node:fs';
-import { basename, dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { holdBuilds, releaseInUse } from '../archive/volumes.js';
 import { collectionFor, collectionMark } from '../backup/marks.js';
@@ -17,7 +17,7 @@ import { buildControl } from '../build/record.js';
 import { RELEASE_PAGES } from '../build/release.js';
 import { rolesFolderOf } from '../build/roles-folder.js';
 import { siteFolderIn } from '../build/site-commands.js';
-import { walk } from '../intake/content-folder.js';
+import { addressesIn, rulesIn } from './addresses.js';
 
 // What of the live builder's folder of marks and records a build of the trial's own reads: the last
 // build's record, when each data source last succeeded, and the Admins' yeses not yet spent.
@@ -56,15 +56,6 @@ export async function whileBuildsHeld(control, work, { now = Date.now, sleep = w
   }
 }
 
-// The addresses of the pages in the folder `pages`, a release's or a build's, sorted: each HTML file
-// as a visitor asks for it, but the core's own below its reserved prefix, which are no page of the
-// site's.
-export const addressesIn = (pages) => walk(pages)
-  .map((path) => `/${relative(pages, path)}`)
-  .filter((path) => path.endsWith('.html') && !path.startsWith('/_konzilo/'))
-  .map((path) => (basename(path) === 'index.html' ? path.slice(0, -'index.html'.length) : path))
-  .sort();
-
 // The pages of the release in use in the releases' folder `folder`, or null before a first build.
 export const pagesInUse = (folder) => (releaseInUse(folder) === null ? null : join(folder, 'releases', releaseInUse(folder), RELEASE_PAGES));
 
@@ -78,8 +69,8 @@ async function copied(from, to, leaveOut = []) {
 
 // Copies the live site into the work folder `work`, from `live`, { work, control, public }, the live
 // builder's work folder, the one it shares its records in and the releases': gives { record,
-// addresses, control }, the last build's record, the addresses of the release in use, and the folder
-// of the copied records; or null where the live site has had no build, which a trial is compared with.
+// addresses, rules, control }, the last build's record, the addresses and the redirects of the release
+// in use, as addresses.js gives them, and the folder of the copied records; or null where the live site has had no build, which a trial is compared with.
 export async function copyLive({ live, work, ...held }) {
   await mkdir(work, { recursive: true });
   return whileBuildsHeld(live.control, async () => {
@@ -93,6 +84,6 @@ export async function copyLive({ live, work, ...held }) {
     await copied(site, siteFolderIn(work), [join(site, 'dist'), ...shareWorkFolders(site)]);
     await copied(rolesFolderOf(live.work), rolesFolderOf(work));
     for (const name of RECORDS) await copied(join(live.control, name), join(control, name));
-    return { record, addresses: addressesIn(pages), control };
+    return { record, addresses: addressesIn(pages), rules: rulesIn(dirname(pages)), control };
   }, held);
 }

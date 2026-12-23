@@ -22,7 +22,7 @@
 //                  code, as JSON, a list of names; by the release in use, so that what fails there
 //                  already is not held against the new one
 //   lost           whether the site's last build shows every post the trial proved, given on the
-//                  standard input as JSON, a file and its version each: a JSON list of what it lost
+//                  standard input as JSON, as `build` gave it in `proven`: a JSON list of what it lost
 //   hold           holds the saves for as long as it runs, once the site's builds and backups are at
 //                  rest (src/backup/update-holder.js): says `held` once it does, and then answers each
 //                  line it is given by `whole`, or `broken` where the hold has not stood all the while
@@ -48,9 +48,9 @@ import { readSiteDescription } from '../src/site-description.js';
 import { NotTried, trialBuild } from '../src/trial/build.js';
 import { CopyRefused, pagesInUse } from '../src/trial/copy.js';
 import { handOver } from '../src/trial/hand-over.js';
+import { lostOn } from '../src/trial/lost.js';
 import { endedForRoom, freeOn, noRoom, sizeOf } from '../src/trial/room.js';
 import { unloadedSources } from '../src/trial/sources.js';
-import { lostSince } from '../src/trial/verdict.js';
 
 const run = promisify(execFile);
 const LIVE = { work: '/live/work', control: '/live/control', public: '/live/public', forgejo: '/live/forgejo' };
@@ -158,7 +158,7 @@ const COMMANDS = {
     const { made, since } = JSON.parse(readFileSync(RESULT, 'utf8'));
     if (made === null) return;
     try {
-      await handOver({ work: WORK, to: '/into', made, since });
+      await handOver({ work: WORK, to: '/into', control: LIVE.control, made, since });
     } catch (error) {
       // What of them was put there takes up room the switch may need.
       rmSync(join('/into', `${TRIAL_FOLDER}.new`), { recursive: true, force: true });
@@ -172,7 +172,7 @@ const COMMANDS = {
   },
 
   async lost() {
-    say(lostSince(JSON.parse(await text(process.stdin)), buildControl(LIVE.control).record()));
+    say(await lostOn(LIVE, JSON.parse(await text(process.stdin))));
   },
 
   async hold() {

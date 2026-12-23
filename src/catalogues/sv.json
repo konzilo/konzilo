@@ -1028,6 +1028,7 @@
   "updateMail.worseMissingWhy": "”{title}” skulle inte längre finnas på webbplatsen: {reasons}",
   "updateMail.worseAddresses": "De här adresserna skulle inte längre leda någonstans: {addresses}",
   "updateMail.worseAddressesMore": "De här adresserna skulle inte längre leda någonstans: {addresses} och {count} till",
+  "updateMail.worseOther": "Något annat på webbplatsen skulle bli sämre, vilket serverns logg anger.",
   "updateMail.worseSource": "Datakällan ”{source}” gick inte att läsa in, med serverns egna ord på engelska: {said}",
   "updateMail.worseRules": "Webbservern godtog inte den nya versionens regler för webbplatsen, med dess egna ord på engelska: {said}",
   "updateMail.worseForgejo": "Webbplatsens innehåll och konton, som Forgejo har hand om, gick inte att föra över till den nya versionen, med serverns egna ord på engelska: {said}",
