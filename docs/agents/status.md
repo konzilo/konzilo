@@ -18,6 +18,7 @@ Nothing. A run says here what it builds as it starts, and its close brings this 
 ## Waiting
 
 - **On Thomas:**
+  - #344, in 04C: Google Chrome installed on the Mac, and Safari's remote automation allowed once. Until then the release's step says which browser waits.
   - konzilo/konzilo-design#82, a few minutes at the start of 04D, `ready-for-human`, by a guided script the package's first session writes: the first version on npm, and npm's trust in the workflow that publishes the rest, with no token (Thomas, 2026-12-21). The npm organisation `konzilo` exists.
   - #399, the packages under Kntnt that Konzilo's have replaced, deleted last in 04D, `ready-for-human`.
   - #307, renaming the repository `konzilo-cms`: `needs-triage`, its package to be given at its triage, and a repository's name is his (`autonomy.md`).
@@ -34,6 +35,6 @@ Nothing. A run says here what it builds as it starts, and its close brings this 
 
 The open packages labelled `package`, in the order of their numbers, each triaged and then built as `packages.md` says, in the groups it names:
 
-- *Complete to run*, which makes Konzilo 1.0: 04C, #351, the acceptance suite complete, `ready-for-agent`, next to build; 04D, #360, every site's components drawn by Konzilo in a design an Admin imports (ADR 0100), `ready-for-agent`, after 04C.
+- *Complete to run*, which makes Konzilo 1.0: 04C, #351, the acceptance suite complete, `ready-for-agent`, next to build (Thomas, 2026-12-23), with #405, what the guide says of Docker Desktop for Linux, and #422, no test run again for a comment or prose alone; 04D, #360, every site's components drawn by Konzilo in a design an Admin imports (ADR 0100), `ready-for-agent`, after 04C.
 - *Hosting at scale*: 05, #149, the hosting layer.
 - *The wish list*: 06, #227, other schema.org types; 07, #213, the demo in more languages; 08, #286, a refused block marked in the body field's own text, with #285; 09, #319, what a security scan of a site finds; 10, #348, a save public within seconds, with #347; 11, #352, where a site's own files live and extensions by others, with #353 and #354, thoughts for later that nothing waits on, and which nothing built meanwhile may make hard (Thomas, 2026-12-20); 12, #366, a site's own video and audio files, with #365, after Konzilo 1.0; 13, #420, the faults found while 04B3 was built, `needs-triage`, last until Thomas places it.
