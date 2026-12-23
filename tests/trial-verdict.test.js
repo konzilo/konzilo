@@ -101,6 +101,16 @@ test('fails one that made no site, with its reason, but where the live site\'s l
   assert.equal(judged({ live: record({}, { reason: broken }), trial: record({ 'articles/one.md': refused() }, { reason: broken }), has: null }).length, 1);
 });
 
+// A refused post stays in its last version, which a design that asks for more of it cannot build.
+test('names each post it refused before why it made no site, and none as missing, since it made no page', () => {
+  const broken = { name: 'failure.not-built', reason: 'the site could not be built' };
+  const { 'articles/two.md': gone, ...rest } = posts();
+  assert.deepEqual(judged({ trial: { ...record(), reason: broken, posts: { ...rest, 'articles/one.md': refused() } }, has: null }), [
+    'articles/one.md, which the live site shows, is refused: the headline is too long',
+    'the site could not be built',
+  ]);
+});
+
 test('passes anything on a site that has had no build', () => {
   assert.deepEqual(verdictOn({ live: { record: null, addresses: [] }, trial: { record: record(), addresses: [], answers: () => false } }), []);
 });

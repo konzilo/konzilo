@@ -72,7 +72,10 @@ export function worseSaid({ post, refusals = [], missing = false, addresses, rea
 export function verdictOn({ live, trial }) {
   const worse = [];
   const { reason = null } = trial.record ?? {};
-  if (reason && !sameReason(reason, live.record?.reason)) return [{ reason }];
+  // A build that made no site for a reason of its own has no page, so that nothing is missing; but a
+  // post it refused is told of first, which may be why: the site keeps such a post's last version,
+  // which the new code then may not build.
+  const unbuilt = Boolean(reason) && !sameReason(reason, live.record?.reason);
   const told = new Set();
   for (const [file, was] of Object.entries(live.record?.posts ?? {})) {
     if (!was.shown && was.state !== 'live') continue;
@@ -80,10 +83,12 @@ export function verdictOn({ live, trial }) {
     const refusals = now?.refusals ?? [];
     const post = { file, title: was.title ?? null, address: was.address ?? null };
     if (now && isRefused(now) && !isRefused(was)) worse.push({ post, refusals });
+    else if (unbuilt) continue;
     else if (!now || (was.shown && !now.shown)) worse.push({ post, missing: true, refusals });
     else continue;
     told.add(was.address);
   }
+  if (unbuilt) return [...worse, { reason }];
   if (trial.addresses === null) return worse;
   const has = new Set(trial.addresses);
   const lost = live.addresses.filter((address) => !has.has(address) && !told.has(address) && !has.has(firstPageOf(address)) && !trial.answers(address));

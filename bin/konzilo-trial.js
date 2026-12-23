@@ -12,7 +12,7 @@
 //                  src/trial/build.js gives it with `refused`, why there was none though nothing is
 //                  wrong with the new version, else null, and `what`, which refusal it is
 //   hand-over      the pages of the trial that passed put in the live builder's work folder, which
-//                  the container is given to write
+//                  the container is given to write, for this alone, at /into
 //   loads          the data sources whose modules cannot be loaded from the live site's own prepared
 //                  code, as JSON, a list of names; by the release in use, so that what fails there
 //                  already is not held against the new one
@@ -133,7 +133,7 @@ const COMMANDS = {
 
   async 'hand-over'() {
     const { made, since } = JSON.parse(readFileSync(RESULT, 'utf8'));
-    if (made !== null) await handOver({ work: WORK, to: LIVE.work, made, since });
+    if (made !== null) await handOver({ work: WORK, to: '/into', made, since });
   },
 
   async loads() {
