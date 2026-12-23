@@ -36,7 +36,7 @@ after(() => rmSync(folder, { recursive: true, force: true }));
 // The trial of a site whose containers do as `script` says, by service and first argument: a program
 // for Node, `now` before them for the release in use's alone. `asked` holds each one started, and
 // `swept` what was removed.
-function trialWith(script = {}, { forgejo = 'forgejo:1', next = 'forgejo:1', archive = false, sweeps = () => {}, git = {} } = {}) {
+function trialWith(script = {}, { forgejo = 'forgejo:1', next = 'forgejo:1', sweeps = () => {}, git = {} } = {}) {
   const asked = [];
   const swept = [];
   const own = gitOf(join(folder, 'site'));
@@ -60,7 +60,7 @@ function trialWith(script = {}, { forgejo = 'forgejo:1', next = 'forgejo:1', arc
     },
   });
   const current = projectOn('now', forgejo);
-  const trial = trialOn({ folder: join(folder, 'site'), current, projectAt: () => projectOn('next', next), git: { ...own, ...git }, archive });
+  const trial = trialOn({ folder: join(folder, 'site'), current, projectAt: () => projectOn('next', next), git: { ...own, ...git } });
   return { trial, asked, swept };
 }
 const FILES = () => join(folder, 'update-trial-files');
@@ -216,11 +216,11 @@ test('keeps what failed where what it left cannot be removed, which the next com
   assert.deepEqual(await trial.lost('next', {}, () => {}), ['articles/one.md is no longer there']);
 });
 
-test('builds within the time and the memory the site gives its builder, and looks at the room for an archive beside it', async () => {
-  const { trial, asked } = trialWith({ 'trial room': line({ refused: null, archive: 5000 }), 'trial build': built(), web: '' }, { archive: true });
+test('builds within the time and the memory the site gives its builder, and looks at the room for the backup beside it', async () => {
+  const { trial, asked } = trialWith({ 'trial room': line({ refused: null, beside: 5000 }), 'trial build': built(), web: '' });
   assert.equal(await trial.room(), null);
   assert.deepEqual(await trialWith({ 'trial room': line({ refused: 'too little memory', what: 'memory' }) }).trial.room(), { refused: 'too little memory', what: 'memory' });
-  assert.deepEqual([asked[0].release, asked[0].words, asked[0].options.volumes], ['now', ['trial', 'room', 'first', 'archive', '4096'], ['site_forgejo-data:/live/forgejo:ro']]);
+  assert.deepEqual([asked[0].release, asked[0].words, asked[0].options.volumes], ['now', ['trial', 'room', 'first', '4096'], ['site_forgejo-data:/live/forgejo:ro']]);
   await trial.build('next', { to: null });
   assert.deepEqual(asked[1].words, ['trial', 'build', '5000'], 'the copy of Forgejo\'s data stays out of reach of the site\'s own code');
   assert.equal(asked[1].options.volumes, undefined);
@@ -228,7 +228,7 @@ test('builds within the time and the memory the site gives its builder, and look
   const without = trialWith({ 'trial room': line({ refused: null }) });
   await without.trial.room();
   await without.trial.room({ held: true });
-  assert.deepEqual(without.asked.map(({ words, options }) => [words, options.volumes]), [[['trial', 'room', 'first', '4096'], []], [['trial', 'room', '4096'], []]], 'and the images counted only where they are yet to be fetched');
+  assert.deepEqual(without.asked.map(({ words }) => words), [['trial', 'room', 'first', '4096'], ['trial', 'room', '4096']], 'and the images counted only where they are yet to be fetched');
 });
 
 // A large file someone left in the folder, such as an export, is taken as the live builder takes it.

@@ -67,22 +67,20 @@ const rulesSaid = (text) => {
 };
 
 // The trial's steps for the server's site in `folder`. `current`: the project by the release in use,
-// as dockerOf() gives it; `projectAt(core)` by the release in `core`; `git` the site's own Git; and
-// `archive` whether the update's backup is an archive on this disk, as where the site names no
-// backup destination.
+// as dockerOf() gives it; `projectAt(core)` by the release in `core`; and `git` the site's own Git.
 //
 // A step that shows the new version at fault throws a TrialFailure, which is recorded, so that the
 // version is not taken to the site by itself. One the server ended or never began, or whose end does
 // not show what it was, throws an UpdateRefusal, and the version is tried again: a trial made again
 // costs minutes, and a version passed over for good may cost a security fix.
-export function trialOn({ folder, current, projectAt, git, archive = false }) {
+export function trialOn({ folder, current, projectAt, git }) {
   const files = join(dirname(folder), FILES);
   // The children at work and the signal that stopped them, where one has.
   const children = new Set();
   let stopped = null;
   // What is said of what the trial cannot remove, by whole()'s log.
   let tell = () => {};
-  // How much of the disk the update's archive takes beside the trial, as room() found it.
+  // How much of the disk the update's backup takes beside the trial, as room() found it.
   let beside = 0;
   const goOn = () => {
     if (stopped) throw stoppedBy(stopped);
@@ -179,7 +177,7 @@ export function trialOn({ folder, current, projectAt, git, archive = false }) {
     // to be laid beside its folder, as build() does for another commit's, and so are copied twice, the
     // second time into the trial's own work.
     async room({ held = false, laid = false } = {}) {
-      const { refused, what = 'room', archive: taken = 0 } = await answered('the look at the server\'s room', current, 'trial', program('room', ...(held ? [] : ['first']), ...(archive ? ['archive'] : []), String(git.laidSize() * (laid ? 2 : 1))), { ...asBuilder(), volumes: archive ? [`${current.project().volumes['forgejo-data']}:/live/forgejo:ro`] : [] });
+      const { refused, what = 'room', beside: taken = 0 } = await answered('the look at the server\'s room', current, 'trial', program('room', ...(held ? [] : ['first']), String(git.laidSize() * (laid ? 2 : 1))), { ...asBuilder(), volumes: [`${current.project().volumes['forgejo-data']}:/live/forgejo:ro`] });
       beside = taken;
       return refused === null ? null : { refused, what };
     },

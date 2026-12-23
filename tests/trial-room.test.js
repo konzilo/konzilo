@@ -1,9 +1,12 @@
 // The room a trial build takes on a server, looked at before it starts (ADR 0005, ADR 0013).
 
 import assert from 'node:assert/strict';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { endedForRoom, memoryAvailable, memoryLimit, noRoom } from '../src/trial/room.js';
+import { backupBeside, endedForRoom, memoryAvailable, memoryLimit, noRoom, sizeOf } from '../src/trial/room.js';
 
 const GIB = 2 ** 30;
 
@@ -19,10 +22,33 @@ test('says what lacks, how much there is and how much it takes, where there is n
   // Memory comes back by itself, as once a build has ended, and a disk does not.
   assert.deepEqual(noRoom({ ...site, free: 9 * GIB, memory: 1.5 * GIB }), { refused: 'the trial build takes 2.6 GB of the server\'s memory, and 1.6 GB is free', what: 'memory' });
   assert.equal(noRoom({ ...site, first: true, free: 5 * GIB, memory: 4 * GIB }).refused, 'the new version and its trial build take 6.2 GB of the server\'s disk, and 5.4 GB is free', 'the images too, before they are fetched');
-  assert.equal(noRoom({ ...site, archive: 2 * GIB, free: 5 * GIB, memory: 4 * GIB }).refused, 'the trial build and the backup beside it take 6.2 GB of the server\'s disk, and 5.4 GB is free', 'and the archive a site with no backup destination gets on the same disk');
+  assert.equal(noRoom({ ...site, beside: 2 * GIB, free: 5 * GIB, memory: 4 * GIB }).refused, 'the trial build and the backup beside it take 6.2 GB of the server\'s disk, and 5.4 GB is free', 'and what the backup beside it writes on the same disk');
   const both = noRoom({ ...site, free: 0, memory: 0 });
   assert.match(both.refused, /disk, .*; and the trial build takes .* memory/);
   assert.equal(both.what, 'room');
+});
+
+// The parts as they are collected, and the archive made of them, are both there as it is written.
+test('counts a backup as the disk meets it, what it holds twice', () => {
+  assert.equal(backupBeside({ forgejo: 8 * GIB, release: 0.25 * GIB }), 16.5 * GIB);
+  const site = { copied: 2 * GIB, release: 0.25 * GIB, posts: 1000, beside: backupBeside({ forgejo: 8 * GIB, release: 0.25 * GIB }), memory: 4 * GIB };
+  assert.deepEqual([noRoom({ ...site, free: 20 * GIB })?.what, noRoom({ ...site, free: 21 * GIB })], ['room', null]);
+});
+
+// Forgejo's data and the builder's work are those of a site that runs, whose files come and go.
+test('sizes a folder by all that can be read of it, though something of it is gone or shut by then', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-trial-size-'));
+  try {
+    writeFileSync(join(folder, 'read'), Buffer.alloc(2 ** 20, 1));
+    const whole = sizeOf(folder);
+    assert.ok(whole >= 2 ** 20 && whole < 1.2 * 2 ** 20, String(whole));
+    mkdirSync(join(folder, 'shut'), { mode: 0o000 });
+    assert.ok(sizeOf(folder) >= whole);
+    chmodSync(join(folder, 'shut'), 0o700);
+    assert.equal(sizeOf(join(folder, 'none')), 0);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test('counts on no more memory than its container may hold, the limit the site gives its builder', () => {

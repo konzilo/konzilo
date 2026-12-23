@@ -207,6 +207,15 @@ test('reads the backup now took from the JSON on its standard output and its exi
   assert.equal(backupTaken({ status: 0, signal: null, stdout: stdout(took), stderr: `konzilo-backup: backing up to KONZILO_BACKUP_1\nkonzilo-backup: the archive leaves out the release in use, and its manifest says it holds the site alone: ${left}\nkonzilo-backup: backed up to KONZILO_BACKUP_1, sftp:backup@example.net:/site: the snapshot ffffffff, 2048 bytes added\n` }).withoutRelease, left);
   const refusal = (message) => (error) => error instanceof UpdateRefusal && error.message === message;
   assert.throws(() => backupTaken({ status: 1, signal: null, stdout: stdout(failed), stderr }), refusal('no backup destination took the backup, so nothing is updated: destination 2, s3:s3.example.net/site, Fatal: unable to open repository: dial tcp: i/o timeout'));
+  // The server's own disk, where the archive could not be made, not a destination's.
+  const why = (message) => {
+    try {
+      return backupTaken({ status: 1, signal: null, stdout: stdout({ ...failed, failing: { ...failed.failing, message } }), stderr: '' });
+    } catch (error) {
+      return error.what;
+    }
+  };
+  assert.deepEqual(['ENOSPC: no space left on device, write', 'database or disk is full', 'restic failed (1): write /site/data: no space left on device'].map(why), ['room', 'room', 'backup']);
   assert.throws(() => backupTaken({ status: 3, signal: null, stdout: '', stderr: 'konzilo-backup: refused: the site names no backup destination to back up to\n' }), refusal('the backup was refused, so nothing is updated: the site names no backup destination to back up to'));
   assert.throws(() => backupTaken({ status: 143, signal: null, stdout: '', stderr: 'konzilo-backup: backing up to KONZILO_BACKUP_1\n' }), refusal('the backup was stopped by SIGTERM, so nothing is updated'));
   assert.throws(() => backupTaken({ status: null, signal: 'SIGKILL', stdout: '', stderr: '' }), refusal('the backup was stopped by SIGKILL, so nothing is updated'));

@@ -134,7 +134,10 @@ export function backupTaken(done) {
   }
   const took = state.destinations.filter(({ failing, last }) => !failing && last?.snapshot);
   const said = state.destinations.filter((one) => !took.includes(one)).map(({ number, destination, failing }) => `destination ${number}, ${destination}, ${failing?.message ?? 'took no snapshot'}`);
-  if (took.length === 0) throw new UpdateRefusal(`no backup destination took the backup, so nothing is updated: ${said.join('; ')}`, { what: 'backup' });
+  // The server's own disk ends the archive before any destination is asked for it, by Node's words or
+  // SQLite's alone, and a destination's or restic's own disk by restic's.
+  const isOwn = state.destinations.every(({ failing }) => /^(?:ENOSPC\b|database or disk is full)/.test(failing?.message ?? ''));
+  if (took.length === 0) throw new UpdateRefusal(`no backup destination took the backup, so nothing is updated: ${said.join('; ')}`, { what: isOwn ? 'room' : 'backup' });
   const withoutRelease = lines.findLast((line) => line.startsWith(`${BACKUP_SAYS}${ARCHIVE_WITHOUT_RELEASE}`))?.slice(`${BACKUP_SAYS}${ARCHIVE_WITHOUT_RELEASE}`.length) ?? null;
   return { destination: took[0].number, snapshot: took[0].last.snapshot, said, withoutRelease };
 }
@@ -213,7 +216,7 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     git,
     docker: current,
     // The trial of an update beside the live site (trial.js).
-    trial: trialOn({ folder, current, projectAt, git, archive: archives }),
+    trial: trialOn({ folder, current, projectAt, git }),
     server: settings !== null,
     address,
     // The file of the key the release's files and images are checked against, where it is another

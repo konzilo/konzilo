@@ -214,10 +214,9 @@ ${script}`);
     assert.equal(await shows(line), true);
 
     // With nothing saved since, the builder takes over the pages of a developer's change, which it
-    // would else build. The trial has the time and the memory the site gives its builder, and the
-    // update writes an archive beside it.
+    // would else build. The trial has the time and the memory the site gives its builder.
     const given = { limit: '7m', memory: String(2 * 1024 ** 3) };
-    const arranged = trialOn({ folder: site.directory, current: { ...docker, project: () => ({ ...docker.project(), builder: given }) }, projectAt: () => docker, git: gitOf(site.directory), archive: true });
+    const arranged = trialOn({ folder: site.directory, current: { ...docker, project: () => ({ ...docker.project(), builder: given }) }, projectAt: () => docker, git: gitOf(site.directory) });
     const change = committed('src/layouts/Site.astro', (text) => `${text}\n<!-- Changed by its developer. -->\n`);
     let inspected;
     await arranged.whole(async () => {
