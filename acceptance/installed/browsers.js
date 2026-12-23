@@ -131,8 +131,9 @@ export async function startSafari({ driver: [program, ...args] = ['/usr/bin/safa
 }
 
 // `ready`: opens the browser and ends it, or throws what it waits on. `open`: a session of it at
-// `start`, as openEditor() gives one. Both `say` what the person at the computer is to know. `signsIn`: how one signs in there, but for Forgejo's form, and
-// `but`: what that leaves unproved, in words that follow `passed`.
+// `start`, as openEditor() gives one. Both `say` what the person at the computer is to know.
+// `signsIn`: how one signs in there, but for Forgejo's form, and `but`: what that leaves unproved,
+// in words that follow `passed`.
 const byPlaywright = (engine, channel, program, env = {}) => {
   const launch = (app) => () => playwright[engine].launch({ channel, executablePath: join(app, 'Contents/MacOS', program), env: { ...process.env, ...env } });
   return {
