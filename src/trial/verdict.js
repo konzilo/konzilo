@@ -216,24 +216,34 @@ export function verdictOn({ live, trial }) {
   return lost.length > 0 ? [...worse, { addresses: lost }] : worse;
 }
 
-// What a trial that passed proved, by its build's record: { source, reason, posts }, the commit of the
-// source it built, why it made no site, as the live site's last build made none either, else null,
-// and the version of each post that is live, by its file.
-export const provenIn = (record) => ({
+// What a trial that passed proved, by its build's record: { source, reason, posts, steps }, the commit
+// of the source it built, why it made no site, as the live site's last build made none either, else
+// null, and the version of each post that is live, by its file. `steps`: the version the migration
+// steps left each file they changed at, by its path, which the live site's first build saves on top
+// of that source, and which a post among them is proved at; none where they changed nothing.
+export const provenIn = (record, steps = {}) => ({
   source: record?.source ?? null,
   reason: record?.reason ?? null,
-  posts: Object.fromEntries(Object.entries(record?.posts ?? {}).filter(([, { state }]) => state === 'live').map(([file, { version }]) => [file, version])),
+  posts: Object.fromEntries(Object.entries(record?.posts ?? {}).filter(([, { state }]) => state === 'live').map(([file, { version }]) => [file, steps[file] ?? version])),
+  ...(Object.keys(steps).length > 0 ? { steps } : {}),
 });
+
+// Whether a build made no site for a reason that no file saved since the trial can be: a command that
+// took too long, a check that broke, a source that could not be read, or the version's own migration
+// steps. A design that does not build, a release that could not be put in place and a deletion the guard
+// stopped may be a save's.
+const isNoSaves = ({ name }) => ['failure.took-too-long', 'failure.check-broke', 'failure.not-read'].includes(name) || Boolean(name?.startsWith('failure.migration-'));
 
 // What the new version lost at its first build on the live site, whose record is `record`, of what
 // the trial `proven`, as provenIn() gives it, proved, a phrase each in British English: each post
-// that is refused at the version the trial built. A post saved after the trial's copy is at another
-// version, and its refusal its own; and only where the source is the very one the trial built is a
-// post that is gone, or a build that made no site, the new version's doing.
-export function lostSince(proven, record) {
+// that is refused at the version the trial proved, and why the build made no site, but for a reason
+// that may be of what someone has saved since. A post saved after the trial's copy is at another
+// version, and its refusal its own; and only where the source says what the trial's did, `same`, is a
+// post that is gone, or any reason, the new version's doing.
+export function lostSince(proven, record, { same = proven.source !== null && record?.source === proven.source } = {}) {
   const posts = record?.posts ?? {};
-  const same = proven.source !== null && record?.source === proven.source;
-  if (same && record.reason && !sameReason(record.reason, proven.reason)) return [`the first build made no site: ${record.reason.reason ?? record.reason.name}`];
+  const { reason = null } = record ?? {};
+  if (reason && (same || isNoSaves(reason)) && !sameReason(reason, proven.reason)) return [`the first build made no site: ${reason.reason ?? reason.name}`];
   return Object.entries(proven.posts).flatMap(([file, version]) => {
     const post = posts[file];
     if (!post) return same ? [`${file} is no longer there`] : [];

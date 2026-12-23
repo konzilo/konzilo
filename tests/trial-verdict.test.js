@@ -302,3 +302,25 @@ test('counts a post that is gone, and a build that makes no site, only where the
   assert.deepEqual(lostSince(proven, at(later, { reason })), []);
   assert.deepEqual(lostSince(provenIn(at(here, { reason })), at(here, { reason })), [], 'as the live site\'s builds ended before');
 });
+
+// The first build saves what the migration steps changed, which the trial wrote into its copy alone,
+// so that the same content is of another commit and at other versions.
+test('knows a post the migration steps changed by the version they left it at, and the source with their save as the trial\'s', () => {
+  const proven = provenIn(record({}, { source: S1 }), { 'articles/one.md': V2, 'migrations.json': V2 });
+  assert.deepEqual(proven, { source: S1, reason: null, posts: { 'articles/one.md': V2, 'articles/two.md': V1 }, steps: { 'articles/one.md': V2, 'migrations.json': V2 } });
+  const after = (more = {}, given = {}) => record({ 'articles/one.md': post({ version: V2 }), ...given }, { source: S2, ...more });
+  assert.deepEqual(lostSince(proven, after(), { same: true }), []);
+  assert.deepEqual(lostSince(proven, after({}, { 'articles/one.md': refused({ version: V2 }) })), ['articles/one.md is refused: the headline is too long']);
+  assert.deepEqual(lostSince(proven, { ...after(), posts: without('articles/two.md') }, { same: true }), ['articles/two.md is no longer there']);
+  assert.deepEqual(lostSince(proven, after({ reason: BROKEN }), { same: true }), ['the first build made no site: the site could not be built']);
+});
+
+test('counts a first build that made no site for a reason no save can be, though someone has saved since the trial', () => {
+  const proven = provenIn(record({}, { source: S1 }));
+  const failed = (name, more = {}) => lostSince(proven, record({}, { source: S2, reason: { name, values: {}, reason: name }, ...more }));
+  for (const name of ['failure.took-too-long', 'failure.check-broke', 'failure.not-read', 'failure.migration-step', 'failure.migration-refused']) assert.deepEqual(failed(name), [`the first build made no site: ${name}`]);
+  for (const name of ['failure.not-built', 'failure.not-released', 'failure.stopped-rows']) assert.deepEqual(failed(name), [], name);
+  // The live site's builds ended so before the update too.
+  const alike = { name: 'failure.took-too-long', values: {}, reason: 'the build took too long' };
+  assert.deepEqual(lostSince(provenIn(record({}, { source: S1, reason: alike })), record({}, { source: S2, reason: alike })), []);
+});
