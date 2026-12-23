@@ -44,7 +44,7 @@ import { mustOwn, mustRead } from '../src/update/site-account.js';
 import { holdSite } from '../src/update/site-hold.js';
 import { TrialFailure, UpdateFailure } from '../src/update/refusals.js';
 import { checkImages } from '../src/update/release-images.js';
-import { autoUpdate } from '../src/update/timer-mode.js';
+import { autoUpdate, noTimerSaid } from '../src/update/timer-mode.js';
 import { serverOf, startSite, updateSite } from '../src/update/update.js';
 import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
 import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
@@ -182,6 +182,8 @@ try {
   } else {
     throw new Error(`konzilo lists the command ${command}, and takes it nowhere`);
   }
+  const noTimer = ['start', 'update'].includes(command) ? noTimerSaid(folder) : null;
+  if (noTimer) log(noTimer);
 } catch (error) {
   if (error instanceof UsageError) {
     const own = KONZILO_COMMANDS.includes(command) ? ` ${command}` : '';
