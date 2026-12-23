@@ -16,6 +16,9 @@ const ALMOST_A_DAY = 23 * HOUR;
 // How long after the Admins were told of what still stands in the way they are told again.
 const MONTH = 30 * 24 * HOUR;
 
+// Whether what the Admins were told of at `told`, or never, null, is to be told of at `now`.
+export const tellAnew = (told, now) => !told || now - told >= MONTH;
+
 // What refuses an update until a person puts it right, by the refusal's name (refusals.js), which the
 // Admins are told of at once.
 const FOR_A_PERSON = ['room', 'files', 'unfinished'];
@@ -25,7 +28,8 @@ const FOR_A_PERSON = ['room', 'files', 'unfinished'];
 // nothing else tells of it, since such an end is not recorded as the release's.
 const UNCLEAR = 3;
 
-// How many tries running to bring a site back may end alike before it is left to a person.
+// How many tries running to bring a site back may end alike before it is left to a person, and so how
+// many ticks running one that answers in part, which is not tried, may be anything but whole.
 const ALIKE = 3;
 
 // How long after the attempt `many` the next is made: from five minutes, twice as long each time, to
@@ -55,7 +59,7 @@ export function refusedAgain(refused, { from, error, version, patch, now }) {
   const key = person || unclear ? error.what : 'passing';
   const last = before.told[key];
   const newer = patch && (!last?.patch || compareVersions(version, last.patch) > 0);
-  const tell = stands && (!last || newer || now - last.at >= MONTH);
+  const tell = stands && (newer || tellAnew(last?.at, now));
   return {
     refused: {
       ...before,
@@ -68,13 +72,20 @@ export function refusedAgain(refused, { from, error, version, patch, now }) {
   };
 }
 
-// The notes of a site that could not be brought back after one more try, { mark, said, alike, many,
-// next, told, left }: `down` those before, or null; `mark` the update's, whose own notes they are;
-// and `said` what stopped it. `left` once ALIKE tries running have ended alike, or where the site
-// `answers` in part, which one more try would stop: it is then a person's.
-export function downAgain(down, { mark, said, answers, now }) {
-  const before = down?.mark === mark ? down : { said: null, alike: 0, many: 0, left: false };
-  const alike = before.said !== null && plain(before.said) === plain(said) ? before.alike + 1 : 1;
+// The notes of a site that could not be brought back after one more try, or one more look at one that
+// answers in part, which a try would stop, { mark, said, alike, many, next, told, left }, and which mail
+// the Admins are to be sent of it, `down`, `left` or null: `down` those before, or null; `mark` the
+// update's, whose own notes they are; `said` what stopped it, or null where it was only looked at, when
+// it may be about to come up, so that nobody is told yet. `left` once ALIKE running have ended alike: it
+// is then a person's. `told`: when they were told last, or null, since they are again after a month.
+export function downAgain(down, { mark, said, now }) {
+  const before = down?.mark === mark ? down : { said: null, alike: 0, many: 0, told: null, left: false };
+  const alike = said === null || (before.said !== null && plain(before.said) === plain(said)) ? before.alike + 1 : 1;
   const many = before.many + 1;
-  return { mark, said, alike, many, next: now + waitAfter(many), told: true, left: before.left || answers || alike >= ALIKE };
+  const left = before.left || alike >= ALIKE;
+  const tell = left ? !before.left || tellAnew(before.told, now) : said !== null && tellAnew(before.told, now);
+  return {
+    down: { mark, said: said ?? before.said, alike, many, next: now + waitAfter(many), told: tell ? now : before.told, left },
+    mail: tell ? (left ? 'left' : 'down') : null,
+  };
 }

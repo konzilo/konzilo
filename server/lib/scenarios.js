@@ -94,7 +94,10 @@ export const TIMER_TESTS = Object.freeze({
   'a patch at once': { on: ['the timer set up'] },
   'a refusal told once': { on: ['a patch at once'] },
   'a minor in the window': { on: ['a refusal told once'] },
+  // Nothing stands on what goes of the images, so that a fault of it holds no other test back.
+  'the images before it': { on: ['a minor in the window'] },
   'a failed trial': { on: ['a minor in the window'] },
+  'the images of what failed': { on: ['a failed trial'] },
   'a newer major': { on: ['a failed trial'] },
   'the mode tell': { on: ['a newer major'] },
   'the mode off': { on: ['the mode tell'] },

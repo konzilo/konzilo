@@ -736,7 +736,7 @@ test('brings the previous version back at the next start or update, where an upd
   const { error } = await updated(updating.server);
   assert.ok(error instanceof UpdateFailure && error.broughtBack, error?.stack);
   assert.equal(error.message, `${resumed}. Konzilo 0.43.0, at aaaaaaaa, runs again, with its data as it was, which had not moved forward; the backup taken before the update is the snapshot ffffffff of backup destination 1. Run konzilo update again to take Konzilo 0.43.1`);
-  assert.deepEqual(updating.steps, [`look at 0.43.1 since ${TAKEN}`, 'verify', 'data', 'failed 0.43.1', 'stop', 'mark', 'reset', 'unname', 'data', 'up', 'unmark']);
+  assert.deepEqual(updating.steps, [`look at 0.43.1 since ${TAKEN}`, 'verify', 'data', 'failed 0.43.1', 'stop', 'mark', 'reset', 'unname', 'data', 'mark', 'up', 'unmark']);
   assert.deepEqual([updating.remote, updating.named, updating.marked], ['https://git.example.org/site.git', null, null]);
 });
 
@@ -875,7 +875,7 @@ test('brings the previous commit and the previous release back together where th
   assert.ok(error instanceof UpdateFailure);
   assert.equal(error.message, 'Konzilo 0.43.1, at bbbbbbbb, did not come up: editors stopped with status 1: the service cannot start. Konzilo 0.43.0, at aaaaaaaa, runs again, with its data as it was, which had not moved forward; the backup taken before the update is the snapshot ffffffff of backup destination 1');
   assert.ok(error.broughtBack, 'the previous version runs again');
-  assert.deepEqual(steps, ['fetch', 'releases', 'take 0.43.1', 'make room', 'room', 'verify', 'pull', 'data', 'answering', 'moves', 'try 0.43.1 with bbbbbbbb', 'backup', 'hand-over', 'clear', 'mark', 'forward', 'up', 'failing', 'data', 'failed 0.43.1', 'mark', 'stop', 'mark', 'reset', 'data', 'up', 'unmark']);
+  assert.deepEqual(steps, ['fetch', 'releases', 'take 0.43.1', 'make room', 'room', 'verify', 'pull', 'data', 'answering', 'moves', 'try 0.43.1 with bbbbbbbb', 'backup', 'hand-over', 'clear', 'mark', 'forward', 'up', 'failing', 'data', 'failed 0.43.1', 'mark', 'stop', 'mark', 'reset', 'data', 'mark', 'up', 'unmark']);
   assert.deepEqual(ups, [{ release: '0.43.1', recreate: true }, { release: '0.43.0', recreate: true }], 'the previous release, its programs reading the previous files');
   assert.equal(server.inUse(), '0.43.0', 'the release in use as it was');
 });
@@ -914,7 +914,7 @@ test('brings the previous version back where a host that answered before does no
   const { server, steps } = standIn({ unanswered: ['cms.example.org did not answer: connect ECONNREFUSED 127.0.0.1:443'] });
   const { error } = await updated(server);
   assert.ok(error instanceof UpdateFailure && /did not come up: cms\.example\.org did not answer/.test(error.message), error.message);
-  assert.deepEqual(steps.slice(-10), ['untilAnswering', 'data', 'failed 0.43.1', 'mark', 'stop', 'mark', 'reset', 'data', 'up', 'unmark']);
+  assert.deepEqual(steps.slice(-11), ['untilAnswering', 'data', 'failed 0.43.1', 'mark', 'stop', 'mark', 'reset', 'data', 'mark', 'up', 'unmark']);
 });
 
 test('says so where the previous version does not come up again either, and names the backup', async () => {
@@ -1634,7 +1634,7 @@ test('starts again the programs that read the site\'s folder, as Compose resolve
 
 test('says in its help that it backs up to the destinations, and archives the site only where there are none', () => {
   const help = usageOf('update').replace(/\s+/g, ' ');
-  assert.match(help, /It exits 0 where it updated the site or found it up to date, which its standard output tells apart, updated or up to date, 1 where it refused, having changed nothing, 2 where it was asked wrongly, 3 where the new version did not come up and the previous one runs again, 4 where bringing the previous one back failed too, and 5 where the new version failed its trial, the site as it was\./);
+  assert.match(help, /It exits 0 where it updated the site or found it up to date, which its standard output tells apart, updated or up to date, 1 where it refused, having changed nothing, 2 where it was asked wrongly, 3 where the new version did not come up and the previous one runs again, 4 where bringing the previous one back failed too, or the server's disk filled as the site was switched, and 5 where the new version failed its trial, the site as it was\./);
   assert.match(help, /tries the new version beside the live site, on a copy of it, and goes no further where the site would be the worse for it/);
   assert.match(help, /takes a backup to each of the site's backup destinations, and changes nothing where none took it/);
   // The folder `updates` beside the site's, which is /srv/konzilo/updates on a server the line

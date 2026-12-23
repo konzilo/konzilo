@@ -80,6 +80,7 @@ import { isFull } from '../trial/room.js';
 import { stepTimes, trialOn } from './trial.js';
 import { containersIn, stateSaid, untilUp } from './up.js';
 import { forgetUnfinishedUpdate, markUpdate, unfinishedUpdate } from './update-mark.js';
+import { endOf } from './whole-again.js';
 import { cosignImage, onLoopback, pinsFrom, verifyImages } from '../core-signatures.js';
 
 // How long `up --wait` waits for every container, in seconds: a new release's first start installs
@@ -300,13 +301,16 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
       if (status !== 0) throw error ?? new Error(`docker compose pull failed (${status}): ${stderr.trim()}`);
     },
     stop: (at) => projectAt(at).compose('stop'),
+    // Starts the builder of the release in `at` alone, whose container is there, and waits for nothing:
+    // no other container is touched, whatever has changed in the settings since.
+    startBuilder: (at) => projectAt(at).compose('up', '--detach', '--no-deps', '--no-recreate', 'builder'),
     failing: (at = core) => failingOf(projectAt(at)),
     // What of the release in `at` is not up, as up.js gives it, nothing where the site runs on it:
     // where `since` is given, the moment the site's files moved, with the programs that read them.
-    async notUp(at, { since = null } = {}) {
+    async notUp(at, { since = null, within } = {}) {
       const project = projectAt(at);
       const config = JSON.parse(project.compose('config', '--format', 'json'));
-      return untilUp(() => containersIn(project.compose('ps', '--all', '--format', 'json')), { config, reading: readingSite(config), since });
+      return untilUp(() => containersIn(project.compose('ps', '--all', '--format', 'json')), { config, reading: readingSite(config), since }, { within });
     },
     // Whether any container of the project runs, whatever release it is of.
     runs: () => containersIn(current.compose('ps', '--all', '--format', 'json')).some(({ State }) => State === 'running' || State === 'restarting'),
@@ -489,6 +493,8 @@ export const waitsForOwner = (server) => !server.ownTemplates() && server.git.re
 // saved since, unless `replace` says that it may be lost. `bound`: `minor` keeps the release within
 // the minor in use, as the update timer asks outside its night window (pick.js), or null.
 //
+// What one that ended by a fault of the server's own ends with says how the site stands (endOf()).
+//
 // Once a release has been taken, or has failed and the site runs as before, the images of the
 // releases no longer needed go; not where it refused, since the release is then taken again, nor
 // where `tidy` says that whoever asked lets go of them itself, as the update timer does once it has
@@ -501,7 +507,7 @@ export async function updateSite(server, { tidy = true, ...options } = {}) {
     return done;
   } catch (error) {
     ended = error instanceof TrialFailure || (error instanceof UpdateFailure && error.broughtBack);
-    throw error;
+    throw await endOf(server, error);
   } finally {
     if (ended && tidy) server.removeOldImages(options.log ?? (() => {}));
   }

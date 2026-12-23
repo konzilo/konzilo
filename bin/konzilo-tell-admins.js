@@ -5,15 +5,16 @@
 // which can reach the mail server. It reads what to send as JSON on its standard input, { mail, from,
 // smtp, known, only, first }, as src/update/tell-admins.js takes them, but `first`, whether the first
 // Admin's address in the settings may be written to; the SMTP server's password from the file mounted
-// at /smtp-password where the settings name one; and writes what that gives on its standard output;
-// where it reached nobody, it says why on its standard error, and ends with 1.
+// at /smtp-password where the settings name one; and writes what that gives on its standard output, or
+// { unreached }, why, where the mail server takes no mail at all; where it reached nobody otherwise,
+// it says why on its standard error, and ends with 1.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { forgejoAccounts } from '../src/accounts/forgejo.js';
 import { arrangement } from '../src/arrangement.js';
-import { tellAdmins } from '../src/update/tell-admins.js';
+import { isUnreached, tellAdmins } from '../src/update/tell-admins.js';
 
 const PASSWORD = '/smtp-password';
 
@@ -32,6 +33,10 @@ try {
   const told = await tellAdmins({ mail, from, smtp: { ...smtp, password }, accounts, known, only, first: first ? process.env.KONZILO_FIRST_ADMIN_EMAIL : '' });
   process.stdout.write(`${JSON.stringify(told)}\n`);
 } catch (error) {
-  process.stderr.write(`${error.message}\n`);
-  process.exitCode = 1;
+  if (isUnreached(error)) {
+    process.stdout.write(`${JSON.stringify({ unreached: error.message })}\n`);
+  } else {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  }
 }

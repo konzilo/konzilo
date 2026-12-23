@@ -79,20 +79,33 @@ export function untilAnswered(server, hosts, log) {
 // is another than the server's own.
 const keyed = (server, command) => (server.ownKey ? `${command} --key ${shellWord(server.ownKey)}` : command);
 
+// Whether the update `state` on the server of `server` can only be brought back from, though its new
+// version's containers are up, as where a person started them again: where it failed there, or bringing
+// the previous version back has come as far as the site's files or its data.
+export const onlyBack = (server, state) => Boolean(state.failed || state.backIn || (state.stopped && !server.git.contains(state.to, server.git.head())));
+
+// Finishes the update `state` on the server of `server`, whose new version is up: records its release,
+// unless it had passed, has the folder follow the repository it named, takes its mark away, and lets
+// its backup go.
+export function finishUpdate(server, state, log) {
+  if (!hadPassed(state, server.inUse()) && state.version !== state.inUse) server.record(state.version);
+  if (state.repository) server.git.follow();
+  server.unmarkUpdate();
+  letGoOf(server, state.backup, log);
+}
+
 // What whatIsDown() gives of a new version whose files are nowhere to be had, which nothing finishes.
 const NO_FILES = ['neither the release store nor the release address holds its files any longer'];
 
 // What of the new version of the update `state`, as markUpdate() marked it, is down on the server of
 // `server`, asked as an update asks it, a phrase each, nothing where all of it is up; or null where
-// it failed there, or bringing the previous version back has come as far as the site's files or its
-// data, which nothing finishes, though a person started the new version's containers again. Where
-// all that is down is what Docker does not start again by itself, the builder, as a restart of the
-// server leaves it, the new version is started again first, since only its own build tells whether
-// it builds, which `log` says. Its files are taken again first where the store no longer holds them,
-// and where they cannot be, `opening` what is said of the update, `command` refuses, but where
-// `replace` says that what was saved since may be lost.
+// it can only be brought back from. Where all that is down is what Docker does not start again by
+// itself, the builder, as a restart of the server leaves it, the new version is started again first,
+// since only its own build tells whether it builds, which `log` says. Its files are taken again first
+// where the store no longer holds them, and where they cannot be, `opening` what is said of the
+// update, `command` refuses, but where `replace` says that what was saved since may be lost.
 async function whatIsDown(server, state, { log, opening, command, replace }) {
-  if (state.failed || state.backIn || (state.stopped && !server.git.contains(state.to, server.git.head()))) return null;
+  if (onlyBack(server, state)) return null;
   let held;
   try {
     held = await server.holds(state.version);
@@ -251,10 +264,7 @@ export async function resumeUpdate(server, { log, command: name, replace }) {
   const opening = state.failed ? `${tried}, did not come up on this server, and bringing the previous version back did not finish` : `an update to ${tried}, begun on this server, did not finish`;
   const down = passed ? [] : await whatIsDown(server, state, { log, opening, command, replace });
   if (down?.length === 0) {
-    if (!passed && state.version !== state.inUse) server.record(state.version);
-    if (state.repository) server.git.follow();
-    server.unmarkUpdate();
-    letGoOf(server, state.backup, log);
+    finishUpdate(server, state, log);
     if (passed) {
       log(`an update to ${tried}, begun on this server, had passed before it stopped: the site runs it`);
       return null;
@@ -294,7 +304,9 @@ export const noteFailed = (server, version, log, { files = null, by = 'start', w
 // (opened-since.js); waits for `down(stopped)`, given what that mark says of it, whose error ends it
 // there; puts the previous commit back where `resetsFiles` says so, as where the update had moved the
 // site's files, and the folder's repository; reads how far forward Forgejo's and the
-// service's data moved since `state.data`; takes the backup in again where they had, marked in
+// service's data moved since `state.data`, and marks where they had not, `state.unmoved`, since a
+// release that opens moved data may write down its own count, so that only a reading made while the
+// site is stopped tells; takes the backup in again where they had, marked in
 // `state.backIn`, { moved, done }, the parts that moved and whether it is all in, since a project
 // it is half taken into says nothing of its data; starts the previous version, and takes the mark
 // away; then gives `closing` what is said of the version that runs again. A step that fails leaves
@@ -344,6 +356,7 @@ export async function bringBack(server, state, { log, opening, closing, next = s
     const after = await stepBack('read how far forward Forgejo\'s and the service\'s data had moved', () => server.dataVersions(previous), ['restore', 'up']);
     const choice = restoreChoice({ before: data, after });
     if (choice.restore) backIn = { moved: choice.moved, done: false };
+    else noteDown(() => server.markUpdate({ ...state, ...stopped, unmoved: true }), 'that the data had not moved could not be marked, so where this is stopped, or fails, the update timer does not take the site as it is, though it comes up by itself', log);
   }
   const parts = backIn && partsSaid(backIn.moved);
   // What a site that ran on meanwhile loses, as where this is a later start or update.
@@ -351,9 +364,11 @@ export async function bringBack(server, state, { log, opening, closing, next = s
   if (backIn && !backIn.done) {
     log(`taking the backup in again, ${shownBackup(backup)}, since ${parts} data had moved forward, which Konzilo ${inUse} cannot read${lost ? `: ${lost} is lost` : ''}`);
     await stepBack('took the backup in again', async () => {
-      server.markUpdate({ ...state, ...stopped, backIn });
+      const { unmoved, ...before } = state;
+      const taken = { ...before, ...stopped };
+      server.markUpdate({ ...taken, backIn });
       await server.restore(backup, log);
-      server.markUpdate({ ...state, ...stopped, backIn: { ...backIn, done: true } });
+      server.markUpdate({ ...taken, backIn: { ...backIn, done: true } });
     }, ['restore', 'up']);
   }
   log(`starting ${was}, again, which waits until every container is up`);

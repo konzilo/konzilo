@@ -130,9 +130,22 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
       await until('the timer\'s next tick', async () => (await quiet(`systemctl show -p InactiveEnterTimestampMonotonic --value ${UNITS.service}`)) !== last, FIRST_TICK, 5000);
     }
   };
-  // The images of the core's that Docker holds on the server, by their digests.
-  const imagesHeld = async () => (await quiet('docker image ls --digests --format \'{{.Digest}}\'')).split('\n');
+  // The images that Docker holds on the server, by their digests, those with no tag among them.
+  const imagesHeld = async () => new Set((await quiet('docker image ls --all --digests --format \'{{.Digest}}\'')).split('\n'));
   const digestsOf = (version) => Object.values(releases.made[version].images).map(({ reference }) => reference.replace(/^.*@/, ''));
+  // Waits until no image of `version`'s alone is held, which goes once the timer has sent its mail,
+  // and sees that each of the release in use and of the one before it is.
+  const letsGoOf = async (version) => {
+    const stay = [...digestsOf(PATCH), ...digestsOf(MINOR)];
+    const own = digestsOf(version).filter((digest) => !stay.includes(digest));
+    assert.ok(own.length > 0, `${version} has images of its own`);
+    let held;
+    await until(`the images of ${version} gone`, async () => {
+      held = await imagesHeld();
+      return own.every((digest) => !held.has(digest));
+    }, 2 * TICK, 5000);
+    assert.deepEqual(stay.filter((digest) => !held.has(digest)), [], `each image of ${PATCH} and ${MINOR} stays`);
+  };
   // Lists `version` at the release address, with files that hold nothing.
   const listed = (version) => {
     const at = join(releases.releases, `v${version}`);
@@ -296,15 +309,13 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
     assert.equal(back.status, 0, back.said);
   });
 
-  test('takes the minor once nothing stands in its way, the window open, and lets go of the images of the release before the one before', { key: 'a minor in the window' }, async () => {
+  test('takes the minor once nothing stands in its way, the window open', { key: 'a minor in the window' }, async () => {
     await until(`${MINOR} in use`, async () => (await inUse()) === MINOR, UPDATE, 10_000);
     await mailOf(`now runs Konzilo ${MINOR}`, 2 * TICK);
-    const held = await imagesHeld();
-    for (const digest of [...digestsOf(PATCH), ...digestsOf(MINOR)]) assert.ok(held.includes(digest), `${digest} stays`);
-    const stay = new Set([...digestsOf(PATCH), ...digestsOf(MINOR)]);
-    for (const digest of digestsOf(FIRST).filter((one) => !stay.has(one))) assert.ok(!held.includes(digest), `${digest}, of ${FIRST}, is gone`);
     run?.mark({ mark: 'reached', file: 'timer', ...(await reached(remote, MINOR)) });
   });
+
+  test('lets go of the images of the release before the one before, and of no other', { key: 'the images before it' }, () => letsGoOf(FIRST));
 
   test('does not take a patch that fails its trial, says why to the Admins, and does not try it again, the site as it was', { key: 'a failed trial' }, async () => {
     address.publish(`v${WORSE}`);
@@ -317,10 +328,9 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
     await ticks(3);
     assert.equal(await triedOf(WORSE), 1, 'tried once');
     assert.equal(await countOf(`Konzilo ${WORSE}`), 1, 'told once');
-    const stay = new Set([...digestsOf(PATCH), ...digestsOf(MINOR)]);
-    const held = await imagesHeld();
-    for (const digest of digestsOf(WORSE).filter((one) => !stay.has(one))) assert.ok(!held.includes(digest), `${digest}, of ${WORSE}, is gone`);
   });
+
+  test('lets go of the images of the patch that failed its trial', { key: 'the images of what failed' }, () => letsGoOf(WORSE));
 
   test('never takes a newer major, and tells the Admins of it once', { key: 'a newer major' }, async () => {
     listed(MAJOR);

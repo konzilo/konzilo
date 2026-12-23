@@ -23,11 +23,12 @@
 // cgroup says of it, the certificates the sites obtained, what reached each file's server, each
 // name lookup that failed or was slow on this machine (server/lib/lookups.js), and what is left in
 // the lab; and, at the end, a line for each, the live run's saying which of its tests were left out
-// and why, the certificates' saying, where the run passed, whether
-// they were what server/lib/certificates.js counts for it, the lookups' only where there was one,
-// and what the run certifies, a release only where it ran whole with the production CA and 1,000 articles,
-// every test and every sample, on a clean commit (docs/agents/release.md). A run with the
-// production CA whose site file did not pass whole ends there, before the budgets' server is made
+// and why, the installed browsers' what each came to, the certificates' saying, where the run
+// passed, whether they were what server/lib/certificates.js counts for it, the lookups' only where
+// there was one, and what the run certifies, a release only where it ran whole with the production
+// CA and 1,000 articles, every test and every sample, on a clean commit (docs/agents/release.md),
+// and beside it each installed browser that is not proved there. A run with the production CA whose
+// site file did not pass whole ends there, before the budgets' server is made
 // (server/lib/files.js), and a run that failed says at which test first. How a run that had the
 // live run in it went goes into the gate record too, by its commit, so that a gate knows whether
 // one is owed (scripts/live-run.js).
@@ -42,6 +43,7 @@ import { handBefore, takenBefore } from '../raise/lib/releases.js';
 import { handOver, inputOf, ROLES, THIS, unlikeMade, VERSIONS } from '../server/lib/candidate.js';
 import { certificatesOf, countedLine } from '../server/lib/certificates.js';
 import { runFiles } from '../server/lib/files.js';
+import { besideTheVerdict, installedLine } from '../server/lib/installed-browsers.js';
 import { labFrom, leftOf, namesTaken } from '../server/lib/lab.js';
 import { cameThrough, leftOutLine, outsideLines } from '../server/lib/live-part.js';
 import { lookupsLine } from '../server/lib/lookups.js';
@@ -167,6 +169,8 @@ if (candidate) lines.push(`the candidate, ${THIS}${candidate.scanned ? ', scanne
 const unlike = releases ? unlikeMade({ made: releases.made }, of('reached')) : [];
 if (of('reached').length > 0) lines.push(unlike.length === 0 ? `each file's server took what was made: ${[...new Set(of('reached').map(({ file }) => file))].join(' and ')}` : `not what was made: ${unlike.join('; ')}`);
 if (of('live').length > 0) lines.push(`the live run: ${of('live').reduce((sum, part) => sum + part.passed, 0)} tests passed, ${of('live').reduce((sum, part) => sum + part.failed.length, 0)} failed; ${leftOutLine(of('live'))}`, ...outsideLines(of('live')));
+const [installed] = of('installed');
+if (installed) lines.push(installedLine(installed));
 const unfound = lookupsLine(marks);
 if (unfound) lines.push(unfound);
 let left = [];
@@ -182,8 +186,8 @@ try {
 const measures = of('measure').filter(({ samples, wanted }) => samples === wanted).length;
 const passed = Boolean(ran?.success) && unlike.length === 0 && left.length === 0;
 const verdict = verdictOf({ focus, production, articles, clean: input.clean, version: THIS, commit: input.commit?.slice(0, 12), passed, skipped: ran?.counts.skipped ?? 0, measures, first: ran?.first ?? null });
-lines.push(`${ran ? `${ran.counts.passed} passed, ${ran.counts.failed} failed, ${ran.counts.skipped} skipped${ran.held ? ', and the budgets not run' : ''}` : 'no test ran'}: ${verdict.text}`);
-record.write('server.json', { focus, verdict, counts: ran?.counts ?? null, first: ran?.first ?? null, held: ran?.held ?? null, steps: summaryOf(marks), lookups: of('lookup'), certificates, candidate: candidate ? { version: THIS, scanned: candidate.scanned, package: candidate.package.sha256, images: Object.values(candidate.images).map(({ reference }) => reference) } : null, unlike, left });
+lines.push(`${ran ? `${ran.counts.passed} passed, ${ran.counts.failed} failed, ${ran.counts.skipped} skipped${ran.held ? ', and the budgets not run' : ''}` : 'no test ran'}: ${verdict.text}${passed && !focus ? besideTheVerdict(installed) : ''}`);
+record.write('server.json', { focus, verdict, counts: ran?.counts ?? null, first: ran?.first ?? null, held: ran?.held ?? null, installed: installed ?? null, steps: summaryOf(marks), lookups: of('lookup'), certificates, candidate: candidate ? { version: THIS, scanned: candidate.scanned, package: candidate.package.sha256, images: Object.values(candidate.images).map(({ reference }) => reference) } : null, unlike, left });
 const ranIt = ran && ranLive({ focus, input, now: inputOf(core), passed, live: cameThrough(of('live')) });
 if (ranIt) recordAt(recordPath()).append(ranIt);
 record.write('run.json', { ...record.read('run.json'), ended: new Date().toISOString(), outcome: passed ? 'passed' : 'red', certifies: verdict.certifies });

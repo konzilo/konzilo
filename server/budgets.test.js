@@ -39,7 +39,10 @@
 // Then it runs the live run on the same site: the acceptance suite's live part, over HTTPS, with
 // the demo content alone, which it first takes the site back to (server/lib/live-part.js,
 // ADR 0014). It is here since this is the site with the demo content, and since a server of its
-// own would take five certificates more. It removes the server and its names whatever happened.
+// own would take five certificates more. After it, where the certificates are the production CA's,
+// it asks the browsers installed on this Mac the same way in, whose answers it says and which turn
+// nothing red (server/lib/installed-browsers.js). It removes the server and its names whatever
+// happened.
 //
 //   npm run server                                  with server/site.test.js, the demo content
 //   KONZILO_TEST_ARTICLES=1000 npm run server       at a release (docs/agents/release.md)
@@ -71,6 +74,7 @@ import { serverBrowsers } from './lib/browsers.js';
 import { handedReleases, inputOf, THIS, VERSIONS } from './lib/candidate.js';
 import { siteNames } from './lib/certificates.js';
 import { budgetContent } from './lib/content.js';
+import { askInstalled, installedLine, unaskedWhy } from './lib/installed-browsers.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
 import { cameThrough, copyFor, leftOutLine, markThrowaway, outsideLines, PARTS, runPart } from './lib/live-part.js';
 import { heldBy, lookupsLine, lookupsOf } from './lib/lookups.js';
@@ -188,7 +192,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     assert.ok(broken === null, broken);
   };
 
-  // The live run's: the process of its part under way, and the tunnel to the browsers and the
+  // The live run's: the process of its part under way, or of the installed browsers after it, and the tunnel to the browsers and the
   // mailbox.
   let part;
   let tunnel;
@@ -482,6 +486,22 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       say(`the live run took ${parts.reduce((sum, { seconds }) => sum + seconds, 0).toFixed(0)} s: ${parts.map(({ name, seconds, within }) => `${name} ${seconds.toFixed(0)} of ${within}`).join(', ')}`);
       for (const line of [leftOutLine(parts), ...outsideLines(parts)]) say(line);
       assert.equal(cameThrough(parts), true, 'every part ran, and passed within its time budget');
+    });
+
+    // What they came to stands beside what the run certifies (scripts/server.js).
+    test('asks the installed browsers, whose answers turn nothing red', async () => {
+      const unasked = unaskedWhy({ roots: ROOTS, passed: cameThrough(parts) === true });
+      const result = unasked ? { asked: [], unasked } : await askInstalled({
+        core,
+        copy,
+        say: (chunk) => {
+          appendFileSync(log, chunk);
+          process.stdout.write(chunk);
+        },
+        started: (child) => { part = child; },
+      });
+      run?.mark({ mark: 'installed', ...result });
+      say(installedLine(result));
     });
   });
 });

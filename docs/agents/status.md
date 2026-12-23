@@ -18,7 +18,7 @@ Package 04C, #351, since 2026-12-23, on `package-351`: #422, #393, #337, #338, #
 ## Waiting
 
 - **On Thomas:**
-  - #344, in 04C: Google Chrome installed on the Mac, and Safari's remote automation allowed once. Until then the release's step says which browser waits.
+  - #344, in 04C: Google Chrome installed on the Mac, by `bash scripts/ready-browsers.sh`; Safari's remote automation is allowed there already. Until then `npm run browsers`, a release's step, says that Chrome waits, and it says so of Safari without Thomas's leave for that run (`release.md`, step 5).
   - konzilo/konzilo-design#82, a few minutes at the start of 04D, `ready-for-human`, by a guided script the package's first session writes: the first version on npm, and npm's trust in the workflow that publishes the rest, with no token (Thomas, 2026-12-21). The npm organisation `konzilo` exists.
   - #399, the packages under Kntnt that Konzilo's have replaced, deleted last in 04D, `ready-for-human`.
   - #307, renaming the repository `konzilo-cms`: `needs-triage`, its package to be given at its triage, and a repository's name is his (`autonomy.md`).
