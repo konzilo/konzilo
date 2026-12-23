@@ -1,5 +1,5 @@
-// How the server test's invocation runs its two files, one after the other (server/lib/files.js):
-// after a site file that did not pass whole, the budgets' file is not run in a run with the
+// How the server test's invocation runs its files, the site's and the budgets' one after the other and
+// the raise's beside them (server/lib/files.js): after a site file that did not pass whole, the budgets' file is not run in a run with the
 // production CA, and no server is made for it, and is run as ever with the staging CA; and which
 // test failed first. By stand-in files that Node's runner runs, in a process of its own.
 
@@ -13,12 +13,14 @@ import { test } from 'node:test';
 const runner = new URL('../server/lib/files.js', import.meta.url).href;
 
 // What runFiles gives for a site file of the text `site`, and a budgets' file that makes its server
-// as its setup begins, with whether that server was made, and what was said and printed.
-function ran(site, { production }) {
+// as its setup begins, with whether that server was made, and what was said and printed; with the
+// text `raise`, a raise's file run beside them, both given `$FOLDER` as their folder.
+function ran(site, { production, raise = null }) {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-files-'));
   try {
     const made = join(folder, 'server-made');
-    writeFileSync(join(folder, 'site.test.mjs'), `import { after, before, describe, test } from 'node:test';\n${site}\n`);
+    writeFileSync(join(folder, 'site.test.mjs'), `import { after, before, describe, test } from 'node:test';\n${site.replaceAll('$FOLDER', folder)}\n`);
+    if (raise) writeFileSync(join(folder, 'raise.test.mjs'), `import { test } from 'node:test';\n${raise.replaceAll('$FOLDER', folder)}\n`);
     writeFileSync(join(folder, 'budgets.test.mjs'), `import { before, describe, test } from 'node:test';
 import { writeFileSync } from 'node:fs';
 describe('the budgets', () => {
@@ -31,7 +33,7 @@ describe('the budgets', () => {
     const { NODE_TEST_CONTEXT, ...env } = process.env;
     writeFileSync(join(folder, 'invocation.mjs'), `import { runFiles } from ${JSON.stringify(runner)};
 const said = [];
-const given = await runFiles({ files: ${JSON.stringify(files)}, production: ${production}, say: (line) => said.push(line), out: process.stderr });
+const given = await runFiles({ files: ${JSON.stringify(files)}, beside: ${JSON.stringify(raise ? [join(folder, 'raise.test.mjs')] : [])}, production: ${production}, say: (line) => said.push(line), out: process.stderr });
 console.log(JSON.stringify({ ...given, said }));
 `);
     const done = spawnSync(process.execPath, [join(folder, 'invocation.mjs')], { encoding: 'utf8', env });
@@ -78,4 +80,32 @@ test('names a setup that failed as the first failure, by its suite, and not the 
   const { counts, first } = ran('describe(\'a site on a server of its own\', () => {\n  before(() => { throw new Error(\'no room for a server\'); });\n  test(\'installs the site\', () => {});\n});', { production: true });
   assert.equal(first, 'the setup or the cleanup of "a site on a server of its own"');
   assert.deepEqual(counts, { passed: 0, failed: 1, skipped: 0 });
+});
+
+// Each of two files ends only once the other has begun.
+const meets = (name, other) => `test('${name} meets ${other}', async () => {
+  const { existsSync, writeFileSync } = await import('node:fs');
+  writeFileSync('$FOLDER/${name}', '');
+  for (const deadline = Date.now() + 20_000; !existsSync('$FOLDER/${other}');) {
+    if (Date.now() > deadline) throw new Error('${other} never began');
+    await new Promise((go) => setTimeout(go, 50));
+  }
+});`;
+
+test('runs the raise beside the site file, its tests counted with the others\', and what they did printed in one piece', () => {
+  const { counts, success, made, printed } = ran(meets('site', 'raise'), { production: true, raise: meets('raise', 'site') });
+  assert.deepEqual([success, made], [true, true]);
+  assert.deepEqual(counts, { passed: 4, failed: 0, skipped: 0 });
+  assert.match(printed, /raise meets site/);
+});
+
+test('is red where the raise is, and with the production CA makes no budgets\' server once it is known', () => {
+  const falls = "test('keeps what the site held', () => { throw new Error('lost'); });";
+  const after = "test('installs the site', () => new Promise((go) => setTimeout(go, 3000)));";
+  const production = ran(after, { production: true, raise: falls });
+  assert.deepEqual([production.made, production.success, production.first], [false, false, 'keeps what the site held']);
+  assert.match(production.held, /can certify no release/);
+  const staging = ran(after, { production: false, raise: falls });
+  assert.deepEqual([staging.made, staging.held, staging.success], [true, null, false]);
+  assert.deepEqual(staging.counts, { passed: 3, failed: 1, skipped: 0 });
 });

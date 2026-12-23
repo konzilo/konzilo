@@ -1,15 +1,16 @@
 #!/usr/bin/env node
-// The server test, `npm run server` (ADR 0014, ADR 0107): its two files, server/site.test.js and
-// then server/budgets.test.js, one after the other, each on fresh servers of its own, with the
-// releases of this checkout made once, on this machine, for both: this one, the candidate, which
-// both install from, and the stand-ins after it the site test updates to, a patch, a newer major
-// and a release after that, which does not come up, each as server/lib/release.js makes it, in
-// the machine's one turn, which it gives back before any server is made. The update timer's file,
+// The server test, `npm run server` (ADR 0014, ADR 0107): its files, server/site.test.js and then
+// server/budgets.test.js, one after the other, and server/raise.test.js beside them, each on fresh
+// servers of its own, with the releases of this checkout made once, on this machine, for all: this
+// one, the candidate, which the first two install from and the last raises sites to, and the
+// stand-ins after it the site test updates to, a patch, a newer major and a release after that,
+// which does not come up, each as server/lib/release.js makes it, in the machine's one turn, which
+// it gives back before any server is made. The update timer's file,
 // server/timer.test.js, runs by its own focused check alone, `--focus timer`, with stand-ins of its own. Each file refuses
 // releases made of other files than the checkout holds (server/lib/candidate.js). The releases go
-// once both files are done, whatever happened.
+// once every file is done, whatever happened.
 //
-//   npm run server                              every scenario of both files, as a release runs it
+//   npm run server                              every scenario but the timer's, as a release runs it
 //   npm run server -- --focus <scenario>        a focused check, which certifies no release
 //                                               (server/lib/scenarios.js)
 //
@@ -80,7 +81,7 @@ const say = (line) => {
   if (process.env.KONZILO_TEST_LOG) appendFileSync(process.env.KONZILO_TEST_LOG, `\n# ${new Date().toISOString()} ${line}\n`);
   console.log(`server test: ${line}`);
 };
-say(`${focus ? `a focused check of ${focus}, which certifies no release` : 'every scenario of both files'}; its record is in ${record.path}`);
+say(`${focus ? `a focused check of ${focus}, which certifies no release` : 'every scenario of the site, the budgets and the raise'}; its record is in ${record.path}`);
 
 const timer = timerOf({ file: 'images', run: record });
 let releases = null;
@@ -118,21 +119,21 @@ try {
     say(`taking the names of an ended run again, below ${again.join(' and ')}`);
   }
   const wanted = wantedReleases({ focus, versions: VERSIONS });
-  say(`making ${wanted.map(({ version, role, scan }) => `${version}, ${ROLES[role]}${scan ? ', scanned' : ''}`).join('; ')}${focus ? '' : ', once for both files'}`);
+  say(`making ${wanted.map(({ version, role, scan }) => `${version}, ${ROLES[role]}${scan ? ', scanned' : ''}`).join('; ')}${focus ? '' : ', once for every file'}`);
   releases = await makeReleases({ core, name, versions: wanted, say, timer });
   process.env.KONZILO_SERVER_RELEASES = handOver(releases, { folder: dirname(releases.releases), input });
   Object.assign(process.env, record.env);
 
   const files = (focus ? SCENARIOS[focus].files : ['site', 'budgets']).map((file) => join(core, 'server', `${file}.test.js`));
   begun = true;
-  ran = await runFiles({ files, production, signal: stop.signal, say });
+  ran = await runFiles({ files, beside: focus ? [] : [join(core, 'server/raise.test.js')], production, signal: stop.signal, say });
 } catch (error) {
   say(`stopped before the files: ${error.message}`);
 } finally {
   await timer.time('cleanup', 'removal', () => releases?.remove()).catch((error) => say(`the releases could not all be removed: ${error.message}`));
 }
 
-// What the run's record says, once both files are done.
+// What the run's record says, once every file is done.
 const marked = (() => {
   try {
     return readFileSync(join(record.path, 'marks.jsonl'), 'utf8');

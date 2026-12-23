@@ -13,7 +13,7 @@ test('takes no focus where none is given, which runs every scenario of both file
 });
 
 test('refuses a scenario it does not know, naming those it does', () => {
-  assert.throws(() => focusFrom({ KONZILO_SERVER_FOCUS: 'backup' }), /backup.*install, update, rollback, restore, majors, site, budgets, live, timer/);
+  assert.throws(() => focusFrom({ KONZILO_SERVER_FOCUS: 'backup' }), /backup.*install, update, rollback, restore, majors, site, budgets, live, timer, raise, raise-within/);
 });
 
 test('refuses a focused check with the production CA, whose certificates only a release takes', () => {
@@ -50,6 +50,11 @@ test('runs a site test\'s stage where the focus reaches it, and skips the rest s
   assert.equal(outside('timer', 'timer'), false);
   assert.equal(outside('budgets', 'timer'), 'outside the focused check of budgets, which certifies no release');
   assert.equal(outside(null, 'timer'), 'run by its own focused check alone, --focus timer');
+  assert.equal(outside(null, 'raise'), false, 'a whole run raises a site from the release before');
+  assert.equal(outside('raise', 'raise'), false);
+  assert.equal(outside('raise-within', 'raise'), false);
+  assert.equal(outside('raise', 'site', 'install'), 'outside the focused check of raise, which certifies no release');
+  assert.equal(outside('site', 'raise'), 'outside the focused check of site, which certifies no release');
 });
 
 test('names the files each focus runs', () => {
@@ -59,6 +64,8 @@ test('names the files each focus runs', () => {
   assert.deepEqual(SCENARIOS.budgets.files, ['budgets']);
   assert.deepEqual(SCENARIOS.live.files, ['budgets']);
   assert.deepEqual(SCENARIOS.timer.files, ['timer']);
+  assert.deepEqual(SCENARIOS.raise.files, ['raise']);
+  assert.deepEqual(SCENARIOS['raise-within'].files, ['raise']);
 });
 
 const versions = { this: '0.42.0', patch: '0.42.1', major: '0.43.0', after: '0.43.1' };
@@ -99,4 +106,10 @@ test('builds for the timer\'s check stand-ins from 1.0.0 on, whatever the candid
     { version: '1.1.1', role: 'worse', scan: false },
   ]);
   assert.deepEqual(wantedReleases({ focus: 'timer', versions, file: 'timer' }).map(({ version }) => version), Object.values(TIMER_VERSIONS));
+});
+
+test('builds for a raise what it may be raised to, the candidate, or, where that is out already, the newer major, and the release that does not come up; and within the major the patch', () => {
+  const roles = (focus) => wantedReleases({ focus, versions }).map(({ role }) => role);
+  assert.deepEqual(roles('raise'), ['candidate', 'major', 'after']);
+  assert.deepEqual(roles('raise-within'), ['candidate', 'patch', 'after']);
 });
