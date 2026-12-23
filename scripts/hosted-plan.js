@@ -44,6 +44,7 @@ export const LOCAL = {
 export const CHECKS = [
   { check: 'the unit suite on macOS, and each acceptance file the plan leaves on the Mac', owner: 'the gate on the Mac' },
   { check: 'npm ci, the audit, one copy of the Markdown reader and the unit suite in Linux on the pinned Node', owner: 'the workflow Linux' },
+  { check: 'sign-in, a save and a publish in Google Chrome, Firefox and Safari as installed', owner: 'the release, on the Mac' },
   { check: "the server test: a release installed, served over HTTPS, updated, rolled back and restored, and a site's budgets on a server", owner: 'the release, on a throwaway server of the lab' },
 ];
 

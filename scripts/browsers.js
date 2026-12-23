@@ -1,0 +1,116 @@
+#!/usr/bin/env node
+// Sign-in with both factors, a save and a publish in the browsers installed on this Mac, Google
+// Chrome, Firefox and Safari, as people have them, which no engine of Playwright's own is
+// (ADR 0014). It is run at each release (docs/agents/release.md), and is no part of the gate.
+//
+//   npm run browsers                          each of them, against a site of its own in Compose
+//   npm run browsers -- firefox safari        those named
+//   npm run browsers -- --ready [<browser>…]  only whether each can be driven, with no site
+//
+// Where KONZILO_LIVE_COPY names a live copy (acceptance/lib/live-copy.js), it is against that, over
+// HTTPS, whose certificates each browser checks as it checks any site's, against what this Mac
+// trusts, and whose names it looks up as it looks up any.
+//
+// It takes the machine's one turn, touches no profile, window or session of anybody's, and ends by
+// saying of each browser its version and whether it passed, failed, or waits, and then for what and
+// which script says how. It ends with 0 where each passed, 1 where one failed, and 2 where none
+// failed and one waits, which is no pass (acceptance/installed/outcome.js). KONZILO_LIVE_RESULT
+// names a file that is given the same as JSON, as the live run of the server test reads it.
+
+import { lookup } from 'node:dns/promises';
+import { writeFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+
+import { onPinnedNode } from './pinned-node.js';
+import { takeTurn } from './turn.js';
+
+const refuse = (why) => {
+  console.error(`${why}\nusage: npm run browsers [-- [--ready] [chrome] [firefox] [safari]]`);
+  process.exit(1);
+};
+
+await onPinnedNode();
+// The waits first, since on a live copy it makes every limit longer, before anything reads one.
+const { until } = await import('../acceptance/lib/waits.js');
+const { BROWSERS, chosen, foundAt, GUIDE, Waiting } = await import('../acceptance/installed/browsers.js');
+const { asLiveResult, statusOf, toldOf } = await import('../acceptance/installed/outcome.js');
+const { liveCopy } = await import('../acceptance/lib/live-copy.js');
+
+let named;
+let ready;
+try {
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { ready: { type: 'boolean', default: false } } });
+  named = chosen(positionals);
+  ready = values.ready;
+} catch (error) {
+  refuse(error.message);
+}
+if (liveCopy?.roots) refuse(`the live copy ${liveCopy.origins.site} cannot be checked in installed browsers: its certificates come from a CA this computer does not trust, and no check of one is turned off`);
+if (process.platform !== 'darwin') refuse('the browsers checked are those installed on a Mac');
+
+const say = (line) => console.error(`browsers: ${line}`);
+await takeTurn();
+
+// What each browser came to: `work(browser, app)` done in it, where it is there and can be driven.
+const inEach = async (work) => {
+  const results = [];
+  for (const one of named) {
+    const { name, ...browser } = BROWSERS[one];
+    const found = foundAt(BROWSERS[one]);
+    const result = { name, version: found?.version ?? null };
+    const from = performance.now();
+    try {
+      if (!found) throw new Waiting('it to be installed');
+      say(`${name} ${found.version}`);
+      await work({ ...browser, one }, found.app);
+      result.outcome = 'passed';
+    } catch (error) {
+      result.outcome = error instanceof Waiting ? 'waits' : 'failed';
+      result.why = error.message;
+      if (result.outcome === 'failed') console.error(error);
+    }
+    results.push({ ...result, seconds: (performance.now() - from) / 1000 });
+  }
+  return results;
+};
+
+const readyNow = await inEach((browser, app) => browser.ready(app));
+if (ready) {
+  for (const { name, version, outcome, why } of readyNow) console.log(`${name}${version ? ` ${version}` : ''}: ${outcome === 'passed' ? 'ready' : `${outcome === 'waits' ? 'waits for ' : ''}${why}`}`);
+  process.exit(statusOf(readyNow));
+}
+
+const { checkIn, sourceOf } = await import('../acceptance/installed/check.js');
+const { makeSite } = await import('../acceptance/lib/site.js');
+
+let results = readyNow;
+if (readyNow.some(({ outcome }) => outcome === 'passed')) {
+  // A browser looks a name up by this computer's resolver, which may keep an answer from before the
+  // name was moved.
+  if (liveCopy?.address) {
+    for (const { hostname } of Object.values(liveCopy.origins).map((origin) => new URL(origin))) {
+      await until(`this computer to find ${hostname} at ${liveCopy.address}`, async () => (await lookup(hostname, { family: 4 }).catch(() => null))?.address === liveCopy.address, { within: 90_000, every: 2000 });
+    }
+  }
+  const site = await makeSite({ name: `browsers-${process.pid}`, templates: 'built-in' });
+  try {
+    site.up('--build');
+    const source = sourceOf(site);
+    results = await inEach(async ({ one, open }, app) => {
+      const post = await source.draft(one);
+      const session = await open(app, site, `${site.origin.site}/admin`);
+      try {
+        await checkIn(session, { site, source, post });
+      } finally {
+        await session.browser.close();
+      }
+    });
+  } finally {
+    site.remove();
+  }
+}
+
+console.log(`\n${toldOf(results, liveCopy ? `${liveCopy.origins.site}, a live copy` : 'a site in Compose on this computer').join('\n')}`);
+if (results.some(({ outcome }) => outcome === 'waits')) console.log(`what a browser waits for, ${GUIDE} goes through step by step`);
+if (process.env.KONZILO_LIVE_RESULT) writeFileSync(process.env.KONZILO_LIVE_RESULT, JSON.stringify(asLiveResult(results)));
+process.exit(statusOf(results));
