@@ -290,7 +290,7 @@ test('hands its pages to the new version\'s first build, which takes them where 
   // The new version: other code, which a build would build the site anew for.
   writeFileSync(join(it.core, 'package.json'), '{ "version": "1.0.1" }');
   const trial = await trialOf(it);
-  await handOver({ work: trial.work, to: it.live.work, made: trial.made, since: 0 });
+  await handOver({ work: trial.work, to: it.live.work, control: it.live.control, made: trial.made, since: 0 });
   assert.equal(it.seen.astro, 1);
   const record = await it.build();
   assert.equal(it.seen.astro, 1, 'Astro did not run again');
@@ -301,7 +301,7 @@ test('hands its pages to the new version\'s first build, which takes them where 
 
   writeFileSync(join(it.core, 'package.json'), '{ "version": "1.0.2" }');
   const next = await trialOf(it);
-  await handOver({ work: next.work, to: it.live.work, made: next.made, since: 0 });
+  await handOver({ work: next.work, to: it.live.work, control: it.live.control, made: next.made, since: 0 });
   it.save({ 'articles/dddddddddddd.md': post('fourth') });
   await it.build();
   assert.equal(it.seen.astro, 2);
@@ -315,7 +315,7 @@ test('hands over what the trial added to Astro\'s cache alone, which the builder
   writeFileSync(join(it.core, 'package.json'), '{ "version": "1.0.1" }');
   const trial = await trialOf(it, { astro: {} });
   writeFileSync(join(trial.work, 'site', ASTRO_CACHE, 'new'), 'a new image version');
-  await handOver({ work: trial.work, to: it.live.work, made: trial.made, since: statSync(join(trial.work, 'site', ASTRO_CACHE, 'new')).mtimeMs });
+  await handOver({ work: trial.work, to: it.live.work, control: it.live.control, made: trial.made, since: statSync(join(trial.work, 'site', ASTRO_CACHE, 'new')).mtimeMs });
   assert.deepEqual(readdirSync(join(it.live.work, 'trial/cache')), ['new']);
   const proven = provenPages({ work: it.live.work, siteFolder: join(it.live.work, 'site'), code: codeOf(it.site, it.core) });
   await proven.warm();
@@ -326,11 +326,34 @@ test('hands over what the trial added to Astro\'s cache alone, which the builder
   assert.equal(existsSync(join(it.at, 'elsewhere')), false);
 });
 
+// The live site's builds go on while the trial builds, and a purge with them.
+test('hands nothing over where a purge has come since the copy, nor leaves what an update before it handed over', async () => {
+  const it = await liveSite(LIVE);
+  it.control.notePurged('2026-12-01T08:00:00.000Z');
+  const handed = async (trial) => {
+    await handOver({ work: trial.work, to: it.live.work, control: it.live.control, made: trial.made, since: 0 });
+    return readdirSync(it.live.work).filter((name) => name.startsWith('trial'));
+  };
+  const trial = await trialOf(it);
+  assert.deepEqual(await handed(trial), ['trial'], 'a purge before the copy is in it');
+  // One under way, whose hold of the builds says nothing, unlike a backup's.
+  it.control.holdBuilds();
+  assert.deepEqual(await handed(trial), []);
+  it.control.releaseBuilds();
+  it.control.holdBuilds('{"backup":{"by":"backup"}}');
+  assert.deepEqual(await handed(trial), ['trial']);
+  it.control.releaseBuilds();
+  it.control.notePurged('2026-12-23T08:00:00.000Z');
+  assert.deepEqual(await handed(trial), []);
+  // One the next copy has taken in is in what that trial hands over.
+  assert.deepEqual(await handed(await trialOf(it)), ['trial']);
+});
+
 test('lets a purge take the pages handed over away unseen', async () => {
   const it = await liveSite(LIVE);
   writeFileSync(join(it.core, 'package.json'), '{ "version": "1.0.1" }');
   const trial = await trialOf(it);
-  await handOver({ work: trial.work, to: it.live.work, made: trial.made, since: 0 });
+  await handOver({ work: trial.work, to: it.live.work, control: it.live.control, made: trial.made, since: 0 });
   await it.build({ purges: { take: async () => true, done: () => {} } });
   assert.equal(it.seen.astro, 2);
   assert.equal(existsSync(join(it.live.work, 'trial')), false);

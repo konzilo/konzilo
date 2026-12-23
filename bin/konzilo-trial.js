@@ -133,7 +133,7 @@ const COMMANDS = {
 
   async 'hand-over'() {
     const { made, since } = JSON.parse(readFileSync(RESULT, 'utf8'));
-    if (made !== null) await handOver({ work: WORK, to: '/into', made, since });
+    if (made !== null) await handOver({ work: WORK, to: '/into', control: LIVE.control, made, since });
   },
 
   async loads() {
