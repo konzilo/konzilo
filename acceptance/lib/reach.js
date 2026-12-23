@@ -6,8 +6,9 @@
 // command runs, made again whenever those change. The container that runs a site's own modules
 // keeps its mounts, its network and its user as the product makes them: it loads the recorder from
 // the core it holds, writes in its own work folder, and its records are read out of it before the
-// site goes, the run's reach incomplete until they are. Where the run records nothing, a site is as
-// it was.
+// site goes; until they are, or where they cannot be, the run is said to have a container that
+// recorded nothing, and so to reach all that the core's images hold (scripts/gate-reach.js). Where the
+// run records nothing, a site is as it was.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -118,11 +119,13 @@ export function namingReach(env, { directory, file, made = () => {} }) {
   return env;
 }
 
-// A record of the run's reach from the harness itself, the file `file`: what makes it incomplete.
-const mark = (file, why) => writeFileSync(file, `# ["acceptance/lib/reach.js"]\nu ${why}\n`);
+// A record of the run's reach from the harness itself, the file `file`: a line of the kind `kind`
+// (scripts/reach-recorder.js), `c` of a container that recorded nothing, or whose record is not
+// read, and `u` of what leaves the reach incomplete.
+const mark = (file, why, kind = 'c') => writeFileSync(file, `# ["acceptance/lib/reach.js"]\n${kind} ${why}\n`);
 
 // Such a record in the folder `reach`, of its own.
-const incomplete = (reach, why) => mark(join(reach, `${hostname()}-harness-${process.pid}-${process.hrtime.bigint().toString(36)}.reach`), why);
+const markIn = (reach, why, kind) => mark(join(reach, `${hostname()}-harness-${process.pid}-${process.hrtime.bigint().toString(36)}.reach`), why, kind);
 
 const onThisMachine = (args, { cwd, env } = {}) => spawnSync('docker', args, { cwd, env, encoding: 'utf8' });
 
@@ -137,12 +140,12 @@ const saidBy = (run) => String(run.stderr || run.stdout || '').trim().split('\n'
 // folder lie, and takes that line back, or says why they could not be read, once, as the removal
 // that follows leaves nothing to read. A service with no container and no volume ran nothing, and
 // keeps nothing. Once read, `env` says so to the recorder
-// (KONZILO_REACH_READ), which otherwise has a removal of the site's volumes leave the reach
-// incomplete. `around(work)` reads them so before `work()`, which removes what holds them while
+// (KONZILO_REACH_READ), which otherwise has a removal of the site's volumes say that the records are
+// gone. `around(work)` reads them so before `work()`, which removes what holds them while
 // the site stays, as a restore does, each such container stopped first, so that it records nothing
 // the read misses, and then has them read again as the site goes, from the containers the site
 // has by then; where a container cannot be stopped, `work()` runs with nothing read, and its
-// removal leaves the reach incomplete. `docker` runs Docker's command.
+// removal says so. `docker` runs Docker's command.
 export function keptRecords({ reach, directory, env, docker = onThisMachine }) {
   const kept = new Map();
   let read = false;
@@ -246,7 +249,7 @@ export function withReach({ env, directory, folder }) {
       // A site whose services cannot be read starts without the recorder, and its run's reach is
       // incomplete.
       writeFileSync(file, JSON.stringify({ services: {} }));
-      incomplete(reach, `the services of ${directory} could not be read: ${String(config.stderr).trim().split('\n').at(-1)}`);
+      markIn(reach, `the services of ${directory} could not be read: ${String(config.stderr).trim().split('\n').at(-1)}`, 'u');
       return;
     }
     const { services, kept: inside, untouched } = reachOverride(JSON.parse(config.stdout), { folder: reach });
@@ -254,7 +257,7 @@ export function withReach({ env, directory, folder }) {
     for (const name of Object.keys(services)) if (!keeping.has(name)) mkdirSync(join(reach, name), { recursive: true });
     writeFileSync(file, JSON.stringify({ services }));
     kept.keep(inside);
-    for (const name of untouched) incomplete(reach, `the container ${name} runs the core as the product makes it, with no record`);
+    for (const name of untouched) markIn(reach, `the container ${name} runs the core as the product makes it, with no record`);
   };
   namingReach(env, { directory, file, made: make });
   // Made once now, from the files as they stand.

@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { parsersAt } from '../scripts/gate-effect.js';
-import { changesBetween, collectReach, editorSources, gateCode, importsOf, reachedBy, reachEnv, reachFrom, reachStore, recordsIn, unmeasured, versionOnly } from '../scripts/gate-reach.js';
+import { changesBetween, collectReach, editorSources, gateCode, imageSources, importsOf, reachedBy, reachEnv, reachFrom, reachStore, recordsIn, unmeasured, versionOnly } from '../scripts/gate-reach.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const temporary = (name) => mkdtempSync(join(tmpdir(), `konzilo-gate-reach-${name}-`));
@@ -45,6 +45,22 @@ test("a run's records give its reach: what it loaded, read, listed and started, 
   assert.deepEqual(reach.unmeasured, []);
   // A browser with no site in containers loads no editor the web server serves.
   assert.deepEqual(reachFrom(['b'], { editor: ['src/cms'], containers: 0 }).trees, []);
+});
+
+test("a run with a container that recorded nothing reaches all that the core's images hold, and what its Node records beside", () => {
+  const images = ['bin', 'src', 'scripts/build-editor.js'];
+  const reach = reachFrom(['f acceptance/images.test.js', 'c docker run konzilo-web:x', 'c docker run konzilo-web:x', "c docker compose down --volumes before what the site's containers keep of their records was read"], { images });
+  assert.deepEqual(reach, { files: ['acceptance/images.test.js'], lists: [], trees: ['bin', 'scripts/build-editor.js', 'src'], unmeasured: [], unrecorded: ["docker compose down --volumes before what the site's containers keep of their records was read", 'docker run konzilo-web:x'] });
+  assert.deepEqual(reachFrom(['f src/a.js'], { images }).trees, []);
+  // What they hold not known, the run has no reach.
+  assert.match(reachFrom(['c docker run konzilo-web:x'], { images: null }).unmeasured[0], /what the core's images hold could not be read/);
+});
+
+test("what the core's images hold is what their Dockerfiles copy of the tree, and no prose beside a site's content", () => {
+  const sources = imageSources(core);
+  for (const source of ['bin', 'src', 'site-template/files', 'site-template/demo-content', 'compose/seed', 'scripts/build-editor.js']) assert.ok(sources.includes(source), source);
+  assert.ok(!sources.some((source) => source === '.' || source.endsWith('.md') || source.startsWith('docs') || source.startsWith('/') || source.startsWith('package')), sources.join(', '));
+  assert.equal(imageSources(join(core, 'docs')), null);
 });
 
 test('a run that started what its records cannot follow, or wrote no record, has no reach', () => {
@@ -192,7 +208,7 @@ test('a reach is kept by its hash beside the gate record, and a run whose record
     writeFileSync(join(clone, 'compose/web/Dockerfile'), 'FROM node AS editor\nCOPY src/cms src/cms\n');
     const collected = collectReach({ folder: run, clone, store });
     assert.deepEqual(store.load(collected.reach), { files: ['src/a.js', 'src/service/x.js'], lists: [], trees: ['src/cms'] });
-    assert.deepEqual(collected.unmeasured, []);
+    assert.deepEqual([collected.unmeasured, collected.unrecorded], [[], []]);
     assert.throws(() => readFileSync(join(run, `${hostname()}-1-a.reach`)));
 
     // One that cannot be followed is kept as no reach, and says why.

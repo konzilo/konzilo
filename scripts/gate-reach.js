@@ -72,13 +72,17 @@ export const PROGRAMS = {
 // The sources of the editor's bundle, which a site's web server serves to the browsers of a run:
 // what the web image's Dockerfile copies into its stage `editor`, which builds it, but the
 // manifests its dependencies are installed by.
-export function editorSources(dockerfile) {
+export const editorSources = (dockerfile) => copiedBy(dockerfile, 'editor');
+
+// What a Dockerfile copies of the tree, in its stage `stage` alone where one is named, but the
+// manifests its dependencies are installed by.
+function copiedBy(dockerfile, stage = null) {
   const sources = [];
-  let inEditor = false;
+  let within = stage === null;
   for (const line of String(dockerfile ?? '').split('\n')) {
     const from = /^FROM\s.*\sAS\s+(\S+)\s*$/i.exec(line);
-    if (from || /^FROM\s/i.test(line)) inEditor = from?.[1] === 'editor';
-    const copy = inEditor && /^COPY\s+(?!--from)(.+)$/i.exec(line.trim());
+    if (stage !== null && (from || /^FROM\s/i.test(line))) within = from?.[1] === stage;
+    const copy = within && /^COPY\s+(?!--from)(.+)$/i.exec(line.trim());
     if (!copy) continue;
     const words = copy[1].split(/\s+/).filter((word) => !word.startsWith('--'));
     for (const source of words.slice(0, -1)) if (!['package.json', 'package-lock.json'].includes(source)) sources.push(source.replace(/\/+$/, ''));
@@ -93,11 +97,14 @@ const sorted = (set) => [...set].sort();
 // the run with no reach. `editor` is the editor's sources, which a run that drove a browser and
 // started a site in containers reaches, the site's web server serving its bundle; `processes` how
 // many processes wrote a record, and `containers` how many of them ran in a site's containers.
-export function reachFrom(lines, { editor = [], processes = 1, containers = 0 } = {}) {
+// `images` is what the core's images hold, all of it reached by a run with a container of theirs that
+// recorded nothing, which `unrecorded` names, or null where it could not be read.
+export function reachFrom(lines, { editor = [], images = [], processes = 1, containers = 0 } = {}) {
   const files = new Set();
   const lists = new Set();
   const trees = new Set();
   const left = new Set();
+  const unrecorded = new Set();
   if (processes === 0) left.add('no process of the run wrote a record of its reach');
   for (const line of lines) {
     const kind = line[0];
@@ -106,6 +113,7 @@ export function reachFrom(lines, { editor = [], processes = 1, containers = 0 } 
     else if (kind === 'd') lists.add(path);
     else if (kind === 't') trees.add(path);
     else if (kind === 'u') left.add(path);
+    else if (kind === 'c') unrecorded.add(path);
     else if (kind === 'b' && containers > 0) for (const source of editor) trees.add(source);
     else if (kind === 'x') {
       files.add(path);
@@ -116,7 +124,11 @@ export function reachFrom(lines, { editor = [], processes = 1, containers = 0 } 
       } else if (!/\.[cm]?js$/.test(path) && !unmeasured(path)) left.add(`a program of the tree that is not Node, and whose reads are not known: ${path}`);
     }
   }
-  return { files: sorted(files), lists: sorted(lists), trees: sorted(trees), unmeasured: sorted(left) };
+  if (unrecorded.size > 0) {
+    if (images === null) left.add("what the core's images hold could not be read, and a container of theirs recorded nothing");
+    for (const source of images ?? []) trees.add(source);
+  }
+  return { files: sorted(files), lists: sorted(lists), trees: sorted(trees), unmeasured: sorted(left), unrecorded: sorted(unrecorded) };
 }
 
 const ancestors = (path) => {
@@ -149,6 +161,18 @@ export function reachedBy(reach, changes) {
 }
 
 // I/O
+
+// What the core's images hold of the tree in `clone`, by their Dockerfiles, but the manifests, or null
+// where there is none to read.
+export function imageSources(clone) {
+  try {
+    const sources = readdirSync(join(clone, 'compose'), { withFileTypes: true }).filter((one) => one.isDirectory())
+      .map(({ name }) => join(clone, 'compose', name, 'Dockerfile')).filter((file) => existsSync(file)).flatMap((file) => copiedBy(readFileSync(file, 'utf8')));
+    return sources.length > 0 ? [...new Set(sources)].sort() : null;
+  } catch {
+    return null;
+  }
+}
 
 // The environment that has every Node of an acceptance file's run, from the gate's `clone`, record
 // what it reaches of the core in `folder`.
@@ -207,8 +231,8 @@ export const reachStore = (folder) => ({
 export const storePath = (recordFile) => join(dirname(recordFile), 'gate-reach');
 
 // What an acceptance file's run reached, read from `folder` and the gate's `clone`, kept in
-// `store`, the folder then removed: { reach, unmeasured, ms }, `reach` the hash, or null where the
-// records could not follow the run.
+// `store`, the folder then removed: { reach, unmeasured, unrecorded, ms }, `reach` the hash, or null
+// where the records could not follow the run.
 export function collectReach({ folder, clone, store }) {
   const began = Date.now();
   const { lines, processes, containers } = recordsIn(folder);
@@ -218,10 +242,10 @@ export function collectReach({ folder, clone, store }) {
   } catch {
     lines.push("u the web image's Dockerfile, which names the editor's sources, could not be read");
   }
-  const reach = reachFrom(lines, { editor: editorSources(dockerfile), processes, containers });
+  const reach = reachFrom(lines, { editor: editorSources(dockerfile), images: imageSources(clone), processes, containers });
   rmSync(folder, { recursive: true, force: true });
   const hash = reach.unmeasured.length === 0 ? store.save(reach) : null;
-  return { reach: hash, unmeasured: reach.unmeasured.slice(0, 5), ms: Date.now() - began };
+  return { reach: hash, unmeasured: reach.unmeasured.slice(0, 5), unrecorded: reach.unrecorded.slice(0, 5), ms: Date.now() - began };
 }
 
 const git = (args, cwd) => {
