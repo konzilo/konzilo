@@ -5,10 +5,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { updateMail } from '../src/update/timer-mail.js';
+import { KINDS, updateMail } from '../src/update/timer-mail.js';
 
 const ABOUT = { language: 'en', site: 'example.org', from: '1.4.2', version: '1.4.3', commands: { update: 'konzilo update', major: 'konzilo update --major 2', start: 'konzilo start', log: 'journalctl -u konzilo-auto-update' } };
 const mail = (kind, given = {}) => updateMail(kind, { ...ABOUT, ...given });
+// A mail's part for its reader, and the one after it for whoever runs the server, null where it has
+// none.
+const SERVER = '\n\nFor whoever runs the server:\n\n';
+const partsOf = (kind, given) => {
+  const [own, servers = null, ...more] = mail(kind, given).text.replace(/\n\nThis mail comes from the server that runs example\.org\..*\n$/, '').split(SERVER);
+  assert.equal(more.length, 0);
+  return { own, servers };
+};
 
 test('says that nothing need be done, that an update was made, from which release to which, and where its news is', () => {
   assert.deepEqual(mail('kept'), {
@@ -16,7 +24,7 @@ test('says that nothing need be done, that an update was made, from which releas
     subject: 'example.org now runs Konzilo 1.4.3',
     text: `You do not need to do anything.
 
-The server has updated example.org from Konzilo 1.4.2 to Konzilo 1.4.3. It tried the new version on a copy of the site first, and the site answers as it did before.
+The server has updated example.org from Konzilo 1.4.2 to Konzilo 1.4.3, and the site has started with the new version as it should.
 
 What is new: https://github.com/konzilo/konzilo/releases/tag/v1.4.3
 
@@ -26,26 +34,56 @@ This mail comes from the server that runs example.org. It goes to every Admin of
   const swedish = mail('kept', { language: 'sv' });
   assert.equal(swedish.language, 'sv');
   assert.equal(swedish.subject, 'example.org kör nu Konzilo 1.4.3');
-  assert.match(swedish.text, /^Du behöver inte göra något\.\n\nServern har uppdaterat example\.org från Konzilo 1\.4\.2 till Konzilo 1\.4\.3\./);
+  assert.match(swedish.text, /^Du behöver inte göra något\.\n\nServern har uppdaterat example\.org från Konzilo 1\.4\.2 till Konzilo 1\.4\.3, och webbplatsen har startat/);
 });
 
 const REFUSED = { post: { file: 'news/12.md', title: 'Our new office', address: '/news/our-new-office/' }, refusals: [{ block: { path: '2', name: 'image' }, line: 9, name: 'refusal.image-alt', values: {}, reason: 'English of the build', message: 'post 12, line 9: English of the build' }] };
 
-test('says of a trial that failed why, in the *Publishing* page\'s words, and that the site was never touched', () => {
-  const { subject, text } = mail('failed', { worse: [REFUSED], said: 'news/12.md, which the live site shows, is refused: English of the build' });
+test('asks first, of a trial that failed for what an editor can put right, that it is done, says why in the *Publishing* page\'s words, and gives the command that then installs it', () => {
+  const { subject } = mail('failed', { worse: [REFUSED], said: 'news/12.md, which the live site shows, is refused: English of the build' });
   assert.equal(subject, 'example.org: Konzilo 1.4.3 was not installed');
-  assert.match(text, /^You do not need to do anything\. example\.org runs as before, with Konzilo 1\.4\.2\.\n\n/);
-  assert.match(text, /The site itself was never touched\./);
-  assert.match(text, /\n\nWhy:\n- ‘Our new office’ could not be published: block 2 \(image\): \S.*\n\n/);
-  assert.doesNotMatch(text, /English of the build|line 9|news\/12\.md/);
-  assert.match(text, /The server does not try Konzilo 1\.4\.3 again by itself\. It waits for the next version, or for the site’s developer to change something in the site’s files\./);
-  assert.match(text, /\n\n {2}konzilo update\n\n/);
+  const { own, servers } = partsOf('failed', { worse: [REFUSED], said: 'news/12.md, which the live site shows, is refused: English of the build' });
+  assert.match(own, /^Put right in the editor what is listed below, which Konzilo 1\.4\.3 cannot publish\. Until then example\.org runs as before, with Konzilo 1\.4\.2, but without what the new version puts right\.\n\n/);
+  assert.doesNotMatch(own, /do not need to do anything/);
+  assert.match(own, /The site itself was never touched\./);
+  assert.match(own, /\n\nWhy:\n- ‘Our new office’ could not be published: block 2 \(image\): \S.*\n\n/);
+  assert.match(own, /\n\nOnce that is done, ask whoever runs the server to install Konzilo 1\.4\.3: the command stands last in this mail\./);
+  assert.doesNotMatch(own, /English of the build|line 9|news\/12\.md/);
+  assert.equal(servers, 'This command tries Konzilo 1.4.3 again, once what stopped it has been put right:\n\n  konzilo update');
   const swedish = mail('failed', { language: 'sv', worse: [REFUSED] }).text;
+  assert.match(swedish, /^Rätta till det som står i listan nedan i redigeraren\./);
   assert.match(swedish, /\n\nSkälet:\n- ”Our new office” kunde inte publiceras: block 2 \(/);
   assert.doesNotMatch(swedish, /English of the build/);
 });
 
-test('says each way a trial may be worse than the site, and no more than ten of them', () => {
+test('sends one of a trial that failed for what no editor can put right to the site\'s developer, where it has one, and asks nothing of its owner where it has none', () => {
+  const worse = [{ addresses: ['/archive/'] }];
+  const none = partsOf('failed', { worse, builtIn: true }).own;
+  assert.match(none, /^You do not need to do anything\. example\.org runs as before, with Konzilo 1\.4\.2, but without what the new version puts right\.\n\n/);
+  assert.match(none, /It waits for the next version\.$/);
+  const developer = partsOf('failed', { worse, builtIn: false }).own;
+  assert.match(developer, /^Show this mail to the site’s developer, who can see what is to be changed\./);
+  assert.match(developer, /or for the site’s developer to change something in the site’s files\.$/);
+});
+
+test('leaves what only the server\'s own words say to whoever runs the server, below, and does not say that the copy came out worse where the trial never got that far', () => {
+  const rules = { rules: 'adapting config: unrecognized directive' };
+  const { own, servers } = partsOf('failed', { worse: [rules], builtIn: true });
+  assert.doesNotMatch(own, /unrecognized directive/);
+  assert.match(own, /\n\nWhy stands last in this mail, for whoever runs the server\.\n\n/);
+  assert.match(servers, /^Why:\n- The server could not show the site .*: adapting config: unrecognized directive\n\nThis command tries/);
+  // With a post an editor can mend beside it.
+  const both = partsOf('failed', { worse: [REFUSED, rules] });
+  assert.match(both.own, /^Put right in the editor[^]*Our new office/);
+  assert.match(both.servers, /unrecognized directive/);
+  const killed = partsOf('failed', { worse: [], said: 'the trial build ended with 137, as where the memory it may take is not enough' });
+  assert.match(killed.own, /^Show this mail to whoever runs the server/);
+  assert.match(killed.own, /did not get as far as to see whether the site works with it/);
+  assert.doesNotMatch(killed.own, /came out worse|137/);
+  assert.match(killed.servers, /^Why, in the server’s own words:\n- the trial build ended with 137/);
+});
+
+test('says each way a trial may be worse than the site, and no more than ten of them, an editor\'s apart from the server\'s', () => {
   const worse = [
     { post: { file: 'pages/4.md', title: 'Prices', address: '/prices/' }, missing: true, refusals: [] },
     { post: { file: 'pages/5.md', title: 'Hours', address: '/hours/' }, missing: true, refusals: REFUSED.refusals },
@@ -59,6 +97,7 @@ test('says each way a trial may be worse than the site, and no more than ten of 
     { data: 'service', message: 'no such column: kept' },
   ];
   const lines = mail('failed', { worse }).text.split('\n').filter((line) => line.startsWith('- '));
+  // The server's own, after what an editor reads.
   assert.deepEqual(lines.toSpliced(1, 1), [
     '- ‘Prices’ would no longer be on the site.',
     '- ‘/people/’ would no longer be on the site.',
@@ -81,75 +120,116 @@ test('says each way a trial may be worse than the site, and no more than ten of 
   assert.match(addresses, /\/page-10\/ and 2 more\n/);
 });
 
-test('gives the server\'s own words, as such, where a reason has none of its own, and never a stack trace', () => {
+test('gives the server\'s own words, as such, to whoever runs the server, and never a stack trace', () => {
   const stack = 'web is unhealthy: listen EACCES\n    at Server.setupListenHandle (node:net:1855:21)\n    at node:internal/main/run_main_module:36:49';
-  const { subject, text } = mail('broughtBack', { said: stack });
+  const { subject } = mail('broughtBack', { said: stack });
   assert.equal(subject, 'example.org: the update to Konzilo 1.4.3 was undone');
-  assert.match(text, /^You do not need to do anything\. example\.org runs as before, with Konzilo 1\.4\.2\.\n\n/);
-  assert.match(text, /\n\nFor whoever runs the server, why, in the server’s own words:\n- web is unhealthy: listen EACCES\n\n/);
-  assert.doesNotMatch(text, /setupListenHandle/);
-  assert.match(mail('broughtBack', { said: stack, language: 'sv' }).text, /\n\nTill den som driver servern, skälet med serverns egna ord på engelska:\n- web is unhealthy/);
+  const { own, servers } = partsOf('broughtBack', { said: stack });
+  assert.match(own, /^You do not need to do anything\. example\.org runs as before, with Konzilo 1\.4\.2, but without what the new version puts right\.\n\n/);
+  assert.doesNotMatch(own, /EACCES/);
+  assert.match(servers, /^Why, in the server’s own words:\n- web is unhealthy: listen EACCES\n\n/);
+  assert.doesNotMatch(servers, /setupListenHandle/);
+  assert.match(mail('broughtBack', { said: stack, language: 'sv' }).text, /\n\nTill den som driver servern:\n\nSkälet, med serverns egna ord på engelska:\n- web is unhealthy/);
   const long = mail('broughtBack', { said: 'x'.repeat(5000) }).text;
   assert.ok(long.length < 2000, 'a reason is cut where it is long');
   // A name of the core's the catalogues lack, as another release's, is said in the words it came in.
   assert.match(mail('failed', { worse: [{ reason: { name: 'failure.of-another-release', reason: 'its own words' } }] }).text, /\n- its own words\n/);
-  assert.doesNotMatch(mail('failed', {}).text, /[Ww]hy/);
 });
 
-test('says first that a site may be down and what to do about it now, and that the server goes on trying', () => {
-  const { subject, text } = mail('down', { said: 'web is unhealthy' });
+test('says first that a site may be down and who is to see to it now, and gives them the log and the command that brings it back', () => {
+  const { subject } = mail('down', { said: 'web is unhealthy' });
   assert.equal(subject, 'example.org may be down: an update failed');
-  assert.match(text, /^The site may be down\. Ask whoever runs the server to see to it now\. .*\n\n {2}journalctl -u konzilo-auto-update\n\n/);
-  assert.match(text, /could not go back to Konzilo 1\.4\.2 either/);
-  assert.doesNotMatch(text, /do not need to do anything/);
+  const { own, servers } = partsOf('down', { said: 'web is unhealthy' });
+  assert.match(own, /^The site may be down\. Ask whoever runs the server to see to it now: what they need stands last in this mail\.\n\n/);
+  assert.match(own, /could not go back to Konzilo 1\.4\.2 either/);
+  assert.match(own, /The server tries again by itself, a few times at the most\. You get a mail once the site runs again\.$/);
+  assert.match(servers, /^Why, in the server’s own words:\n- web is unhealthy\n\n.*:\n\n {2}journalctl -u konzilo-auto-update\n\n.*:\n\n {2}konzilo start$/);
+  // Where the update was of the site's files alone, no version is named that it already ran.
+  const files = partsOf('down', { files: true, version: '1.4.2' }).own;
+  assert.match(files, /a change to the site’s files that had been interrupted/);
+  assert.doesNotMatch(files, /new version|1\.4\.2/);
+});
+
+test('says that the server has stopped trying to bring a site back, and that the site runs again once it does', () => {
+  const left = mail('left', { said: 'no space left on device' });
+  assert.equal(left.subject, 'example.org may be down, and the server has stopped trying');
+  assert.match(left.text, /^The site may be down\. Ask whoever runs the server to see to it now/);
+  assert.match(left.text, /It has stopped trying, so that it does not take down what may still answer\./);
+  assert.match(left.text, /\n\n {2}konzilo start\n\n/);
+  const again = mail('runsAgain', { version: '1.4.2' });
+  assert.equal(again.subject, 'example.org runs again');
+  assert.match(again.text, /^You do not need to do anything\.\n\nexample\.org, which may have been down, runs again, with Konzilo 1\.4\.2\.\n/);
+  const restoring = mail('restoring');
+  assert.equal(restoring.subject, 'example.org may be down: bringing it back was not finished');
+  assert.match(restoring.text, /that was never finished\. Until it is, the server neither starts the site nor installs new versions\./);
+  assert.match(restoring.text, /\n\n {2}konzilo start\n\n/);
 });
 
 test('says in the mode tell that a release waits, and how to take it', () => {
   const { subject, text } = mail('waits');
   assert.equal(subject, 'example.org: Konzilo 1.4.3 is ready to install');
-  assert.match(text, /^When it suits you, ask whoever runs the server to install Konzilo 1\.4\.3 with this command:\n\n {2}konzilo update\n\n/);
+  assert.match(text, /^When it suits you, ask whoever runs the server to install Konzilo 1\.4\.3: the command stands last in this mail\.\n\n/);
   assert.match(text, /releases\/tag\/v1\.4\.3/);
+  assert.equal(partsOf('waits').servers, 'This command installs Konzilo 1.4.3:\n\n  konzilo update');
 });
 
-test('says of a new major who takes it: the owner on the built-in design, else the site\'s developer', () => {
+test('says of a new major who takes it: the owner where nobody develops the site, else its developer, and the command that then takes it', () => {
   const builtIn = mail('major', { version: '2.0.1', builtIn: true });
   assert.equal(builtIn.subject, 'example.org: Konzilo 2 is out, a new major version');
-  assert.match(builtIn.text, /^When it suits you, ask whoever runs the server to install Konzilo 2 with this command:\n\n {2}konzilo update --major 2\n\n/);
+  assert.match(builtIn.text, /^When it suits you, ask whoever runs the server to install Konzilo 2: the command stands last in this mail\.\n\n/);
+  assert.equal(partsOf('major', { version: '2.0.1', builtIn: true }).servers, 'This command installs Konzilo 2:\n\n  konzilo update --major 2');
   const own = mail('major', { version: '2.0.1', builtIn: false });
   assert.equal(own.subject, builtIn.subject);
   assert.match(own.text, /^Tell the site’s developer that Konzilo 2 is out\.\n\n/);
-  assert.match(own.text, /developer first checks that the site works with Konzilo 2, and then names it in the site’s files/);
-  assert.doesNotMatch(own.text, /konzilo update/);
+  assert.match(own.text, /developer first checks that the site works with it, and then names it in the site’s files/);
+  assert.doesNotMatch(own.text, /design of its own|--major/, 'which a site with a repository may not have');
+  assert.equal(partsOf('major', { version: '2.0.1', builtIn: false }).servers, 'This command installs Konzilo 2, once the site’s files name it:\n\n  konzilo update');
   assert.equal(mail('major', { version: '0.45.0', from: '0.44.1' }).subject, 'example.org: Konzilo 0.45 is out, a new major version');
 });
 
 test('says of an update that cannot be made yet what stops it, in the site\'s language, and who can put it right', () => {
-  const room = mail('stuck', { what: 'room', said: 'the trial needs 2.1 GB on the disk, which has 0.8 GB left' });
-  assert.equal(room.subject, 'example.org: Konzilo 1.4.3 cannot be installed yet');
-  assert.match(room.text, /^Ask whoever runs the server to make room on it\. .*\n\n.*cannot install it yet.*\n\nFor whoever runs the server, why, in the server’s own words:\n- the trial needs 2\.1 GB on the disk, which has 0\.8 GB left\n\n/);
-  assert.match(room.text, /goes on trying by itself, and you get a mail once the new version is installed/);
-  const said = ['room', 'packages', 'backup', 'release', 'files', 'trial', null].map((what) => mail('stuck', { what, language: 'sv' }).text.split('\n\n')[0]);
-  assert.equal(new Set(said).size, 7);
-  assert.match(said[2], /säkerhetskopierar webbplatsen före varje uppdatering/);
-  assert.match(mail('stuck', { what: 'trial' }).text, /^Ask whoever runs the server to see why the new version cannot be tried there\. .* three times running/);
+  const said = 'the trial needs 2.1 GB on the disk, which has 0.8 GB left';
+  assert.equal(mail('stuck', { what: 'room', said }).subject, 'example.org: Konzilo 1.4.3 cannot be installed yet');
+  const room = partsOf('stuck', { what: 'room', said });
+  assert.match(room.own, /^Ask whoever runs the server to make room on its disk\. .*\n\n.*cannot install it yet.*\n\nThe server goes on trying by itself, and you get a mail once the new version is installed\.$/);
+  assert.equal(room.servers, `Why, in the server’s own words:\n- ${said}`);
+  const firsts = ['room', 'memory', 'packages', 'backup', 'release', 'files', 'trial', null].map((what) => mail('stuck', { what, language: 'sv' }).text.split('\n\n')[0]);
+  assert.equal(new Set(firsts).size, 8);
+  assert.match(firsts[3], /säkerhetskopierar webbplatsen före varje uppdatering/);
+  assert.match(mail('stuck', { what: 'trial' }).text, /^Ask whoever runs the server to see why the new version cannot be tried there\./);
   assert.equal(mail('stuck', { what: 'of-another-release' }).text.split('\n\n')[0], mail('stuck', {}).text.split('\n\n')[0]);
 });
 
 test('says of an update that was interrupted, and only a person can finish, the command that does', () => {
   const { subject, text } = mail('interrupted', { version: null, said: 'the backup would take the place of what was saved since' });
   assert.equal(subject, 'example.org: an update was interrupted');
-  assert.match(text, /^Ask whoever runs the server to give this command, .*\n\n {2}konzilo start\n\n/);
+  assert.match(text, /^Ask whoever runs the server to finish an update that was interrupted: what they need stands last in this mail\.\n\n/);
+  assert.match(text, /It removes nothing that has been saved, unless it is told to:\n\n {2}konzilo start\n\n/);
+});
+
+test('says that the server has had no answer about new versions for a week, and what that keeps from the site', () => {
+  const { subject, text } = mail('silent', { version: null, said: 'the release address https://example.org/releases did not answer: it answered 403' });
+  assert.equal(subject, 'example.org: the server cannot see whether there is a new version');
+  assert.match(text, /^Ask whoever runs the server to see why it gets no answer when it asks for new versions of Konzilo\.\n\nIt has had none for a week\./);
+  assert.match(text, /\n- the release address https:\/\/example\.org\/releases did not answer: it answered 403\n/);
+});
+
+test('says that the line that installed the site is to be run again, and where the guide of the release in use has it', () => {
+  const { subject, text } = mail('units');
+  assert.equal(subject, 'example.org: the server’s setup needs to be renewed');
+  assert.match(text, /^When it suits you, ask whoever runs the server to run the line that installed the site once more/);
+  assert.match(text, /\n\n {2}https:\/\/github\.com\/konzilo\/konzilo\/blob\/v1\.4\.3\/compose\/README\.md#installing-a-site-by-one-line\n\n/);
 });
 
 test('writes every kind of mail in both languages, each placeholder filled', () => {
   for (const language of ['en', 'sv']) {
-    for (const kind of ['kept', 'failed', 'broughtBack', 'down', 'waits', 'major', 'stuck', 'interrupted']) {
+    for (const kind of KINDS) {
       const { subject, text } = mail(kind, { language, said: 'why' });
       assert.doesNotMatch(subject + text, /[{}]|undefined|null/, `${language} ${kind}`);
       assert.match(subject, /example\.org/);
       assert.ok(subject.length <= 78, `${language} ${kind}: a subject an inbox shows whole`);
-      assert.match(text, /^(You do not need to do anything|The site may be down|Ask |Tell |When it suits you|Du behöver inte göra något|Webbplatsen kan ligga nere|Be |Berätta |När det passar dig)/, `${language} ${kind}: what to do comes first`);
-      assert.doesNotMatch(subject + text.replace(/- why\n/, ''), /Forgejo|trial|container|repository|commit/i, `${language} ${kind}: no word of the server's own`);
+assert.match(text, /^(You do not need to do anything|The site may be down\. Ask |Ask |Tell |Show |When it suits you|Du behöver inte göra något|Webbplatsen kan ligga nere\. Be |Be |Berätta |Visa |När det passar dig)/, `${language} ${kind}: what to do comes first`);
+      assert.doesNotMatch(subject + text, /Forgejo|trial|container|repository|commit/i, `${language} ${kind}: no word of the server's own`);
     }
   }
 });

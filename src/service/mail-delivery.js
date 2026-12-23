@@ -68,7 +68,7 @@ export function mimeMessage(mail) {
   ].join('\r\n');
 }
 
-// What delivers a mail: (settings, mail) to { refused }, as the duty asks (mail.js). `tls`: what
+// What delivers a mail: (settings, mail) to { refused, later }, as the duty asks (mail.js). `tls`: what
 // the check of a mail server's certificate is given, such as a test's own `ca`.
 export function mailDelivery({ tls = {} } = {}) {
   return async (settings, mail) => {
