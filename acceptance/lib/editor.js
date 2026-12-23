@@ -9,6 +9,7 @@ import { noteBrowser } from './failure-watch.js';
 import { goingCalls, sendFromHere } from './going.js';
 import { liveCopy, opensOn } from './live-copy.js';
 import { BINDING, inEachFrame, lockAnswer, trailOf } from './trail.js';
+import { waits } from './waits.js';
 
 // Each engine as Playwright has it, but that a browser it launches waits for the machine's one
 // turn first, where the run has none (scripts/turn.js, ADR 0014), and that on a live copy with
@@ -262,7 +263,7 @@ export async function throughForgejo(page, site, through, person = seeded(site))
   for (let attempt = 0; attempt < 3 && !done; attempt += 1) {
     await page.locator('input[name=passcode]').fill(await freshCode(person.login, person.code));
     await page.locator('input[name=passcode]').press('Enter');
-    await Promise.race([through, new Promise((resolve) => setTimeout(resolve, 8000))]);
+    await Promise.race([through, new Promise((resolve) => setTimeout(resolve, waits(8000)))]);
   }
   await through;
 }

@@ -4,6 +4,10 @@
 // on or has shown the page, and from anywhere else to the start page; in a new tab by the browser's
 // own means; with a question first where the form holds unsaved changes; and greyed, saying why,
 // for a post never saved and one the site cannot publish (ADR 0032).
+//
+// The live run runs this file on a server too (PARTS in server/lib/live-part.js): a deadline
+// counted here goes through waits() (lib/waits.js), and a test that needs this machine says why by
+// machineNeeded() (lib/live-copy.js).
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -11,6 +15,7 @@ import { after, before, describe, test } from 'node:test';
 import { idOf } from '../src/demo-source.js';
 import { DRAWN, errorsMet, iconOf, openNew, reported } from './lib/editor.js';
 import { machineNeeded, makeSite, openEditor, seeded, signIn } from './lib/site.js';
+import { until } from './lib/waits.js';
 
 const ARTICLE = '/golden-harbours-and-the-harbour/';
 const ARTICLE_TITLE = 'Golden harbours and the harbour';
@@ -160,8 +165,7 @@ describe('the link to the live preview', () => {
       await page.getByText(/Do you want to restore the edited draft\?/).waitFor({ timeout: 60_000 });
       await page.getByRole('button', { name: 'Restore', exact: true }).click();
       const restored = page.getByRole('textbox', { name: 'Main headline', exact: true });
-      for (let tries = 0; tries < 60 && await restored.inputValue() !== `${ARTICLE_TITLE}, not saved`; tries += 1) await page.waitForTimeout(500);
-      assert.equal(await restored.inputValue(), `${ARTICLE_TITLE}, not saved`);
+      await until('the change not saved, back in the form', async () => await restored.inputValue() === `${ARTICLE_TITLE}, not saved`);
     });
 
     test('draws its icon before its words, a glyph of Material Symbols, as Sveltia draws its own', async () => {
@@ -186,10 +190,7 @@ describe('the link to the live preview', () => {
       // The preview beside the form finds what the site refuses.
       await paneOf(page).getByRole('alert').waitFor({ timeout: ON_THE_PAGE });
       const link = linkIn(page);
-      for (let waited = 0; await link.getAttribute('aria-disabled') !== 'true'; waited += 250) {
-        assert.ok(waited < 30_000, 'greyed once the preview has found it');
-        await page.waitForTimeout(250); // before the link is looked at again
-      }
+      await until('the link greyed once the preview has found it', async () => await link.getAttribute('aria-disabled') === 'true');
       assert.equal(await link.getAttribute('href'), null);
       assert.equal(await page.getByText('The site cannot publish this yet, so the live preview has no page for it. The form’s preview says what to change.').filter({ visible: true }).count(), 1);
       await link.click({ force: true });
