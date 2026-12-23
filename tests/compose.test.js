@@ -298,7 +298,6 @@ const ORIGINS = {
 };
 // An update's trial builds for the origins the builder builds for (ADR 0013).
 ORIGINS.trial = ORIGINS.builder;
-ORIGINS['trial-forgejo'] = ORIGINS.forgejo;
 const PORTS = { site: '4401', admin: '4402', git: '4403', preview: '4404', mail: '4405' };
 // The four hosts the web server answers on, beside the local mailbox's page.
 const HOSTS = ['site', 'admin', 'git', 'preview'];

@@ -116,6 +116,7 @@ const ORIGINS = {
   web: { KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview', KONZILO_ADMIN_ORIGIN: 'admin' },
   seed: { KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_PREVIEW_ORIGIN: 'preview' },
   builder: { KONZILO_ORIGIN: 'site', KONZILO_SITE_ORIGIN: 'site', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview' },
+  trial: { KONZILO_ORIGIN: 'site', KONZILO_SITE_ORIGIN: 'site', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview' },
   editors: { KONZILO_PREVIEW_ORIGIN: 'preview', KONZILO_SITE_ORIGIN: 'site' },
   visitors: { KONZILO_SITE_ORIGIN: 'site' },
   preview: { KONZILO_SITE_ORIGIN: 'site', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview' },
@@ -179,10 +180,11 @@ test('gives Forgejo\'s session and remember cookies `__Host-` names, sent over H
   }
 });
 
-test('tells the builder alone that the site is launched, and the accounts\' program alone who the first Admin is', () => {
+test('tells the builder, and the trial of an update that builds beside it, that the site is launched, and the accounts\' program alone who the first Admin is', () => {
   const { services } = server({ KONZILO_LAUNCHED: '1' });
   assert.equal(services.builder.environment.KONZILO_LAUNCHED, '1');
   assert.equal(server().services.builder.environment.KONZILO_LAUNCHED, '');
+  assert.equal(services.trial.environment.KONZILO_LAUNCHED, '1');
   assert.deepEqual(
     [services.accounts.environment.KONZILO_FIRST_ADMIN_USERNAME, services.accounts.environment.KONZILO_FIRST_ADMIN_NAME, services.accounts.environment.KONZILO_FIRST_ADMIN_EMAIL],
     ['adam', 'Adam Admin', 'adam@example.org'],
@@ -190,7 +192,7 @@ test('tells the builder alone that the site is launched, and the accounts\' prog
   for (const [name, service] of Object.entries(services)) {
     if (name === 'settings') continue;
     const names = Object.keys(service.environment ?? {});
-    if (name !== 'builder') assert.ok(!names.includes('KONZILO_LAUNCHED'), name);
+    if (!['builder', 'trial'].includes(name)) assert.ok(!names.includes('KONZILO_LAUNCHED'), name);
     if (name !== 'accounts') assert.ok(!names.some((one) => one.startsWith('KONZILO_FIRST_ADMIN_')), name);
   }
 });

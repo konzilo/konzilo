@@ -8,8 +8,10 @@
 // the release checks them, signed out, against the public key; in a folder laid out as GitHub lays
 // out a release's files, which the test's release address lists and a server's launcher fetches
 // from (tests/lib/launcher-releases.js). Versions built of the same files so differ by their
-// digests. The release after, which does not come up, has its `editors` broken in its Compose
-// files before they are signed, as BROKEN_EDITORS says. The server reaches the registry through a
+// digests. The newer major and the release after it change a little of the core's code, by files of
+// their own beside the Compose files, as server/lib/changed-core.js says, and the release after,
+// which does not come up, has its `editors` broken in its Compose files, as BROKEN_EDITORS says,
+// each before they are signed. The server reaches the registry through a
 // tunnel, by the same address as this machine, 127.0.0.1 and the registry's port. The registries
 // and the folder go at remove().
 //
@@ -22,11 +24,12 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { check, localRegistry, release as makeImages, STEPS } from '../../scripts/images.js';
 import { takeTurn } from '../../scripts/turn.js';
 import { ROLES } from './candidate.js';
+import { changedFiles, CHANGES, mountChanged } from './changed-core.js';
 import { timedEach } from './record.js';
 
 // Whether this machine's tar is libarchive's, macOS's own, which writes a file's own metadata as
@@ -80,15 +83,20 @@ export function breakEditors(text) {
 }
 
 // Writes the Compose asset `asset`, a release's konzilo-compose-<version>.tgz, again with its
-// compose/compose.yaml as `change(text)` gives it, and every other file as it was, in its order.
-export function rewriteCompose(asset, change) {
+// compose/compose.yaml as `change(text)` gives it, every other file as it was, in its order, and
+// `more`, each { path, body }, after them.
+export function rewriteCompose(asset, change, more = []) {
   const work = mkdtempSync(join(tmpdir(), 'konzilo-server-compose-'));
   try {
     const files = execFileSync('tar', ['-t', '-z', '-f', asset], { encoding: 'utf8' }).trim().split('\n');
     execFileSync('tar', ['-x', '-z', '-f', asset, '-C', work]);
     const file = join(work, 'compose/compose.yaml');
     writeFileSync(file, change(readFileSync(file, 'utf8')));
-    execFileSync('tar', ['-c', '-z', '-f', asset, ...(BSD_TAR ? ['--no-mac-metadata', '--no-xattrs'] : []), '-C', work, ...files], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+    for (const { path, body } of more) {
+      mkdirSync(dirname(join(work, path)), { recursive: true });
+      writeFileSync(join(work, path), body);
+    }
+    execFileSync('tar', ['-c', '-z', '-f', asset, ...(BSD_TAR ? ['--no-mac-metadata', '--no-xattrs'] : []), '-C', work, ...files, ...more.map(({ path }) => path)], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -132,7 +140,11 @@ export async function makeReleases({ core, name, versions, say = () => {}, timer
       const steps = timed(version, {
         ...STEPS,
         ...(scan ? {} : { scan: () => ({ passed: true, text: '' }) }),
-        ...(role === 'after' ? { compose: (given) => { const asset = STEPS.compose(given); rewriteCompose(asset, breakEditors); return asset; } } : {}),
+        ...(CHANGES[role] ? { compose: (given) => {
+          const asset = STEPS.compose(given);
+          rewriteCompose(asset, (text) => mountChanged(role === 'after' ? breakEditors(text) : text, CHANGES[role]), changedFiles(core, CHANGES[role]));
+          return asset;
+        } } : {}),
       });
       const { images, files: [asset, line] } = await makeImages({ registry, version, out, key, package: file, network, stageName, say: tell }, steps);
       const compose = join(releases, tag, basename(asset));

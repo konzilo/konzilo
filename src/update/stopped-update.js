@@ -251,7 +251,7 @@ export const noteFailed = (server, version, log, { files = null, by = 'start', w
 // site, `opening` what a failure's words open with: stops the new version, by the Compose files of
 // the release in `next`, the previous one's where it is not given, and marks that it has, and how
 // its web server then stands, by which a later start tells whether anything was saved from then on
-// (opened-since.js); puts the previous commit back where `resetsFiles` says so, as where the update
+// (opened-since.js); waits for `down()`, which is told that the site is stopped; puts the previous commit back where `resetsFiles` says so, as where the update
 // had moved the site's files, and the folder's repository; reads how far forward Forgejo's and the
 // service's data moved since `state.data`; takes the backup in again where they had, marked in
 // `state.backIn`, { moved, done }, the parts that moved and whether it is all in, since a project
@@ -259,7 +259,7 @@ export const noteFailed = (server, version, log, { files = null, by = 'start', w
 // away; then gives `closing` what is said of the version that runs again. A step that fails leaves
 // the mark, so that the next start or update tries again, `resumed` where this one does, and throws
 // an UpdateFailure that says which, and the commands that finish it by hand.
-export async function bringBack(server, state, { log, opening, closing, next = server.core, resetsFiles = state.moved, resumed = false }) {
+export async function bringBack(server, state, { log, opening, closing, next = server.core, resetsFiles = state.moved, resumed = false, down = async () => {} }) {
   const { git } = server;
   const { from, inUse, backup, moved, data } = state;
   const previous = server.core;
@@ -292,6 +292,7 @@ export async function bringBack(server, state, { log, opening, closing, next = s
     }, 'how the web server stands, now that it is stopped, could not be read, so where this is stopped too, a later start may ask about what was saved since the update', log);
     noteDown(() => server.markUpdate({ ...state, ...stopped }), `that Konzilo ${state.version} is stopped could not be marked, so where this is stopped too, a later start may ask about what was saved since the update`, log);
   }, ['stop', 'back', 'restore', 'up']);
+  await down();
   await stepBack('brought the previous commit back', () => {
     if (resetsFiles) git.reset(from);
     if (state.repository) git.unname();

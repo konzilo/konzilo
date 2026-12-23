@@ -10,20 +10,25 @@
 //   install    the installation checks through the launch: the line with no repository, on the
 //              built-in templates, from the candidate, the server, HTTPS, the first Admin, sign-in,
 //              save and publish in three engines, the tag manager
-//   update     and an update within the major, to the patch after the candidate, after a backup,
-//              the site's files byte for byte as they were
-//   rollback   and a repository named later, whose developer's files take a newer major whose
-//              release does not come up, which brings the files, the folder's repository, none,
-//              and the release before it back together
+//   update     and an update within the major, to the patch after the candidate, tried beside the
+//              live site, one post of which is refused already, and after a backup, the site's files
+//              byte for byte as they were, its first build taking the trial's pages over
+//   rollback   and a repository named later, whose developer's files take a newer major: refused
+//              by its trial where the design does not build, and where the release refuses a post
+//              the site shows, the live site untouched; and else a release that does not come up,
+//              which brings the files, the folder's repository, none, and the release before it
+//              back together, with the saves held meanwhile
 //   restore    and the backup, and the restore onto a second server by the line with no
 //              repository, whose files come from the backup, of an older major than the newest,
 //              at the newest release of theirs, making again a purge made after the backup; and
 //              there, what another account than the site's may run
-//   majors     and, on the second server, a newer major: said, taken by --major, an older one
-//              refused; a repository named later, whose files are taken, and a commit of it that
+//   majors     and, on the second server, a newer major: said, taken by --major, a save made while
+//              its trial builds published by the version in use, and one made while the site's data
+//              moves held and saved after it; an older one refused; a repository named later, whose files are taken, and a commit of it that
 //              names an older major, refused
 //   site       the site test whole: and the data source
-//   budgets    the budgets of a site on the server type they were set on (server/budgets.test.js)
+//   budgets    the budgets of a site on the server type they were set on, and an update there to the
+//              patch after the candidate, each step timed (server/budgets.test.js)
 
 const STAGES = ['install', 'update', 'rollback', 'restore', 'majors', 'rest'];
 
@@ -104,7 +109,8 @@ export function outside(focus, file, stage) {
 
 // The releases of this checkout a run builds, in order, by its focus: the candidate, which both
 // files install from, scanned in a run with no focus; and the stand-ins after it the site test's
-// stages reach, never scanned, being no release: the patch, for the update, the newer major, out as
+// stages reach, never scanned, being no release: the patch, for the update, the budgets' too, the
+// newer major, out as
 // the restore's line makes the site, for the restore and the majors, and the release after that,
 // which does not come up, for the rollback. `versions` gives each role's version
 // (server/lib/candidate.js), and `file`, where given, the one file, `site` or `budgets`, that
@@ -115,7 +121,7 @@ export function wantedReleases({ focus, versions, file = null }) {
   const site = files.includes('site');
   return [
     ...(files.length > 0 ? [{ version: versions.this, role: 'candidate', scan: focus === null }] : []),
-    ...(site && reaches('update') ? [{ version: versions.patch, role: 'patch', scan: false }] : []),
+    ...((site && reaches('update')) || files.includes('budgets') ? [{ version: versions.patch, role: 'patch', scan: false }] : []),
     ...(site && reaches('restore') ? [{ version: versions.major, role: 'major', scan: false }] : []),
     ...(site && reaches('rollback') ? [{ version: versions.after, role: 'after', scan: false }] : []),
   ];

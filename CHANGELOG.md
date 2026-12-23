@@ -6,8 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `konzilo update` tries each update beside the live site before it touches it. The new version builds a copy of the site, with the files the update would take, while the site goes on and publishes what is saved. It goes further only where the site is no worse than its last build left it: every post it published is there, and every address has a page or leads on to one. Where it fails, nothing of the site has changed: the command says why, such as which post is refused, and exits 5, a new status. A developer's change whose design does not build is no longer deployed. Before anything is fetched, the command looks whether the server has room. This holds for updates made from this release on, since an update is made by the release the site ran before it. (ADR 0013)
+- While an update that moves the site's data is under way, about a minute, the editor says on every page that Konzilo is being updated, and what is saved waits and then goes through. What a visitor sends by a form then is not taken, and the form says so, since it was lost where such an update did not go through and the backup was taken in again. (ADR 0013)
+
 ### Changed
 
+- After an update, the site's first build takes over the pages the trial made, where nothing was saved meanwhile, rather than building the site a second time. (ADR 0013)
 - The Compose guide no longer asks a developer on Linux to use Docker Engine. Docker Desktop for Linux has now been tried, with its version 4.103.0: `konzilo new-site`, `dev`, `build`, `run`, `eject` and `up` work there, for user 1000 and for others, also under `umask 077`, and each file is the person's own. Nothing in the commands is changed. (ADR 0011)
 
 ## [0.43.1] – 2026-12-23

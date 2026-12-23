@@ -930,10 +930,11 @@ test('holds the saves from before the backup until the new version has been foun
   assert.equal(done.release, '0.43.1');
   assert.deepEqual(moving.steps.slice(moving.steps.indexOf('moves')), ['moves', 'try 0.43.1 with bbbbbbbb', 'hand-over', 'clear', 'hold', 'backup', 'mark', 'forward', 'up', 'untilAnswering', 'lost', 'record 0.43.1', 'unmark', 'forget', 'let go']);
   assert.ok(said.includes('the new version moves Forgejo\'s and the service\'s data forward, so what people save waits until the update is done'), said.join('\n'));
-  // Let go once the previous version is back, and where the backup is not taken.
+  // Let go once the new version is stopped, when nobody can save any more, and before the backup is
+  // taken in again, which makes the volume the hold lies in anew; and where the backup is not taken.
   const failing = standIn({ moves: ['service'], up: new Error('failed'), failing: [{ service: 'editors', said: 'editors stopped with status 1' }], after: { forgejo: FORGEJO, service: 24 } });
   assert.ok((await updated(failing.server)).error instanceof UpdateFailure);
-  assert.deepEqual(failing.steps.slice(-4), ['mark', 'up', 'unmark', 'let go']);
+  assert.deepEqual(failing.steps.filter((one) => ['stop', 'let go', 'restore', 'up'].includes(one)), ['up', 'stop', 'let go', 'restore', 'up']);
   const unbacked = standIn({ moves: ['service'], backup: new UpdateRefusal('no backup', { what: 'backup' }) });
   assert.equal((await updated(unbacked.server)).error.message, 'no backup');
   assert.deepEqual(unbacked.steps.slice(-3), ['hold', 'backup', 'let go']);
@@ -1499,7 +1500,8 @@ test('starts again the programs that read the site\'s folder, as Compose resolve
 
 test('says in its help that it backs up to the destinations, and archives the site only where there are none', () => {
   const help = usageOf('update').replace(/\s+/g, ' ');
-  assert.match(help, /It exits 0 where it updated the site or found it up to date, which its standard output tells apart, updated or up to date, 1 where it refused, having changed nothing, 2 where it was asked wrongly, 3 where the new version did not come up and the previous one runs again, and 4 where bringing the previous one back failed too\./);
+  assert.match(help, /It exits 0 where it updated the site or found it up to date, which its standard output tells apart, updated or up to date, 1 where it refused, having changed nothing, 2 where it was asked wrongly, 3 where the new version did not come up and the previous one runs again, 4 where bringing the previous one back failed too, and 5 where the new version failed its trial, the site as it was\./);
+  assert.match(help, /tries the new version beside the live site, on a copy of it, and goes no further where the site would be the worse for it/);
   assert.match(help, /takes a backup to each of the site's backup destinations, and changes nothing where none took it/);
   // The folder `updates` beside the site's, which is /srv/konzilo/updates on a server the line
   // prepared, and elsewhere wherever the site's folder is.

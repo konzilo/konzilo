@@ -12,13 +12,22 @@
 //      its release by (src/launcher/pick.js), never a pre-release and never one older than the
 //      release in use; files that name a newer major take its newest release, since their
 //      developer has checked the site against it, and files that name an older one are refused;
-//   3. it fetches that release into the release store, each file checked against its signature,
-//      checks the signatures of its images, takes a backup to each of the site's backup
-//      destinations (ADR 0099), or, where it names none, a whole archive of the site into the folder
-//      `updates` beside the site's, takes the files, pulls the images, starts the site with the
-//      programs that read the site's files started again where they moved, and waits until each
-//      host that answered before answers again;
-//   4. where the new version does not come up, it stops it, brings the previous commit, the
+//   3. it looks whether the server has room for the release and its trial, fetches the release into
+//      the release store, each file checked against its signature, checks the signatures of its
+//      images, and pulls them;
+//   4. the trial, beside the live site, which goes on as it is (trial.js): the steps by which the
+//      release moves Forgejo's or the service's data are taken on a copy, and the release builds a
+//      copy of the site with the files to be taken. One that leaves the site any worse than its
+//      last build did ends the update, the live site untouched, and is recorded as failed;
+//   5. a backup to each of the site's backup destinations (ADR 0099), or, where it names none, a
+//      whole archive of the site into the folder `updates` beside the site's: while the trial builds,
+//      or, where the release moves data, after it, with what people save held from then until the
+//      update is done, since bringing the previous version back would then take the backup in;
+//   6. it takes the files, starts the site with the programs that read the site's files started
+//      again where they moved, and waits until each host that answered before answers again and the
+//      first build has lost no post the trial proved, which takes the trial's pages over where
+//      nothing was saved since;
+//   7. where the new version does not come up, it stops it, brings the previous commit, the
 //      folder's repository and the previous release back together, takes the backup in again
 //      where Forgejo or the service had already moved their data forward (choice.js), starts the
 //      previous version again, and says what failed, and where a step of that fails in turn,
@@ -636,6 +645,11 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
   // From here people's saves wait where the new version moves the site's data, until it has been
   // found to run or the previous version is back, since bringing that back then takes the backup in.
   let hold = null;
+  const letSave = async () => {
+    const held = hold;
+    hold = null;
+    await held?.end();
+  };
   try {
     try {
       if (moves.length > 0) {
@@ -649,7 +663,7 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
     }
     return await switchOver();
   } finally {
-    await hold?.end();
+    await letSave();
     log(`the update's steps took, in seconds: ${times.said()}`);
   }
 
@@ -703,7 +717,9 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
     noteFailed(server, version, log, { files: to, by: version === inUse ? 'trial' : 'start', why: failed.join('; ') });
     state.failed = true;
     noteDown(() => server.markUpdate(state), `that Konzilo ${version} did not come up could not be marked, so where this is stopped, a later start asks whether it is up`, log);
-    return bringBack(server, state, { log, opening, next, closing: (text) => {
+    // Once the new version is stopped nobody can save, and the hold lies in a volume the backup's
+    // taking in again makes anew.
+    return bringBack(server, state, { log, opening, next, down: letSave, closing: (text) => {
       throw new UpdateFailure(`${opening}. ${text}`, { broughtBack: true });
     } });
   }

@@ -827,8 +827,10 @@ services:
     mem_limit: 1g
     command: ["forgejo", "migrate"]
     environment:
-      <<: *forgejo-environment
-      # No mail goes from it, and it gets no password.
+      # The rest of its settings are the copy's own, from Forgejo's `app.ini`. No mail goes from it, and
+      # it gets no password.
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__security__INSTALL_LOCK: "true"
       FORGEJO__mailer__ENABLED: "false"
       FORGEJO__mailer__PASSWD__FILE: /dev/null
     volumes:

@@ -90,12 +90,15 @@ const USAGES = {
          newest release of a newer major, naming it in the site's package.json in a commit of its
          own. --repository takes the site's files from the repository at <address> from then on,
          whatever the folder held. It checks each file of the release, and then its images'
-         signatures, against the key start checks them against; takes a backup to each of the
-         site's backup destinations, and changes nothing where none took it, or, where the site
-         names none, a whole archive of the site, unlocked, into the folder updates beside the
-         site's, /srv/konzilo/updates on a server the install line prepared, which only the
-         account reads, and which goes once the update has passed; takes the files and the
-         images, starts them, and waits until each host that answered before answers again.
+         signatures, against the key start checks them against; tries the new version beside the
+         live site, on a copy of it, and goes no further where the site would be the worse for it,
+         such as by a post that is refused; takes a backup to each of the site's backup
+         destinations, and changes nothing where none took it, or, where the site names none, a
+         whole archive of the site, unlocked, into the folder updates beside the site's,
+         /srv/konzilo/updates on a server the install line prepared, which only the account
+         reads, and which goes once the update has passed; takes the files, starts the new
+         version, and waits until each host that answered before answers again. Where the new
+         version moves the site's data, what people save meanwhile waits, about a minute.
          Where the new version does not come up, it brings the previous files and release back
          together, with the backup where Forgejo's or the service's data had moved forward, and
          says what failed; and where an update was stopped before it had passed, or bringing the
@@ -105,7 +108,8 @@ const USAGES = {
          restore passes over it. It exits 0 where it updated the site or found it up to date,
          which its standard output tells apart, updated or up to date, 1 where it refused, having
          changed nothing, 2 where it was asked wrongly, 3 where the new version did not come up
-         and the previous one runs again, and 4 where bringing the previous one back failed too.`,
+         and the previous one runs again, 4 where bringing the previous one back failed too, and 5
+         where the new version failed its trial, the site as it was.`,
   },
   'first-password': {
     lines: ['konzilo first-password <name>'],
