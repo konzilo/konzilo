@@ -2,7 +2,7 @@
 // service and the editor each find it.
 
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -109,6 +109,31 @@ test('holds the saves once the site\'s builds and backups are at rest, answers w
     input.end();
     await done;
     assert.deepEqual(readdirSync(backups), []);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// The backup taken under the hold would wait for restic's lock while another is sent or prunes, for half
+// an hour at the most, with every save held.
+test('waits for a backup that has collected and is still sent to a destination, before it holds the saves', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-hold-'));
+  try {
+    const [builds, backups] = ['build-control', 'backup-control'].map((name) => join(folder, name));
+    mkdirSync(backups);
+    const state = (trying) => writeFileSync(join(backups, 'state.json'), JSON.stringify({ destinations: [{ number: 1, trying: null }, { number: 2, trying }] }));
+    state(new Date().toISOString());
+    const input = new PassThrough();
+    let done;
+    const held = new Promise((say) => {
+      done = holdWhileAsked({ folder: backups, builds, input, say, every: 5 });
+    });
+    await new Promise((go) => setTimeout(go, 40));
+    assert.equal(updateHeldIn(backups), false, 'while it is sent');
+    state(null);
+    assert.equal(await held, 'held');
+    input.end();
+    await done;
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
