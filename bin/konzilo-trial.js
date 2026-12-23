@@ -17,7 +17,7 @@
 //                  code, as JSON, a list of names; by the release in use, so that what fails there
 //                  already is not held against the new one
 //   lost           whether the site's last build shows every post the trial proved, given on the
-//                  standard input as JSON, a file and its version each: a JSON list of what it lost
+//                  standard input as JSON, as `build` gave it in `proven`: a JSON list of what it lost
 //   hold           holds the saves for as long as it runs (src/backup/update-hold.js), and says
 //                  `held` once it does
 //
@@ -40,9 +40,9 @@ import { readSiteDescription } from '../src/site-description.js';
 import { NotTried, trialBuild } from '../src/trial/build.js';
 import { CopyRefused, pagesInUse } from '../src/trial/copy.js';
 import { handOver } from '../src/trial/hand-over.js';
+import { lostOn } from '../src/trial/lost.js';
 import { freeOn, noRoom, sizeOf } from '../src/trial/room.js';
 import { unloadedSources } from '../src/trial/sources.js';
-import { lostSince } from '../src/trial/verdict.js';
 
 const run = promisify(execFile);
 const LIVE = { work: '/live/work', control: '/live/control', public: '/live/public' };
@@ -142,7 +142,7 @@ const COMMANDS = {
   },
 
   async lost() {
-    say(lostSince(JSON.parse(await text(process.stdin)), buildControl(LIVE.control).record()));
+    say(await lostOn(LIVE, JSON.parse(await text(process.stdin))));
   },
 
   async hold() {

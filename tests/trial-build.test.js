@@ -18,9 +18,12 @@ import { buildControl } from '../src/build/record.js';
 import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
 import { codeOf, siteCommands } from '../src/build/site-commands.js';
+import { contentSteps } from '../src/build/steps.js';
+import { stepRunner } from '../src/migrations/steps.js';
 import { readSiteDescription } from '../src/site-description.js';
 import { NotTried, trialBuild } from '../src/trial/build.js';
 import { handOver } from '../src/trial/hand-over.js';
+import { lostOn } from '../src/trial/lost.js';
 import { whileBuildsHeld } from '../src/trial/copy.js';
 import { worseSaid } from '../src/trial/verdict.js';
 import { ENDS_WITHIN } from './lib/astro.js';
@@ -331,6 +334,50 @@ test('lets a purge take the pages handed over away unseen', async () => {
   await it.build({ purges: { take: async () => true, done: () => {} } });
   assert.equal(it.seen.astro, 2);
   assert.equal(existsSync(join(it.live.work, 'trial')), false);
+});
+
+// The first build saves what the new version's migration steps changed on top of the source the trial
+// read, as the trial wrote it into its copy.
+test('finds what the first build lost though the migration steps have saved, and tells a save of someone\'s from theirs', async () => {
+  const it = await liveSite(LIVE);
+  const steps = { '0001-text.mjs': 'export const posts = { story: ({ data, body }) => ({ data, body: body.replace("Text.", "Another text.") }) };' };
+  for (const site of [it.site, join(it.live.work, 'site')]) {
+    mkdirSync(join(site, 'migrations'));
+    for (const [name, text] of Object.entries(steps)) writeFileSync(join(site, 'migrations', name), text);
+  }
+  const trial = await trialOf(it, { prepare: async (work) => {
+    for (const name of ['site-description.json', 'migrations']) await cp(join(it.site, name), join(work, 'site', name), { recursive: true });
+  } });
+  assert.deepEqual(trial.said, []);
+  assert.deepEqual(Object.keys(trial.proven.steps).sort(), [...Object.keys(LIVE), 'migrations.json']);
+
+  // The live site's first build by the new version.
+  const firstBuild = async () => it.build({
+    steps: contentSteps({
+      runner: stepRunner({ siteFolder: join(it.live.work, 'site'), limit: ENDS_WITHIN }),
+      site: () => readSiteDescription(join(it.live.work, 'site/site-description.json')),
+      check: async () => [],
+      save: async ({ files }) => {
+        it.save(Object.fromEntries(files.map(({ path, text }) => [path, text])));
+        return { saved: true };
+      },
+    }),
+  });
+  const record = await firstBuild();
+  assert.notEqual(record.source, trial.proven.source);
+  assert.deepEqual(record.posts['articles/aaaaaaaaaaaa.md'].version, trial.proven.posts['articles/aaaaaaaaaaaa.md']);
+  assert.deepEqual(await lostOn(it.live, trial.proven), []);
+  const { 'articles/aaaaaaaaaaaa.md': gone, ...rest } = record.posts;
+  it.control.writeRecord({ ...record, posts: rest });
+  assert.deepEqual(await lostOn(it.live, trial.proven), ['articles/aaaaaaaaaaaa.md is no longer there']);
+
+  // Someone takes the post away.
+  it.save({ 'articles/aaaaaaaaaaaa.md': null });
+  await firstBuild();
+  assert.deepEqual(await lostOn(it.live, trial.proven), []);
+  // A source whose history is not there says nothing of what was saved.
+  it.control.writeRecord({ ...record, source: 'f'.repeat(40), posts: rest });
+  assert.deepEqual(await lostOn(it.live, trial.proven), []);
 });
 
 test('compares a site that has had no build with nothing', async () => {

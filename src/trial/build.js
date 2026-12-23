@@ -5,6 +5,7 @@
 // who pushed what and who is an Admin, is as the live site's last build read it; what the migration
 // steps change is written into the copy alone; and nothing is pushed, indexed or shown to anyone.
 
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -28,13 +29,19 @@ import { provenIn, verdictOn } from './verdict.js';
 // Nothing a trial runs may reach Forgejo, so its Git is given no address and no credential.
 const NOWHERE = 'file:///nowhere';
 
+// The version Git gives a file that holds `text`, in the repository whose commit `commit` is, by the
+// hash that repository names what it holds by.
+const versionOf = (text, commit) => createHash(commit.length === 64 ? 'sha256' : 'sha1').update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest('hex');
+
 // Writes what the migration steps changed into the copy's checkout, uncommitted, so that the build
 // reads it in place of what the live site's source holds, and who last changed each file stays
-// as its history has it; as intakeCheck() of src/build/steps.js reads them.
-const intoCopy = (folder) => async ({ files }) => {
-  for (const { path, text } of files) {
+// as its history has it; as intakeCheck() of src/build/steps.js reads them. `left(path, text, before)`
+// is told of each, `before` its version until then, null for a new one.
+const intoCopy = (folder, left) => async ({ files }) => {
+  for (const { path, text, sha } of files) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
+    left(path, text, sha);
   }
   return { saved: true };
 };
@@ -47,8 +54,8 @@ function notFoundPostIn(work) {
 }
 
 // Builds the copy in `work` as the builder of the version this runs in builds the site: gives
-// { record, versions }, the build's record, and the version of each file of the source, by its path, as
-// it was before the migration steps. `commands`: { intake, astro }, as siteCommands() gives them. `described`: the site
+// { record, versions, stepped }, the build's record, the version of each file of the source, by its
+// path, as it was before the migration steps, and of each they changed, as they left it. `commands`: { intake, astro }, as siteCommands() gives them. `described`: the site
 // description of the prepared code. `code`: what names that code. `gitCommand`: what runs Git.
 async function builtFrom({ work, env, limit, commands, described, code, gitCommand, now, warn }) {
   const access = { user: '', token: '', home: homeIn(work) };
@@ -60,11 +67,15 @@ async function builtFrom({ work, env, limit, commands, described, code, gitComma
   const known = forgejoRoles({ forgejo: NOWHERE, repository: '/', token: '', instance: INSTANCE_ACCOUNT, folder: rolesFolderOf(work) }).held();
   const roles = { held: () => known, read: async () => known };
   settleAstroCache(siteFolderIn(work));
+  const stepped = {};
   const steps = contentSteps({
     runner: stepRunner({ siteFolder: siteFolderIn(work), limit }),
     site: () => described,
     check: intakeCheck({ source, content, roles, intake: commands.intake, folder: join(work, 'steps-check') }),
-    save: intoCopy(source.folder),
+    save: intoCopy(source.folder, (path, text, before) => {
+      const version = versionOf(text, head);
+      if (version !== before) stepped[path] = version;
+    }),
   });
   const build = siteBuild({
     site: env.KONZILO_SITE,
@@ -84,7 +95,7 @@ async function builtFrom({ work, env, limit, commands, described, code, gitComma
     warn,
   });
   const record = await build();
-  return { record, versions: await checkout.versions() };
+  return { record, versions: await checkout.versions(), stepped };
 }
 
 // The site's packages could not be fetched, which is the network's fault and none of the version's:
@@ -137,14 +148,14 @@ export async function trialBuild({ work, site, live, env, limit, commands, prepa
     warned.push(words);
     log(words);
   };
-  const { record, versions } = await timed('build', () => builtFrom({ work, env, limit, commands, described, code, gitCommand, now, warn }));
+  const { record, versions, stepped } = await timed('build', () => builtFrom({ work, env, limit, commands, described, code, gitCommand, now, warn }));
   const pages = pagesInUse(join(work, 'public'));
   const rules = pages === null ? [] : rulesIn(dirname(pages));
   const trial = { record, addresses: pages === null ? null : addressesIn(pages), rules, answers: answersIn(rules), versions, notFound: notFoundPostIn(work) };
   const unloaded = await timed('sources', () => sources(described));
   return {
     worse: [...verdictOn({ live: was, trial }).map((entry) => (entry.reason && warned.length > 0 ? { ...entry, detail: warned.at(-1) } : entry)), ...unloaded],
-    proven: provenIn(record),
+    proven: provenIn(record, stepped),
     made: pages === null ? null : { fingerprint: record.release.fingerprint, code },
     times,
   };
