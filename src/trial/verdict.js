@@ -14,8 +14,11 @@
 //                                                               `refusals` where the build has any
 //   { addresses }                                               addresses with no page, and nothing
 //                                                               that leads on from them
-//   { reason }                                                  why no site was built, as the
-//                                                               record's reason, { name, values, reason }
+//   { reason, detail }                                          why no site was built, as the
+//                                                               record's reason, { name, values, reason },
+//                                                               `name` null for one of the trial's own,
+//                                                               and what the program that failed said,
+//                                                               where it said anything
 //   { source, message }                                         a data source, by its name, whose
 //                                                               module cannot be loaded
 //   { rules }                                                   why the web server does not take the
@@ -38,17 +41,25 @@ const sameReason = (one, other) => one != null && other != null && one.name === 
 // has lost no page of the site's.
 const firstPageOf = (address) => /^(.*\/)page\/\d+\/$/.exec(address)?.[1] ?? null;
 
+// What of a failed program's words, `detail`, a line has room for: the first line that names an error,
+// else the last.
+const MOST = 300;
+const gist = (detail) => {
+  const lines = String(detail).split('\n').map((line) => line.trim()).filter(Boolean);
+  return (lines.find((line) => /error/i.test(line)) ?? lines.at(-1) ?? '').slice(0, MOST);
+};
+
 const listed = (words) => (words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 
 // An entry of a verdict in British English, as the update's log and the release store say it.
-export function worseSaid({ post, refusals = [], missing = false, addresses, reason, source, rules, data, message }) {
+export function worseSaid({ post, refusals = [], missing = false, addresses, reason, detail, source, rules, data, message }) {
   if (post) return `${post.file}, which the live site shows, ${missing ? `is no longer there${refusals.length > 0 ? `: ${why(refusals)}` : ''}` : `is refused: ${why(refusals)}`}`;
   if (addresses) {
     if (addresses.length === 1) return `${addresses[0]}, which the live site answers, has no page, and nothing leads on from it`;
     const named = addresses.slice(0, NAMED);
     return `${addresses.length} addresses the live site answers have no page, and nothing leads on from them: ${addresses.length > NAMED ? `${named.join(', ')} and ${addresses.length - NAMED} more` : listed(named)}`;
   }
-  if (reason) return reason.reason ?? reason.name;
+  if (reason) return `${reason.reason ?? reason.name}${detail ? `: ${gist(detail)}` : ''}`;
   if (source !== undefined) return `the module of the data source ${source} cannot be loaded: ${message}`;
   if (rules !== undefined) return `the web server does not take the rules the build wrote: ${rules}`;
   return `the step that brings ${data === 'forgejo' ? 'Forgejo\'s' : 'the service\'s'} data forward failed on a copy of it: ${message}`;

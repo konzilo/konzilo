@@ -54,6 +54,8 @@ export function sourceRepository({ remote, folder, access, command = run }) {
       await fetchDocuments(git, namedDocumentOriginals(sourceFilesIn(folder)));
       return (await git('rev-parse', 'HEAD')).trim();
     },
+    // The commit the checkout stands at, as it is.
+    head: async () => (await git('rev-parse', 'HEAD')).trim(),
     // Each file's version: Git's name for what it holds, as Forgejo's tree of it also gives it.
     async versions() {
       const listed = await git('ls-tree', '-r', '-z', 'HEAD');

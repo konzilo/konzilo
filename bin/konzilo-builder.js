@@ -23,6 +23,7 @@ import { promisify } from 'node:util';
 import { arrangement, commandTimeLimit } from '../src/arrangement.js';
 import { settleAstroCache, shareBuild, shareWorkFolders, siteBuild } from '../src/build/build.js';
 import { nodeOptions } from '../src/build/command.js';
+import { provenPages } from '../src/build/proven.js';
 import { buildControl } from '../src/build/record.js';
 import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
@@ -121,6 +122,11 @@ const shares = shareBuilds({
 });
 shares.start();
 
+// The pages the trial build of the update that started this version made (ADR 0013), which the first
+// build takes over where it would make the same.
+const proven = provenPages({ work, siteFolder: SITE_FOLDER, code });
+await proven.warm();
+
 // The check of the waiting posts (ADR 0031): the intake, writing nothing, from the source as the
 // last build read it and the content folder it left, which gives way at once to a build asked for.
 const check = waitingCheck({
@@ -151,6 +157,7 @@ const build = siteBuild({
   steps,
   bringIn,
   forgetShares: () => shares.forget(),
+  proven,
   // Of the site's code as it stands, which is the same for this builder's life; its documents by
   // the core the site has installed, which has the site's Astro to read its content files with.
   index: siteSearch({
