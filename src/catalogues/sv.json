@@ -996,7 +996,7 @@
   "updateMail.failedSubject": "{site}: Konzilo {version} installerades inte",
   "updateMail.failedMend": "Rätta till det som står i listan nedan i redigeraren. Konzilo {version} kan inte publicera det som det är. Tills dess fungerar {site} som förut, med Konzilo {from}, men utan det som den nya versionen rättar till.",
   "updateMail.failedDeveloper": "Visa det här mejlet för webbplatsens utvecklare, som kan se vad som behöver ändras. Tills dess fungerar {site} som förut, med Konzilo {from}, men utan det som den nya versionen rättar till.",
-  "updateMail.failedServer": "Visa det här mejlet för den som driver servern, som kan se varför den nya versionen inte gick att prova där. Tills dess fungerar {site} som förut, med Konzilo {from}, men utan det som den nya versionen rättar till.",
+  "updateMail.failedServer": "Visa det här mejlet för den som driver servern, som kan se vad som stoppade den nya versionen. Tills dess fungerar {site} som förut, med Konzilo {from}, men utan det som den nya versionen rättar till.",
   "updateMail.failed": "Det finns en ny version, Konzilo {version}, men servern har inte installerat den. Servern provar alltid en ny version på en kopia av webbplatsen först, och den här gången blev kopian sämre än webbplatsen är. Själva webbplatsen har inte rörts.",
   "updateMail.failedUntried": "Det finns en ny version, Konzilo {version}, men servern har inte installerat den. Servern provar alltid en ny version på en kopia av webbplatsen först, och den här gången kom den inte så långt att det gick att se om webbplatsen fungerar med den. Själva webbplatsen har inte rörts.",
   "updateMail.whyLast": "Skälet står sist i det här mejlet, för den som driver servern.",

@@ -996,7 +996,7 @@
   "updateMail.failedSubject": "{site}: Konzilo {version} was not installed",
   "updateMail.failedMend": "Put right in the editor what is listed below, which Konzilo {version} cannot publish. Until then {site} runs as before, with Konzilo {from}, but without what the new version puts right.",
   "updateMail.failedDeveloper": "Show this mail to the site’s developer, who can see what is to be changed. Until then {site} runs as before, with Konzilo {from}, but without what the new version puts right.",
-  "updateMail.failedServer": "Show this mail to whoever runs the server, who can see why the new version could not be tried there. Until then {site} runs as before, with Konzilo {from}, but without what the new version puts right.",
+  "updateMail.failedServer": "Show this mail to whoever runs the server, who can see what stopped the new version. Until then {site} runs as before, with Konzilo {from}, but without what the new version puts right.",
   "updateMail.failed": "There is a new version, Konzilo {version}, but the server has not installed it. The server always tries a new version on a copy of the site first, and this time the copy came out worse than the site is. The site itself was never touched.",
   "updateMail.failedUntried": "There is a new version, Konzilo {version}, but the server has not installed it. The server always tries a new version on a copy of the site first, and this time it did not get as far as to see whether the site works with it. The site itself was never touched.",
   "updateMail.whyLast": "Why stands last in this mail, for whoever runs the server.",

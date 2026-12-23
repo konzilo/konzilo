@@ -114,7 +114,7 @@ const MAILS = {
     return {
       subject: 'updateMail.failedSubject',
       own: [
-        say(mends ? 'updateMail.failedMend' : untried ? 'updateMail.failedServer' : builtIn ? 'updateMail.asBefore' : 'updateMail.failedDeveloper'),
+        say(mends ? 'updateMail.failedMend' : untried || servers.length > 0 ? 'updateMail.failedServer' : builtIn ? 'updateMail.asBefore' : 'updateMail.failedDeveloper'),
         say(untried ? 'updateMail.failedUntried' : 'updateMail.failed'),
         ...editors,
         ...(editors.length === 0 ? [say('updateMail.whyLast')] : []),

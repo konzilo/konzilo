@@ -70,6 +70,7 @@ test('leaves what only the server\'s own words say to whoever runs the server, b
   const rules = { rules: 'adapting config: unrecognized directive' };
   const { own, servers } = partsOf('failed', { worse: [rules], builtIn: true });
   assert.doesNotMatch(own, /unrecognized directive/);
+  assert.match(own, /^Show this mail to whoever runs the server, who can see what stopped the new version\./);
   assert.match(own, /\n\nWhy stands last in this mail, for whoever runs the server\.\n\n/);
   assert.match(servers, /^Why:\n- The server could not show the site .*: adapting config: unrecognized directive\n\nThis command tries/);
   // With a post an editor can mend beside it.
