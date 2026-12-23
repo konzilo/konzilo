@@ -120,14 +120,12 @@ export async function sendsForm(site, count) {
 // each of `people`, who signs in anew, the first of them an Admin; every post visitors meet; each
 // submission; and the records of the consent IDs `consentIds`.
 export async function heldBy(site, { people, consentIds }) {
-  const signedIn = [];
-  let admin = null;
-  for (const person of people) {
+  const signedIn = await Promise.all(people.map(async (person) => {
     const credential = await signIn(site, person).catch((error) => error);
-    admin ??= credential;
     const { permissions = {} } = credential instanceof Error ? {} : await forgejo(site, '', { credential });
-    signedIn.push({ login: person.login, signsIn: credential instanceof Error ? credential.message : true, reads: permissions.pull === true, writes: permissions.push === true });
-  }
+    return { credential, login: person.login, signsIn: credential instanceof Error ? credential.message : true, reads: permissions.pull === true, writes: permissions.push === true };
+  }));
+  const [{ credential: admin }] = signedIn;
   if (admin instanceof Error) throw admin;
   const posts = [];
   for (const { file: path, version, status, title, address } of await standing(site, admin)) {
@@ -137,5 +135,5 @@ export async function heldBy(site, { people, consentIds }) {
   const { submissions } = await service(site, `/submissions/${FORM}`, { credential: admin });
   const consentRecords = [];
   for (const id of consentIds) consentRecords.push(...(await service(site, `/consent-records?id=${id}`, { credential: admin })).records);
-  return { people: signedIn, posts, submissions, consentRecords, admin };
+  return { people: signedIn.map(({ credential, ...person }) => person), posts, submissions, consentRecords };
 }
