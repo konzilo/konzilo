@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, errorsMet, reported } from './lib/editor.js';
 import { routed } from './lib/routes.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
@@ -73,6 +73,8 @@ describe('a form locked to the tab that has it open', () => {
   const go = (page, hash) => page.evaluate((to) => {
     window.location.hash = to;
   }, hash);
+  // The service's refusal of a form's lock, as a session has it among its errors.
+  const refusedLock = (status, form) => `${status} ${site.origin.admin}/_konzilo/locks/${encodeURIComponent(form)}`;
   const openForm = async (page, form) => {
     await go(page, `#/collections/${form}`);
     await page.getByRole('textbox', { name: 'Working name' }).waitFor({ timeout: 30_000 });
@@ -126,7 +128,7 @@ describe('a form locked to the tab that has it open', () => {
       // comes back to the editor.
       beforeEach(async () => {
         for (const { page } of [anna, ebba]) {
-          await page.goto(`${site.origin.admin}/#/collections/articles`);
+          await go(page, '#/collections/articles');
           await page.reload();
           await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
         }
@@ -148,6 +150,7 @@ describe('a form locked to the tab that has it open', () => {
         await question.waitFor({ timeout: 15_000 });
         assert.match(await question.textContent(), /ebba has had this form open since \d{1,2} \w+ \d{4} at \d{2}:\d{2}/);
         for (const name of ['Back to the list', 'Read only', 'Take over']) await question.getByRole('button', { name }).waitFor();
+        assert.deepEqual(errorsMet(anna.seen), [refusedLock(409, `articles/${article(0)}`)], 'the service\'s answer, by which the form knows');
         await question.getByRole('button', { name: 'Read only' }).click();
 
         const line = lineOf(anna.page, 'You can read it here, but not change it.');
@@ -240,6 +243,13 @@ describe('a form locked to the tab that has it open', () => {
           for (const { page } of [anna, ebba]) await errorDialog(page).or(page.getByRole('button', { name: 'Save', exact: true, disabled: true })).first().waitFor({ timeout: 30_000 });
           assert.equal(await errorDialog(anna.page).count(), 0);
           assert.equal(await errorDialog(ebba.page).count(), 0);
+          // Forgejo may turn away the save that comes second, which the editor then sends again:
+          // each such answer is told with its words, and nothing else is told.
+          for (const { seen } of [anna, ebba]) {
+            const met = errorsMet(seen);
+            const turnedAway = met.filter((one) => one.startsWith('{status: 403, message: PushRejected '));
+            assert.deepEqual(met.filter((one) => !turnedAway.includes(one)), turnedAway.map(() => `403 ${site.origin.git}/api/v1${repository()}/contents`));
+          }
           await toList(anna.page);
           await toList(ebba.page);
         }
@@ -255,6 +265,7 @@ describe('a form locked to the tab that has it open', () => {
           const question = other.getByRole('dialog', { name: 'This form is open in another tab' });
           await question.waitFor({ timeout: 30_000 });
           assert.match(await question.textContent(), /You have had this form open in another tab since /);
+          assert.deepEqual(errorsMet(anna.seen), [refusedLock(409, `articles/${article(0)}`)]);
           await question.getByRole('button', { name: 'Back to the list' }).click();
           await other.waitForURL(/#\/collections\/articles$/);
         } finally {
@@ -377,6 +388,7 @@ describe('a form locked to the tab that has it open', () => {
           await anna.page.getByRole('textbox', { name: 'Working name' }).fill(again);
           await saveButton(anna.page).click();
           assert.match(await fileHolding(path, again), new RegExp(again), 'the form saves on from its own save');
+          assert.deepEqual(errorsMet(anna.seen).sort(), [`500 ${site.origin.git}/api/v1${repository()}/contents`, '{status: 500, message: the answer was lost}'], 'the answer the test lost');
           await toList(anna.page);
         } finally {
           await lost.off();
@@ -395,6 +407,7 @@ describe('a form locked to the tab that has it open', () => {
           await errorDialog(anna.page).or(anna.page.getByRole('alertdialog')).first().waitFor({ timeout: 30_000 });
           assert.equal(posts, 1, 'a forbidden save is not tried again');
           assert.doesNotMatch((await fileOf(path)).text, /Forbidden in/);
+          assert.deepEqual(errorsMet(anna.seen).sort(), [`403 ${site.origin.git}/api/v1${repository()}/contents`, '{status: 403, message: forbidden}'], 'the answer the test made');
         } finally {
           await forbidden.off();
         }
@@ -408,6 +421,7 @@ describe('a form locked to the tab that has it open', () => {
         await line.waitFor({ timeout: 30_000 });
         assert.equal(await line.getByRole('button', { name: 'Take over' }).count(), 0);
         assert.equal(await saveButton(ebba.page).count(), 0);
+        assert.deepEqual(errorsMet(ebba.seen), [refusedLock(403, 'settings/settings')]);
         assert.equal(await ebba.page.getByRole('dialog', { name: 'This form is open in another tab' }).count(), 0);
         await line.getByRole('button', { name: 'Back to the list' }).click();
         await ebba.page.waitForURL(/#\/collections\/settings$/);
@@ -424,13 +438,13 @@ describe('a form locked to the tab that has it open', () => {
         await anna.page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
         await anna.page.getByText('ebba has this entry open, so it was not deleted.').waitFor({ timeout: 15_000 });
         assert.ok((await fileOf(`articles/${name}.md`)).text.length > 0, 'the entry stands');
+        assert.deepEqual(errorsMet(anna.seen).sort(), [refusedLock(409, `articles/${name}`), 'Error: ebba has this entry open, so it was not deleted.']);
         await toList(ebba.page);
       });
 
-      test('asks nothing outside this copy of the site, and breaks no policy', () => {
+      test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
         for (const session of [anna, ebba]) {
-          assert.deepEqual(session.seen.outside, []);
-          assert.deepEqual(session.seen.refused, []);
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         }
       });
     });

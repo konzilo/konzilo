@@ -49,8 +49,8 @@ import { readSetsFile } from '../publishing-sets/save.js';
 import { sourceOf, sourceReader } from '../source.js';
 import { beginVersion, markVersionShown, registerBeginning } from './begin.js';
 import { readComingVersions, unsettled } from './client.js';
-import { leavesByDate, maybeOut, pageOf, rowsOf, savedContent, savedStatus, savedTitle, standsPublished, wentOutValues } from './model.js';
-import { copied, forms, markFormShown, markWentOut, publishedInForm, STATUS_PATH, sveltia } from './standing.js';
+import { leavesByDate, maybeOut, pageOf, rowsOf, savedContent, savedStatus, savedTitle, standsPublished, stillPublishedValues, wentOutValues } from './model.js';
+import { copied, forms, markFormShown, markWentOut, publishedInForm, STATUS_PATH, sveltia, wentOut } from './standing.js';
 import { unpublishPost } from './unpublish.js';
 import { COMING_VERSIONS_WIDGET, STATUS_WIDGET } from './widget.js';
 import { choiceWords, rowWords, unpublishedWords, unpublishQuestion } from './words.js';
@@ -85,6 +85,13 @@ const saveSeen = () => {
 // gone: on a site in several languages the other pane's status is another translation's.
 let told = null;
 let focusIn = null;
+
+// Gives the form's values in a language, `held`, what `next` holds, a value at a time, as Sveltia
+// writes a form's values over others.
+function hold(held, next) {
+  for (const [key, value] of Object.entries(next)) if (held[key] !== value) held[key] = value;
+  for (const key of Object.keys(held)) if (!Object.hasOwn(next, key)) delete held[key];
+}
 
 // What is said to a screen reader of an act done, in a region that is in the page before it
 // speaks, so that it is read out once (WCAG 4.1.3).
@@ -175,7 +182,7 @@ export function registerPostStatus(CMS, config, { lock }) {
     return [host, drawn];
   }
 
-  // How publishing stands, read once where `wanted`, for a post whose file says scheduled:
+  // How publishing stands, read once where `wanted`, for a post one of whose files says scheduled:
   // undefined until it has read, with what the form last read given meanwhile, and null where the
   // service cannot be read.
   function useStatus(wanted) {
@@ -198,14 +205,16 @@ export function registerPostStatus(CMS, config, { lock }) {
 
   // The form a field is drawn in, once it is: where Sveltia keeps its draft, the draft, the
   // language of its pane as Sveltia names it and as a tag of the site's, null on a site in one,
-  // and the status the post's file holds in it.
+  // and the status the post's file holds in it; and whether its file holds the status scheduled in
+  // any language, that of a pane not shown too, whose values the form's menu changes as well.
   function formAt(host, drawn) {
-    if (!drawn) return { store: null, draft: null, pane: undefined, language: undefined, saved: null, content: null };
+    if (!drawn) return { store: null, draft: null, pane: undefined, language: undefined, saved: null, content: null, scheduled: false };
     const store = forms()?.storeAt(host.current) ?? null;
     const draft = store?.current ?? null;
     const pane = paneLocaleOf(host.current) ?? ONE_LANGUAGE;
     const entries = sveltia()?.entries() ?? [];
-    return { store, draft, pane, language: languageOfPane(pane, languages), saved: savedStatus({ draft, entries, locale: pane, path: STATUS_PATH }), content: savedContent({ draft, entries, locale: pane }) };
+    const savedIn = (locale) => savedStatus({ draft, entries, locale, path: STATUS_PATH });
+    return { store, draft, pane, language: languageOfPane(pane, languages), saved: savedIn(pane), content: savedContent({ draft, entries, locale: pane }), scheduled: Object.keys(draft?.currentValues ?? {}).some((locale) => savedIn(locale) === SCHEDULED) };
   }
 
   // How a post stands in its form, by its file and, for one whose file says scheduled, by the
@@ -279,22 +288,23 @@ export function registerPostStatus(CMS, config, { lock }) {
     const isVersion = collection === versions;
     const form = formAt(host, drawn);
     const { store, draft, pane, language, saved } = form;
-    const status = useStatus(drawn && !isVersion && id !== '' && saved === SCHEDULED);
+    const status = useStatus(drawn && !isVersion && id !== '' && form.scheduled);
     const { published, reading } = isVersion ? { published: false, reading: false } : standingOf(form, status, { collection, id });
     // This status, by its form and the language of its pane.
     const place = `${collection}/${id} ${pane}`;
 
     // A post that went out holds the status published in its form from then on, in each language
     // that did, and one that went out by its triggers the date the site gave it in their place
-    // (wentOutValues()), with nothing counted as changed; a check at Save is told which form is
-    // open; and where a person lands who leaves a coming version's form, which post it names.
+    // (wentOutValues()), with nothing counted as changed; one that stands published holds it
+    // whatever its fields are cleared to (stillPublishedValues()); a check at Save is told which
+    // form is open; and where a person lands who leaves a coming version's form, which post it names.
     React.useEffect(() => {
       if (!drawn) return;
       markFormShown(isVersion ? null : store);
       if (isVersion && id !== '') markVersionShown({ collection, id, post: String(postValues(entry?.get?.('data'))?.[VERSION_OF] ?? '') });
-      if (isVersion || !draft || !status?.posts) return;
+      if (isVersion || !draft) return;
       const entries = sveltia()?.entries() ?? [];
-      const files = filesOf(status.posts, collection, id);
+      const files = filesOf(status?.posts ?? [], collection, id);
       for (const locale of Object.keys(draft.currentValues ?? {})) {
         const [file] = inPane(files, locale);
         if (savedStatus({ draft, entries, locale, path: STATUS_PATH }) !== SCHEDULED || file?.status !== 'live') continue;
@@ -303,11 +313,12 @@ export function registerPostStatus(CMS, config, { lock }) {
         // What the form was opened with is given anew, whole, since Sveltia tells unsaved changes
         // by what it first read of that, and first, so that it finds the two alike.
         if (draft.originalValues?.[locale]) draft.originalValues[locale] = wentOutValues(copied(draft.originalValues[locale]), file.date);
-        // What the form holds, a value at a time, as Sveltia writes a form's values over others.
         const held = draft.currentValues[locale];
-        const next = wentOutValues(copied(held), file.date);
-        for (const [key, value] of Object.entries(next)) if (held[key] !== value) held[key] = value;
-        for (const key of Object.keys(held)) if (!Object.hasOwn(next, key)) delete held[key];
+        hold(held, wentOutValues(copied(held), file.date));
+      }
+      for (const [locale, held] of Object.entries(draft.currentValues ?? {})) {
+        if (held[STATUS_PATH] === PUBLISHED) continue;
+        if (savedStatus({ draft, entries, locale, path: STATUS_PATH }) === PUBLISHED || wentOut(draft, locale)) hold(held, stillPublishedValues(copied(held)));
       }
     });
     // The status's choices take the focus in the form an unpublishing reopened, at the one chosen,

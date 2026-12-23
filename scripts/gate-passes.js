@@ -9,8 +9,9 @@
 // recorded, the images' digests; Node's, Docker's and the browsers' versions; and the system. It
 // is kept for as long as these are unchanged, with no limit of time, and where any of them cannot
 // be told, or an earlier entry names a part that no gate reads any more, the file runs. A red ends
-// a pass. A change to comments or layout alone changes nothing a file runs on, whatever it is in
-// (scripts/gate-effect.js).
+// a pass. A change to comments or layout alone changes nothing a file runs on (scripts/gate-effect.js):
+// where nothing else changed in the tree, a file whose reach was not recorded is held to the
+// images' packages too, and not to their digests, which a comment in a file they hold changes.
 //
 // A file is in one of three states: passed, whose pass may be kept; passed with an open red, which
 // runs at every gate until the red is explained and closed, and keeps no pass; and the red came
@@ -72,7 +73,8 @@ export const partsOf = (identity, own, file) => ({ ...identity, own: own?.[file]
 //           its red, { gate, at, commit, again, settled, repeat }, or null, `repeat` where runs
 //           alone opened it, `gate` then their report's name; and its last result
 //   looks   what was found of each red, by gate and file
-//   checks  the runs of the gate's checks alone, repeats the runs of a file alone, settlements
+//   checks  the runs of the gate's checks alone, repeats the runs of a file alone, settlements, and
+//           lives the live runs, a gate's or by hand (scripts/live-run.js)
 export function historyOf(events) {
   const gates = new Map();
   const files = {};
@@ -80,6 +82,7 @@ export function historyOf(events) {
   const checks = [];
   const repeats = [];
   const settlements = [];
+  const lives = [];
   const fileOf = (file) => (files[file] ??= { pass: null, red: null, last: null });
   for (const event of events) {
     if (event.kind === 'gate') {
@@ -121,6 +124,7 @@ export function historyOf(events) {
       state.red = null;
       state.pass = null;
     } else if (event.kind === 'checks') checks.push(event);
+    else if (event.kind === 'live') lives.push(event);
     else if (event.kind === 'repeat') {
       repeats.push(event);
       // A red in the runs alone ends the file's pass: with an open red, it is that red come again,
@@ -136,12 +140,12 @@ export function historyOf(events) {
       for (const file of event.files ?? []) if (files[file]?.red) files[file].red.settled = true;
     }
   }
-  return { gates, files, looks, checks, repeats, settlements };
+  return { gates, files, looks, checks, repeats, settlements, lives };
 }
 
 // The paths of `changes` where comments or layout alone changed, and, where the file's `reach` is
 // given, only those its run reached, or no measure does.
-const wordsIn = (changes, reach = null) => {
+const effectless = (changes, reach = null) => {
   const words = changes.filter(({ effect }) => effect === false);
   if (!reach) return words.map(({ path }) => path);
   const { always, reached } = reachedBy(reach, words.map((one) => ({ ...one, effect: true })));
@@ -152,7 +156,7 @@ const wordsIn = (changes, reach = null) => {
 // acceptance files `texts`, where comments alone changed in them; and, for a file with no reach, the
 // rest of the tree where comments alone changed in it, the images then held to their packages, since
 // a comment in a file an image holds changes its digest.
-function wordsAlone({ since, texts, reach }) {
+function partsUntouched({ since, texts, reach }) {
   if (!since) return new Set();
   const alone = (changes) => changes.length > 0 && changes.every(({ effect }) => effect === false);
   const leave = new Set();
@@ -184,27 +188,28 @@ export function selectFiles({ files, history, current, mode = 'gate', line = nul
     const since = changes[commit] ?? null;
     const texts = current.texts?.[file] ?? [file];
     // With a recorded reach, the tree is compared path by path, and the images by their packages.
-    const words = wordsAlone({ since, texts, reach });
-    const { changed, unknown } = changesOf(state.pass.parts, partsOf(current.parts, current.own, file), { leave: new Set([...(reach ? BESIDE_REACH : []), ...words]) });
+    const untouched = partsUntouched({ since, texts, reach });
+    const { changed, unknown } = changesOf(state.pass.parts, partsOf(current.parts, current.own, file), { leave: new Set([...(reach ? BESIDE_REACH : []), ...untouched]) });
     if (changed.length > 0) return { file, run: true, why: `changed: ${changed.map((part) => named[part]).join(', ')}${reach || !changed.includes('shared') ? '' : ', and its reach was not recorded'}` };
     if (unknown.length > 0) return { file, run: true, why: `cannot tell: ${unknown.map(nameOf).join(', ')}` };
     // What of the change is in comments or layout alone, which the pass is kept across.
     const but = (paths) => (paths.length === 0 ? '' : ` but comments or layout, in ${listed([...new Set(paths)])}`);
-    const own = words.has('own') ? wordsIn(since.filter(({ path }) => texts.includes(path))) : [];
-    if (!reach) return { file, run: false, why: `nothing it runs on has changed${but([...own, ...(words.has('shared') ? wordsIn(since.filter(({ path }) => !ACCEPTANCE_FILE.test(path))) : [])])}`, from };
+    const own = untouched.has('own') ? effectless(since.filter(({ path }) => texts.includes(path))) : [];
+    if (!reach) return { file, run: false, why: `nothing it runs on has changed${but([...own, ...(untouched.has('shared') ? effectless(since.filter(({ path }) => !ACCEPTANCE_FILE.test(path))) : [])])}`, from };
     const recorded = reaches[reach] ?? null;
     if (!recorded) return { file, run: true, why: 'its reach cannot be read' };
     if (!since) return { file, run: true, why: `what changed since ${commit.slice(0, 8)}, which it passed on, cannot be told` };
     const { always, reached } = reachedBy(recorded, since);
     if (always.length > 0) return { file, run: true, why: `changed: ${listed(always)}, which no measure reaches` };
     if (reached.length > 0) return { file, run: true, why: `reached: ${listed(reached)}` };
-    return { file, run: false, why: since.length === 0 ? 'nothing it runs on has changed' : `nothing it reached has changed${but([...own, ...wordsIn(since, recorded)])}`, from };
+    return { file, run: false, why: since.length === 0 ? 'nothing it runs on has changed' : `nothing it reached has changed${but([...own, ...effectless(since, recorded)])}`, from };
   });
 }
 
 // The files that changed since the passes of `files` and run nothing, each kind sorted: `comments`,
-// where comments or layout alone changed, and `prose`, Markdown that no file's run read.
-export function wordsOf({ files, history, changes = {}, reaches = {} }) {
+// where comments or layout alone changed, and `prose`, Markdown that no file's run read. A file
+// whose reach was not recorded, or cannot be read, runs for a change to prose too.
+export function ranNothing({ files, history, changes = {}, reaches = {} }) {
   const comments = new Set();
   const prose = new Set();
   const read = new Set();
@@ -212,13 +217,16 @@ export function wordsOf({ files, history, changes = {}, reaches = {} }) {
     const pass = history.files[file]?.pass;
     const since = (pass && changes[pass.commit]) || [];
     const markdown = since.filter(({ path, effect }) => effect !== false && path.endsWith('.md'));
-    for (const path of wordsIn(since)) comments.add(path);
+    for (const path of effectless(since)) comments.add(path);
     for (const { path } of markdown) prose.add(path);
     const reach = reaches[pass?.reach] ?? null;
-    if (reach) for (const path of reachedBy(reach, markdown).reached) read.add(path);
+    for (const path of reach ? reachedBy(reach, markdown).reached : markdown.map(({ path }) => path)) read.add(path);
   }
   return { comments: SORTED(comments), prose: SORTED(prose).filter((path) => !read.has(path)) };
 }
+
+// The gate's phase that is the live run.
+export const LIVE_PHASE = 'live run';
 
 // The causes of a red that is fixed in the repository, whose fix a gate then runs.
 const FIXED = new Set(['test', 'product']);
@@ -229,11 +237,15 @@ const FIXED = new Set(['test', 'product']);
 // holds the fix, and each of them was looked into as its test's, a budget raised or a test made
 // faster among it, or the product's (ADR 0106). A red not looked into, found in the machine or
 // unexplained is cleared only by its gate's settlement, after its ten runs alone: passing once
-// again says nothing of a red that comes and goes, nor of two overruns in a row.
-function clears(history, one, later, contains) {
+// again says nothing of a red that comes and goes, nor of two overruns in a row. A live run that
+// failed in it is cleared by a run on a server and no other file of a gate, so the latest one after
+// it, whoever ran it, on a commit of the line, by `onLine`, that holds `one`'s, decides that.
+function clears(history, one, later, { onLine, contains }) {
   if (!contains(one.commit, later.commit)) return false;
   const failedChecks = one.phases.filter(({ ok }) => !ok).map(({ name }) => name);
-  if (!failedChecks.every((name) => later.phases.some((phase) => phase.name === name && phase.ok))) return false;
+  const live = history.lives.findLast(({ at, commit }) => at > one.ended && onLine(commit) && contains(one.commit, commit));
+  const passedSince = (name) => (name === LIVE_PHASE && live ? live.passed : later.phases.some((phase) => phase.name === name && phase.ok));
+  if (!failedChecks.every(passedSince)) return false;
   const { failed: reds, overBudget } = outcomeOf(history, one.id);
   const files = [...new Set([...reds, ...overBudget])];
   if (files.length === 0) return true;
@@ -254,7 +266,7 @@ export function lineOf(history, { onLine, contains }) {
   const green = (one) => one.outcome === 'passed' || settled.has(one.id);
   for (const [at, one] of ended.entries()) {
     if (green(one)) continue;
-    if (!ended.slice(at + 1).some((later) => green(later) && clears(history, one, later, contains))) return 'red';
+    if (!ended.slice(at + 1).some((later) => green(later) && clears(history, one, later, { onLine, contains }))) return 'red';
   }
   const latest = ended.filter(green).at(-1);
   return latest ? (latest.outcome === 'red' ? 'settled' : 'passed') : null;
@@ -356,7 +368,7 @@ export function settlementOf({ history, gate: id, commit, changedSince, contains
   // since the gate: any other change is gated, which runs what it reaches.
   if (sinceLater === null) say(3, false, `what changed from ${since.commit} to ${commit} cannot be told`);
   else {
-    const words = wordsIn(sinceLater).filter((path) => !reds.includes(path));
+    const words = effectless(sinceLater).filter((path) => !reds.includes(path));
     const paths = sinceLater.map(({ path }) => path).filter((path) => !words.includes(path));
     const other = paths.filter((path) => !reds.includes(path) && !PROSE(path));
     const said = [...paths, ...(words.length > 0 ? [`comments or layout alone in ${words.join(', ')}`] : [])];

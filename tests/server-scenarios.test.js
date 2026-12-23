@@ -87,12 +87,12 @@ test('builds for a focused check only what its scenario reaches, nothing of it s
   assert.deepEqual(roles('restore'), ['candidate', 'patch', 'major', 'after'], 'the newer major, out as the line makes the site on the second server');
   assert.deepEqual(roles('majors'), ['candidate', 'patch', 'major', 'after']);
   assert.deepEqual(roles('site'), ['candidate', 'patch', 'major', 'after']);
-  assert.deepEqual(roles('budgets'), ['candidate', 'patch'], 'the update that is timed there');
+  assert.deepEqual(roles('budgets'), ['candidate', 'major'], 'the update that is timed there, which moves the site\'s data');
   assert.deepEqual(roles('live'), ['candidate']);
 });
 
 test('builds for one file what that file needs of the run\'s', () => {
-  assert.deepEqual(wantedReleases({ focus: null, versions, file: 'budgets' }), [{ version: '0.42.0', role: 'candidate', scan: true }, { version: '0.42.1', role: 'patch', scan: false }]);
+  assert.deepEqual(wantedReleases({ focus: null, versions, file: 'budgets' }), [{ version: '0.42.0', role: 'candidate', scan: true }, { version: '0.43.0', role: 'major', scan: false }]);
   assert.deepEqual(wantedReleases({ focus: null, versions, file: 'site' }).map(({ role }) => role), ['candidate', 'patch', 'major', 'after']);
   assert.deepEqual(wantedReleases({ focus: 'install', versions, file: 'budgets' }), []);
   assert.deepEqual(wantedReleases({ focus: null, versions, file: 'timer' }), []);
@@ -103,8 +103,9 @@ test('builds for the timer\'s check stand-ins from 1.0.0 on, whatever the candid
     { version: '1.0.0', role: 'candidate', scan: false },
     { version: '1.0.1', role: 'patch', scan: false },
     { version: '1.1.0', role: 'minor', scan: false },
+    { version: '1.1.1', role: 'worse', scan: false },
   ]);
-  assert.deepEqual(wantedReleases({ focus: 'timer', versions, file: 'timer' }).map(({ version }) => version), [TIMER_VERSIONS.this, TIMER_VERSIONS.patch, TIMER_VERSIONS.minor]);
+  assert.deepEqual(wantedReleases({ focus: 'timer', versions, file: 'timer' }).map(({ version }) => version), Object.values(TIMER_VERSIONS));
 });
 
 test('builds for a raise what it may be raised to, the candidate, or, where that is out already, the newer major, and the release that does not come up; and within the major the patch', () => {

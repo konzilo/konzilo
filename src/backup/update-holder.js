@@ -1,0 +1,52 @@
+// The program that holds the saves for an update that moves the site's data (update-hold.js), in a
+// container of its own, `konzilo-trial hold`, for as long as the update's command keeps its standard
+// input open, and that the command asks whether the hold has stood all the while.
+
+import { createInterface } from 'node:readline';
+
+import { buildControl } from '../build/record.js';
+import { backupMarks, STALE } from './marks.js';
+import { updateHold } from './update-hold.js';
+
+// How often the hold is moved on, and how long it waits for the site's builds and backups to be at
+// rest, in ms.
+const EVERY = 500;
+const WITHIN = 15 * 60_000;
+
+// Holds the saves in `folder` until `input`, the program's standard input, ends: first waits until
+// no build of the site's runs or is asked for, by the marks in the folder `builds`, and no backup or
+// export collects, so that the backup taken under the hold waits for neither, `within` ms at the
+// most, since builds may follow on each other; then says `held`. To each line it reads it answers
+// `whole` where it has held unbroken since, else `broken`. Throws where the hold cannot begin.
+export async function holdWhileAsked({ folder, builds, input, say, every = EVERY, within = WITHIN, now = Date.now }) {
+  const hold = updateHold(folder, { now });
+  const control = buildControl(builds);
+  const marks = backupMarks(folder, { now });
+  const atRest = () => {
+    const { asked, building } = control.since();
+    const collection = marks.collecting();
+    return asked === null && building === null && (collection === null || now() - Date.parse(collection.at) > STALE);
+  };
+  let ended = false;
+  const lines = createInterface({ input });
+  const end = new Promise((go) => {
+    lines.on('close', () => {
+      ended = true;
+      go();
+    });
+  });
+  const until = Date.now() + within;
+  while (!ended && !atRest() && Date.now() < until) await Promise.race([end, new Promise((go) => setTimeout(go, every))]);
+  if (ended) return;
+  let moving = null;
+  try {
+    hold.begin();
+    moving = setInterval(() => hold.renew(), every);
+    lines.on('line', () => say(hold.renew() ? 'whole' : 'broken'));
+    say('held');
+    await end;
+  } finally {
+    clearInterval(moving);
+    hold.release();
+  }
+}

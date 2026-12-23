@@ -8,6 +8,7 @@
 // module alone says so, and widens the last two for the whole file as it is loaded, before Node's
 // test runner is, as scripts/acceptance.js has it loaded there.
 
+import { appendFileSync } from 'node:fs';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 
 import { liveCopy } from './live-copy.js';
@@ -38,13 +39,39 @@ async function widenPlaywright() {
 }
 
 // The limit each test, suite and hook names in its options, `timeout`. A file that has loaded the
-// runner before this keeps the runner as it was, so it is refused.
+// runner before this keeps the runner as it was, so it is refused. Each test the file has, and each
+// suite it leaves out whole, is written as it ends to the file KONZILO_LIVE_NAMES names, a line of
+// JSON each, { name, why }, `name` with the suites it is in and `why` it is left out, or null, since
+// the runner says nothing of a test that a name pattern did not choose (live-reporter.js).
 async function widenTests() {
   const runner = createRequire(import.meta.url)('node:test');
   const longer = (value) => (value !== null && typeof value === 'object' && Number.isFinite(value.timeout) ? { ...value, timeout: waits(value.timeout) } : value);
+  const has = [];
+  // The suites whose tests are being named, outermost first.
+  let suites = [];
+  const named = (given, isSuite) => {
+    const [name] = given;
+    if (typeof name !== 'string') return given;
+    const path = [...suites, name];
+    const why = given.find((value) => value !== null && typeof value === 'object')?.skip || null;
+    if (!isSuite || why) has.push({ name: path.join(' > '), why: why === true ? 'it says not why' : why });
+    if (!isSuite) return given;
+    return given.map((value) => (typeof value !== 'function' ? value : function namesIts(...args) {
+      const outer = suites;
+      // What a suite left out whole has is left out with it.
+      suites = path;
+      try {
+        return value.apply(this, args);
+      } finally {
+        suites = outer;
+      }
+    }));
+  };
   for (const name of ['test', 'it', 'describe', 'suite', 'before', 'after', 'beforeEach', 'afterEach']) {
-    runner[name] = new Proxy(runner[name], { apply: (target, self, given) => Reflect.apply(target, self, given.map(longer)) });
+    const isSuite = ['describe', 'suite'].includes(name);
+    runner[name] = new Proxy(runner[name], { apply: (target, self, given) => Reflect.apply(target, self, (isSuite || ['test', 'it'].includes(name) ? named(given, isSuite) : given).map(longer)) });
   }
+  if (process.env.KONZILO_LIVE_NAMES) process.on('exit', () => appendFileSync(process.env.KONZILO_LIVE_NAMES, has.map((one) => `${JSON.stringify(one)}\n`).join('')));
   syncBuiltinESMExports();
   const { test } = await import('node:test');
   if (test !== runner.test) throw new Error('on a live copy a file of the suite runs by `npm run acceptance -- <file>`, which makes its tests\' limits longer before they are read (acceptance/lib/waits.js)');

@@ -407,7 +407,10 @@ describe('how a post stands in its form, in Compose', () => {
         // with neither act.
         // A page has no main headline, so its title is no working name.
         const pageTitle = page.getByRole('textbox', { name: 'Title', exact: true });
-        await go(`#/collections/pages/entries/${legalPage}`, pageTitle);
+        const [shares] = await Promise.all([
+          page.waitForResponse((answer) => new URL(answer.url()).pathname === '/_konzilo/shares', { timeout: WITHIN }),
+          go(`#/collections/pages/entries/${legalPage}`, pageTitle),
+        ]);
         await status().getByRole('group', { name: 'Status' }).getByText('Published', { exact: true }).waitFor({ timeout: WITHIN });
         await page.waitForFunction(() => document.querySelector('.konzilo-status') !== null && document.querySelector('.konzilo-status button') === null, null, { timeout: WITHIN });
         assert.equal(await pageTitle.isEditable(), true, 'the form is the Editor\'s to change');
@@ -415,7 +418,7 @@ describe('how a post stands in its form, in Compose', () => {
         await status().getByText('Published', { exact: true }).waitFor();
 
         // The service refuses the Editor the page's share links too, since they are an Admin's.
-        await page.getByText('Only an Admin can share a legal page.').first().waitFor({ state: 'attached', timeout: WITHIN });
+        assert.equal(shares.status(), 403);
         assert.deepEqual(reported(seen), { outside: [], refused: [], errors: [`403 ${site.origin.admin}/_konzilo/shares?post=${legalPage}`] });
       } finally {
         await session.browser.close();

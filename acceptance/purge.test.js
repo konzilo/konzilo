@@ -14,7 +14,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
 import { clonedAnew } from './lib/cloned.js';
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, errorsMet, reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 // A purge waits for Forgejo to let go of what went, and an LFS object only a minute after it came.
@@ -118,7 +118,7 @@ describe('an Admin\'s purge', () => {
   // meant, the name written, and then `course`, as the forms others have open leave it.
   const purgeBySteps = async (page, { path, title, course = 'Purge for good now' }) => {
     // The page as it stands now, the list read anew.
-    await page.goto(`${site.origin.admin}/#/pages/deleted`);
+    await go(page, '#/pages/deleted');
     await page.reload();
     const row = page.locator(`.konzilo-deleted tr[data-path="${path}"]`);
     await row.waitFor({ timeout: 60_000 });
@@ -203,6 +203,10 @@ describe('an Admin\'s purge', () => {
         await ebba.page.locator(`.konzilo-deleted tr[data-path="${post.path}"]`).waitFor({ timeout: 60_000 });
         assert.equal(await ebba.page.getByRole('button', { name: /^Purge .* for good…$/ }).count(), 0);
         assert.equal((await service('ebba', '/_konzilo/purge')).status, 403);
+        // The page asks the service whether its reader may purge, and is refused; she leaves it, so
+        // that it asks no more as a purge loads her tab again.
+        assert.deepEqual(errorsMet(ebba.seen), [`403 ${site.origin.admin}/_konzilo/purge`]);
+        await go(ebba.page, '#/collections/articles');
 
         const { choose } = await purgeBySteps(anna.page, post);
         await choose();
@@ -325,7 +329,8 @@ describe('an Admin\'s purge', () => {
           await remove('ebba', [post.path]);
           await built();
           const other = (await api(`${repository()}/contents/articles`)).find(({ name }) => name.endsWith('.md')).path;
-          await go(ebba.page, `#/collections/articles/entries/${other.split('/').at(-1).replace(/\.md$/, '')}`);
+          const form = other.split('/').at(-1).replace(/\.md$/, '');
+          await go(ebba.page, `#/collections/articles/entries/${form}`);
           await ebba.page.getByRole('textbox', { name: 'Working name' }).waitFor({ timeout: 60_000 });
 
           const { dialog, choose } = await purgeBySteps(anna.page, { ...post, course: 'Run anyway' });
@@ -336,6 +341,9 @@ describe('an Admin\'s purge', () => {
           await warned.waitFor({ timeout: 60_000 });
           assert.match(await warned.textContent(), /the changes in this form that have not been saved are lost/);
           await loaded;
+          // The form, opened again as the tab loads, is refused its lock while the purge runs.
+          await ebba.page.getByRole('dialog', { name: 'A purge is under way' }).waitFor({ timeout: 60_000 });
+          assert.deepEqual(errorsMet(ebba.seen), [`423 ${site.origin.admin}/_konzilo/locks/articles%2F${form}`]);
           await purgedOnPage(anna.page, post.title);
           await go(ebba.page, '#/collections/articles');
         });
@@ -356,10 +364,13 @@ describe('an Admin\'s purge', () => {
 
           // Another tab trying to open a form is told that a purge is waiting.
           const third = await ebba.context.newPage();
+          ebba.watch(third);
           await third.goto(`${site.origin.admin}/#/collections/articles/entries/${two}`);
           const shut = third.getByRole('dialog', { name: 'A purge is waiting' });
           await shut.waitFor({ timeout: 60_000 });
           assert.match(await shut.textContent(), /An Admin is waiting to purge something[\s\S]*Forms open again once the purge is done/);
+          // The service refuses the form its lock, by which the form knows.
+          assert.deepEqual(errorsMet(ebba.seen), [`423 ${site.origin.admin}/_konzilo/locks/articles%2F${two}`]);
           await new Promise((go) => setTimeout(go, 5000));
           assert.equal((await service('anna', '/_konzilo/purge')).body.purge.state, 'waiting', 'not while the form is open');
 
@@ -369,10 +380,9 @@ describe('an Admin\'s purge', () => {
         });
       }
 
-      test('asks nothing outside this copy of the site, and breaks no policy', () => {
+      test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
         for (const session of [anna, ebba]) {
-          assert.deepEqual(session.seen.outside, []);
-          assert.deepEqual(session.seen.refused, []);
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         }
       });
     });

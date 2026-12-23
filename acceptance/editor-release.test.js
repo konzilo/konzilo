@@ -19,7 +19,7 @@ import { createServer } from 'node:http';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { ENGINES, openEditor } from './lib/editor.js';
+import { ENGINES, openEditor, reported } from './lib/editor.js';
 
 const FORM = 'articles/a-post';
 const OPEN = `#/collections/articles/entries/a-post`;
@@ -150,7 +150,7 @@ describe('the editor\'s session helper, as a test ends its page', () => {
           assert.ok(call, `the lock was let go: ${JSON.stringify(calls.slice(from))}`);
           assert.ok([FORM, null].includes(call.form), `the form's release, or the tab's end: ${JSON.stringify(call)}`);
           assert.equal(call.signedIn, true, 'signed in as the editor signs in');
-          assert.deepEqual(session.seen.outside, [], 'and nothing asked of outside');
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         } finally {
           await session.browser.close();
         }
@@ -164,6 +164,7 @@ describe('the editor\'s session helper, as a test ends its page', () => {
         for (const time of ['first', 'second', 'third']) {
           const from = calls.length;
           const page = await session.context.newPage();
+          session.watch(page);
           await page.goto(`${site.origin.admin}/${OPEN}`);
           const { tab } = await heldBy(from);
           await page.close();
@@ -172,6 +173,7 @@ describe('the editor\'s session helper, as a test ends its page', () => {
           assert.equal(call.form, null, 'by the tab\'s end');
           assert.equal(call.signedIn, true, 'signed in as the editor signs in');
         }
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
       } finally {
         await session.browser.close();
       }

@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { written } from '../scripts/install-script.js';
 import { siteHoldOf } from '../src/update/site-hold.js';
 import { bySsh, holdsCredentials } from '../src/update/site-git.js';
+import { UNITS as TIMER_UNITS } from '../src/update/timer-units.js';
 import { shellWords } from '../acceptance/lib/own-server.js';
 import { flockIn } from './lib/flock.js';
 
@@ -754,13 +756,12 @@ test('is given in the guide with the release it is of and its SHA-256, which the
   }
 });
 
-// One command at a time changes a server's site (src/update/site-hold.js), the line among them: it
-// holds the site as Konzilo's commands do, from before it changes anything, by the same file.
 // The update timer (ADR 0013): its units, and what starts and stops it after the mode in server.env,
-// as the release the site runs says it, `help` what that says of the subcommand. systemd is a stand-in
-// that says what it is asked, and has the units `enabled` names enabled.
+// as the release the site runs says it, `help` what that says of the subcommand, or `fails` what it
+// says as it fails. systemd is a stand-in that says what it is asked, and has the units `enabled`
+// names enabled.
 const TIMER_HELP = 'Usage, in a site\'s folder:\n  konzilo auto-update [take|tell|off]\n  konzilo auto-update run';
-const timerSet = (root, { help = TIMER_HELP, enabled = '' } = {}) => line([], `write_file() { mkdir -p "$(dirname "$1")"; cat >"$1.now"; if cmp -s "$1.now" "$1"; then rm "$1.now"; return 1; fi; mv "$1.now" "$1"; chmod "$2" "$1"; changed=1; }; cd() { :; }; as_owner() { printf '%b\\n' '${help.replaceAll("'", "'\\''")}'; }; systemctl() { if [ "$1" = is-enabled ]; then [[ ' ${enabled} ' == *" $3 "* ]]; else echo "systemctl $*"; fi; }; in_use=7.4.2; update_timer; echo "changed=$changed"`, { root });
+const timerSet = (root, { help = TIMER_HELP, fails = null, enabled = '' } = {}) => line([], `write_file() { mkdir -p "$(dirname "$1")"; cat >"$1.now"; if cmp -s "$1.now" "$1"; then rm "$1.now"; return 1; fi; mv "$1.now" "$1"; chmod "$2" "$1"; changed=1; }; cd() { :; }; as_owner() { printf '%b\\n' '${(fails ?? help).replaceAll("'", "'\\''")}'${fails ? ' >&2; return 1' : ''}; }; systemctl() { if [ "$1" = is-enabled ]; then [[ ' ${enabled} ' == *" $3 "* ]]; else echo "systemctl $*"; fi; }; in_use=7.4.2; update_timer; echo "changed=$changed"`, { root });
 const unitOf = (root, name) => Object.fromEntries(readFileSync(join(root, 'etc/systemd/system', name), 'utf8').split('\n').filter((one) => /^[A-Z]\w*=/.test(one)).map((one) => [one.slice(0, one.indexOf('=')), one.slice(one.indexOf('=') + 1)]));
 
 test('sets up the update timer: every five minutes, at a second of the server\'s own, as the account that owns the site, in the site\'s folder', () => inFolder((root) => {
@@ -771,15 +772,29 @@ test('sets up the update timer: every five minutes, at a second of the server\'s
   assert.deepEqual([timer.OnCalendar, timer.RandomizedDelaySec, timer.FixedRandomDelay, timer.AccuracySec, timer.WantedBy], ['*:0/5', '5min', 'yes', '1s', 'timers.target']);
   const service = unitOf(root, 'konzilo-auto-update.service');
   assert.deepEqual([service.Type, service.User, service.WorkingDirectory, service.ExecStart, service.TimeoutStartSec], ['oneshot', 'konzilo', join(root, 'srv/konzilo/site'), `${join(root, 'usr/local/bin/konzilo')} auto-update run`, 'infinity']);
+  // A folder in the server's memory for the notes of a disk that is full, kept from tick to tick, and
+  // no tick after the server's start before its clock has been set.
+  assert.deepEqual([service.RuntimeDirectory, service.RuntimeDirectoryPreserve, service.RuntimeDirectoryMode], ['konzilo-auto-update', 'yes', '0700']);
+  assert.match(service.After, / time-sync\.target$/);
   assert.deepEqual([unitOf(root, 'konzilo-auto-update-mode.path').PathChanged, unitOf(root, 'konzilo-auto-update-mode.service').ExecStart], [join(root, 'srv/konzilo/site/server.env'), join(root, 'usr/local/sbin/konzilo-auto-update-mode')]);
   // Run again, it changes nothing, and leaves the mode to server.env.
   assert.equal(timerSet(root, { enabled: 'konzilo-auto-update-mode.path' }).out, 'systemctl start konzilo-auto-update-mode.service\nchanged=0\n');
 }));
 
+// No update renews the units, so that a release tells by their form whether the server has them as it
+// wants them (src/update/timer-units.js), and mails the Admins where it has not.
+test('says the form of the update timer\'s units in them, which is raised with every change of them', () => inFolder((root) => {
+  timerSet(root);
+  const files = ['etc/systemd/system/konzilo-auto-update.timer', 'etc/systemd/system/konzilo-auto-update.service', 'etc/systemd/system/konzilo-auto-update-mode.service', 'etc/systemd/system/konzilo-auto-update-mode.path', 'usr/local/sbin/konzilo-auto-update-mode'];
+  assert.equal(unitOf(root, 'konzilo-auto-update.service').Environment, `KONZILO_TIMER_UNITS=${TIMER_UNITS}`);
+  const sum = createHash('sha256').update(files.map((file) => readFileSync(join(root, file), 'utf8').replaceAll(root, '')).join('\0')).digest('hex').slice(0, 16);
+  assert.deepEqual({ form: TIMER_UNITS, sum }, { form: 1, sum: 'a550acf095804ff6' }, 'the units have changed: raise UNITS in src/update/timer-units.js and KONZILO_TIMER_UNITS in compose/konzilo-install.sh where a server that has the units as they were is to run the line again, and write their sum here');
+}));
+
 test('says at its end that the server updates itself, and how that is changed, only where its timer takes updates', () => inFolder((root) => {
   timerSet(root);
   const said = (mode) => line([], `settings_read='KONZILO_PUBLIC_HOST=example.org\nKONZILO_ADMIN_HOST=cms.example.org\n${mode}'; addresses() { :; }; tell`, { root }).out;
-  assert.match(said(''), /takes new versions of Konzilo by itself, and tells the Admins by mail\. .*\n.*konzilo auto-update tell'\n.*konzilo auto-update off'\n$/);
+  assert.match(said(''), /takes new versions of Konzilo by itself, and tells the Admins by mail\. Only to be told, or neither:\n.*konzilo auto-update tell'\n.*konzilo auto-update off'\n$/);
   assert.match(said('KONZILO_AUTO_UPDATE=off'), /\nUpdate the site with: .*konzilo update'\n$/);
 }));
 
@@ -787,6 +802,13 @@ test('sets no update timer up where the release the site runs has none, and says
   const { out, err } = timerSet(root, { help: 'Usage, in a site\'s folder:\n  konzilo update [--key <file>]' });
   assert.equal(out, 'changed=0\n');
   assert.match(err, /^konzilo-install: Konzilo 7\.4\.2, which the site runs, has no update timer.*konzilo update'.*run the line again/);
+  assert.equal(existsSync(join(root, 'etc/systemd/system')), false);
+}));
+
+test('says why the release the site runs does not answer for the update timer, and leaves the timer as it is', () => inFolder((root) => {
+  const { out, err } = timerSet(root, { fails: 'konzilo: /srv/konzilo/.local/share/konzilo takes no file: ENOSPC: no space left on device' });
+  assert.equal(out, 'changed=0\n');
+  assert.match(err, /^konzilo-install: the update timer is left as it is, since Konzilo 7\.4\.2 does not say whether it has one: konzilo: .*ENOSPC.*run the line again/);
   assert.equal(existsSync(join(root, 'etc/systemd/system')), false);
 }));
 
@@ -810,6 +832,8 @@ test('starts and stops the update timer after the mode in server.env, once more 
   assert.deepEqual([wrong.status, wrong.stdout], [1, '']);
 }));
 
+// One command at a time changes a server's site (src/update/site-hold.js), the line among them: it
+// holds the site as Konzilo's commands do, from before it changes anything, by the same file.
 const owner = 'as_owner() { "$@"; }; id() { return 0; }';
 test('holds the site while it runs, and refuses, changing nothing, while a command that changes the site does', () => inFolder((root) => {
   mkdirSync(join(root, 'srv/konzilo/site'), { recursive: true });

@@ -4,9 +4,12 @@
 // within a string, a template or a regular expression is no comment, and a file that does not parse
 // counts as changed.
 //
-//   JavaScript    its program, by vite's parser, which gives its comments apart from it
+//   JavaScript    its program, by vite's parser, which gives its comments apart from it, and every
+//                 sign outside its comments but the space between them, since the parser drops a
+//                 parenthesis that decides a function's name; and a first line `#!` as it is written
 //   JSON, YAML    its data, in their order; YAML read as both its versions, 1.1 and 1.2, since
-//                 Compose's own reader takes some of each, with its tags and its numbers as written
+//                 Compose's own reader takes some of each, with its tags, its numbers as written, and
+//                 whether a value is in quotation marks, without which Compose may take it for a number
 //   any other     its text: a comment in a page, a style, a Dockerfile or a shell's script may reach
 //                 the page or steer the build, and prose has effect on whoever reads it, which a
 //                 run's reach tells (scripts/gate-reach.js)
@@ -90,6 +93,10 @@ function uncommented(text, comments) {
   return (left + text.slice(at)).split('\n').map((line) => line.trimEnd()).filter(Boolean).join('\n');
 }
 
+// A text's first line as it is written, where it says what runs the file: a system takes all of it, a
+// carriage return among it.
+const runner = (text) => (text.startsWith('#!') ? text.split('\n', 1)[0] : null);
+
 // A site's own files, as the template gives them, which a developer and a test read and change by
 // their text.
 const SITES_OWN = /^site-template\/files\//;
@@ -99,7 +106,9 @@ function programEffect(path, before, after, parsers) {
   const other = parsers.program(path, after);
   const was = programOf(one);
   const is = programOf(other);
-  if (was.code !== is.code) return 'its code changed';
+  const signs = (text, { comments }) => uncommented(text, comments).replace(/\s+/g, '');
+  if (was.code !== is.code || signs(before, one) !== signs(after, other)) return 'its code changed';
+  if (runner(before) !== runner(after)) return 'its first line, which says what runs it, changed';
   if (was.tools !== is.tools) return 'a comment that a tool acts on changed';
   if (written(namedIn(before)) !== written(namedIn(after))) return "a comment changed the modules a pattern reads of it, as the service's image does";
   if (SITES_OWN.test(path) && uncommented(before, one.comments) !== uncommented(after, other.comments)) return "its layout changed, in a site's own file, which is read by its text";
@@ -109,14 +118,14 @@ function programEffect(path, before, after, parsers) {
 // The data of a JSON text, each number as it is written.
 const dataOf = (text) => written(JSON.parse(text, (key, value, context) => (typeof value === 'number' ? ['number', context?.source ?? value] : typeof value === 'string' ? ['text', value] : value)));
 
-// The data of a YAML text, read as `version`, with each part's tag and anchor, and each value but a
-// text as it is written.
+// The data of a YAML text, read as `version`, with each part's tag and anchor, each value but a text
+// as it is written, and whether each value stands as it is or in marks that make it a text.
 function settingsOf(text, version, parsers) {
   const plain = (node) => {
     if (node === null || typeof node !== 'object') return node ?? null;
     const about = [node.tag ?? null, node.anchor ?? null];
     if (Array.isArray(node.items)) return [...about, node.items.map((item) => (item && 'key' in item && !('items' in item) ? [plain(item.key), plain(item.value)] : plain(item)))];
-    if ('value' in node) return [...about, typeof node.value, typeof node.value === 'string' ? node.value : [String(node.value), node.source ?? null]];
+    if ('value' in node) return [...about, node.type === 'PLAIN', typeof node.value, typeof node.value === 'string' ? node.value : [String(node.value), node.source ?? null]];
     return ['alias', node.source];
   };
   return written(parsers.documents(text, version).map((document) => [document.directives?.yaml ?? null, document.directives?.tags ?? null, plain(document.contents)]));

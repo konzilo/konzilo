@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { historyOf, lineOf, outcomeOf, selectFiles, settlementOf, summaryOf, wordsOf } from '../scripts/gate-passes.js';
+import { historyOf, lineOf, outcomeOf, ranNothing, selectFiles, settlementOf, summaryOf } from '../scripts/gate-passes.js';
 
 const A = 'acceptance/archive.test.js';
 const B = 'acceptance/backup.test.js';
@@ -55,6 +55,31 @@ test('a change to one acceptance file runs that file, and keeps the passes of th
   assert.deepEqual(kept(selection), [A, C]);
   assert.equal(selection.find((one) => one.file === A).from.gate, 'g1');
   assert.match(selection.find((one) => one.file === B).why, /changed: the file itself/);
+});
+
+test('a gate whose live run failed is cleared by a live run passed later, by hand or by a gate, on a commit that holds it', () => {
+  const contains = (earlier, later) => earlier <= later;
+  const upTo = (head) => ({ onLine: (commit) => commit <= head, contains });
+  const at = () => new Date((clock += 60_000)).toISOString();
+  const live = (commit, passed) => ({ kind: 'live', at: at(), commit, passed });
+  const failed = [
+    ...gate('g1', { commit: 'c1', results: allPassed }),
+    live('c1', false),
+    { kind: 'phase', gate: 'g1', at: at(), name: 'live run', ms: 1000, ok: false },
+    { kind: 'end', gate: 'g1', at: at(), outcome: 'red' },
+  ];
+  const line = (...more) => lineOf(historyOf([...failed, ...more.flat()]), upTo('c2'));
+  const green = () => gate('g2', { commit: 'c2', results: allPassed, outcome: 'passed' });
+  assert.equal(line(green()), 'red', 'nothing passed it since');
+  assert.equal(line(live('c1', true), green()), 'passed', 'by hand, on the same commit');
+  assert.equal(line(green(), live('c2', true)), 'passed', 'or on a later one, after the gate too');
+  assert.equal(line(live('c1', true), live('c2', false), green()), 'red', 'the latest decides');
+  assert.equal(line(live('c0', true), green()), 'red', 'on a commit that does not hold it');
+  assert.equal(line(live('c3', true), green()), 'red', 'on another line');
+  // It clears that phase alone.
+  const both = failed.map((event) => (event.kind === 'phase' && event.name === 'mac' ? { ...event, ok: false } : event));
+  const without = green().filter(({ name }) => name !== 'mac');
+  assert.equal(lineOf(historyOf([...both, live('c2', true), ...without]), upTo('c2')), 'red');
 });
 
 test('a pass days old is kept while nothing it runs on has changed, with no limit of time', () => {
@@ -528,11 +553,15 @@ test("a comment alone in an acceptance file, or in one it imports, keeps the fil
 });
 
 test('a gate names each file where comments or prose alone changed, and prose a run read as neither', () => {
-  const words = (changes, reaches = REACHES) => wordsOf({ files: FILES, history: historyOf(gate('g1', { results: allPassed, outcome: 'passed', reach: measured })), changes: { 'commit-g1': changes }, reaches });
+  const words = (changes, reaches = REACHES) => ranNothing({ files: FILES, history: historyOf(gate('g1', { results: allPassed, outcome: 'passed', reach: measured })), changes: { 'commit-g1': changes }, reaches });
   const read = { ...REACHES, 'r-b': { ...REACHES['r-b'], trees: ['site-template/demo-content'] } };
   assert.deepEqual(words([...reworded('src/z.js', 'src/archive/version.js'), ...changed('compose/README.md', 'docs/a.md', 'src/b.js', 'site-template/demo-content/articles/a.md')], read), { comments: ['src/archive/version.js', 'src/z.js'], prose: ['compose/README.md', 'docs/a.md'] });
   assert.deepEqual(words([]), { comments: [], prose: [] });
   assert.deepEqual(words(null), { comments: [], prose: [] });
+  // A file with no reach, or one that cannot be read, runs for a change to prose.
+  const without = (reach, reaches) => ranNothing({ files: FILES, history: historyOf(gate('g1', { results: allPassed, outcome: 'passed', reach })), changes: { 'commit-g1': [...changed('docs/a.md'), ...reworded('src/z.js')] }, reaches });
+  assert.deepEqual(without({ ...measured, [B]: null }, REACHES), { comments: ['src/z.js'], prose: [] });
+  assert.deepEqual(without(measured, { ...REACHES, 'r-b': null }), { comments: ['src/z.js'], prose: [] });
 });
 
 test('the summary names a file that ran with the change it reached, and says what recording the reach cost', () => {

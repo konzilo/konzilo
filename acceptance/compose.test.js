@@ -2,6 +2,10 @@
 // brings it up, Forgejo is closed but for what signing in and saving need, and a real
 // browser signs in with both factors and saves. Everything else about the format and
 // the integration is proved below this, in the suite proper (ADR 0014).
+//
+// The live run runs some of these tests on a server too (PARTS in server/lib/live-part.js): a deadline
+// counted here goes through waits() (lib/waits.js), and a test that needs this machine says why by
+// machineNeeded() (lib/live-copy.js).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -97,9 +101,9 @@ describe('a site in Compose', () => {
   };
 
   // What a visitor would meet at an address, as it comes to hold these words, or what it held
-  // when the time was up.
-  const onTheSite = async (address, words, { within = 60_000, wait = (ms) => new Promise((go) => setTimeout(go, ms)) } = {}) => {
-    const deadline = Date.now() + waits(within);
+  // when the time was up: `within`, as waits() has it, or `limit` where the time itself is proved.
+  const onTheSite = async (address, words, { within = 60_000, limit = waits(within), wait = (ms) => new Promise((go) => setTimeout(go, ms)) } = {}) => {
+    const deadline = Date.now() + limit;
     for (;;) {
       const answer = await get(`${site.origin.site}${address}`);
       const text = await answer.text();
@@ -142,7 +146,7 @@ describe('a site in Compose', () => {
     const field = page.locator(`section.field[data-key-path="${key}"]`);
     const box = await page.locator('section.field[data-key-path="group-name"]').boundingBox();
     await page.mouse.move(box.x + box.width / 2, Math.min(Math.max(box.y + 5, 10), page.viewportSize().height - 10));
-    for (let tries = 0; await field.count() === 0 && tries < 40; tries += 1) {
+    for (const deadline = Date.now() + waits(10_000); await field.count() === 0 && Date.now() < deadline;) {
       await page.mouse.wheel(0, 600);
       // Sveltia adds the fields near the view a moment after the wheel turns; the loop looks for
       // the field after each turn.
@@ -527,7 +531,8 @@ describe('a site in Compose', () => {
       test('shows it to visitors within a minute, and says so', async () => {
         const title = `A title saved in ${engine}`;
         const saved = await fileNamed('articles', title);
-        assert.match(await onTheSite(addressOf(saved.text), title), new RegExp(title));
+        // A minute on a live copy too, since that is what the test is of.
+        assert.match(await onTheSite(addressOf(saved.text), title, { limit: 60_000 }), new RegExp(title));
         const { page } = session;
         // An article's form has no publishing row (ADR 0071): the Publishing page says how it
         // stands, and its page opens from beside its slug.

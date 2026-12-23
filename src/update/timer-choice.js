@@ -21,13 +21,18 @@ function minuteOf(text) {
   return minute <= 24 * 60 ? minute : null;
 }
 
+// The shortest window, in minutes: two ticks, so that one is within it wherever the server's own
+// second falls.
+const SHORTEST = 10;
+
 // The window `text` names, `03:00-05:00`, in minutes of the day, { from, to }, `to` before `from`
-// where it passes midnight; or null where it names none.
+// where it passes midnight; or null where it names none, or one that may hold no tick.
 export function windowOf(text) {
   const times = String(text).split(/[-–]/).map((time) => minuteOf(time.trim()));
   if (times.length !== 2 || times.includes(null)) return null;
   const [from, to] = times;
-  return from === to || from === 24 * 60 ? null : { from, to };
+  if (from === 24 * 60 || (to >= from ? to - from : to - from + 24 * 60) < SHORTEST) return null;
+  return { from, to };
 }
 
 // Whether the minute of the day `minute` is in the window, its end left out.

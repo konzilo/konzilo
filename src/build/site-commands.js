@@ -32,8 +32,8 @@ export function codeOf(site, core) {
 
 // Gives { environment, intake, astro }, each command held to `limit`, in milliseconds: the
 // environment the site's own build runs in, the intake as intakeCommand() gives it, and the site's
-// build as astroBuild() does. `env`: the program's own environment, which Compose gives. `intake`:
-// the intake's program.
+// build as astroBuild() does. `env`: the program's own environment, which Compose gives. `program`:
+// the intake's.
 //
 // Each build is for the public host's origin, and for the launched domain where the server says so,
 // which loads the tag manager (ADR 0050).

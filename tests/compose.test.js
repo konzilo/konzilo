@@ -18,6 +18,7 @@ import { parse } from 'yaml';
 import { ARRANGEMENT } from '../src/arrangement.js';
 import { policySource } from '../src/local-names.js';
 import { STATUS_ADDRESS } from '../src/service/status-address.js';
+import { MOST_MEMORY } from '../src/trial/room.js';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
 
@@ -555,6 +556,11 @@ test('holds no container to a ceiling on the processor, weighs the background be
   // An update's trial weighs less than the live site's own builds, and the proof of its data's steps
   // as much (ADR 0013).
   for (const [name, weight] of [['trial', 64], ['trial-data', 128], ['trial-forgejo', 128]]) assert.equal(all[name].cpu_shares, weight, name);
+  // It may hold what the builder may, or what the site gives its builder, and the look at the
+  // server's memory counts on as much.
+  assert.equal(all.builder.mem_limit, '3g');
+  assert.equal(all.trial.mem_limit, '${KONZILO_TRIAL_MEMORY:-3g}');
+  assert.equal(MOST_MEMORY, 3 * 1024 ** 3);
   for (const [name, service] of Object.entries(all)) if (!BACKGROUND.includes(name) && !name.startsWith('trial')) assert.equal(service.cpu_shares, 1024, `${name} weighs Docker's default`);
 });
 
@@ -1097,6 +1103,20 @@ test('passes the status address on with nothing of the request, and answers it i
   const told = [...errors.matchAll(handled)].find(([, path]) => path === STATUS_ADDRESS)?.[2];
   assert.match(told ?? '', /^\t\t\theader Cache-Control "no-store"$/m);
   assert.match(told ?? '', /^\t\t\trespond "program-down\n" 503$/m);
+});
+
+// Else a mistyped address below the prefix, the status address' among them, would answer 200 with the
+// editor's page, and a monitor that asks it would never tell of anything.
+test('answers 404 on the admin host for every path below the prefix that nothing there takes, never the editor\'s page', () => {
+  const admin = /^\{\$KONZILO_HOST_ADMIN\}:\{\$KONZILO_PORT_ADMIN\} \{\n([\s\S]*?)\n\}$/m.exec(read('compose/web/Caddyfile'))[1];
+  assert.match(admin, /^\t\t@unknown path \/_konzilo \/_konzilo\/\*\n\t\thandle @unknown \{\n\t\t\theader Cache-Control "no-store"\n\t\t\trespond 404\n\t\t\}$/m);
+  // Caddy takes handles by matchers of several paths in the order they stand.
+  const at = (text) => {
+    assert.ok(admin.includes(text), text);
+    return admin.indexOf(text);
+  };
+  assert.ok(at('handle @service {') < at('handle @unknown {'));
+  assert.ok(at('handle @unknown {') < at('try_files {path} /index.html'));
 });
 
 // The one way the service for editors has to tell whether `visitors` and the preview answer, whose

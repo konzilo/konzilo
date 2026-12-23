@@ -27,7 +27,7 @@ export function timerSettings(settings) {
   if (!MODES.includes(mode)) throw new UpdateRefusal(`${MODE_SETTING} in server.env is ${JSON.stringify(mode)}, which is none of take, tell and off, so the update timer takes and asks nothing: set it with konzilo auto-update take, tell or off`);
   const given = settings[WINDOW_SETTING]?.trim() || WINDOW;
   const window = windowOf(given);
-  if (!window) throw new UpdateRefusal(`${WINDOW_SETTING} in server.env is ${JSON.stringify(given)}, which is no window of the day, so the update timer takes and asks nothing: write it as two times of the server's day, such as ${WINDOW}`);
+  if (!window) throw new UpdateRefusal(`${WINDOW_SETTING} in server.env is ${JSON.stringify(given)}, which is no window of the day, so the update timer takes and asks nothing: write it as two times of the server's day, at least ten minutes apart, such as ${WINDOW}`);
   return { mode, window };
 }
 

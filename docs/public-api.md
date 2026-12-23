@@ -221,6 +221,7 @@ What a site's `.env` and a server's `server.env` set, which the core's Compose f
 | `KONZILO_FEED_PRIVATE_HOSTS`, `KONZILO_SOURCE_PRIVATE_HOSTS` | The private hosts a feed may be read from, and a data source may reach | [What a server sets](../compose/README.md#what-a-server-sets) |
 | `KONZILO_SHARE_LINKS`, `KONZILO_SHARE_DAYS_CEILING`, `KONZILO_SHARE_RECORD_DAYS_CEILING` | Which share links the site has, and how long they and their records last at most | [What a server sets](../compose/README.md#what-a-server-sets), [ADR 0032](adr/0032-preview-live-beside-the-form-and-share-a-draft-through-a-secret-link.md) |
 | `KONZILO_VIDEO_SERVICES` | Whether a build asks a video's service what it says of the video | [What a server sets](../compose/README.md#what-a-server-sets) |
+| `KONZILO_TRIAL_MEMORY` | The most memory an update's trial build may hold, which `konzilo update` alone sets, to what the site gives its `builder`: a value given is not kept | [What a server sets](../compose/README.md#what-a-server-sets) |
 | `KONZILO_WEBHOOK_HOST` | The host Forgejo's webhook may reach | [What another arrangement sets](../compose/README.md#what-another-arrangement-sets) |
 | `KONZILO_PUBLIC_HOST`, `KONZILO_REDIRECT_HOSTS`, `KONZILO_ADMIN_HOST` | A server's public host, the names that lead to it, and the editor's host | [What a server sets](../compose/README.md#what-a-server-sets) |
 | `KONZILO_CERTIFICATE_EMAIL`, `KONZILO_CERTIFICATE_CA`, `KONZILO_CERTIFICATE_ROOTS_FILE` | A server's certificates and the CA they come from | [What a server sets](../compose/README.md#what-a-server-sets) |
@@ -233,7 +234,7 @@ Compose's own `--project-directory`, `COMPOSE_FILE` and `COMPOSE_ENV_FILES`, whi
 
 ### The konzilo command
 
-What `konzilo` does in a site's folder, and `new-site` where the site's folder goes, each subcommand with its options; `-h` or `--help` prints a usage, and `--version` the core's version. Its exit status is 0 where it did what was asked, 1 where it says in plain words why it will not, and 2 for a request it cannot take; `konzilo update` exits 3 where the new version did not come up and the previous one runs again, and 4 where bringing it back failed too, as `konzilo start` does where it brings back an update that did not finish, and 5 where the new version failed its trial and the site is as it was, and says on its standard output, where it exits 0, `updated` or `up to date` ([konzilo.js](../bin/konzilo.js), [Updating a site on a server](../compose/README.md#updating-a-site-on-a-server)).
+What `konzilo` does in a site's folder, and `new-site` where the site's folder goes, each subcommand with its options; `-h` or `--help` prints a usage, and `--version` the core's version. Its exit status is 0 where it did what was asked, 1 where it says in plain words why it will not, and 2 for a request it cannot take; `konzilo update` exits 3 where the new version did not come up and the previous one runs again, and 4 where bringing it back failed too, or waits for a person's word, since something saved could be lost by it, as `konzilo start` does where it brings back an update that did not finish, and 5 where the new version failed its trial and the site is as it was, and says on its standard output, where it exits 0, `updated` or `up to date` ([konzilo.js](../bin/konzilo.js), [Updating a site on a server](../compose/README.md#updating-a-site-on-a-server)).
 
 | Command | Options | What it does | Detail |
 |---|---|---|---|
@@ -373,7 +374,7 @@ A site's status address, `/_konzilo/health` on its admin host, which anyone may 
 | `build-late` | A build takes too long to run or to begin, or the site has no release | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0031](adr/0031-show-a-publish-within-a-minute-with-its-status-and-any-refusal.md) |
 | `schedule-late` | A scheduled moment passed without a build | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0031](adr/0031-show-a-publish-within-a-minute-with-its-status-and-any-refusal.md) |
 | `backup-late` | A backup is overdue for its destination's times | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0099](adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md) |
-| `backup-failed` | The last backup to a destination failed | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0099](adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md) |
+| `backup-failed` | The last backup to a destination failed, or none can be made | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0099](adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md) |
 
 ## The built-in templates
 

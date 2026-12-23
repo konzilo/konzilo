@@ -5,9 +5,15 @@
 // files and the image of the release to be tried, so that its commands and what they answer are kept
 // for as long as an earlier release may update to this one:
 //
-//   room [first]   whether a trial has room, as JSON { refused }, why not, or null; with `first`,
-//                  before the new version's images are fetched, which take room too
-//   build          the trial build, as a line of JSON for each thing it has to say: { copied: true }
+//   room [first] [archive] [bytes]
+//                  whether a trial has room, as JSON { refused, what, archive }: why not, and which
+//                  refusal it is, or null; with `first`, before the new version's images are
+//                  fetched, which take room too; and with `archive`, where the update's backup is an
+//                  archive on this disk, with about how much it takes, by the size of Forgejo's
+//                  data, which the container is given to read, for this alone, at /live/forgejo;
+//                  `bytes` is what the copies of the site's files take
+//   build [bytes]  the trial build, `bytes` what is written beside it on the same disk meanwhile, as
+//                  a line of JSON for each thing it has to say: { copied: true }
 //                  once the live site's builds are let go, and last { result }, as trialBuild() of
 //                  src/trial/build.js gives it with `refused`, why there was none though nothing is
 //                  wrong with the new version, else null, and `what`, which refusal it is
@@ -16,36 +22,42 @@
 //   loads          the data sources whose modules cannot be loaded from the live site's own prepared
 //                  code, as JSON, a list of names; by the release in use, so that what fails there
 //                  already is not held against the new one
+//   lacking        which of the addresses given on the standard input, as JSON, a list, the last build
+//                  of the trial's own neither has nor answers, as JSON, a list
 //   lost           whether the site's last build shows every post the trial proved, given on the
-//                  standard input as JSON, a file and its version each: a JSON list of what it lost
-//   hold           holds the saves for as long as it runs (src/backup/update-hold.js), and says
-//                  `held` once it does
+//                  standard input as JSON, as `build` gave it in `proven`: a JSON list of what it lost
+//   hold           holds the saves for as long as it runs, once the site's builds and backups are at
+//                  rest (src/backup/update-holder.js): says `held` once it does, and then answers each
+//                  line it is given by `whole`, or `broken` where the hold has not stood all the while
 //
 // `build` and `hold` end once their standard input does, so that neither outlives the command that
 // started it, however that ended.
 
 import { execFile } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { promisify } from 'node:util';
 
 import { commandTimeLimit } from '../src/arrangement.js';
+import { holdWhileAsked } from '../src/backup/update-holder.js';
 import { nodeOptions } from '../src/build/command.js';
+import { TRIAL_FOLDER } from '../src/build/proven.js';
 import { buildControl } from '../src/build/record.js';
 import { siteCommands, siteFolderIn } from '../src/build/site-commands.js';
-import { updateHold } from '../src/backup/update-hold.js';
 import { prepareSiteCode } from '../src/site-code.js';
 import { readSiteDescription } from '../src/site-description.js';
+import { lackingIn } from '../src/trial/addresses.js';
 import { NotTried, trialBuild } from '../src/trial/build.js';
 import { CopyRefused, pagesInUse } from '../src/trial/copy.js';
 import { handOver } from '../src/trial/hand-over.js';
-import { freeOn, noRoom, sizeOf } from '../src/trial/room.js';
+import { lostOn } from '../src/trial/lost.js';
+import { endedForRoom, freeOn, noRoom, sizeOf } from '../src/trial/room.js';
 import { unloadedSources } from '../src/trial/sources.js';
-import { lostSince } from '../src/trial/verdict.js';
 
 const run = promisify(execFile);
-const LIVE = { work: '/live/work', control: '/live/control', public: '/live/public' };
+const LIVE = { work: '/live/work', control: '/live/control', public: '/live/public', forgejo: '/live/forgejo' };
 const WORK = '/work';
 const SITE = '/site';
 // What the trial leaves for the hand-over: what its pages were made of, and when its copy was taken.
@@ -61,16 +73,18 @@ const endWithInput = () => {
   process.stdin.resume();
 };
 
-const room = (first) => {
+const release = () => {
   const pages = pagesInUse(LIVE.public);
-  return noRoom({
-    first,
-    copied: sizeOf(join(LIVE.work, 'source')) + sizeOf(siteFolderIn(LIVE.work)),
-    release: pages === null ? 0 : sizeOf(pages),
-    posts: Object.keys(buildControl(LIVE.control).record()?.posts ?? {}).length,
-    ...freeOn(WORK),
-  });
+  return pages === null ? 0 : sizeOf(pages);
 };
+const room = ({ first = false, archive = 0, files = 0 } = {}) => noRoom({
+  first,
+  archive,
+  copied: files + sizeOf(join(LIVE.work, 'source')) + sizeOf(siteFolderIn(LIVE.work)),
+  release: release(),
+  posts: Object.keys(buildControl(LIVE.control).record()?.posts ?? {}).length,
+  ...freeOn(WORK),
+});
 
 // The site's code prepared in the trial's work folder, NotTried where its packages could not be
 // fetched, which says nothing of the new version.
@@ -91,17 +105,24 @@ const configure = () => {
 };
 
 const COMMANDS = {
-  room: ([first]) => say({ refused: room(first === 'first') }),
+  room(words) {
+    const archive = words.includes('archive') ? sizeOf(LIVE.forgejo) + release() : 0;
+    const files = Number(words.find((word) => /^\d+$/.test(word)) ?? 0);
+    say({ refused: null, what: null, ...room({ first: words.includes('first'), archive, files }), archive });
+  },
 
-  async build() {
+  async build([beside = '0']) {
     endWithInput();
-    const refused = room(false);
-    if (refused) return say({ result: { refused, what: 'room' } });
+    const cramped = room({ archive: Number(beside) });
+    if (cramped) return say({ result: cramped });
     process.env.NODE_OPTIONS = nodeOptions(process.env.NODE_OPTIONS);
-    const limit = commandTimeLimit();
+    // Twice the time the live builder gives a command, since the trial weighs half as much as it
+    // while the processors are busy (compose.yaml).
+    const limit = 2 * commandTimeLimit();
     const folder = siteFolderIn(WORK);
     let since = null;
     let result;
+    const said = [];
     try {
       result = await trialBuild({
         work: WORK,
@@ -119,21 +140,35 @@ const COMMANDS = {
           since = Date.now();
           say({ copied: true });
         },
-        log: (words) => console.error(words),
+        log: (words) => {
+          said.push(words);
+          console.error(words);
+        },
       });
     } catch (error) {
       if (error instanceof NotTried) return say({ result: { refused: `the site's own packages could not be fetched for the trial build: ${error.message}`, what: 'packages' } });
       if (error instanceof CopyRefused) return say({ result: { refused: error.message, what: 'copy' } });
-      if (error.code === 'ENOSPC') return say({ result: { refused: 'the server\'s disk filled as the trial build ran', what: 'room' } });
+      const short = endedForRoom({ said: [String(error.stack)], ...freeOn(WORK) });
+      if (short) return say({ result: short });
       throw error;
     }
+    // One that failed as the server ran out of room says nothing of the new version.
+    const short = result.worse.length > 0 && endedForRoom({ said: [...said, JSON.stringify(result.worse)], ...freeOn(WORK) });
+    if (short) return say({ result: short });
     writeFileSync(RESULT, JSON.stringify({ made: result.made, since }));
     return say({ result: { refused: null, what: null, ...result } });
   },
 
   async 'hand-over'() {
     const { made, since } = JSON.parse(readFileSync(RESULT, 'utf8'));
-    if (made !== null) await handOver({ work: WORK, to: '/into', made, since });
+    if (made === null) return;
+    try {
+      await handOver({ work: WORK, to: '/into', control: LIVE.control, made, since });
+    } catch (error) {
+      // What of them was put there takes up room the switch may need.
+      rmSync(join('/into', `${TRIAL_FOLDER}.new`), { recursive: true, force: true });
+      throw error;
+    }
   },
 
   async loads() {
@@ -141,30 +176,36 @@ const COMMANDS = {
     say((await unloadedSources(described(folder), folder)).map(({ source }) => source));
   },
 
+  async lacking() {
+    say(lackingIn(pagesInUse(join(WORK, 'public')), JSON.parse(await text(process.stdin))));
+  },
+
   async lost() {
-    say(lostSince(JSON.parse(await text(process.stdin)), buildControl(LIVE.control).record()));
+    say(await lostOn(LIVE, JSON.parse(await text(process.stdin))));
   },
 
   async hold() {
-    endWithInput();
-    const hold = updateHold('/backup-control');
-    process.on('exit', () => hold.release());
-    for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
-    hold.renew();
-    setInterval(() => hold.renew(), 500);
-    process.stdout.write('held\n');
+    // A signal lets it go as the end of its input does.
+    const input = process.stdin.pipe(new PassThrough());
+    for (const signal of ['SIGTERM', 'SIGINT']) {
+      process.on(signal, () => {
+        process.stdin.unpipe(input);
+        input.end();
+      });
+    }
+    await holdWhileAsked({ folder: '/backup-control', builds: LIVE.control, input, say: (words) => process.stdout.write(`${words}\n`) });
   },
 };
 
 const [command, ...args] = process.argv.slice(2);
 if (!Object.hasOwn(COMMANDS, command)) {
-  console.error('usage: konzilo-trial room [first] | build | hand-over | loads | lost | hold');
+  console.error('usage: konzilo-trial room | build | hand-over | loads | lacking | lost | hold');
   process.exit(2);
 }
 try {
   await COMMANDS[command](args);
   // What the site's own code left running is not waited for.
-  if (command !== 'hold') process.stdout.write('', () => process.exit(0));
+  process.stdout.write('', () => process.exit(0));
 } catch (error) {
   console.error(`konzilo-trial: ${error.stack ?? error.message}`);
   process.exit(1);

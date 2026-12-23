@@ -224,7 +224,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Mass-deletion guard**: The stop of a build that would take more than half of a site's posts off it, or of a dataset's rows, and more than one, until confirmed by its code; a data source's run that would withdraw more than half of its posts, or remove more than half of a dataset's rows, is held in the same way until an Admin confirms it, which is also the build's yes for what it removes. _Avoid_: deletion limit.
 
-**Deploy**: Bringing a new version of a site repository's code to its live copy; never used for content. _Avoid_: publish, release.
+**Deploy**: Bringing a new version of a site repository's code to the site on its server; never used for content. _Avoid_: publish, release.
 
 **Release**: One complete set of a site's built static pages; the one its `current` link points to is what visitors get. _Avoid_: version, deployment.
 
@@ -510,7 +510,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **First Admin**: The person a server's settings name, whom the first start that finds no Admin invites by mail, as the *Users* page invites a colleague, so that nobody else can become a new server's Admin. _Avoid_: superuser, initial account, root user.
 
-**Install line**: The line that prepares a fresh Ubuntu server and installs a site on it, run as root, which each core release carries, signed, and whose SHA-256 the Compose guide at the release's tag gives, `konzilo-install.sh`: Docker with user namespaces, a firewall, the system's unattended updates, the account `konzilo` that owns the site, Konzilo's command, the site repository cloned or, where none is named, a site of the server's own made on the built-in templates, `server.env` written from its answers or its options, the release taken, the secrets, and the first start. _Avoid_: installer, bootstrap script, setup script.
+**Install line**: The line that prepares a fresh Ubuntu server and installs a site on it, run as root, which each core release carries, signed, and whose SHA-256 the Compose guide at the release's tag gives, `konzilo-install.sh`: Docker with user namespaces, a firewall, the system's unattended updates, the account `konzilo` that owns the site, Konzilo's command, the site repository cloned or, where none is named, a site of the server's own made on the built-in templates, `server.env` written from its answers or its options, the release taken, the secrets, the first start, and the update timer. _Avoid_: installer, bootstrap script, setup script.
 
 **Computer's script**: Konzilo's script for a developer's computer, `konzilo-computer.sh`, run as the person, never as root, on macOS or Linux, which each core release carries, signed, and whose SHA-256 the Compose guide at the release's tag gives: it checks Docker, running, with Compose v2, Node, npm and Git, says how to install what is missing and installs none of them, and installs the launcher for the person, without sudo, in a folder of theirs on their PATH. Unlike the install line, it prepares nothing of the machine. _Avoid_: installer, setup script, install line (the server's).
 
@@ -578,7 +578,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Pin**: One exact version of what the core is built from or runs, such as Node's or Forgejo's, with its digest where it has one, held in the core's `versions.env` alone. A site holds no pin: it names its major. _Avoid_: dependency.
 
-**Update**: A site's move to a later core release of the major its files name. On a developer's computer the launcher takes the newest release at a command; on an own server `konzilo update` takes it, with the commit the site repository's branch has moved to where the site follows one, after a backup, and brings the files and the release before back together where the new ones do not come up. A newer major waits for the site's files to name it, as `engines.konzilo`, which its developer changes, or, for a site on the built-in templates with no repository, its owner by `konzilo update --major`; an older one is never taken. _Avoid_: upgrade, deploy.
+**Update**: A site's move to a later core release of the major its files name. On a developer's computer the launcher takes the newest release at a command; on an own server the update timer takes it by itself, and `konzilo update` at a person's word, with the commit the site repository's branch has moved to where the site follows one, each after a trial build and a backup, and brings the files and the release before back together where the new ones do not come up. A newer major waits for the site's files to name it, as `engines.konzilo`, which its developer changes, or, for a site on the built-in templates with no repository, its owner by `konzilo update --major`; an older one is never taken. _Avoid_: upgrade, deploy.
 
 **Security fix**: A patch or a minor that fixes a vulnerability, which reaches a site as every later release of its major does: no rule of its own tells it apart. _Avoid_: hotfix.
 

@@ -104,9 +104,10 @@ const steps = (marks) => grouped(marks, ({ step }) => step).map(([step, each], a
 // A line for each file's setup and each its cleanup, in the order they came, with each step's
 // time, the steps of what a step is of, such as a version's images, together, and the time they
 // took, steps run beside each other counted once; and a line of both in all. No line where nothing
-// was timed.
+// was timed. A step of no file is not the server test's: the acceptance suite's, whose live run notes
+// its sign-ins in the same record.
 export function summaryOf(marks) {
-  const timed = marks.filter(({ mark }) => mark === 'step');
+  const timed = marks.filter(({ mark, file }) => mark === 'step' && file !== undefined);
   if (timed.length === 0) return [];
   const lines = grouped(timed, ({ file, part }) => `${file}, ${part}`).map(([name, each]) => {
     const parts = each.some(({ of }) => of)

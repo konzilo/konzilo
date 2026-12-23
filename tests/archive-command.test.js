@@ -249,6 +249,7 @@ test('reads the project as Compose resolves it, under a project name of its own'
     site: 'acme',
     volumes: { 'forgejo-data': 'acme-copy_forgejo-data', state: 'acme-copy_state' },
     images: { core: 'konzilo-builder:acme', forgejo: CONFIG.services.forgejo.image },
+    builder: { limit: null, memory: null },
     builds: false,
     forgejo: '17.0.2',
     hosts: ['localhost'],
@@ -261,6 +262,9 @@ test('reads the project as Compose resolves it, under a project name of its own'
   assert.equal(projectOf(server).local, false);
   // A checkout's Compose file builds the core's image, and a release's names it.
   assert.equal(projectOf({ ...CONFIG, services: { ...CONFIG.services, seed: { ...CONFIG.services.seed, build: { context: '/checkout' } } } }).builds, true);
+  // What a site's own Compose file gives its builder, which an update's trial gets too.
+  const given = { ...CONFIG.services.builder, mem_limit: '6442450944', environment: { ...CONFIG.services.builder.environment, KONZILO_COMMAND_TIME_LIMIT: '20m' } };
+  assert.deepEqual(projectOf({ ...CONFIG, services: { ...CONFIG.services, builder: given } }).builder, { limit: '20m', memory: '6442450944' });
   assert.throws(() => projectOf({ name: 'x', services: {} }), { name: 'ProjectRefusal', message: /not a Konzilo site/ });
 });
 

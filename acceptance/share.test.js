@@ -3,12 +3,17 @@
 // own build on the preview's host, holding the share's cookie for the share's own address alone, in
 // Chromium, Firefox and WebKit, whose handling of a cookie's name and path on http://localhost is
 // what differs (ADR 0002); the editor revokes it, and the next request gets 403. An editor then
-// makes a personal link for one address, which this local copy mails to its mailbox, as its mail
-// settings start; a browser with no session follows it, asks for a code, which reaches the mailbox
-// too, types it in and reads the draft, and the post's form names the opening. An Editor makes a link of her own and is told that the *Share links* page is an Admin's,
-// and the Admin finds every link there, the personal one with its recipient and opening, and
-// revokes the Editor's, which then answers 403. Neither the web server's log nor the service's
-// holds a link's secret, a personal link's code, a cookie or the post.
+// makes a personal link for one address, which the site mails to its mailbox, as its mail settings
+// start; a browser with no session follows it, asks for a code, which reaches the mailbox too,
+// types it in and reads the draft, and the post's form names the opening. An Editor makes a link of
+// their own and is told that the *Share links* page is an Admin's, and the Admin finds every link
+// there, the personal one with its recipient and opening, and revokes the Editor's, which then
+// answers 403. Neither the web server's log nor the service's holds a link's secret, a personal
+// link's code, a cookie or the post.
+//
+// The live run runs this file on a server too (PARTS in server/lib/live-part.js): a deadline
+// counted here goes through waits() (lib/waits.js), and a test that needs this machine says why by
+// machineNeeded() (lib/live-copy.js).
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -16,7 +21,7 @@ import { after, before, describe, test } from 'node:test';
 import { idOf } from '../src/demo-source.js';
 import { ENGINES, reported } from './lib/editor.js';
 import { mailsTo } from './lib/mailbox.js';
-import { machineNeeded, makeSite, openEditor, seeded, signIn } from './lib/site.js';
+import { makeSite, openEditor, seeded, signIn } from './lib/site.js';
 import { waits } from './lib/waits.js';
 
 const ID = 'a5a4e000000a';
@@ -26,9 +31,6 @@ const SLUG = 'a-shared-draft-of-the-harbours';
 // A share's build is a whole build of the site, which takes a while on a busy machine.
 const BUILT_WITHIN = 300_000;
 
-// Why what stands on a mail is skipped on a live copy.
-const MAILS = machineNeeded('its mail settings start at the mailbox a local copy alone has');
-
 describe('share links', () => {
   let site;
   let editor;
@@ -37,7 +39,9 @@ describe('share links', () => {
   const strangers = new Map();
   // The personal link as mailed, its code, and the cookie of the browser it opened in.
   let personal;
-  // Each mail to the personal link's address in this local copy's mailbox, oldest first.
+  // The share's cookie, named as a browser takes one over HTTPS alone where the preview is asked so.
+  const cookieName = () => (site.origin.preview.startsWith('https:') ? '__Secure-konzilo-share' : 'konzilo-share');
+  // Each mail to the personal link's address in the site's mailbox, oldest first.
   const mailed = () => mailsTo(site.origin.mail, 'adviser@example.org');
 
   before(async () => {
@@ -106,7 +110,7 @@ describe('share links', () => {
       const [id] = at.pathname.split('/').slice(2, 3);
       // The cookies the page's own address is sent, which a cookie for another path is not.
       const cookies = await context.cookies(page.url());
-      assert.deepEqual(cookies.map(({ name, path, httpOnly, sameSite, secure }) => ({ name, path, httpOnly, sameSite, secure })), [{ name: at.protocol === 'https:' ? '__Secure-konzilo-share' : 'konzilo-share', path: `/share/${id}/`, httpOnly: true, sameSite: 'Lax', secure: at.protocol === 'https:' }]);
+      assert.deepEqual(cookies.map(({ name, path, httpOnly, sameSite, secure }) => ({ name, path, httpOnly, sameSite, secure })), [{ name: cookieName(), path: `/share/${id}/`, httpOnly: true, sameSite: 'Lax', secure: at.protocol === 'https:' }]);
       // Nothing of it at the share's address without the cookie.
       assert.equal((await fetch(`${site.origin.preview}/share/${id}/${SLUG}/`)).status, 403);
     }, { timeout: BUILT_WITHIN + 60_000 });
@@ -114,8 +118,11 @@ describe('share links', () => {
 
   test('the editor revokes it, and the next request gets 403 in every engine', async () => {
     assert.ok(strangers.size > 0, 'a browser followed the link');
+    // The newest open link, the one made here, is the first; another may have ended before it.
+    const ended = editor.page.locator('[data-share="revoked"]');
+    const before = await ended.count();
     await editor.page.getByRole('button', { name: 'Revoke' }).first().click();
-    await editor.page.locator('[data-share="revoked"]').first().waitFor({ timeout: 30_000 });
+    await ended.nth(before).waitFor({ timeout: 30_000 });
     for (const [engine, { page }] of strangers) {
       const answer = await page.reload();
       assert.equal(answer.status(), 403, engine);
@@ -124,7 +131,7 @@ describe('share links', () => {
     }
   }, { timeout: 120_000 });
 
-  test('an editor makes a personal link for one address, which the service mails, here to the local mailbox', { skip: MAILS }, async () => {
+  test('an editor makes a personal link for one address, which the service mails', async () => {
     assert.ok(editor, 'the editor is open');
     await editor.page.reload();
     const kind = editor.page.getByRole('radio', { name: 'Personal link, for one e-mail address' });
@@ -144,7 +151,7 @@ describe('share links', () => {
     personal = { link: found[0] };
   }, { timeout: 180_000 });
 
-  test('a browser with no session types the code mailed to the address, and reads the draft, and the form names the opening', { skip: MAILS }, async () => {
+  test('a browser with no session types the code mailed to the address, and reads the draft, and the form names the opening', async () => {
     assert.ok(personal, 'a personal link was made');
     const browser = await ENGINES.chromium.launch();
     personal.browser = browser;
@@ -166,7 +173,7 @@ describe('share links', () => {
     const at = new URL(page.url());
     assert.match(at.pathname, new RegExp(`^/share/[A-Za-z0-9_-]{22}/${SLUG}/$`));
     const [cookie] = await context.cookies(page.url());
-    assert.equal(cookie.name, 'konzilo-share');
+    assert.equal(cookie.name, cookieName());
     assert.notEqual(cookie.value, personal.link.split('#')[1], 'the browser\'s own cookie, not the link\'s secret');
     personal.cookie = cookie.value;
 
@@ -175,7 +182,7 @@ describe('share links', () => {
     await editor.page.locator('[data-share-opening]').filter({ hasText: /^Opened \d/ }).waitFor({ timeout: 30_000 });
   }, { timeout: BUILT_WITHIN + 120_000 });
 
-  test('an Admin revokes an Editor\'s link on the Share links page, and it answers 403, while the Editor is told the page is an Admin\'s', { skip: MAILS }, async () => {
+  test('an Admin revokes an Editor\'s link on the Share links page, and it answers 403, while the Editor is told the page is an Admin\'s', async () => {
     assert.ok(personal?.cookie, 'a personal link was opened');
     // A secret posted as the page that loads nothing posts it: 303 while its link is open.
     const opening = (secret) => fetch(`${site.origin.preview}/share/`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `secret=${encodeURIComponent(secret)}` });
@@ -224,11 +231,11 @@ describe('share links', () => {
     assert.deepEqual(reported(editor.seen), { outside: [], refused: [], errors: [] });
   });
 
-  test('neither the web server\'s log nor the service\'s holds the secret, the cookie or the post', { skip: MAILS }, () => {
+  test('neither the web server\'s log nor the service\'s holds the secret, the cookie or the post', () => {
     assert.ok(link, 'a link was made');
     const logs = site.compose('logs', '--no-color', 'web', 'editors');
     const secret = link.split('#')[1];
-    for (const held of [secret, `konzilo-share=${secret}`, PATH, ID, TITLE, SLUG]) assert.ok(!logs.includes(held), held);
+    for (const held of [secret, `${cookieName()}=${secret}`, PATH, ID, TITLE, SLUG]) assert.ok(!logs.includes(held), held);
     // Nor a personal link's secret, its code or the cookie of the browser it opened in, which the
     // mailbox alone holds of the mails.
     assert.ok(personal?.cookie, 'a personal link was opened');

@@ -118,7 +118,45 @@ async function whatIsDown(server, state, { log, opening, command, replace }) {
   }
   if (down.length > 0) return down.map(({ said }) => said);
   const silent = await untilAnswered(server, state.hosts ?? server.hosts(), log);
-  return silent.length > 0 || !state.proven ? silent : server.trial.lost(at, state.proven);
+  return silent.length > 0 ? silent : lostOf(server, at, state.proven, log);
+}
+
+// What of the posts the trial proved, `proven`, null where it proved none, the first build by the
+// release in `at` lost on the server of `server`, a phrase each. Where that cannot be looked at, which
+// says nothing of the site, `log` says so, and nothing counts as lost.
+export async function lostOf(server, at, proven, log) {
+  if (!proven) return [];
+  try {
+    return await server.trial.lost(at, proven, log);
+  } catch (error) {
+    log(`whether the first build lost a post could not be looked at, so the new version stays: ${lastWords(error)}`);
+    return [];
+  }
+}
+
+// Lets go of the backup `backup` of an update that has passed, on the server of `server`, which
+// stays updated where that fails.
+export const letGoOf = (server, backup, log) => noteDown(() => server.forget(backup), `the backup taken before the update, ${shownBackup(backup)}, could not be let go of${backup.file ? ', and holds every secret of the site, so remove it by hand' : ''}`, log);
+
+// Whether Forgejo's or the service's data has moved since the update `state` began on the server of
+// `server`, so that the previous version cannot read it; false where that cannot be read.
+export function hasMoved(server, state) {
+  try {
+    return restoreChoice({ before: state.data, after: server.dataVersions() }).restore;
+  } catch {
+    return false;
+  }
+}
+
+// Throws an UpdateFailure, the site as `left` says, where bringing the previous version back over the
+// update `state` would lose what people may have saved, as lossRefused() asks about it.
+export function askedFirst(server, state, asking) {
+  try {
+    lossRefused(server, state, asking);
+  } catch (error) {
+    if (!(error instanceof UpdateRefusal)) throw error;
+    throw new UpdateFailure(error.message, { broughtBack: false });
+  }
 }
 
 // Refuses, for `command`, to bring the site's files back to those before the update `state`, which
@@ -142,19 +180,20 @@ function filesGoBack(server, state, { opening, command }) {
 // `server` where that would take the backup in over what people may have saved since: where the data
 // had moved forward, or where taking the backup in had begun, and not finished, on a site that has
 // run since. Not where the backup is taken in already, whole, nor where the site's web server has not
-// been up since the new version was stopped, since nothing is saved then (opened-since.js); where
-// that cannot be told, it refuses, and says why it cannot. `opening` is what is said of the update,
-// `down` what of its new version is not up, or null where it failed, which nothing finishes, as
-// nothing does one whose files are nowhere to be had. It says each way on, with the commands of each
-// as they are typed.
-function lossRefused(server, state, { opening, command, down }) {
-  const { backIn = null, stopped = false, web = null, at, inUse, version } = state;
+// been up since the new version was stopped, since nothing is saved then (opened-since.js), unless
+// the update's hold of the saves did not stand until then, `state.unheld`; where that cannot be
+// told, it refuses, and says why it cannot. `opening` is what is said of the update, `left` how it
+// leaves the site, and `down` what of its new version is not up, or null where it failed, which
+// nothing finishes, as nothing does one whose files are nowhere to be had. It says each way on, with
+// the commands of each as they are typed.
+function lossRefused(server, state, { opening, command, down, left = 'Nothing is changed' }) {
+  const { backIn = null, stopped = false, unheld = false, web = null, at, inUse, version } = state;
   const wasStopped = stopped || Boolean(backIn);
-  const opened = wasStopped ? server.openedSince(web) : null;
+  const opened = (wasStopped ? server.openedSince(web) : null) ?? (unheld ? { told: true, why: 'what they save was not held all the while' } : null);
   if (backIn?.done || (wasStopped && !opened)) return;
   const since = opened ? ` ${opened.told ? 'People may have saved on the site since' : 'Whether people have saved on the site since cannot be told'}: ${opened.why}.` : '';
   const refused = (why, ...first) => new UpdateRefusal([
-    `${opening}. Nothing is changed. ${why}`,
+    `${opening}. ${left}. ${why}`,
     ...first,
     ...(down && down !== NO_FILES ? [['To finish the update, and keep everything, put right what is not up, such as by konzilo compose start where a container has only stopped, and run:', command]] : []),
     [`To bring Konzilo ${inUse} back, and let go of what was saved, run:`, `${command} --replace`],
@@ -215,7 +254,7 @@ export async function resumeUpdate(server, { log, command: name, replace }) {
     if (!passed && state.version !== state.inUse) server.record(state.version);
     if (state.repository) server.git.follow();
     server.unmarkUpdate();
-    server.forget(state.backup);
+    letGoOf(server, state.backup, log);
     if (passed) {
       log(`an update to ${tried}, begun on this server, had passed before it stopped: the site runs it`);
       return null;
@@ -229,7 +268,8 @@ export async function resumeUpdate(server, { log, command: name, replace }) {
   if (!replace) lossRefused(server, state, { opening: why, command, down });
   log(`${why}: bringing Konzilo ${state.inUse}, at ${state.from.slice(0, 8)}, back`);
   if (state.version !== state.inUse) noteFailed(server, state.version, log, { files: state.to, why });
-  return { finished: false, state, opening, resetsFiles };
+  // What was not held is not asked about again, once it is said that it may be lost.
+  return { finished: false, state: state.unheld ? { ...state, unheld: false } : state, opening, resetsFiles };
 }
 
 // Writes down, by `write`, what bringing the previous version back goes on without, and says where it
@@ -251,15 +291,17 @@ export const noteFailed = (server, version, log, { files = null, by = 'start', w
 // site, `opening` what a failure's words open with: stops the new version, by the Compose files of
 // the release in `next`, the previous one's where it is not given, and marks that it has, and how
 // its web server then stands, by which a later start tells whether anything was saved from then on
-// (opened-since.js); waits for `down()`, which is told that the site is stopped; puts the previous commit back where `resetsFiles` says so, as where the update
-// had moved the site's files, and the folder's repository; reads how far forward Forgejo's and the
+// (opened-since.js); waits for `down(stopped)`, given what that mark says of it, whose error ends it
+// there; puts the previous commit back where `resetsFiles` says so, as where the update had moved the
+// site's files, and the folder's repository; reads how far forward Forgejo's and the
 // service's data moved since `state.data`; takes the backup in again where they had, marked in
 // `state.backIn`, { moved, done }, the parts that moved and whether it is all in, since a project
 // it is half taken into says nothing of its data; starts the previous version, and takes the mark
 // away; then gives `closing` what is said of the version that runs again. A step that fails leaves
-// the mark, so that the next start or update tries again, `resumed` where this one does, and throws
-// an UpdateFailure that says which, and the commands that finish it by hand.
-export async function bringBack(server, state, { log, opening, closing, next = server.core, resetsFiles = state.moved, resumed = false, down = async () => {} }) {
+// the mark, so that the next start or update tries again, and throws an UpdateFailure that says
+// which, and the commands that finish it by hand. `loses`: whether something may have been saved
+// since the backup, as where this is a later start or update, which is then said to be lost.
+export async function bringBack(server, state, { log, opening, closing, next = server.core, resetsFiles = state.moved, loses = false, down = async () => {} }) {
   const { git } = server;
   const { from, inUse, backup, moved, data } = state;
   const previous = server.core;
@@ -280,7 +322,7 @@ export async function bringBack(server, state, { log, opening, closing, next = s
     try {
       return await run();
     } catch (error) {
-      throw new UpdateFailure(`${opening}; and bringing ${was}, back failed as it ${doing}: ${lastWords(error).replace(/\.$/, '')}. Once that is put right, konzilo start ${again}. Or finish it by hand, as ${account} in the site's folder: ${left.map((step) => byHand[step]).join(', then ')}`, { broughtBack: false });
+      throw new UpdateFailure(`${opening}; and bringing ${was}, back failed as it ${doing}: ${lastWords(error).replace(/\.$/, '')}. Once that is put right, konzilo start ${again}. Or finish it by hand, as ${account} in the site's folder: ${left.map((step) => byHand[step]).join(', then ')}`, { broughtBack: false, why: lastWords(error) });
     }
   };
   // How the web server stands, each time anew, since what was saved before that was let go of.
@@ -292,7 +334,7 @@ export async function bringBack(server, state, { log, opening, closing, next = s
     }, 'how the web server stands, now that it is stopped, could not be read, so where this is stopped too, a later start may ask about what was saved since the update', log);
     noteDown(() => server.markUpdate({ ...state, ...stopped }), `that Konzilo ${state.version} is stopped could not be marked, so where this is stopped too, a later start may ask about what was saved since the update`, log);
   }, ['stop', 'back', 'restore', 'up']);
-  await down();
+  await down(stopped);
   await stepBack('brought the previous commit back', () => {
     if (resetsFiles) git.reset(from);
     if (state.repository) git.unname();
@@ -304,8 +346,8 @@ export async function bringBack(server, state, { log, opening, closing, next = s
     if (choice.restore) backIn = { moved: choice.moved, done: false };
   }
   const parts = backIn && partsSaid(backIn.moved);
-  // What a site that ran on meanwhile loses, where this is a later start or update.
-  const lost = resumed && state.at ? `what was saved after it was taken, at ${state.at},` : null;
+  // What a site that ran on meanwhile loses, as where this is a later start or update.
+  const lost = loses && state.at ? `what was saved after it was taken, at ${state.at},` : null;
   if (backIn && !backIn.done) {
     log(`taking the backup in again, ${shownBackup(backup)}, since ${parts} data had moved forward, which Konzilo ${inUse} cannot read${lost ? `: ${lost} is lost` : ''}`);
     await stepBack('took the backup in again', async () => {
@@ -319,7 +361,8 @@ export async function bringBack(server, state, { log, opening, closing, next = s
     server.up(previous, { recreate: moved });
   } catch (error) {
     const still = server.failing(previous).map(({ said }) => said);
-    throw new UpdateFailure(`${opening}, and Konzilo ${inUse} did not come up again either: ${(still.length > 0 ? still : [lastWords(error)]).join('; ').replace(/\.$/, '')}. The backup taken before the update is ${shownBackup(backup)}. Once that is put right, run ${byHand.up}, as ${account} in the site's folder, which ${again}`, { broughtBack: false });
+    const why = (still.length > 0 ? still : [lastWords(error)]).join('; ').replace(/\.$/, '');
+    throw new UpdateFailure(`${opening}, and Konzilo ${inUse} did not come up again either: ${why}. The backup taken before the update is ${shownBackup(backup)}. Once that is put right, run ${byHand.up}, as ${account} in the site's folder, which ${again}`, { broughtBack: false, why });
   }
   server.unmarkUpdate();
   return closing(`${was}, runs again${backIn ? `, with the site as the backup taken before the update held it, since ${parts} data had moved forward${lost ? `, so that ${lost} is gone` : ''}${backup.withoutRelease ? ', but with no release in use, which the backup left out, so that the site answers only once a build has made one' : ''}` : ', with its data as it was, which had not moved forward'}; the backup taken before the update is ${shownBackup(backup)}`);
