@@ -325,18 +325,20 @@ A server the line prepared takes Konzilo's new versions by itself ([ADR 0013](..
 | `tell` | Nothing | The site's Admins, by mail, once of each version that waits |
 | `off` | Nothing. The timer does not run, and nothing asks for a new version | Nobody |
 
-To see or change the mode:
+On the server, the first command says the mode, and the second sets it, to `take`, `tell` or `off`:
 
-1. Sign in to the server.
-2. Run `sudo -u konzilo -i sh -c 'cd site && konzilo auto-update'`, which says the mode, or with `take`, `tell` or `off` after `auto-update`, which sets it.
+```bash
+sudo -u konzilo -i sh -c 'cd site && konzilo auto-update'
+sudo -u konzilo -i sh -c 'cd site && konzilo auto-update tell'
+```
 
 The command writes `KONZILO_AUTO_UPDATE` in the site's `server.env`, and the server starts or stops the timer as that file changes, so writing the setting there by hand does the same. The line, run again, leaves the mode as it is.
 
 **When.** A minor is taken between 03:00 and 05:00 in the server's time, or within the hours `KONZILO_AUTO_UPDATE_WINDOW` names ([The update timer's settings](#the-update-timers-settings)). `timedatectl` says the server's time zone, and `sudo timedatectl set-timezone Europe/Stockholm` sets it. A minor that waits for the night holds no patch back. A new major is never taken by itself: the Admins are told of it once, and it waits for the site's developer to name it in the site's files, or, on a site of the server's own on the built-in templates, for `konzilo update --major <major>`. Below 1.0.0 the minor is the major, so there only a patch is taken.
 
-**How.** As `konzilo update --release-only` does it, the site's files left as they are, and so with a backup first, a trial beside the site, and the version before brought back where the new one does not come up ([Updating a site on a server](#updating-a-site-on-a-server)). A version that failed on the site is not tried again until a newer one is out or the site's files change; `konzilo update` tries it whenever you ask. A site that is stopped is left alone until it runs. While a command such as `konzilo update` runs on the site, the timer goes away until the next time, and while the timer's own update runs, such a command says so and changes nothing.
+**How.** As `konzilo update --release-only` does it, the site's files left as they are, and so with a trial beside the site and a backup first, and the version before brought back where the new one does not come up ([Updating a site on a server](#updating-a-site-on-a-server)). A version that failed on the site is not tried again until a newer one is out or the site's files change; `konzilo update` tries it whenever you ask. A site that is stopped is left alone until it runs. While a command such as `konzilo update` runs on the site, the timer leaves the site alone until its next run, and while the timer's own update runs, such a command says so and changes nothing.
 
-**The mails** go to every Admin who can sign in, in the language of the site's editor, through the mail server that `server.env` names for Forgejo:
+**The mails** go to every Admin who can sign in, in the language of the site's editor, through the mail server that `server.env` names for Forgejo. Each begins with what the reader has to do, if anything:
 
 | When | What it says |
 | --- | --- |

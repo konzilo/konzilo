@@ -1,6 +1,7 @@
 // The mails the update timer sends a site's Admins (ADR 0013), in the site's interface language (ADR
-// 0066), for an owner who is no developer: each says what happened, whether anything must be done,
-// and what happens next, and names a command only where one is needed, for whoever runs the server.
+// 0066), for an owner who is no developer: each says what the reader has to do, if anything, first,
+// then what happened and what happens next, in no word of the server's own, and gives a command only
+// where one is needed, for whoever runs the server.
 // Why a trial beside the site failed is said as the *Publishing* page says why a post or a build
 // was refused (src/refusals.js); any other reason is the server's own words, in English, and said
 // to be. No mail holds a stack trace: the server's log has it.
@@ -101,16 +102,17 @@ export function updateMail(kind, { language: given, site, from, version, worse =
   const why = reasons.length > 0 ? [`${say('updateMail.why')}\n${reasons.map((line) => `- ${line}`).join('\n')}`] : own ? [`${say('updateMail.whyServer')}\n- ${own}`] : [];
   const command = (name) => `  ${commands[name]}`;
   const news = say('updateMail.news', { link: `${NEWS}${version}` });
-  const notAgain = [...why, say('updateMail.nothingToDoFailed'), say('updateMail.sooner'), command('update')];
+  const notAgain = [...why, say('updateMail.notAgain'), say('updateMail.sooner'), command('update')];
+  // Each its subject, then its paragraphs, what the reader has to do first.
   const mails = {
-    kept: () => [say('updateMail.keptSubject'), say('updateMail.kept'), say('updateMail.nothingToDo'), news],
-    failed: () => [say('updateMail.failedSubject'), say('updateMail.failed'), ...notAgain],
-    broughtBack: () => [say('updateMail.broughtBackSubject'), say('updateMail.broughtBack'), ...notAgain],
-    down: () => [say('updateMail.downSubject'), say('updateMail.down'), say('updateMail.downDo'), command('log'), say('updateMail.downNext'), ...why],
-    waits: () => [say('updateMail.waitsSubject'), say('updateMail.waits'), say('updateMail.waitsDo'), command('update'), news],
-    major: () => [say('updateMail.majorSubject'), say('updateMail.major'), ...(builtIn ? [say('updateMail.majorBuiltIn'), command('major')] : [say('updateMail.majorDeveloper')]), news],
-    stuck: () => [say('updateMail.stuckSubject'), say('updateMail.stuck'), say(STUCK[what] ?? 'updateMail.stuckOther'), ...why, say('updateMail.stuckNext')],
-    interrupted: () => [say('updateMail.interruptedSubject'), say('updateMail.interrupted'), ...why, say('updateMail.interruptedDo'), command('start')],
+    kept: () => [say('updateMail.keptSubject'), say('updateMail.nothingToDo'), say('updateMail.kept'), news],
+    failed: () => [say('updateMail.failedSubject'), say('updateMail.asBefore'), say('updateMail.failed'), ...notAgain],
+    broughtBack: () => [say('updateMail.broughtBackSubject'), say('updateMail.asBefore'), say('updateMail.broughtBack'), ...notAgain],
+    down: () => [say('updateMail.downSubject'), say('updateMail.downDo'), command('log'), say('updateMail.down'), say('updateMail.downNext'), ...why],
+    waits: () => [say('updateMail.waitsSubject'), say('updateMail.waitsDo'), command('update'), say('updateMail.waits'), news],
+    major: () => [say('updateMail.majorSubject'), ...(builtIn ? [say('updateMail.majorBuiltInDo'), command('major'), say('updateMail.majorBuiltIn')] : [say('updateMail.majorDeveloperDo'), say('updateMail.majorDeveloper')]), news],
+    stuck: () => [say('updateMail.stuckSubject'), say(STUCK[what] ?? 'updateMail.stuckOther'), say('updateMail.stuck'), ...why, say('updateMail.stuckNext')],
+    interrupted: () => [say('updateMail.interruptedSubject'), say('updateMail.interruptedDo'), command('start'), say('updateMail.interrupted'), ...why],
   };
   const [subject, ...paragraphs] = mails[kind]();
   return { subject, text: `${[...paragraphs, say('updateMail.from')].join('\n\n')}\n`, language };

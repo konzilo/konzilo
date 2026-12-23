@@ -126,7 +126,7 @@ test('tells the Admins at once why a new version failed its trial, and does not 
 test('tells the Admins where the version before was brought back, and where it could not be, which fails the run', async (t) => {
   const back = given(t, { ...PATCH, update: new UpdateFailure('did not come up', { broughtBack: true }) });
   const { status, told } = await back.at('14:20');
-  assert.deepEqual([status, told], [0, ['example.org is back on Konzilo 1.4.2']]);
+  assert.deepEqual([status, told], [0, ['example.org: the update to Konzilo 1.4.3 was undone']]);
   const down = given(t, { ...PATCH, update: () => {
     down.site.runs = false;
     throw new UpdateFailure('did not come up, nor did the one before', { broughtBack: false });
@@ -184,10 +184,10 @@ test('writes a mail that cannot be sent in the journal, goes on, and tries again
 
 test('tells in the mode tell of each release that waits, once, and takes nothing', async (t) => {
   const { site, at } = given(t, { ...PATCH, settings: { KONZILO_AUTO_UPDATE: 'tell' } });
-  assert.deepEqual((await at('03:30')).told, ['New version for example.org: Konzilo 1.4.3']);
+  assert.deepEqual((await at('03:30')).told, ['example.org: Konzilo 1.4.3 is ready to install']);
   assert.deepEqual(await at('03:35'), { status: 0, did: ['asked'], told: [], said: '' });
   site.releases = ['1.5.0', ...site.releases];
-  assert.deepEqual((await at('03:40')).told, ['New version for example.org: Konzilo 1.5.0']);
+  assert.deepEqual((await at('03:40')).told, ['example.org: Konzilo 1.5.0 is ready to install']);
   assert.equal(site.inUse, '1.4.2');
 });
 
