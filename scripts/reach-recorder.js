@@ -199,9 +199,10 @@ export const copying = (argv, cwd, roots) => {
 const MANIFEST = new Set(['package.json', 'package-lock.json']);
 
 // Code of the core that reads the core only to hash it, by the script that runs it and the
-// function's frame: the builder's name for the site's code as it stands, which tells one build
-// from the next in a run, and says nothing of what the run's outcome rests on.
-const FINGERPRINTS = { 'bin/konzilo-builder.js': /^at codeOf \(/ };
+// function's frame: the name for the site's code as it stands, the builder's and a trial build's
+// (src/build/site-commands.js), which tells one build from the next in a run, and says nothing of
+// what the run's outcome rests on.
+const FINGERPRINTS = { 'bin/konzilo-builder.js': /^at codeOf \(/, 'bin/konzilo-trial.js': /^at codeOf \(/ };
 
 function start(folder) {
   const roots = rootsOf(process.env.KONZILO_REACH_ROOTS);
