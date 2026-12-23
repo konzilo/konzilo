@@ -57,14 +57,14 @@ const having = (ended, how) => Object.keys(ended).filter((key) => ended[key].sta
 test('skips, where the update within the major failed, its second test, the rollback, the restore and every test after them, and none of the install\'s checks', () => {
   const ended = site(['the update within the major']);
   assert.deepEqual(having(ended, 'failed'), ['the update within the major']);
-  assert.deepEqual(having(ended, 'skipped'), ['nothing newer to update to', 'the rollback', 'the backup', 'the restore', 'another account', 'the newer major', 'the repository named later', 'the data source']);
+  assert.deepEqual(having(ended, 'skipped'), ['the pages of the trial', 'nothing newer to update to', 'the rollback', 'the backup', 'the restore', 'another account', 'the newer major', 'the repository named later', 'the data source']);
   assert.equal(ended['the data source'], 'skipped: it stands on the repository named later, which was skipped since the update within the major failed');
   assert.deepEqual(having(ended, 'passed'), Object.keys(SITE_TESTS).filter((key) => SITE_TESTS[key].stage === 'install'));
 });
 
 test('skips, where one of the install\'s checks failed, only what stands on it', () => {
   assert.deepEqual(having(site(['the firewall', 'the admin path']), 'skipped'), [], 'nothing stands on either');
-  assert.deepEqual(having(site(['the image published']), 'skipped'), []);
+  assert.deepEqual(having(site(['the image published', 'the pages of the trial']), 'skipped'), []);
   const later = Object.keys(SITE_TESTS).filter((key) => SITE_TESTS[key].stage !== 'install');
   assert.deepEqual(having(site(['the post published in chromium']), 'skipped'), ['the image published', ...later]);
   assert.deepEqual(having(site(['the first Admin']), 'skipped'), ['the post published in chromium', 'the image published', ...later]);

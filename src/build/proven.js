@@ -31,12 +31,19 @@ export const TRIAL_MADE = 'made.json';
 // Astro's cache in the site's code (build.js).
 export const ASTRO_CACHE = 'node_modules/.astro';
 
+// The parts of a build's fingerprint, in the order they are looked at, each as the builder's log names
+// it.
+const PARTS = { content: 'the content', code: 'the code', origin: 'the address', launched: 'the launch', sources: 'the data sources' };
+
 // `work`: the builder's work folder. `siteFolder`: the site's code in it. `code`: what names that
-// code. Gives { warm(), take(fingerprint), forget() }: `warm()` puts what the trial added to Astro's
-// cache in the builder's own, where it was built by the same code; `take(fingerprint)` gives the
-// folder of the pages, or null where there are none of that fingerprint; and `forget()` removes all,
-// each folder first named otherwise, in one step, so that a hand-over that runs meanwhile finds all of
-// what it has put there gone, or none.
+// code. Gives { warm(), look(fingerprint), forget() }: `warm()` puts what the trial added to Astro's
+// cache in the builder's own, where it was built by the same code. `look(fingerprint)` gives null
+// where no pages are handed over, else { pages, word, why }: `pages` the folder of the pages, or null
+// where they are not of that fingerprint; `word` what the build log says of them, `taken`, or the
+// first part of the fingerprint that differs, or `broken` where what was handed over cannot be read;
+// and `why`, in words, why they are not taken. `forget()` removes all, each folder first named
+// otherwise, in one step, so that a hand-over that runs meanwhile finds all of what it has put there
+// gone, or none.
 export function provenPages({ work, siteFolder, code }) {
   const folder = join(work, TRIAL_FOLDER);
   const made = () => {
@@ -51,7 +58,14 @@ export function provenPages({ work, siteFolder, code }) {
       if (made()?.code !== code || !existsSync(join(folder, TRIAL_CACHE))) return;
       await cp(join(folder, TRIAL_CACHE), join(siteFolder, ASTRO_CACHE), { recursive: true, preserveTimestamps: true });
     },
-    take: (fingerprint) => (JSON.stringify(made()?.fingerprint) === JSON.stringify(fingerprint) && existsSync(join(folder, TRIAL_PAGES)) ? join(folder, TRIAL_PAGES) : null),
+    look(fingerprint) {
+      if (!existsSync(folder)) return null;
+      const of = made()?.fingerprint;
+      if (!of || !existsSync(join(folder, TRIAL_PAGES))) return { pages: null, word: 'broken', why: 'they could not be read' };
+      const differs = [...new Set([...Object.keys(PARTS), ...Object.keys(fingerprint), ...Object.keys(of)])].filter((part) => JSON.stringify(of[part]) !== JSON.stringify(fingerprint[part]));
+      if (differs.length === 0) return { pages: join(folder, TRIAL_PAGES), word: 'taken' };
+      return { pages: null, word: differs[0], why: `they were made of something else than this build is: ${differs.map((part) => PARTS[part] ?? part).join(', ')}` };
+    },
     forget() {
       for (const name of existsSync(work) ? readdirSync(work) : []) {
         if (name !== TRIAL_FOLDER && name !== TRIAL_MAKING && !name.startsWith(TRIAL_GOING)) continue;

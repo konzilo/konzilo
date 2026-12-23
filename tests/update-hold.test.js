@@ -118,12 +118,12 @@ test('holds the saves once the site\'s builds and backups are at rest, answers w
 // an hour at the most, with every save held.
 test('waits for a backup that has collected and is still sent to a destination, before it holds the saves', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-hold-'));
+  const input = new PassThrough();
   try {
     const [builds, backups] = ['build-control', 'backup-control'].map((name) => join(folder, name));
     mkdirSync(backups);
     const state = (trying) => writeFileSync(join(backups, 'state.json'), JSON.stringify({ destinations: [{ number: 1, trying: null }, { number: 2, trying }] }));
     state(new Date().toISOString());
-    const input = new PassThrough();
     let done;
     const held = new Promise((say) => {
       done = holdWhileAsked({ folder: backups, builds, input, say, every: 5 });
@@ -135,6 +135,7 @@ test('waits for a backup that has collected and is still sent to a destination, 
     input.end();
     await done;
   } finally {
+    input.end();
     rmSync(folder, { recursive: true, force: true });
   }
 });
