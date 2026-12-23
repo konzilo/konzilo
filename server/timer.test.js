@@ -52,8 +52,10 @@ const SITE = 'site';
 const ADMIN = { login: 'adam', name: 'Adam Admin', email: 'adam@example.org' };
 const UNITS = { timer: 'konzilo-auto-update.timer', service: 'konzilo-auto-update' };
 const MINUTE = 60_000;
-// The longest between two ticks, with what a tick itself takes.
+// The longest between two ticks, with what a tick itself takes; and from the timer's start to its
+// first, since the server's own second is counted from the next whole five minutes.
 const TICK = 6 * MINUTE;
+const FIRST_TICK = TICK + 5 * MINUTE;
 // The longest an update by the timer may take from its release's publishing: a tick, and the update.
 const UPDATE = 40 * MINUTE;
 const site = PLACES.site;
@@ -113,7 +115,7 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
   const ticks = async (many) => {
     for (let left = many; left > 0; left -= 1) {
       const last = await quiet(`systemctl show -p InactiveEnterTimestampMonotonic --value ${UNITS.service}`);
-      await until('the timer\'s next tick', async () => (await quiet(`systemctl show -p InactiveEnterTimestampMonotonic --value ${UNITS.service}`)) !== last, TICK, 5000);
+      await until('the timer\'s next tick', async () => (await quiet(`systemctl show -p InactiveEnterTimestampMonotonic --value ${UNITS.service}`)) !== last, FIRST_TICK, 5000);
     }
   };
   // The images of the core's that Docker holds on the server, by their digests.
