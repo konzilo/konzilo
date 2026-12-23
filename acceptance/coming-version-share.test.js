@@ -15,7 +15,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, reported } from './lib/editor.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
 
 // A share's build is a whole build of the site, which takes a while on a busy machine.
@@ -294,6 +294,11 @@ describe('a share link of a coming version', () => {
     assert.equal(new URL(page.url()).href, `${site.origin.site}${ADDRESS}`);
     assert.equal((await get(`${site.origin.site}/documents/the-coming-figures.pdf`)).status, 200, 'and the document it names is public with it');
   }, { timeout: 900_000 });
+
+  test('the editor asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
+    assert.ok(editor, 'the Admin is signed in');
+    assert.deepEqual(reported(editor.seen), { outside: [], refused: [], errors: [] });
+  });
 
   test('neither the web server\'s log nor the service\'s holds the secret, the cookie or the coming version', () => {
     assert.ok(link, 'a link was made');

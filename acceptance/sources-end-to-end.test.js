@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { errorsMet, reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -235,6 +236,10 @@ describe('a data source from its settings to a published page', () => {
     await go(page, `#/collections/reports/entries/${path.replace(/^reports\/|\.md$/g, '')}`);
     await page.getByText('This post comes from the data source Distributor, and only that source changes it.').first().waitFor({ timeout: 30_000 });
     assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).count(), 0, 'no Save');
+    // The service refuses an Editor the sources, which the editor asks for each time it loads, and
+    // anyone the form's lock, by which the form knows whose it is.
+    const refusals = ['sources', 'sources', `locks/${encodeURIComponent(path.replace(/\.md$/, ''))}`].map((asked) => `403 ${site.origin.admin}/_konzilo/${asked}`);
+    assert.deepEqual(errorsMet(ebba.seen), refusals);
     await go(page, '#/collections/reports');
   }, { timeout: 180_000 });
 
@@ -281,10 +286,9 @@ describe('a data source from its settings to a published page', () => {
     }
   }, { timeout: 360_000 });
 
-  test('asks nothing outside this copy of the site, and breaks no policy', () => {
+  test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
     for (const session of [anna, ebba]) {
-      assert.deepEqual(session.seen.outside, []);
-      assert.deepEqual(session.seen.refused, []);
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     }
   });
 });
