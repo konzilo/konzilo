@@ -139,7 +139,9 @@ describe('sites on servers of their own, raised from the release before', { skip
     execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `${server}-key`, '-f', key]);
     const { ipv4 } = await timer.time('setup', 'servers', () => making.server(server, readFileSync(`${key}.pub`, 'utf8').trim(), { ipv6: false }));
     await timer.time('setup', 'names', () => making.point(Object.values(names), ipv4));
-    const remote = one.remote = remoteServer({ address: ipv4, key, knownHosts: join(work, 'known_hosts'), log });
+    // A list of known hosts of each server's own: where the lab has room for one at a time, the later is
+    // often given the address of the earlier, whose key it does not have.
+    const remote = one.remote = remoteServer({ address: ipv4, key, knownHosts: `${key}-known_hosts`, log });
     await timer.time('setup', 'servers', () => remote.reachable());
     await remote.run(`mkdir -p -m 0700 ${PLACES.test} && mkdir -p -m 0755 ${PLACES.shared} && install -d -m 0777 ${DESTINATION}`, { quiet: true });
     await remote.write(`${PLACES.shared}/server-test.yaml`, ['services:', ...standInMail({ page: '127.0.0.1:8025:8025' }), '  backup:', '    volumes:', `      - ${DESTINATION}:/destination`, ''].join('\n'));
