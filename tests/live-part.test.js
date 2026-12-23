@@ -9,9 +9,9 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { liveCopyOf } from '../acceptance/lib/live-copy.js';
+import { liveCopyOf, THROWAWAY } from '../acceptance/lib/live-copy.js';
 import { siteNames } from '../server/lib/certificates.js';
-import { copyFor, leftOutLine, PARTS, runPart } from '../server/lib/live-part.js';
+import { copyFor, leftOutLine, markThrowaway, PARTS, runPart } from '../server/lib/live-part.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 
@@ -25,7 +25,7 @@ describe('the live run', () => {
       name: 'site',
       names: siteNames('r1.example.org'),
       address: '192.0.2.7',
-      operator: ['ssh', 'root@192.0.2.7'],
+      asOperator: ['ssh', 'root@192.0.2.7'],
       ports: { browsers: 4001, mail: 4002 },
       roots: ['/roots/one.pem'],
     })));
@@ -35,13 +35,20 @@ describe('the live run', () => {
   test('names the server test\'s site to the suite as a live copy, whose every host is over HTTPS', () => {
     const read = liveCopyOf({ KONZILO_LIVE_COPY: file });
     assert.deepEqual(read.origins, { site: 'https://r1.example.org', admin: 'https://cms.r1.example.org', git: 'https://git.cms.r1.example.org', preview: 'https://preview.cms.r1.example.org' });
-    assert.deepEqual([read.name, read.address, read.operator, read.roots], ['site', '192.0.2.7', ['ssh', 'root@192.0.2.7'], ['/roots/one.pem']]);
+    assert.deepEqual([read.name, read.address, read.asOperator, read.roots], ['site', '192.0.2.7', ['ssh', 'root@192.0.2.7'], ['/roots/one.pem']]);
     assert.deepEqual([read.browsers, read.mailbox], ['ws://127.0.0.1:4001/', 'http://127.0.0.1:4002']);
     assert.match(read.compose, /^cd \/srv\/konzilo\/site && .*konzilo compose$/);
   });
 
+  test('marks its own server as a throwaway one made for the site it names to the suite', async () => {
+    const written = [];
+    await markThrowaway({ write: async (path, text) => { written.push([path, JSON.parse(text)]); } }, { name: 'site', names: siteNames('r1.example.org') });
+    const { name, origins } = liveCopyOf({ KONZILO_LIVE_COPY: file });
+    assert.deepEqual(written, [[THROWAWAY, { name, origins }]]);
+  });
+
   test('gives a copy of the production CA no roots, since every system trusts them, and a password no other run has', () => {
-    const given = { name: 'site', names: siteNames('r1.example.org'), address: '192.0.2.7', operator: ['ssh'], ports: { browsers: 1, mail: 2 }, roots: [] };
+    const given = { name: 'site', names: siteNames('r1.example.org'), address: '192.0.2.7', asOperator: ['ssh'], ports: { browsers: 1, mail: 2 }, roots: [] };
     const [one, other] = [copyFor(given), copyFor(given)];
     assert.equal('roots' in JSON.parse(JSON.stringify(one)), false);
     assert.ok(one.password.length >= 20);

@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { THROWAWAY } from '../../acceptance/lib/live-copy.js';
 import { COMPOSE, PLACES } from './prepare.js';
 
 const IN_COMPOSE = { file: 'acceptance/compose.test.js', suite: 'a site in Compose' };
@@ -34,15 +35,24 @@ export const PARTS = Object.freeze([
 // 725 on a server of the type the budgets were set on, asked over the internet.
 export const WITHIN = 1200;
 
-// What KONZILO_LIVE_COPY's file holds of the server test's site `name`, at its `names`, by host, on
-// the server at `address`, which `operator`, a command and its arguments, reaches: `ports` lead
-// here to the browsers' and the mailbox's there, and `roots` are the files of the CA's roots, none
-// where every system trusts it. The people the suite adds have a password of this copy's own.
-export const copyFor = ({ name, names, address, operator, ports, roots }) => ({
+// The site named `name` at its `names`, by host, as a live copy's file and its server's mark say it.
+const siteOf = ({ name, names }) => ({
   name,
   origins: Object.fromEntries(['site', 'admin', 'git', 'preview'].map((host) => [host, `https://${names[host]}`])),
+});
+
+// Marks the server of `remote`, which this run made, as a throwaway one made for the site `name` at
+// its `names`: without that mark the suite runs against no server (acceptance/lib/live-site.js).
+export const markThrowaway = (remote, { name, names }) => remote.write(THROWAWAY, JSON.stringify(siteOf({ name, names })));
+
+// What KONZILO_LIVE_COPY's file holds of the server test's site `name`, at its `names`, by host, on
+// the server at `address`, which `asOperator`, a command and its arguments, reaches: `ports` lead
+// here to the browsers' and the mailbox's there, and `roots` are the files of the CA's roots, none
+// where every system trusts it. The people the suite adds have a password of this copy's own.
+export const copyFor = ({ name, names, address, asOperator, ports, roots }) => ({
+  ...siteOf({ name, names }),
   mailbox: `http://127.0.0.1:${ports.mail}`,
-  operator,
+  asOperator,
   compose: `cd ${PLACES.site} && ${COMPOSE}`,
   password: randomBytes(18).toString('base64url'),
   address,

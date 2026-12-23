@@ -70,7 +70,7 @@ import { handedReleases, inputOf, THIS, VERSIONS } from './lib/candidate.js';
 import { siteNames } from './lib/certificates.js';
 import { budgetContent } from './lib/content.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
-import { copyFor, leftOutLine, PARTS, runPart, WITHIN } from './lib/live-part.js';
+import { copyFor, leftOutLine, markThrowaway, PARTS, runPart, WITHIN } from './lib/live-part.js';
 import { heldBy, lookupsLine, lookupsOf } from './lib/lookups.js';
 import { asOwner, compose, COMPOSE, install, PLACES, reached, upload } from './lib/prepare.js';
 import { changeOf, heldBack, READ, readingsOf } from './lib/readings.js';
@@ -231,6 +231,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       await setup('names', () => making.point(Object.values(names), server.ipv4));
       remote = remoteServer({ address: server.ipv4, key: join(work, 'key'), knownHosts: join(work, 'known_hosts'), log });
       await setup('server', () => remote.reachable());
+      await markThrowaway(remote, { name: SITE, names });
       await remote.run(`mkdir -p -m 0700 ${PLACES.test} && mkdir -p -m 0755 ${PLACES.shared}`, { quiet: true });
       // The stand-in SMTP server, the server's own Compose file, which server.env names.
       await remote.write(`${PLACES.shared}/server-test.yaml`, ['services:', ...standInMail({ page: '127.0.0.1:8025:8025' }), ''].join('\n'));
@@ -447,7 +448,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
         await serverBrowsers(remote, core, ROOTS);
         const ports = { browsers: await freePort(), mail: await freePort() };
         tunnel = await remote.tunnel({ [ports.browsers]: 3000, [ports.mail]: 8025 });
-        writeFileSync(copy, JSON.stringify(copyFor({ name: SITE, names, address: server.ipv4, operator: remote.operator, ports, roots: ROOTS })), { mode: 0o600 });
+        writeFileSync(copy, JSON.stringify(copyFor({ name: SITE, names, address: server.ipv4, asOperator: remote.asOperator, ports, roots: ROOTS })), { mode: 0o600 });
       });
     }, { timeout: 4_800_000 });
 
