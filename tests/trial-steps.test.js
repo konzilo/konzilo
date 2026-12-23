@@ -220,7 +220,7 @@ test('builds within the time and the memory the site gives its builder, and look
   const { trial, asked } = trialWith({ 'trial room': line({ refused: null, archive: 5000 }), 'trial build': built(), web: '' }, { archive: true });
   assert.equal(await trial.room(), null);
   assert.deepEqual(await trialWith({ 'trial room': line({ refused: 'too little memory', what: 'memory' }) }).trial.room(), { refused: 'too little memory', what: 'memory' });
-  assert.deepEqual([asked[0].release, asked[0].words, asked[0].options.volumes], ['now', ['trial', 'room', 'first', 'archive'], ['site_forgejo-data:/live/forgejo:ro']]);
+  assert.deepEqual([asked[0].release, asked[0].words, asked[0].options.volumes], ['now', ['trial', 'room', 'first', 'archive', '4096'], ['site_forgejo-data:/live/forgejo:ro']]);
   await trial.build('next', { to: null });
   assert.deepEqual(asked[1].words, ['trial', 'build', '5000'], 'the copy of Forgejo\'s data stays out of reach of the site\'s own code');
   assert.equal(asked[1].options.volumes, undefined);
@@ -228,13 +228,15 @@ test('builds within the time and the memory the site gives its builder, and look
   const without = trialWith({ 'trial room': line({ refused: null }) });
   await without.trial.room();
   await without.trial.room({ held: true });
-  assert.deepEqual(without.asked.map(({ words, options }) => [words, options.volumes]), [[['trial', 'room', 'first'], []], [['trial', 'room'], []]], 'and the images counted only where they are yet to be fetched');
+  assert.deepEqual(without.asked.map(({ words, options }) => [words, options.volumes]), [[['trial', 'room', 'first', '4096'], []], [['trial', 'room', '4096'], []]], 'and the images counted only where they are yet to be fetched');
 });
 
-test('counts the files it is to lay beside the site\'s folder into the room, and refuses where they cannot be laid', async () => {
+// A large file someone left in the folder, such as an export, is taken as the live builder takes it.
+test('counts the site\'s files into the room, those it is to lay beside the folder twice, and refuses where they cannot be laid', async () => {
   const { trial, asked } = trialWith({ 'trial room': line({ refused: null }) });
   await trial.room({ laid: true });
-  assert.deepEqual(asked[0].words, ['trial', 'room', 'first', '4096'], 'the one file, by the disk\'s blocks');
+  await trial.room();
+  assert.deepEqual(asked.map(({ words }) => words), [['trial', 'room', 'first', '8192'], ['trial', 'room', 'first', '4096']], 'the one file, by the disk\'s blocks');
   const refused = async (git, what, words) => {
     const { trial: one, asked: none } = trialWith({}, { git });
     await assert.rejects(one.whole(() => one.build('next', { to: commit }), assert.fail), (error) => {
