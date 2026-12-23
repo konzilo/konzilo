@@ -17,7 +17,11 @@
 // may have happened: the build looks for itself, so a request here decides nothing, and needs no
 // secret. Everything an editor asks goes by what Forgejo says of the one asking, each time. Each
 // of the Admin's pages but *Personal data* is a module of its own, which owns its paths and answers
-// them as answers.js does; this routes each request to it.
+// them as answers.js does; this routes each request to it. And the site's status address, which
+// anyone may read, says whether all is well with the site, and nothing of its content (ADR 0003).
+
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { ADMINS_TEAM } from '../build/roles.js';
 import { publishStatus, wentOutAs } from '../build/status.js';
@@ -42,6 +46,7 @@ import { feedsPage } from './feeds-admin.js';
 import { sourcesPage } from './sources-admin.js';
 import { sourceRecords } from './source-records.js';
 import { sourcesFailing } from './sources-shown.js';
+import { failingChecks, STATUS_ADDRESS, statusAnswer } from './status-address.js';
 import { backupShown } from './backup-shown.js';
 import { isAdminsForm, isForm, isTab, lockTable } from './locks.js';
 import { mailPage } from './mail-admin.js';
@@ -147,7 +152,9 @@ const PICTURE_HOLDS = 3600;
 // revisions, a deleted entry's last revision and what a form opened before the code changed saves
 // to the shape of the code in use (ADR 0091), or null where the service runs none. `backup()`: how
 // the site's backup stands, as backup-shown.js's backupStateIn() reads it, or null (ADR 0099).
-export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), mailbox = null, ownServer = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, steps = null, backup = () => null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
+// `programs()`: since when each program of the site has not answered, as status-address.js's
+// programWatch() gives it.
+export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), mailbox = null, ownServer = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, steps = null, backup = () => null, programs = () => ({}), now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // When the service started, from which a data source that has never succeeded is counted stale.
   const started = now();
   const bringing = bringInTries();
@@ -839,10 +846,23 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     }
   };
 
+  // What the site's status address says (ADR 0003), from what is recorded alone: nobody is asked
+  // anything, Forgejo neither, for a request anyone may make.
+  const answerStatus = statusAnswer({
+    failing: () => failingChecks({
+      now: now().getTime(),
+      builds: { ...control.since(), last: control.last(), released: releases === null || existsSync(join(releases, 'current')) },
+      programs: programs(),
+      backup: backup(),
+    }),
+    now: () => now().getTime(),
+  });
+
   return {
     async request(incoming, outgoing) {
       const { pathname, searchParams } = new URL(incoming.url, 'http://service');
       if (pathname === '/health') return answerJson(outgoing, 200, { ok: true });
+      if (pathname === STATUS_ADDRESS) return answerStatus(incoming, outgoing);
       if (pathname === '/webhook') {
         if (incoming.method !== 'POST') return answerJson(outgoing, 405, {});
         incoming.resume();

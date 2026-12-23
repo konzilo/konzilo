@@ -84,6 +84,11 @@ function codeOf(site, core) {
   return hash.digest('hex');
 }
 
+// That it has started, and how long it waits for a command, before anything that takes time, for the
+// site's status address to tell a build that takes too long by (src/service/status-address.js).
+const control = buildControl('/control');
+control.noteStart(limit);
+
 // The site's code as it now is, with its dependencies installed only when what they are installed
 // from has changed.
 await prepareSiteCode(work);
@@ -100,7 +105,6 @@ await run(process.execPath, ['/konzilo/bin/konzilo-cms.js', SITE_FOLDER, '/admin
 // (ADR 0005).
 const workers = renderWorkers();
 const environment = { PATH: process.env.PATH, HOME, ASTRO_TELEMETRY_DISABLED: '1', KONZILO_ORIGIN: origin, ...threadPool(), ...(workers === null ? {} : { [RENDER_WORKERS]: String(workers) }), ...launchedOf(process.env) };
-const control = buildControl('/control');
 const live = releases('/public');
 const source = sourceRepository({ remote: `${FORGEJO}/${repository}.git`, folder: join(work, 'source'), access });
 const content = contentRepository({ remote: `${FORGEJO}/${repository.split('/')[0]}/content.git`, folder: `${SITE_FOLDER}/content`, access });

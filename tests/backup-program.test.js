@@ -50,10 +50,11 @@ function standIn({ fails = null, sending = () => {} } = {}) {
   };
 }
 
-// The program over `environment`'s destinations, its time `clock.now`, which each sleep moves on.
-function programOver(environment, { restic, archive, made = join(folder, `made-${Math.random()}`), rounds = 10, recall = () => null } = {}) {
+// The program over `environment`'s destinations, its time `clock.now`, `at` as it is made, which each
+// sleep moves on.
+function programOver(environment, { restic, archive, made = join(folder, `made-${Math.random()}`), rounds = 10, recall = () => null, at = '2026-12-17T02:58:00Z' } = {}) {
   const { destinations, refusals } = backupDestinations({ KONZILO_BACKUP_KEY_FILE: '/run/secrets/backup-key', ...environment });
-  const clock = { now: Date.parse('2026-12-17T02:58:00Z') };
+  const clock = { now: Date.parse(at) };
   const said = [];
   const states = [];
   let left = rounds;
@@ -215,6 +216,47 @@ test('remembers a failed backup across a restart, warning at its start and telli
   assert.deepEqual(states[0].destinations[0].last, remembered.destinations[0].last);
   assert.equal(states[0].destinations[1].failing, null);
   assert.equal(states.at(-1).destinations[0].failing, null, 'until a backup there succeeds');
+});
+
+// By `due`, the site's status address tells a backup overdue, though the program that was to make it
+// is gone or has started again since (service/status-address.js).
+test('says when the backup after the last one is due, a time that passed while the program did not run among them, and that one runs while it does', async () => {
+  const due = (states, at) => states.at(at).destinations.map((one) => one.due);
+  const restic = { 1: standIn() };
+  const first = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic, rounds: 4 });
+  await first.program.run();
+  assert.deepEqual(due(first.states, 0), ['2026-12-17T03:00:00.000Z'], 'the first time after it was first told of the destination');
+  const [running] = first.states.find(({ destinations }) => destinations[0].trying).destinations;
+  assert.deepEqual([running.trying, running.due], ['2026-12-17T03:00:00.000Z', '2026-12-17T03:00:00.000Z']);
+  assert.deepEqual([first.states.at(-1).destinations[0].trying, ...due(first.states, -1)], [null, '2026-12-18T03:00:00.000Z']);
+
+  // Started again two nights on, having missed one, and never having made one at the second.
+  const missed = structuredClone(first.states.at(-1));
+  missed.destinations.push({ ...structuredClone(first.states[0].destinations[0]), number: 2, destination: 's3:s3.example.com/b' });
+  const later = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic: { 1: standIn(), 2: standIn() }, rounds: 0, recall: () => missed, at: '2026-12-19T09:00:00Z' });
+  await later.program.run();
+  assert.deepEqual(due(later.states, -1), ['2026-12-18T03:00:00.000Z', '2026-12-17T03:00:00.000Z']);
+  assert.equal(later.states.at(-1).destinations[0].next, '2026-12-20T03:00:00.000Z', 'and backs up at its next time all the same');
+});
+
+test('counts a destination\'s times anew where its level\'s times have changed, and keeps a backup that only waits due when it was', async () => {
+  const before = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic: { 1: standIn() }, rounds: 4 });
+  await before.program.run();
+  const hourly = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_1_LEVEL: 'extended' }, { restic: { 1: standIn() }, rounds: 0, recall: () => before.states.at(-1), at: '2026-12-17T14:30:00Z' });
+  await hourly.program.run();
+  assert.equal(hourly.states.at(-1).destinations[0].due, '2026-12-17T15:00:00.000Z');
+
+  const states = async (reason) => {
+    const archive = async () => {
+      throw new CollectRefusal(reason, 'not now');
+    };
+    const { program, states: said } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic: { 1: standIn() }, archive, rounds: 8 });
+    await program.run();
+    assert.equal(said.at(-1).destinations[0].failing.reason, reason);
+    return said.at(-1).destinations[0].due;
+  };
+  assert.equal(await states('building'), '2026-12-17T03:00:00.000Z');
+  assert.equal(await states('held'), '2026-12-18T03:00:00.000Z', 'one that was tried and failed');
 });
 
 // Runs of the backup's program beside one another, the backup at its time and one asked for by
