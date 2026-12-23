@@ -1,12 +1,15 @@
 // The live copy the acceptance suite runs against in place of a site of its own in Compose
 // (acceptance/lib/live-copy.js, ADR 0014): the file KONZILO_LIVE_COPY names, what is refused in it,
-// how a test says that it needs the machine, and which addresses a browser may open there.
+// how a test says that it needs the machine, which addresses a browser may open there, and how long
+// a test waits there (acceptance/lib/waits.js).
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { liveCopyOf, machineNeeded, opensOn } from '../acceptance/lib/live-copy.js';
 
@@ -95,4 +98,53 @@ test('a browser opens a local copy\'s hosts at any local name, as it goes by any
   assert.equal(opens(new URL('http://acme.localhost:4001/')), true);
   assert.equal(opens(new URL('http://localhost:4002/')), true);
   assert.equal(opens(new URL('https://acme.example/')), false);
+});
+
+// What a test file of the suite says, `lines` after its import of the suite's waits: on this machine
+// in a process of its own, and on a live copy as `npm run acceptance` runs it: the status it ends
+// with, and what it wrote.
+const ACCEPTANCE = fileURLToPath(new URL('../scripts/acceptance.js', import.meta.url));
+const suiteSays = (lines, environment, { as = environment.KONZILO_LIVE_COPY ? [ACCEPTANCE] : [] } = {}) => new Promise((resolve) => {
+  const file = join(folder, `suite-${made += 1}.test.mjs`);
+  writeFileSync(file, [
+    'import assert from \'node:assert/strict\';',
+    'import { createServer } from \'node:http\';',
+    'import { describe, test } from \'node:test\';',
+    `import { until, waits } from ${JSON.stringify(fileURLToPath(new URL('../acceptance/lib/waits.js', import.meta.url)))};`,
+    `import { request } from ${JSON.stringify(import.meta.resolve('playwright-core'))};`,
+    'const pause = (ms) => new Promise((go) => setTimeout(go, ms));',
+    ...lines,
+  ].join('\n'));
+  const { NODE_TEST_CONTEXT: context, KONZILO_LIVE_COPY: given, ...env } = process.env;
+  const child = spawn(process.execPath, [...as, file], { env: { ...env, ...environment }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let said = '';
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => { said += chunk; });
+  child.on('close', (status) => resolve({ status, said }));
+});
+
+// Each wait's own limit, and what takes longer than it and less than three times as long.
+const WAITS = {
+  'a state waited for': ['const begun = Date.now();', 'await until(\'a moment\', () => Date.now() - begun > 1500, { within: 1000 });'],
+  'a deadline a test counts itself': ['assert.ok(waits(1000) > 1500);'],
+  'a test\'s own limit': ['test(\'slow\', { timeout: 1000 }, () => pause(1500));'],
+  'the limit of a test in a suite': ['describe(\'a suite\', () => { test(\'slow\', { timeout: 1000 }, () => pause(1500)); });'],
+  'a wait of Playwright\'s': [
+    'const server = createServer((asked, answer) => setTimeout(() => answer.end(\'late\'), 1500)).listen(0, \'127.0.0.1\');',
+    'await new Promise((go) => server.once(\'listening\', go));',
+    'const api = await request.newContext();',
+    'try { await api.get(`http://127.0.0.1:${server.address().port}/`, { timeout: 1000 }); } finally { await api.dispose(); server.closeAllConnections(); server.close(); }',
+  ],
+};
+for (const [what, lines] of Object.entries(WAITS)) {
+  test(`${what} is three times as long on a live copy, and as long as it says on this machine`, async () => {
+    const [here, there] = await Promise.all([suiteSays(lines, {}), suiteSays(lines, named(COPY))]);
+    assert.notEqual(here.status, 0, `on this machine it holds: ${here.said}`);
+    assert.equal(there.status, 0, there.said);
+  });
+}
+
+test('a file of the suite run against a live copy by Node alone is refused, since its tests\' limits would be this machine\'s', async () => {
+  const { status, said } = await suiteSays(['test(\'any\', () => {});'], named(COPY), { as: [] });
+  assert.notEqual(status, 0);
+  assert.match(said, /npm run acceptance/);
 });
