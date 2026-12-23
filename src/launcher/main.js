@@ -214,7 +214,7 @@ export async function launch({ args, cwd, env, say }) {
   const server = Boolean(site?.server || env.KONZILO_ON_SERVER === '1');
   // Asked before anything of a release's is taken into this account's own store, or run.
   const does = site?.server ? doesToSite(args) : null;
-  const refused = does === 'changes' ? refusedToOther(site.folder, args) : null;
+  const refused = ['changes', 'timer'].includes(does) ? refusedToOther(site.folder, args) : null;
   if (refused) throw new LauncherRefusal(refused);
   const given = { ...env, KONZILO_STORE: store };
   if (site) given.KONZILO_SITE_DIR = site.folder;

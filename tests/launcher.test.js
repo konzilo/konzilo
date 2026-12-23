@@ -501,7 +501,7 @@ describe('in a server\'s site, by another account than the one that owns its fol
   test('refuses each command that changes the site before it takes a release, writing nothing in the account\'s home, and gives the whole command to run', async () => {
     const home = join(folder, 'home-another');
     mkdirSync(home);
-    for (const args of [['start', '--replace'], ['update'], ['import', '--replace', 'site.konzilo'], ['restore', '--replace'], ['restore', '--', '--list'], ['eject']]) {
+    for (const args of [['start', '--replace'], ['update'], ['import', '--replace', 'site.konzilo'], ['restore', '--replace'], ['restore', '--', '--list'], ['eject'], ['auto-update', 'off'], ['auto-update']]) {
       const refused = await launch(args, { cwd: live, env: { ...ANOTHER, HOME: home, KONZILO_RELEASE_ADDRESS: address.address } });
       assert.equal(refused.status, 1, refused.stderr);
       assert.equal(refused.stderr, `konzilo: konzilo ${args[0]} runs as the account that owns the site's folder, ${username}, so nothing is changed: run it so:\n  sudo -u ${username} -i sh -c 'cd ${live} && konzilo ${args.join(' ')}'\n`);
