@@ -246,19 +246,31 @@ test('fails a version that reads a post nobody has touched as none to show, thou
   assert.deepEqual((await trialOf(it, { reads })).said, ['articles/aaaaaaaaaaaa.md, which the live site shows, is no longer there']);
 });
 
-test('fails a version that alone refuses a menu the live site takes', async () => {
+// Has the last save of `it` be an Admin's, as the role check learned it, without which the site takes no
+// change of its settings.
+function byAdmin(it) {
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: join(it.at, 'writing'), encoding: 'utf8', env: ENV }).trim();
+  writeFileSync(join(it.live.work, 'roles/admins.json'), '["admin"]');
+  writeFileSync(join(it.live.work, 'roles/pushers.json'), JSON.stringify({ [commit]: 'admin' }));
+}
+
+test('fails a version that alone refuses the settings an Admin saved, and passes it where the live site refuses them too', async () => {
   const it = await liveSite(LIVE);
-  const reads = ({ refusals }) => refusals.push({ file: 'menus/main.json', entry: 2, reason: 'it leads nowhere', message: 'menus/main.json: refused' });
-  assert.deepEqual((await trialOf(it, { reads })).said, ['menus/main.json, which the live site takes, is refused: it leads nowhere']);
+  const reads = ({ refusals }) => refusals.push({ file: 'settings.json', setting: 'colours', reason: 'the setting is not one the site has', message: 'settings.json: refused' });
+  it.save({ 'settings.json': '{}' });
+  await it.build();
+  assert.deepEqual(it.control.record().refusals.map(({ file }) => file), ['settings.json']);
+  assert.deepEqual((await trialOf(it, { reads })).said, []);
+  byAdmin(it);
+  await it.build();
+  assert.deepEqual(it.control.record().refusals, []);
+  assert.deepEqual((await trialOf(it, { reads })).said, ['settings.json, which the live site takes, is refused: the setting is not one the site has']);
 });
 
 test('passes a version where a post has since become the page for addresses not found', async () => {
   const it = await liveSite(LIVE);
   it.save({ 'settings.json': JSON.stringify({ notFound: { page: 'bbbbbbbbbbbb' } }) });
-  // An Admin's choice.
-  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: join(it.at, 'writing'), encoding: 'utf8', env: ENV }).trim();
-  writeFileSync(join(it.live.work, 'roles/admins.json'), '["admin"]');
-  writeFileSync(join(it.live.work, 'roles/pushers.json'), JSON.stringify({ [commit]: 'admin' }));
+  byAdmin(it);
   await it.build({ astro: breaks('Card.astro: Expected ">"') });
   const trial = await trialOf(it);
   assert.equal(existsSync(join(trial.work, 'site/content/not-found.md')), true);
