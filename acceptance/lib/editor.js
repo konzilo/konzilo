@@ -103,6 +103,9 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone = HE
       if (message.type() !== 'error') return;
       const text = message.text();
       if (closing && /downloadable font: download failed .*status=2152398850 /.test(text)) return;
+      // Sveltia's viewport says how a phone's keyboard takes its room, a key WebKit does not know,
+      // and which WebKit on Linux, as a live copy's browsers are, reports and WebKit on macOS does not.
+      if (/^Viewport argument key "interactive-widget" not recognized/.test(text)) return;
       if (/content.security.policy|refused to/i.test(text)) into.refused.push(text);
       else if (!/^Failed to load resource/.test(text)) {
         into.errors.push(text);

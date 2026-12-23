@@ -1824,7 +1824,7 @@ describe('a site in Compose', () => {
     });
 
     // An original is private, and becomes public only through the intake and a build (ADR 0022).
-    test('gives nobody without a login an original from Git LFS, by any address it has', async () => {
+    test('gives nobody without a login an original in Git LFS, by any address it has', async () => {
       const { path: original } = (await api(`${repository()}/contents/media`)).find(({ name }) => /\.(?:jpe?g|png|webp)$/.test(name));
       const signedIn = { authorization: `token ${token}` };
       const pointer = await (await get(`${site.origin.git}/api/v1${repository()}/raw/${original}`, { headers: signedIn })).text();
@@ -1832,17 +1832,15 @@ describe('a site in Compose', () => {
       const size = Number(/^size (\d+)$/m.exec(pointer)[1]);
       const at = `${site.origin.git}/${site.name}/source`;
       const lfs = { method: 'POST', headers: { accept: 'application/vnd.git-lfs+json', 'content-type': 'application/vnd.git-lfs+json' }, body: JSON.stringify({ operation: 'download', transfers: ['basic'], objects: [{ oid, size }] }) };
-      const byAddress = {
-        'its object': [`${at}.git/info/lfs/objects/${oid}`],
-        'a download asked for': [`${at}.git/info/lfs/objects/batch`, lfs],
-        'its file': [`${at}/media/branch/main/${original}`],
-        'its file by the API': [`${site.origin.git}/api/v1${repository()}/media/${original}`],
-      };
-      for (const [what, [address, init]] of Object.entries(byAddress)) {
-        const answer = await get(address, { redirect: 'manual', ...init });
+      for (const [what, address, init] of [['the object', `${at}.git/info/lfs/objects/${oid}`], ['a download of it', `${at}.git/info/lfs/objects/batch`, lfs]]) {
+        const answer = await get(address, init);
         assert.ok([401, 404].includes(answer.status), `${what} without a login: ${answer.status}`);
       }
-      const held = await get(byAddress['its file by the API'][0], { headers: signedIn });
+      const page = await get(`${at}/media/branch/main/${original}`, { redirect: 'manual' });
+      assert.deepEqual([page.status, page.headers.get('location')], [303, '/user/login'], 'its file leads to the sign-in');
+      const byApi = `${site.origin.git}/api/v1${repository()}/media/${original}`;
+      assert.ok([401, 403, 404].includes((await get(byApi)).status), 'its file by the API');
+      const held = await get(byApi, { headers: signedIn });
       assert.equal(held.status, 200, 'it is there, for who may read it');
       assert.equal((await held.arrayBuffer()).byteLength, size);
     });
