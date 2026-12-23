@@ -1,0 +1,114 @@
+// When a gate owes the live run and the exit test, the runs on a throwaway server (scripts/live-run.js,
+// ADR 0014): by the paths a merge changes, once for each change, and started only where the
+// environment names a lab.
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, test } from 'node:test';
+
+import { liveRunFor, owedBy, owedSince } from '../scripts/live-run.js';
+
+const LAB = { KONZILO_TEST_SERVERS: 'hetzner', KONZILO_TEST_DNS: 'cloudns' };
+
+test('a change to what runs on a server owes both, naming what changed', () => {
+  for (const path of ['compose/server.yaml', 'compose/web/Caddyfile', 'compose/seed/seed.js', 'acceptance/lib/site.js', 'server/site.test.js', 'server/lib/lab.js', 'src/archive/export.js']) {
+    const { live, exit } = owedBy([path, 'src/cms/index.js']);
+    assert.deepEqual(live, { owed: true, why: `it changes ${path}` });
+    assert.deepEqual(exit, live);
+  }
+});
+
+test('a change to anything else owes neither', () => {
+  for (const paths of [[], ['src/cms/index.js', 'acceptance/share.test.js', 'tests/compose.test.js', 'docs/adr/0014-x.md', 'versions.env', 'composer.json', 'site-template/files/site.css']]) {
+    assert.deepEqual(owedBy(paths).live, { owed: false, why: 'nothing it changes is in compose/, acceptance/lib/, server/ or src/archive/' });
+    assert.equal(owedBy(paths).exit.owed, false);
+  }
+});
+
+test('prose and the accepted vulnerabilities owe neither, wherever they are, since no run on a server reads them', () => {
+  assert.equal(owedBy(['compose/README.md', 'server/roots/README.md', 'compose/accepted-vulnerabilities.json']).live.owed, false);
+});
+
+test('many paths are said by the first three and how many more', () => {
+  assert.equal(owedBy(['compose/a', 'compose/b', 'compose/c', 'server/d', 'server/e']).live.why, 'it changes compose/a, compose/b, compose/c and 2 more');
+});
+
+const OWED = { owed: true, why: 'it changes compose/server.yaml' };
+
+test('a gate starts the live run where it is owed and the environment names a lab', () => {
+  const { run, said } = liveRunFor({ owed: OWED, environment: LAB });
+  assert.equal(run, true);
+  assert.match(said, /compose\/server\.yaml/);
+});
+
+test('with no lab a gate says that the live run is owed and by which command, and starts none', () => {
+  for (const environment of [{}, { KONZILO_TEST_SERVERS: 'hetzner' }, { KONZILO_TEST_DNS: 'cloudns' }]) {
+    const { run, said } = liveRunFor({ owed: OWED, environment });
+    assert.equal(run, false);
+    assert.match(said, /owed/);
+    assert.match(said, /npm run server -- --focus live/);
+    assert.match(said, /compose\/server\.yaml/);
+  }
+});
+
+test('on a release\'s commit a gate starts none, and says that the release\'s server test runs it', () => {
+  const { run, said } = liveRunFor({ owed: OWED, environment: LAB, release: true });
+  assert.equal(run, false);
+  assert.match(said, /release's server test/);
+});
+
+test('a gate that owes no live run starts none, with a lab or without', () => {
+  const owed = owedBy([]).live;
+  assert.equal(liveRunFor({ owed, environment: LAB }).run, false);
+  assert.match(liveRunFor({ owed, environment: LAB }).said, /no live run/);
+});
+
+// A repository whose `main` a branch has left, with what each commit changes.
+const folder = mkdtempSync(join(tmpdir(), 'konzilo-live-run-'));
+after(() => rmSync(folder, { recursive: true, force: true }));
+const git = (...args) => execFileSync('git', ['-c', 'user.name=A test', '-c', 'user.email=test@konzilo.invalid', ...args], { cwd: folder, encoding: 'utf8' }).trim();
+const commit = (files) => {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
+  git('add', '--all');
+  git('commit', '--quiet', '--message', 'A change');
+  return git('rev-parse', 'HEAD');
+};
+git('init', '--quiet', '--initial-branch=main');
+commit({ 'compose/seed/seed.js': 'export const a = 1;\n', 'src/cms/index.js': 'export const b = 1;\n' });
+git('checkout', '--quiet', '-b', 'work');
+
+test('what is owed is owed by what the branch changes since main, a change to comments alone left out', () => {
+  const comment = commit({ 'compose/seed/seed.js': '// Said better.\nexport const a = 1;\n', 'src/cms/index.js': 'export const b = 2;\n' });
+  assert.equal(owedSince({ cwd: folder, head: comment }).live.owed, false);
+  const change = commit({ 'compose/seed/seed.js': '// Said better.\nexport const a = 2;\n' });
+  assert.deepEqual(owedSince({ cwd: folder, head: change }).live, { owed: true, why: 'it changes compose/seed/seed.js' });
+
+  // A live run that passed on the branch settles what came before it, and nothing after it.
+  const runs = [{ kind: 'live', commit: change, passed: true }];
+  const elsewhere = commit({ 'src/cms/index.js': 'export const b = 3;\n' });
+  assert.deepEqual(owedSince({ cwd: folder, head: elsewhere, runs }).live, { owed: false, why: `the live run passed on ${change.slice(0, 8)}, and nothing it is owed for changed since` });
+  assert.equal(owedSince({ cwd: folder, head: elsewhere, runs: [{ ...runs[0], passed: false }] }).live.owed, true, 'one that failed settles nothing');
+  const again = commit({ 'compose/seed/seed.js': '// Said better.\nexport const a = 3;\n' });
+  assert.equal(owedSince({ cwd: folder, head: again, runs }).live.owed, true);
+  // The exit test has a pass of its own.
+  assert.equal(owedSince({ cwd: folder, head: elsewhere, runs }).exit.owed, true);
+});
+
+test('a live run on another line of commits settles nothing here', () => {
+  const head = git('rev-parse', 'HEAD');
+  git('checkout', '--quiet', '-b', 'aside', 'main');
+  const aside = commit({ 'compose/other.js': 'export const c = 1;\n' });
+  assert.equal(owedSince({ cwd: folder, head, runs: [{ kind: 'live', commit: aside, passed: true }] }).live.owed, true);
+});
+
+test('where git cannot tell what changed, both are owed', () => {
+  const { live, exit } = owedSince({ cwd: folder, head: 'no-such-commit' });
+  assert.deepEqual([live.owed, exit.owed], [true, true]);
+  assert.match(live.why, /cannot be told/);
+});
