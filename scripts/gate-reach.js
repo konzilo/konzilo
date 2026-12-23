@@ -137,8 +137,9 @@ const ancestors = (path) => {
 
 // What of `changes`, as [{ status, path, version, gate, effect }] from the commit a file passed on,
 // the file's `reach` takes: { always, reached }, `always` the changes no measure reaches, `reached`
-// the paths its run reached. A change with no effect is taken by none. A path changed is reached where the run reached it, or a folder throughout that
-// holds it; a path added or removed also where the run listed or looked at a folder that holds it.
+// the paths its run reached. A change with no effect is taken by none. A path changed is reached
+// where the run reached it, or a folder throughout that holds it; a path added or removed also where
+// the run listed or looked at a folder that holds it.
 export function reachedBy(reach, changes) {
   const files = new Set(reach.files);
   const lists = new Set(reach.lists);
