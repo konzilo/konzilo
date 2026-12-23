@@ -103,7 +103,7 @@ export function lostIn(before, after, { names = null, brought = {} } = {}) {
 }
 
 // The same of the site's backup, as raise/lib/backed-up.js reads it before and after: each destination,
-// its level and its times, and the snapshots its key opened there. A snapshot taken since is no loss.
+// its level and when it is due, and the snapshots its key opened there. A snapshot taken since is no loss.
 export function backupLost(before, after) {
   if (before.length === 0) throw provesNothing('backup destination');
   const called = ({ destination }) => `the backup destination ${destination}`;

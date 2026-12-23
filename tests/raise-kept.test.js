@@ -25,7 +25,7 @@ const held = () => ({
   purges: [{ at: '2026-01-02T03:04:05.000Z', by: { login: 'adam' } }],
   submissions: [{ id: 1, sentAt: '2026-01-02T03:04:05.000Z', language: 'en-GB', fields: [{ name: 'message', label: 'Message', value: 'Hello' }] }],
   consentRecords: [{ id: '00000000-0000-4000-8000-000000000001', chosen: '2026-01-02T03:04:05.000Z', control: 'accept', services: { film: true } }],
-  backup: [{ destination: '/destination/site', level: 'standard', times: ['03:00'], snapshots: [{ id: 'aa', time: '2026-01-02T03:00:00.000Z' }] }],
+  backup: [{ destination: '/destination/site', level: 'standard', due: '03:00', snapshots: [{ id: 'aa', time: '2026-01-02T03:00:00.000Z' }] }],
   files: { 'package.json': 'aa', 'src/layouts/Site.astro': 'bb', '.env': 'cc' },
   manifest: { name: 'garden', engines: { node: '>=22', konzilo: '0.43' }, dependencies: { slug: '1.0.0' } },
 });

@@ -35,9 +35,13 @@ describe('what a raise reads of a backup', () => {
     }), []);
   });
 
+  test('reads the schedule alike of a release that names its times and of one that says only when the next backup is', async () => {
+    assert.deepEqual(await after((site) => { delete site.state.destinations[0].times; }), []);
+  });
+
   test('tells of a destination that is gone, of another schedule, and of a snapshot that is gone', async () => {
     assert.deepEqual(await after((site) => { site.state.destinations = []; }), ['the backup destination /destination/site is gone']);
-    assert.deepEqual(await after((site) => { site.state.destinations[0].times = ['03:00']; }), ['the backup destination /destination/site has another times: ["03:00"], not ["02:30"]']);
+    assert.deepEqual(await after((site) => { Object.assign(site.state.destinations[0], { times: ['03:00'], next: '2026-01-03T03:00:00.000Z' }); }), ['the backup destination /destination/site has another due: "03:00", not "02:30"']);
     assert.deepEqual(await after((site) => { site.snapshots[1] = [{ id: 'bb', short: 'bb', time: '2026-01-02T04:00:00.000Z' }]; }), ['the backup destination /destination/site no longer holds the snapshot aa of 2026-01-02T03:00:00.000Z']);
   });
 
