@@ -110,9 +110,10 @@ const USAGES = {
          restore passes over it. It exits 0 where it updated the site or found it up to date,
          which its standard output tells apart, updated or up to date, 1 where it refused, having
          changed nothing, 2 where it was asked wrongly, 3 where the new version did not come up
-         and the previous one runs again, 4 where bringing the previous one back failed too, or a
-         fault of the server's own, such as a full disk, ended it as the site was switched, and 5
-         where the new version failed its trial, the site as it was.`,
+         and the previous one runs again, 4 where bringing the previous one back failed too, or
+         waits for a person's word, since something saved could be lost by it, or a fault of the
+         server's own, such as a full disk, ended it as the site was switched, and 5 where the new
+         version failed its trial, the site as it was.`,
   },
   'auto-update': {
     lines: ['konzilo auto-update [take|tell|off]', 'konzilo auto-update run'],
