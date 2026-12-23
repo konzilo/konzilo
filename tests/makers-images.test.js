@@ -9,7 +9,8 @@ import { after, before, test } from 'node:test';
 
 import { parse } from 'yaml';
 
-import { imagesOf } from '../scripts/images.js';
+import { imagesOf, toolImage } from '../scripts/images.js';
+import { dockerLines } from '../scripts/reach-recorder.js';
 import { askMakers, makersImages } from '../scripts/makers-images.js';
 import { pinsNow } from '../scripts/pins.js';
 
@@ -121,5 +122,21 @@ test("asks after every image versions.env pins by its digest, by the tag that th
   const named = [...imagesOf(compose, pins).flatMap(({ dockerfile, args }) => [...read(dockerfile).matchAll(/^FROM (?:--platform=\S+ )?(\S+@sha256:\S+)/gm)].map(([, reference]) => reference.replace(/\$\{(\w+)\}/g, (_, key) => args[key]))),
     ...Object.values(parse(compose, { merge: true }).services).map(({ image: one }) => one).filter((one) => /@sha256:/.test(one ?? '')).map((one) => one.replace(/\$\{(\w+)\}/g, (_, key) => pins[key]))];
   assert.ok(named.length >= 10, named.join('\n'));
+  // And as the release's own tools are run.
+  named.push(...['cosign', 'syft', 'grype', 'registry'].map((name) => toolImage(name)));
   for (const reference of named) assert.ok(known.has(full(reference)), reference);
+});
+
+// Which of them hold no Node, and so run none of the core's code, the recorder of a run's reach
+// knows by their names (ADR 0103).
+test('an image taken as its maker builds it is known to the record of what a run reaches', () => {
+  const pins = pinsNow();
+  const lines = (name) => {
+    const { repository, tag, version, digest } = makersImages(pins).find((one) => one.name === name);
+    return dockerLines(['run', '--volume', 'site:/site', `${repository}:${tag.join(version)}@${digest}`], {}, { roots: ['/clone'], cwd: '/clone' });
+  };
+  for (const { name } of makersImages(pins)) {
+    if (['Node', 'Go', 'Playwright'].includes(name)) assert.match(lines(name)[0], /^u docker run/, name);
+    else assert.deepEqual(lines(name), [], name);
+  }
 });

@@ -19,7 +19,7 @@ import { randomBytes } from 'node:crypto';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
 import { clonedAnew } from './lib/cloned.js';
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, errorsMet, reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 const WITHIN = 60_000;
@@ -135,7 +135,7 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
   const listed = (page, { id }) => page.locator(`section.field[data-key-path="konzilo-coming-versions"] li[data-version="${id}"]`);
   // The *Deleted* page, its list read anew, of one type where one is named.
   const deletedPage = async (page, type = null) => {
-    await page.goto(`${site.origin.admin}/#/pages/deleted`);
+    await go(page, '#/pages/deleted');
     await page.reload();
     const deleted = page.locator('.konzilo-deleted');
     await deleted.getByLabel('Type').waitFor({ timeout: WITHIN });
@@ -147,7 +147,7 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
   const rowOf = (deleted, { path }) => deleted.locator(`tr[data-path="${path}"]`);
   const comingName = (post) => `Coming version of ‘${post.title}’`;
   // A deleted entry read, and restored from there: its form opens.
-  const restore = async (page, deleted, entry, title, collection) => {
+  const restore = async ({ page, seen }, deleted, entry, title, collection) => {
     await rowOf(deleted, entry).getByRole('button', { name: title, exact: true }).click();
     const read = page.getByRole('article', { name: title });
     await read.waitFor({ timeout: WITHIN });
@@ -155,6 +155,8 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
     await read.getByRole('button', { name: 'Restore', exact: true }).click();
     await page.waitForURL(new RegExp(`#/collections/${collection}/entries/${entry.id}$`), { timeout: WITHIN });
     await name(page).waitFor({ timeout: WITHIN });
+    // A restore takes the post out of its publishing set, and the site has no file of them.
+    assert.deepEqual(errorsMet(seen), [`404 ${site.origin.git}/api/v1${repository()}/contents/publishing-sets.json?ref=main`]);
     return words;
   };
   // The row of a coming version in the *Publishing* page's part of them, which says how it stands.
@@ -242,7 +244,7 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
 
       beforeEach(async () => {
         for (const { page } of [anna, ebba]) {
-          await page.goto(`${site.origin.admin}/#/collections/articles`);
+          await go(page, '#/collections/articles');
           await page.reload();
           await page.getByText('Articles').first().waitFor({ timeout: WITHIN });
         }
@@ -274,7 +276,7 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         assert.equal(await rowOf(deleted, wentOut).count(), 0, 'one that went out was never deleted');
 
         // Read, and restored: a draft under its own ID, which names its post.
-        const words = await restore(anna.page, deleted, thrown, comingName(unpublished), 'articles-coming');
+        const words = await restore(anna, deleted, thrown, comingName(unpublished), 'articles-coming');
         assert.match(words, /Articles \(coming versions\)\. Deleted on .* by ebba\./);
         assert.match(words, /Restoring saves it again as a draft, under its own ID, naming its post, and opens its form\./);
         assert.match(words, /waits while its post is not published\./);
@@ -323,7 +325,7 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         }
 
         // The first, restored by itself while its post is still deleted.
-        const words = await restore(anna.page, deleted, first, comingName(gone), 'articles-coming');
+        const words = await restore(anna, deleted, first, comingName(gone), 'articles-coming');
         assert.match(words, /Articles \(coming versions\)\. Deleted with its post on /);
         assert.match(words, /Its post is deleted too\. Until the post is restored, a restored coming version has no post to replace, as its form and the Publishing page say\./);
         assert.equal(await name(anna.page).inputValue(), first.title);
@@ -340,7 +342,7 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         deleted = await deletedPage(anna.page);
         await rowOf(deleted, gone).waitFor({ timeout: WITHIN });
         assert.equal(await rowOf(deleted, first).count(), 0);
-        await restore(anna.page, deleted, second, comingName(gone), 'articles-coming');
+        await restore(anna, deleted, second, comingName(gone), 'articles-coming');
         await leaveVersion(anna.page);
         await landsIn(anna.page, '#/collections/articles');
         await name(anna.page).waitFor({ state: 'detached' });
@@ -410,6 +412,8 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
           const editors = await deletedPage(ebba.page, COMING);
           await rowOf(editors, version).waitFor({ timeout: WITHIN });
           assert.equal(await ebba.page.getByRole('button', { name: /^Purge .* for good…$/ }).count(), 0);
+          // The page asks the service whether its reader may purge, each time it is shown.
+          assert.deepEqual([...new Set(errorsMet(ebba.seen))], [`403 ${site.origin.admin}/_konzilo/purge`]);
           await toList(ebba.page);
 
           const deleted = await deletedPage(anna.page, COMING);
@@ -450,10 +454,9 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         });
       }
 
-      test('asks nothing outside this copy of the site, and breaks no policy', () => {
+      test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
         for (const session of [anna, ebba]) {
-          assert.deepEqual(session.seen.outside, []);
-          assert.deepEqual(session.seen.refused, []);
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         }
       });
     });

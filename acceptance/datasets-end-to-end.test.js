@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { sourcePost } from '../tests/lib/intake.js';
+import { reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 const ZONE = 'Europe/Stockholm';
@@ -161,8 +162,9 @@ describe('a dataset from an editor\'s rows to a chart\'s page', () => {
       await adding.getByLabel('Goes out at').fill(inZone(at));
       await adding.getByRole('button', { name: 'Save the row' }).click();
       await told(page, 'The row 2026-Q3 is added.');
-      assert.deepEqual(session.seen.outside, []);
-      assert.deepEqual(session.seen.refused, []);
+      // Forgejo has no file of the dataset as the page opens it, nor as it first saves it.
+      const absent = `404 ${site.origin.git}/api/v1/repos/${site.name}/source/contents/${RESULTS}?ref=main`;
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [absent, absent] });
     } finally {
       await session.browser.close();
     }
@@ -195,6 +197,7 @@ describe('a dataset from an editor\'s rows to a chart\'s page', () => {
     try {
       await takeIn(session.page, 'fewer.csv', csv('quarter,revenue', '2026-Q3,107.5', '2026-Q4,108'), 'The file’s 2 rows would replace the dataset’s 7.');
       await told(session.page, 'The rows are replaced by the file’s 2.');
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await session.browser.close();
     }
