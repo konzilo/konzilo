@@ -16,6 +16,9 @@ import { fileURLToPath } from 'node:url';
 // of `import '…'`, of `import('…')`, and of `new URL('…', import.meta.url)`.
 const NAMED = /^\s*(?:import|export)\b[^'"]*?\bfrom\s*['"]([^'"\s,]+)['"]|^\s*import\s*['"]([^'"\s,]+)['"]|\bimport\s*\(\s*['"]([^'"\s,]+)['"]\s*\)|\bnew URL\(\s*['"]([^'"\s,]+)['"]\s*,\s*import\.meta\.url\s*\)/gm;
 
+// The modules and files a module's text names, in its order.
+export const namedIn = (text) => [...text.matchAll(NAMED)].map((match) => match.slice(1).find(Boolean));
+
 // By code units, since a sort by the machine's language would differ between machines.
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -68,8 +71,7 @@ export function serviceFiles(root, programs) {
     if (files.has(file) && !programs.some((program) => resolve(top, program) === file)) return;
     files.add(file);
     if (!/\.(m?js)$/.test(file)) return;
-    for (const match of readFileSync(file, 'utf8').matchAll(NAMED)) {
-      const specifier = match.slice(1).find(Boolean);
+    for (const specifier of namedIn(readFileSync(file, 'utf8'))) {
       if (specifier.startsWith('node:')) continue;
       if (specifier.startsWith('.') || specifier.startsWith('/')) {
         const target = resolve(dirname(file), specifier);

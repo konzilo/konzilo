@@ -10,7 +10,7 @@
 // own.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parse } from 'yaml';
 
-import { contentsOf, imagesOf, pins, release, releaseCompose, releaseFiles, run, serviceImageOf, verdict } from '../scripts/images.js';
+import { contentsOf, endedBySignal, filesNamed, imagesOf, pins, release, releaseCompose, releaseFiles, run, scanAlone, serviceImageOf, verdict } from '../scripts/images.js';
 import { coreImagesIn } from '../src/core-signatures.js';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
@@ -31,13 +31,13 @@ test('builds an image per role, each from its Dockerfile with the pins versions.
   const byName = Object.fromEntries(images.map((image) => [image.name, image]));
   assert.equal(byName['konzilo-service'].dockerfile, 'compose/service/Dockerfile');
   assert.deepEqual(byName['konzilo-service'].services, ['editors', 'visitors']);
-  assert.deepEqual(byName['konzilo-builder'].services, ['seed', 'builder', 'preview', 'sources', 'purge', 'accounts', 'code', 'develop']);
+  assert.deepEqual(byName['konzilo-builder'].services, ['seed', 'builder', 'preview', 'sources', 'purge', 'accounts', 'code', 'develop', 'trial']);
   // Caddy, Git LFS, restic and rclone are built from their makers' tags by the pinned Go, with the
   // modules raised that carry a fix their makers have not released.
   assert.deepEqual(byName['konzilo-web'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, KLAUSPOST_COMPRESS: versions.KLAUSPOST_COMPRESS, CADDY: versions.CADDY, CADDY_DIGEST: versions.CADDY_DIGEST });
   assert.deepEqual(byName['konzilo-typesense'].args, { TYPESENSE: versions.TYPESENSE, TYPESENSE_DIGEST: versions.TYPESENSE_DIGEST });
   assert.deepEqual(byName['konzilo-builder'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, KLAUSPOST_COMPRESS: versions.KLAUSPOST_COMPRESS, GIT_LFS: versions.GIT_LFS });
-  assert.deepEqual(byName['konzilo-backup'].services, ['backup', 'collect']);
+  assert.deepEqual(byName['konzilo-backup'].services, ['backup', 'collect', 'trial-data']);
   assert.deepEqual(byName['konzilo-backup'].args, { NODE: versions.NODE_RELEASE, NODE_DIGEST: versions.NODE_DIGEST, GO: versions.GO, GO_DIGEST: versions.GO_DIGEST, X_NET: versions.X_NET, RESTIC: versions.RESTIC, RCLONE: versions.RCLONE, PIERREC_LZ4: versions.PIERREC_LZ4, MIMETYPE: versions.MIMETYPE });
   for (const key of ['GO', 'X_NET', 'KLAUSPOST_COMPRESS', 'PIERREC_LZ4', 'MIMETYPE', 'RESTIC', 'RCLONE']) assert.match(versions[key] ?? '', /^\d+\.\d+\.\d+$/, key);
   // restic's and rclone's tags require github.com/pierrec/lz4/v4 4.1.28, which its makers retracted,
@@ -117,6 +117,36 @@ test('mounts no checkout of the core, and changes nothing else of the core\'s Co
   }
 });
 
+// What of a change to a Compose file is comments or layout alone runs no acceptance file again
+// (scripts/gate-effect.js), so what makes the release's file must read the core's as Compose does.
+test('makes the same of the core\'s Compose files whatever comments and layout they have', () => {
+  const sources = { compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), person: read('compose/person.yaml') };
+  const made = (texts) => Object.values(releaseCompose({ ...sources, ...texts, references, version: '1.2.3' })).map((text) => parse(text, { merge: true, logLevel: 'error' }));
+  const plain = made({});
+  const changed = (from, to) => {
+    const compose = sources.compose.replaceAll(from, to);
+    assert.notEqual(compose, sources.compose, String(from));
+    assert.deepEqual(made({ compose }), plain, to);
+  };
+  changed('image: konzilo-web:${KONZILO_SITE}', 'image: konzilo-web:${KONZILO_SITE} # the web server');
+  changed('image: konzilo-web:${KONZILO_SITE}', 'image: "konzilo-web:${KONZILO_SITE}"');
+  changed('image: konzilo-web:${KONZILO_SITE}', 'image:   konzilo-web:${KONZILO_SITE}  ');
+  changed('- ${KONZILO_CORE}:${KONZILO_CORE}:ro', '- ${KONZILO_CORE}:${KONZILO_CORE}:ro # for the reach');
+  changed('- ${KONZILO_CORE}:${KONZILO_CORE}:ro', "-  '${KONZILO_CORE}:${KONZILO_CORE}:ro'");
+  changed(/^( +)build:(.*)$/gm, '$1# How it is built.\n$1build:$2 # by its Dockerfile');
+  changed(/^( +)dockerfile:(.*)$/gm, '\n$1# Its own.\n\n$1dockerfile:$2');
+  // What it cannot make its own is refused, never let through.
+  for (const [from, to] of [
+    ['image: konzilo-web:${KONZILO_SITE}', 'image: konzilo-web:${KONZILO_SITE:-x}'],
+    ['- ${KONZILO_CORE}:${KONZILO_CORE}:ro', '- { type: bind, source: "${KONZILO_CORE}", target: /core }'],
+    ['- ${KONZILO_CORE}:${KONZILO_CORE}:ro', '- ${KONZILO_CORE}:/core'],
+  ]) {
+    const compose = sources.compose.replace(from, to);
+    assert.notEqual(compose, sources.compose, from);
+    assert.throws(() => releaseCompose({ ...sources, compose, references, version: '1.2.3' }), /the release's/, to);
+  }
+});
+
 test('refuses to write a release\'s Compose file without the digest of an image it builds', () => {
   const { 'konzilo-service': _, ...fewer } = references;
   assert.throws(() => releaseCompose({ compose: read('compose/compose.yaml'), server: read('compose/server.yaml'), person: read('compose/person.yaml'), references: fewer, version: '1.2.3' }), /konzilo-service/);
@@ -141,6 +171,8 @@ test('carries every file of the core its Compose files name, and versions.env', 
   for (const path of named) assert.ok(files.some((file) => file === path || file.startsWith(`${path}/`)), path);
   assert.ok(files.includes('compose/forgejo/templates/custom/footer.tmpl'));
   assert.ok(!files.some((file) => /Dockerfile$|\.js$/.test(file)), 'nothing an image is built of');
+  // By what the files say, and never by a comment in them.
+  assert.deepEqual(filesNamed(['# ${KONZILO_CORE}/docs\nservices:\n  a:\n    # As ${KONZILO_CORE}/src is.\n    volumes: ["${KONZILO_CORE}/compose/forgejo:/a:ro"] # not ${KONZILO_CORE}/bin\n    x: ${A:-${KONZILO_CORE}/compose/b}\n']), ['compose/forgejo', 'compose/b']);
 });
 
 // What grype says of an image's list of contents, as it writes its findings.
@@ -306,6 +338,22 @@ describe('a release\'s steps', () => {
     assert.deepEqual(ran, ['stage', 'build', 'list', 'scan', 'stage gone']);
   });
 
+  test('scans alone, before a gate, as the release does, publishes and signs nothing, and says what would stop the release', async () => {
+    const passing = stepsOf(true);
+    assert.deepEqual(await scanAlone({ version: '1.2.3', out, say: () => {} }, passing.steps), { passed: true, text: '' });
+    assert.deepEqual(passing.ran, ['stage', 'build', 'list', 'scan', 'stage gone']);
+    const stopped = stepsOf(false);
+    const said = await scanAlone({ version: '1.2.3', out, say: () => {} }, stopped.steps);
+    assert.deepEqual([said.passed, said.text], [false, 'A known vulnerability … stops the release:']);
+    assert.deepEqual(stopped.ran, ['stage', 'build', 'list', 'scan', 'stage gone']);
+    // A step that fails is no verdict, and the stage goes all the same.
+    const broken = stepsOf(true);
+    await assert.rejects(scanAlone({ version: '1.2.3', out, say: () => {} }, { ...broken.steps, list: () => {
+      throw new Error('syft, listing konzilo-web: exit status 1');
+    } }), /syft, listing/);
+    assert.deepEqual(broken.ran, ['stage', 'build', 'stage gone']);
+  });
+
   test('tags nothing where signing fails', async () => {
     const { ran, steps } = stepsOf(true);
     await assert.rejects(release({ registry: 'ghcr.io/konzilo', version: '1.2.3', out, key: '/k/cosign.key', say: () => {} }, { ...steps, sign: () => {
@@ -313,6 +361,20 @@ describe('a release\'s steps', () => {
     } }), /cosign, signing konzilo-web/);
     assert.deepEqual(ran, ['stage', 'build', 'list', 'scan', 'publish', 'stage gone']);
   });
+});
+
+test('a scan stopped by a signal takes its registry and its folder with it', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-scan-'));
+  const said = [];
+  const listeners = {};
+  const folders = new Set();
+  endedBySignal('konzilo-release-stage-1', folders, { once: (signal, run) => (listeners[signal] = run), exit: (status) => said.push(status), removeContainer: (name) => said.push(name) });
+  folders.add(folder);
+  listeners.SIGTERM();
+  assert.deepEqual(said, ['konzilo-release-stage-1', 143]);
+  assert.equal(existsSync(folder), false);
+  listeners.SIGINT();
+  assert.equal(said.at(-1), 130);
 });
 
 // A vendor's image a site on a server runs, such as Forgejo's, which the gate holds to its size

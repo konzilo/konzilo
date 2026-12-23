@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 
-import { ENGINES } from './lib/editor.js';
+import { ENGINES, reported } from './lib/editor.js';
 import { fileIn, keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 const PAGE = '/_konzilo/searches-without-results';
@@ -178,9 +178,8 @@ describe('the log of searches without results', () => {
         assert.equal(counts[kept], 2);
       });
 
-      test('asks nothing outside this copy of the site, and breaks no policy', () => {
-        assert.deepEqual(session.seen.outside, []);
-        assert.deepEqual(session.seen.refused, []);
+      test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
       });
     });
   }

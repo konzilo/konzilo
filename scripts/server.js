@@ -4,7 +4,8 @@
 // releases of this checkout made once, on this machine, for both: this one, the candidate, which
 // both install from, and the stand-ins after it the site test updates to, a patch, a newer major
 // and a release after that, which does not come up, each as server/lib/release.js makes it, in
-// the machine's one turn, which it gives back before any server is made. Each file refuses
+// the machine's one turn, which it gives back before any server is made. The update timer's file,
+// server/timer.test.js, runs by its own focused check alone, `--focus timer`, with stand-ins of its own. Each file refuses
 // releases made of other files than the checkout holds (server/lib/candidate.js). The releases go
 // once both files are done, whatever happened.
 //
@@ -17,12 +18,15 @@
 // cleanup timed, the images' step by step, each measure of the budgets with what each container's
 // cgroup says of it, the certificates the sites obtained, what reached each file's server, each
 // name lookup that failed or was slow on this machine (server/lib/lookups.js), and what is left in
-// the lab; and, at the end, a line for each, the certificates' saying, where the run passed, whether
+// the lab; and, at the end, a line for each, the live run's saying which of its tests were left out
+// and why, the certificates' saying, where the run passed, whether
 // they were what server/lib/certificates.js counts for it, the lookups' only where there was one,
 // and what the run certifies, a release only where it ran whole with the production CA and 1,000 articles,
 // every test and every sample, on a clean commit (docs/agents/release.md). A run with the
 // production CA whose site file did not pass whole ends there, before the budgets' server is made
-// (server/lib/files.js), and a run that failed says at which test first.
+// (server/lib/files.js), and a run that failed says at which test first. How a run that had the
+// live run in it went goes into the gate record too, by its commit, so that a gate knows whether
+// one is owed (scripts/live-run.js).
 
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -34,11 +38,14 @@ import { handOver, inputOf, ROLES, THIS, unlikeMade, VERSIONS } from '../server/
 import { certificatesOf, countedLine } from '../server/lib/certificates.js';
 import { runFiles } from '../server/lib/files.js';
 import { labFrom, leftOf, namesTaken } from '../server/lib/lab.js';
+import { leftOutLine } from '../server/lib/live-part.js';
 import { lookupsLine } from '../server/lib/lookups.js';
 import { certificatesLine, summaryOf, timerOf, verdictOf } from '../server/lib/record.js';
 import { makeReleases } from '../server/lib/release.js';
 import { focusFrom, SCENARIOS, wantedReleases } from '../server/lib/scenarios.js';
+import { recordAt, recordPath } from './gate-record.js';
 import { openRun } from './gate-report.js';
+import { ranLive } from './live-run.js';
 import { onPinnedNode } from './pinned-node.js';
 
 await onPinnedNode();
@@ -137,6 +144,7 @@ const candidate = releases?.made?.[THIS];
 if (candidate) lines.push(`the candidate, ${THIS}${candidate.scanned ? ', scanned' : ', not scanned'}: its package's SHA-256 ${candidate.package.sha256}, ${Object.keys(candidate.images).length} images by digest`);
 const unlike = releases ? unlikeMade({ made: releases.made }, of('reached')) : [];
 if (of('reached').length > 0) lines.push(unlike.length === 0 ? `each file's server took what was made: ${[...new Set(of('reached').map(({ file }) => file))].join(' and ')}` : `not what was made: ${unlike.join('; ')}`);
+if (of('live').length > 0) lines.push(`the live run: ${of('live').reduce((sum, part) => sum + part.passed, 0)} tests passed, ${of('live').reduce((sum, part) => sum + part.failed.length, 0)} failed; ${leftOutLine(of('live'))}`);
 const unfound = lookupsLine(marks);
 if (unfound) lines.push(unfound);
 let left = [];
@@ -154,6 +162,8 @@ const passed = Boolean(ran?.success) && unlike.length === 0 && left.length === 0
 const verdict = verdictOf({ focus, production, articles, clean: input.clean, version: THIS, commit: input.commit?.slice(0, 12), passed, skipped: ran?.counts.skipped ?? 0, measures, first: ran?.first ?? null });
 lines.push(`${ran ? `${ran.counts.passed} passed, ${ran.counts.failed} failed, ${ran.counts.skipped} skipped${ran.held ? ', and the budgets not run' : ''}` : 'no test ran'}: ${verdict.text}`);
 record.write('server.json', { focus, verdict, counts: ran?.counts ?? null, first: ran?.first ?? null, held: ran?.held ?? null, steps: summaryOf(marks), lookups: of('lookup'), certificates, candidate: candidate ? { version: THIS, scanned: candidate.scanned, package: candidate.package.sha256, images: Object.values(candidate.images).map(({ reference }) => reference) } : null, unlike, left });
+const ranIt = ran && ranLive({ focus, input, passed });
+if (ranIt) recordAt(recordPath()).append(ranIt);
 record.write('run.json', { ...record.read('run.json'), ended: new Date().toISOString(), outcome: passed ? 'passed' : 'red', certifies: verdict.certifies });
 for (const line of lines) say(line);
 process.exit(passed ? 0 : 1);

@@ -16,14 +16,14 @@
 // (ADR 0008).
 
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { arrangement, commandTimeLimit } from '../src/arrangement.js';
-import { astroBuild, intakeCommand, settleAstroCache, shareBuild, shareWorkFolders, siteBuild } from '../src/build/build.js';
+import { settleAstroCache, shareBuild, shareWorkFolders, siteBuild } from '../src/build/build.js';
 import { nodeOptions } from '../src/build/command.js';
+import { provenPages } from '../src/build/proven.js';
 import { buildControl } from '../src/build/record.js';
 import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
@@ -31,17 +31,16 @@ import { buildOnRequest } from '../src/build/requests.js';
 import { forgejoRoles } from '../src/build/roles.js';
 import { rolesFolderOf } from '../src/build/roles-folder.js';
 import { SHARE_REQUESTS, shareBuilds } from '../src/build/shares.js';
+import { codeOf, homeIn, siteCommands, siteFolderIn } from '../src/build/site-commands.js';
 import { searchDocumentsCommand, siteSearch } from '../src/build/search-index.js';
 import { contentSteps, forgejoStepSave, intakeCheck } from '../src/build/steps.js';
 import { forgejoVersionSave, versionSave } from '../src/build/version-save.js';
 import { waitingCheck } from '../src/build/waiting.js';
 import { INSTANCE_ACCOUNT } from '../src/forgejo.js';
-import { walk } from '../src/intake/content-folder.js';
 import { purgeMarks, purgeRecordReader } from '../src/purge/mark.js';
 import { stepRunner } from '../src/migrations/steps.js';
-import { isLaunched, launchedOf } from '../src/astro/tag-manager.js';
+import { isLaunched } from '../src/astro/tag-manager.js';
 import { adminPaths } from '../src/format/admin-path.js';
-import { RENDER_WORKERS, renderWorkers, threadPool } from '../src/processors.js';
 import { prepareSiteCode } from '../src/site-code.js';
 import { readSiteDescription } from '../src/site-description.js';
 
@@ -53,36 +52,26 @@ const limit = commandTimeLimit();
 // What it starts with its own environment, the site's install and the editor's configuration,
 // as what a build runs with one of its own.
 process.env.NODE_OPTIONS = nodeOptions(process.env.NODE_OPTIONS);
-const SITE_FOLDER = join(work, 'site');
+const SITE_FOLDER = siteFolderIn(work);
 // Where the web server reads the route to search from, outside every release.
 const SEARCH_ROUTE_FILE = '/search-route/search-route.caddy';
 const ACCOUNT = 'builder';
-const HOME = join(work, 'home');
+const HOME = homeIn(work);
 
 const {
   KONZILO_SITE: site,
   KONZILO_REPOSITORY: repository,
   KONZILO_ORIGIN: origin,
-  KONZILO_ADMIN_ORIGIN: adminOrigin,
 } = process.env;
 
 const secret = (name) => readFileSync(join(secrets, name), 'utf8').trim();
 const token = secret('token');
 const access = { user: ACCOUNT, token, home: HOME };
 
-// What names the site's code as it stands: the files it was given, none of what a local copy or a
-// server keeps beside them, such as a server's settings, which only their owner reads, and the core
-// it has installed. Not the folder it builds in, where a build leaves files of its own.
-function codeOf(site, core) {
-  const hash = createHash('sha256');
-  const own = readdirSync(site).filter((name) => !['node_modules', 'dist', 'content', 'demo-content', 'local-secrets', 'server.env'].includes(name) && !name.startsWith('.'));
-  const files = [
-    ...own.flatMap((name) => (statSync(join(site, name)).isDirectory() ? walk(join(site, name)) : [join(site, name)])),
-    ...walk(core).filter((path) => !relative(core, path).includes('node_modules')),
-  ].sort();
-  for (const path of files) hash.update(`${path}\0`).update(readFileSync(path)).update('\0');
-  return hash.digest('hex');
-}
+// That it has started, and how long it waits for a command, before anything that takes time, for the
+// site's status address to tell a build that takes too long by (src/service/status-address.js).
+const control = buildControl('/control');
+control.noteStart(limit);
 
 // The site's code as it now is, with its dependencies installed only when what they are installed
 // from has changed.
@@ -92,15 +81,7 @@ await run(process.execPath, ['/konzilo/bin/konzilo-cms.js', SITE_FOLDER, '/admin
   env: { ...process.env, KONZILO_OAUTH_CLIENT: secret('oauth-client') },
 });
 
-// Each build is for the public host's origin, and for the launched domain where the server says so,
-// which loads the tag manager (ADR 0050).
-// Each runs with libuv's thread pool a thread for each processor the container has, so that sharp
-// makes as many masters and image versions at once as there are processors, and a build draws its
-// pages in workers of their own where the container has the processors and the memory for them
-// (ADR 0005).
-const workers = renderWorkers();
-const environment = { PATH: process.env.PATH, HOME, ASTRO_TELEMETRY_DISABLED: '1', KONZILO_ORIGIN: origin, ...threadPool(), ...(workers === null ? {} : { [RENDER_WORKERS]: String(workers) }), ...launchedOf(process.env) };
-const control = buildControl('/control');
+const { environment, intake, astro } = siteCommands({ work, limit });
 const live = releases('/public');
 const source = sourceRepository({ remote: `${FORGEJO}/${repository}.git`, folder: join(work, 'source'), access });
 const content = contentRepository({ remote: `${FORGEJO}/${repository.split('/')[0]}/content.git`, folder: `${SITE_FOLDER}/content`, access });
@@ -111,17 +92,6 @@ const purges = purgeMarks({ reader: purgeRecords, file: join(work, 'purge-mark')
 
 const code = codeOf('/site', `${SITE_FOLDER}/node_modules/@kntnt/konzilo`);
 const roles = forgejoRoles({ forgejo: FORGEJO, repository, token: secret('roles-token'), instance: INSTANCE_ACCOUNT, folder: rolesFolderOf(work), carried: async () => (await purgeRecords.record()).pushes, purgedAt: () => control.purgedAt() });
-const intake = intakeCommand({
-  program: '/konzilo/bin/konzilo-intake.js',
-  siteFolder: SITE_FOLDER,
-  contentFolder: content.folder,
-  // A link to the admin host is refused, unless the site has the same name, as on a local copy;
-  // and a service an Admin declares is refused the site's own host.
-  // Whether a build asks a video's service what it says of the video (ADR 0090).
-  environment: { PATH: process.env.PATH, HOME, KONZILO_ORIGIN: origin, ...threadPool(), ...(new URL(adminOrigin).hostname === new URL(origin).hostname ? {} : { KONZILO_ADMIN_ORIGIN: adminOrigin }), ...(process.env.KONZILO_VIDEO_SERVICES ? { KONZILO_VIDEO_SERVICES: process.env.KONZILO_VIDEO_SERVICES } : {}) },
-  limit,
-});
-const astro = astroBuild({ folder: SITE_FOLDER, environment, limit });
 const described = readSiteDescription(join(SITE_FOLDER, 'site-description.json'));
 
 // The site's migration steps (ADR 0091), of its code as it stands, run in a process of their own
@@ -156,6 +126,11 @@ const shares = shareBuilds({
 });
 shares.start();
 
+// The pages the trial build of the update that started this version made (ADR 0013), which the first
+// build takes over where it would make the same.
+const proven = provenPages({ work, siteFolder: SITE_FOLDER, code });
+await proven.warm();
+
 // The check of the waiting posts (ADR 0031): the intake, writing nothing, from the source as the
 // last build read it and the content folder it left, which gives way at once to a build asked for.
 const check = waitingCheck({
@@ -186,6 +161,7 @@ const build = siteBuild({
   steps,
   bringIn,
   forgetShares: () => shares.forget(),
+  proven,
   // Of the site's code as it stands, which is the same for this builder's life; its documents by
   // the core the site has installed, which has the site's Astro to read its content files with.
   index: siteSearch({

@@ -11,7 +11,7 @@ const entries = (list) => Object.freeze(list.map((entry) => Object.freeze(entry)
 // another path, or at the folder a setting of src/arrangement.js names. Forgejo and Typesense are
 // the vendors' programs, named where they write or read a folder of the core's.
 export const FIXED_FOLDERS = entries([
-  { folder: '/site', writes: ['develop'], reads: ['seed', 'builder', 'editors', 'visitors', 'preview', 'sources', 'backup', 'collect'] },
+  { folder: '/site', writes: ['develop'], reads: ['seed', 'builder', 'editors', 'visitors', 'preview', 'sources', 'backup', 'collect', 'trial'] },
   { folder: '/state', writes: ['seed'], reads: ['code', 'backup', 'collect'] },
   { folder: '/builder-secret', writes: ['seed'], reads: ['builder'], at: { builder: 'KONZILO_FOLDER_SECRET' } },
   { folder: '/preview-secret', writes: ['seed'], reads: ['preview'], at: { preview: 'KONZILO_FOLDER_SECRET' } },
@@ -22,12 +22,12 @@ export const FIXED_FOLDERS = entries([
   { folder: '/typesense-secret', writes: ['seed'], reads: ['typesense'], at: { typesense: '/secret' } },
   // Where Compose mounts a container's secrets, and the seed and Forgejo's first start read theirs.
   { folder: '/run/secrets', writes: [], reads: ['seed', 'forgejo-init'] },
-  { folder: '/control', writes: ['builder', 'editors', 'purge', 'backup', 'collect'], reads: [] },
+  { folder: '/control', writes: ['builder', 'editors', 'purge', 'backup', 'collect', 'trial'], reads: [], at: { trial: '/live/control' } },
   { folder: '/purge-control', writes: ['editors', 'purge'], reads: ['backup', 'collect'] },
   { folder: '/accounts-control', writes: ['editors', 'accounts'], reads: [] },
   { folder: '/sources-control', writes: ['editors', 'sources'], reads: [] },
-  { folder: '/service-data', writes: ['editors', 'visitors', 'backup', 'collect'], reads: [] },
-  { folder: '/public', writes: ['builder'], reads: ['editors', 'visitors', 'backup', 'collect', 'web'], at: { web: '/srv/site' } },
+  { folder: '/service-data', writes: ['editors', 'visitors', 'backup', 'collect', 'trial-data'], reads: [] },
+  { folder: '/public', writes: ['builder'], reads: ['editors', 'visitors', 'backup', 'collect', 'web', 'trial'], at: { web: '/srv/site', trial: '/live/public' } },
   { folder: '/admin-config', writes: ['builder'], reads: ['web'], at: { web: '/srv/admin-config' } },
   { folder: '/search-route', writes: ['builder'], reads: ['editors', 'web'], at: { web: '/srv/search' } },
   { folder: '/share-releases', writes: ['builder'], reads: ['editors'] },
@@ -39,9 +39,13 @@ export const FIXED_FOLDERS = entries([
   { folder: '/backup-control', writes: ['backup', 'collect'], reads: ['editors', 'web'], at: { web: '/srv/backup-control' } },
   { folder: '/backup-work', writes: ['backup', 'collect'], reads: [] },
   { folder: '/purges-made', writes: ['purge', 'backup', 'collect'], reads: [] },
-  { folder: '/forgejo-data', writes: ['forgejo-init', 'forgejo'], reads: ['backup', 'collect'], at: { 'forgejo-init': '/var/lib/gitea', forgejo: '/var/lib/gitea' } },
+  { folder: '/forgejo-data', writes: ['forgejo-init', 'forgejo'], reads: ['backup', 'collect', 'trial-data'], at: { 'forgejo-init': '/var/lib/gitea', forgejo: '/var/lib/gitea' } },
   // The core's compose/forgejo/templates, which Forgejo's first start copies into Forgejo's own.
   { folder: '/konzilo/templates', writes: [], reads: ['forgejo-init'] },
+  // The builder's work folder, KONZILO_FOLDER_WORK, which an update's trial copies the site from, and
+  // the copy of the two databases its steps are proved on (ADR 0013).
+  { folder: '/live/work', writes: [], reads: ['trial'] },
+  { folder: '/trial-data', writes: ['trial-data', 'trial-forgejo'], reads: [], at: { 'trial-forgejo': '/var/lib/gitea' } },
   // Caddy's own, its certificates on a server among them, where the web server's image keeps it.
   { folder: '/data', writes: ['web'], reads: [] },
 ]);
@@ -56,5 +60,6 @@ export const FIXED_PORTS = entries([
   { port: 4001, program: 'preview', loopback: true },
   { port: 2081, program: 'web', loopback: true },
   { port: 2080, program: 'web', loopback: true },
+  { port: 2082, program: 'web', loopback: false },
   { port: 3128, program: 'sources-proxy', loopback: false },
 ]);

@@ -76,6 +76,7 @@
     "acceptance/sources-end-to-end.test.js": 90,
     "acceptance/sources-page.test.js": 170,
     "acceptance/sources.test.js": 350,
+    "acceptance/status-address.test.js": 240,
     "acceptance/structure-markdown.test.js": 100,
     "acceptance/structure-refusals.test.js": 110,
     "acceptance/tables.test.js": 40,

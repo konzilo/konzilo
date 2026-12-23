@@ -4,17 +4,19 @@
 import { chromium, firefox, webkit } from 'playwright-core';
 
 import { takeTurn } from '../../scripts/turn.js';
-import { isLocalName } from '../../src/local-names.js';
 import { browserNote } from './failure-report.js';
 import { noteBrowser } from './failure-watch.js';
 import { goingCalls, sendFromHere } from './going.js';
+import { liveCopy, opensOn } from './live-copy.js';
 import { BINDING, inEachFrame, lockAnswer, trailOf } from './trail.js';
 
 // Each engine as Playwright has it, but that a browser it launches waits for the machine's one
-// turn first, where the run has none (scripts/turn.js, ADR 0014).
+// turn first, where the run has none (scripts/turn.js, ADR 0014), and that on a live copy with
+// browsers of its own it is one of those, which this machine drives and does not run.
 const inTurn = (engine) => new Proxy(engine, {
   get(target, key) {
     const value = Reflect.get(target, key);
+    if (key === 'launch' && liveCopy?.browsers) return () => target.connect(liveCopy.browsers, { timeout: 60_000 });
     if (key === 'launch') return async (...args) => { await takeTurn(); return value.apply(target, args); };
     return typeof value === 'function' ? value.bind(target) : value;
   },
@@ -22,13 +24,22 @@ const inTurn = (engine) => new Proxy(engine, {
 
 export const ENGINES = { chromium: inTurn(chromium), firefox: inTurn(firefox), webkit: inTurn(webkit) };
 
+// This machine's time zone, which a browser that runs elsewhere is told, so that a test reads a time
+// in the editor as this machine writes it; a browser here has it already.
+const HERE = liveCopy?.browsers ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined;
+
+// Whether the browsers' keys are a Mac's, by the machine they run on.
+export const MAC_KEYS = process.platform === 'darwin' && !liveCopy?.browsers;
+
 // `timeZone`: the browser's, by its IANA name, this machine's where none is given. `start`: the
 // address the page first goes to, the editor's own by default. `launch`: the browser of `engine`,
-// one this machine starts where none is given, as a server's test has one on its server.
-export async function openEditor(engine, site, { locale = 'en-GB', timeZone, start = `${site.origin.admin}/`, launch = (name) => ENGINES[name].launch() } = {}) {
+// one this machine starts where none is given, as a server's test has one on its server. `held`:
+// what the browser's local storage holds of the editor's from the start, by its keys.
+export async function openEditor(engine, site, { locale = 'en-GB', timeZone = HERE, start = `${site.origin.admin}/`, launch = (name) => ENGINES[name].launch(), held = null } = {}) {
   const browser = await launch(engine);
   const viewport = { width: 1400, height: 900 };
-  const context = await browser.newContext({ locale, viewport, ...(timeZone ? { timezoneId: timeZone } : {}) });
+  const storageState = held ? { cookies: [], origins: [{ origin: site.origin.admin, localStorage: Object.entries(held).map(([name, value]) => ({ name, value })) }] } : undefined;
+  const context = await browser.newContext({ locale, viewport, storageState, ...(timeZone ? { timezoneId: timeZone } : {}) });
   // `details`: each of `errors` as a failure report keeps it, with its time, its stack, the frame
   // it came from and the trail before it, and each promise a frame left rejected with the frame
   // it was in, which a test that clears `errors` leaves. `trail`: the last of what the browser
@@ -37,13 +48,13 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone, sta
   const seen = { outside: [], refused: [], errors: [], details: [], trail: trail.entries };
 
   // Nothing may leave this copy of the site: what is asked for outside its own hosts, a local
-  // copy's local names or a server's names, is noted and stopped, as a strict policy would. What a
-  // page sends as it goes still goes, as a browser sends it (going.js).
-  const own = new Set(Object.values(site.origin).map((origin) => new URL(origin).hostname));
+  // copy's local names or a live copy's names over HTTPS (live-copy.js), is noted and stopped, as a
+  // strict policy would. What a page sends as it goes still goes, as a browser sends it (going.js).
+  const opens = opensOn(site);
   const going = goingCalls(engine);
   await context.route('**/*', (route) => {
     const url = new URL(route.request().url());
-    if (isLocalName(url.hostname) || own.has(url.hostname) || !url.protocol.startsWith('http')) return going(route.request()) ? sendFromHere(route) : route.continue();
+    if (opens(url)) return going(route.request()) ? sendFromHere(route) : route.continue();
     seen.outside.push(url.href);
     return route.abort();
   });
@@ -94,6 +105,9 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone, sta
       if (message.type() !== 'error') return;
       const text = message.text();
       if (closing && /downloadable font: download failed .*status=2152398850 /.test(text)) return;
+      // Sveltia's viewport says how a phone's keyboard takes its room, a key WebKit does not know,
+      // and which WebKit on Linux, as a live copy's browsers are, reports and WebKit on macOS does not.
+      if (/^Viewport argument key "interactive-widget" not recognized/.test(text)) return;
       if (/content.security.policy|refused to/i.test(text)) into.refused.push(text);
       else if (!/^Failed to load resource/.test(text)) {
         into.errors.push(text);
@@ -165,6 +179,11 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone, sta
 // session meets.
 export const reported = ({ outside, refused, errors }) => ({ outside, refused, errors });
 
+// The errors of `seen` so far, taken out of it, for a test to hold to exactly what it provoked:
+// each without what no two of the same share, the stack below a logged error's words and the tab a
+// form's lock is asked for.
+export const errorsMet = (seen) => seen.errors.splice(0).map((one) => one.replace(/\n {4}at [^]*$/, '').replace(/\?tab=[0-9a-f-]+$/, ''));
+
 // How an icon of the core's own beside its words, in `control`, is drawn: its font, its size, its
 // box, a glyph's and not its name's in words, whether it stands before the words, and whether its
 // stroke is that of Sveltia's own icons. DRAWN is how each is drawn.
@@ -200,10 +219,14 @@ export async function freshCode(login, make) {
 // A code a person has used elsewhere, as at their enrolment, which their next sign-in waits past.
 export const usedCode = (login, code) => lastCodes.set(login, code);
 
-// One of the people the seed makes, `login`, with the password they share and a code from
-// `konzilo-code <login>`; without one, the account a site's teams have as an Admin, with the
+// One of the people the seed makes, `login`, with the password they share, a live copy's own, and a
+// code from `konzilo-code <login>`; without one, the account a site's teams have as an Admin, with the
 // code `konzilo-code` gives without a name.
-export const seeded = (site, login) => ({ login: login ?? 'anna', password: 'local-only-account-password', code: () => site.code(login) });
+export const seeded = (site, login) => ({ login: login ?? 'anna', password: site.password ?? 'local-only-account-password', code: () => site.code(login) });
+
+// What the download `download` holds, read through the browser it came to, which may be on another
+// machine, where its file is not here.
+export const bytesOf = async (download) => Buffer.concat(await (await download.createReadStream()).toArray());
 
 // A new post of `collection` in Sveltia, once its own form is shown, with `ready` in it. Sveltia
 // changes its view inside a view transition, a frame or more after the address changes, and

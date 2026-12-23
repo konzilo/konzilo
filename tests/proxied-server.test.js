@@ -28,9 +28,10 @@ const OWN = new Set(['EDITORS', 'VISITORS', 'PREVIEW']);
 
 test('the web server keeps an idle connection to each server of the core\'s own for a time it names, a minute or more shorter than the server keeps it', () => {
   const own = proxies().filter(({ peer }) => OWN.has(peer));
-  // The public host's to the role for visitors, the admin host's and the preview host's to the role
-  // for editors, and the preview host's to the preview's gate.
-  assert.deepEqual(own.map(({ peer }) => peer).sort(), ['EDITORS', 'EDITORS', 'PREVIEW', 'VISITORS']);
+  // The public host's to the role for visitors, the admin host's, its status address's and the
+  // preview host's to the role for editors, the preview host's to the preview's gate, and the check
+  // of the role for visitors and of the gate for the status address (ADR 0003).
+  assert.deepEqual(own.map(({ peer }) => peer).sort(), ['EDITORS', 'EDITORS', 'EDITORS', 'PREVIEW', 'PREVIEW', 'VISITORS', 'VISITORS']);
   for (const { peer, block } of own) {
     const transport = /^\t+transport http \{\n([\s\S]*?)\n\t+\}$/m.exec(block)?.[1];
     assert.ok(transport, `${peer}: a transport of its own`);

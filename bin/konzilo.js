@@ -5,8 +5,9 @@
 // site a backup holds, making again every purge made since (ADR 0099), `konzilo start` starts the
 // site once its images' signatures check, `konzilo update` takes a server's site to the commit its
 // repository has moved to and the newest release of the major its files name, bringing the
-// previous files and release back where the new ones do not come up (ADR 0013), and `konzilo
-// first-password` gives a person a first password, after a scrubbed import where no mail brings
+// previous files and release back where the new ones do not come up (ADR 0013), `konzilo
+// auto-update` says or sets what the update timer does on a server, and runs one tick of it, and
+// `konzilo first-password` gives a person a first password, after a scrubbed import where no mail brings
 // one. What it is asked is in src/archive/command.js, and what it does in src/archive/export.js,
 // src/archive/import.js and src/update/update.js. A passphrase is asked for before anything else
 // is done, so that no one waits on a long export to be asked.
@@ -16,7 +17,7 @@
 // core's version; a request it cannot take is named, with a hint that names the command's own
 // help, and exits 2, a bare `konzilo` among them; what it will not do is said in plain words and
 // exits 1; an update that did not come up exits 3 where the previous version runs again, and 4
-// where bringing it back failed too; and any other failure, a fault of its own, keeps its stack.
+// where bringing it back failed too, and one whose trial failed, with the live site untouched, 5; and any other failure, a fault of its own, keeps its stack.
 // Every line it writes on standard error is a diagnostic as GNU writes one, its progress among
 // them: the command's name, then the message from a lowercase start, its sentences as they are,
 // with no full stop at the end.
@@ -25,7 +26,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreArguments, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
+import { autoUpdateRequest, exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreArguments, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
 import { firstPassword } from '../src/archive/first-password.js';
 import { ImportBroke, importSite, LaterRelease, OtherMajor } from '../src/archive/import.js';
@@ -40,8 +41,9 @@ import { commandHandOver, handedArgs } from '../src/update/hand-over.js';
 import { markedWhile } from '../src/update/restore-mark.js';
 import { mustOwn, mustRead } from '../src/update/site-account.js';
 import { holdSite } from '../src/update/site-hold.js';
-import { UpdateFailure } from '../src/update/refusals.js';
+import { TrialFailure, UpdateFailure } from '../src/update/refusals.js';
 import { checkImages } from '../src/update/release-images.js';
+import { autoUpdate } from '../src/update/timer-mode.js';
 import { serverOf, startSite, updateSite } from '../src/update/update.js';
 import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
 import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
@@ -156,6 +158,10 @@ try {
     await changing();
     const { updated } = await updateSite(serverOf({ folder, key }), { log, replace, releaseOnly, major, repository });
     process.stdout.write(`${updated ? 'updated' : 'up to date'}\n`);
+  } else if (command === 'auto-update') {
+    const request = autoUpdateRequest(rest);
+    if (onServer) mustOwn(folder, args);
+    process.exitCode = await autoUpdate(request, { folder, log, say: (text) => process.stdout.write(text) });
   } else if (command === 'first-password') {
     const { name } = firstPasswordRequest(rest);
     const given = await firstPassword({ folder, name });
@@ -188,6 +194,11 @@ try {
   if (error instanceof UpdateFailure) {
     log(error.message);
     process.exit(error.broughtBack ? 3 : 4);
+  }
+  // One whose trial beside the live site failed, 5, the live site as it was.
+  if (error instanceof TrialFailure) {
+    log(error.message);
+    process.exit(5);
   }
   if (error instanceof ImportBroke) {
     log(`the import broke while ${error.step}: ${error.message.replace(/\.$/, '')}. The site holds neither what it held nor the archive's site whole, so it is not to be started. Once that is put right, run:\n  ${['konzilo', ...handedArgs(args)].map(shellWord).join(' ')}\n  ${onServer ? 'konzilo start' : 'docker compose up --wait'}`);

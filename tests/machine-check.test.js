@@ -149,6 +149,8 @@ test('warns of a name a gate needs that does not resolve, since a cache may serv
   assert.equal(release.ready, false);
   assert.deepEqual(whats(release.stops), ['network']);
   assert.match(release.stops[0].found, /grype\.anchore\.io/);
+  // Docker Hub gives the token its registry asks for at a name of its own.
+  for (const name of ['registry-1.docker.io', 'auth.docker.io', 'mcr.microsoft.com', 'ghcr.io', 'data.forgejo.org']) assert.ok(NAMES.release.includes(name), name);
   assert.ok(NAMES.server.includes('acme-v02.api.letsencrypt.org') && NAMES.server.includes('api.hetzner.cloud'));
   for (const name of NAMES.gate) assert.ok(NAMES.release.includes(name) && NAMES.server.includes(name), name);
 });

@@ -82,3 +82,16 @@ test('takes the newest of any major where none is named, as outside a site\'s fo
   // A tag that is no version is no release.
   assert.equal(releaseToTake({ releases: ['nightly', 'v1.0', 'v1.0.2'], major: '1', inUse: null }), '1.0.2');
 });
+
+test('keeps to the minor in use where it is bounded to it, a waiting minor holding no patch back', () => {
+  const releases = ['v1.0.0', 'v1.0.1', 'v1.0.2', 'v1.1.0', 'v1.1.1', 'v2.0.0'];
+  assert.equal(releaseToTake({ releases, major: '1', inUse: '1.0.0', bound: 'minor' }), '1.0.2');
+  assert.equal(releaseToTake({ releases, major: '1', inUse: '1.0.2', bound: 'minor' }), '1.0.2');
+  assert.equal(releaseToTake({ releases, major: '1', inUse: '1.0.0', bound: null }), '1.1.1');
+  assert.equal(releaseToTake({ releases: ['v1.1.0'], major: '1', inUse: '1.0.0', bound: 'minor' }), null);
+  // Below 1.0.0 the minor is the major, so a patch is all there is.
+  assert.equal(releaseToTake({ releases: LISTED, major: '0.43', inUse: '0.43.0', bound: 'minor' }), '0.43.2');
+  // A bound says nothing where no release is in use, and is one this function knows.
+  assert.equal(releaseToTake({ releases, major: '1', inUse: null, bound: 'minor' }), '1.1.1');
+  assert.throws(() => releaseToTake({ releases, major: '1', inUse: '1.0.0', bound: 'patch' }), /no bound of a release's pick: patch/);
+});
