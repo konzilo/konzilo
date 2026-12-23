@@ -1,0 +1,104 @@
+// The live run's parts (server/lib/live-part.js, ADR 0014): which tests of the acceptance suite run
+// against the server test's site, the file that names the site to them as a live copy, and what the
+// run says it left out, by acceptance/lib/live-reporter.js.
+
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { liveCopyOf } from '../acceptance/lib/live-copy.js';
+import { siteNames } from '../server/lib/certificates.js';
+import { copyFor, leftOutLine, PARTS, runPart } from '../server/lib/live-part.js';
+
+const core = fileURLToPath(new URL('../', import.meta.url));
+
+describe('the live run', () => {
+  let folder;
+  let file;
+  before(() => {
+    folder = mkdtempSync(join(tmpdir(), 'konzilo-live-part-'));
+    file = join(folder, 'copy.json');
+    writeFileSync(file, JSON.stringify(copyFor({
+      name: 'site',
+      names: siteNames('r1.example.org'),
+      address: '192.0.2.7',
+      operator: ['ssh', 'root@192.0.2.7'],
+      ports: { browsers: 4001, mail: 4002 },
+      roots: ['/roots/one.pem'],
+    })));
+  });
+  after(() => rmSync(folder, { recursive: true, force: true }));
+
+  test('names the server test\'s site to the suite as a live copy, whose every host is over HTTPS', () => {
+    const read = liveCopyOf({ KONZILO_LIVE_COPY: file });
+    assert.deepEqual(read.origins, { site: 'https://r1.example.org', admin: 'https://cms.r1.example.org', git: 'https://git.cms.r1.example.org', preview: 'https://preview.cms.r1.example.org' });
+    assert.deepEqual([read.name, read.address, read.operator, read.roots], ['site', '192.0.2.7', ['ssh', 'root@192.0.2.7'], ['/roots/one.pem']]);
+    assert.deepEqual([read.browsers, read.mailbox], ['ws://127.0.0.1:4001/', 'http://127.0.0.1:4002']);
+    assert.match(read.compose, /^cd \/srv\/konzilo\/site && .*konzilo compose$/);
+  });
+
+  test('gives a copy of the production CA no roots, since every system trusts them, and a password no other run has', () => {
+    const given = { name: 'site', names: siteNames('r1.example.org'), address: '192.0.2.7', operator: ['ssh'], ports: { browsers: 1, mail: 2 }, roots: [] };
+    const [one, other] = [copyFor(given), copyFor(given)];
+    assert.equal('roots' in JSON.parse(JSON.stringify(one)), false);
+    assert.ok(one.password.length >= 20);
+    assert.notEqual(one.password, other.password);
+  });
+
+  // A pattern that no test's name matches would run nothing, and so prove nothing.
+  test('takes each part from a file of the suite that has the tests it names', () => {
+    for (const { name, file, only } of PARTS) {
+      const text = readFileSync(join(core, file), 'utf8');
+      assert.match(text, /makeSite\(/, name);
+      for (const one of only ?? []) assert.ok(text.includes(`describe('${one.replaceAll('\'', '\\\'')}'`) || text.includes(`test('${one.replaceAll('\'', '\\\'')}'`) || /^(?:chromium|firefox|webkit)$/.test(one), `${name}: ${one}`);
+    }
+    assert.equal(new Set(PARTS.map(({ name }) => name)).size, PARTS.length);
+  });
+
+  // A file of tests run as a part of the live run, with no live copy, which it does not ask for.
+  const ran = async (text, part = {}) => {
+    const tests = join(folder, `${Math.random().toString(36).slice(2)}.test.mjs`);
+    writeFileSync(tests, `import { describe, test } from 'node:test';\nimport assert from 'node:assert/strict';\n${text}`);
+    let said = '';
+    const result = await runPart({ name: 'a part', file: tests, ...part }, { core, copy: file, work: folder, say: (chunk) => { said += chunk; } });
+    return { ...result, said };
+  };
+
+  test('says of a part how many tests passed, which failed, and which were left out and why', async () => {
+    const { passed, failed, skipped, said } = await ran([
+      'describe(\'a site\', () => {',
+      '  test(\'answers\', () => {});',
+      '  test(\'breaks\', () => assert.fail(\'broken\'));',
+      '  test(\'stops the service\', { skip: \'needs the machine: it stops the service\' }, () => {});',
+      '});',
+    ].join('\n'));
+    assert.equal(passed, 1);
+    assert.deepEqual(failed, ['a site > breaks']);
+    assert.deepEqual(skipped, [{ name: 'a site > stops the service', why: 'needs the machine: it stops the service' }]);
+    assert.match(said, /not run on the live copy, 1:\n.*needs the machine: it stops the service: a site > stops the service/);
+  });
+
+  test('runs of a file the tests a part names alone', async () => {
+    const { passed, failed } = await ran([
+      'describe(\'a site\', () => {',
+      '  describe(\'a visitor\\\'s form\', () => { test(\'is sent\', () => {}); });',
+      '  describe(\'over its life\', () => { test(\'breaks\', () => assert.fail(\'broken\')); });',
+      '});',
+    ].join('\n'), { suite: 'a site', only: ['a visitor\'s form'] });
+    assert.deepEqual({ passed, failed }, { passed: 1, failed: [] });
+  });
+
+  test('takes a file that breaks before its tests, or has none a part names, as failed', async () => {
+    assert.equal((await ran('throw new Error(\'broken\');')).failed.length, 1);
+    assert.deepEqual((await ran('describe(\'a site\', () => { test(\'answers\', () => {}); });', { suite: 'a site', only: ['renamed'] })).failed, ['no test ran']);
+  });
+
+  test('sums up what every part left out, by why', () => {
+    const skipped = (...whys) => whys.map((why, n) => ({ name: `test ${n}`, why: `needs the machine: ${why}` }));
+    assert.equal(leftOutLine([{ skipped: skipped('it stops the service', 'it stops Typesense') }, { skipped: skipped('it stops the service') }]), '3 tests of the live run\'s files need the machine, and were not run: it stops the service (2), it stops Typesense (1)');
+    assert.equal(leftOutLine([{ skipped: [] }]), 'every test of the live run\'s files ran');
+  });
+});

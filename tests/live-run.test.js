@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { liveRunFor, owedBy, owedSince } from '../scripts/live-run.js';
+import { liveRunFor, owedBy, owedSince, ranLive } from '../scripts/live-run.js';
 
 const LAB = { KONZILO_TEST_SERVERS: 'hetzner', KONZILO_TEST_DNS: 'cloudns' };
 
@@ -111,4 +111,17 @@ test('where git cannot tell what changed, both are owed', () => {
   const { live, exit } = owedSince({ cwd: folder, head: 'no-such-commit' });
   assert.deepEqual([live.owed, exit.owed], [true, true]);
   assert.match(live.why, /cannot be told/);
+});
+
+test('a server test that ran the live run tells the gate record how it went, by its commit', () => {
+  const input = { clean: true, commit: 'a'.repeat(40) };
+  assert.deepEqual(ranLive({ focus: 'live', input, passed: true }), { kind: 'live', commit: input.commit, passed: true });
+  assert.deepEqual(ranLive({ focus: null, input, passed: false }), { kind: 'live', commit: input.commit, passed: false }, 'a whole run runs it too');
+});
+
+test('a server test of another scenario, or of changes no commit holds, tells the gate record nothing', () => {
+  const input = { clean: true, commit: 'a'.repeat(40) };
+  assert.equal(ranLive({ focus: 'budgets', input, passed: true }), null);
+  assert.equal(ranLive({ focus: 'install', input, passed: true }), null);
+  assert.equal(ranLive({ focus: 'live', input: { ...input, clean: false }, passed: true }), null);
 });

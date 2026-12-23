@@ -13,7 +13,7 @@ test('takes no focus where none is given, which runs every scenario of both file
 });
 
 test('refuses a scenario it does not know, naming those it does', () => {
-  assert.throws(() => focusFrom({ KONZILO_SERVER_FOCUS: 'backup' }), /backup.*install, update, rollback, restore, majors, site, budgets/);
+  assert.throws(() => focusFrom({ KONZILO_SERVER_FOCUS: 'backup' }), /backup.*install, update, rollback, restore, majors, site, budgets, live/);
 });
 
 test('refuses a focused check with the production CA, whose certificates only a release takes', () => {
@@ -23,7 +23,8 @@ test('refuses a focused check with the production CA, whose certificates only a 
 
 test('runs a site test\'s stage where the focus reaches it, and skips the rest saying why', () => {
   assert.equal(outside(null, 'site', 'rest'), false);
-  assert.equal(outside(null, 'budgets'), false);
+  assert.equal(outside(null, 'budgets', 'measures'), false);
+  assert.equal(outside(null, 'budgets', 'live'), false);
   assert.equal(outside('install', 'site', 'install'), false);
   assert.equal(outside('install', 'site', 'update'), 'outside the focused check of install, which certifies no release');
   assert.equal(outside('update', 'site', 'install'), false, 'the stages before are the setup a later one needs');
@@ -39,6 +40,12 @@ test('runs a site test\'s stage where the focus reaches it, and skips the rest s
   assert.equal(outside('site', 'site', 'rest'), false);
   assert.equal(outside('site', 'budgets'), 'outside the focused check of site, which certifies no release');
   assert.equal(outside('budgets', 'budgets'), false);
+  assert.equal(outside('budgets', 'budgets', 'measures'), false);
+  assert.equal(outside('budgets', 'budgets', 'live'), 'outside the focused check of budgets, which certifies no release');
+  assert.equal(outside('live', 'budgets'), false, 'the live run is on the budgets\' site');
+  assert.equal(outside('live', 'budgets', 'live'), false);
+  assert.equal(outside('live', 'budgets', 'measures'), 'outside the focused check of live, which certifies no release');
+  assert.equal(outside('live', 'site', 'install'), 'outside the focused check of live, which certifies no release');
   assert.equal(outside('budgets', 'site', 'install'), 'outside the focused check of budgets, which certifies no release');
 });
 
@@ -47,6 +54,7 @@ test('names the files each focus runs', () => {
   assert.deepEqual(SCENARIOS.restore.files, ['site']);
   assert.deepEqual(SCENARIOS.majors.files, ['site']);
   assert.deepEqual(SCENARIOS.budgets.files, ['budgets']);
+  assert.deepEqual(SCENARIOS.live.files, ['budgets']);
 });
 
 const versions = { this: '0.42.0', patch: '0.42.1', major: '0.43.0', after: '0.43.1' };
@@ -69,6 +77,7 @@ test('builds for a focused check only what its scenario reaches, nothing of it s
   assert.deepEqual(roles('majors'), ['candidate', 'patch', 'major', 'after']);
   assert.deepEqual(roles('site'), ['candidate', 'patch', 'major', 'after']);
   assert.deepEqual(roles('budgets'), ['candidate']);
+  assert.deepEqual(roles('live'), ['candidate']);
 });
 
 test('builds for one file what that file needs of the run\'s', () => {

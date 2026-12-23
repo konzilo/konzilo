@@ -10,7 +10,8 @@
 //
 // Where KONZILO_LIVE_COPY names a live copy (acceptance/lib/live-copy.js), the files run against it,
 // with every wait three times as long (acceptance/lib/waits.js), and out of the turn, since the
-// site is on another machine; a browser of this one takes the turn itself.
+// site is on another machine; a browser of this one takes the turn itself. Each test left out, and
+// why, is said at the end (acceptance/lib/live-reporter.js).
 
 import { spawn } from 'node:child_process';
 import { constants } from 'node:os';
@@ -25,8 +26,9 @@ const files = given.length > 0 ? given : ['acceptance/*.test.js'];
 const live = Boolean(process.env.KONZILO_LIVE_COPY);
 let status;
 if (live) {
-  const waits = new URL('../acceptance/lib/waits.js', import.meta.url).href;
-  const run = spawn(process.execPath, [`--import=${waits}`, '--test', '--test-concurrency=1', '--test-timeout=3600000', ...files], { stdio: 'inherit' });
+  const [waits, reporter] = ['waits', 'live-reporter'].map((name) => new URL(`../acceptance/lib/${name}.js`, import.meta.url).href);
+  const reporters = ['spec', reporter].flatMap((one) => [`--test-reporter=${one}`, '--test-reporter-destination=stdout']);
+  const run = spawn(process.execPath, [`--import=${waits}`, '--test', '--test-concurrency=1', '--test-timeout=3600000', ...reporters, ...files], { stdio: 'inherit' });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => run.kill(signal));
   status = await new Promise((resolve, reject) => {
     run.on('error', reject);

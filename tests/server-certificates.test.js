@@ -44,6 +44,7 @@ test('counts what each focused check obtains, the stages up to its own, or the b
   assert.deepEqual(of('majors'), { obtained: 15, names: 5, mostOfOne: 3 }, 'an update on the second server keeps its web server\'s data');
   assert.deepEqual(of('site'), { obtained: 15, names: 5, mostOfOne: 3 });
   assert.deepEqual(of('budgets'), { obtained: 5, names: 5, mostOfOne: 1 });
+  assert.deepEqual(of('live'), { obtained: 5, names: 5, mostOfOne: 1 }, 'the live run is on the budgets\' site, and takes no certificate of its own');
 });
 
 test('derives each making of a web server\'s data from the scenarios, each marking the web servers its own stage starts with no data of Caddy\'s', () => {

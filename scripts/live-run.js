@@ -39,6 +39,13 @@ export function liveRunFor({ owed, environment, release = false }) {
   return { run: true, said: `the live run, since ${owed.why}` };
 }
 
+// What a server test with the focus `focus`, or none, null, on what `input` says its checkout holds,
+// { commit, clean }, tells the gate record of the live run, by whether it passed; or null where it
+// ran none, or on changes no commit holds.
+export function ranLive({ focus, input, passed }) {
+  return input.clean && (focus === null || focus === 'live') ? { kind: 'live', commit: input.commit, passed } : null;
+}
+
 // I/O
 
 const git = (args, cwd) => {
