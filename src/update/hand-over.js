@@ -72,7 +72,7 @@ const newest = (listed) => releaseToTake({ releases: listed, major: null, inUse:
 const oldest = (listed) => [...listed].sort(compareVersions)[0] ?? null;
 
 // What is said of the releases `passed` as each is passed over.
-const passedSaid = (passed) => `passing over ${passed.map((version) => `Konzilo ${version}`).join(' and ')}, which did not come up on this site`;
+const passedSaid = (passed) => `passing over ${passed.map((version) => `Konzilo ${version}`).join(' and ')}, which failed on this site`;
 
 // taken(), or, where the release cannot be taken for a reason its words say, what `refused(error)`
 // gives.
@@ -130,7 +130,7 @@ export async function releaseForFiles({ major, what = 'archive', say = () => {},
   const { version, passed } = await takenOr({ ...given, major }, newest, (error) => {
     throw new HandOverRefusal(`${error.message}, so nothing is taken`);
   });
-  if (version === null) throw new HandOverRefusal(`the release address ${given.address} lists no release of ${major}${passed.length > 0 ? ` but ${passed.join(' and ')}, which did not come up on this site` : ''}, which the ${what}'s site files name as engines.konzilo in package.json, so nothing is taken`);
+  if (version === null) throw new HandOverRefusal(`the release address ${given.address} lists no release of ${major}${passed.length > 0 ? ` but ${passed.join(' and ')}, which failed on this site` : ''}, which the ${what}'s site files name as engines.konzilo in package.json, so nothing is taken`);
   if (passed.length > 0) say(passedSaid(passed));
   return version;
 }
@@ -144,7 +144,7 @@ export async function releaseForData({ major, core, why, what, say = () => {}, .
   const { version, passed } = await takenOr({ ...given, major, notBefore: core }, oldest, (error) => {
     throw new HandOverRefusal(`${why}, and ${error.message}, so nothing is changed`);
   });
-  if (version === null) throw new HandOverRefusal(`${why}, and the release address ${given.address} lists no release of ${major} from Konzilo ${core} on${passed.length > 0 ? ` but ${passed.join(' and ')}, which did not come up on this site` : ''}, so nothing is changed: bring back ${what} an earlier release made, or run it again once a later release is out`);
+  if (version === null) throw new HandOverRefusal(`${why}, and the release address ${given.address} lists no release of ${major} from Konzilo ${core} on${passed.length > 0 ? ` but ${passed.join(' and ')}, which failed on this site` : ''}, so nothing is changed: bring back ${what} an earlier release made, or run it again once a later release is out`);
   if (passed.length > 0) say(passedSaid(passed));
   return version;
 }
@@ -246,7 +246,7 @@ export function commandHandOver({ folder, args, env = process.env, running = cor
       const down = `Konzilo ${running}, the release in use, did not come up on this site`;
       const instead = await releaseInstead({ ...given, major, running, before: siteRecord(store, folder)?.before });
       if (instead.version === null) {
-        const others = instead.passed.length > 0 ? ` but ${instead.passed.join(' and ')}, which did not come up on it either` : ' to take in its place';
+        const others = instead.passed.length > 0 ? ` but ${instead.passed.join(' and ')}, which failed on it too` : ' to take in its place';
         log(instead.unknown ? `${down}, and whether there is another release of ${major} to take in its place is not known: ${instead.unknown}: running it` : `${down}, and the release address lists no other release of ${major}${others}: running it`);
         return null;
       }

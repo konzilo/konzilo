@@ -77,13 +77,18 @@ export const compareMajors = (a, b) => compareVersions(...[a, b].map((major) => 
 // release in use or null: the newest that is of that major, no pre-release, and not older than
 // `inUse`, which may be `inUse` itself, as `X.Y.Z`; or null where none is, such as where the
 // major has no release, or where a site's files name an older major than the release in use.
-export function releaseToTake({ releases, major, inUse }) {
+// `bound`: `minor` keeps the pick within the minor of `inUse`, as the update timer does while a
+// newer minor waits for its hour, so that it holds no patch back; null keeps it to the major alone.
+export function releaseToTake({ releases, major, inUse, bound = null }) {
+  if (bound !== null && bound !== 'minor') throw new Error(`no bound of a release's pick: ${bound}`);
+  const within = bound !== null && inUse != null ? versionOf(inUse) : null;
   let taken = null;
   for (const listed of releases) {
     const version = versionOf(listed);
     if (!version || version.pre.length > 0) continue;
     if (major != null && majorOf(listed) !== major) continue;
     if (inUse != null && compareVersions(listed, inUse) < 0) continue;
+    if (within && (version.major !== within.major || version.minor !== within.minor)) continue;
     if (taken === null || compareVersions(listed, taken) > 0) taken = plainVersion(listed);
   }
   return taken;
