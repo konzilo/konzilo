@@ -60,8 +60,9 @@ import { coreOf as storedCore, failedReleases, FetchFailure, fetchRelease, holdR
 import { isNewHere, waysOn } from './failed-start.js';
 import { markedWhile, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
+import { removeOldImages } from './old-images.js';
 import { openedSince, webStopped } from './opened-since.js';
-import { lastWords, UpdateFailure, UpdateRefusal } from './refusals.js';
+import { lastWords, TrialFailure, UpdateFailure, UpdateRefusal } from './refusals.js';
 import { checkedImages, checkImages, RELEASE_COMPOSE_FILES, releaseOf } from './release-images.js';
 import { bySsh, gitOf, holdsCredentials, NAMED } from './site-git.js';
 import { bringBack, noteDown, noteFailed, restoreLeft, resumeUpdate, shownBackup, untilAnswered } from './stopped-update.js';
@@ -325,6 +326,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     // site's folder, in a file only the account reads, written whole.
     markUpdate: (state) => markUpdate(folder, state),
     unmarkUpdate: () => forgetUnfinishedUpdate(folder),
+    // Lets go of the images of releases that no site here needs any more (old-images.js).
+    removeOldImages: (log) => removeOldImages({ store, docker: current, log }),
     // Lets go of `backup` where the update kept it: an archive goes, and a snapshot stays at its
     // destination, which its level lets go of in time.
     forget: (backup) => {
@@ -434,7 +437,24 @@ function releaseFor({ named, listed, inUse, older, none, bound }) {
 // not finish, nor came up, which it brings back from, refusing where that would lose what was
 // saved since, unless `replace` says that it may be lost. `bound`: `minor` keeps the release within
 // the minor in use, as the update timer asks outside its night window (pick.js), or null.
-export async function updateSite(server, { log = () => {}, releaseOnly = false, major = null, repository = null, replace = false, bound = null } = {}) {
+//
+// Once a release has been taken, or has failed and the site runs as before, the images of the
+// releases no longer needed go; not where it refused, since the release is then taken again.
+export async function updateSite(server, options = {}) {
+  let ended = false;
+  try {
+    const done = await update(server, options);
+    ended = done.updated;
+    return done;
+  } catch (error) {
+    ended = error instanceof TrialFailure || (error instanceof UpdateFailure && error.broughtBack);
+    throw error;
+  } finally {
+    if (ended) server.removeOldImages(options.log ?? (() => {}));
+  }
+}
+
+async function update(server, { log = () => {}, releaseOnly = false, major = null, repository = null, replace = false, bound = null } = {}) {
   if (!server.server) throw new UpdateRefusal('this folder holds no server.env: konzilo update runs on a server, in the site\'s folder');
   const unfinished = restoreLeft(server, server.unfinishedUpdate());
   if (unfinished) throw new UpdateRefusal(unfinishedSaid('nothing is updated', unfinished));
