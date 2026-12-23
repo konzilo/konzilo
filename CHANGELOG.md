@@ -26,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A coming version keeps its post, whichever menu of its form is used. *Clear All*, *Clear* and *Restore Default* took the post from it, and so did *Revert All Changes* in one begun from a form with unsaved changes. Nobody could put the post back, and once saved the version never went out. One saved so says in its form that its post is no longer there, though it is. To mend it, open its *History* and press *Restore* at a revision from before: that gives the post back, with the rest of what the revision held. If there is none, open the post's own form and press *New coming version* there. (ADR 0098)
 - A backup that cannot start, such as where it may not read the SSH key a destination names, is told on the *Publishing* page as a failure at each destination. Only its log said so, and the page went on as if all were well. (ADR 0099)
 - A backup that failed is told on the *Publishing* page until a backup there succeeds, also while the next one waits for a build, a purge or an export. The page said the wait instead, and forgot the failure. (ADR 0099)
+- A backup missed while the server was off, or that an update or a restart stopped halfway, is made a few minutes after the site is up again. It was left out until the next night. (ADR 0099)
+- Backups go on after one was stopped as it was being sent, as by an update or a power cut. The destination stayed locked, so that each later backup was told as failed, and in some cases not made, until somebody unlocked it by hand. (ADR 0099)
 - An address below `/_konzilo/` on the admin host that leads nowhere answers `404`. It answered with the editor's page, as if it were there. (ADR 0003)
 
 ## [0.43.1] – 2026-12-23
