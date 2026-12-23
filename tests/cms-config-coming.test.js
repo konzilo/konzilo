@@ -94,8 +94,14 @@ describe('the form of a coming version', () => {
 
   test('names its post in a field of its own, which knows the collection the post\'s form is in', () => {
     const [versionOf] = collection('pages-coming').fields;
-    assert.deepEqual(versionOf, { name: 'versionOf', label: 'Coming version', widget: 'konzilo-version-of', required: false, collection: 'pages' });
+    assert.deepEqual(versionOf, { name: 'versionOf', label: 'Coming version', widget: 'konzilo-version-of', required: false, readonly: true, collection: 'pages' });
     assert.equal(collection('pages-coming', inTwo).fields[0].i18n, 'duplicate');
+  });
+
+  test('names its post in a field read-only to Sveltia, which its Clear and Clear All, and its restoring of defaults, leave alone, since nobody could name the post again', () => {
+    for (const made of [config, inTwo]) {
+      for (const { name, fields } of made.collections.filter((one) => one.name.endsWith('-coming'))) assert.equal(fields.find((one) => one.name === 'versionOf').readonly, true, name);
+    }
   });
 
   test('has the three choices of status, a draft at first', () => {

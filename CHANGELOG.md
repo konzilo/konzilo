@@ -19,6 +19,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - After an update, the site's first build takes over the pages the trial made, where nothing was saved meanwhile, rather than building the site a second time. (ADR 0013)
 - The Compose guide no longer asks a developer on Linux to use Docker Engine. Docker Desktop for Linux has now been tried, with its version 4.103.0: `konzilo new-site`, `dev`, `build`, `run`, `eject` and `up` work there, for user 1000 and for others, also under `umask 077`, and each file is the person's own. Nothing in the commands is changed. (ADR 0011)
 
+### Fixed
+
+- A published post stays published when its form is cleared or given its defaults, in every language it is out in. After *Restore Default*, in the form's menu or in the menu of *Status and date*, the form still said *Published*, and the next Save made the post a draft: the page left the site without the question *Unpublish* asks. After *Clear All* or *Clear* the Save was stopped for want of a status, which the form of a published post gives no way to choose. (ADR 0098)
+- A coming version keeps its post, whichever menu of its form is used. *Clear All*, *Clear* and *Restore Default* took the post from it, and so did *Revert All Changes* in one begun from a form with unsaved changes. Nobody could put the post back, and once saved the version never went out. One saved so says in its form that its post is no longer there, though it is. To mend it, open its *History* and press *Restore* at a revision from before: that gives the post back, with the rest of what the revision held. If there is none, open the post's own form and press *New coming version* there. (ADR 0098)
+
 ## [0.43.1] – 2026-12-23
 
 ### Fixed
