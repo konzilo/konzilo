@@ -306,7 +306,7 @@ test('hands its pages to the new version\'s first build, which takes them where 
   assert.equal(it.seen.astro, 1);
   const record = await it.build();
   assert.equal(it.seen.astro, 1, 'Astro did not run again');
-  assert.equal(it.logged().at(-1).trial, true);
+  assert.equal(it.logged().at(-1).trial, 'taken');
   assert.deepEqual(record.release.fingerprint, trial.made.fingerprint);
   assert.equal(readFileSync(join(it.live.public, 'current/pages/first/index.html'), 'utf8').includes('Text.'), true);
   assert.equal(existsSync(join(it.live.work, 'trial')), false, 'they go once a build has been made');
@@ -317,9 +317,37 @@ test('hands its pages to the new version\'s first build, which takes them where 
   it.save({ 'articles/dddddddddddd.md': post('fourth') });
   await it.build();
   assert.equal(it.seen.astro, 2);
-  assert.equal('trial' in it.logged().at(-1), false);
+  assert.equal(it.logged().at(-1).trial, 'content');
   assert.ok(existsSync(join(it.live.public, 'current/pages/fourth/index.html')));
   assert.equal(existsSync(join(it.live.work, 'trial')), false);
+  await it.build();
+  assert.equal('trial' in it.logged().at(-1), false, 'nothing is said of pages where none are handed over');
+});
+
+test('says why it took no pages handed over, by what they were made of otherwise, or that the release in use is what they would make', async () => {
+  const it = await liveSite(LIVE);
+  const over = async () => {
+    const trial = await trialOf(it);
+    await handOver({ work: trial.work, to: it.live.work, control: it.live.control, made: trial.made, since: 0 });
+  };
+  await over();
+  await it.build();
+  assert.equal(it.logged().at(-1).trial, 'unneeded');
+  assert.equal(it.seen.astro, 1);
+
+  writeFileSync(join(it.core, 'package.json'), '{ "version": "1.0.1" }');
+  await over();
+  writeFileSync(join(it.core, 'package.json'), '{ "version": "1.0.2" }');
+  await it.build({ launched: true });
+  assert.equal(it.logged().at(-1).trial, 'code', 'the first of what differs');
+  assert.equal(it.seen.astro, 2);
+  assert.match(it.seen.warned.at(-1), /^The pages the update's trial made were not taken over, .*: the code, the launch$/);
+
+  await over();
+  writeFileSync(join(it.live.work, 'trial/made.json'), '{');
+  it.save({ 'articles/dddddddddddd.md': post('fourth') });
+  await it.build();
+  assert.equal(it.logged().at(-1).trial, 'broken');
 });
 
 test('hands over what the trial added to Astro\'s cache alone, which the builder puts in its own', async () => {
@@ -369,6 +397,40 @@ test('lets a purge take the pages handed over away unseen', async () => {
   await it.build({ purges: { take: async () => true, done: () => {} } });
   assert.equal(it.seen.astro, 2);
   assert.equal(existsSync(join(it.live.work, 'trial')), false);
+});
+
+// Neither what a hand-over that broke wrote nor what one that was killed left may keep the text a purge
+// took, and a build of the live site's that ends while the pages are handed over, which lets go of
+// what was, may leave no part of them for the new version to take for the whole.
+test('leaves nothing of a hand-over that breaks, or was killed, nor hands over what a build let go of meanwhile', async () => {
+  const it = await liveSite(LIVE);
+  writeFileSync(join(it.core, 'package.json'), '{ "version": "1.0.1" }');
+  const trial = await trialOf(it);
+  const left = () => readdirSync(it.live.work).filter((name) => name.startsWith('trial'));
+  const over = (made = trial.made) => handOver({ work: trial.work, to: it.live.work, control: it.live.control, made, since: 0 });
+  await assert.rejects(over({ toJSON: () => assert.fail('the disk is full') }), /the disk is full/);
+  assert.deepEqual(left(), []);
+
+  mkdirSync(join(it.live.work, 'trial.new/pages/first'), { recursive: true });
+  writeFileSync(join(it.live.work, 'trial.new/pages/first/index.html'), 'what a purge takes');
+  const proven = provenPages({ work: it.live.work, siteFolder: join(it.live.work, 'site'), code: codeOf(it.site, it.core) });
+  proven.forget();
+  assert.deepEqual(left(), []);
+
+  await over({ toJSON: () => {
+    proven.forget();
+    return trial.made;
+  } }).catch(() => {});
+  assert.deepEqual(left(), []);
+  // As a file of the cache makes the folders it lies in anew.
+  await over({ toJSON: () => {
+    proven.forget();
+    mkdirSync(join(it.live.work, 'trial.new/pages'), { recursive: true });
+    return trial.made;
+  } });
+  assert.deepEqual(left(), []);
+  await over();
+  assert.deepEqual(left(), ['trial']);
 });
 
 // The first build saves what the new version's migration steps changed on top of the source the trial

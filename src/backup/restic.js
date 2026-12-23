@@ -10,6 +10,12 @@
 // SFTP through ssh, by the backup's SSH key and the server's list of known hosts alone. What reaches
 // a destination comes from its access file, the KEY=value lines restic and rclone read, and nothing
 // else of the backup's environment.
+//
+// restic locks a repository while it works in it, and one that is killed leaves its lock, which every
+// later call that lets go of a snapshot, and after a killed one of those every call, waits for in
+// vain. So a restic that runs as the program is stopped by a signal is ended by it too, and takes its
+// lock away; and one left all the same, as by a power cut, is taken away once it is half an hour old,
+// as restic's `unlock` does, a restic that runs renewing its own every few minutes.
 
 import { spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
@@ -28,8 +34,14 @@ export const ARCHIVE_TAG = 'konzilo-archive';
 export const PURGE_TAG = 'konzilo-purge';
 // The file a purge's snapshot holds, by the purge's identity.
 const purgeFile = (id) => `purge-${id}.json`;
-// How long a call waits for another's lock on the repository, as restic writes a duration.
+// How long a call waits for another's lock on the repository, as restic writes a duration: as long as
+// a lock nobody renews stands before restic counts it as left behind.
 const RETRY_LOCK = '30m';
+// The status restic ends with where it waited for that long in vain.
+const LOCKED = 11;
+// How long a restic that is ended may take to let its lock go, in ms: within the ten seconds Docker
+// gives the program (compose/compose.yaml, `stop_grace_period`).
+const ENDS_WITHIN = 8000;
 
 // Why a destination was not written, by its reason (reasons.js), and what restic said.
 export class ResticFailure extends Error {
@@ -69,11 +81,37 @@ export async function readySsh({ home, sshKey, knownHosts }) {
 // The file of ssh's settings readySsh() writes in the home folder `home`.
 export const sshConfigIn = (home) => join(home, '.ssh', 'config');
 
+// The calls of restic's that run, for the program that makes them to end as a signal stops it: { end() },
+// which ends each by the same signal, and settles once they have ended, or after `within` ms. From then
+// on none begins, and what one ended with is never given, so that nothing is said of it.
+export function resticCalls() {
+  const running = new Set();
+  let ended = false;
+  return {
+    hasEnded: () => ended,
+    began(child) {
+      const over = new Promise((go) => child.on('close', go)).then(() => running.delete(one));
+      const one = { child, over };
+      running.add(one);
+    },
+    async end(within = ENDS_WITHIN) {
+      ended = true;
+      for (const { child } of running) child.kill('SIGTERM');
+      let bound;
+      await Promise.race([Promise.all([...running].map(({ over }) => over)), new Promise((go) => {
+        bound = setTimeout(go, within);
+      })]);
+      clearTimeout(bound);
+    },
+  };
+}
+
 // restic for the destination `repository`, by the file of the backup's key, `key`, with the access
 // `variables`, its cache in `cache` and its home in `home`, for the site `site`. ssh reads its own
 // settings from the home folder its user has in the system's list of users, whatever `HOME` says,
-// so an SFTP destination's ssh is told readySsh()'s file. `command`: the program run as restic.
-export function resticOf({ repository, key, variables = {}, cache, home, site, command = 'restic' }) {
+// so an SFTP destination's ssh is told readySsh()'s file. `running`: the calls, as resticCalls() gives
+// them, this one's are among. `command`: the program run as restic.
+export function resticOf({ repository, key, variables = {}, cache, home, site, running = resticCalls(), command = 'restic' }) {
   const environment = {
     PATH: process.env.PATH,
     HOME: home,
@@ -87,22 +125,35 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
     // the access file says.
     RCLONE_CONFIG: '/dev/null',
   };
-  // Runs restic with `args`, its standard input from `input`, a stream, where given, and its
+  // Runs restic with `args`, its standard input from the stream `input()` gives, where given, and its
   // standard output to `output`, a stream, where given; gives { status, out, said, fed }, `fed` the
   // error that cut its standard input off, or null.
   // Every call waits for another's lock on the repository, as the backup at its time and one
   // asked for by `konzilo-backup now` may send to it at once, and one prunes what the other reads.
   const options = ['--retry-lock', RETRY_LOCK, ...(repository.startsWith('sftp:') ? ['-o', `sftp.args=-F${sshConfigIn(home)}`] : [])];
-  const restic = (args, { input = null, output = null } = {}) => new Promise((resolve, reject) => {
+  const once = (args, { input = null, output = null } = {}) => new Promise((resolve, reject) => {
+    if (running.hasEnded()) return;
     const child = spawn(command, [...options, ...args], { env: environment, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+    running.began(child);
     const out = [];
     const said = [];
     child.stdout.on('data', (chunk) => (output ? output.write(chunk) : out.push(chunk)));
     child.stderr.on('data', (chunk) => said.push(chunk));
     child.on('error', reject);
-    const fed = input ? pipeline(input, child.stdin).then(() => null, (error) => error) : Promise.resolve(null);
-    child.on('close', async (status) => resolve({ status, out: Buffer.concat(out).toString('utf8'), said: Buffer.concat(said).toString('utf8'), fed: await fed }));
+    const fed = input ? pipeline(input(), child.stdin).then(() => null, (error) => error) : Promise.resolve(null);
+    child.on('close', async (status) => {
+      const done = { status, out: Buffer.concat(out).toString('utf8'), said: Buffer.concat(said).toString('utf8'), fed: await fed };
+      if (!running.hasEnded()) resolve(done);
+    });
   });
+  // The same, once more where a lock kept it waiting in vain, once the locks left behind are away.
+  const unlock = () => once(['unlock', '--quiet']);
+  const restic = async (args, given) => {
+    const done = await once(args, given);
+    if (done.status !== LOCKED) return done;
+    await unlock();
+    return once(args, given);
+  };
   const must = async (args, options) => {
     const done = await restic(args, options);
     if (done.status !== 0) throw resticFailure(done.status, done.said);
@@ -115,9 +166,10 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
   // The snapshots of the record of purges, each { id, time, paths }.
   const purgeSnapshots = async () => JSON.parse(await must(['snapshots', '--json', '--tag', PURGE_TAG, '--host', site]) || '[]');
   return {
-    // Opens the repository, or makes it where there is none: gives `opened` or `made`.
+    // Opens the repository, taking away any lock left behind, or makes it where there is none: gives
+    // `opened` or `made`.
     async ready() {
-      const done = await restic(['cat', 'config', '--quiet']);
+      const done = await unlock();
       if (done.status === 0) return 'opened';
       if (done.status !== 10) throw resticFailure(done.status, done.said);
       await must(['init', '--quiet']);
@@ -129,7 +181,7 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
     // than the whole archive, as a read cut off leaves it, is let go, and the send fails.
     async send(file, { time }) {
       const at = secondOf(time);
-      const out = await must(['backup', '--json', '--quiet', '--tag', ARCHIVE_TAG, '--host', site, '--time', at, '--stdin', '--stdin-filename', name], { input: createReadStream(file) });
+      const out = await must(['backup', '--json', '--quiet', '--tag', ARCHIVE_TAG, '--host', site, '--time', at, '--stdin', '--stdin-filename', name], { input: () => createReadStream(file) });
       const summary = lines(out).findLast((line) => line.message_type === 'summary') ?? {};
       const { size } = await stat(file);
       if (summary.total_bytes_processed !== size) {
@@ -154,7 +206,7 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, c
       const purge = purgeMade(made);
       if (purge === null) return;
       if ((await purgeSnapshots()).some(({ paths }) => paths?.[0] === `/${purgeFile(purge.id)}`)) return;
-      await must(['backup', '--quiet', '--tag', PURGE_TAG, '--host', site, '--time', secondOf(purge.done), '--stdin', '--stdin-filename', purgeFile(purge.id)], { input: Readable.from([`${JSON.stringify(purge)}\n`]) });
+      await must(['backup', '--quiet', '--tag', PURGE_TAG, '--host', site, '--time', secondOf(purge.done), '--stdin', '--stdin-filename', purgeFile(purge.id)], { input: () => Readable.from([`${JSON.stringify(purge)}\n`]) });
     },
     // The record of purges the repository holds, { purges }, as purges.js reads it, each purge once.
     async purges() {

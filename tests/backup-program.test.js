@@ -54,7 +54,7 @@ function standIn({ fails = null, sending = () => {} } = {}) {
 
 // The program over `environment`'s destinations, its time `clock.now`, `at` as it is made, which each
 // sleep moves on.
-function programOver(environment, { restic, archive, made = join(folder, `made-${Math.random()}`), rounds = 10, recall = () => null, at = '2026-12-17T02:58:00Z' } = {}) {
+function programOver(environment, { restic, archive, made = join(folder, `made-${Math.random()}`), rounds = 10, recall = () => null, updating = () => false, keepsEach = () => false, at = '2026-12-17T02:58:00Z' } = {}) {
   const { destinations, refusals } = backupDestinations({ KONZILO_BACKUP_KEY_FILE: '/run/secrets/backup-key', ...environment });
   const clock = { now: Date.parse(at) };
   const said = [];
@@ -69,6 +69,8 @@ function programOver(environment, { restic, archive, made = join(folder, `made-$
     handedOver: made,
     writeState: (state) => states.push(state),
     recall,
+    updating,
+    keepsEach,
     now: () => new Date(clock.now),
     async sleep(ms) {
       clock.now += ms;
@@ -101,6 +103,21 @@ test('wakes at a destination\'s time, sends the archive, lets go of what its lev
   assert.equal(last[0].failing, null);
   assert.equal(last[0].next, '2026-12-18T03:00:00.000Z');
   assert.equal(last[1].next, '2026-12-17T04:00:00.000Z');
+});
+
+// The one an update took is what the site is brought back from, and a backup at its time the same day
+// would let it go.
+test('lets go of no snapshot while an update that took one has not ended, and says so, and of those the level no longer keeps once it has', async () => {
+  const restic = { 1: standIn() };
+  let unended = true;
+  const { program, said } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic, rounds: 4, keepsEach: () => unended });
+  await program.run();
+  assert.deepEqual(restic[1].held.snapshots.map(({ id }) => id), ['s1']);
+  assert.deepEqual(restic[1].held.forgot, []);
+  assert.equal(said.filter((line) => line.includes('every snapshot stays, since an update of the site has not ended')).length, 1, said.join('\n'));
+  unended = false;
+  await program.now();
+  assert.deepEqual(restic[1].held.forgot, [{ daily: 7 }]);
 });
 
 // An update's, taken just before the restore of an earlier snapshot of the same day, would let that go.
@@ -240,7 +257,6 @@ test('says when the backup after the last one is due, a time that passed while t
   const later = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic: { 1: standIn(), 2: standIn() }, rounds: 0, recall: () => missed, at: '2026-12-19T09:00:00Z' });
   await later.program.run();
   assert.deepEqual(due(later.states, -1), ['2026-12-18T03:00:00.000Z', '2026-12-17T03:00:00.000Z']);
-  assert.equal(later.states.at(-1).destinations[0].next, '2026-12-20T03:00:00.000Z', 'and backs up at its next time all the same');
 });
 
 test('counts a destination\'s times anew where its level\'s times have changed, and keeps a backup that only waits due when it was', async () => {
@@ -337,9 +353,119 @@ test('says a program that cannot start as a failure at each destination, its las
   const { program, states } = programOver({ KONZILO_BACKUP_1: 'sftp:b@example.org:/a', KONZILO_BACKUP_2: 's3:s3.example.com/b', KONZILO_BACKUP_SSH_KEY_FILE: '/run/secrets/backup-ssh-key', KONZILO_BACKUP_KNOWN_HOSTS_FILE: '/run/secrets/backup-known-hosts' }, { restic: {}, recall: () => ({ destinations: [{ number: 1, destination: 'sftp:b@example.org:/a', level: 'basic', last, failing: null }] }) });
   program.cannotStart(new Error('/run/secrets/backup-ssh-key: Permission denied'));
   assert.equal(states.length, 1);
-  const failing = { at: '2026-12-17T02:58:00.000Z', reason: 'broke', message: '/run/secrets/backup-ssh-key: Permission denied' };
+  const failing = { at: '2026-12-17T02:58:00.000Z', reason: 'broke', message: '/run/secrets/backup-ssh-key: Permission denied', untried: true };
   assert.deepEqual(states[0].destinations.map((one) => [one.last, one.failing]), [[last, failing], [null, failing]]);
   assert.deepEqual(saidOf(states)[0].says, ['backup-failed']);
+});
+
+// A program of the backup's to one destination, `level` its level, that begins at `at` with what the
+// one before it wrote last, `left`, a state, and what it backed up, when, by its state. `begun(over)`
+// is given it before it runs.
+async function begunAgain(left, { at, level = 'basic', rounds = 20, archive, updating, restic = standIn(), recall = () => left, begun = () => {} }) {
+  const over = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_1_LEVEL: level }, { restic: { 1: restic }, rounds, archive, updating, recall, at });
+  begun(over);
+  await over.program.run();
+  return { ...over, taken: restic.held.snapshots.map(({ time }) => time), left: over.states.at(-1), one: over.states.at(-1).destinations[0] };
+}
+// What a program says of its destination once it has backed up on the night of the 17th.
+const afterANight = async (options = {}) => (await begunAgain(null, { at: '2026-12-17T02:58:00Z', rounds: 5, ...options })).left;
+
+test('makes up once, minutes after it starts, for each time that passed while it did not run, and then keeps to its times', async () => {
+  const left = await afterANight();
+  const week = await begunAgain(left, { at: '2026-12-24T09:00:20Z' });
+  assert.deepEqual(week.states[0].destinations[0].next, '2026-12-24T09:05:20.000Z');
+  assert.deepEqual(week.taken, ['2026-12-24T09:05:20.000Z']);
+  assert.equal(week.one.next, '2026-12-25T03:00:00.000Z');
+  assert.ok(week.said.some((line) => /^the backup to KONZILO_BACKUP_1, s3:s3\.example\.com\/a, due at 2026-12-18T03:00:00Z, was not made, and is made at 2026-12-24T09:05:20Z/.test(line)), week.said.join('\n'));
+  // Within the minute of its time too, which the next time is not reckoned from.
+  assert.deepEqual((await begunAgain(left, { at: '2026-12-18T03:00:20Z' })).taken, ['2026-12-18T03:05:20.000Z']);
+});
+
+test('makes up for nothing on a site just installed, nor where nothing passed, nor for a time the destination did not have', async () => {
+  assert.deepEqual((await begunAgain(null, { at: '2026-12-17T09:00:00Z' })).taken, []);
+  const left = await afterANight();
+  const same = await begunAgain(left, { at: '2026-12-17T09:00:00Z' });
+  assert.deepEqual([same.taken, same.one.next], [[], '2026-12-18T03:00:00.000Z']);
+  // From each night to each hour, and back.
+  const hourly = await begunAgain(left, { at: '2026-12-19T09:10:00Z', level: 'extended' });
+  assert.deepEqual([hourly.taken, hourly.one.next], [[], '2026-12-19T10:00:00.000Z']);
+  const nightly = await begunAgain(hourly.left, { at: '2026-12-19T14:10:00Z' });
+  assert.deepEqual([nightly.taken, nightly.one.next], [[], '2026-12-20T03:00:00.000Z']);
+});
+
+test('leaves a backup that was tried and failed to its own next time, and tries one that was to be tried again in minutes', async () => {
+  const failed = await afterANight({ restic: standIn({ fails: new ResticFailure('unreachable', 'dial tcp: i/o timeout') }) });
+  const next = await begunAgain(failed, { at: '2026-12-17T09:00:00Z' });
+  assert.deepEqual([next.taken, next.one.next], [[], '2026-12-18T03:00:00.000Z']);
+  // It could not be collected, and the program was started again before the next try.
+  const broke = await afterANight({ archive: async () => {
+    throw new Error('no space left on device');
+  } });
+  assert.equal(broke.destinations[0].next, '2026-12-17T03:05:00.000Z');
+  assert.deepEqual((await begunAgain(broke, { at: '2026-12-17T03:02:00Z' })).taken, ['2026-12-17T03:07:00.000Z']);
+});
+
+test('makes up for a time that passed while the program could not start, which tried nothing', async () => {
+  const states = [await afterANight()];
+  const { program, states: said } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic: {}, recall: () => states[0], at: '2026-12-18T08:00:00Z' });
+  program.cannotStart(new Error('/run/secrets/backup-ssh-key: Permission denied'));
+  assert.deepEqual(saidOf(said)[0].says, ['backup-late', 'backup-failed']);
+  const again = await begunAgain(said.at(-1), { at: '2026-12-18T09:00:00Z' });
+  assert.deepEqual([again.taken, again.one.failing], [['2026-12-18T09:05:00.000Z'], null]);
+});
+
+test('makes nothing up that another run of it has made meanwhile, as an update does', async () => {
+  const left = await afterANight();
+  const sent = structuredClone(left);
+  sent.destinations[0].last = { at: '2026-12-18T09:03:00.000Z', snapshot: 's9', added: 1 };
+  let clock = null;
+  const by = await begunAgain(left, { at: '2026-12-18T09:00:00Z', recall: () => (clock.now < Date.parse('2026-12-18T09:04:00Z') ? left : sent), begun: (over) => {
+    clock = over.clock;
+  } });
+  assert.equal(by.states[0].destinations[0].next, '2026-12-18T09:05:00.000Z');
+  assert.deepEqual([by.taken, by.one.next], [[], '2026-12-19T03:00:00.000Z']);
+});
+
+test('begins no backup at its time while an update holds the site, and makes it as soon as the update lets go', async () => {
+  let clock = null;
+  const held = await begunAgain(null, { at: '2026-12-17T02:58:00Z', rounds: 1000, updating: () => clock.now < Date.parse('2026-12-17T03:09:30Z'), begun: (over) => {
+    clock = over.clock;
+  } });
+  assert.deepEqual(held.taken, ['2026-12-17T03:09:30.000Z']);
+});
+
+// The state the program last wrote where it was killed as it collected its next backup, or, `stopped`,
+// where a signal stopped it then, as Docker stops it.
+async function endedInATry(left, at, { stopped = false } = {}) {
+  let over = null;
+  let ended = null;
+  await begunAgain(left, { at, begun: (made) => {
+    over = made;
+  }, archive: async () => {
+    if (stopped) over.program.stopped();
+    ended ??= structuredClone(over.states.at(-1));
+    throw new Error('which nothing is left to say');
+  } });
+  return ended;
+}
+
+test('makes up for a backup it was stopped in the middle of, however often it is stopped, as an update may twice', async () => {
+  let left = await afterANight();
+  for (const at of ['2026-12-18T02:58:00Z', '2026-12-18T03:02:00Z', '2026-12-18T03:12:00Z']) left = await endedInATry(left, at, { stopped: true });
+  assert.equal(left.destinations[0].trying, null);
+  assert.deepEqual((await begunAgain(left, { at: '2026-12-18T03:30:00Z' })).taken, ['2026-12-18T03:35:00.000Z']);
+});
+
+test('makes up once for a backup it was killed in the middle of, and tells a failure where it is killed again', async () => {
+  const first = await endedInATry(await afterANight(), '2026-12-18T02:58:00Z');
+  assert.equal(first.destinations[0].trying, '2026-12-18T03:00:00.000Z');
+  assert.deepEqual((await begunAgain(first, { at: '2026-12-18T03:01:00Z' })).taken, ['2026-12-18T03:06:00.000Z']);
+  const second = await endedInATry(first, '2026-12-18T03:01:00Z');
+  const third = await begunAgain(second, { at: '2026-12-18T03:07:00Z' });
+  assert.deepEqual(third.taken, []);
+  assert.match(third.one.failing.message, /killed twice/);
+  assert.equal(third.one.next, '2026-12-19T03:00:00.000Z');
+  assert.deepEqual((await begunAgain(third.left, { at: '2026-12-19T02:58:00Z' })).taken, ['2026-12-19T03:00:00.000Z'], 'and goes on the next night');
 });
 
 // Runs of the backup's program beside one another, the backup at its time and one asked for by
@@ -515,10 +641,14 @@ test('keeps a purge made after another run collected the archive it has yet to s
 test('says an SSH key file that is not there as a Unix program says a file it cannot read, after its name, and ends with 1', () => {
   const key = join(folder, 'bin-backup-key');
   writeFileSync(key, 'the backup\'s key\n');
-  const done = spawnSync(process.execPath, [fileURLToPath(new URL('../bin/konzilo-backup.js', import.meta.url)), 'snapshots', '1'], {
+  const run = (...command) => spawnSync(process.execPath, [fileURLToPath(new URL('../bin/konzilo-backup.js', import.meta.url)), ...command], {
     encoding: 'utf8',
     env: { PATH: process.env.PATH, KONZILO_SITE: 'acme', KONZILO_BACKUP_1: 'sftp:backup@example.org:/acme', KONZILO_BACKUP_KEY_FILE: key, KONZILO_BACKUP_SSH_KEY_FILE: join(folder, 'no-ssh-key'), KONZILO_BACKUP_KNOWN_HOSTS_FILE: join(folder, 'no-known-hosts') },
   });
+  const done = run('snapshots', '1');
   assert.equal(done.status, 1, done.stderr);
   assert.equal(done.stderr, `konzilo-backup: ${join(folder, 'no-ssh-key')}: No such file or directory\n`, 'no stack, as no fault of its own code');
+  // What an update says as it ends reaches no destination.
+  const letGo = run('let-go');
+  assert.deepEqual([letGo.status, letGo.stderr], [0, '']);
 });

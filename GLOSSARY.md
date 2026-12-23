@@ -32,7 +32,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Core**: The released whole of this repository: the Crepe field, the intake, the build, the Node service, the live preview, the Astro integration and the `konzilo` command, as images and one npm package, under one version number. _Avoid_: framework, platform.
 
-**Public API**: What a core release is numbered against by Semantic Versioning: what a site's own files and data rely on, and what editors and Admins use in the editor, as `docs/public-api.md` lists it, which a test holds to the code. What it does not list may change in any release. _Avoid_: interface, contract (the site design contract is a part of it).
+**Public API**: What a core release is numbered against by Semantic Versioning: what a site's own files and data rely on, what editors and Admins use in the editor, and what a monitor asks a site, as `docs/public-api.md` lists it, which a test holds to the code. What it does not list may change in any release. _Avoid_: interface, contract (the site design contract is a part of it).
 
 **Site**: One website built on Konzilo: its site repository, its source and content repositories and its public pages. _Avoid_: project, instance.
 
@@ -532,7 +532,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Server test**: The test, `npm run server`, that makes a throwaway server and fresh names in the test zone, starts a site there as an own server is started, proves what no local copy can, holds it to its budgets, runs the live run against it, takes it off the server for the exit test, and removes the server and its names. _Avoid_: end-to-end test, smoke test, live test.
 
-**Live copy**: A site on a server, over HTTPS with its own certificates, that the acceptance suite runs against in place of a site of its own in Compose, named by the file `KONZILO_LIVE_COPY` gives; the server test makes one on a throwaway server and removes it (ADR 0014). _Avoid_: staging site, test copy, **Local copy** (a site on a computer).
+**Live copy**: A site on a server, over HTTPS with its own certificates, that the acceptance suite runs against in place of a site of its own in Compose, named by the file `KONZILO_LIVE_COPY` gives; the server test makes one on a throwaway server and removes it (ADR 0014). _Avoid_: staging site, test copy, **Local** (a site on a computer).
 
 **Live run**: The part of the acceptance suite run against a live copy, in the server test at each release and, by `npm run server -- --focus live`, on a change to what a site on a server stands on; what needs the machine the site runs on is left out, saying why (ADR 0014). _Avoid_: live test, smoke test, end-to-end test.
 
@@ -560,7 +560,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Gate record**: The record a machine keeps of its gates, outside any clone, in `~/.konzilo/gate-record.jsonl` unless `KONZILO_GATE_RECORD` names another: what each gate read, ran, kept and found, file by file, with each phase's and file's time, what was found of each red, and each file's runs alone, which the next gate reads to tell which passes it may keep (ADR 0102). _Avoid_: cache, history, database.
 
-**Kept pass**: An acceptance file's pass from an earlier gate that a gate keeps in place of running the file, while nothing it runs on has changed: its own text, its reach, or the rest of the tree where its reach was not recorded, the versions a site resolves, the images' packages, and their digests where its reach was not recorded, Node, Docker, the browsers and the system, with no limit of time (ADR 0102). _Avoid_: cached result, skipped test, reused run.
+**Kept pass**: An acceptance file's pass from an earlier gate that a gate keeps in place of running the file, while nothing it runs on has changed, comments, layout and prose aside: its own text, its reach, or the rest of the tree where its reach was not recorded, the versions a site resolves, the images' packages, and their digests where its reach was not recorded, Node, Docker, the browsers and the system, with no limit of time (ADR 0102). _Avoid_: cached result, skipped test, reused run.
 
 **Open red**: An acceptance file's red that the gate record holds until whoever looked into it closes it, with why: its file runs at every gate and keeps no pass, and a second red of it while open is its red come again, which holds every gate red until it is explained, fixed and closed (ADR 0102). _Avoid_: flake, known failure, quarantine.
 

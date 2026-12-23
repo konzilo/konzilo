@@ -3,7 +3,8 @@
 // project, a folder restic writes in a volume of its own, it backs up at its level's time, a save
 // made while it holds the saves waiting at the web server and then going through; the snapshot
 // reads back whole, its databases opening, its repositories passing `git fsck` and its LFS objects
-// matching their digests; a second backup with nothing changed stores almost nothing new; `konzilo
+// matching their digests; a time that passed while its container was stopped is to be made up for
+// minutes after it starts, once; a second backup with nothing changed stores almost nothing new; `konzilo
 // export` makes its archive by the same way; no container mounts Docker's socket; a hold of the
 // saves whose holder is stopped lets them go at once, and one whose holder is killed within
 // seconds; and a restore of a snapshot taken before a purge of a passage, made after it, makes the
@@ -179,6 +180,28 @@ describe('a backup taken from within the project, and a restore that makes every
     for (const id of objects) assert.equal(createHash('sha256').update(readFileSync(join(into, 'forgejo/lfs', id))).digest('hex'), id);
   }, { timeout: 600_000 });
 
+  test('is to make up for a time that passed while its container was stopped, minutes after it starts again', async () => {
+    // Stopped an hour ago, as far as what it last said goes, which its time, once each hour, has
+    // passed since.
+    site.compose('stop', 'backup');
+    site.compose('run', '--rm', '--no-deps', '-T', 'backup', 'node', '-e', `
+      const fs = require('node:fs');
+      const state = JSON.parse(fs.readFileSync('/backup-control/state.json', 'utf8'));
+      const [one] = state.destinations;
+      const earlier = (at) => new Date(Date.parse(at) - 3_600_000).toISOString();
+      Object.assign(one, { since: earlier(one.since), next: earlier(one.next), last: { ...one.last, at: earlier(one.last.at) } });
+      fs.writeFileSync('/backup-control/state.json', JSON.stringify(state));
+    `);
+    const started = Date.now();
+    site.compose('start', 'backup');
+    const { due, next } = await until('the backup to start', () => stateOf().destinations.find((one) => Date.parse(one.next) > started));
+    assert.ok(Date.parse(due) <= started, `due at ${due}`);
+    const minutes = (Date.parse(next) - started) / 60_000;
+    assert.ok(minutes > 4.9 && minutes < 6, `made ${minutes} minutes after the start`);
+    assert.match(site.compose('logs', 'backup'), /the backup to KONZILO_BACKUP_1, \/destination\/restic, due at \S+, was not made, and is made at /);
+  }, { timeout: 120_000 });
+
+  // The first of which makes up for the time above, so that no other is made for it.
   test('stores almost nothing new in a second backup with nothing changed', async () => {
     const now = () => JSON.parse(inBackup('node', '/konzilo/bin/konzilo-backup.js', 'now').trim().split('\n').at(-1)).destinations[0].last;
     const first = now();

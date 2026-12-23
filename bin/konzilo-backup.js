@@ -9,9 +9,13 @@
 //
 //   now [--keep] [<n>…]    backs up now to the destinations numbered, every one where none is,
 //                          whatever their times, and says how each stands, as JSON on its
-//                          standard output; with --keep it lets go of no snapshot, which the next
-//                          backup at its time does, so that the one `konzilo update` takes first
-//                          never costs a snapshot somebody means to bring back
+//                          standard output; with --keep it lets go of no snapshot, nor does any
+//                          backup after it until `let-go`, so that the one `konzilo update` takes
+//                          first never costs a snapshot somebody means to bring back, and stays
+//                          itself until the update has ended
+//   let-go                 says that the update `now --keep` was taken for has ended, so that the next
+//                          backup lets go of what its level no longer keeps; run by the release the
+//                          update began at, in the container of the one in use
 //   parts [--site] [--release] [--whole] [--go]
 //                          collects the site's parts, the site, the release in use or both, with
 //                          Forgejo's keys and `state` where whole, and writes them as a tar on its
@@ -56,7 +60,8 @@ import { ARCHIVE_WITHOUT_RELEASE, diagnostic, Unreadable, WITHOUT_RELEASE } from
 import { backupMarks, collectionFor, markOfCollection } from '../src/backup/marks.js';
 import { backupProgram } from '../src/backup/program.js';
 import { purgesFile, recordWith } from '../src/backup/purges.js';
-import { readySsh, resticOf } from '../src/backup/restic.js';
+import { readySsh, resticCalls, resticOf } from '../src/backup/restic.js';
+import { updateHeldIn } from '../src/backup/update-hold.js';
 import { buildControl } from '../src/build/record.js';
 import { siteDescriptionFileOf } from '../src/built-in-templates.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
@@ -98,9 +103,15 @@ function leave() {
   if (markOfCollection(builds, collection)) control.releaseBuildsIf(builds);
   rmSync(own, { recursive: true, force: true });
 }
+// The calls of restic's this run makes, and the program at its times, where this is it.
+const calls = resticCalls();
+let atTimes = null;
 for (const signal of ['SIGTERM', 'SIGINT']) {
-  process.on(signal, () => {
+  process.on(signal, async () => {
+    const ended = calls.end();
     leave();
+    atTimes?.stopped();
+    await ended;
     process.exit(128 + constants.signals[signal]);
   });
 }
@@ -119,7 +130,7 @@ async function ready() {
   await mkdir(HOME, { recursive: true });
 }
 
-const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site });
+const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site, running: calls });
 const numbered = (number) => {
   const destination = destinations.find((one) => String(one.number) === String(number));
   if (!destination) refused(`there is no destination ${number}: ${destinations.length === 0 ? 'the site names none' : `the site names ${destinations.map((one) => one.number).join(', ')}`}${refusals.length > 0 ? `, and refuses ${refusals.map(({ setting }) => setting).join(', ')}` : ''}`);
@@ -197,11 +208,12 @@ async function unsent() {
   return record;
 }
 
-const program = () => backupProgram({ destinations, refusals, timeZone: timeZone(), archive, resticFor, handedOver: HANDED_OVER, collectingSince: () => archivesInHandSince(WORK), writeState, recall, sweep: () => sweepLeft({ log: say }), log: say, warn: say });
+const program = () => backupProgram({ destinations, refusals, timeZone: timeZone(), archive, resticFor, handedOver: HANDED_OVER, collectingSince: () => archivesInHandSince(WORK), writeState, recall, sweep: () => sweepLeft({ log: say }), updating: () => updateHeldIn(FOLDERS.backupControl), keepsEach: () => backupMarks(FOLDERS.backupControl).keepsEach(), log: say, warn: say });
 
 try {
   try {
-    await ready();
+    // `let-go` reaches no destination, so one whose access cannot be read does not keep the mark.
+    if (command !== 'let-go') await ready();
   } catch (error) {
     // The program at its times says at each destination that it cannot start, before it ends, so
     // that the editor and the site's status address tell it, whatever Docker does with it next.
@@ -209,15 +221,20 @@ try {
     throw error;
   }
   if (command === 'run') {
-    await program().run();
+    atTimes = program();
+    await atTimes.run();
   } else if (command === 'now') {
     const numbers = rest.filter((one) => one !== '--keep');
     const chosen = numbers.length > 0 ? numbers.map(numbered) : destinations;
     if (chosen.length === 0) refused('the site names no backup destination to back up to');
-    const state = await program().now(chosen, { keep: rest.includes('--keep') });
+    const keep = rest.includes('--keep');
+    if (keep) backupMarks(FOLDERS.backupControl).keepEach();
+    const state = await program().now(chosen, { keep });
     await rm(own, { recursive: true, force: true });
     process.stdout.write(`${JSON.stringify(state)}\n`);
     if (state.destinations.some(({ number, failing }) => failing && chosen.some((one) => one.number === number))) process.exit(1);
+  } else if (command === 'let-go') {
+    backupMarks(FOLDERS.backupControl).keepNoLonger();
   } else if (command === 'parts') {
     const holds = ['site', 'release'].filter((part) => rest.includes(`--${part}`));
     const into = join(await ownWork(), 'parts');

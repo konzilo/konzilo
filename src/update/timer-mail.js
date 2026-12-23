@@ -106,11 +106,15 @@ function worseIn(language, worse) {
 // itself; of any other the server's own words, or its log, say what it is, which is for whoever runs it.
 const isEditors = ({ post, file, addresses, reason }) => Boolean(post || file !== undefined || addresses || reason);
 
+// Whether an entry of `worse` is one an editor puts right, a post or another file of the content's
+// that is refused, each refusal saying what to do; not an address or a post the new version has lost.
+const isMended = ({ refusals }) => refusals?.length > 0;
+
 // Each kind of mail: `subject`, the name of its subject's text; `own`, the part for its reader, which
 // begins with what the reader has to do, if anything; and `servers`, the part for whoever runs the
 // server. Each is made with `say`, which gives a text of the catalogue's by its name, `how`, a sentence
 // and the command it is about, `own`, the server's own words, `listed`, some of what a trial found
-// worse, and `about`, what updateMail() was given.
+// worse, under the head of the name given, and `about`, what updateMail() was given.
 //
 //   kept         an update was made
 //   failed       the new version failed its trial, the site never touched
@@ -128,8 +132,11 @@ const isEditors = ({ post, file, addresses, reason }) => Boolean(post || file !=
 const MAILS = {
   kept: ({ say, news }) => ({ subject: 'updateMail.keptSubject', own: [say('updateMail.nothingToDo'), say('updateMail.kept'), news] }),
   failed: ({ say, how, own, listed, about: { worse, builtIn } }) => {
-    const [editors, servers] = [worse.filter(isEditors), worse.filter((one) => !isEditors(one))].map(listed);
-    const mends = worse.some(({ refusals }) => refusals?.length > 0);
+    const servers = listed(worse.filter((one) => !isEditors(one)));
+    const mends = worse.some(isMended);
+    const rest = worse.filter((one) => isEditors(one) && !isMended(one));
+    const editors = mends ? [...listed(worse.filter(isMended), 'updateMail.whyMend'), ...listed(rest, 'updateMail.whyRest')] : listed(rest);
+    const mended = rest.length > 0 && !builtIn ? 'updateMail.mendedDeveloper' : rest.length > 0 || servers.length > 0 ? 'updateMail.mendedServer' : 'updateMail.mended';
     const untried = worse.length === 0;
     return {
       subject: 'updateMail.failedSubject',
@@ -138,7 +145,7 @@ const MAILS = {
         say(untried ? 'updateMail.failedUntried' : 'updateMail.failed'),
         ...editors,
         ...(editors.length === 0 ? [say('updateMail.whyLast')] : []),
-        say(mends ? 'updateMail.mended' : builtIn ? 'updateMail.notAgain' : 'updateMail.notAgainDeveloper'),
+        say(mends ? mended : builtIn ? 'updateMail.notAgain' : 'updateMail.notAgainDeveloper'),
       ],
       servers: [...(untried ? own : servers), ...(servers.length > 0 ? [how('updateMail.logDo', 'log')] : []), how('updateMail.againDo', 'update')],
     };
@@ -175,7 +182,7 @@ export function updateMail(kind, { language: given, site, from, version, files =
     say,
     how: (name, command) => `${say(name)}\n\n  ${commands[command]}`,
     own: listOf('updateMail.whyServer', [ownWords(said)].filter(Boolean)),
-    listed: (some) => listOf('updateMail.why', worseIn(language, some)),
+    listed: (some, head = 'updateMail.why') => listOf(head, worseIn(language, some)),
     news: say('updateMail.news', { link: `${NEWS}${version}` }),
     about: { version, files, builtIn, what, worse },
   });

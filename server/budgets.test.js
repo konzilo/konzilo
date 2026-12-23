@@ -225,8 +225,8 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     run?.mark({ mark: 'lab', file: 'budgets', label: lab.label });
     say(`the log is ${log}; making ${lab.label} below ${lab.names.zone}, ${TYPE ? `${TYPE} alone` : lab.servers.where}, with ${PRODUCTION ? 'Let\'s Encrypt\'s production' : 'Let\'s Encrypt\'s staging'} CA, and ${wanted.content}`);
     making = makings(lab, { log: say });
-    // The candidate, which the line installs the site from: the invocation's, made once for both
-    // files, or, for this file run by itself, its own.
+    // The candidate, which the line installs the site from: the invocation's, made once for all
+    // its files, or, for this file run by itself, its own.
     const versions = wantedReleases({ focus, versions: VERSIONS, file: 'budgets' });
     releases = process.env.KONZILO_SERVER_RELEASES
       ? handedReleases(process.env.KONZILO_SERVER_RELEASES, { wanted: versions, input: inputOf(core), publicKey: process.env.KONZILO_SIGNING_PUBLIC_KEY || join(core, 'compose/image-signing-key.pub') })

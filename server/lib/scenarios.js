@@ -13,7 +13,8 @@
 //              save and publish in Chromium, the tag manager
 //   update     and an update within the major, to the patch after the candidate, tried beside the
 //              live site, one post of which is refused already, and after a backup, the site's files
-//              byte for byte as they were, its first build taking the trial's pages over
+//              byte for byte as they were; its first build taking the trial's pages over is a test
+//              of its own, on which nothing stands
 //   rollback   and a repository named later, whose developer's files take a newer major: refused
 //              by its trial where the design does not build, and where the release refuses a post
 //              the site shows, the live site untouched; and else a release that does not come up,
@@ -56,8 +57,8 @@ const STAGES = ['install', 'update', 'rollback', 'restore', 'majors', 'rest'];
 // Chromium. Two start the whole site again, the second start and the tag manager, and leave it down
 // where it does not come up, so what follows each and needs the site stands on it. From the update
 // on, each test stands on the one before it, and so on all of them, since each goes on from the
-// release, the server and the files that one left; but on the check of another account, which
-// changes nothing, none stands.
+// release, the server and the files that one left; but on the checks that change nothing, of what
+// became of the trial's pages and of another account, none stands.
 export const SITE_TESTS = Object.freeze({
   'the images by digest': { stage: 'install', on: [] },
   'the server prepared': { stage: 'install', on: [] },
@@ -76,6 +77,8 @@ export const SITE_TESTS = Object.freeze({
   'the image published': { stage: 'install', on: ['the first Admin', 'the post published in chromium'] },
   'the tag manager': { stage: 'install', on: ['the second start'] },
   'the update within the major': { stage: 'update', on: ['the first Admin', 'the post published in chromium', 'the tag manager'] },
+  // Nothing stands on it either, since where the pages are made again only the time saved is lost.
+  'the pages of the trial': { stage: 'update', on: ['the update within the major'] },
   'nothing newer to update to': { stage: 'update', on: ['the update within the major'] },
   'the rollback': { stage: 'rollback', on: ['nothing newer to update to'] },
   'the backup': { stage: 'restore', on: ['the rollback'] },

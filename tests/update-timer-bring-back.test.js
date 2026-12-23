@@ -62,7 +62,7 @@ function given(t, { moves = false } = {}) {
       await onCopied();
       return { worse: [], made: null, proven: null, times: {} };
     }, handOver: async () => {}, lost: async () => [], holdSaves: async () => ({ broken: async () => false, end: async () => {} }) },
-    backup: async () => ({ destination: 1, snapshot: 'f'.repeat(64), said: [] }), forget() {}, removeLeftArchive() {},
+    backup: async () => ({ destination: 1, snapshot: 'f'.repeat(64), said: [] }), forget() {}, keepNoLonger() {}, removeLeftArchive() {},
     startBuilder: () => {
       steps.push('builder');
       site.onBuilder?.();
@@ -92,7 +92,7 @@ function given(t, { moves = false } = {}) {
   const stand = {
     notes: join(folder, 'update-timer.json'), spare: null, settings: () => ({}), releases: async () => site.releases,
     inUse: () => site.inUse, named: () => '1', failures: () => failures, files: () => FILES, runs: server.runs, answers: server.answering,
-    builtIn: () => true, units: () => true, node: () => null, unfinishedUpdate: () => mark, restoreUnfinished: () => restoreLeft(server, mark),
+    builtIn: () => true, units: () => true, backup: () => null, node: () => null, unfinishedUpdate: () => mark, restoreUnfinished: () => restoreLeft(server, mark),
     hold: async () => {}, tidy() {}, about: () => ({ language: 'en', site: 'example.org' }), command: (args) => ['konzilo', ...args].join(' '), mailServer: () => ({}),
     update: (options) => updateSite(server, { tidy: false, ...options }), whole: () => looksWhole(server), settle: (options) => settleWhole(server, options),
     tell: async ({ mail }) => {

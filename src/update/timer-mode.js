@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { HOLDS_SITE } from '../launcher/main.js';
 import { UpdateRefusal } from './refusals.js';
 import { setMode, timerSettings } from './timer-settings.js';
 import { behind, nodeBehind, unitsBehind } from './timer-units.js';
@@ -21,11 +22,29 @@ const SERVICE = 'konzilo-auto-update.service';
 // command itself, which takes a while on a small server that has much else to do.
 const WITHIN = 60_000;
 
-// Whether the server starts the timer, or null where it has none, by systemd.
-function timerRuns() {
-  const { stdout } = spawnSync('systemctl', ['is-enabled', TIMER], { encoding: 'utf8' });
-  const said = stdout?.trim();
-  return said === 'enabled' ? true : said === 'disabled' ? false : null;
+// What systemd says of whether the server starts the timer, or undefined where the machine has no
+// systemd; and by it whether the server does, or null where it has no timer.
+const timerSaid = () => {
+  const { error, stdout } = spawnSync('systemctl', ['is-enabled', TIMER], { encoding: 'utf8' });
+  return error ? undefined : stdout.trim();
+};
+const timerRuns = () => ({ enabled: true, disabled: false })[timerSaid()] ?? null;
+
+// Said where a server has no timer, as one the install line set up before there was any.
+const NO_TIMER = 'this server has no update timer, which takes Konzilo\'s new versions by itself: run the install line again, which sets one up and leaves the site as it is';
+
+// What `konzilo update` and `konzilo start` end with in the site's folder `folder`, whose server may
+// have no timer though the version in use would run by it: NO_TIMER, or null where there is one, where
+// server.env has it off or in no mode it knows, where the folder is no server's, and where the
+// install line runs the command, `env` being its environment, since it sets the timer up itself.
+export function noTimerSaid(folder, { env = process.env } = {}) {
+  if (!existsSync(join(folder, 'server.env')) || env[HOLDS_SITE]) return null;
+  if (!['', 'not-found'].includes(timerSaid())) return null;
+  try {
+    return timerSettings(serverSettings(folder)).mode === 'off' ? null : NO_TIMER;
+  } catch {
+    return null;
+  }
 }
 
 // The form of the timer's units on this server, as they say it to the runs they start.
@@ -53,7 +72,7 @@ export async function autoUpdate({ mode = null, run = false }, { folder, log, sa
   const wanted = settings.mode !== 'off';
   const runs = timerRuns();
   if (runs === null) {
-    if (wanted) log('this server has no update timer yet, so nothing is taken by itself: run the install line again on it, which sets one up, and changes nothing of the site');
+    if (wanted) log(NO_TIMER);
     return 0;
   }
   if (!mode) {

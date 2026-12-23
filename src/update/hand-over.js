@@ -275,7 +275,7 @@ export function commandHandOver({ folder, args, env = process.env, running = cor
           const said = (what, ...commands) => new HandOverRefusal([
             `${unlike}. ${way(what, ...commands, again)}`,
             ...(commands[0] === 'git stash' ? ['The changes come back by git stash pop'] : []),
-            ...(runs && command === 'restore' ? [`The next backup at its time may let go of the snapshot ${snapshot}, so run them before it.`] : []),
+            ...(runs && command === 'restore' ? [`The next backup may let go of the snapshot ${snapshot}, so run them before it.`] : []),
           ].join('\n'));
           if (changedAlone.length > 0) throw said(`The ${what}'s own files would take the place of this folder's, which konzilo new-site made, but these have been changed by hand since: ${changedAlone.join(', ')}. To set those changes aside, and have the ${what}'s files taken, run:`, 'git stash');
           // A site that runs is updated to the major first, which takes its files too. One that does not

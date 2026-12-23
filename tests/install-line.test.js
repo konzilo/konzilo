@@ -794,7 +794,7 @@ test('says the form of the update timer\'s units in them, which is raised with e
 test('says at its end that the server updates itself, and how that is changed, only where its timer takes updates', () => inFolder((root) => {
   timerSet(root);
   const said = (mode) => line([], `settings_read='KONZILO_PUBLIC_HOST=example.org\nKONZILO_ADMIN_HOST=cms.example.org\n${mode}'; addresses() { :; }; tell`, { root }).out;
-  assert.match(said(''), /takes new versions of Konzilo by itself, and tells the Admins by mail\. Only to be told, or neither:\n.*konzilo auto-update tell'\n.*konzilo auto-update off'\n$/);
+  assert.match(said(''), /installs new versions of Konzilo by itself, and tells the Admins by mail\. To be told only, or to switch that off, run:\n.*konzilo auto-update tell'\n.*konzilo auto-update off'\n$/);
   assert.match(said('KONZILO_AUTO_UPDATE=off'), /\nUpdate the site with: .*konzilo update'\n$/);
 }));
 

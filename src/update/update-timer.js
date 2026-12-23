@@ -15,6 +15,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { FOLDERS } from '../backup/collect.js';
+import { backingUp, WAITS_FOR_BACKUP } from '../backup/under-way.js';
 import { siteDescriptionFileOf } from '../built-in-templates.js';
 import { SOURCE_LANGUAGE } from '../catalogues.js';
 import { momentOf } from '../format/moment.js';
@@ -175,6 +177,8 @@ export async function tick(at, { now: moment = new Date(), log }) {
       return { said: `named ${named}`, words: `the site's files name ${named}, and the site runs Konzilo ${from}, so the update timer takes nothing until konzilo update has taken a release of ${named}` };
     }
     if (!at.runs()) return news ? { said: `stopped ${news}`, words: 'the site does not run, so the update timer leaves it alone until it does: start it with konzilo start' } : {};
+    const backup = choice.take ? backingUp(at.backup(), now) : null;
+    if (backup !== null) return { back, silent, units, said: `backup ${choice.take.version}`, words: `Konzilo ${choice.take.version} is out, and waits for the backup that has been under way since ${momentOf(new Date(backup))}, for ${WAITS_FOR_BACKUP / HOUR} hours at the most, since an update would cut it off` };
     return { back, silent, units, update: choice.take, choice };
   };
   const say = ({ said = null, each = false, words }) => {
@@ -472,6 +476,15 @@ export function timerOn({ folder, env = process.env, log }) {
     failures: () => failuresOf(store, folder),
     files: () => server.git.head(),
     runs: () => server.runs(),
+    // What the backup's program last said of the destinations, as the status address reads it
+    // (service/backup-shown.js), or null where it cannot be read, as where that program is down.
+    backup: () => {
+      try {
+        return JSON.parse(server.docker.compose('exec', '-T', 'backup', 'cat', join(FOLDERS.backupControl, 'state.json')));
+      } catch {
+        return null;
+      }
+    },
     answers: () => server.answering(),
     builtIn: () => waitsForOwner(server),
     units: () => !behind(env).units,

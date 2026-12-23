@@ -120,13 +120,16 @@ const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { 
 // commit, as `roles` wrote it (ADR 0098); none where the builder makes none. `handed`: the pages an
 // update's trial build made, as provenPages() of proven.js gives them, which the first build takes in
 // place of Astro's where they are what it would make (ADR 0013), and lets go whatever it does; none
-// where none are handed over.
+// where none are handed over. What became of them the build log's line says in one word, `trial`:
+// `taken`, `unneeded` where the release in use is what they would make, else what they were made of
+// that differs, the first of `content`, `code`, `origin`, `launched` and `sources`, or `broken` where
+// they cannot be read.
 //
 // A build whose intake or site's build took too long runs once more from the start, since what
 // holds a command up, Node's deadlock as it exits (nodejs/node#67596), comes by chance; its line in
 // the build log says why. One that takes too long again fails, with a reason of its own, and the
 // release in use stays. A build that fails otherwise is not tried again.
-export function siteBuild({ site, origin, launched = false, code, source, content, roles, control, live, intake, astro, adminPaths = [], steps = null, bringIn = null, index = async () => {}, purges = { take: async () => false, done: () => {} }, forgetShares = () => {}, handed = { take: () => null, forget: () => {} }, now = () => new Date(), warn = console.error }) {
+export function siteBuild({ site, origin, launched = false, code, source, content, roles, control, live, intake, astro, adminPaths = [], steps = null, bringIn = null, index = async () => {}, purges = { take: async () => false, done: () => {} }, forgetShares = () => {}, handed = { look: () => null, forget: () => {} }, now = () => new Date(), warn = console.error }) {
   // A release's moment, in ISO 8601's basic form, to the millisecond: a builder makes one build at
   // a time, each running Git and the intake, so no two start within one, while two of one save may
   // well start within a second, as a launch soon after a build, and a name they shared would
@@ -194,8 +197,9 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
     const previous = control.record();
     const started = now();
     let pushes = [];
-    // Whether the pages are the trial build's, which the build log says.
-    let taken = false;
+    // What became of the pages an update's trial handed over, which the build log says; null where
+    // none were.
+    let trial = null;
     const stoppedBy = (error, finishing) => {
       if (!retried) return error;
       warn(`A command of the build took too long again, so the build failed: ${error.message}`);
@@ -239,7 +243,7 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
         failures: [...(reason ? [reason] : []), ...refusals],
         ...(unindexed ? { unindexed: true } : {}),
         ...(retried ? { retried: retried.message } : {}),
-        ...(taken ? { trial: true } : {}),
+        ...(trial ? { trial } : {}),
         ...(record.unconfirmed.length > 0 ? { unconfirmed: record.unconfirmed.map(({ file }) => file) } : {}),
         ...(pushes.length > 0 ? { pushes } : {}),
       });
@@ -353,6 +357,7 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
     const successes = successesShown(succeeded, { before: previous?.release?.fingerprint?.sources, behind: report.sourcesBehind });
 
     let fingerprint;
+    let proven;
     // What the release shows that the source, as this build read it, no longer says, by which the
     // service counts what a data source's run removes (kept.js, ADR 0028).
     let shown;
@@ -374,6 +379,8 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
       const keptOfSources = await keptInRelease(report.keptOfSources, { source, previous: previous?.release });
       shown = { held: heldBy(postsFrom(report, versions)), ...(keptOfSources ? { keptOfSources } : {}) };
       const same = !purged && previous?.release && live.current() === previous.release.name && JSON.stringify(previous.release.fingerprint) === JSON.stringify(fingerprint);
+      proven = handed.look(fingerprint);
+      if (proven) trial = same ? 'unneeded' : proven.word;
       if (same) {
         const unindexed = indexed ? false : await indexing();
         await pushing();
@@ -387,8 +394,8 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
       return finish({ source: head, reason: CHECK_BROKE, report, versions });
     }
 
-    let built = handed.take(fingerprint);
-    taken = built !== null;
+    if (proven?.pages === null) warn(`The pages the update's trial made were not taken over, since ${proven.why}`);
+    let built = proven?.pages ?? null;
     try {
       built ??= await astro({ environment: { [SOURCE_SUCCESSES]: JSON.stringify(successes) } });
     } catch (error) {

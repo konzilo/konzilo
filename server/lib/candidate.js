@@ -1,5 +1,5 @@
 // The server test's candidate and the releases after it: the versions each file needs, and the
-// releases one invocation of the test makes once, on this machine, and hands to both its files
+// releases one invocation of the test makes once, on this machine, and hands to all its files
 // (scripts/server.js), so that both prove the same images and files. Each file refuses releases
 // made of other files than the checkout holds, signed by another key than it checks against, or
 // lacking a version, its role, its scan, a platform or an image's digest; and it removes nothing

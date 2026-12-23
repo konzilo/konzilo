@@ -20,7 +20,7 @@ before(() => {
   folder = mkdtempSync(join(tmpdir(), 'konzilo-changed-core-'));
   for (const part of ['src', 'package.json']) cpSync(join(core, part), join(folder, part), { recursive: true });
   symlinkSync(join(core, 'node_modules'), join(folder, 'node_modules'));
-  for (const { path, body } of changedFiles(core, CHANGES.after)) writeFileSync(join(folder, path.replace(/^changed\//, '')), body);
+  for (const { path, body } of changedFiles(core, CHANGES.after, '9.8.7')) writeFileSync(join(folder, path.replace(/^changed\//, '')), body);
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 const changed = (path) => import(pathToFileURL(join(folder, path)).href);
@@ -37,6 +37,17 @@ test('refuses the post of the one title, and no other', async () => {
   assert.deepEqual([problems(REFUSED), problems('Another')], [['title'], []]);
 });
 
+// A release's code differs from the one before it by its number at the least, by which a site is built
+// anew for it, and takes over what an update's trial made. The images are of one checkout.
+test('gives each stand-in a number of its own, as its release has, by which its code is other than the one\'s before it', () => {
+  const manifest = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8'));
+  for (const [role, changes] of Object.entries(CHANGES)) {
+    const made = changedFiles(core, changes, '9.8.7').find(({ path }) => path === 'changed/package.json');
+    assert.deepEqual(JSON.parse(made?.body ?? '{}'), { ...manifest, version: '9.8.7' }, role);
+  }
+  assert.notEqual(manifest.version, '9.8.7');
+});
+
 test('mounts each changed file in every service that runs it, read-only', () => {
   const text = readFileSync(join(core, 'compose/compose.yaml'), 'utf8');
   const mounted = (role) => {
@@ -44,7 +55,9 @@ test('mounts each changed file in every service that runs it, read-only', () => 
     return Object.fromEntries(CHANGES[role].map(({ path }) => [path, Object.entries(services).filter(([, { volumes = [] }]) => volumes.includes(`\${KONZILO_CORE}/changed/${path}:/konzilo/${path}:ro`)).map(([name]) => name).sort()]));
   };
   const data = ['backup', 'collect', 'editors', 'trial-data', 'visitors'];
-  assert.deepEqual(mounted('major'), { 'src/service/store.js': data });
-  assert.deepEqual(mounted('after'), { 'src/service/store.js': data, 'src/intake/post-file.js': ['builder', 'trial'] });
-  assert.throws(() => mountChanged('services: {}\n', CHANGES.major), /no service that runs src\/service\/store\.js/);
+  const number = { 'package.json': ['builder', 'trial'] };
+  assert.deepEqual(mounted('patch'), number);
+  assert.deepEqual(mounted('major'), { ...number, 'src/service/store.js': data });
+  assert.deepEqual(mounted('after'), { ...number, 'src/service/store.js': data, 'src/intake/post-file.js': ['builder', 'trial'] });
+  assert.throws(() => mountChanged('services: {}\n', CHANGES.major), /no service that runs package\.json/);
 });

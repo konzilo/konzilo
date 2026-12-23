@@ -2,7 +2,8 @@
 // repository as a folder: made at the first backup that finds none, the archive handed over by its
 // standard input under the site's name, the level's counts given to `forget`, the backup's key and
 // the destination's access in restic's environment and nothing else of the backup's, and a wrong
-// key told from a destination that cannot be reached.
+// key told from a destination that cannot be reached; a lock a killed restic left let go of, and one
+// that runs as the program is stopped ended so that it leaves none.
 
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ import { text } from 'node:stream/consumers';
 import { after, test } from 'node:test';
 
 import { accessOf } from '../src/backup/destinations.js';
-import { readySsh, resticOf } from '../src/backup/restic.js';
+import { readySsh, resticCalls, resticOf } from '../src/backup/restic.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-restic-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -30,7 +31,22 @@ if (fs.readFileSync(process.env.RESTIC_PASSWORD_FILE, 'utf8').trim() !== 'the-ba
 if (repository.startsWith('sftp:nowhere')) { process.stderr.write('Fatal: unable to open repository: ssh: Could not resolve hostname nowhere\\n'); process.exit(1); }
 const made = fs.existsSync(path.join(repository, 'config'));
 const [command, ...rest] = args.filter((one, at) => !one.startsWith('-') && !['-o', '--retry-lock', '--tag', '--host', '--time', '--stdin-filename'].includes(args[at - 1]));
-if (command === 'cat') process.exit(made ? 0 : 10);
+// The lock a restic that was killed left, a file that says whether it has stood for so long that it
+// counts as left behind: \`unlock\` takes that away alone, and a call that waits for it in vain, as
+// for half an hour, ends with 11.
+const lock = path.join(repository, 'lock');
+if (command === 'unlock') {
+  if (fs.existsSync(lock) && fs.readFileSync(lock, 'utf8') === 'old') fs.rmSync(lock);
+  process.exit(made ? 0 : 10);
+}
+if (fs.existsSync(lock)) { fs.writeFileSync(lock, 'old'); process.stderr.write('repo already locked, waiting up to 30m0s for the lock\\nunable to create lock in backend: repository is already locked by PID 7 on b1ed\\n'); process.exit(11); }
+// One whose send never ends, which a signal ends as it ends restic.
+if (repository.endsWith('endless') && command === 'backup') {
+  process.on('SIGTERM', () => { fs.writeFileSync(path.join(repository, 'ended'), ''); process.exit(130); });
+  fs.writeFileSync(path.join(repository, 'began'), '');
+  setInterval(() => {}, 1000);
+  return;
+}
 // The purges' snapshots, a file of their own, each as \`restic snapshots --json\` lists one.
 const purgesList = path.join(repository, 'purges.json');
 const purges = () => (fs.existsSync(purgesList) ? JSON.parse(fs.readFileSync(purgesList, 'utf8')) : []);
@@ -133,6 +149,49 @@ test('waits for another\'s lock on the repository, as the backup at its time and
   const restic = resticOf({ repository: join(folder, 'locked'), key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
   await restic.ready();
   for (const { args } of asked().slice(-2)) assert.deepEqual(args.slice(0, 2), RETRY_LOCK, args.join(' '));
+});
+
+test('takes away the lock a restic that was killed left, at once where it is old, and else once a call has waited for it', async () => {
+  const repository = join(folder, 'left');
+  const archive = join(folder, 'acme-left.konzilo');
+  writeFileSync(archive, 'the archive');
+  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
+  await restic.ready();
+  const lock = (age) => writeFileSync(join(repository, 'lock'), age);
+  const since = async (work) => {
+    const before = calls().length;
+    await work();
+    return calls().slice(before).map(({ args }) => args[0]);
+  };
+  lock('old');
+  assert.deepEqual(await since(async () => {
+    assert.equal(await restic.ready(), 'opened');
+    await restic.forget({ daily: 7 });
+  }), ['unlock', 'forget']);
+  lock('new');
+  assert.deepEqual(await since(() => restic.forget({ daily: 7 })), ['forget', 'unlock', 'forget']);
+  lock('new');
+  assert.deepEqual(await since(() => restic.send(archive, { time: '2026-12-17T03:00:01Z' })), ['backup', 'unlock', 'backup']);
+  assert.equal(readFileSync(join(repository, 'acme.konzilo'), 'utf8'), 'the archive', 'handed over whole again');
+});
+
+test('ends a restic that runs as the program is stopped by a signal, so that it leaves no lock, and says nothing of it nor begins another', async () => {
+  const repository = join(folder, 'endless');
+  const archive = join(folder, 'acme-endless.konzilo');
+  writeFileSync(archive, 'the archive');
+  const running = resticCalls();
+  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC, running });
+  await restic.ready();
+  let said = false;
+  const say = () => (said = true);
+  restic.send(archive, { time: '2026-12-17T03:00:01Z' }).then(say, say);
+  while (!existsSync(join(repository, 'began'))) await new Promise((go) => setTimeout(go, 20));
+  await running.end();
+  assert.ok(existsSync(join(repository, 'ended')), 'waited for');
+  const before = calls().length;
+  restic.forget({ daily: 7 }).then(say, say);
+  await new Promise((go) => setTimeout(go, 200));
+  assert.deepEqual([said, calls().length], [false, before]);
 });
 
 test('tells a wrong key from a destination that cannot be reached', async () => {

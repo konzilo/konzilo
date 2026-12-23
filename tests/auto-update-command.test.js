@@ -13,7 +13,7 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { recordUse } from '../src/launcher/store.js';
-import { autoUpdate } from '../src/update/timer-mode.js';
+import { autoUpdate, noTimerSaid } from '../src/update/timer-mode.js';
 import { UNITS } from '../src/update/timer-units.js';
 import { flockIn } from './lib/flock.js';
 
@@ -48,7 +48,7 @@ after(async () => {
 // for Docker, which reads the settings, says that the site runs and who its Admins are, and waits,
 // once asked for them, while the file `wait` is there; and one for systemctl, whose timer is as the
 // file `timer` says, `enabled` or `disabled`, and which knows none where that file is not there; its
-// service's environment is the file `units`'.
+// service's environment is the file `units`'. The backup's state is the file `backup`, where it is there.
 let made = 0;
 function serverSite(settings = '') {
   made += 1;
@@ -68,7 +68,9 @@ function serverSite(settings = '') {
   recordUse(store, site, IN_USE);
   writeFileSync(join(bin, 'docker'), `#!/bin/sh
 case " $* " in
+  *" config --format json "*) echo '{"name":"acme"}' ;;
   *" config --environment "*) cat '${site}/server.env' ;;
+  *" exec -T backup "*" /backup-control/state.json "*) cat '${bin}/backup' ;;
   *" ps "*) echo '{"Service":"web","State":"running"}' ;;
   *" run "*konzilo-tell-admins.js*) cat >>'${bin}/told'; touch '${bin}/asked'; while [ -e '${bin}/wait' ]; do sleep 0.05; done; echo '{"addresses":["anna@acme.example"],"asked":true,"refused":[],"later":[]}' ;;
   *) ;;
@@ -130,7 +132,7 @@ test('says what to do where the server has no timer, or it does not follow', asy
   rmSync(join(older.bin, 'timer'));
   const none = await older.run('auto-update', 'take');
   assert.equal(none.status, 0);
-  assert.match(none.stderr, /this server has no update timer yet, so nothing is taken by itself: run the install line again/);
+  assert.match(none.stderr, /^konzilo: this server has no update timer, which takes Konzilo's new versions by itself: run the install line again, which sets one up and leaves the site as it is$/m);
   // As by a unit that failed: said, with the command that shows why, once it has had its time.
   const stuck = serverSite();
   const said = [];
@@ -142,6 +144,32 @@ test('says what to do where the server has no timer, or it does not follow', asy
     process.env.PATH = PATH;
   }
   assert.match(stuck.env(), /^KONZILO_AUTO_UPDATE=off$/m);
+});
+
+// A server set up before the timer updates its site only as a person asks, who is told of it here. A
+// start ends by the same line, which only a release's own images let it come to.
+test('ends an update with what to do where the server has no timer, and with nothing where it has one or has it off, or where the install line is what runs', async () => {
+  published = [IN_USE];
+  const { site, bin, run } = serverSite();
+  const having = await run('update');
+  assert.deepEqual([having.status, having.stdout], [0, 'up to date\n'], having.stderr);
+  assert.doesNotMatch(having.stderr, /update timer/);
+  rmSync(join(bin, 'timer'));
+  const without = await run('update');
+  assert.deepEqual([without.status, without.stdout], [0, 'up to date\n']);
+  assert.equal(without.stderr, `${having.stderr}konzilo: this server has no update timer, which takes Konzilo's new versions by itself: run the install line again, which sets one up and leaves the site as it is\n`);
+  // The line sets the timer up itself, once the site it starts has started.
+  run.env = { KONZILO_HOLDS_SITE: '9' };
+  assert.equal((await run('update')).stderr, having.stderr);
+  run.env = {};
+  writeFileSync(join(site, 'server.env'), 'KONZILO_AUTO_UPDATE=off\n', { flag: 'a' });
+  assert.equal((await run('update')).stderr, having.stderr);
+  // Nor on a local copy, or on a machine that has no systemd.
+  assert.equal(noTimerSaid(tmpdir(), { env: {} }), null);
+  const settings = readFileSync(join(site, 'server.env'), 'utf8').replace('KONZILO_AUTO_UPDATE=off\n', '');
+  writeFileSync(join(site, 'server.env'), settings);
+  rmSync(join(bin, 'systemctl'));
+  if (spawnSync('systemctl', ['--version']).error) assert.equal((await run('update')).stderr, having.stderr);
 });
 
 // No update renews what the install line left on the server.
@@ -214,4 +242,18 @@ test('never runs beside another command that changes the site: the timer goes aw
   const { status, stderr } = await ticking;
   assert.equal(status, 0, stderr);
   assert.match(readFileSync(join(bin, 'told'), 'utf8'), /www\.acme\.example: Konzilo 8 is out/);
+});
+
+test('leaves a release for a later tick while the backup\'s own state says that one is under way, and holds nothing back without it', async () => {
+  published = ['7.4.3', IN_USE];
+  const { bin, run } = serverSite();
+  const backup = (trying) => writeFileSync(join(bin, 'backup'), JSON.stringify({ destinations: [{ number: 1, trying }], refused: [] }));
+  backup(new Date(Date.now() - 60_000).toISOString());
+  const waits = await run('auto-update', 'run');
+  assert.equal(waits.status, 0);
+  assert.match(waits.stderr, /^konzilo: Konzilo 7\.4\.3 is out, and waits for the backup that has been under way since .*\n$/);
+  assert.deepEqual(await run('auto-update', 'run'), { status: 0, stdout: '', stderr: '' }, 'said once');
+  // It is then tried, which these stand-ins let come no further.
+  rmSync(join(bin, 'backup'));
+  assert.match((await run('auto-update', 'run')).stderr, /Konzilo 7\.4\.3 is out: updating the site from Konzilo 7\.4\.2/);
 });

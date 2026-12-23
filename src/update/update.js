@@ -71,7 +71,7 @@ import { isNewHere, waysOn } from './failed-start.js';
 import { markedWhile, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
 import { byDigest, removeOldImages } from './old-images.js';
-import { openedSince, webStopped } from './opened-since.js';
+import { openedSince, siteRuns, webStopped } from './opened-since.js';
 import { lastWords, TrialFailure, UpdateFailure, UpdateRefusal } from './refusals.js';
 import { checkedImages, checkImages, imagesIn, RELEASE_COMPOSE_FILES, releaseOf } from './release-images.js';
 import { bySsh, gitOf, holdsCredentials, NAMED } from './site-git.js';
@@ -322,8 +322,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
       const config = JSON.parse(project.compose('config', '--format', 'json'));
       return untilUp(() => containersIn(project.compose('ps', '--all', '--format', 'json')), { config, reading: readingSite(config), since }, { within });
     },
-    // Whether any container of the project runs, whatever release it is of.
-    runs: () => containersIn(current.compose('ps', '--all', '--format', 'json')).some(({ State }) => State === 'running' || State === 'restarting'),
+    // Whether the site runs, whatever release it is of.
+    runs: () => siteRuns(containersIn(current.compose('ps', '--all', '--format', 'json'))),
     // How the web server stands once the site is stopped, for the update's mark, and why people may
     // have saved on the site since it stood as `web`, that, or null where nobody can have
     // (opened-since.js).
@@ -371,7 +371,21 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
       // From here on the mark names the archive.
       strikeOwnArchive(folder);
     },
-    unmarkUpdate: () => forgetUnfinishedUpdate(folder),
+    unmarkUpdate() {
+      forgetUnfinishedUpdate(folder);
+      this.keepNoLonger();
+    },
+    // Says to the backup's program that the update has ended, so that its next backup lets go of the
+    // snapshots its level no longer keeps, as none does from the update's own backup on
+    // (program.js). Where that program does not run, they stay until the next update says so.
+    keepNoLonger() {
+      if (archives) return;
+      try {
+        current.compose('exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'let-go');
+      } catch {
+        // The backup's own log says at each backup that every snapshot stays.
+      }
+    },
     // Lets go of the images of releases that no site here needs any more (old-images.js).
     removeOldImages: (log) => removeOldImages({ store, docker: current, log }),
     // Lets go of the same images but those of the release in `at`, which an update is to pull, and
@@ -451,6 +465,9 @@ export async function startSite(server, { log = () => {}, replace = false } = {}
     throw new UpdateRefusal(`the site did not start: ${(failed.length > 0 ? failed : [lastWords(error)]).join('; ')}\n\n${await waysOn(server, { isNew })}`);
   }
   server.recordUp();
+  // One killed before its mark, or refused as the site had been stopped, left its word to the backup,
+  // and no update may come for months.
+  server.keepNoLonger();
   return { release: releaseOf(files[0]) };
 }
 
@@ -527,9 +544,11 @@ export const waitsForOwner = (server) => !server.ownTemplates() && server.git.re
 // written its mail.
 export async function updateSite(server, { tidy = true, ...options } = {}) {
   let ended = false;
+  let passed = false;
   try {
     const done = await update(server, options);
     ended = done.updated;
+    passed = done.updated;
     return done;
   } catch (error) {
     ended = error instanceof TrialFailure || (error instanceof UpdateFailure && error.broughtBack);
@@ -537,6 +556,9 @@ export async function updateSite(server, { tidy = true, ...options } = {}) {
     if (end.cause && end !== error) options.log?.(end.cause.stack);
     throw end;
   } finally {
+    // What it said as its mark went is said here of one that was never marked, and of one that was
+    // killed before then.
+    if (server.server && !passed && server.unfinishedUpdate() === null) server.keepNoLonger();
     if (ended && tidy) server.removeOldImages(options.log ?? (() => {}));
   }
 }
@@ -790,6 +812,9 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
     const asked = [...(releaseOnly ? ['--release-only'] : []), ...(major ? ['--major', major] : []), ...(repository ? ['--repository', repository] : [])];
     const state = { at, from, to, inUse, version, data: before.data, hosts: before.hosts, down: before.down, backup, moved, repository: Boolean(repository), asked, proven };
     try {
+      // A person may stop the site by `konzilo compose stop`, which takes no hold of it, while the
+      // trial runs, for minutes and by the update timer unseen.
+      if (!server.runs()) throw new UpdateRefusal('the site was stopped while the new version was tried, so nothing is updated, and it stays stopped: start it with konzilo start, and run konzilo update again', { what: 'down' });
       server.markUpdate(state);
     } catch (error) {
       letGo();

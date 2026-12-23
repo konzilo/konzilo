@@ -230,7 +230,7 @@ ${script}`);
     assert.ok(inspected.Config.Env.includes('KONZILO_COMMAND_TIME_LIMIT=7m'), inspected.Config.Env.join(' '));
     git('reset', '--quiet', '--hard', change);
     site.compose('restart', 'builder');
-    const taken = await until('build of the trial\'s pages', () => site.compose('exec', '-T', 'builder', 'cat', '/control/build-log.jsonl').trim().split('\n').map((one) => JSON.parse(one)).find((one) => one.trial === true));
+    const taken = await until('build of the trial\'s pages', () => site.compose('exec', '-T', 'builder', 'cat', '/control/build-log.jsonl').trim().split('\n').map((one) => JSON.parse(one)).find((one) => one.trial === 'taken'));
     assert.equal(taken.outcome, 'live');
     assert.deepEqual(await trial.lost(core, proven), []);
     assert.equal(await shows(line), true);
