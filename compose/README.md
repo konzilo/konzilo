@@ -365,7 +365,7 @@ GitHub, which is the address unless `KONZILO_RELEASE_ADDRESS` names another, ans
 
 **Room on the disk.** The images of one version of Konzilo take about 2.4 GB on a server, and those of the next one 0.3 to 1.2 GB more, since the two share most of what they are made of. After each update, whether the timer or a person makes it, the server removes the images of every version but the one in use and the one before it, those of a version that failed among them, and those of versions it ran before it began to do so. It removes only images that have the names of Konzilo's own, and none that a container uses.
 
-**A server installed before this version** has no update timer. Update the site, and then run the line again, as [Installing a site by one line](#installing-a-site-by-one-line) gives it. It sets the timer up in the mode `take`, unless `server.env` names another, and leaves the site's files, its data and its settings as they are. It writes `/etc/docker/daemon.json` as its own, and where you have changed that file, or the line brings another version of Docker, it restarts Docker, and the site is away for a minute.
+**A server installed before this version** has no update timer, and from this version on `konzilo update` and `konzilo start` say so at their end. Update the site, and then run the line again, as [Installing a site by one line](#installing-a-site-by-one-line) gives it. It sets the timer up in the mode `take`, unless `server.env` names another, and leaves the site's files, its data and its settings as they are. It writes `/etc/docker/daemon.json` as its own, and where you have changed that file, or the line brings another version of Docker, it restarts Docker, and the site is away for a minute.
 
 ### A jail against guessing passwords
 
