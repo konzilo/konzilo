@@ -3,11 +3,11 @@
 // memory from. On the disk, what it copies of the live builder's work, the pages it makes in each
 // place they are put before the switch, its own copy of them as a build and as a release, and the
 // one handed to the live builder, a margin for the images and pages new to it, and what the update
-// itself writes beside it, the new version's images and an archive for a backup; in memory, what a
+// itself writes beside it, the new version's images and a backup; in memory, what a
 // build holds, by the number of posts, as ADR 0005 measured it at 1,000 articles. And, once a build has
 // failed, whether it was for want of either, which says nothing of the new version.
 
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statfsSync } from 'node:fs';
 
 const GIB = 2 ** 30;
@@ -36,18 +36,25 @@ const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 // the disk, which waits for a person, or `memory`, which comes back by itself; or null where there is
 // room. `copied`: the size of what it copies, `release`, that of the release in use, `posts`, how
 // many the site has, `free` and `memory`, what the server has free of each, in bytes; `first`,
-// whether the new version's images are still to be fetched; `archive`, the size of the archive written
-// beside it; and `most`, what its container may hold.
-export function noRoom({ copied, release, posts, free, memory, first = false, archive = 0, most = MOST_MEMORY }) {
-  const disk = copied + PLACES * release + MARGIN + (first ? IMAGES : 0) + archive;
+// whether the new version's images are still to be fetched; `beside`, what the backup taken meanwhile
+// writes on the same disk; and `most`, what its container may hold.
+export function noRoom({ copied, release, posts, free, memory, first = false, beside = 0, most = MOST_MEMORY }) {
+  const disk = copied + PLACES * release + MARGIN + (first ? IMAGES : 0) + beside;
   const held = Math.min(most, LEAST_MEMORY + posts * MEMORY_OF_A_POST);
-  const taking = [...(first ? ['the new version'] : []), `${first ? 'its' : 'the'} trial build`, ...(archive > 0 ? ['the backup beside it'] : [])];
+  const taking = [...(first ? ['the new version'] : []), `${first ? 'its' : 'the'} trial build`, ...(beside > 0 ? ['the backup beside it'] : [])];
   const lacking = [
     ...(free < disk ? [`${LIST.format(taking)} ${taking.length === 1 ? 'takes' : 'take'} ${shown(disk)} of the server's disk, and ${shown(free)} is free`] : []),
     ...(memory < held ? [`the trial build takes ${shown(held)} of the server's memory, and ${shown(memory)} is free`] : []),
   ];
   return lacking.length === 0 ? null : { refused: lacking.join('; and '), what: free < disk ? 'room' : 'memory' };
 }
+
+// What a backup writes on the server's disk at the most, in bytes, of a site whose Forgejo's data takes
+// `forgejo` and whose release in use takes `release`: both twice, as the parts it collects and as the
+// archive made of them, which goes to the backup's destinations or, where the site names none, stays as
+// the backup. The parts are bundled and packed, but for the originals of images and files, which most
+// of it is.
+export const backupBeside = ({ forgejo, release }) => 2 * (forgejo + release);
 
 // Why a build that failed did so for want of room, as noRoom() gives it, or null where it did not:
 // `said`, each thing it said of why; `free`, what the disk has free now, in bytes; and `events`, what
@@ -69,8 +76,15 @@ export function memoryAvailable(text) {
 // What a container may hold, in bytes, from what Linux says is its limit, `text`, its memory.max.
 export const memoryLimit = (text) => (/^\d+$/.test(text.trim()) ? Number(text) : Infinity);
 
-// The size of `path` on the disk, in bytes, nothing where there is none.
-export const sizeOf = (path) => (existsSync(path) ? Number(execFileSync('du', ['-sk', path], { encoding: 'utf8', maxBuffer: 2 ** 20 }).split(/\s/)[0]) * 1024 : 0);
+// The size of `path` on the disk, in bytes, nothing where there is none, but for what of it cannot be
+// read, or is gone by then, as a file of a program that runs, for which `du` fails with the size said.
+export function sizeOf(path) {
+  if (!existsSync(path)) return 0;
+  const { stdout, stderr, error } = spawnSync('du', ['-sk', path], { encoding: 'utf8', maxBuffer: 2 ** 24 });
+  const [, kilobytes] = /^(\d+)\s/.exec(stdout ?? '') ?? [];
+  if (kilobytes === undefined) throw error ?? new Error(`the size of ${path} could not be read: ${stderr.trim()}`);
+  return Number(kilobytes) * 1024;
+}
 
 const linuxSays = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
 

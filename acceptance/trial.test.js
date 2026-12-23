@@ -24,6 +24,7 @@ import { dockerOf } from '../src/archive/compose-project.js';
 import { TrialFailure } from '../src/update/refusals.js';
 import { gitOf } from '../src/update/site-git.js';
 import { stepTimes, trialOn } from '../src/update/trial.js';
+import { reported } from './lib/editor.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -213,10 +214,9 @@ ${script}`);
     assert.equal(await shows(line), true);
 
     // With nothing saved since, the builder takes over the pages of a developer's change, which it
-    // would else build. The trial has the time and the memory the site gives its builder, and the
-    // update writes an archive beside it.
+    // would else build. The trial has the time and the memory the site gives its builder.
     const given = { limit: '7m', memory: String(2 * 1024 ** 3) };
-    const arranged = trialOn({ folder: site.directory, current: { ...docker, project: () => ({ ...docker.project(), builder: given }) }, projectAt: () => docker, git: gitOf(site.directory), archive: true });
+    const arranged = trialOn({ folder: site.directory, current: { ...docker, project: () => ({ ...docker.project(), builder: given }) }, projectAt: () => docker, git: gitOf(site.directory) });
     const change = committed('src/layouts/Site.astro', (text) => `${text}\n<!-- Changed by its developer. -->\n`);
     let inspected;
     await arranged.whole(async () => {
@@ -344,6 +344,7 @@ ${script}`);
       assert.equal(await killed.broken(), true);
       await killed.end();
       assert.deepEqual(left(), []);
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] }, 'and the editor, with no save of its own, meets nothing of all this but the notice');
     } finally {
       await session.browser.close();
     }
@@ -362,11 +363,14 @@ ${script}`);
       ({ proven: marked } = await trial.build(core, { to: change }));
       await trial.handOver(core);
     }, (words) => assert.fail(words));
-    assert.ok(Object.hasOwn(marked.steps, article), JSON.stringify(marked).slice(0, 300));
+    const stepped = Object.entries(marked.steps ?? {}).find(([path]) => path.startsWith('articles/'));
+    assert.ok(stepped, `the step changes an article: ${JSON.stringify(marked.steps)}`);
     git('reset', '--quiet', '--hard', change);
     site.compose('restart', 'builder');
     await until('build of what the step saved', () => idle() && record().outcome === 'live' && record().source !== marked.source, 300_000);
-    assert.match((await fileOf(article)).text, /^eyebrow: "?Marked/m);
+    const saved = await fileOf(stepped[0]);
+    assert.match(saved.text, /^eyebrow: "?Marked/m);
+    assert.equal(saved.sha, stepped[1], 'as the trial had it');
     // That a post is gone is told of only where the source is the trial's with the step's save on top.
     assert.deepEqual(await trial.lost(core, marked), []);
     assert.deepEqual(await trial.lost(core, { ...marked, posts: { ...marked.posts, 'articles/gone.md': 'a' } }), ['articles/gone.md is no longer there']);

@@ -74,20 +74,22 @@ const settle = (fd) => {
   }
 };
 
-// Marks an update begun in the site's folder `folder`, `state` what bringing the version before it
-// back needs, in a file only the account reads: beside the mark there is, and in its place once the
-// disk has it whole, so that a power cut leaves the one or the other.
-export function markUpdate(folder, state) {
-  const file = updateMarkOf(folder);
+// Writes `text` as `file`, which only the account reads: beside the one there is, and in its place once
+// the disk has it whole, so that a power cut leaves the one or the other.
+export function writeWhole(file, text) {
   const fd = openSync(`${file}.new`, 'w', 0o600);
   try {
-    writeFileSync(fd, `${JSON.stringify(state)}\n`);
+    writeFileSync(fd, text);
   } finally {
     settle(fd);
   }
   renameSync(`${file}.new`, file);
   settle(openSync(dirname(file), 'r'));
 }
+
+// Marks an update begun in the site's folder `folder`, `state` what bringing the version before it
+// back needs, in a file written whole.
+export const markUpdate = (folder, state) => writeWhole(updateMarkOf(folder), `${JSON.stringify(state)}\n`);
 
 // Takes the mark away.
 export const forgetUnfinishedUpdate = (folder) => rmSync(updateMarkOf(folder), { force: true });

@@ -70,7 +70,8 @@ async function copied(from, to, leaveOut = []) {
 // Copies the live site into the work folder `work`, from `live`, { work, control, public }, the live
 // builder's work folder, the one it shares its records in and the releases': gives { record,
 // addresses, rules, control }, the last build's record, the addresses and the redirects of the release
-// in use, as addresses.js gives them, and the folder of the copied records; or null where the live site has had no build, which a trial is compared with.
+// in use, as addresses.js gives them, and the folder of the copied records; or null where the live site
+// has had no build, which a trial is compared with.
 export async function copyLive({ live, work, ...held }) {
   await mkdir(work, { recursive: true });
   return whileBuildsHeld(live.control, async () => {
