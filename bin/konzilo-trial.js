@@ -34,7 +34,7 @@
 // started it, however that ended.
 
 import { execFile } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { text } from 'node:stream/consumers';
@@ -43,7 +43,6 @@ import { promisify } from 'node:util';
 import { commandTimeLimit } from '../src/arrangement.js';
 import { holdWhileAsked } from '../src/backup/update-holder.js';
 import { nodeOptions } from '../src/build/command.js';
-import { TRIAL_FOLDER } from '../src/build/proven.js';
 import { buildControl } from '../src/build/record.js';
 import { siteCommands, siteFolderIn } from '../src/build/site-commands.js';
 import { prepareSiteCode } from '../src/site-code.js';
@@ -162,13 +161,7 @@ const COMMANDS = {
   async 'hand-over'() {
     const { made, since } = JSON.parse(readFileSync(RESULT, 'utf8'));
     if (made === null) return;
-    try {
-      await handOver({ work: WORK, to: '/into', control: LIVE.control, made, since });
-    } catch (error) {
-      // What of them was put there takes up room the switch may need.
-      rmSync(join('/into', `${TRIAL_FOLDER}.new`), { recursive: true, force: true });
-      throw error;
-    }
+    await handOver({ work: WORK, to: '/into', control: LIVE.control, made, since });
   },
 
   async loads() {

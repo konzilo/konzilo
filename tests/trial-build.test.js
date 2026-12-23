@@ -371,6 +371,40 @@ test('lets a purge take the pages handed over away unseen', async () => {
   assert.equal(existsSync(join(it.live.work, 'trial')), false);
 });
 
+// Neither what a hand-over that broke wrote nor what one that was killed left may keep the text a purge
+// took, and a build of the live site's that ends while the pages are handed over, which lets go of
+// what was, may leave no part of them for the new version to take for the whole.
+test('leaves nothing of a hand-over that breaks, or was killed, nor hands over what a build let go of meanwhile', async () => {
+  const it = await liveSite(LIVE);
+  writeFileSync(join(it.core, 'package.json'), '{ "version": "1.0.1" }');
+  const trial = await trialOf(it);
+  const left = () => readdirSync(it.live.work).filter((name) => name.startsWith('trial'));
+  const over = (made = trial.made) => handOver({ work: trial.work, to: it.live.work, control: it.live.control, made, since: 0 });
+  await assert.rejects(over({ toJSON: () => assert.fail('the disk is full') }), /the disk is full/);
+  assert.deepEqual(left(), []);
+
+  mkdirSync(join(it.live.work, 'trial.new/pages/first'), { recursive: true });
+  writeFileSync(join(it.live.work, 'trial.new/pages/first/index.html'), 'what a purge takes');
+  const proven = provenPages({ work: it.live.work, siteFolder: join(it.live.work, 'site'), code: codeOf(it.site, it.core) });
+  proven.forget();
+  assert.deepEqual(left(), []);
+
+  await over({ toJSON: () => {
+    proven.forget();
+    return trial.made;
+  } }).catch(() => {});
+  assert.deepEqual(left(), []);
+  // As a file of the cache makes the folders it lies in anew.
+  await over({ toJSON: () => {
+    proven.forget();
+    mkdirSync(join(it.live.work, 'trial.new/pages'), { recursive: true });
+    return trial.made;
+  } });
+  assert.deepEqual(left(), []);
+  await over();
+  assert.deepEqual(left(), ['trial']);
+});
+
 // The first build saves what the new version's migration steps changed on top of the source the trial
 // read, as the trial wrote it into its copy.
 test('finds what the first build lost though the migration steps have saved, and tells a save of someone\'s from theirs', async () => {
