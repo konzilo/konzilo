@@ -24,8 +24,8 @@ const FILES = 'update-trial-files';
 
 // The check of the rules the trial's build wrote, by the new version's own web server, with its own
 // configuration but for where the releases lie: nothing is started, and nothing is written but in the
-// container's memory.
-// Caddy takes a configuration whose import finds no file, so the check first sees that there is one.
+// container's memory. Caddy takes a configuration whose import finds no file, so the check first
+// sees that there is one.
 const RULES_CHECK = 'ls /srv/trial/public/current/web-rules*.caddy >/dev/null 2>&1 || { echo "Error: the build wrote no rules" >&2; exit 1; }; sed "s#/srv/site#/srv/trial/public#g" /etc/caddy/Caddyfile >/tmp/Caddyfile && XDG_DATA_HOME=/tmp XDG_CONFIG_HOME=/tmp caddy validate --config /tmp/Caddyfile --adapter caddyfile';
 
 const jsonIn = (line) => {
