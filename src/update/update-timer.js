@@ -160,7 +160,7 @@ export async function tick(at, { now: moment = new Date(), log }) {
     if (mark && mode === 'take') {
       const down = downBy(mark);
       const update = now < (down?.next ?? 0) ? null : { mark };
-      if (down?.left) return { mark, update, left: true, each: true, words: `the site is not as it should be after an update that failed, and the update timer stops and starts it no more, but looks at each tick whether it is whole again. A person has to see to it: put right what stopped it, as the journal has it, and run konzilo start` };
+      if (down?.left) return { mark, update, left: true, each: true, words: `the site is not as it should be after an update that failed, and the update timer leaves it as it is, and only looks at each tick whether it is whole again. A person has to see to it: put right what stopped it, as the journal has it, and run konzilo start` };
       if (!update) return { mark, down: true };
       return { mark, update: waiting().includes(mark.version ?? 'unreadable') ? null : update };
     }
@@ -209,7 +209,14 @@ export async function tick(at, { now: moment = new Date(), log }) {
   notes = { ...kept.read(now), ...own };
   due = plan();
   const mine = at.inUse();
-  const settled = due.mark && !due.mark.unreadable ? await at.settle({ start: Boolean(due.update) }) : null;
+  // The release the site is whole on though an update has not finished, or null.
+  let settled = null;
+  try {
+    if (due.mark && !due.mark.unreadable) settled = await at.settle({ start: Boolean(due.update) });
+  } catch (error) {
+    // Which the update meets as well, as it is tried, and has a name for.
+    log(`the update that did not finish could not be ended, though the site is whole: ${lastWords(error)}`);
+  }
   status = !settled && (due.left || due.down) ? 4 : 0;
   if (!settled) say(due);
 

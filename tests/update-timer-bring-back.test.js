@@ -231,6 +231,18 @@ test('leaves a site that answers in part to a person once it has not been whole 
   }
 });
 
+test('says at once that there is no room, where the disk does not take the release of a site that is whole on it, and ends the update once it does', async (t) => {
+  const { site, server, mark, marked, over } = given(t);
+  Object.assign(site, { up: NEWER, full: false });
+  mark({ ...MARK });
+  const { record } = server;
+  server.record = () => { throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }); };
+  assert.deepEqual(await over(0, 60), [{ minute: 0, mail: 'example.org: Konzilo 1.4.3 cannot be installed yet' }]);
+  server.record = record;
+  assert.deepEqual((await over(60, 120)).map(({ mail }) => mail), ['example.org now runs Konzilo 1.4.3']);
+  assert.equal(marked(), null);
+});
+
 test('says at once that there is no room, where the disk takes no file as the release is fetched', async (t) => {
   for (const where of ['take', 'releases']) {
     const { server, over } = given(t);
