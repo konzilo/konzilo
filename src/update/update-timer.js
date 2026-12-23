@@ -6,9 +6,10 @@
 // command holds it; it leaves a site that is stopped alone, but for one its own update left half way.
 //
 // What it must remember between two ticks is in a file beside the site's folder: whom it has told of
-// what, how an update has been refused and how many times running, and the mails not sent yet, each written out whole, since the
-// release that wrote it may not be the one that sends it. A mail that an update passed is sent at the
-// next tick, by the release then in use: this one's Compose files are no longer the site's.
+// what, how an update has been refused and how many times running, and the mails not sent yet, each
+// written out whole, since the release that wrote it may not be the one that sends it. A mail that an
+// update passed is sent at the next tick, by the release then in use: this one's Compose files are no
+// longer the site's.
 
 import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
