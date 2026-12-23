@@ -224,7 +224,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Mass-deletion guard**: The stop of a build that would take more than half of a site's posts off it, or of a dataset's rows, and more than one, until confirmed by its code; a data source's run that would withdraw more than half of its posts, or remove more than half of a dataset's rows, is held in the same way until an Admin confirms it, which is also the build's yes for what it removes. _Avoid_: deletion limit.
 
-**Deploy**: Bringing a new version of a site repository's code to its live copy; never used for content. _Avoid_: publish, release.
+**Deploy**: Bringing a new version of a site repository's code to the site on its server; never used for content. _Avoid_: publish, release.
 
 **Release**: One complete set of a site's built static pages; the one its `current` link points to is what visitors get. _Avoid_: version, deployment.
 

@@ -72,7 +72,7 @@ import { handedReleases, inputOf, THIS, VERSIONS } from './lib/candidate.js';
 import { siteNames } from './lib/certificates.js';
 import { budgetContent } from './lib/content.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
-import { copyFor, leftOutLine, PARTS, runPart, WITHIN } from './lib/live-part.js';
+import { cameThrough, copyFor, leftOutLine, markThrowaway, outsideLines, PARTS, runPart } from './lib/live-part.js';
 import { heldBy, lookupsLine, lookupsOf } from './lib/lookups.js';
 import { asOwner, compose, COMPOSE, install, PLACES, reached, upload } from './lib/prepare.js';
 import { changeOf, heldBack, READ, readingsOf } from './lib/readings.js';
@@ -233,6 +233,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       await setup('names', () => making.point(Object.values(names), server.ipv4));
       remote = remoteServer({ address: server.ipv4, key: join(work, 'key'), knownHosts: join(work, 'known_hosts'), log });
       await setup('server', () => remote.reachable());
+      await markThrowaway(remote, { name: SITE, names });
       await remote.run(`mkdir -p -m 0700 ${PLACES.test} && mkdir -p -m 0755 ${PLACES.shared}`, { quiet: true });
       // The stand-in SMTP server, the server's own Compose file, which server.env names.
       await remote.write(`${PLACES.shared}/server-test.yaml`, ['services:', ...standInMail({ page: '127.0.0.1:8025:8025' }), ''].join('\n'));
@@ -450,7 +451,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
         await serverBrowsers(remote, core, ROOTS);
         const ports = { browsers: await freePort(), mail: await freePort() };
         tunnel = await remote.tunnel({ [ports.browsers]: 3000, [ports.mail]: 8025 });
-        writeFileSync(copy, JSON.stringify(copyFor({ name: SITE, names, address: server.ipv4, operator: remote.operator, ports, roots: ROOTS })), { mode: 0o600 });
+        writeFileSync(copy, JSON.stringify(copyFor({ name: SITE, names, address: server.ipv4, asOperator: remote.asOperator, ports, roots: ROOTS })), { mode: 0o600 });
       });
     }, { timeout: 4_800_000 });
 
@@ -468,19 +469,19 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
           started: (child) => { part = child; },
         }));
         const seconds = (performance.now() - begun) / 1000;
-        parts.push({ name: one.name, seconds, ...came });
-        run?.mark({ mark: 'live', part: one.name, seconds, ...came });
-        say(`${one.name}: ${came.passed} passed, ${came.failed.length} failed and ${came.skipped.length} left out in ${seconds.toFixed(0)} s`);
+        const result = { file: one.file, seconds, within: one.within, ...came };
+        parts.push({ name: one.name, ...result });
+        run?.mark({ mark: 'live', part: one.name, ...result });
+        say(`${one.name}: ${came.passed} passed, ${came.failed.length} failed, ${came.skipped.length} left out and ${came.unchosen.length} of its file's not chosen, in ${seconds.toFixed(0)} s of the ${one.within} its budget gives it`);
         assert.deepEqual(came.failed, [], `${one.name}, whose tests' own words stand above and in ${log}`);
+        assert.ok(seconds <= one.within, `${one.name} took ${seconds.toFixed(0)} s, over its budget of ${one.within} (server/lib/live-part.js)`);
       });
     }
 
-    test('is done within its time budget', () => {
-      const took = parts.reduce((sum, { seconds }) => sum + seconds, 0);
-      say(`the live run took ${took.toFixed(0)} s of the ${WITHIN} its budget gives it: ${parts.map(({ name, seconds }) => `${name} ${seconds.toFixed(0)} s`).join(', ')}`);
-      say(leftOutLine(parts));
-      assert.equal(parts.length, PARTS.length, 'every part ran');
-      assert.ok(took <= WITHIN, `the live run took ${took.toFixed(0)} s, over its budget of ${WITHIN} (server/lib/live-part.js)`);
+    test('ran every part, and says what no part proves', () => {
+      say(`the live run took ${parts.reduce((sum, { seconds }) => sum + seconds, 0).toFixed(0)} s: ${parts.map(({ name, seconds, within }) => `${name} ${seconds.toFixed(0)} of ${within}`).join(', ')}`);
+      for (const line of [leftOutLine(parts), ...outsideLines(parts)]) say(line);
+      assert.equal(cameThrough(parts), true, 'every part ran, and passed within its time budget');
     });
   });
 });

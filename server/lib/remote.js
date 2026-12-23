@@ -48,7 +48,7 @@ export function remoteServer({ address, key, knownHosts, log }) {
     address,
     run,
     // The command and its arguments that run one more argument, a line of shell, on the server.
-    operator: ['ssh', ...options, `root@${address}`],
+    asOperator: ['ssh', ...options, `root@${address}`],
     // Waits until the server lets the key in, as a new server does once it has booted.
     async reachable(within = 300_000) {
       const deadline = Date.now() + within;

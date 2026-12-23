@@ -38,20 +38,26 @@ import { handOver, inputOf, ROLES, THIS, unlikeMade, VERSIONS } from '../server/
 import { certificatesOf, countedLine } from '../server/lib/certificates.js';
 import { runFiles } from '../server/lib/files.js';
 import { labFrom, leftOf, namesTaken } from '../server/lib/lab.js';
-import { leftOutLine } from '../server/lib/live-part.js';
+import { cameThrough, leftOutLine, outsideLines } from '../server/lib/live-part.js';
 import { lookupsLine } from '../server/lib/lookups.js';
 import { certificatesLine, summaryOf, timerOf, verdictOf } from '../server/lib/record.js';
 import { makeReleases } from '../server/lib/release.js';
+import { STOPS, writesOn } from '../server/lib/run.js';
 import { focusFrom, SCENARIOS, wantedReleases } from '../server/lib/scenarios.js';
 import { recordAt, recordPath } from './gate-record.js';
 import { openRun } from './gate-report.js';
-import { ranLive } from './live-run.js';
+import { liveCopyRefusal, ranLive } from './live-run.js';
 import { onPinnedNode } from './pinned-node.js';
 
 await onPinnedNode();
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 
+const refused = liveCopyRefusal(process.env);
+if (refused) {
+  console.error(`server test: ${refused}`);
+  process.exit(2);
+}
 const given = process.argv.slice(2);
 if (!(given.length === 0 || (given.length === 2 && given[0] === '--focus'))) {
   console.error(`usage: npm run server [-- --focus <scenario>], a scenario one of ${Object.keys(SCENARIOS).join(', ')}`);
@@ -85,8 +91,9 @@ const name = `konzilo-server-test-${process.pid}`;
 // (scripts/turn.js), which leaves this answer alone as long as it is there.
 const stop = new AbortController();
 let begun = false;
-for (const signal of ['SIGINT', 'SIGTERM']) {
+for (const signal of STOPS) {
   process.on(signal, () => {
+    writesOn();
     if (begun) {
       say(`${signal}: stopping the files, each of which removes what it made first`);
       stop.abort();
@@ -144,7 +151,7 @@ const candidate = releases?.made?.[THIS];
 if (candidate) lines.push(`the candidate, ${THIS}${candidate.scanned ? ', scanned' : ', not scanned'}: its package's SHA-256 ${candidate.package.sha256}, ${Object.keys(candidate.images).length} images by digest`);
 const unlike = releases ? unlikeMade({ made: releases.made }, of('reached')) : [];
 if (of('reached').length > 0) lines.push(unlike.length === 0 ? `each file's server took what was made: ${[...new Set(of('reached').map(({ file }) => file))].join(' and ')}` : `not what was made: ${unlike.join('; ')}`);
-if (of('live').length > 0) lines.push(`the live run: ${of('live').reduce((sum, part) => sum + part.passed, 0)} tests passed, ${of('live').reduce((sum, part) => sum + part.failed.length, 0)} failed; ${leftOutLine(of('live'))}`);
+if (of('live').length > 0) lines.push(`the live run: ${of('live').reduce((sum, part) => sum + part.passed, 0)} tests passed, ${of('live').reduce((sum, part) => sum + part.failed.length, 0)} failed; ${leftOutLine(of('live'))}`, ...outsideLines(of('live')));
 const unfound = lookupsLine(marks);
 if (unfound) lines.push(unfound);
 let left = [];
@@ -162,7 +169,7 @@ const passed = Boolean(ran?.success) && unlike.length === 0 && left.length === 0
 const verdict = verdictOf({ focus, production, articles, clean: input.clean, version: THIS, commit: input.commit?.slice(0, 12), passed, skipped: ran?.counts.skipped ?? 0, measures, first: ran?.first ?? null });
 lines.push(`${ran ? `${ran.counts.passed} passed, ${ran.counts.failed} failed, ${ran.counts.skipped} skipped${ran.held ? ', and the budgets not run' : ''}` : 'no test ran'}: ${verdict.text}`);
 record.write('server.json', { focus, verdict, counts: ran?.counts ?? null, first: ran?.first ?? null, held: ran?.held ?? null, steps: summaryOf(marks), lookups: of('lookup'), certificates, candidate: candidate ? { version: THIS, scanned: candidate.scanned, package: candidate.package.sha256, images: Object.values(candidate.images).map(({ reference }) => reference) } : null, unlike, left });
-const ranIt = ran && ranLive({ focus, input, passed });
+const ranIt = ran && ranLive({ focus, input, now: inputOf(core), passed, live: cameThrough(of('live')) });
 if (ranIt) recordAt(recordPath()).append(ranIt);
 record.write('run.json', { ...record.read('run.json'), ended: new Date().toISOString(), outcome: passed ? 'passed' : 'red', certifies: verdict.certifies });
 for (const line of lines) say(line);
