@@ -31,5 +31,5 @@ export function statusOf(results) {
 export const asLiveResult = (results) => ({
   passed: count(results, 'passed'),
   failed: results.filter(({ outcome }) => outcome === 'failed').map((one) => `${called(one)}: ${one.why}`),
-  skipped: results.filter(({ outcome }) => outcome === 'waits').map((one) => ({ name: called(one), why: `${called(one)} waits for ${one.why}` })),
+  skipped: results.filter(({ outcome }) => outcome === 'waits').map((one) => ({ name: called(one), why: `${called(one)} waits for ${one.why}`, waits: true })),
 });

@@ -70,7 +70,7 @@ import { handedReleases, inputOf, THIS, VERSIONS } from './lib/candidate.js';
 import { siteNames } from './lib/certificates.js';
 import { budgetContent } from './lib/content.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
-import { copyFor, leftOutLine, PARTS, runPart, WITHIN } from './lib/live-part.js';
+import { copyFor, leftOutLine, PARTS, partsFor, runPart, WITHIN } from './lib/live-part.js';
 import { heldBy, lookupsLine, lookupsOf } from './lib/lookups.js';
 import { asOwner, compose, COMPOSE, install, PLACES, reached, upload } from './lib/prepare.js';
 import { changeOf, heldBack, READ, readingsOf } from './lib/readings.js';
@@ -430,6 +430,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
   // The live run (server/lib/live-part.js), after the measures, which are of a site nobody asks.
   describe('the acceptance suite against the site, over HTTPS', { skip: outside(focus, 'budgets', 'live') }, () => {
     const copy = join(work, 'live-copy.json');
+    const due = partsFor({ roots: ROOTS });
     const parts = [];
 
     before(async () => {
@@ -451,7 +452,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       });
     }, { timeout: 4_800_000 });
 
-    for (const one of PARTS) {
+    for (const one of due) {
       test(`passes ${one.name}`, async () => {
         const begun = performance.now();
         const came = await timer.time('live', one.name, () => runPart(one, {
@@ -476,7 +477,8 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       const took = parts.reduce((sum, { seconds }) => sum + seconds, 0);
       say(`the live run took ${took.toFixed(0)} s of the ${WITHIN} its budget gives it: ${parts.map(({ name, seconds }) => `${name} ${seconds.toFixed(0)} s`).join(', ')}`);
       say(leftOutLine(parts));
-      assert.equal(parts.length, PARTS.length, 'every part ran');
+      if (due.length < PARTS.length) say(`not run: ${PARTS.filter((one) => !due.includes(one)).map(({ name }) => name).join(', ')}, on a Mac and with a release's certificates alone`);
+      assert.equal(parts.length, due.length, 'every part ran');
       assert.ok(took <= WITHIN, `the live run took ${took.toFixed(0)} s, over its budget of ${WITHIN} (server/lib/live-part.js)`);
     });
   });

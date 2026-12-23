@@ -8,8 +8,9 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
+import { STATUS } from '../../acceptance/installed/outcome.js';
 import { COMPOSE, PLACES } from './prepare.js';
 
 const IN_COMPOSE = { file: 'acceptance/compose.test.js', suite: 'a site in Compose' };
@@ -20,7 +21,8 @@ const IN_COMPOSE = { file: 'acceptance/compose.test.js', suite: 'a site in Compo
 // they start from another title. The editor runs what a browser and HTTPS decide between them, its
 // sign-in, a save and its way to a visitor, and no more of its fields, which are the same on any
 // site. Nothing here is a test of its own: what a part's tests need the machine for they say
-// themselves, and are left out.
+// themselves, and are left out. Last, `script`, the suite's check in the browsers installed on the
+// Mac that runs the test, which says as much as a file's run does.
 export const PARTS = Object.freeze([
   { name: 'the live preview', file: 'acceptance/live-link.test.js' },
   { name: 'the share link', file: 'acceptance/share.test.js' },
@@ -28,7 +30,13 @@ export const PARTS = Object.freeze([
   { name: 'the forms and the consent', ...IN_COMPOSE, only: ['a visitor\'s form', 'a visitor\'s consent'] },
   { name: 'the publishing, its headers, redirects, feeds and search', ...IN_COMPOSE, only: ['a new post', 'publishing'] },
   { name: 'the Redirects page', file: 'acceptance/redirects.test.js' },
+  { name: 'the installed browsers', script: 'scripts/browsers.js' },
 ]);
+
+// Which of PARTS a run takes whose site's certificates are checked against `roots`, on `platform`:
+// the installed browsers trust what their Mac trusts, so theirs is a release's alone, with
+// certificates every system trusts.
+export const partsFor = ({ roots, platform = process.platform }) => PARTS.filter(({ script }) => !script || (roots.length === 0 && platform === 'darwin'));
 
 // The most seconds the live run takes in all, its parts one after the other (ADR 0014).
 export const WITHIN = 2400;
@@ -54,8 +62,9 @@ const asPattern = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Runs `part`, one of PARTS, of the checkout `core`, against the live copy the file `copy` names,
 // with `work` a folder of the run's: { passed, failed, skipped }, as the suite's reporter gives
 // them (acceptance/lib/live-reporter.js), `failed` never empty where the run was red or ran no
-// test. `say` is told what it prints, and `started` its process, which a run that is stopped ends.
-export async function runPart({ file, suite, only, tests = [''] }, { core, copy, work, say, started = () => {} }) {
+// test; an installed browser that waits for a person is among `skipped`, and no red. `say` is told
+// what it prints, and `started` its process, which a run that is stopped ends.
+export async function runPart({ file, script, suite, only, tests = [''] }, { core, copy, work, say, started = () => {} }) {
   const result = join(work, 'live-result.json');
   rmSync(result, { force: true });
   const environment = { ...process.env, KONZILO_LIVE_COPY: copy, KONZILO_LIVE_RESULT: result };
@@ -64,7 +73,8 @@ export async function runPart({ file, suite, only, tests = [''] }, { core, copy,
   delete environment.NODE_TEST_CONTEXT;
   const oneOf = (texts) => `(?:${texts.map(asPattern).join('|')})`;
   const pattern = only ? ['--test-name-pattern', `^${asPattern(suite)} ${oneOf(only)} ${oneOf(tests)}`] : [];
-  const run = spawn(process.execPath, [join(core, 'scripts/acceptance.js'), ...pattern, file], { cwd: core, env: environment, stdio: ['ignore', 'pipe', 'pipe'] });
+  const command = script ? [resolve(core, script)] : [join(core, 'scripts/acceptance.js'), ...pattern, file];
+  const run = spawn(process.execPath, command, { cwd: core, env: environment, stdio: ['ignore', 'pipe', 'pipe'] });
   started(run);
   for (const stream of [run.stdout, run.stderr]) stream.setEncoding('utf8').on('data', say);
   const status = await new Promise((resolve, reject) => {
@@ -77,19 +87,22 @@ export async function runPart({ file, suite, only, tests = [''] }, { core, copy,
   } catch {
     came = { passed: 0, failed: [], skipped: [] };
   }
-  if (came.failed.length === 0 && status !== 0) came.failed.push(`the run ended with ${status}`);
-  if (came.failed.length === 0 && came.passed === 0) came.failed.push('no test ran');
+  if (came.failed.length === 0 && status !== 0 && !(script && status === STATUS.waits)) came.failed.push(`the run ended with ${status}`);
+  if (came.failed.length === 0 && came.passed === 0 && !came.skipped.some(({ waits }) => waits)) came.failed.push('no test ran');
   return came;
 }
 
-// A line of what the parts `came`, each as runPart() gives it, left out, by why, most first.
+// A line of what the parts `came`, each as runPart() gives it, left out, by why, most first, and
+// then of each installed browser that waits.
 export function leftOutLine(came) {
+  const left = came.flatMap(({ skipped }) => skipped);
+  const waiting = left.filter(({ waits }) => waits).map(({ why }) => `; ${why}`).join('');
   const by = new Map();
-  for (const { why } of came.flatMap(({ skipped }) => skipped)) {
+  for (const { why } of left.filter(({ waits }) => !waits)) {
     const reason = why.replace(/^needs the machine: /, '');
     by.set(reason, (by.get(reason) ?? 0) + 1);
   }
-  if (by.size === 0) return 'every test of the live run ran';
+  if (by.size === 0) return `every ${waiting ? 'other ' : ''}test of the live run ran${waiting}`;
   const reasons = [...by].sort(([, a], [, b]) => b - a);
-  return `${reasons.reduce((sum, [, count]) => sum + count, 0)} of the live run's tests need the machine, and were not run: ${reasons.map(([why, count]) => `${why} (${count})`).join(', ')}`;
+  return `${reasons.reduce((sum, [, count]) => sum + count, 0)} of the live run's tests need the machine, and were not run: ${reasons.map(([why, count]) => `${why} (${count})`).join(', ')}${waiting}`;
 }

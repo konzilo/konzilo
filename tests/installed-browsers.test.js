@@ -127,7 +127,7 @@ describe('what a run in installed browsers says at its end', () => {
     assert.deepEqual(asLiveResult([passed, failed, waits]), {
       passed: 1,
       failed: ['Firefox 162.0.2: waited 30000 ms in vain for the button "Save"'],
-      skipped: [{ name: 'Safari 27.2', why: `Safari 27.2 waits for its remote automation to be allowed, once: bash ${GUIDE}` }],
+      skipped: [{ name: 'Safari 27.2', why: `Safari 27.2 waits for its remote automation to be allowed, once: bash ${GUIDE}`, waits: true }],
     });
   });
 });

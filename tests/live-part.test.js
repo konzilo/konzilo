@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { liveCopyOf } from '../acceptance/lib/live-copy.js';
 import { siteNames } from '../server/lib/certificates.js';
-import { copyFor, leftOutLine, PARTS, runPart } from '../server/lib/live-part.js';
+import { copyFor, leftOutLine, PARTS, partsFor, runPart } from '../server/lib/live-part.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 
@@ -51,7 +51,7 @@ describe('the live run', () => {
   // A pattern that no test's name matches would run nothing, and so prove nothing.
   test('takes each part from a file of the suite that has the tests it names', () => {
     const quoted = (words) => words.replaceAll('\'', '\\\'');
-    for (const { name, file, suite, only = [], tests = [] } of PARTS) {
+    for (const { name, file, suite, only = [], tests = [] } of PARTS.filter((part) => part.file)) {
       const text = readFileSync(join(core, file), 'utf8');
       assert.match(text, /makeSite\(/, name);
       if (suite) assert.ok(text.includes(`describe('${quoted(suite)}'`), `${name}: ${suite}`);
@@ -108,9 +108,35 @@ describe('the live run', () => {
     assert.deepEqual((await ran('describe(\'a site\', () => { test(\'answers\', () => {}); });', { suite: 'a site', only: ['renamed'] })).failed, ['no test ran']);
   });
 
+  // The installed browsers trust what their Mac trusts, and no check of a certificate is turned off.
+  test('takes the installed browsers last, on a Mac and with the certificates of a release alone', () => {
+    const names = (given) => partsFor(given).map(({ name }) => name);
+    const all = PARTS.map(({ name }) => name);
+    assert.equal(all.at(-1), 'the installed browsers');
+    assert.deepEqual(names({ roots: [], platform: 'darwin' }), all);
+    assert.deepEqual(names({ roots: ['/roots/one.pem'], platform: 'darwin' }), all.slice(0, -1));
+    assert.deepEqual(names({ roots: [], platform: 'linux' }), all.slice(0, -1));
+  });
+
+  test('takes a browser that waits as left out, and one that failed as failed', async () => {
+    const script = join(folder, 'browsers.mjs');
+    const came = async (result, status) => {
+      writeFileSync(script, `import { writeFileSync } from 'node:fs';\nwriteFileSync(process.env.KONZILO_LIVE_RESULT, ${JSON.stringify(JSON.stringify(result))});\nprocess.exit(${status});`);
+      return runPart({ name: 'a part', script }, { core, copy: file, work: folder, say: () => {} });
+    };
+    const safari = { name: 'Safari 27.2', why: 'Safari 27.2 waits for it', waits: true };
+    assert.deepEqual(await came({ passed: 2, failed: [], skipped: [safari] }, 2), { passed: 2, failed: [], skipped: [safari] });
+    assert.deepEqual((await came({ passed: 0, failed: [], skipped: [safari] }, 2)).failed, []);
+    assert.deepEqual((await came({ passed: 1, failed: ['Firefox 162: broken'], skipped: [safari] }, 1)).failed, ['Firefox 162: broken']);
+    assert.deepEqual((await came({ passed: 1, failed: [], skipped: [] }, 1)).failed, ['the run ended with 1']);
+  });
+
   test('sums up what every part left out, by why', () => {
     const skipped = (...whys) => whys.map((why, n) => ({ name: `test ${n}`, why: `needs the machine: ${why}` }));
     assert.equal(leftOutLine([{ skipped: skipped('it stops the service', 'it stops Typesense') }, { skipped: skipped('it stops the service') }]), '3 of the live run\'s tests need the machine, and were not run: it stops the service (2), it stops Typesense (1)');
     assert.equal(leftOutLine([{ skipped: [] }]), 'every test of the live run ran');
+    const safari = { name: 'Safari 27.2', why: 'Safari 27.2 waits for it', waits: true };
+    assert.equal(leftOutLine([{ skipped: skipped('it stops the service') }, { skipped: [safari] }]), '1 of the live run\'s tests need the machine, and were not run: it stops the service (1); Safari 27.2 waits for it');
+    assert.equal(leftOutLine([{ skipped: [safari] }]), 'every other test of the live run ran; Safari 27.2 waits for it');
   });
 });
