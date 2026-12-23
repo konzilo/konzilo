@@ -48,7 +48,7 @@ after(async () => {
 // for Docker, which reads the settings, says that the site runs and who its Admins are, and waits,
 // once asked for them, while the file `wait` is there; and one for systemctl, whose timer is as the
 // file `timer` says, `enabled` or `disabled`, and which knows none where that file is not there; its
-// service's environment is the file `units`'.
+// service's environment is the file `units`'. The backup's state is the file `backup`, where it is there.
 let made = 0;
 function serverSite(settings = '') {
   made += 1;
@@ -69,6 +69,7 @@ function serverSite(settings = '') {
   writeFileSync(join(bin, 'docker'), `#!/bin/sh
 case " $* " in
   *" config --environment "*) cat '${site}/server.env' ;;
+  *" exec -T backup "*" /backup-control/state.json "*) cat '${bin}/backup' ;;
   *" ps "*) echo '{"Service":"web","State":"running"}' ;;
   *" run "*konzilo-tell-admins.js*) cat >>'${bin}/told'; touch '${bin}/asked'; while [ -e '${bin}/wait' ]; do sleep 0.05; done; echo '{"addresses":["anna@acme.example"],"asked":true,"refused":[],"later":[]}' ;;
   *) ;;
@@ -214,4 +215,18 @@ test('never runs beside another command that changes the site: the timer goes aw
   const { status, stderr } = await ticking;
   assert.equal(status, 0, stderr);
   assert.match(readFileSync(join(bin, 'told'), 'utf8'), /www\.acme\.example: Konzilo 8 is out/);
+});
+
+test('leaves a release for a later tick while the backup\'s own state says that one is under way, and holds nothing back without it', async () => {
+  published = ['7.4.3', IN_USE];
+  const { bin, run } = serverSite();
+  const backup = (trying) => writeFileSync(join(bin, 'backup'), JSON.stringify({ destinations: [{ number: 1, trying }], refused: [] }));
+  backup(new Date(Date.now() - 60_000).toISOString());
+  const waits = await run('auto-update', 'run');
+  assert.equal(waits.status, 0);
+  assert.match(waits.stderr, /^konzilo: Konzilo 7\.4\.3 is out, and waits for the backup that has been under way since .*\n$/);
+  assert.deepEqual(await run('auto-update', 'run'), { status: 0, stdout: '', stderr: '' }, 'said once');
+  // It is then tried, which these stand-ins let come no further.
+  rmSync(join(bin, 'backup'));
+  assert.match((await run('auto-update', 'run')).stderr, /Konzilo 7\.4\.3 is out: updating the site from Konzilo 7\.4\.2/);
 });
