@@ -337,6 +337,32 @@ action = iptables-allports[name=konzilo-forgejo, chain=INPUT]
 
 `apt-get install fail2ban`, the two files, and `systemctl restart fail2ban` put it in place; `fail2ban-client status konzilo-forgejo` lists whom it bans.
 
+### Monitoring a site
+
+A site has one address for a monitor to ask, its status address: `/_konzilo/health` on the admin host, such as `https://admin.example.com/_konzilo/health`. Have any uptime service ask it every minute or so, and alert you when it answers anything but `200`. There is nothing to set on the site, no key and no login: anyone may read the address, and it says nothing of what the site holds, neither a title, an address nor a word of a refusal. Konzilo sends no alert of its own ([ADR 0003](../docs/adr/0003-keep-every-service-and-name-of-kntnts-replaceable.md)).
+
+It answers `200` and `ok` where all is well, and else `503` with the name of each check that fails, one a line, as plain text:
+
+| Name | What has happened | Where to look |
+|---|---|---|
+| `build-refused` | The last build refused something, such as a post pushed outside the editor, or made no release. It stands until a build refuses nothing | The *Publishing* page in the editor |
+| `program-down` | Forgejo, Typesense, the live preview or the service has not answered for a minute | `konzilo compose ps` in the site's folder |
+| `build-late` | A build has run, or waited to begin, for more than twice `KONZILO_COMMAND_TIME_LIMIT`, 20 minutes unless it is set, or the site has no release yet, so that visitors see nothing | `konzilo compose logs builder` |
+| `schedule-late` | A scheduled moment passed more than five minutes ago, and no build has run since | `konzilo compose logs builder editors` |
+| `backup-late` | A backup destination's backup is more than an hour overdue, as where the server was off at its time, or one has run for more than a day | `konzilo compose logs backup`; one asked for by hand puts it right at once ([Backing a site up](#backing-a-site-up)) |
+| `backup-failed` | The last backup to a destination failed. It stands until one succeeds | The *Publishing* page, as an Admin |
+
+- A site with no backup destination has no backup to be late or to fail, and answers `ok` as far as backups go ([Backing a site up](#backing-a-site-up)).
+- The builder, the backup and the programs that carry out what an Admin asks for have no address to ask, so one that is gone is told by what it has not done: `build-late`, `schedule-late` or `backup-late`.
+- A certificate about to expire is not among the checks. Have the monitor check it, as most can, on each of the site's hosts.
+- An Admin's change that waits for Forgejo to say who made it is no failure. It is told as `build-refused` only if it is refused.
+
+What a monitor sees while the site is worked on:
+
+- **A first start** answers nothing until the web server is up, then `program-down` until the service is, and `build-late` until the first build has made the site.
+- **An update** starts each program again, so the address may be gone for some seconds while the web server does. Have the monitor ask once or twice more before it alerts, which every common one can. Nothing else of an update that goes well is told: the site is built anew while visitors have the release before it.
+- **A restore, or a site that is stopped**, answers nothing at all until the site runs again, since visitors get nothing either. Pause the monitor for as long as the work takes.
+
 ## What a server sets
 
 A local copy runs with the defaults below, and a server sets each in its `server.env`, or its environment, where its value differs ([A site on a server of its own](#a-site-on-a-server-of-its-own)); the settings the server overlay alone reads, from `KONZILO_PUBLIC_HOST` down, have no meaning on a local copy, and those a server must set have none to stand on. The ports and the site's name are in `.env` beside them, which `new-site` writes, and the pinned versions in `versions.env`. A test fails on a default missing here, the server overlay's among them.
@@ -405,10 +431,11 @@ Compose is the one arrangement the core ships, documents and tests, and it sets 
 | Variable | Default | Read by | What it is |
 |---|---|---|---|
 | `KONZILO_PEER_FORGEJO` | `http://forgejo:3000` | The seed, `builder`, `preview`, `editors`, `purge`, `accounts` and `web` | Forgejo's peer address, where the programs call its API and its Git, and the web server passes on what it lets through to it; not `KONZILO_FORGEJO_ORIGIN`, where browsers reach it |
-| `KONZILO_PEER_TYPESENSE` | `http://typesense:8108` | `builder`, `editors`, and `web` through the route to search | Typesense's peer address, where the builder indexes, and which it writes into the web server's route to search, so that the web server must reach Typesense there too; `editors` searches there for the log of searches without results |
+| `KONZILO_PEER_TYPESENSE` | `http://typesense:8108` | `builder`, `editors`, and `web` through the route to search | Typesense's peer address, where the builder indexes, and which it writes into the web server's route to search, so that the web server must reach Typesense there too; `editors` searches there for the log of searches without results, and asks there for its health for the status address |
 | `KONZILO_PEER_EDITORS` | `http://editors:4100` | The seed and `web` | The service in its role for editors, which Forgejo's webhook reaches at `/webhook`, and the web server a share link's address on the preview's host |
 | `KONZILO_PEER_VISITORS` | `http://visitors:4200` | `web` | The service in its role for visitors |
 | `KONZILO_PEER_PREVIEW` | `http://127.0.0.1:4000` | `web` | The live preview's gate |
+| `KONZILO_PEER_WEB` | `http://web:2082` | `editors` | Where the web server says whether `visitors` and `preview` answer, which the service asks for the status address ([Monitoring a site](#monitoring-a-site)) |
 | `KONZILO_PEER_MAILBOX` | `mailbox:1025` | `editors`, on a local copy with a mailbox alone | Where the service sends a local copy's mail to its mailbox by SMTP, plain and with no password, as a host and a port, and the SMTP server Forgejo's must be for the *Users* page to say Forgejo's mail lands there ([A local copy's mailbox](#a-local-copys-mailbox)); a value that is no host and port stops the service as it starts, where the copy has a mailbox. A server has none, and never reads it |
 | `KONZILO_FOLDER_SECRET` | `/secret` | `builder`, `preview`, `editors`, `purge` and `accounts` | The folder a program reads its own credentials from, which the seed writes in `/builder-secret`, `/preview-secret`, `/editors-secret`, `/purge-secret` and `/accounts-secret`; programs that share a file system each name their own, since the files in each have the same names |
 | `KONZILO_FOLDER_WORK` | `/work` | `builder`, `preview`, `sources` and `purge` | The folder a program keeps its copy of the site's code in, with its checkouts and its home, or, the purge, its clones; programs that share a file system each name their own |
@@ -472,6 +499,7 @@ The core's programs that take requests listen on ports of their own, which no se
 | 4001 | `preview` | The loopback alone, `127.0.0.1` | Astro's dev server, which the preview's gate alone reaches |
 | 2081 | `web` | The loopback alone, `127.0.0.1` | The web server's own check of the saves' hold, which it asks each second whether a save may go to Forgejo or must wait while the backup holds it ([ADR 0099](../docs/adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md)) |
 | 2080 | `web` | The loopback alone, `127.0.0.1`, on a server alone | The editor's page and Forgejo's health over HTTP, which Compose's check of the web server asks, so that a start does not wait for a certificate |
+| 2082 | `web` | Every address, inside the site's network alone, since no port of the machine leads there | Whether `visitors` and `preview` answer, at `/visitors` and `/preview`, and nothing more of either, which `KONZILO_PEER_WEB` reaches |
 | 3128 | `sources-proxy` | Every address, on a server alone | The data sources' proxy, which `sources` reaches by `HTTP_PROXY` and `HTTPS_PROXY` ([A site on a server of its own](#a-site-on-a-server-of-its-own)) |
 
 ## What each volume holds

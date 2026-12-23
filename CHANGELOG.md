@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A site has a status address, `/_konzilo/health` on its admin host, which any uptime service can ask with nothing to set on the site. It answers `200` and `ok` where all is well, and else `503` with the name of what fails: a build that refused something or is late, a program that is down, a scheduled moment that passed without a build, or a backup that is late or failed. Anyone may read it, and it says nothing of what the site holds. *Monitoring a site* in the Compose guide says what each name means. (ADR 0003)
+
 ### Changed
 
 - The Compose guide no longer asks a developer on Linux to use Docker Engine. Docker Desktop for Linux has now been tried, with its version 4.103.0: `konzilo new-site`, `dev`, `build`, `run`, `eject` and `up` work there, for user 1000 and for others, also under `umask 077`, and each file is the person's own. Nothing in the commands is changed. (ADR 0011)

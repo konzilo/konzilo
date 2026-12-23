@@ -56,5 +56,6 @@ export const FIXED_PORTS = entries([
   { port: 4001, program: 'preview', loopback: true },
   { port: 2081, program: 'web', loopback: true },
   { port: 2080, program: 'web', loopback: true },
+  { port: 2082, program: 'web', loopback: false },
   { port: 3128, program: 'sources-proxy', loopback: false },
 ]);

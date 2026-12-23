@@ -138,13 +138,14 @@ test('mounts each fixed folder in the programs the list names, as one volume for
 const codeFiles = (folder) => readdirSync(fileURLToPath(new URL(`../${folder}`, import.meta.url)), { recursive: true }).filter((path) => path.endsWith('.js')).map((path) => `${folder}/${path}`);
 
 // A port is fixed in the code as a constant named for it, such as `const PORT = 4100`, and in the
-// Caddyfile as a site of the web server's own on the loopback, such as `http://127.0.0.1:2081`.
+// Caddyfile as a site of the web server's own, such as `http://127.0.0.1:2081`, on the loopback, or
+// `http://:2082`, on every address.
 test('lists each port the code listens on, and none it does not', () => {
   const inCode = new Map();
   for (const path of [...codeFiles('bin'), ...codeFiles('src')]) {
     for (const [, port] of read(path).matchAll(/\b(?:[A-Z]+_)*PORT = (\d+);/g)) inCode.set(Number(port), path);
   }
-  for (const [, port] of read('compose/web/Caddyfile').matchAll(/^\s*http:\/\/127\.0\.0\.1:(\d+) \{$/gm)) inCode.set(Number(port), 'compose/web/Caddyfile');
+  for (const [, port] of read('compose/web/Caddyfile').matchAll(/^\s*http:\/\/(?:127\.0\.0\.1)?:(\d+) \{$/gm)) inCode.set(Number(port), 'compose/web/Caddyfile');
   const listed = FIXED_PORTS.map(({ port }) => port);
   assert.deepEqual(
     [

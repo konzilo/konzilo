@@ -17,6 +17,7 @@ import { INTEGRATION_OPTIONS } from '../src/astro/index.js';
 import { COLLECTION_GROUPS, PAGE_GROUPS } from '../src/cms/list-groups.js';
 import { COLUMN_TYPES } from '../src/format/column-types.js';
 import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
+import { CHECK_NAMES } from '../src/service/status-address.js';
 import { CORE_FIELDS, FIELD_KINDS, FIELD_TYPES, SEO_FIELD, SETTING_TYPES, SITE_DESCRIPTION_KEYS, siteDescription } from '../src/site-description.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -72,6 +73,7 @@ const SOURCES = [
   { heading: 'The launcher\'s settings', what: 'setting the launcher reads from its environment', names: launcherSettings },
   { heading: 'The groups of collections', what: 'group of the editor\'s list of collections', names: () => [...COLLECTION_GROUPS] },
   { heading: 'Konzilo\'s own pages', what: 'page of the editor\'s own', names: () => PAGE_GROUPS.flatMap(({ members }) => members) },
+  { heading: 'What a monitor asks', what: 'check the status address names where it fails', names: () => [...CHECK_NAMES] },
 ];
 
 // The lines of the document under `heading`, to the next heading of its level or above.

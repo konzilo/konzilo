@@ -14,6 +14,7 @@ import { parse } from 'yaml';
 
 import { ARRANGEMENT } from '../src/arrangement.js';
 import { policySource } from '../src/local-names.js';
+import { STATUS_ADDRESS } from '../src/service/status-address.js';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
 
@@ -407,12 +408,15 @@ test('answers for its own names alone, on each of its four hosts, and refuses ev
     // of addresses not found and of searches only what is written of an answer, which nothing is
     // of a refusal.
     // Forgejo's names what writes to it, which waits while the backup holds the saves (ADR 0099).
-    const own = { SITE: ['import redirects_{$KONZILO_WEB_HTTPS:off}', 'log_skip', 'log not_found {', 'log searches {', 'handle {', 'handle_errors {'], GIT: ['@konzilo_write not method GET HEAD OPTIONS', 'handle {'] }[name] ?? ['handle {'];
+    const own = { SITE: ['import redirects_{$KONZILO_WEB_HTTPS:off}', 'log_skip', 'log not_found {', 'log searches {', 'handle {', 'handle_errors {'], GIT: ['@konzilo_write not method GET HEAD OPTIONS', 'handle {'], ADMIN: ['handle {', 'handle_errors {'] }[name] ?? ['handle {'];
     assert.deepEqual(directives.slice(1).filter((line) => !line.startsWith('root ')), own, name);
   }
   const errors = hosts.find(([, name]) => name === 'SITE')[2].split('\n\thandle_errors {\n')[1];
   assert.deepEqual(level(errors, 2).filter((line) => !/^(@konzilo_not_found \{|vars |log_name |log_append )/.test(line)), ['handle @foreign {', 'handle {']);
   assert.match(errors, /^\t\thandle @foreign \{\n\t\t\trespond 421\n\t\t\}$/m);
+  const adminErrors = hosts.find(([, name]) => name === 'ADMIN')[2].split('\n\thandle_errors {\n')[1];
+  assert.deepEqual(level(adminErrors, 2), ['handle @foreign {', 'handle /_konzilo/health {']);
+  assert.match(adminErrors, /^\t\thandle @foreign \{\n\t\t\trespond 421\n\t\t\}$/m);
   // The names, a local copy's by default, which a server sets to its own; the web server alone reads them.
   const blocks = servicesOf(compose);
   assert.match(blocks.web, /^ {6}KONZILO_WEB_HOSTS: \$\{KONZILO_WEB_HOSTS:-localhost 127\.0\.0\.1 ::1 \*\.localhost\}$/m);
@@ -1068,6 +1072,39 @@ test('mails from the service for editors alone, tells it of a local mailbox, and
   assert.ok(made, 'made once, at whichever start finds it missing');
   assert.match(made, /scopes: \['read:organization'\]/);
   assert.match(read('bin/konzilo-service.js'), /join\(secrets, 'roles-token'\)/);
+});
+
+// The site's status address (ADR 0003), which anyone may ask: nothing of who asks goes on to the
+// service, whose own answer it is, and where the service is gone the web server says so itself.
+test('passes the status address on with nothing of the request, and answers it itself where the service for editors does not', () => {
+  const admin = /^\{\$KONZILO_HOST_ADMIN\}:\{\$KONZILO_PORT_ADMIN\} \{\n([\s\S]*?)\n\}$/m.exec(read('compose/web/Caddyfile'))[1];
+  const [normal, errors] = admin.split('\n\thandle_errors {\n');
+  const handled = /^\t\thandle (\S+) \{\n([\s\S]*?)\n\t\t\}$/gm;
+  const own = [...normal.matchAll(handled)].find(([, path]) => path === STATUS_ADDRESS)?.[2];
+  assert.ok(own, 'a handle of its own');
+  assert.match(own, /reverse_proxy \{\$KONZILO_PEER_EDITORS:http:\/\/editors:4100\} \{/);
+  assert.deepEqual([...own.matchAll(/^\t+header_up (.*)$/gm)].map(([, line]) => line), ['-*', 'User-Agent ""']);
+  const told = [...errors.matchAll(handled)].find(([, path]) => path === STATUS_ADDRESS)?.[2];
+  assert.match(told ?? '', /^\t\t\theader Cache-Control "no-store"$/m);
+  assert.match(told ?? '', /^\t\t\trespond "program-down\n" 503$/m);
+});
+
+// The one way the service for editors has to tell whether `visitors` and the preview answer, whose
+// networks it is not in (ADR 0002): whether each does, and nothing more of either.
+test('tells inside the site alone whether the service for visitors and the preview answer, and passes nothing else on to them', () => {
+  const caddyfile = read('compose/web/Caddyfile');
+  const block = /^http:\/\/:2082 \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)?.[1];
+  assert.ok(block, 'a listener of its own');
+  assert.equal(new URL(ARRANGEMENT.KONZILO_PEER_WEB).host, 'web:2082');
+  for (const [path, peer, health] of [['/visitors', 'VISITORS', '/health'], ['/preview', 'PREVIEW', '/_konzilo/preview/health']]) {
+    const handled = new RegExp(`^\\thandle ${path} \\{\\n([\\s\\S]*?)\\n\\t\\}$`, 'm').exec(block)?.[1];
+    assert.ok(handled, path);
+    assert.match(handled, new RegExp(`^\\t\\trewrite ${health}$`, 'm'));
+    assert.match(handled, new RegExp(`reverse_proxy \\{\\$KONZILO_PEER_${peer}:`));
+    assert.match(handled, /^\t\t\theader_up -\*$/m);
+  }
+  assert.match(block, /^\thandle \{\n\t\trespond 404\n\t\}$/m);
+  assert.doesNotMatch(compose, /2082/, 'published nowhere');
 });
 
 // What the web server passes on to the service (ADR 0044): the request's method, path, query and
