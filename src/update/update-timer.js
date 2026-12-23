@@ -4,8 +4,8 @@
 // through the trial beside the site, and tells the site's Admins what came of it. It holds the site
 // only once there is something to take or to tell (site-hold.js), and goes away where a person's
 // command holds it; it leaves a site that is stopped alone, but for one an update left half way,
-// which it finishes, or brings the version before back to, until timer-standing.js gives it up to a
-// person.
+// which it takes as it is where it is whole all the same (whole-again.js), and else finishes, or brings
+// the version before back to, until timer-standing.js gives it up to a person.
 //
 // What it must remember between two ticks is in its notes (timer-notes.js), each mail written out
 // whole, since the release that wrote it may not be the one that sends it: a mail that an update
@@ -32,9 +32,10 @@ import { timerChoice } from './timer-choice.js';
 import { updateMail } from './timer-mail.js';
 import { timerNotes } from './timer-notes.js';
 import { timerSettings } from './timer-settings.js';
-import { downAgain, refusedAgain } from './timer-standing.js';
+import { downAgain, refusedAgain, tellAnew } from './timer-standing.js';
 import { behind, nodeBehind, UNITS, unitsBehind } from './timer-units.js';
 import { serverOf, serverSettings, updateSite, waitsForOwner } from './update.js';
+import { looksWhole, settleWhole } from './whole-again.js';
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -55,11 +56,15 @@ const AT_IT = HOUR;
 const LEFT_ALONE = HOUR;
 
 // The mails of a site that may be down, which go to the first Admin of the settings where nobody
-// knows of any other.
+// knows of any other, and which are news no more once it runs.
 const URGENT = ['down', 'left', 'restoring'];
 
 // The command that shows the timer's journal, as whoever runs the server types it.
 const JOURNAL = 'sudo journalctl -u konzilo-auto-update --since -1d';
+
+// How many times running a mail may have been about to be sent, the server down before it was known
+// whether it had gone, and still be sent once more.
+const LOST = 2;
 
 // What an update's mark is known by, though it is written anew as the update goes on.
 const markOf = (mark) => (mark.unreadable ? 'unreadable' : `${mark.at ?? ''} ${mark.version}`);
@@ -131,10 +136,14 @@ export async function tick(at, { now: moment = new Date(), log }) {
   // The releases that were refused and whose next try is not due.
   const waiting = () => Object.entries(notes.refused?.tries ?? {}).filter(([, { next }]) => now < next).map(([version]) => version);
 
+  // What is noted of the site as the update `mark` marks left it, or null.
+  const downBy = (mark) => (notes.down?.mark === markOf(mark) ? notes.down : null);
+
   // What there is to do, as the site stands: nothing, `said` and `words` what the journal says of
-  // that, once, or at `each` tick, and `down` or `left` where the site may be down; or `restoring`,
-  // `back`, `silent` and `units`, what there is to tell of the site, `update` what there is to take,
-  // { mark } or { version, bound }, and `choice` what timerChoice() gives.
+  // that, once, or at `each` tick, `mark` where an update has not finished, and `down` or `left` where
+  // the site may be down by it; or `restoring`, `back`, `silent` and `units`, what there is to tell of
+  // the site, `update` what there is to take, { mark } or { version, bound }, and `choice` what
+  // timerChoice() gives.
   const plan = () => {
     const from = at.inUse();
     if (notes.refused && notes.refused.from !== from) notes.refused = null;
@@ -142,19 +151,20 @@ export async function tick(at, { now: moment = new Date(), log }) {
     const news = choice.take?.version ?? choice.waits ?? choice.major ?? '';
 
     if (at.restoreUnfinished()) {
-      notes.restoring ??= { since: now, told: false };
-      return { restoring: !notes.restoring.told && now - notes.restoring.since >= AT_IT, said: `restoring ${news}`, words: 'an import or a restore of the site has not finished, so the update timer leaves it alone until it has' };
+      notes.restoring ??= { since: now, told: null };
+      return { restoring: now - notes.restoring.since >= AT_IT && tellAnew(notes.restoring.told, now), said: `restoring ${news}`, words: 'an import or a restore of the site has not finished, so the update timer leaves it alone until it has' };
     }
     if (!notes.restoring?.told) notes.restoring = null;
     // An update that was stopped is finished, or brought back from, before anything newer is taken.
     const mark = unfinished();
     if (mark && mode === 'take') {
-      const down = notes.down?.mark === markOf(mark) ? notes.down : null;
-      if (down?.left) return { left: true, each: true, words: `bringing Konzilo ${mark.inUse} back has failed, and the update timer tries no more, so a person has to see to it: put right what stopped it, as the journal has it, and run konzilo start` };
-      if (now < (down?.next ?? 0)) return { down: true };
-      if (waiting().includes(mark.version ?? 'unreadable')) return {};
-      return { update: { mark } };
+      const down = downBy(mark);
+      const update = now < (down?.next ?? 0) ? null : { mark };
+      if (down?.left) return { mark, update, left: true, each: true, words: `the site is not as it should be after an update that failed, and the update timer leaves it as it is, and only looks at each tick whether it is whole again. A person has to see to it: put right what stopped it, as the journal has it, and run konzilo start` };
+      if (!update) return { mark, down: true };
+      return { mark, update: waiting().includes(mark.version ?? 'unreadable') ? null : update };
     }
+    if (!mark && !notes.down?.told) notes.down = null;
 
     const back = !mark && Boolean(notes.down?.told || notes.restoring?.told);
     const silent = Boolean(notes.silent && !notes.silent.told && aWeek(notes.silent, now));
@@ -178,7 +188,9 @@ export async function tick(at, { now: moment = new Date(), log }) {
   if (due.left || due.down) status = 4;
   // What this tick has learnt, for the notes as another run beside this one has left them since.
   const learnt = () => ({ said: notes.said, silent: notes.silent, quiet: notes.quiet, restoring: notes.restoring, node: notes.node });
-  if (nothing(due) && !mails()) {
+  // Looked at with the site not held, since a person may be at work on it.
+  const whole = Boolean(due.mark) && !due.mark.unreadable && !due.update && await at.whole();
+  if (nothing(due) && !mails() && !whole) {
     say(due);
     const own = learnt();
     notes = { ...kept.read(now), ...own };
@@ -196,8 +208,17 @@ export async function tick(at, { now: moment = new Date(), log }) {
   const own = learnt();
   notes = { ...kept.read(now), ...own };
   due = plan();
-  status = due.left || due.down ? 4 : 0;
-  say(due);
+  const mine = at.inUse();
+  // The release the site is whole on though an update has not finished, or null.
+  let settled = null;
+  try {
+    if (due.mark && !due.mark.unreadable) settled = await at.settle({ start: Boolean(due.update) });
+  } catch (error) {
+    // Which the update meets as well, as it is tried, and has a name for.
+    log(`the update that did not finish could not be ended, though the site is whole: ${lastWords(error)}`);
+  }
+  status = !settled && (due.left || due.down) ? 4 : 0;
+  if (!settled) say(due);
 
   // Writes a mail of the kind `kind` out, for the Admins.
   const queue = (kind, about) => {
@@ -206,27 +227,43 @@ export async function tick(at, { now: moment = new Date(), log }) {
       return;
     }
     const commands = { update: at.command(['update']), major: at.command(['update', '--major', about.version ? majorOf(about.version) : '']), start: at.command(['start']), log: JOURNAL };
-    notes.mails.push({ kind, ...updateMail(kind, { ...at.about(), ...about, builtIn: at.builtIn(), commands }), at: now, tries: 0, only: null });
+    notes.mails.push({ kind, ...updateMail(kind, { ...at.about(), ...about, builtIn: at.builtIn(), commands }), at: now, tries: 0, only: null, sending: 0 });
   };
-  // Sends each mail that waits, in turn, each written off before it goes, so that none goes twice, and
-  // keeps one that cannot be sent, or not to all, for the next tick.
+
+  // The mails this tick has tried, each once, and whether the mail server takes none, which costs half
+  // a minute to find out, while the site is held, since the program that sends them mounts volumes of
+  // the project, which a person's restore makes anew.
+  const tried = new Set();
+  let unreached = false;
+  const drop = (mail) => {
+    notes.mails = notes.mails.filter((one) => one !== mail);
+  };
+  // What becomes of a mail that did not reach all it is to, said.
+  const missed = (mail) => {
+    if (!aWeek({ since: mail.at, tries: mail.tries }, now)) return ', and is tried again at the next tick';
+    drop(mail);
+    return ' for a week, and is given up';
+  };
+  // Sends each mail that waits and has not been tried, in turn, where this process's release is still
+  // the one in use. That it is being sent is noted before it goes, so that none goes twice, but once
+  // more where the server went down meanwhile; one that cannot be sent, or not to all, waits on.
   const send = async () => {
-    const left = [];
-    while (mails()) {
-      const [mail, ...rest] = notes.mails;
-      const { kind, subject, text, language, only } = mail;
-      const tries = mail.tries + 1;
-      const keep = (more = {}) => {
-        const old = aWeek({ since: mail.at, tries }, now);
-        if (!old) left.push({ ...mail, tries, ...more });
-        return old ? ' for a week, and is given up' : ', and is tried again at the next tick';
-      };
-      notes.mails = [...left, ...rest];
+    for (const mail of notes.mails.filter((one) => !tried.has(one))) {
+      if (unreached || at.inUse() !== mine) return;
+      const { kind, subject, text, language, only, sending = 0 } = mail;
+      const named = `the mail ${JSON.stringify(subject)}`;
+      if (sending >= LOST) {
+        log(`${named} was being sent as the server went down, ${LOST} times running, and may have gone, so it is not sent again`);
+        drop(mail);
+        continue;
+      }
+      mail.sending = sending + 1;
       if (!note()) {
-        notes.mails = [...left, mail, ...rest];
+        mail.sending = sending;
         return;
       }
-      notes.mails = rest;
+      tried.add(mail);
+      mail.tries += 1;
       try {
         const known = notes.admins;
         const first = known.length === 0 && (URGENT.includes(kind) || now - mail.at >= DAY - HOUR);
@@ -234,36 +271,61 @@ export async function tick(at, { now: moment = new Date(), log }) {
         if (asked) notes.admins = addresses;
         const gone = refused.length - later.length;
         log(`told the site's Admins by mail: ${JSON.stringify(subject)}${!asked && known.length === 0 && !only ? ', to the first Admin of server.env alone, since Forgejo did not say who they are, and nobody else is known' : ''}${gone > 0 ? `, which the mail server refused for ${gone} of them` : ''}`);
-        if (later.length > 0) log(`the mail ${JSON.stringify(subject)} was put off for ${later.length} of them${keep({ only: later })}`);
+        if (later.length > 0) log(`${named} was put off for ${later.length} of them${missed(Object.assign(mail, { only: later }))}`);
+        else drop(mail);
       } catch (error) {
-        log(`the mail ${JSON.stringify(subject)} could not be sent${keep()}: ${lastWords(error)}`);
+        log(`${named} could not be sent${missed(mail)}: ${lastWords(error)}`);
+        unreached = Boolean(error.unreached);
       }
+      mail.sending = 0;
+      if (unreached) {
+        // A try of the server is one of each mail that waits for it.
+        for (const other of notes.mails.filter((one) => !tried.has(one))) {
+          tried.add(other);
+          other.tries += 1;
+          log(`the mail ${JSON.stringify(other.subject)} waits for the same server${missed(other)}`);
+        }
+      }
+      note();
     }
-    notes.mails = left;
-    note();
   };
 
-  // Leaves a site that could not be brought back as it stands, or tells that it is tried again.
-  const stillDown = async (mark, about, said) => {
-    const before = notes.down?.mark === markOf(mark) ? notes.down : null;
-    const answers = (await at.answers().catch(() => [])).length > 0;
-    notes.down = downAgain(before, { mark: markOf(mark), said, answers, now });
-    if (notes.down.left) queue('left', { ...about, said });
-    else if (!before?.told) queue('down', { ...about, said });
+  // The site runs, so that what was told of its being down is over, and what had yet to be told is no
+  // news.
+  const runsNow = () => Object.assign(notes, { down: null, restoring: null, mails: notes.mails.filter(({ kind }) => !URGENT.includes(kind)) });
+  const mayBeDown = () => Boolean(notes.down?.told || notes.restoring?.told);
+
+  // Notes one more try to bring the site back that failed, `said` why, or that it was only looked at,
+  // null, and tells of it where that is news.
+  const stillDown = (mark, about, said) => {
+    const { down, mail } = downAgain(downBy(mark), { mark: markOf(mark), said, now });
+    notes.down = down;
+    if (mail) queue(mail, { ...about, said: down.said ?? '' });
     status = 4;
   };
 
+  // Tells what came of the update `about` where the site runs `release`: a later one, or the one before
+  // where it may have been down, else, where it was `undone`, that it was, and why.
+  const tellUp = (about, release, { undone = false, said = '' } = {}) => {
+    const wasDown = mayBeDown();
+    runsNow();
+    notes.refused = null;
+    if (release !== about.from) queue('kept', { ...about, version: release });
+    else if (wasDown) queue('runsAgain', { ...about, version: release });
+    else if (undone && !about.files) queue('broughtBack', { ...about, said });
+  };
+
   // Takes the release of `update`, or finishes or undoes the update `update.mark` was left by: whether
-  // this process's release is still the one in use, and so may send mail, and whether the images no
-  // longer needed may go.
+  // the images no longer needed may go.
   const take = async ({ mark = null, version = mark?.version ?? null, bound = 'minor' }) => {
     const inUse = at.inUse();
     const from = mark?.inUse ?? inUse;
     const about = { from, version, files: version === from };
-    if (mark?.stopped && (await at.answers().catch(() => [])).length > 0) {
-      log('the site answers in part, so the update timer does not stop it to bring it back');
-      await stillDown(mark, about, notes.down?.said ?? '');
-      return { sends: true, tidies: false };
+    const down = mark && downBy(mark);
+    if (down?.left || ((down || mark?.stopped) && (await at.answers().catch(() => [])).length > 0)) {
+      if (!down?.left) log('the site answers in part, so the update timer does not stop it to bring it back, and looks at it again at the next tick');
+      stillDown(mark, about, null);
+      return false;
     }
     // Asked before the update, since Forgejo may not answer after it.
     try {
@@ -274,52 +336,57 @@ export async function tick(at, { now: moment = new Date(), log }) {
     } catch (error) {
       log(`Forgejo does not say who the site's Admins are before the update: ${lastWords(error)}`);
     }
-    const wasDown = Boolean(notes.down?.told || notes.restoring?.told);
-    const over = () => Object.assign(notes, { refused: null, down: null, restoring: null });
     try {
       if (mark?.unreadable) throw new UpdateRefusal(mark.unreadable.message, { what: 'unfinished' });
       log(mark ? `an update to Konzilo ${version} did not finish: finishing it, or bringing back the version before it` : `Konzilo ${version} is out: updating the site from Konzilo ${inUse}, its files left as they are`);
       const { release, updated } = await at.update({ releaseOnly: true, bound });
-      over();
-      if (updated && release !== from) queue('kept', { ...about, version: release });
-      else if (wasDown) queue('runsAgain', { ...about, version: release });
-      return { sends: !updated, tidies: updated };
+      // One that had passed before it was stopped is finished with nothing `updated`.
+      tellUp(about, release);
+      return updated || release !== from;
     } catch (error) {
       const known = [UpdateRefusal, TrialFailure, UpdateFailure].some((kind) => error instanceof kind);
       log(known ? error.message : error.stack);
       if (error instanceof TrialFailure) {
-        over();
+        runsNow();
+        notes.refused = null;
         queue('failed', { ...about, worse: error.worse, said: error.message });
-        return { sends: true, tidies: true };
+        return true;
       }
       if (error instanceof UpdateFailure && error.broughtBack) {
-        over();
-        if (!about.files) queue('broughtBack', { ...about, said: error.why ?? error.message });
-        else if (wasDown) queue('runsAgain', about);
-        return { sends: true, tidies: true };
+        // That the update was undone says that the site runs too.
+        if (!about.files) runsNow();
+        tellUp(about, from, { undone: true, said: error.why ?? error.message });
+        return true;
       }
       if (error instanceof UpdateFailure) {
         notes.refused = null;
-        await stillDown(unfinished() ?? { version }, about, error.why ?? error.message);
-        return { sends: true, tidies: false };
+        stillDown(unfinished() ?? { version }, about, error.why ?? error.message);
+        return false;
       }
       const { refused, tell } = refusedAgain(notes.refused, { from: inUse, error, version: version ?? 'unreadable', patch: version !== null && !mark && minorOf(version) === minorOf(inUse), now });
       notes.refused = refused;
       if (tell) queue(error.what === 'unfinished' ? 'interrupted' : 'stuck', { ...about, what: error.what, said: error.message });
       if (!known) status = 1;
-      return { sends: true, tidies: false };
+      return false;
     }
   };
 
-  await send();
   const from = at.inUse();
-  if (due.restoring) {
-    notes.restoring.told = true;
-    queue('restoring', { from });
+  let tidies = false;
+  if (settled) {
+    const { inUse, version } = due.mark;
+    tellUp({ from: inUse, version, files: version === inUse }, settled, { undone: true, said: at.failures().findLast((one) => one.version === version)?.why ?? '' });
+    tidies = true;
   }
   if (due.back) {
-    Object.assign(notes, { down: null, restoring: null });
+    runsNow();
     queue('runsAgain', { from, version: from });
+  }
+  // What waited goes before an update, which takes a while, and what comes of that after it.
+  await send();
+  if (due.restoring) {
+    notes.restoring.told = now;
+    queue('restoring', { from });
   }
   if (due.silent) {
     notes.silent.told = true;
@@ -330,9 +397,8 @@ export async function tick(at, { now: moment = new Date(), log }) {
     notes.told = { ...notes.told, units: UNITS };
     queue('units', { from, version: from });
   }
-  let ended = { sends: true, tidies: false };
-  if (due.update) {
-    ended = await take(due.update);
+  if (due.update && !settled) {
+    tidies = await take(due.update);
   } else if (due.choice) {
     const { waits, major: newer } = due.choice;
     if (waits) {
@@ -347,10 +413,10 @@ export async function tick(at, { now: moment = new Date(), log }) {
       queue('major', { from, version: newer });
     }
   }
-  if (ended.sends) await send();
+  await send();
   note();
   // Last, since it takes a while, and a server that goes down meanwhile has its mail written.
-  if (ended.tidies) at.tidy();
+  if (tidies) at.tidy();
   return status;
 }
 
@@ -402,6 +468,9 @@ export function timerOn({ folder, env = process.env, log }) {
       }
       return restoreLeft(server, begun);
     },
+    // Whether the site is whole though an update of it has not finished, and that update ended there.
+    whole: () => looksWhole(server),
+    settle: (options) => settleWhole(server, { log, ...options }),
     hold: () => holdSite(folder, 'konzilo auto-update run', { env, log, release: env.KONZILO_RELEASE }),
     update: (options) => updateSite(server, { log, tidy: false, ...options }),
     tidy: () => server.removeOldImages(log),
@@ -409,11 +478,14 @@ export function timerOn({ folder, env = process.env, log }) {
     command: (args) => asOwner(folder, ownerOf(folder), args),
     mailServer,
     // Sends `mail` to the site's Admins, or to `only`, or, where it is null, only asks who they are, by
-    // the program of the release in use (bin/konzilo-tell-admins.js).
+    // the program of the release in use (bin/konzilo-tell-admins.js). An error that is `unreached` where
+    // the mail server takes no mail at all.
     tell: async ({ mail, known, only = null, first = false }) => {
       const { from, smtp, passwordFile } = mailServer();
       const volumes = passwordFile && existsSync(passwordFile) ? [`${passwordFile}:/smtp-password:ro`] : [];
-      return JSON.parse(server.docker.runService('accounts', ['node', '/konzilo/bin/konzilo-tell-admins.js'], { input: JSON.stringify({ mail, from, smtp, known, only, first }), volumes }));
+      const answer = JSON.parse(server.docker.runService('accounts', ['node', '/konzilo/bin/konzilo-tell-admins.js'], { input: JSON.stringify({ mail, from, smtp, known, only, first }), volumes }));
+      if (answer.unreached) throw Object.assign(new Error(answer.unreached), { unreached: true });
+      return answer;
     },
   };
 }

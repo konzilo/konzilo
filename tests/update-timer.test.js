@@ -4,7 +4,8 @@
 // tests/update-timer-choice.test.js's, the mails' words tests/update-mail.test.js's.
 
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -12,6 +13,7 @@ import { test } from 'node:test';
 import { AddressSilence } from '../src/launcher/address.js';
 import { TrialFailure, UpdateFailure, UpdateRefusal } from '../src/update/refusals.js';
 import { SiteHeld } from '../src/update/site-hold.js';
+import { timerNotes } from '../src/update/timer-notes.js';
 import { tick } from '../src/update/update-timer.js';
 
 const FILES = 'a'.repeat(40);
@@ -29,11 +31,12 @@ function given(t, start = {}) {
     for (const one of [folder, join(folder, 'run')]) chmodSync(one, 0o700);
     rmSync(folder, { recursive: true, force: true });
   });
-  const site = { settings: {}, releases: ['1.4.2'], inUse: '1.4.2', named: '1', failures: [], files: FILES, runs: true, builtIn: true, unfinished: null, restoring: null, held: null, mail: true, post: null, update: null, answers: [], forgejo: ['anna@example.org'], later: [], units: true, node: null, ...start };
+  const site = { settings: {}, releases: ['1.4.2'], inUse: '1.4.2', named: '1', failures: [], files: FILES, runs: true, builtIn: true, unfinished: null, restoring: null, held: null, mail: true, post: null, update: null, answers: [], forgejo: ['anna@example.org'], later: [], units: true, node: null, whole: null, ...start };
   const did = [];
   const told = [];
   const said = [];
   const texts = [];
+  const tries = [];
   const notes = join(folder, 'update-timer.json');
   mkdirSync(join(folder, 'run'));
   const stand = {
@@ -57,6 +60,12 @@ function given(t, start = {}) {
     },
     restoreUnfinished: () => site.restoring,
     answers: async () => site.answers,
+    // As src/update/whole-again.js has them, `site.whole` the release a site left by an update is whole on.
+    whole: async () => site.whole !== null,
+    settle: async () => {
+      if (site.whole !== null) Object.assign(site, { unfinished: null, runs: true, inUse: site.whole });
+      return site.whole;
+    },
     units: () => site.units,
     node: () => site.node,
     tidy: () => {
@@ -84,7 +93,9 @@ function given(t, start = {}) {
     tell: async ({ mail, known, only = null, first = false }) => {
       const asked = site.forgejo !== null;
       if (!mail) return { addresses: site.forgejo ?? known, asked, refused: [], later: [] };
+      tries.push(mail.subject);
       if (site.post) throw site.post;
+      site.onTell?.();
       const addresses = only ?? site.forgejo ?? (known.length > 0 ? known : first ? ['first@example.org'] : []);
       if (addresses.length === 0) throw new Error('no Admin of the site is known to mail, since Forgejo did not say who they are: fetch failed');
       told.push(mail.subject);
@@ -94,8 +105,9 @@ function given(t, start = {}) {
       return { addresses, asked: asked && !only, refused: later, later };
     },
   };
-  // Each tick's own, taken out of what the ones before it left.
+  // Each tick's own, taken out of what the ones before it left; `tries`: each mail tried, sent or not.
   const at = async (clock, day = 23) => {
+    tries.length = 0;
     did.length = 0;
     told.length = 0;
     said.length = 0;
@@ -111,7 +123,7 @@ function given(t, start = {}) {
     for (let one = 0; one < many; one += 1) done.push(await at(`${hours}:${first + one * minutes}`, day));
     return done;
   };
-  return { folder, site, at, run, notes };
+  return { folder, site, at, run, notes, tries };
 }
 
 const QUIET = { status: 0, did: ['asked'], told: [], said: '', text: '' };
@@ -337,6 +349,12 @@ test('finishes an update that was stopped before anything else, though the site 
   } });
   await files.at('14:20');
   assert.deepEqual((await files.at('14:25')).told, []);
+  // One that had passed, and was stopped before its mark was gone, is news all the same.
+  const passed = given(t, { releases: ['1.4.3', '1.4.2'], inUse: '1.4.3', unfinished: UNFINISHED, update: () => {
+    passed.site.unfinished = null;
+    return { release: '1.4.3', updated: false };
+  } });
+  assert.deepEqual((await passed.run('14:20', 4)).flatMap(({ told }) => told), ['example.org now runs Konzilo 1.4.3']);
 });
 
 test('tells once of an interrupted update that only a person can settle, a mark it cannot read among them', async (t) => {
@@ -392,7 +410,7 @@ test('tells once of a site it cannot bring back, waits ever longer between its t
   assert.deepEqual(triesIn(ticks), [0, 5, 15]);
   assert.deepEqual(ticks.flatMap(({ told }) => told), ['example.org may be down: an update failed', 'example.org may be down, and the server has stopped trying']);
   for (const { said, status } of ticks.slice(4)) {
-    assert.match(said, /a person has to see to it.*konzilo start/);
+    assert.match(said, /A person has to see to it.*konzilo start/);
     assert.equal(status, 4);
   }
   // Some of it runs while the update is still unfinished, in the mode `tell` too, which finishes none.
@@ -417,11 +435,14 @@ test('never stops a site again that answers in part, once bringing it back has f
   const { site, run } = downWith(t, () => 'no space left on device', { answers: ['example.org'] });
   const ticks = await run('03:00', 12);
   assert.deepEqual(triesIn(ticks), [0]);
-  assert.deepEqual(ticks.flatMap(({ told }) => told), ['example.org may be down, and the server has stopped trying']);
-  // Nor where the notes know nothing of it, as after a restart in the middle of bringing it back.
-  const met = given(t, { ...PATCH, unfinished: { ...MARK, stopped: true }, answers: ['example.org'] });
-  assert.deepEqual((await met.run('03:00', 3)).flatMap(({ did }) => did.filter((one) => one.startsWith('updated'))), []);
+  assert.deepEqual(ticks.map(({ told }) => told).filter((told) => told.length > 0), [['example.org may be down: an update failed'], ['example.org may be down, and the server has stopped trying']]);
   assert.equal(site.inUse, '1.4.2');
+  // Nor where the notes know nothing of it, as after a restart in the middle of bringing it back,
+  // when it may be about to come up, so that nobody is told before the third tick it has not.
+  const met = given(t, { ...PATCH, unfinished: { ...MARK, stopped: true }, answers: ['example.org'] });
+  const seen = await met.run('03:00', 6);
+  assert.deepEqual(triesIn(seen), []);
+  assert.deepEqual(seen.map(({ told }) => told.length), [0, 0, 0, 1, 0, 0]);
 });
 
 test('tells of the site\'s files, and not of a version, where the update it could not undo was of them alone, and that the site runs again', async (t) => {
@@ -599,4 +620,95 @@ test('tells once that the install line is to be run again, where the timer\'s un
   const node = await at('14:35');
   assert.match(node.said, /^Konzilo's command starts on Node 24\.1\.0, and Konzilo 1\.4\.2 runs on .*: run the install line again/);
   assert.deepEqual([node.told, await at('14:40')], [[], QUIET]);
+});
+
+const mailOf = (subject, tries = 0) => ({ kind: 'kept', subject, text: 'x', language: 'en', at: new Date(2026, 11, 23, 14, 0).getTime(), tries, only: null });
+const waiting = (notes) => JSON.parse(readFileSync(notes, 'utf8')).mails;
+
+test('tries each mail once a tick, and none after the first where the mail server cannot be reached', async (t) => {
+  const { site, at, notes, tries } = given(t, { ...PATCH, update: new TrialFailure('worse'), post: Object.assign(new Error('the server did not answer in time'), { unreached: true }) });
+  writeFileSync(notes, JSON.stringify({ mails: ['a', 'b', 'c'].map((one) => mailOf(one)) }));
+  await at('14:20');
+  assert.deepEqual(tries, ['a']);
+  // Its own mail waits for the next tick, and a try of the server is one of each that waited for it.
+  assert.deepEqual(waiting(notes).map((one) => one.tries), [1, 1, 1, 0]);
+  site.failures = [{ version: '1.4.3', files: FILES, by: 'trial' }];
+  await at('14:25');
+  assert.deepEqual([tries, waiting(notes).map((one) => one.tries)], [['a'], [2, 2, 2, 1]]);
+  // A server that answers, but not for one mail, is asked to take the next.
+  site.post = new Error('smtp.example.org answered 552 to the message');
+  await at('14:30');
+  assert.deepEqual(tries, ['a', 'b', 'c', 'example.org: Konzilo 1.4.3 was not installed']);
+  site.post = null;
+  assert.equal((await at('14:35')).told.length, 4);
+  assert.deepEqual(await at('14:40'), QUIET);
+});
+
+test('sends a mail once more where the server went down as it was being sent, and not a third time', async (t) => {
+  const { site, at, notes, tries } = given(t, PATCH);
+  await at('14:20');
+  // The process is gone in the middle of it, the notes as they are then.
+  const goneAsItIsSent = async (time) => {
+    let left = null;
+    site.onTell = () => (left ??= readFileSync(notes, 'utf8'));
+    await at(time);
+    site.onTell = null;
+    if (left) writeFileSync(notes, left);
+    return tries.length;
+  };
+  assert.deepEqual([await goneAsItIsSent('14:25'), await goneAsItIsSent('14:30'), await goneAsItIsSent('14:35')], [1, 1, 0]);
+  assert.deepEqual(await at('14:40'), QUIET);
+  // One that was sent, or refused, is not being sent any more.
+  const refused = given(t, { ...PATCH, update: '1.4.3' });
+  await refused.at('14:20');
+  refused.site.post = new Error('smtp.example.org answered 421');
+  await refused.run('14:25', 5);
+  refused.site.post = null;
+  assert.deepEqual((await refused.at('14:50')).told, ['example.org now runs Konzilo 1.4.3']);
+});
+
+test('tells of a site that runs again alone, where the mails of its being down had not gone out', async (t) => {
+  for (const back of [{ unfinished: null, runs: true }, { whole: '1.4.2' }]) {
+    const { site, at, run } = downWith(t, () => 'no space left on device', { post: new Error('smtp.example.org answered 421') });
+    await run('03:00', 6);
+    Object.assign(site, back, { releases: ['1.4.2'] });
+    await at('08:00');
+    site.post = null;
+    assert.deepEqual((await at('09:00', 26)).told, ['example.org runs again']);
+    assert.deepEqual(await at('09:05', 26), QUIET);
+  }
+});
+
+test('tells again each month of a site that is left to a person, or to whoever began to restore it', async (t) => {
+  const days = async ({ at }) => {
+    const told = [];
+    for (let hour = 0; hour < 24 * 70; hour += 1) for (const subject of (await at(`${hour % 24}:00`, 1 + Math.floor(hour / 24))).told) told.push([Math.floor(hour / 24), subject]);
+    return told;
+  };
+  const [LEFT, RESTORING] = ['example.org may be down, and the server has stopped trying', 'example.org may be down: bringing it back was not finished'];
+  assert.deepEqual(await days(downWith(t, () => 'no space left on device')), [[0, 'example.org may be down: an update failed'], [0, LEFT], [30, LEFT], [60, LEFT]]);
+  assert.deepEqual(await days(given(t, { restoring: '/srv/konzilo/restore-unfinished' })), [[0, RESTORING], [30, RESTORING], [60, RESTORING]]);
+});
+
+test('leaves no file behind where the disk takes nothing of its notes, and none that another account may read', async (t) => {
+  const { folder } = given(t);
+  const file = join(folder, 'update-timer.json');
+  // A file may be made, and nothing be written in it, as on a full disk.
+  const program = `const { timerNotes } = await import(${JSON.stringify(new URL('../src/update/timer-notes.js', import.meta.url))});
+const kept = timerNotes({ file: ${JSON.stringify(file)} });
+try { kept.write({ ...kept.read(0), admins: ['anna@example.org'] }); } catch (error) { process.exitCode = error.code === 'EFBIG' ? 7 : 1; }`;
+  for (let tick = 0; tick < 3; tick += 1) assert.equal(spawnSync('sh', ['-c', 'ulimit -f 0; exec "$0" --input-type=module -e "$1"', process.execPath, program], { stdio: 'ignore' }).status, 7);
+  assert.deepEqual(readdirSync(folder), ['run']);
+  // Nor what a write that was stopped half way left.
+  writeFileSync(`${file}.new-4711`, '{"admins":["anna@example.org"', { mode: 0o644 });
+  const modes = [];
+  const kept = timerNotes({ file });
+  const umask = process.umask(0);
+  try {
+    kept.write({ ...kept.read(0), said: 'x' });
+  } finally {
+    process.umask(umask);
+  }
+  modes.push(statSync(file).mode & 0o777);
+  assert.deepEqual([readdirSync(folder).sort(), modes], [['run', 'update-timer.json'], [0o600]]);
 });

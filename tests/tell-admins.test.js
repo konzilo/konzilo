@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { mailServerOf, tellAdmins } from '../src/update/tell-admins.js';
+import { isUnreached, mailServerOf, tellAdmins } from '../src/update/tell-admins.js';
 import { smtpServer } from './lib/smtp-server.js';
 
 const SETTINGS = { KONZILO_FORGEJO_MAIL: 'true', KONZILO_FORGEJO_MAIL_FROM: 'konzilo@example.org', KONZILO_FORGEJO_SMTP_ADDR: 'smtp.example.org' };
@@ -69,4 +69,13 @@ test('says whom the mail server put off for the moment, apart from whom it refus
   const told = await tellAdmins({ mail: MAIL, from: 'konzilo@example.org', smtp: { host: '127.0.0.1', port: server.port, security: 'none', username: '' }, accounts: people('adam@example.org', 'anna@example.org', 'berit@example.org') });
   assert.deepEqual([told.refused, told.later], [['adam@example.org', 'berit@example.org'], ['berit@example.org']]);
   assert.deepEqual(server.received.map(({ to }) => to), [['anna@example.org']]);
+});
+
+test('tells a mail server that takes no mail at all, as where it does not answer, from one that refuses a mail or whom it is to', async (t) => {
+  const refusing = await smtpServer({ refuse: ['anna@example.org'] });
+  const closing = await smtpServer({ answer: (line) => (/^EHLO/.test(line) ? '421 4.3.2 Not now' : null) });
+  t.after(() => Promise.all([refusing.close(), closing.close()]));
+  const errorOf = (port, accounts = people('anna@example.org')) => tellAdmins({ mail: MAIL, from: 'konzilo@example.org', smtp: { host: '127.0.0.1', port, security: 'none', username: '' }, accounts }).then(() => null, isUnreached);
+  // Port 1 is nobody's.
+  assert.deepEqual([await errorOf(1), await errorOf(closing.port), await errorOf(refusing.port), await errorOf(refusing.port, silent)], [true, true, false, false]);
 });

@@ -4,7 +4,7 @@
 // forms' and which the update could not count on.
 
 import { mimeMessage } from '../service/mail-delivery.js';
-import { SECURITIES, sendBySmtp } from '../service/smtp.js';
+import { MailFailure, SECURITIES, sendBySmtp } from '../service/smtp.js';
 
 // How each protocol Forgejo's setting names encrypts, and what it takes a port for where the settings
 // name no protocol, any other port encrypted from the first byte, as Forgejo itself does.
@@ -28,6 +28,10 @@ export function mailServerOf(settings) {
     passwordFile: given('SMTP_PASSWORD_FILE') || null,
   };
 }
+
+// Whether `error`, which a mail was not sent for, is the mail server's, which then takes no other mail
+// either, as where it does not answer, rather than about the mail or whom it is to.
+export const isUnreached = (error) => error instanceof MailFailure && !['sender', 'recipients', 'message', 'other'].includes(error.kind);
 
 // Sends `mail`, { subject, text, language }, from `from` through `smtp`, as mailServerOf() gives both,
 // its password among them, to every Admin of the site, by the addresses `accounts`, forgejoAccounts(),

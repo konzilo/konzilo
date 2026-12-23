@@ -79,20 +79,36 @@ export function untilAnswered(server, hosts, log) {
 // is another than the server's own.
 const keyed = (server, command) => (server.ownKey ? `${command} --key ${shellWord(server.ownKey)}` : command);
 
+// Whether the update `state` on the server of `server` can only be brought back from, though its new
+// version's containers are up, as where a person started them again: where it failed there, or bringing
+// the previous version back has come as far as the site's files or its data.
+export const onlyBack = (server, state) => Boolean(state.failed || state.backIn || (state.stopped && !server.git.contains(state.to, server.git.head())));
+
+// Finishes the update `state` on the server of `server`, whose new version is up: records its release,
+// unless it had passed, has the folder follow the repository it named, takes its mark away, and lets
+// its backup go.
+export function finishUpdate(server, state, log) {
+  if (!hadPassed(state, server.inUse()) && state.version !== state.inUse) server.record(state.version);
+  if (state.repository) server.git.follow();
+  server.unmarkUpdate();
+  letGoOf(server, state.backup, log);
+}
+
+// That `version` is started again since `down`, as notUp() gives it (up.js), is all that is not up of it.
+export const startedAgain = (down, version) => `${down.map(({ said }) => said).join('; ')}, which Docker starts no more by itself once the server has restarted: starting ${version}, again, which waits until every container is up`;
+
 // What whatIsDown() gives of a new version whose files are nowhere to be had, which nothing finishes.
 const NO_FILES = ['neither the release store nor the release address holds its files any longer'];
 
 // What of the new version of the update `state`, as markUpdate() marked it, is down on the server of
 // `server`, asked as an update asks it, a phrase each, nothing where all of it is up; or null where
-// it failed there, or bringing the previous version back has come as far as the site's files or its
-// data, which nothing finishes, though a person started the new version's containers again. Where
-// all that is down is what Docker does not start again by itself, the builder, as a restart of the
-// server leaves it, the new version is started again first, since only its own build tells whether
-// it builds, which `log` says. Its files are taken again first where the store no longer holds them,
-// and where they cannot be, `opening` what is said of the update, `command` refuses, but where
-// `replace` says that what was saved since may be lost.
+// it can only be brought back from. Where all that is down is what Docker does not start again by
+// itself, the builder, as a restart of the server leaves it, the new version is started again first,
+// since only its own build tells whether it builds, which `log` says. Its files are taken again first
+// where the store no longer holds them, and where they cannot be, `opening` what is said of the
+// update, `command` refuses, but where `replace` says that what was saved since may be lost.
 async function whatIsDown(server, state, { log, opening, command, replace }) {
-  if (state.failed || state.backIn || (state.stopped && !server.git.contains(state.to, server.git.head()))) return null;
+  if (onlyBack(server, state)) return null;
   let held;
   try {
     held = await server.holds(state.version);
@@ -107,7 +123,7 @@ async function whatIsDown(server, state, { log, opening, command, replace }) {
   const look = () => server.notUp(at, { since: state.moved ? state.at : null });
   let down = await look();
   if (down.length > 0 && down.every(({ again }) => again)) {
-    log(`${down.map(({ said }) => said).join('; ')}, which Docker starts no more by itself once the server has restarted: starting Konzilo ${state.version}, at ${state.to.slice(0, 8)}, again, which waits until every container is up`);
+    log(startedAgain(down, `Konzilo ${state.version}, at ${state.to.slice(0, 8)}`));
     try {
       server.up(at);
       down = await look();
@@ -251,10 +267,7 @@ export async function resumeUpdate(server, { log, command: name, replace }) {
   const opening = state.failed ? `${tried}, did not come up on this server, and bringing the previous version back did not finish` : `an update to ${tried}, begun on this server, did not finish`;
   const down = passed ? [] : await whatIsDown(server, state, { log, opening, command, replace });
   if (down?.length === 0) {
-    if (!passed && state.version !== state.inUse) server.record(state.version);
-    if (state.repository) server.git.follow();
-    server.unmarkUpdate();
-    letGoOf(server, state.backup, log);
+    finishUpdate(server, state, log);
     if (passed) {
       log(`an update to ${tried}, begun on this server, had passed before it stopped: the site runs it`);
       return null;
