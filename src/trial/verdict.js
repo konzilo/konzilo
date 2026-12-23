@@ -69,8 +69,10 @@ const gist = (detail) => {
 
 const listed = (words) => (words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 
-// An entry of a verdict in British English, as the update's log and the release store say it.
-export function worseSaid({ post, file, refusals = [], missing = false, addresses, reason, detail, source, rules, data, message }) {
+// An entry of a verdict in British English, as the update's log and the release store say it. The
+// entries are the new version's, so that one may be of a kind this has no words for.
+export function worseSaid(entry) {
+  const { post, file, refusals = [], missing = false, addresses, reason, detail, source, rules, data, message } = entry;
   if (post) return `${post.file}, which the live site shows, ${missing ? `is no longer there${refusals.length > 0 ? `: ${why(refusals)}` : ''}` : `is refused: ${why(refusals)}`}`;
   if (file !== undefined) return `${file}, which the live site takes, is refused: ${why(refusals)}`;
   if (addresses) {
@@ -81,6 +83,7 @@ export function worseSaid({ post, file, refusals = [], missing = false, addresse
   if (reason) return `${reason.reason ?? reason.name}${detail ? `: ${gist(detail)}` : ''}`;
   if (source !== undefined) return `the module of the data source ${source} cannot be loaded: ${message}`;
   if (rules !== undefined) return `the web server does not take the rules the build wrote: ${rules}`;
+  if (data === undefined) return `the trial found something worse that this version has no words for: ${JSON.stringify(entry)}`;
   return `the step that brings ${data === 'forgejo' ? 'Forgejo\'s' : 'the service\'s'} data forward failed on a copy of it: ${message}`;
 }
 

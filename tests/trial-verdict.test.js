@@ -83,6 +83,12 @@ test('fails one under which a file that is no post\'s is refused, and passes wha
   assert.deepEqual(judged({ trial: record({}, { refusals: [settings], reason: broken }), has: null }), ['settings.json, which the live site takes, is refused: the setting is not one the site has', 'the site could not be built']);
 });
 
+// The new version tries itself, and the version in use, which may have no words for what it found,
+// writes the log.
+test('says an entry it does not know as it is', () => {
+  assert.equal(worseSaid({ page: '/prices/', weight: 3 }), 'the trial found something worse that this version has no words for: {"page":"/prices/","weight":3}');
+});
+
 test('says the first few of many refusals of one file, and how many more there are', () => {
   const refusals = Array.from({ length: 40 }, (_, at) => ({ file: 'datasets/prices.csv', row: at + 1, reason: `row ${at + 1} has no price` }));
   assert.match(worseSaid({ file: 'datasets/prices.csv', refusals }), /^datasets\/prices\.csv, which the live site takes, is refused: row 1 has no price; .*; row 10 has no price; and 30 more$/);

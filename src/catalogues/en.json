@@ -1028,6 +1028,7 @@
   "updateMail.worseMissingWhy": "‘{title}’ would no longer be on the site: {reasons}",
   "updateMail.worseAddresses": "These addresses would no longer lead anywhere: {addresses}",
   "updateMail.worseAddressesMore": "These addresses would no longer lead anywhere: {addresses} and {count} more",
+  "updateMail.worseOther": "Something else on the site would be worse, which the server’s log names.",
   "updateMail.worseSource": "The data source ‘{source}’ could not be loaded, in the server’s own words: {said}",
   "updateMail.worseRules": "The web server did not take the new version’s rules for the site, in its own words: {said}",
   "updateMail.worseForgejo": "The site’s content and accounts, which Forgejo keeps, could not be brought forward to the new version, in the server’s own words: {said}",
