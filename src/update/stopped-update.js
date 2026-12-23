@@ -226,7 +226,7 @@ export async function resumeUpdate(server, { log, command: name, replace }) {
   const why = down ? `${opening}, and its new version is not up: ${down.join('; ').replace(/\.$/, '')}` : opening;
   if (!replace) lossRefused(server, state, { opening: why, command, down });
   log(`${why}: bringing Konzilo ${state.inUse}, at ${state.from.slice(0, 8)}, back`);
-  if (state.version !== state.inUse) noteFailed(server, state.version, log);
+  if (state.version !== state.inUse) noteFailed(server, state.version, log, { files: state.to, why });
   return { finished: false, state, opening, resetsFiles };
 }
 
@@ -240,8 +240,9 @@ export function noteDown(write, unwritten, log) {
   }
 }
 
-// Records that `version` did not come up on the site of `server`, where it can.
-export const noteFailed = (server, version, log) => noteDown(() => server.recordFailed(version), `that Konzilo ${version} did not come up on this site could not be recorded, so a later import or restore may take it again`, log);
+// Records that `version` did not come up on the site of `server`, where it can, `files` the commit of
+// the site's files it was started with, and `why`, where they are known.
+export const noteFailed = (server, version, log, { files = null, why = null } = {}) => noteDown(() => server.recordFailed(version, { files, by: 'start', why }), `that Konzilo ${version} did not come up on this site could not be recorded, so a later import or restore may take it again`, log);
 
 // Brings the previous version back, as the update `state`, as markUpdate() marked it, left the
 // site, `opening` what a failure's words open with: stops the new version, by the Compose files of

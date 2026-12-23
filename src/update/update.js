@@ -248,8 +248,9 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     },
     // Records `version` as the release the site runs, the one before it kept beside it.
     record: (version) => recordUse(store, folder, version),
-    // Records that `version` did not come up on the site, and the releases that did not.
-    recordFailed: (version) => recordFailed(store, folder, version),
+    // Records that `version` failed on the site, as the store's recordFailed() takes what is known of
+    // it, and the releases that have.
+    recordFailed: (version, known) => recordFailed(store, folder, version, known),
     failedReleases: () => failedReleases(store, folder),
     // What brought the site back since it last came up, an import or a restore: { by, core, again,
     // untried, before }, as the store's siteRecord() has each, `untried` whether the release in use
@@ -370,7 +371,7 @@ export async function startSite(server, { log = () => {}, replace = false } = {}
   } catch (error) {
     const failed = server.failing().map(({ said }) => said);
     const isNew = isNewHere(server.brought(), server.inUse());
-    if (isNew) noteFailed(server, server.inUse(), log);
+    if (isNew) noteFailed(server, server.inUse(), log, { why: failed.join('; ') || lastWords(error) });
     throw new UpdateRefusal(`the site did not start: ${(failed.length > 0 ? failed : [lastWords(error)]).join('; ')}\n\n${await waysOn(server, { isNew })}`);
   }
   server.recordUp();
@@ -414,11 +415,12 @@ function filesToTake(server, { releaseOnly, major, repository, log }) {
 
 // The release to take of the major `named`, of `listed`, the address's releases, for a site that
 // runs `inUse`, `older` and `none` what a refusal says where `named` is older than the major of
-// `inUse`, and where it has no release: its version.
-function releaseFor({ named, listed, inUse, older, none }) {
+// `inUse`, and where it has no release: its version. `bound`: `minor` keeps it within the minor in
+// use (pick.js), but where the files name a newer major, which has none.
+function releaseFor({ named, listed, inUse, older, none, bound }) {
   const current = majorOf(inUse);
   if (compareMajors(named, current) < 0) throw new UpdateRefusal(`${older} older than ${current}, the major of Konzilo ${inUse}, which the site runs: a server never goes back to an older release, so nothing is updated, and the site runs as it was`);
-  const version = releaseToTake({ releases: listed.map((one) => one.version), major: named, inUse });
+  const version = releaseToTake({ releases: listed.map((one) => one.version), major: named, inUse, bound: named === current ? bound : null });
   if (version) return version;
   // The address no longer lists the release in use, or anything newer of its major.
   if (named === current) return inUse;
@@ -430,8 +432,9 @@ function releaseFor({ named, listed, inUse, older, none }) {
 // is updated or already up to date; throws an UpdateRefusal, having changed nothing, or an
 // UpdateFailure, once the previous version is back, or not, as where an update begun before did
 // not finish, nor came up, which it brings back from, refusing where that would lose what was
-// saved since, unless `replace` says that it may be lost.
-export async function updateSite(server, { log = () => {}, releaseOnly = false, major = null, repository = null, replace = false } = {}) {
+// saved since, unless `replace` says that it may be lost. `bound`: `minor` keeps the release within
+// the minor in use, as the update timer asks outside its night window (pick.js), or null.
+export async function updateSite(server, { log = () => {}, releaseOnly = false, major = null, repository = null, replace = false, bound = null } = {}) {
   if (!server.server) throw new UpdateRefusal('this folder holds no server.env: konzilo update runs on a server, in the site\'s folder');
   const unfinished = restoreLeft(server, server.unfinishedUpdate());
   if (unfinished) throw new UpdateRefusal(unfinishedSaid('nothing is updated', unfinished));
@@ -480,10 +483,10 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
     if (major) {
       named = major;
       writing = files !== major;
-      version = releaseFor({ named, listed, inUse, older: `${major} is`, none: `the release address ${server.address} lists no release of ${major}, so nothing is updated` });
+      version = releaseFor({ named, listed, inUse, bound, older: `${major} is`, none: `the release address ${server.address} lists no release of ${major}, so nothing is updated` });
     } else {
       named = files;
-      version = releaseFor({ named, listed, inUse, older: `the site's files at ${to.slice(0, 8)} name ${named},`, none: `the release address ${server.address} lists no release of ${named}, which the site's files at ${to.slice(0, 8)} name as engines.konzilo in package.json, so nothing is updated` });
+      version = releaseFor({ named, listed, inUse, bound, older: `the site's files at ${to.slice(0, 8)} name ${named},`, none: `the release address ${server.address} lists no release of ${named}, which the site's files at ${to.slice(0, 8)} name as engines.konzilo in package.json, so nothing is updated` });
     }
   } catch (error) {
     putBack();
@@ -514,7 +517,7 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
   }
 
   // One known not to have come up here is the newest all the same, and an update a person's word.
-  if (version !== inUse && server.failedReleases().includes(version)) log(`Konzilo ${version} did not come up on this site before: trying it again, as konzilo update asks`);
+  if (version !== inUse && server.failedReleases().includes(version)) log(`Konzilo ${version} failed on this site before: trying it again, as konzilo update asks`);
 
   // The release, taken into the store, and its images' signatures checked, before anything runs.
   const previous = server.core;
@@ -611,7 +614,7 @@ export async function updateSite(server, { log = () => {}, releaseOnly = false, 
   const tried = `Konzilo ${version}, at ${to.slice(0, 8)}`;
   log(`${tried}, did not come up: ${failed.join('; ')}`);
   log(`bringing Konzilo ${inUse}, at ${from.slice(0, 8)}, back`);
-  if (version !== inUse) noteFailed(server, version, log);
+  if (version !== inUse) noteFailed(server, version, log, { files: to, why: failed.join('; ') });
   state.failed = true;
   noteDown(() => server.markUpdate(state), `that Konzilo ${version} did not come up could not be marked, so where this is stopped, a later start asks whether it is up`, log);
   const opening = `${tried}, did not come up: ${failed.join('; ')}`;

@@ -253,6 +253,8 @@ function standIn(script = {}) {
   // Whether the release in use has been recorded as one that came up.
   let came = false;
   const failed = [...(script.failed ?? [])];
+  // What is known of each release recorded as failed.
+  const failures = [];
   let versions = 0;
   // How the web server stood, by the mark, each time the site was asked whether it has run since.
   const asked = [];
@@ -260,6 +262,7 @@ function standIn(script = {}) {
     steps,
     ups,
     asked,
+    failures,
     get remote() {
       return remote;
     },
@@ -330,10 +333,11 @@ function standIn(script = {}) {
         steps.push(`record ${version}`);
         inUse = version;
       },
-      recordFailed: (version) => {
+      recordFailed: (version, known) => {
         if (script.full) throw script.full;
         steps.push(`failed ${version}`);
         failed.push(version);
+        failures.push({ version, ...known });
       },
       failedReleases: () => failed,
       // What brought the site back since it last came up, as the store records it.
@@ -972,15 +976,16 @@ test('says why people may have saved since the new version was stopped, or why t
 
 test('records a release that did not come up, which an update tries again, saying so, and not one whose files alone were new', async () => {
   const failing = { up: new Error('failed'), failing: [{ service: 'editors', said: 'editors stopped with status 1' }] };
-  const { server, steps } = standIn(failing);
+  const { server, steps, failures } = standIn(failing);
   await updated(server);
   assert.ok(steps.indexOf('failed 0.43.1') < steps.indexOf('stop'), 'before the previous version is brought back, which may fail');
+  assert.deepEqual(failures, [{ version: '0.43.1', files: NEW, by: 'start', why: 'editors stopped with status 1' }]);
   const files = standIn({ ...failing, listed: ['0.43.0'] });
   await updated(files.server);
   assert.ok(!files.steps.some((one) => one.startsWith('failed ')), files.steps.join(' '));
   const again = await updated(standIn({ failed: ['0.43.1'] }).server);
   assert.equal(again.done?.release, '0.43.1');
-  assert.ok(again.said.includes('Konzilo 0.43.1 did not come up on this site before: trying it again, as konzilo update asks'), again.said.join('\n'));
+  assert.ok(again.said.includes('Konzilo 0.43.1 failed on this site before: trying it again, as konzilo update asks'), again.said.join('\n'));
 });
 
 test('says which hosts it does not check after the update, since they did not answer before it, and that it checks none where none did', async () => {
@@ -1022,9 +1027,10 @@ test('records the release an update took for the site\'s folder in the release s
     assert.equal(serverOf({ folder: site, env, docker, git: {} }).inUse(), '0.43.1');
     assert.equal(serverOf({ folder: site, env, docker, git: {} }).coreOf('0.43.1'), join(store, 'releases', '0.43.1', 'core'));
     // One that did not come up is kept beside it, until it is the one the site runs.
-    server.recordFailed('0.43.2');
-    recordFailed(store, site, '0.43.3');
-    assert.deepEqual(siteRecord(store, site), { folder: site, release: '0.43.1', before: '0.43.0', failed: ['0.43.2', '0.43.3'] });
+    const known = { files: AT, by: 'start', why: 'editors stopped with status 1', at: '2026-12-17T12:00:00.000Z' };
+    server.recordFailed('0.43.2', known);
+    recordFailed(store, site, '0.43.3', known);
+    assert.deepEqual(siteRecord(store, site), { folder: site, release: '0.43.1', before: '0.43.0', failed: [{ version: '0.43.2', ...known }, { version: '0.43.3', ...known }] });
     assert.deepEqual(server.failedReleases(), ['0.43.2', '0.43.3']);
     recordUse(store, site, '0.43.3');
     assert.deepEqual(failedReleases(store, site), ['0.43.2']);
@@ -1533,4 +1539,13 @@ test('marks a restore on a server beside the site\'s folder from when it begins 
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test('keeps to the minor in use where it is bounded to it, as the update timer asks while a newer minor waits for its hour', async () => {
+  const listed = ['1.0.0', '1.0.1', '1.1.0'];
+  const taken = async (options) => (await updated(standIn({ listed, inUse: '1.0.0', major: '1' }).server, options)).done?.release;
+  assert.equal(await taken({}), '1.1.0');
+  assert.equal(await taken({ bound: 'minor' }), '1.0.1');
+  const none = await updated(standIn({ listed: ['1.0.0', '1.1.0'], inUse: '1.0.0', major: '1', upstream: AT }).server, { bound: 'minor' });
+  assert.equal(none.done?.updated ?? false, false, JSON.stringify(none.done));
 });
