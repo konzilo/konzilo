@@ -411,7 +411,7 @@ export async function startSite(server, { log = () => {}, replace = false } = {}
   const resumed = await resumeUpdate(server, { log, command: 'konzilo start', replace });
   if (resumed?.finished) return { release: resumed.state.version };
   if (resumed) {
-    await bringBack(server, resumed.state, { log, loses: true, resetsFiles: resumed.resetsFiles, opening: resumed.opening, closing: (text) => log(text) });
+    await bringBack(server, resumed.state, { log, command: 'konzilo start', resetsFiles: resumed.resetsFiles, opening: resumed.opening, closing: (text) => log(text) });
     return { release: resumed.state.inUse };
   }
   const files = await checkImages(server, { log });
@@ -534,7 +534,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
   }
   if (resumed) {
     const { version, failed } = resumed.state;
-    await bringBack(server, resumed.state, { log, loses: true, resetsFiles: resumed.resetsFiles, opening: resumed.opening, closing: (text) => {
+    await bringBack(server, resumed.state, { log, command: 'konzilo update', resetsFiles: resumed.resetsFiles, opening: resumed.opening, closing: (text) => {
       throw new UpdateFailure(`${resumed.opening}. ${text}. ${failed ? `konzilo update tries Konzilo ${version} again, unless a newer release of its major is out by then` : `Run konzilo update again to take Konzilo ${version}`}`, { broughtBack: true });
     } });
   }
@@ -806,24 +806,20 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
     // What people saved since the last backup is lost where the previous version cannot read the data
     // it lies in, so where they may have saved, that waits for a person's word, on what runs of the
     // new version, which the next command finishes the update on where it is up by then.
-    const asking = { opening, command: 'konzilo update', down: failed };
-    const heldTo = await heldAll();
-    if (!replace && !heldTo && (hold !== null || hasMoved(server, state))) askedFirst(server, { ...state, unheld: true }, { ...asking, left: 'The site is left as it stands' });
+    const command = 'konzilo update';
+    if (!replace && !(await heldAll()) && (hold !== null || hasMoved(server, state))) askedFirst(server, { ...state, unheld: true }, { opening, command, down: failed, left: 'The site is left as it stands' });
     log(`bringing Konzilo ${inUse}, at ${from.slice(0, 8)}, back`);
     noteFailed(server, version, log, { files: to, why: failed.join('; ') });
     state.failed = true;
     noteDown(() => server.markUpdate(state), `that Konzilo ${version} did not come up could not be marked, so where this is stopped, a later start asks whether it is up`, log);
     // Once the new version is stopped nobody can save, and the hold lies in a volume the backup's
     // taking in again makes anew.
-    const down = async (stopped) => {
-      const unheld = hold !== null && !(await heldAll());
+    const held = async () => {
+      const stood = await heldAll();
       await letSave();
-      if (!unheld || replace) return;
-      const marked = { ...state, ...stopped, unheld };
-      server.markUpdate(marked);
-      askedFirst(server, marked, { ...asking, down: null, left: 'The new version is stopped, and nothing else is changed' });
+      return stood;
     };
-    return bringBack(server, state, { log, opening, next, down, loses: !heldTo, closing: (text) => {
+    return bringBack(server, { ...state, unheld: !replace }, { log, opening, command, next, held, closing: (text) => {
       throw new UpdateFailure(`${opening}. ${text}`, { broughtBack: true });
     } });
   }
