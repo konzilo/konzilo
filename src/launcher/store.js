@@ -109,12 +109,18 @@ export function recordUse(store, folder, version, { untried = false, brought = n
   writeRecord(store, { folder, release: version, before: (same ? record.before : record?.release) ?? null, failed: failuresOf(store, folder).filter((one) => one.version !== version), untried: same ? record.untried : untried, brought });
 }
 
+// Whether the failure `one`, as failuresOf() gives it, is of the release in use itself, `inUse`, on a
+// site that runs its files at the commit `files`, or null where that is not known: not where other
+// files failed with it, in their trial or as they were switched to, which it runs none of.
+const ofItself = (one, inUse, files) => one.version === inUse && one.by === 'start' && (files === null || one.files === null || one.files === files);
+
 // Records that the release in use has come up on the site in the folder `folder`, whatever brought
-// it there. Files that failed their trial at it stay recorded, since it says nothing of them.
-export function recordUp(store, folder) {
+// it there, with the site's files at the commit `files`, where that is known. Other files that failed
+// with it stay recorded, since it says nothing of them.
+export function recordUp(store, folder, { files = null } = {}) {
   const record = siteRecord(store, folder);
   const failures = failuresOf(store, folder);
-  const failed = failures.filter((one) => one.version !== record?.release || one.by !== 'start');
+  const failed = failures.filter((one) => !ofItself(one, record?.release, files));
   if (record?.untried || record?.brought || failed.length < failures.length) writeRecord(store, { folder, release: record.release, before: record.before, failed });
 }
 
@@ -127,11 +133,11 @@ export function recordUp(store, folder) {
 export const failuresOf = (store, folder) => (siteRecord(store, folder)?.failed ?? []).map((one) => (typeof one === 'string' ? { version: one, files: null, by: 'start', why: null, at: null } : one));
 
 // The releases that failed on the site in the folder `folder`, each once, which no command takes the
-// site to by itself (src/update/hand-over.js); but not the release in use where files of the site's
-// failed their trial at it, since it runs the site.
-export function failedReleases(store, folder) {
+// site to by itself (src/update/hand-over.js); but not the release in use where it was other files
+// than those the site runs, at the commit `files`, that failed with it, since it runs the site.
+export function failedReleases(store, folder, { files = null } = {}) {
   const inUse = siteRecord(store, folder)?.release;
-  return [...new Set(failuresOf(store, folder).filter(({ version, by }) => version !== inUse || by === 'start').map(({ version }) => version))];
+  return [...new Set(failuresOf(store, folder).filter((one) => one.version !== inUse || ofItself(one, inUse, files)).map(({ version }) => version))];
 }
 
 // Records that the release `version` failed on the site in the folder `folder`, which runs the

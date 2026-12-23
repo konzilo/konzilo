@@ -59,7 +59,7 @@ test('keeps one record of a release for each way it failed, the last', () => inS
 // A developer's change that failed its trial at the release in use says nothing of that release,
 // which runs the site, so that no import or restore passes it over, and it stands until the files
 // have changed, whatever the site is started again.
-test('counts files that failed their trial at the release in use as no failure of that release', () => inStore(({ store, site }) => {
+test('counts files that failed at the release in use as no failure of that release', () => inStore(({ store, site }) => {
   recordUse(store, site, '1.2.0');
   recordFailed(store, site, '1.2.0', TRIAL);
   assert.deepEqual(failedReleases(store, site), []);
@@ -67,8 +67,16 @@ test('counts files that failed their trial at the release in use as no failure o
   assert.deepEqual(failuresOf(store, site), [{ version: '1.2.0', ...TRIAL }]);
   recordFailed(store, site, '1.2.0', { files: FILES, by: 'start', why: null, at: AT });
   assert.deepEqual(failedReleases(store, site), ['1.2.0'], 'one that did not come up has failed, though it is in use');
-  recordUp(store, site);
+  assert.deepEqual(failedReleases(store, site, { files: FILES }), ['1.2.0'], 'as on the files it runs');
+  recordUp(store, site, { files: FILES });
   assert.deepEqual(failuresOf(store, site), [{ version: '1.2.0', ...TRIAL }]);
+  // Nor files that passed their trial, but failed as they were switched to, once the site is back on
+  // the ones before.
+  const switched = { files: LATER, by: 'start', why: 'web is unhealthy', at: AT };
+  recordFailed(store, site, '1.2.0', switched);
+  assert.deepEqual(failedReleases(store, site, { files: FILES }), []);
+  recordUp(store, site, { files: FILES });
+  assert.deepEqual(failuresOf(store, site).at(-1), { version: '1.2.0', ...switched });
 }));
 
 test('reads a record that names the releases alone, as an earlier release wrote it, and one both have written', () => inStore(({ store, site }) => {

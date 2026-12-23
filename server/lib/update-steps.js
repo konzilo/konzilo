@@ -1,8 +1,9 @@
 // How long each step of an update took on a server of the server test, as `konzilo update` says it
 // in its last lines (src/update/update.js), into the run's record beside what the budgets measure
-// (ADR 0005, ADR 0013): the room looked at, the release fetched and checked and its images pulled,
-// the data's steps on a copy, the trial build, whole and in its own steps, the backup, the hand-over
-// of its pages, and the switch, the only one the site itself is moved by.
+// (ADR 0005, ADR 0013): the release fetched and checked and its images pulled, the room looked at,
+// the data's steps on a copy, the trial build, whole and in its own steps, the backup beside it, the
+// hand-over of its pages, the second backup and how long what people save was held, where the data
+// moves, and the switch, the only one the site itself is moved by.
 
 const SAID = /^konzilo: the update's steps took, in seconds: (.+)$/;
 

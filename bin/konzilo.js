@@ -17,7 +17,8 @@
 // core's version; a request it cannot take is named, with a hint that names the command's own
 // help, and exits 2, a bare `konzilo` among them; what it will not do is said in plain words and
 // exits 1; an update that did not come up exits 3 where the previous version runs again, and 4
-// where bringing it back failed too, and one whose trial failed, with the live site untouched, 5; and any other failure, a fault of its own, keeps its stack.
+// where bringing it back failed too, or waits for a person's word, and one whose trial failed, with
+// the live site untouched, 5; and any other failure, a fault of its own, keeps its stack.
 // Every line it writes on standard error is a diagnostic as GNU writes one, its progress among
 // them: the command's name, then the message from a lowercase start, its sentences as they are,
 // with no full stop at the end.

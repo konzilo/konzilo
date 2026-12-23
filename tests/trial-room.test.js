@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { memoryAvailable, noRoom } from '../src/trial/room.js';
+import { endedForRoom, memoryAvailable, memoryLimit, noRoom } from '../src/trial/room.js';
 
 const GIB = 2 ** 30;
 
@@ -15,10 +15,30 @@ test('has room where the disk holds the copy, the pages in each place they are p
 
 test('says what lacks, how much there is and how much it takes, where there is none', () => {
   const site = { copied: 2 * GIB, release: 0.25 * GIB, posts: 1000 };
-  assert.equal(noRoom({ ...site, free: 3 * GIB, memory: 4 * GIB }), 'the trial build takes 4.0 GB of the server\'s disk, and 3.2 GB is free');
-  assert.equal(noRoom({ ...site, free: 9 * GIB, memory: 1.5 * GIB }), 'the trial build takes 2.6 GB of the server\'s memory, and 1.6 GB is free');
-  assert.equal(noRoom({ ...site, first: true, free: 5 * GIB, memory: 4 * GIB }), 'the new version and its trial build take 6.2 GB of the server\'s disk, and 5.4 GB is free', 'the images too, before they are fetched');
-  assert.match(noRoom({ ...site, free: 0, memory: 0 }), /disk, .*; and the trial build takes .* memory/);
+  assert.deepEqual(noRoom({ ...site, free: 3 * GIB, memory: 4 * GIB }), { refused: 'the trial build takes 4.0 GB of the server\'s disk, and 3.2 GB is free', what: 'room' });
+  // Memory comes back by itself, as once a build has ended, and a disk does not.
+  assert.deepEqual(noRoom({ ...site, free: 9 * GIB, memory: 1.5 * GIB }), { refused: 'the trial build takes 2.6 GB of the server\'s memory, and 1.6 GB is free', what: 'memory' });
+  assert.equal(noRoom({ ...site, first: true, free: 5 * GIB, memory: 4 * GIB }).refused, 'the new version and its trial build take 6.2 GB of the server\'s disk, and 5.4 GB is free', 'the images too, before they are fetched');
+  assert.equal(noRoom({ ...site, archive: 2 * GIB, free: 5 * GIB, memory: 4 * GIB }).refused, 'the trial build and the backup beside it take 6.2 GB of the server\'s disk, and 5.4 GB is free', 'and the archive a site with no backup destination gets on the same disk');
+  const both = noRoom({ ...site, free: 0, memory: 0 });
+  assert.match(both.refused, /disk, .*; and the trial build takes .* memory/);
+  assert.equal(both.what, 'room');
+});
+
+test('counts on no more memory than its container may hold, the limit the site gives its builder', () => {
+  const site = { copied: 0, release: 0, posts: 100_000, free: 9 * GIB };
+  assert.equal(noRoom({ ...site, memory: 3 * GIB }), null, 'Compose\'s own limit, unless it is told another');
+  assert.equal(noRoom({ ...site, memory: 3 * GIB, most: memoryLimit(`${6 * GIB}\n`) }).what, 'memory');
+  assert.equal(noRoom({ ...site, memory: 3 * GIB, most: memoryLimit('max\n') }).what, 'memory', 'none is no limit');
+});
+
+test('tells a build that failed as the server ran out of room from one the new version failed', () => {
+  const well = { said: ['Astro could not build the site: posts is not iterable'], free: 2 * GIB, events: 'low 0\noom 0\noom_kill 0\n' };
+  assert.equal(endedForRoom(well), null);
+  assert.deepEqual(endedForRoom({ ...well, said: ['npm error code ENOSPC'] }), { refused: 'the server\'s disk filled as the trial build ran', what: 'room' });
+  assert.equal(endedForRoom({ ...well, said: ['Command failed: write error: No space left on device'] }).what, 'room');
+  assert.equal(endedForRoom({ ...well, free: 0.05 * GIB }).what, 'room', 'though what failed did not say it');
+  assert.deepEqual(endedForRoom({ ...well, events: 'low 0\noom 3\noom_kill 1\n' }), { refused: 'the trial build took more memory than it may', what: 'memory' });
 });
 
 test('reads the memory a new program can have from what Linux says, and nothing where it says nothing', () => {

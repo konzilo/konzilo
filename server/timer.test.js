@@ -1,21 +1,25 @@
 // The update timer on a server of its own (ADR 0013), as the line sets it up: the site installed by
 // the line with no repository, on the built-in templates, from a stand-in of this checkout, 1.0.0,
 // since below it no minor waits for the night; then, by the timer's own ticks and with nobody at the
-// server, a patch taken at once, the site's files byte for byte as they were, while the minor beside
-// it waits for the window; the minor taken once the window is open, and the images of the release no
-// longer needed gone; a newer major never taken; each told to the Admins by mail through the
-// stand-in SMTP server, once; and the modes `tell`, which takes nothing, and `off`, which asks
-// nothing, set by `konzilo auto-update` or by hand in server.env, and left as they are by the line
-// run again. A test that stands on one that failed is skipped (server/lib/standing.js).
+// server, a patch set out for within a tick, the site's files byte for byte as they were, while the
+// minor beside it waits for the window; what stands in the way of the minor, a file of the site's changed by hand,
+// met again at the next try and told of once; the minor taken once that is put right, and the images
+// of the release no longer needed gone; a patch that refuses a post the site shows, so that it fails
+// its trial, not taken and not tried again, with why; a newer major never taken; each told to the
+// Admins by mail through the stand-in SMTP server, once; and the modes `tell`, which takes nothing,
+// and `off`, which asks nothing, set by `konzilo auto-update` or by hand in server.env, and left as
+// they are by the line run again. A test that stands on one that failed is skipped (server/lib/standing.js).
 //
 //   npm run server -- --focus timer             this file alone, the one way it is run, since it
-//                                               waits for the timer, about five minutes a tick
+//                                               waits for the timer, about five minutes a tick; a
+//                                               release runs it so too (docs/agents/release.md)
 //
 // with the environment server/site.test.js says, and always the staging CA. It removes the server and
 // its names whatever happened.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,6 +33,8 @@ import { givenRun } from '../scripts/gate-report.js';
 import { releaseAddress } from '../tests/lib/launcher-releases.js';
 import { handedReleases, inputOf, VERSIONS } from './lib/candidate.js';
 import { siteNames } from './lib/certificates.js';
+import { REFUSED } from './lib/changed-core.js';
+import { budgetContent } from './lib/content.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
 import { lookupsLine, lookupsOf } from './lib/lookups.js';
 import { asOwner, compose, install, PLACES, reached } from './lib/prepare.js';
@@ -36,6 +42,7 @@ import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/reco
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, removedOnce, until, wait } from './lib/run.js';
+import { buildOf, pushContent, sendContent } from './lib/source.js';
 import { focusFrom, outside, TIMER_TESTS, TIMER_VERSIONS, wantedReleases } from './lib/scenarios.js';
 import { standing } from './lib/standing.js';
 
@@ -45,7 +52,7 @@ const focus = focusFrom(process.env);
 const run = givenRun();
 const test = standing(nodeTest, TIMER_TESTS);
 
-const { this: FIRST, patch: PATCH, minor: MINOR } = TIMER_VERSIONS;
+const { this: FIRST, patch: PATCH, minor: MINOR, worse: WORSE } = TIMER_VERSIONS;
 // Releases the timer tells of and never takes, listed with files nothing fetches.
 const [NEXT_MINOR, MAJOR] = ['1.2.0', '2.0.0'];
 const SITE = 'site';
@@ -77,6 +84,8 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
   let names;
   let mailbox;
   let answers;
+  // The post the release that fails its trial refuses, { path, title, address }.
+  let refused;
   const publicKey = process.env.KONZILO_SIGNING_PUBLIC_KEY ? readFileSync(process.env.KONZILO_SIGNING_PUBLIC_KEY, 'utf8') : undefined;
   const timer = timerOf({ file: 'timer', run });
   const setup = (step, does) => timer.time('setup', step, does);
@@ -99,17 +108,20 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
   const journal = () => quiet(`journalctl --no-pager -o cat -u ${UNITS.service}`);
   // The mails the Admins got from the timer, but Forgejo's own, by their subjects.
   const told = async () => (await mailsTo(mailbox, ADMIN.email)).filter(({ subject }) => /Konzilo \d/.test(subject));
+  const countOf = async (words) => (await told()).filter(({ subject }) => subject.includes(words)).length;
+  // How often the timer has set out to take `version`, by its journal.
+  const triedOf = async (version) => (await journal()).split('\n').filter((line) => line.includes(`Konzilo ${version} is out: updating the site`)).length;
   const mailOf = (words, within) => until(`a mail to the Admins whose subject has ${words}`, async () => (await told()).find(({ subject }) => subject.includes(words)), within, 5000);
   // Writes `value` as the setting `name` by hand in server.env, as whoever runs the server may.
   const setByHand = async (name, value) => {
     const { status, said } = await asOwner(remote, `sed -i '/^${name}=/d' server.env && echo '${name}=${value}' >> server.env`);
     assert.equal(status, 0, said);
   };
-  // A window of two hours in the server's time that begins `from` hours from the hour it is.
-  const windowFrom = async (from) => {
+  // A window of `hours` in the server's time that begins `from` hours from the hour it is.
+  const windowFrom = async (from, hours) => {
     const hour = Number(await quiet('date +%-H'));
     const at = (more) => `${String((hour + more + 24) % 24).padStart(2, '0')}:00`;
-    return `${at(from)}-${at(from + 2)}`;
+    return `${at(from)}-${at(from + hours)}`;
   };
   // Waits until the timer has run `ticks` times more.
   const ticks = async (many) => {
@@ -193,7 +205,22 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
     await setup('certificates', async () => {
       for (const name of Object.values(names)) await until(`a certificate for ${name}`, async () => (await ask({ name, path: name === names.git ? '/api/healthz' : '/' })).status > 0, 600_000, 5000);
     });
-  }, { timeout: 3_600_000 });
+
+    say('pushing the demo content, with a post more, which a release after this one refuses');
+    await setup('content', async () => {
+      const content = join(work, 'content');
+      mkdirSync(content);
+      const { articles: [like] } = await budgetContent({ site: join(core, 'site-template/files'), articles: 0, into: content });
+      const slug = 'refused-by-the-release-after';
+      refused = { path: like.path.replace(/[^/]+$/, `${createHash('sha256').update(slug).digest('hex').slice(0, 12)}.md`), title: REFUSED, address: like.address.replace(/[^/]+(\/?)$/, `${slug}$1`) };
+      const text = readFileSync(join(content, like.path), 'utf8').replace(/^title: .*$/m, () => `title: ${JSON.stringify(REFUSED)}`).replace(/^slug: .*$/m, `slug: ${slug}`);
+      writeFileSync(join(content, refused.path), text);
+      await sendContent(remote, content);
+      const record = await buildOf(remote, await pushContent(remote, SITE));
+      assert.equal(record.posts[refused.path]?.state, 'live', JSON.stringify(record.posts[refused.path]));
+    });
+    await until(`${refused.address} on the public site`, async () => (await ask({ name: names.site, path: refused.address })).status === 200, 300_000, 3000);
+  }, { timeout: 5_400_000 });
 
   after(async () => {
     try {
@@ -223,6 +250,7 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
     const { status, said } = await asOwner(remote, 'konzilo auto-update');
     assert.equal(status, 0, said);
     assert.equal(said.trim().split('\n').at(-1), 'take');
+    assert.doesNotMatch(said, /install line/, 'what the line set up is as the release wants it');
     const asked = address.asked.length;
     await ticks(2);
     const since = address.asked.slice(asked);
@@ -231,24 +259,46 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
   });
 
   test('takes a patch at once and tells the Admins, the site\'s files byte for byte as they were, while the minor beside it waits for the window', { key: 'a patch at once' }, async () => {
-    await setByHand('KONZILO_AUTO_UPDATE_WINDOW', await windowFrom(6));
+    await setByHand('KONZILO_AUTO_UPDATE_WINDOW', await windowFrom(8, 2));
     const files = await filesOf();
     for (const version of [PATCH, MINOR]) address.publish(`v${version}`);
     say(`published ${PATCH} and ${MINOR}, outside the window`);
+    await until(`the timer setting out for ${PATCH}`, async () => (await triedOf(PATCH)) === 1, TICK, 5000);
     await until(`${PATCH} in use`, async () => (await inUse()) === PATCH, UPDATE, 10_000);
     // Sent at the tick after the update, by the release then in use, which so leaves the minor alone.
     const { text } = await mailOf(`Konzilo ${PATCH}`, 2 * TICK);
     assert.match(text, new RegExp(`from Konzilo ${FIRST.replaceAll('.', '\\.')} to Konzilo ${PATCH.replaceAll('.', '\\.')}`));
     assert.equal(await inUse(), PATCH, 'the minor waits for the window');
     assert.equal(await filesOf(), files, 'the site\'s files byte for byte as they were');
-    assert.equal((await ask({ name: names.site, path: '/' })).status, 200);
+    assert.equal((await ask({ name: names.site, path: refused.address })).status, 200);
+    // The program that sent the mail reads the SMTP password's file before it sends, and fails
+    // where it cannot, so this mail shows that it could, though the stand-in asks for no password.
+    assert.equal(await quiet(`sed -n 's/^KONZILO_FORGEJO_SMTP_PASSWORD_FILE=//p' ${site}/server.env`), `${PLACES.secrets}/forgejo-smtp-password`);
+    assert.equal(await quiet(`stat -c %a ${PLACES.secrets}/forgejo-smtp-password`), '640');
     run?.mark({ mark: 'reached', file: 'timer', ...(await reached(remote, PATCH)) });
   });
 
-  test('takes the minor once the window is open, and lets go of the images of the release before the one before', { key: 'a minor in the window' }, async () => {
-    await setByHand('KONZILO_AUTO_UPDATE_WINDOW', await windowFrom(-1));
+  test('tells the Admins once of what only a person can put right, though it meets it again at its next try, and changes nothing', { key: 'a refusal told once' }, async () => {
+    const changed = await asOwner(remote, 'printf \'\\n\' >> package.json');
+    assert.equal(changed.status, 0, changed.said);
+    await setByHand('KONZILO_AUTO_UPDATE_WINDOW', await windowFrom(-1, 12));
+    say(`opened the window for ${MINOR}, with a file of the site's changed by hand`);
+    const { text } = await mailOf(`Konzilo ${MINOR}`, 2 * TICK);
+    assert.match(text, /changed them by hand/);
+    assert.match(text, /\n\nFor whoever runs the server:\n\n[^]*package\.json/);
+    // Tried again, five minutes later and then ever more seldom, and said each time in the journal.
+    await until('a second try', async () => (await triedOf(MINOR)) >= 2, 4 * TICK, 5000);
+    await ticks(1);
+    assert.ok((await journal()).split('\n').filter((line) => line.includes('has changes Git tracks')).length >= 2, 'each try says why in the journal');
+    assert.equal(await countOf(`Konzilo ${MINOR}`), 1);
+    assert.equal(await inUse(), PATCH);
+    const back = await asOwner(remote, 'git checkout -- package.json');
+    assert.equal(back.status, 0, back.said);
+  });
+
+  test('takes the minor once nothing stands in its way, the window open, and lets go of the images of the release before the one before', { key: 'a minor in the window' }, async () => {
     await until(`${MINOR} in use`, async () => (await inUse()) === MINOR, UPDATE, 10_000);
-    await mailOf(`Konzilo ${MINOR}`, 2 * TICK);
+    await mailOf(`now runs Konzilo ${MINOR}`, 2 * TICK);
     const held = await imagesHeld();
     for (const digest of [...digestsOf(PATCH), ...digestsOf(MINOR)]) assert.ok(held.includes(digest), `${digest} stays`);
     const stay = new Set([...digestsOf(PATCH), ...digestsOf(MINOR)]);
@@ -256,12 +306,28 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
     run?.mark({ mark: 'reached', file: 'timer', ...(await reached(remote, MINOR)) });
   });
 
+  test('does not take a patch that fails its trial, says why to the Admins, and does not try it again, the site as it was', { key: 'a failed trial' }, async () => {
+    address.publish(`v${WORSE}`);
+    say(`published ${WORSE}, which refuses a post the site shows`);
+    const { subject, text } = await mailOf(`Konzilo ${WORSE}`, UPDATE);
+    assert.match(subject, /was not installed$/);
+    assert.ok(text.includes(REFUSED), text);
+    assert.equal(await inUse(), MINOR);
+    assert.equal((await ask({ name: names.site, path: refused.address })).status, 200);
+    await ticks(3);
+    assert.equal(await triedOf(WORSE), 1, 'tried once');
+    assert.equal(await countOf(`Konzilo ${WORSE}`), 1, 'told once');
+    const stay = new Set([...digestsOf(PATCH), ...digestsOf(MINOR)]);
+    const held = await imagesHeld();
+    for (const digest of digestsOf(WORSE).filter((one) => !stay.has(one))) assert.ok(!held.includes(digest), `${digest}, of ${WORSE}, is gone`);
+  });
+
   test('never takes a newer major, and tells the Admins of it once', { key: 'a newer major' }, async () => {
     listed(MAJOR);
     const { text } = await mailOf('Konzilo 2', 2 * TICK);
     assert.ok(text.includes('konzilo update --major 2'), text);
     await ticks(2);
-    assert.equal((await told()).filter(({ subject }) => subject.includes('Konzilo 2')).length, 1);
+    assert.equal(await countOf('Konzilo 2'), 1);
     assert.equal(await inUse(), MINOR);
   });
 
@@ -271,7 +337,7 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
     listed(NEXT_MINOR);
     await mailOf(`Konzilo ${NEXT_MINOR}`, 2 * TICK);
     await ticks(2);
-    assert.equal((await told()).filter(({ subject }) => subject.includes(`Konzilo ${NEXT_MINOR}`)).length, 1);
+    assert.equal(await countOf(`Konzilo ${NEXT_MINOR}`), 1);
     assert.equal(await inUse(), MINOR);
   });
 

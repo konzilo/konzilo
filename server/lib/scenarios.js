@@ -1,7 +1,8 @@
 // The server test's focused checks: a scenario a developer chooses, `npm run server -- --focus
 // <scenario>`, run on fresh servers with the setup it needs and nothing after it, which certifies
 // no release, and takes no production certificate. A release's run has no focus: every scenario of
-// both files, every sample of every measure, on servers made for it (docs/agents/release.md).
+// the site test and the budgets, every sample of every measure, on servers made for it, with the
+// focused check `timer`, which it leaves out, run beside it (docs/agents/release.md).
 //
 // The site test's stages run in order, each needing those before it, since a later one stands on
 // what they leave: the first Admin, the release in use, the backup, the site on the second server.
@@ -32,8 +33,10 @@
 //   live       the live run, the acceptance suite's live part, against the site the budgets are
 //              measured on, with the demo content alone (server/lib/live-part.js)
 //   timer      the update timer (server/timer.test.js), which no other scenario runs, a release's
-//              run neither, since it waits for the timer's own ticks: a patch taken at once and a
-//              minor in its window, a newer major told of, and the modes
+//              run neither, since it waits for the timer's own ticks, so that a release runs it
+//              beside that run (docs/agents/release.md): a patch taken at once and a
+//              minor in its window, what stands in the way of one told of once, a patch that fails
+//              its trial, a newer major told of, and the modes
 
 const STAGES = ['install', 'update', 'rollback', 'restore', 'majors', 'rest'];
 
@@ -77,15 +80,17 @@ export const SITE_TESTS = Object.freeze({
 
 // The releases the timer's file makes of this checkout, from 1.0.0 on whatever the candidate is,
 // since below 1.0.0 the minor is the major, so that no minor would wait for the timer's window.
-export const TIMER_VERSIONS = Object.freeze({ this: '1.0.0', patch: '1.0.1', minor: '1.1.0' });
+export const TIMER_VERSIONS = Object.freeze({ this: '1.0.0', patch: '1.0.1', minor: '1.1.0', worse: '1.1.1' });
 
 // Each test of the timer's file, as SITE_TESTS has the site test's: each goes on from the release
 // and the mode that the one before it left.
 export const TIMER_TESTS = Object.freeze({
   'the timer set up': { on: [] },
   'a patch at once': { on: ['the timer set up'] },
-  'a minor in the window': { on: ['a patch at once'] },
-  'a newer major': { on: ['a minor in the window'] },
+  'a refusal told once': { on: ['a patch at once'] },
+  'a minor in the window': { on: ['a refusal told once'] },
+  'a failed trial': { on: ['a minor in the window'] },
+  'a newer major': { on: ['a failed trial'] },
   'the mode tell': { on: ['a newer major'] },
   'the mode off': { on: ['the mode tell'] },
 });
@@ -133,9 +138,9 @@ export function outside(focus, file, part) {
 
 // The releases of this checkout a run builds, in order, by its focus: the candidate, which both
 // files install from, scanned in a run with no focus; and the stand-ins after it the site test's
-// stages reach, never scanned, being no release: the patch, for the update, the budgets' too, the
-// newer major, out as the restore's line makes the site, for the restore and the majors, and the
-// release after that, which does not come up, for the rollback. The live run updates nothing,
+// stages reach, never scanned, being no release: the patch, for the update, the newer major, out as
+// the restore's line makes the site, for the restore and the majors, and for the update the budgets'
+// file times, since it moves the site's data, and the release after that, which does not come up, for the rollback. The live run updates nothing,
 // and the timer's file has its own. `versions` gives each role's version (server/lib/candidate.js),
 // and `file`, where given, the one file, `site`, `budgets` or `timer`, that needs them.
 export function wantedReleases({ focus, versions, file = null }) {
@@ -146,8 +151,8 @@ export function wantedReleases({ focus, versions, file = null }) {
   const measures = files.includes('budgets') && (focus === null || SCENARIOS[focus].part === 'measures');
   return [
     ...(files.length > 0 ? [{ version: versions.this, role: 'candidate', scan: focus === null }] : []),
-    ...((site && reaches('update')) || measures ? [{ version: versions.patch, role: 'patch', scan: false }] : []),
-    ...(site && reaches('restore') ? [{ version: versions.major, role: 'major', scan: false }] : []),
+    ...(site && reaches('update') ? [{ version: versions.patch, role: 'patch', scan: false }] : []),
+    ...((site && reaches('restore')) || measures ? [{ version: versions.major, role: 'major', scan: false }] : []),
     ...(site && reaches('rollback') ? [{ version: versions.after, role: 'after', scan: false }] : []),
   ];
 }

@@ -21,9 +21,10 @@
 //                          live preview has made its first run over the site since the last start,
 //                          with nothing else asked of it; the median of 21
 //
-// and reports each beside its limit. Last, it updates the site to the patch after the candidate by
-// `konzilo update`, whose trial builds all of that content beside the live site (ADR 0013), and
-// records how long each step took and the most disk and memory the trial did, which no budget holds
+// and reports each beside its limit. Last, it updates the site to the newer major after the candidate
+// by `konzilo update --major`, whose trial builds all of that content beside the live site, and which
+// holds what people save while it moves the site's data (ADR 0013), and records how long each step
+// took, that hold among them, and the most disk and memory the trial did, which no budget holds
 // (server/lib/update-steps.js). Around each sample of each measure, outside its time, it reads
 // what each container's cgroup says of it, the processor it took, in how many periods its ceiling
 // held it back and for how long, its memory peak and any memory killed, and the server's swap
@@ -64,6 +65,7 @@ import { standInMail } from '../acceptance/lib/own-server.js';
 import { freePort } from '../acceptance/lib/taken-port.js';
 import { brokenBudget, budgetReport, readBudgets, serverBudgets } from '../scripts/budgets.js';
 import { givenRun } from '../scripts/gate-report.js';
+import { majorOf } from '../src/launcher/pick.js';
 import { releaseAddress } from '../tests/lib/launcher-releases.js';
 import { serverBrowsers } from './lib/browsers.js';
 import { handedReleases, inputOf, THIS, VERSIONS } from './lib/candidate.js';
@@ -413,18 +415,19 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
   // The site is as it was at the last build, so the first build after the switch takes the trial's
   // pages over.
   test('updates the site, after a trial build of all its content beside it, and records the time of each step', { skip: unmeasured }, async () => {
-    const { patch } = VERSIONS;
-    address.publish(`v${patch}`);
-    say(`updating the site from ${THIS} to ${patch}`);
+    const { major } = VERSIONS;
+    address.publish(`v${major}`);
+    say(`updating the site from ${THIS} to ${major}`);
     const done = `${PLACES.test}/updated`;
     const watching = remote.run(watchTrial({ project: SITE, until: done }), { quiet: true });
-    const { status, said } = await asOwner(remote, 'konzilo update').finally(() => remote.run(`touch ${done}`, { quiet: true }));
+    const { status, said } = await asOwner(remote, `konzilo update --major ${majorOf(major)}`).finally(() => remote.run(`touch ${done}`, { quiet: true }));
     const most = JSON.parse((await watching).trim().split('\n').at(-1));
     assert.equal(status, 0, said);
     assert.match(said, /passed its trial/);
-    say(noteUpdate(run, { file: 'budgets', version: patch, content: wanted.content, said, most }));
+    assert.match(said, /what people save waits until the update is done/);
+    say(noteUpdate(run, { file: 'budgets', version: major, content: wanted.content, said, most }));
     assert.equal((await ask({ name: names.site, path: saved.address })).status, 200);
-    assert.ok((await compose(remote, site, 'logs --no-log-prefix builder', { quiet: true })).split('\n').some((line) => line.startsWith('{') && JSON.parse(line).trial === true), 'the first build took the trial\'s pages over');
+    assert.ok((await compose(remote, site, 'exec -T builder cat /control/build-log.jsonl', { quiet: true })).trim().split('\n').some((line) => JSON.parse(line).trial === true), 'the first build took the trial\'s pages over');
   }, { timeout: 7_200_000 });
 
   // The live run (server/lib/live-part.js), after the measures, which are of a site nobody asks.
