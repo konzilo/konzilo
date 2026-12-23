@@ -43,17 +43,33 @@ test('asks first, of a trial that failed for what an editor can put right, that 
   const { subject } = mail('failed', { worse: [REFUSED], said: 'news/12.md, which the live site shows, is refused: English of the build' });
   assert.equal(subject, 'example.org: Konzilo 1.4.3 was not installed');
   const { own, servers } = partsOf('failed', { worse: [REFUSED], said: 'news/12.md, which the live site shows, is refused: English of the build' });
-  assert.match(own, /^Put right in the editor what is listed below, which Konzilo 1\.4\.3 cannot publish\. Until then example\.org runs as before, with Konzilo 1\.4\.2, but without what the new version puts right\.\n\n/);
+  assert.match(own, /^Put right what you can in the editor: it is listed below\. Until then example\.org runs as before, with Konzilo 1\.4\.2, but without what the new version puts right\.\n\n/);
   assert.doesNotMatch(own, /do not need to do anything/);
   assert.match(own, /The site itself was never touched\./);
-  assert.match(own, /\n\nWhy:\n- ‘Our new office’ could not be published: block 2 \(image\): \S.*\n\n/);
-  assert.match(own, /\n\nOnce that is done, ask whoever runs the server to install Konzilo 1\.4\.3: the command stands last in this mail\./);
+  assert.match(own, /\n\nYou can put this right in the editor:\n- ‘Our new office’ could not be published: block 2 \(image\): \S.*\n\n/);
+  assert.match(own, /\n\nOnce that is done, ask whoever runs the server to install Konzilo 1\.4\.3: the command stands last in this mail\. The server does not try this version again by itself, but waits for the next one\.$/);
   assert.doesNotMatch(own, /English of the build|line 9|news\/12\.md/);
   assert.equal(servers, 'This command tries Konzilo 1.4.3 again, once what stopped it has been put right:\n\n  konzilo update');
   const swedish = mail('failed', { language: 'sv', worse: [REFUSED] }).text;
-  assert.match(swedish, /^Rätta till det som står i listan nedan i redigeraren\./);
-  assert.match(swedish, /\n\nSkälet:\n- ”Our new office” kunde inte publiceras: block 2 \(/);
+  assert.match(swedish, /^Rätta det som du kan rätta i redigeraren: det står i listan nedan\./);
+  assert.match(swedish, /\n\nDet här kan du rätta i redigeraren:\n- ”Our new office” kunde inte publiceras: block 2 \(/);
   assert.doesNotMatch(swedish, /English of the build/);
+});
+
+test('tells what an editor can put right from what only the site\'s developer or the next version can, each in a list of its own, and whom to show the rest', () => {
+  const worse = [{ addresses: ['/feed/'] }, REFUSED, { post: { file: 'pages/5.md', title: 'Hours', address: '/hours/' }, missing: true, refusals: [] }];
+  const lists = /\n\nYou can put this right in the editor:\n- ‘Our new office’ could not be published: .*\n\nThis stopped the new version too, and is not put right in the editor:\n- These addresses would no longer lead anywhere: \/feed\/\n- ‘Hours’ would no longer be on the site\.\n\n/;
+  const developer = partsOf('failed', { worse, builtIn: false }).own;
+  assert.match(developer, lists);
+  assert.match(developer, /\n\nShow this mail to the site’s developer too, for what is not put right in the editor\. Once all of it is done, ask whoever runs the server to install Konzilo 1\.4\.3: [^\n]*until the site’s files have changed or the next version is out\.$/);
+  const none = partsOf('failed', { worse, builtIn: true }).own;
+  assert.match(none, lists);
+  assert.match(none, /\n\nOnce your part is done, show this mail to whoever runs the server\. Something that is not put right in the editor stopped the new version too, and may be put right only by the next one\./);
+  assert.doesNotMatch(none, /developer/);
+  // The same where the rest is only in the server's own words, which stand last.
+  assert.match(partsOf('failed', { worse: [REFUSED, { rules: 'adapting config: unrecognized directive' }] }).own, /\n\nOnce your part is done, show this mail to whoever runs the server\. Something that is not put right in the editor/);
+  const swedish = mail('failed', { language: 'sv', worse, builtIn: false }).text;
+  assert.match(swedish, /\n\nDet här kan du rätta i redigeraren:\n- ”Our new office”.*\n\nDet här stoppade också den nya versionen och rättas inte i redigeraren:\n- De här adresserna [^]*\n\nVisa det här mejlet också för webbplatsens utvecklare/);
 });
 
 test('sends one of a trial that failed for what no editor can put right to the site\'s developer, where it has one, and asks nothing of its owner where it has none', () => {
@@ -75,11 +91,11 @@ test('leaves what only the server\'s own words say to whoever runs the server, b
   assert.match(servers, /^Why:\n- The server could not show the site .*: adapting config: unrecognized directive\n\nThis command shows the server’s log, which says more:\n\n {2}journalctl -u konzilo-auto-update\n\nThis command tries/);
   // With a post an editor can mend beside it.
   const both = partsOf('failed', { worse: [REFUSED, rules] });
-  assert.match(both.own, /^Put right in the editor[^]*Our new office/);
+  assert.match(both.own, /^Put right what you can in the editor[^]*Our new office/);
   assert.match(both.servers, /unrecognized directive/);
   const killed = partsOf('failed', { worse: [], said: 'the trial build ended with 137, as where the memory it may take is not enough' });
   assert.match(killed.own, /^Show this mail to whoever runs the server/);
-  assert.match(killed.own, /did not get as far as to see whether the site works with it/);
+  assert.match(killed.own, /did not get far enough to see whether the site works with it/);
   assert.doesNotMatch(killed.own, /came out worse|137/);
   assert.match(killed.servers, /^Why, in the server’s own words:\n- the trial build ended with 137/);
 });
@@ -98,19 +114,19 @@ test('says each way a trial may be worse than the site, and no more than ten of 
     { data: 'service', message: 'no such column: kept' },
   ];
   const lines = mail('failed', { worse }).text.split('\n').filter((line) => line.startsWith('- '));
-  // The server's own, after what an editor reads.
-  assert.deepEqual(lines.toSpliced(1, 1), [
+  // What an editor puts right first, and the server's own last.
+  assert.match(lines[0], /^- ‘Hours’ would no longer be on the site: block 2 \(image\): \S/);
+  assert.deepEqual(lines.slice(1), [
     '- ‘Prices’ would no longer be on the site.',
     '- ‘/people/’ would no longer be on the site.',
     '- ‘pages/7.md’ would no longer be on the site.',
     '- These addresses would no longer lead anywhere: /archive/, /old/',
     '- the build took too long and was stopped, so visitors still see the last version',
     '- The data source ‘prices’ could not be loaded, in the server’s own words: Cannot find module \'left-pad\'',
-    '- The server could not show the site with the settings that the new version made, in its own words: adapting config: unrecognized directive',
+    '- The server could not show the site with the settings that the new version made, in the server’s own words: adapting config: unrecognized directive',
     '- The site’s content and accounts could not be brought forward to the new version, in the server’s own words: migration 306 failed',
     '- The site’s settings and submissions could not be brought forward to the new version, in the server’s own words: no such column: kept',
   ]);
-  assert.match(lines[1], /^- ‘Hours’ would no longer be on the site: block 2 \(image\): \S/);
   const swedish = mail('failed', { worse, language: 'sv' }).text;
   assert.equal(swedish.split('\n').filter((line) => line.startsWith('- ')).length, 10);
   assert.match(swedish, /\n- Datakällan ”prices” gick inte att läsa in, med serverns egna ord på engelska: Cannot find module 'left-pad'\n/);

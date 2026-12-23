@@ -304,8 +304,8 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     say(`the log is ${log}; making ${lab.label} below ${lab.names.zone}, ${lab.servers.where}, with ${PRODUCTION ? 'Let\'s Encrypt\'s production' : 'Let\'s Encrypt\'s staging'} CA`);
     making = makings(lab, { log: say });
     // The releases first, which take this machine some minutes and the lab nothing: this one, and
-    // the stand-ins after it as far as the focus reaches; the invocation's, made once for both
-    // files, or, for this file run by itself, its own. The release address lists this one alone
+    // the stand-ins after it as far as the focus reaches; the invocation's, made once for all
+    // its files, or, for this file run by itself, its own. The release address lists this one alone
     // until a stage publishes the next.
     const versions = wantedReleases({ focus, versions: VERSIONS, file: 'site' });
     releases = process.env.KONZILO_SERVER_RELEASES
