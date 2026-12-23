@@ -182,7 +182,7 @@ export function registerPostStatus(CMS, config, { lock }) {
     return [host, drawn];
   }
 
-  // How publishing stands, read once where `wanted`, for a post whose file says scheduled:
+  // How publishing stands, read once where `wanted`, for a post one of whose files says scheduled:
   // undefined until it has read, with what the form last read given meanwhile, and null where the
   // service cannot be read.
   function useStatus(wanted) {
@@ -205,14 +205,16 @@ export function registerPostStatus(CMS, config, { lock }) {
 
   // The form a field is drawn in, once it is: where Sveltia keeps its draft, the draft, the
   // language of its pane as Sveltia names it and as a tag of the site's, null on a site in one,
-  // and the status the post's file holds in it.
+  // and the status the post's file holds in it; and whether its file holds the status scheduled in
+  // any language, that of a pane not shown too, whose values the form's menu changes as well.
   function formAt(host, drawn) {
-    if (!drawn) return { store: null, draft: null, pane: undefined, language: undefined, saved: null, content: null };
+    if (!drawn) return { store: null, draft: null, pane: undefined, language: undefined, saved: null, content: null, scheduled: false };
     const store = forms()?.storeAt(host.current) ?? null;
     const draft = store?.current ?? null;
     const pane = paneLocaleOf(host.current) ?? ONE_LANGUAGE;
     const entries = sveltia()?.entries() ?? [];
-    return { store, draft, pane, language: languageOfPane(pane, languages), saved: savedStatus({ draft, entries, locale: pane, path: STATUS_PATH }), content: savedContent({ draft, entries, locale: pane }) };
+    const savedIn = (locale) => savedStatus({ draft, entries, locale, path: STATUS_PATH });
+    return { store, draft, pane, language: languageOfPane(pane, languages), saved: savedIn(pane), content: savedContent({ draft, entries, locale: pane }), scheduled: Object.keys(draft?.currentValues ?? {}).some((locale) => savedIn(locale) === SCHEDULED) };
   }
 
   // How a post stands in its form, by its file and, for one whose file says scheduled, by the
@@ -286,7 +288,7 @@ export function registerPostStatus(CMS, config, { lock }) {
     const isVersion = collection === versions;
     const form = formAt(host, drawn);
     const { store, draft, pane, language, saved } = form;
-    const status = useStatus(drawn && !isVersion && id !== '' && saved === SCHEDULED);
+    const status = useStatus(drawn && !isVersion && id !== '' && form.scheduled);
     const { published, reading } = isVersion ? { published: false, reading: false } : standingOf(form, status, { collection, id });
     // This status, by its form and the language of its pane.
     const place = `${collection}/${id} ${pane}`;

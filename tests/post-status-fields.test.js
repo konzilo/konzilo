@@ -84,9 +84,28 @@ function formOf({ saved = 'published', date = PASSED, collection = 'articles', i
   return { draft, entry: entryMap };
 }
 
+// The form of a saved post in more than one language, each with the status its file holds, by its tag
+// in `saved`.
+function translatedForm(saved) {
+  const held = (status) => ({ [STATUS]: status, 'group-status.date': PASSED, 'group-name.title': 'The offer' });
+  const each = (make) => Object.fromEntries(Object.entries(saved).map(([language, status]) => [language, make(status, language)]));
+  const entry = { id: `articles/${POST}`, slug: POST, locales: each((status, language) => ({ path: `articles/${language}/${POST}.md`, content: held(status) })) };
+  const draft = { collectionName: 'articles', originalEntry: entry, currentValues: each(held), originalValues: each(held) };
+  globalThis.konziloForms = { storeAt: () => ({ current: draft }) };
+  globalThis.konziloSveltia = { entries: () => [entry], modified: () => false };
+  return { draft, entry: { get: (key) => ({ collection: 'articles', slug: POST, data: { title: 'The offer' } })[key] } };
+}
+
 // What the editor registers, on a React of a few lines, with Sveltia's own select standing in.
-function editor() {
+// `pane`: the language of the form's pane that is shown, on a site in several, by which a field
+// tells it from where it is drawn.
+function editor({ pane = null } = {}) {
   const { react, draw } = aReact();
+  if (pane) {
+    const inPane = { closest: () => ({ dataset: { locale: pane } }), querySelector: () => null };
+    const { useRef } = react;
+    react.useRef = (first) => useRef(first === null ? inPane : first);
+  }
   globalThis.__SVELTIA_CMS_REACT__ = react;
   const widgets = {};
   const listeners = [];
@@ -95,10 +114,10 @@ function editor() {
     registerFieldType: (name, widget) => { widgets[name] = widget; },
     registerEventListener: (listener) => { listeners.push(listener); },
     getFieldType: (name) => (name === 'select' ? { control: Select } : undefined),
-  }, CONFIG, { lock: { beforeSave: async () => null } });
+  }, pane ? { ...CONFIG, i18n: { locales: ['sv', 'en'] } } : CONFIG, { lock: { beforeSave: async () => null } });
   const field = (settings) => ({ get: (key) => settings[key] });
   return {
-    status: ({ entry, draft }) => draw(() => react.createElement(widgets['konzilo-status'], { value: draft.currentValues._default[STATUS], onChange: () => {}, field: field(statusField), forID: 'status', entry, keyPath: STATUS })),
+    status: ({ entry, draft }) => draw(() => react.createElement(widgets['konzilo-status'], { value: draft.currentValues[pane ?? '_default'][STATUS], onChange: () => {}, field: field(statusField), forID: 'status', entry, keyPath: STATUS })),
     list: ({ entry }) => draw(() => react.createElement(widgets['konzilo-coming-versions'], { field: field({ label: 'Coming versions', posts: 'articles', versions: 'articles-coming' }), forID: 'list', entry })),
     // The checks at Save, of an entry as Sveltia hands one to `preSave`, on a site in one language.
     atSave: async ({ collection = 'articles', id = POST, data }) => {
@@ -265,6 +284,30 @@ describe('the form of a post that stands published, once its fields are cleared 
     out.draft.currentValues._default[STATUS] = '';
     await editor().status(out);
     assert.equal(out.draft.currentValues._default[STATUS], 'published');
+  });
+
+  test('holds it for each translation that is out, whichever language the form shows, one that went out at its moment among them', async () => {
+    // The menu of the form clears every language, and a field is drawn in the pane that is shown.
+    const status = { ...liveStatus(), posts: ['sv', 'en'].map((language) => ({ file: `articles/${language}/${POST}.md`, status: 'live', title: 'The offer' })) };
+    for (const [menu, reset] of Object.entries(RESETS)) {
+      for (const pane of ['sv', 'en']) {
+        service({ status });
+        const form = translatedForm({ sv: 'published', en: 'scheduled' });
+        const drawn = editor({ pane });
+        await drawn.status(form);
+        for (const held of Object.values(form.draft.currentValues)) reset(held);
+        await drawn.status(form);
+        assert.deepEqual(Object.values(form.draft.currentValues).map((held) => held[STATUS]), ['published', 'published'], `${menu}, with ${pane} shown`);
+      }
+    }
+  });
+
+  test('and leaves a translation that is not out as it was cleared', async () => {
+    service({ status: { ...liveStatus(), posts: [{ file: `articles/sv/${POST}.md`, status: 'live', title: 'The offer' }, { file: `articles/en/${POST}.md`, status: 'scheduled', title: 'The offer' }] } });
+    const form = translatedForm({ sv: 'published', en: 'scheduled' });
+    for (const held of Object.values(form.draft.currentValues)) held[STATUS] = 'draft';
+    await editor({ pane: 'sv' }).status(form);
+    assert.deepEqual(Object.values(form.draft.currentValues).map((held) => held[STATUS]), ['published', 'draft']);
   });
 });
 
