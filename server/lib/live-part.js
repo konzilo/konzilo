@@ -18,18 +18,20 @@ const IN_COMPOSE = { file: 'acceptance/compose.test.js', suite: 'a site in Compo
 // Each part by its name: the suite's `file`, and, where it is not the whole of it, the file's
 // `suite`, the suites in it that run, `only`, or none where it is of the tests beside them, and of
 // those the tests whose names begin as `tests` says, or all; and `within`, the most seconds it takes
-// (ADR 0014). The live preview and the share link come before the editor in Firefox, which gives an
+// (ADR 0014), set as a file's budget is, by budgetFrom() (scripts/gate-budgets.js), from the slowest
+// of its green runs on a fresh server: one such server takes half as long again as the next of its
+// type. The live preview and the share link come before the editor in Firefox, which gives an
 // article they start from another title. The editor runs what a browser and HTTPS decide between
 // them, its sign-in, a save and its way to a visitor, and no more of its fields, which are the same
 // on any site. Nothing here is a test of its own: what a part's tests need the machine for they say
 // themselves, and are left out.
 export const PARTS = Object.freeze([
-  { name: 'its hosts, and Forgejo behind the proxy', ...IN_COMPOSE, tests: ['answers on its hosts', 'keeps Forgejo closed at the proxy', 'makes no token through the proxy', 'gives a password alone nothing'], within: 90 },
-  { name: 'the live preview', file: 'acceptance/live-link.test.js', within: 120 },
-  { name: 'the share link', file: 'acceptance/share.test.js', within: 240 },
+  { name: 'its hosts, and Forgejo behind the proxy', ...IN_COMPOSE, tests: ['answers on its hosts', 'keeps Forgejo closed at the proxy', 'makes no token through the proxy', 'gives a password alone nothing'], within: 80 },
+  { name: 'the live preview', file: 'acceptance/live-link.test.js', within: 180 },
+  { name: 'the share link', file: 'acceptance/share.test.js', within: 190 },
   { name: 'sign-in, saving and publishing in three engines', ...IN_COMPOSE, only: ['chromium', 'firefox', 'webkit'], tests: ['signs in with both factors', 'saves a change to a post', 'shows it to visitors', 'asks nothing outside this copy'], within: 200 },
-  { name: 'the forms and the consent', ...IN_COMPOSE, only: ['a visitor\'s form', 'a visitor\'s consent'], within: 160 },
-  { name: 'the publishing, its headers, redirects, feeds and search', ...IN_COMPOSE, only: ['a new post', 'publishing'], within: 520 },
+  { name: 'the forms and the consent', ...IN_COMPOSE, only: ['a visitor\'s form', 'a visitor\'s consent'], within: 180 },
+  { name: 'the publishing, its headers, redirects, feeds and search', ...IN_COMPOSE, only: ['a new post', 'publishing'], within: 530 },
   { name: 'the Redirects page', file: 'acceptance/redirects.test.js', within: 150 },
 ]);
 

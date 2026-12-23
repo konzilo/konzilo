@@ -5,8 +5,8 @@
 //
 //   name       the site's name
 //   origins    its hosts, `site`, `admin`, `git` and `preview`, each an https:// origin
-//   mailbox    the page of the mailbox its mail lands in, at this machine's loopback, which a
-//              tunnel brings here
+//   mailbox    the page of the mailbox its mail lands in, as an Admin's *Mail* page has it sent there
+//              (ADR 0045), at this machine's loopback, which a tunnel brings here
 //   asOperator the command, an argument each, that runs one more argument, a line of shell, on the
 //              server as its operator, such as ssh and where to
 //   compose    the line of shell that runs Compose for the site there, before Compose's arguments

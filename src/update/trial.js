@@ -28,6 +28,9 @@ const FILES = 'update-trial-files';
 // sees that there is one.
 const RULES_CHECK = 'ls /srv/trial/public/current/web-rules*.caddy >/dev/null 2>&1 || { echo "Error: the build wrote no rules" >&2; exit 1; }; sed "s#/srv/site#/srv/trial/public#g" /etc/caddy/Caddyfile >/tmp/Caddyfile && XDG_DATA_HOME=/tmp XDG_CONFIG_HOME=/tmp caddy validate --config /tmp/Caddyfile --adapter caddyfile';
 
+// How many addresses the log names of many.
+const NAMED = 10;
+
 const jsonIn = (line) => {
   try {
     return JSON.parse(line);
@@ -67,22 +70,20 @@ const rulesSaid = (text) => {
 };
 
 // The trial's steps for the server's site in `folder`. `current`: the project by the release in use,
-// as dockerOf() gives it; `projectAt(core)` by the release in `core`; `git` the site's own Git; and
-// `archive` whether the update's backup is an archive on this disk, as where the site names no
-// backup destination.
+// as dockerOf() gives it; `projectAt(core)` by the release in `core`; and `git` the site's own Git.
 //
 // A step that shows the new version at fault throws a TrialFailure, which is recorded, so that the
 // version is not taken to the site by itself. One the server ended or never began, or whose end does
 // not show what it was, throws an UpdateRefusal, and the version is tried again: a trial made again
 // costs minutes, and a version passed over for good may cost a security fix.
-export function trialOn({ folder, current, projectAt, git, archive = false }) {
+export function trialOn({ folder, current, projectAt, git }) {
   const files = join(dirname(folder), FILES);
   // The children at work and the signal that stopped them, where one has.
   const children = new Set();
   let stopped = null;
   // What is said of what the trial cannot remove, by whole()'s log.
   let tell = () => {};
-  // How much of the disk the update's archive takes beside the trial, as room() found it.
+  // How much of the disk the update's backup takes beside the trial, as room() found it.
   let beside = 0;
   const goOn = () => {
     if (stopped) throw stoppedBy(stopped);
@@ -179,7 +180,7 @@ export function trialOn({ folder, current, projectAt, git, archive = false }) {
     // to be laid beside its folder, as build() does for another commit's, and so are copied twice, the
     // second time into the trial's own work.
     async room({ held = false, laid = false } = {}) {
-      const { refused, what = 'room', archive: taken = 0 } = await answered('the look at the server\'s room', current, 'trial', program('room', ...(held ? [] : ['first']), ...(archive ? ['archive'] : []), String(git.laidSize() * (laid ? 2 : 1))), { ...asBuilder(), volumes: archive ? [`${current.project().volumes['forgejo-data']}:/live/forgejo:ro`] : [] });
+      const { refused, what = 'room', beside: taken = 0 } = await answered('the look at the server\'s room', current, 'trial', program('room', ...(held ? [] : ['first']), String(git.laidSize() * (laid ? 2 : 1))), { ...asBuilder(), volumes: [`${current.project().volumes['forgejo-data']}:/live/forgejo:ro`] });
       beside = taken;
       return refused === null ? null : { refused, what };
     },
@@ -220,8 +221,10 @@ export function trialOn({ folder, current, projectAt, git, archive = false }) {
     // Throws a TrialFailure where the site would be the worse for it, and an UpdateRefusal where no
     // trial could be made. Where nothing is worse but that addresses have no page, the release in use
     // builds the site too, and one it makes no page at either is not held against the new version: a
-    // template may make a page by the clock, which the live site shows until its next build. The
-    // pages of the trial are gone then, so that `made` is null.
+    // template may make a page by the clock, which the live site shows until its next build. Where
+    // the release in use makes no site there is nothing to compare with, and the new version, which may
+    // be what mends the site, is held to the addresses the site's content gives alone, a post's own
+    // page among them. The pages of the trial are gone then, so that `made` is null.
     async build(next, { to, onCopied = () => {}, log = () => {} }) {
       goOn();
       if (to !== null) lay(to);
@@ -252,15 +255,24 @@ export function trialOn({ folder, current, projectAt, git, archive = false }) {
         if (result.refused) throw new UpdateRefusal(`${result.refused}, so nothing is updated`, { what: result.what });
         return result;
       };
-      // Those of `addresses` that the release in use makes a page at, or all of them where it cannot say.
-      const alone = async (addresses) => {
+      // Those of the addresses the entries `worse` name that the release in use makes a page at, or,
+      // where it makes no site, those the site's content gives: all of an entry that does not say
+      // which they are.
+      const alone = async (worse) => {
+        const addresses = worse.flatMap((one) => one.addresses);
+        const unbuilt = () => {
+          const lost = worse.flatMap((one) => one.ofContent ?? one.addresses);
+          const letGo = addresses.filter((address) => !lost.includes(address));
+          if (letGo.length > 0) log(`the version in use makes no site, so there is nothing to compare ${letGo.length === 1 ? 'the address with, and it is' : 'the addresses with, and they are'} not held against the new version: ${letGo.slice(0, NAMED).join(', ')}${letGo.length > NAMED ? ` and ${letGo.length - NAMED} more` : ''}`);
+          return lost;
+        };
         log(`${addresses.length === 1 ? 'an address' : `${addresses.length} addresses`} the live site answers ${addresses.length === 1 ? 'has' : 'have'} no page in the trial, so the version in use builds a copy of the site too, to say whether it still makes ${addresses.length === 1 ? 'it' : 'them'}`);
         cleared(() => current.sweep({ services: ['trial'], volumes: ['trial-work'], networks: [] }), log);
         try {
           const { made } = await builtBy('the build by the version in use', current);
-          if (made === null) return addresses;
+          if (made === null) return unbuilt();
         } catch (error) {
-          if (error instanceof TrialFailure) return addresses;
+          if (error instanceof TrialFailure) return unbuilt();
           throw error;
         }
         const lacking = await answered('the look at what the version in use builds', current, 'trial', program('lacking'), { input: JSON.stringify(addresses) });
@@ -281,7 +293,7 @@ export function trialOn({ folder, current, projectAt, git, archive = false }) {
           if (checked.status !== 0) worse = [...worse, { rules: rulesSaid(checked.stderr) }];
         }
         if (worse.length > 0 && worse.every(({ addresses }) => addresses)) {
-          const lost = await alone(worse.flatMap(({ addresses }) => addresses));
+          const lost = await alone(worse);
           if (lost.length === 0) return { ...result, worse: [], made: null };
           worse = [{ addresses: lost }];
         }
@@ -330,7 +342,10 @@ export function trialOn({ folder, current, projectAt, git, archive = false }) {
       createInterface({ input: child.stdout }).on('line', (line) => (waiting.length > 0 ? waiting.shift()(line) : answers.push(line)));
       const closed = new Promise((resolve) => child.on('close', () => resolve(null)));
       const answer = () => Promise.race([answers.length > 0 ? answers.shift() : new Promise((resolve) => waiting.push(resolve)), closed]);
-      if (await answer() !== 'held') throw new UpdateRefusal(`what people save could not be held while the site's data moves, so nothing is updated: ${lastSaid(Buffer.concat(said).toString())}`, { what: 'trial' });
+      if (await answer() !== 'held') {
+        const why = lastSaid(Buffer.concat(said).toString());
+        throw new UpdateRefusal(`what people save could not be held while the site's data moves, so nothing is updated: ${why}`, { what: isFull(why) ? 'room' : 'trial' });
+      }
       let whole = true;
       let ended = false;
       const ask = async () => {

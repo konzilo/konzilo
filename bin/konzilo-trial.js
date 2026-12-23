@@ -5,13 +5,13 @@
 // files and the image of the release to be tried, so that its commands and what they answer are kept
 // for as long as an earlier release may update to this one:
 //
-//   room [first] [archive] [bytes]
-//                  whether a trial has room, as JSON { refused, what, archive }: why not, and which
+//   room [first] [bytes]
+//                  whether a trial has room, as JSON { refused, what, beside }: why not, and which
 //                  refusal it is, or null; with `first`, before the new version's images are
-//                  fetched, which take room too; and with `archive`, where the update's backup is an
-//                  archive on this disk, with about how much it takes, by the size of Forgejo's
-//                  data, which the container is given to read, for this alone, at /live/forgejo;
-//                  `bytes` is what the copies of the site's files take
+//                  fetched, which take room too; `beside`, how much the update's backup takes of the
+//                  same disk meanwhile, by the size of Forgejo's data, which the container is given
+//                  to read, for this alone, at /live/forgejo; `bytes` is what the copies of the
+//                  site's files take
 //   build [bytes]  the trial build, `bytes` what is written beside it on the same disk meanwhile, as
 //                  a line of JSON for each thing it has to say: { copied: true }
 //                  once the live site's builds are let go, and last { result }, as trialBuild() of
@@ -53,7 +53,7 @@ import { NotTried, trialBuild } from '../src/trial/build.js';
 import { CopyRefused, pagesInUse } from '../src/trial/copy.js';
 import { handOver } from '../src/trial/hand-over.js';
 import { lostOn } from '../src/trial/lost.js';
-import { endedForRoom, freeOn, noRoom, sizeOf } from '../src/trial/room.js';
+import { backupBeside, endedForRoom, freeOn, noRoom, sizeOf } from '../src/trial/room.js';
 import { unloadedSources } from '../src/trial/sources.js';
 
 const run = promisify(execFile);
@@ -77,9 +77,9 @@ const release = () => {
   const pages = pagesInUse(LIVE.public);
   return pages === null ? 0 : sizeOf(pages);
 };
-const room = ({ first = false, archive = 0, files = 0 } = {}) => noRoom({
+const room = ({ first = false, beside = 0, files = 0 } = {}) => noRoom({
   first,
-  archive,
+  beside,
   copied: files + sizeOf(join(LIVE.work, 'source')) + sizeOf(siteFolderIn(LIVE.work)),
   release: release(),
   posts: Object.keys(buildControl(LIVE.control).record()?.posts ?? {}).length,
@@ -106,14 +106,14 @@ const configure = () => {
 
 const COMMANDS = {
   room(words) {
-    const archive = words.includes('archive') ? sizeOf(LIVE.forgejo) + release() : 0;
+    const beside = backupBeside({ forgejo: sizeOf(LIVE.forgejo), release: release() });
     const files = Number(words.find((word) => /^\d+$/.test(word)) ?? 0);
-    say({ refused: null, what: null, ...room({ first: words.includes('first'), archive, files }), archive });
+    say({ refused: null, what: null, ...room({ first: words.includes('first'), beside, files }), beside });
   },
 
   async build([beside = '0']) {
     endWithInput();
-    const cramped = room({ archive: Number(beside) });
+    const cramped = room({ beside: Number(beside) });
     if (cramped) return say({ result: cramped });
     process.env.NODE_OPTIONS = nodeOptions(process.env.NODE_OPTIONS);
     // Twice the time the live builder gives a command, since the trial weighs half as much as it

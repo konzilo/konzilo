@@ -945,7 +945,7 @@
   "publishing.sourceUnconfirmedDataset": "The data source {source}: it could not be confirmed that the last change to the dataset {dataset} comes from the data source.",
   "publishing.sourcesZone": "The times are in your browser’s time zone, {zone}.",
   "publishing.sourcesZoneNotSite": "The times are in your browser’s time zone, {zone}, which is not the site’s, {site}.",
-  "updating.notice": "Konzilo is being updated. What you save now waits, and is saved once the update is done, within a minute or two. If a save fails, save again when this message has gone.",
+  "updating.notice": "Konzilo is being updated. What you save now waits, and is saved once the update is done, within a few minutes. If a save fails, save again when this message has gone.",
   "publishing.backup": "Backup",
   "publishing.backupNone": "The site has no backup destination, so nothing of it is backed up. Whoever runs the server names one in the server’s settings.",
   "publishing.backupFailed": "The backup to {destination} failed on {at}: {reason}",

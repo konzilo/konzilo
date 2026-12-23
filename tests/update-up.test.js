@@ -45,10 +45,10 @@ test('names each container that is not up, that is another version\'s, or that i
 // As a restart of the server leaves it: every program but the builder started again by Docker, and
 // the builder, stopped as it made its first build, ended with 0.
 test('takes the builder, which runs on and which Docker does not start again after a restart of the server, for down where it ended, however it did, and says that it may be started again', () => {
-  for (const ExitCode of [0, 255]) assert.deepEqual(notUp({ config, containers: containers({ builder: { State: 'exited', ExitCode, Health: '' } }) }), [{ said: `builder stopped with status ${ExitCode}`, again: true }]);
+  for (const ExitCode of [0, 255]) assert.deepEqual(notUp({ config, containers: containers({ builder: { State: 'exited', ExitCode, Health: '' } }) }), [{ service: 'builder', said: `builder stopped with status ${ExitCode}`, again: true }]);
   // One that ran once and failed is no such thing, nor is another version's.
-  assert.deepEqual(notUp({ config, containers: containers({ seed: { State: 'exited', ExitCode: 1, Health: '' } }) }), [{ said: 'seed stopped with status 1', again: false }]);
-  assert.deepEqual(notUp({ config, containers: containers({ builder: { State: 'exited', ExitCode: 0, Health: '', Image: image('builder', '0.43.0') } }) }), [{ said: `builder runs another version, ${image('builder', '0.43.0')}`, again: false }]);
+  assert.deepEqual(notUp({ config, containers: containers({ seed: { State: 'exited', ExitCode: 1, Health: '' } }) }), [{ service: 'seed', said: 'seed stopped with status 1', again: false }]);
+  assert.deepEqual(notUp({ config, containers: containers({ builder: { State: 'exited', ExitCode: 0, Health: '', Image: image('builder', '0.43.0') } }) }), [{ service: 'builder', said: `builder runs another version, ${image('builder', '0.43.0')}`, again: false }]);
 });
 
 test('names each program that reads the site\'s files as it starts, and was made before these moved', () => {
@@ -67,8 +67,8 @@ test('waits for a container that is starting, such as after a reboot, and gives 
   assert.deepEqual(await untilUp(look, { config }, { every: 1, within: 1000 }), []);
   assert.equal(looked, 3);
   // One that never comes up is waited for as long as an update waits, and no longer; one that stopped, not at all.
-  assert.deepEqual(await untilUp(() => containers({ editors: { State: 'running', ExitCode: 0, Health: 'starting' } }), { config }, { every: 1, within: 20 }), [{ said: 'editors is starting', again: false }]);
+  assert.deepEqual(await untilUp(() => containers({ editors: { State: 'running', ExitCode: 0, Health: 'starting' } }), { config }, { every: 1, within: 20 }), [{ service: 'editors', said: 'editors is starting', again: false }]);
   looked = 0;
-  assert.deepEqual(await untilUp(() => (looked += 1) && containers({ editors: { State: 'exited', ExitCode: 1, Health: '' } }), { config }, { every: 1, within: 1000 }), [{ said: 'editors stopped with status 1', again: false }]);
+  assert.deepEqual(await untilUp(() => (looked += 1) && containers({ editors: { State: 'exited', ExitCode: 1, Health: '' } }), { config }, { every: 1, within: 1000 }), [{ service: 'editors', said: 'editors stopped with status 1', again: false }]);
   assert.equal(looked, 1);
 });

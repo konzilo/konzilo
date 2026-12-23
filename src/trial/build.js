@@ -55,8 +55,9 @@ function notFoundPostIn(work) {
 
 // Builds the copy in `work` as the builder of the version this runs in builds the site: gives
 // { record, versions, stepped }, the build's record, the version of each file of the source, by its
-// path, as it was before the migration steps, and of each they changed, as they left it. `commands`: { intake, astro }, as siteCommands() gives them. `described`: the site
-// description of the prepared code. `code`: what names that code. `gitCommand`: what runs Git.
+// path, as it was before the migration steps, and of each they changed, as they left it. `commands`:
+// { intake, astro }, as siteCommands() gives them. `described`: the site description of the prepared
+// code. `code`: what names that code. `gitCommand`: what runs Git.
 async function builtFrom({ work, env, limit, commands, described, code, gitCommand, now, warn }) {
   const access = { user: '', token: '', home: homeIn(work) };
   const given = gitCommand ? { command: gitCommand } : {};
@@ -109,12 +110,13 @@ const ownFailure = (what, error) => ({ reason: { name: null, reason: what }, det
 // Runs the trial in the work folder `work` over the copy of the live site in `live`, as copyLive()
 // takes them, by the site's files in `site`: gives { worse, proven, made, times }, `worse` the
 // verdict's entries, none where it passed; `proven` what the trial proved, as provenIn() of
-// verdict.js gives it, null where nothing was built; `made` what the pages were made of, { fingerprint, code }, or null where it
-// made none; and `times` how long each step took, in ms. It gives { skipped: true, worse: [] } where
-// the live site has had no build, which there is nothing to compare with. `prepare(work, site)`
-// prepares the site's code, throwing NotTried where its packages could not be fetched, `configure()` writes the editor's configuration for it, `describe()`
-// reads its description, and `sources(described)` gives an entry for each data source whose module
-// cannot be loaded. `onCopied()` is told once the live site's builds are let go.
+// verdict.js gives it, null where nothing was built; `made` what the pages were made of,
+// { fingerprint, code }, or null where it made none; and `times` how long each step took, in ms. It
+// gives { skipped: true, worse: [] } where the live site has had no build, which there is nothing to
+// compare with. `prepare(work, site)` prepares the site's code, throwing NotTried where its packages
+// could not be fetched, `configure()` writes the editor's configuration for it, `describe()` reads its
+// description, and `sources(described)` gives an entry for each data source whose module cannot be
+// loaded. `onCopied()` is told once the live site's builds are let go.
 export async function trialBuild({ work, site, live, env, limit, commands, prepare, configure, describe, sources, core, onCopied = () => {}, gitCommand, now, clock = Date.now, log = () => {}, ...held }) {
   const times = {};
   const timed = async (name, step) => {
