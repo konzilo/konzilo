@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -61,6 +61,20 @@ test('records what was found of a red, closes it, and says why a red gate is not
     assert.equal(settle.status, 1);
     assert.match(settle.stdout, /4\. NOT met: the checks on this machine have not passed/);
     assert.match(settle.stdout, /the gate stays red/);
+
+    // A change to comments alone since the gate is none that a gate has to run; one of code is.
+    const commitOf = (text) => {
+      writeFileSync(join(folder, 'a.js'), text);
+      execFileSync('git', ['add', '--all', 'a.js'], { cwd: folder });
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '--message=next'], { cwd: folder });
+    };
+    commitOf('// one\nexport const a = 1;\n');
+    assert.match(cli('settle').stdout, /3\. NOT met: .*a\.js/);
+    record.append({ kind: 'gate', gate: 'g2', commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: folder, encoding: 'utf8' }).trim(), mode: 'gate' });
+    record.append({ kind: 'file', gate: 'g2', file: 'acceptance/a.test.js', result: 'red', ms: 10 });
+    record.append({ kind: 'end', gate: 'g2', outcome: 'red' });
+    commitOf('// two\nexport const a = 1;\n');
+    assert.match(cli('settle').stdout, /3\. met: .*comments or layout alone in a\.js/);
 
     assert.equal(cli('close', 'acceptance/a.test.js').status, 2);
     assert.equal(cli('close', 'acceptance/a.test.js', '--because', 'the test waited for the wrong message').status, 0);

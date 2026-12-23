@@ -16,7 +16,7 @@
 // core's version; a request it cannot take is named, with a hint that names the command's own
 // help, and exits 2, a bare `konzilo` among them; what it will not do is said in plain words and
 // exits 1; an update that did not come up exits 3 where the previous version runs again, and 4
-// where bringing it back failed too; and any other failure, a fault of its own, keeps its stack.
+// where bringing it back failed too, and one whose trial failed, with the live site untouched, 5; and any other failure, a fault of its own, keeps its stack.
 // Every line it writes on standard error is a diagnostic as GNU writes one, its progress among
 // them: the command's name, then the message from a lowercase start, its sentences as they are,
 // with no full stop at the end.
@@ -40,7 +40,7 @@ import { commandHandOver, handedArgs } from '../src/update/hand-over.js';
 import { markedWhile } from '../src/update/restore-mark.js';
 import { mustOwn, mustRead } from '../src/update/site-account.js';
 import { holdSite } from '../src/update/site-hold.js';
-import { UpdateFailure } from '../src/update/refusals.js';
+import { TrialFailure, UpdateFailure } from '../src/update/refusals.js';
 import { checkImages } from '../src/update/release-images.js';
 import { serverOf, startSite, updateSite } from '../src/update/update.js';
 import { DEVELOPER_COMMANDS, developerCommand, developerUsageOf } from '../src/developer/commands.js';
@@ -188,6 +188,11 @@ try {
   if (error instanceof UpdateFailure) {
     log(error.message);
     process.exit(error.broughtBack ? 3 : 4);
+  }
+  // One whose trial beside the live site failed, 5, the live site as it was.
+  if (error instanceof TrialFailure) {
+    log(error.message);
+    process.exit(5);
   }
   if (error instanceof ImportBroke) {
     log(`the import broke while ${error.step}: ${error.message.replace(/\.$/, '')}. The site holds neither what it held nor the archive's site whole, so it is not to be started. Once that is put right, run:\n  ${['konzilo', ...handedArgs(args)].map(shellWord).join(' ')}\n  ${onServer ? 'konzilo start' : 'docker compose up --wait'}`);
