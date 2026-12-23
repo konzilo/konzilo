@@ -45,6 +45,7 @@ test('counts what each focused check obtains, the stages up to its own, or the b
   assert.deepEqual(of('site'), { obtained: 15, names: 5, mostOfOne: 3 });
   assert.deepEqual(of('budgets'), { obtained: 5, names: 5, mostOfOne: 1 });
   assert.deepEqual(of('live'), { obtained: 5, names: 5, mostOfOne: 1 }, 'the live run is on the budgets\' site, and takes no certificate of its own');
+  assert.deepEqual(of('raise'), { obtained: 0, names: 0, mostOfOne: 0 }, 'a raise takes its own from the staging CA, whatever the run\'s is');
   assert.deepEqual(of('timer'), { obtained: 5, names: 5, mostOfOne: 1 }, 'an update keeps the web server\'s data');
 });
 

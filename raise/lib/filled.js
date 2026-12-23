@@ -8,8 +8,9 @@
 
 import { randomUUID } from 'node:crypto';
 
+import { mailsTo } from '../../acceptance/lib/mailbox.js';
 import { sourcePost } from '../../tests/lib/intake.js';
-import { signIn, unescaped } from './person.js';
+import { comeIn, signIn, unescaped } from './person.js';
 
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 
@@ -77,7 +78,7 @@ export async function publishes(site, credential, title) {
 
 // Asks the Admin's *Users* page for a colleague, who is mailed a link: `colleague` as { login, name,
 // email, role }.
-export const invites = (site, credential, colleague) => service(site, '/users', { credential, method: 'POST', body: colleague });
+const invites = (site, credential, colleague) => service(site, '/users', { credential, method: 'POST', body: colleague });
 
 // The consent registry a page of the site gives its script: { revision, categories }, each category's
 // services by its ID.
@@ -90,7 +91,7 @@ async function consentOf(site) {
 const fromThePage = ({ origin }) => ({ origin: origin.site, 'sec-fetch-site': 'same-origin' });
 
 // Makes `count` consent records, as visitors who accept everything on the site's own pages: their IDs.
-export async function consents(site, count) {
+async function consents(site, count) {
   const { revision, categories } = await consentOf(site);
   const accepted = (names) => Object.fromEntries(names.map((name) => [name, true]));
   const ids = Array.from({ length: count }, () => randomUUID());
@@ -107,13 +108,40 @@ export async function consents(site, count) {
 const FORM = 'contact';
 
 // Sends the site's contact form `count` times, as a visitor who takes the time a person takes.
-export async function sendsForm(site, count) {
+async function sendsForm(site, count) {
   const address = `${site.origin.site}/_konzilo/forms/${FORM}`;
   const { token } = await json(site, `${address}/token`, { headers: fromThePage(site) });
   await wait(4000);
   for (let at = 1; at <= count; at += 1) {
     await json(site, address, { method: 'POST', headers: fromThePage(site), body: { _page: '/', _website: '', _token: token, name: 'Ada Lovelace', email: 'ada@example.com', message: `Message ${at} of ${count}.`, privacy: true } });
   }
+}
+
+// The people a raise asks in beside the first Admin, one with each other role.
+const COLLEAGUES = [
+  { login: 'erik', name: 'Erik Editor', email: 'erik@example.org', role: 'editor' },
+  { login: 'rut', name: 'Rut Reviewer', email: 'rut@example.org', role: 'reviewer' },
+];
+
+// The link by which whoever has the address `email` chooses a password, from the mail the site sent
+// them, in the mailbox whose page is at `mailbox`.
+export const linkTo = (mailbox, email) => until(`mail to ${email}`, async () => {
+  const mail = (await mailsTo(mailbox, email)).find(({ text }) => text.includes('/user/recover_account?code='));
+  return mail && /https?:\S+\/user\/recover_account\?code=\S+/.exec(mail.text)[0];
+});
+
+// Fills the site by its first Admin `admin`, { login, password, key }: colleagues who come in by the
+// mails in `mailbox`, each with a second factor of their own, a post, submissions and consent records:
+// { people, consentIds }, as heldBy() reads the site by, the Admin first.
+export async function fill(site, { admin, mailbox }) {
+  const credential = await signIn(site, admin);
+  const colleagues = await Promise.all(COLLEAGUES.map(async (colleague) => {
+    await invites(site, credential, colleague);
+    return comeIn(site, { login: colleague.login, password: `The-password-${colleague.login}-chose-1` }, await linkTo(mailbox, colleague.email));
+  }));
+  await publishes(site, credential, 'Written before the raise');
+  await sendsForm(site, 3);
+  return { people: [admin, ...colleagues], consentIds: await consents(site, 3) };
 }
 
 // What the site holds of what a raise has to keep, but its files, as raise/lib/kept.js compares it:

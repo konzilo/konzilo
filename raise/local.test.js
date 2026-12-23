@@ -30,25 +30,20 @@ import { join, relative } from 'node:path';
 import { after, before, describe, test as nodeTest } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { mailsTo } from '../acceptance/lib/mailbox.js';
 import { freePort } from '../acceptance/lib/taken-port.js';
 import { removeByName } from '../scripts/teardown.js';
 import { makeReleases } from '../server/lib/release.js';
 import { majorOf } from '../src/launcher/pick.js';
 import { commandIn } from './lib/command.js';
-import { consents, heldBy, invites, publishes, sendsForm, until } from './lib/filled.js';
+import { fill, heldBy, publishes, until } from './lib/filled.js';
 import { imagesOff, lostIn } from './lib/kept.js';
-import { comeIn, signIn } from './lib/person.js';
+import { signIn } from './lib/person.js';
 import { pathOf } from './lib/plan.js';
 import { planned, releasesOf } from './lib/releases.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const within = process.env.KONZILO_RAISE_WITHIN === '1';
 const PASSWORD = 'local-only-account-password';
-const COLLEAGUES = [
-  { login: 'erik', name: 'Erik Editor', email: 'erik@example.org', role: 'editor' },
-  { login: 'rut', name: 'Rut Reviewer', email: 'rut@example.org', role: 'reviewer' },
-];
 
 describe('a site on a computer, raised from the release before', () => {
   const work = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-raise-')));
@@ -59,13 +54,14 @@ describe('a site on a computer, raised from the release before', () => {
   let raise;
   let made;
   let releases;
+  let address;
   let konzilo;
   let site;
   let path;
   // What the site holds before the raise, and the people and the consent IDs it is read by.
   let held;
   let images;
-  const known = { people: [], consentIds: [] };
+  let known;
   let pulled = [];
   let standing = true;
   // A test after one that failed says nothing of its own, and is skipped.
@@ -104,11 +100,12 @@ describe('a site on a computer, raised from the release before', () => {
     const version = (one, role) => ({ version: one, role, scan: false });
     made = await makeReleases({ core, name: `konzilo-raise-${process.pid}`, versions: [...(raise.made ? [version(raise.from, raise.made)] : []), version(raise.to.version, raise.to.role)], say });
     releases = await releasesOf({ raise, made, core, work, say });
+    address = await releases.open();
     // What the run pulls goes with it, but not what was here already.
     pulled = [...new Set([...Object.values(releases.images.before), ...Object.values(releases.images.to)])].filter((image) => !isHere(image));
     const ports = {};
     for (const host of ['SITE', 'ADMIN', 'GIT', 'PREVIEW', 'MAIL', 'DEV']) ports[`KONZILO_PORT_${host}`] = String(await freePort());
-    konzilo = commandIn(releases.before.package, { ...ports, KONZILO_STORE: store, KONZILO_RELEASE_ADDRESS: releases.address.address, KONZILO_SIGNING_PUBLIC_KEY: releases.keys.before, KONZILO_VIDEO_SERVICES: 'off' });
+    konzilo = commandIn(releases.before.package, { ...ports, KONZILO_STORE: store, KONZILO_RELEASE_ADDRESS: address.address, KONZILO_SIGNING_PUBLIC_KEY: releases.keys.before, KONZILO_VIDEO_SERVICES: 'off' });
     path = pathOf({ from: raise.from, to: raise.to.version, design: 'own', place: 'computer' });
 
     say(`making the site by Konzilo ${raise.from}, its templates its own, and starting it`);
@@ -121,19 +118,7 @@ describe('a site on a computer, raised from the release before', () => {
 
     say('filling it');
     const key = (await ran(['compose', 'run', '--rm', '--no-deps', '--entrypoint', 'cat', 'code', '/state/account-totp'])).stdout.trim();
-    known.people.push({ login: 'anna', password: PASSWORD, key });
-    const admin = await signIn(site, known.people[0]);
-    for (const colleague of COLLEAGUES) {
-      await invites(site, admin, colleague);
-      const link = await until(`mail to ${colleague.login}`, async () => {
-        const mail = (await mailsTo(at('MAIL'), colleague.email)).find(({ text }) => text.includes('/user/recover_account?code='));
-        return mail && /http\S+\/user\/recover_account\?code=\S+/.exec(mail.text)[0];
-      });
-      known.people.push(await comeIn(site, { login: colleague.login, password: `The-password-${colleague.login}-chose-1` }, link));
-    }
-    await publishes(site, admin, 'Written before the raise');
-    await sendsForm(site, 3);
-    known.consentIds = await consents(site, 3);
+    known = await fill(site, { admin: { login: 'anna', password: PASSWORD, key }, mailbox: at('MAIL') });
     images = running();
     assert.deepEqual(imagesOff({ running: images, before: [], wanted: releases.images.before }), [], `the site runs Konzilo ${raise.from}`);
     held = await everything();
@@ -144,14 +129,14 @@ describe('a site on a computer, raised from the release before', () => {
     if (konzilo) await konzilo(['down', '--volumes', '--timeout', '2'], { cwd: folder }).catch(() => {});
     const left = removeByName({ project: { name, directory: work, env: process.env } });
     if (pulled.length > 0) spawnSync('docker', ['image', 'rm', ...pulled.filter(isHere)], { stdio: 'ignore' });
-    await releases?.address.close();
+    await address?.close();
     made?.remove();
     rmSync(work, { recursive: true, force: true });
     assert.deepEqual(left, []);
   }, { timeout: 300_000 });
 
   test('takes the release, by the path a developer takes', async () => {
-    releases.address.publish(`v${raise.to.version}`);
+    address.publish(`v${raise.to.version}`);
     // The launcher asks the address again ten minutes after it last did.
     rmSync(join(store, 'listed.json'), { force: true });
     if (path.names) {

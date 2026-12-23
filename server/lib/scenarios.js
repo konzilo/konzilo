@@ -34,6 +34,11 @@
 //   timer      the update timer (server/timer.test.js), which no other scenario runs, a release's
 //              run neither, since it waits for the timer's own ticks: a patch taken at once and a
 //              minor in its window, a newer major told of, and the modes
+//   raise      two sites raised from the release before (server/raise.test.js), which a run with no
+//              focus has beside the site test: one on the built-in design, brought back first from
+//              a release that does not come up, and one on a design of its own
+//   raise-within   the same from this checkout's release to the patch after it, the path within a
+//              major, which the release before may not allow
 
 const STAGES = ['install', 'update', 'rollback', 'restore', 'majors', 'rest'];
 
@@ -90,6 +95,13 @@ export const TIMER_TESTS = Object.freeze({
   'the mode off': { on: ['the mode tell'] },
 });
 
+// Each test of the raise's file, by the design of the site it is of, as SITE_TESTS has the site
+// test's: each goes on from the release that the one before it left.
+export const RAISE_TESTS = Object.freeze({
+  'built-in': { 'brought back': { on: [] }, raised: { on: ['brought back'] }, kept: { on: ['raised'] }, saves: { on: ['raised'] } },
+  own: { raised: { on: [] }, kept: { on: ['raised'] }, saves: { on: ['raised'] } },
+});
+
 // Each scenario names the files it runs, the stage of the site test it runs through, and
 // `freshWebServers`: each web server its own stage starts with no data of Caddy's, which then
 // obtains a certificate for every name of its site (server/lib/certificates.js), { site, server,
@@ -97,7 +109,8 @@ export const TIMER_TESTS = Object.freeze({
 // server's data, whatever it takes, and so does a refused one, which changes nothing, and a start
 // of the whole project again; a scenario that starts one anew says so here, or the certificates'
 // count, and release.md's, would not follow it. The live run asks the budgets' site, so it has none
-// of its own. Of the budgets' file, `part` is what a scenario runs, `measures` or `live`.
+// of its own; and the raise's take theirs from the staging CA whatever the run's is, which counts
+// against no limit a release has to keep to. Of the budgets' file, `part` is what a scenario runs, `measures` or `live`.
 export const SCENARIOS = Object.freeze({
   install: { files: ['site'], through: 'install', freshWebServers: [{ site: 'site', server: 'first', what: 'the install of the site, by the line' }] },
   update: { files: ['site'], through: 'update', freshWebServers: [] },
@@ -108,6 +121,8 @@ export const SCENARIOS = Object.freeze({
   budgets: { files: ['budgets'], through: null, part: 'measures', freshWebServers: [{ site: 'budgets', server: 'budgets', what: 'the install of the budgets\' site, by the line' }] },
   live: { files: ['budgets'], through: null, part: 'live', freshWebServers: [] },
   timer: { files: ['timer'], through: null, freshWebServers: [{ site: 'timer', server: 'timer', what: 'the install of the timer\'s site, by the line' }] },
+  raise: { files: ['raise'], through: null, freshWebServers: [] },
+  'raise-within': { files: ['raise'], through: null, freshWebServers: [] },
 });
 
 // The focus `environment` names, KONZILO_SERVER_FOCUS, or null for every scenario.
@@ -119,7 +134,7 @@ export function focusFrom(environment) {
   return focus;
 }
 
-// Whether the focus `focus` leaves out the file `file`, `site`, `budgets` or `timer`, or of it
+// Whether the focus `focus` leaves out the file `file`, `site`, `budgets`, `timer` or `raise`, or of it
 // `part`, a stage of the site test, or the budgets' `measures` or their site's `live` run: false
 // where it runs, else why it is skipped.
 export function outside(focus, file, part) {
@@ -136,12 +151,15 @@ export function outside(focus, file, part) {
 // stages reach, never scanned, being no release: the patch, for the update, the budgets' too, the
 // newer major, out as the restore's line makes the site, for the restore and the majors, and the
 // release after that, which does not come up, for the rollback. The live run updates nothing,
-// and the timer's file has its own. `versions` gives each role's version (server/lib/candidate.js),
+// and the timer's file has its own. A raise goes to the candidate, or, where that is out already, to
+// the newer major, and first to the release that does not come up, all of which a run with no focus
+// makes; within the major, from the candidate to the patch. `versions` gives each role's version (server/lib/candidate.js),
 // and `file`, where given, the one file, `site`, `budgets` or `timer`, that needs them.
 export function wantedReleases({ focus, versions, file = null }) {
   const reaches = (stage) => focus === null || (SCENARIOS[focus].through !== null && STAGES.indexOf(SCENARIOS[focus].through) >= STAGES.indexOf(stage));
   const files = (focus === null ? ['site', 'budgets'] : SCENARIOS[focus].files).filter((one) => file === null || one === file);
   if (files.includes('timer')) return Object.entries(TIMER_VERSIONS).map(([role, version]) => ({ version, role: role === 'this' ? 'candidate' : role, scan: false }));
+  if (files.includes('raise')) return ['candidate', focus === 'raise-within' ? 'patch' : 'major', 'after'].map((role) => ({ version: role === 'candidate' ? versions.this : versions[role], role, scan: false }));
   const site = files.includes('site');
   const measures = files.includes('budgets') && (focus === null || SCENARIOS[focus].part === 'measures');
   return [
