@@ -279,21 +279,51 @@ test('holds no address against a new version that the version in use no longer m
   });
 });
 
-test('holds the addresses against the new version where the version in use cannot say, and asks it only where nothing else is worse', async () => {
-  const addresses = ['/news/feed.xml'];
+// A template that fails once the month has turned makes pages by the clock too, and the new version may
+// be what mends it: no build of the version in use says which addresses are still the site's.
+test('lets the addresses go where the version in use makes no site to compare them with', async () => {
+  const addresses = ['/calendar/december/'];
+  const entry = { addresses, ofContent: [] };
   const unbuilt = { reason: { name: 'failure.not-built', reason: 'the site could not be built' } };
-  for (const now of [built({ worse: [unbuilt], made: null }), `${line({ copied: true })}console.error('konzilo-trial: Error: no lantern'); process.exit(1)`]) {
-    const mute = trialWith({ 'trial build': built({ worse: [{ addresses }] }), web: '', 'now trial build': now });
-    await assert.rejects(mute.trial.build('next', { to: null }), (error) => {
+  // As it fails now though the live site's last build went well, as that build failed too, and as its own
+  // program breaks.
+  for (const now of [built({ worse: [unbuilt], made: null }), built({ made: null }), `${line({ copied: true })}console.error('konzilo-trial: Error: no lantern'); process.exit(1)`]) {
+    const mending = trialWith({ 'trial build': built({ worse: [entry] }), web: '', 'now trial build': now });
+    const said = [];
+    const result = await mending.trial.build('next', { to: null, log: (words) => said.push(words) });
+    assert.deepEqual([result.worse, result.proven, result.made], [[], RESULT.proven, null]);
+    assert.match(said.at(-1), /^the version in use makes no site, so there is nothing to compare the address with, and it is not held against the new version: \/calendar\/december\/$/);
+    // A post's own page, and what else the content gives, are never let go.
+    const losing = trialWith({ 'trial build': built({ worse: [{ addresses: ['/articles/one/', ...addresses], ofContent: ['/articles/one/'] }] }), web: '', 'now trial build': now });
+    await assert.rejects(losing.trial.build('next', { to: null }), (error) => {
       assert.ok(error instanceof TrialFailure, error.stack);
-      assert.deepEqual(error.worse, [{ addresses }]);
+      assert.deepEqual(error.worse, [{ addresses: ['/articles/one/'] }]);
       return true;
     });
+    // An entry that does not say which they are, as another release may give it, falls on the careful
+    // side: every address counts, and the new version is not let through.
+    const unsaid = trialWith({ 'trial build': built({ worse: [{ addresses }] }), web: '', 'now trial build': now });
+    await assert.rejects(unsaid.trial.build('next', { to: null }), (error) => error instanceof TrialFailure && error.worse[0].addresses.length === 1);
   }
-  const more = trialWith({ 'trial build': built({ worse: [{ addresses }, unbuilt], made: null }) });
-  await assert.rejects(more.trial.build('next', { to: null }), TrialFailure);
-  assert.equal(more.asked.length, 1);
-  // One the server ended says nothing of either, so the new version is tried again.
+});
+
+test('asks the version in use of the addresses only where nothing else is worse, and holds all else against the new version whatever that one makes', async () => {
+  const addresses = ['/news/feed.xml'];
+  const post = { file: 'articles/one.md', title: 'One', address: '/articles/one/' };
+  for (const [more, made] of [
+    [{ reason: { name: 'failure.not-built', reason: 'the site could not be built' } }, null],
+    [{ post, missing: true, refusals: [] }, RESULT.made],
+    [{ file: 'settings.json', refusals: [{ file: 'settings.json', reason: 'the setting is not one the site has' }] }, RESULT.made],
+  ]) {
+    const { trial, asked } = trialWith({ 'trial build': built({ worse: [{ addresses }, more], made }), web: '' });
+    await assert.rejects(trial.build('next', { to: null }), (error) => {
+      assert.ok(error instanceof TrialFailure, error.stack);
+      assert.deepEqual(error.worse, [{ addresses }, more]);
+      return true;
+    });
+    assert.deepEqual(asked.filter(({ release }) => release === 'now'), []);
+  }
+  // A build of the version in use that the server ended says nothing, so the new version is tried again.
   const ended = trialWith({ 'trial build': built({ worse: [{ addresses }] }), web: '', 'now trial build': 'process.exit(137)' });
   await assert.rejects(ended.trial.build('next', { to: null }), (error) => error instanceof UpdateRefusal && error.what === 'trial');
 });
