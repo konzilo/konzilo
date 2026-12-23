@@ -10,6 +10,9 @@ import { dirname, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { MODES } from '../src/update/timer-choice.js';
+import { TIMER_SETTINGS, WINDOW } from '../src/update/timer-settings.js';
+
 import { parse } from 'yaml';
 
 import { ARRANGEMENT } from '../src/arrangement.js';
@@ -133,7 +136,7 @@ test('says that the service\'s data holds the data sources, their settings, secr
 // in that table instead. An empty default is said in words, since a code span cannot be empty, and
 // a default within a default is written as a plain `${NAME}`. The table names too the settings of
 // `server.env` that Konzilo's command reads of it, which Compose has no default for, each by the
-// module that reads it.
+// module that reads it, and the update timer's, each with the default the timer takes.
 const COMMAND_READS = Object.freeze({ KONZILO_RELEASE_ADDRESS: 'src/launcher/main.js', COMPOSE_FILE: 'src/site-compose.js' });
 test('names every variable it or the server overlay has a default for in the guide, with that default', () => {
   const defaultsIn = (text) => Object.fromEntries([...text.matchAll(/\$\{([A-Z_]+):?-((?:[^${}]|\$\{[A-Z_]+(?::-)?\})*)\}/g)].map(([, name, value]) => [name, value === '' ? null : value.replaceAll(':-}', '}')]));
@@ -150,7 +153,8 @@ test('names every variable it or the server overlay has a default for in the gui
     assert.ok(Object.hasOwn(server, name), `${name} in the guide`);
     assert.match(read(module), new RegExp(`'server\\.env'\\)[^\\n]*\\.${name}\\b`), `${module} reads ${name} of server.env`);
   }
-  assert.deepEqual(Object.fromEntries(Object.entries(server).filter(([name]) => !Object.hasOwn(COMMAND_READS, name))), Object.fromEntries(Object.entries(defaults).filter(([name]) => !Object.hasOwn(arranged, name))));
+  assert.deepEqual(Object.fromEntries(TIMER_SETTINGS.map((name) => [name, server[name]])), { KONZILO_AUTO_UPDATE: MODES[0], KONZILO_AUTO_UPDATE_WINDOW: WINDOW });
+  assert.deepEqual(Object.fromEntries(Object.entries(server).filter(([name]) => !Object.hasOwn(COMMAND_READS, name) && !TIMER_SETTINGS.includes(name))), Object.fromEntries(Object.entries(defaults).filter(([name]) => !Object.hasOwn(arranged, name))));
   for (const [name, value] of Object.entries(defaults)) if (Object.hasOwn(arranged, name)) assert.equal(arranged[name], value, name);
 });
 
