@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.44.0] – 2026-12-24
+
 ### Added
 
 - A server that the install line prepared updates itself. It asks for new versions of Konzilo every five minutes, and installs each patch at once and each minor between 03:00 and 05:00 in the server's time, the site's files left as they are. A new major it never installs by itself, and below 1.0.0 each minor counts as one, so for now it installs patches alone. The site's Admins get a mail when an update was made, when one failed, with the reason, when the site may be down after one, when something keeps the server from updating, and when a new major is out. `konzilo auto-update tell` has the server only tell of new versions, `konzilo auto-update off` switches the timer off, and `KONZILO_AUTO_UPDATE_WINDOW` in `server.env` sets the hours. A server installed before this version has no such timer, and gets it in two steps. First update the site: by `konzilo update --major 0.44` where it runs on the built-in templates and follows no repository, else by `konzilo update` once its developer has named `0.44` in its files. Then run this version's install line again, as the Compose guide gives it, which leaves the site's files, data and settings as they are. No update renews what that line put on the server itself: a mail says when the timer needs the line run again, and `konzilo auto-update` when the `konzilo` command does. (ADR 0013)
