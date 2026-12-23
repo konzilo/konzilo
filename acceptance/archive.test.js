@@ -50,8 +50,9 @@ import { totp } from '../src/totp.js';
 import { sourcePost } from '../tests/lib/intake.js';
 import { secretsInFile } from '../tests/lib/secrets.js';
 import { reported } from './lib/editor.js';
+import { choosesOwn } from './lib/first-password.js';
 import { mailsTo } from './lib/mailbox.js';
-import { makeSite, newSiteIn, openEditor, seeded, signIn, signInOf, siteIn, usedCode } from './lib/site.js';
+import { makeSite, newSiteIn, openEditor, seeded, signIn, signInOf, siteIn } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const version = (key) => execFileSync(join(core, 'scripts/versions'), [key], { encoding: 'utf8' }).trim();
@@ -896,29 +897,7 @@ describe('the archive', () => {
     const session = await openEditor('chromium', third);
     let key;
     try {
-      const button = session.page.getByRole('button', { name: /Forgejo/ });
-      await button.waitFor();
-      // Safari opened no popup for a click right after a load (ADR 0007).
-      await session.page.waitForTimeout(1000);
-      const [popup] = await Promise.all([session.context.waitForEvent('page'), button.click()]);
-      await popup.locator('#user_name').waitFor();
-      await popup.locator('#user_name').fill('anna');
-      await popup.locator('#password').fill(first_);
-      await popup.locator('#password').press('Enter');
-      await popup.waitForURL(/change_password/, { timeout: 30_000 }).catch(async () => assert.fail(`at ${popup.url()}: ${(await popup.locator('body').innerText()).slice(0, 1500)}`));
-      await popup.locator('input[name=retype]').waitFor({ timeout: 30_000 }).catch(async () => assert.fail(`at ${popup.url()}: ${(await popup.locator('body').innerText()).slice(0, 1500)}`));
-      await popup.locator('input[name=password]').fill(ANNA_OWN);
-      await popup.locator('input[name=retype]').fill(ANNA_OWN);
-      await popup.locator('input[name=retype]').press('Enter');
-      await popup.waitForURL((url) => !url.pathname.includes('change_password'), { timeout: 30_000 });
-      await popup.goto(`${third.origin.git}/user/settings/security/two_factor/enroll`);
-      key = /Or enter the secret: ([A-Z2-7]+)/.exec(await popup.content())?.[1];
-      assert.ok(key, `Forgejo shows the key to enrol with: ${(await popup.locator('body').innerText()).slice(0, 1500)}`);
-      const code = totp(key);
-      usedCode('anna', code);
-      await popup.locator('input[name=passcode]').fill(code);
-      await popup.locator('input[name=passcode]').press('Enter');
-      await popup.waitForURL(`${third.origin.git}/user/settings/security`, { timeout: 30_000 });
+      key = await choosesOwn(session, third, { login: 'anna', first: first_, password: ANNA_OWN });
       assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await session.browser.close();

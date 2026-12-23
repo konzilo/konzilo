@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 
 import { takeTurn } from '../../scripts/turn.js';
 import { runFiles } from './files.js';
-import { timerOf } from './record.js';
+import { duration, span, timerOf } from './record.js';
 
 // Where the export leaves the archive, beside the invocation's `releases`, as makeReleases() and
 // handedReleases() give them (server/lib/release.js, server/lib/candidate.js).
@@ -47,4 +47,17 @@ export async function thenExit(before, { file, folder, signal, say, out, run = n
   } finally {
     held.release();
   }
+}
+
+// A line of what the exit test came to, `exit` as thenExit() gives it, with the time its halves took by
+// the run's marks, `marks`, and what it waited for this machine's turn, which is none of either's.
+export function exitLine(exit, marks) {
+  if (exit === null) return 'the exit test: never come to, so nothing says that a site can leave its server';
+  const took = (file, part) => marks.filter((mark) => mark.mark === 'step' && mark.file === file && mark.part === part);
+  const [exported, waited, imported] = [took('budgets', 'export'), took('exit', 'wait'), took('exit', 'import')];
+  const halves = [
+    exported.length > 0 && `the export ${duration(span(exported))}`,
+    imported.length > 0 && `the import on this machine ${duration(span(imported))}`,
+  ].filter(Boolean).join(' and ');
+  return `the exit test: ${exit ? 'passed' : 'failed'}${halves ? `, ${halves}` : ''}${waited.length > 0 ? `, after a wait of ${duration(span(waited))} for the machine's turn` : ''}`;
 }

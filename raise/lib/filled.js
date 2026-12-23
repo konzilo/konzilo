@@ -91,7 +91,7 @@ async function consentOf(site) {
 const fromThePage = ({ origin }) => ({ origin: origin.site, 'sec-fetch-site': 'same-origin' });
 
 // Makes `count` consent records, as visitors who accept everything on the site's own pages: their IDs.
-async function consents(site, count) {
+export async function consents(site, count) {
   const { revision, categories } = await consentOf(site);
   const accepted = (names) => Object.fromEntries(names.map((name) => [name, true]));
   const ids = Array.from({ length: count }, () => randomUUID());
@@ -108,7 +108,7 @@ async function consents(site, count) {
 const FORM = 'contact';
 
 // Sends the site's contact form `count` times, as a visitor who takes the time a person takes.
-async function sendsForm(site, count) {
+export async function sendsForm(site, count) {
   const address = `${site.origin.site}/_konzilo/forms/${FORM}`;
   const { token } = await json(site, `${address}/token`, { headers: fromThePage(site) });
   await wait(4000);

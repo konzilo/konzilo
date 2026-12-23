@@ -44,11 +44,17 @@
 // nothing red (server/lib/installed-browsers.js). It removes the server and its names whatever
 // happened.
 //
+// Before the update, while the site runs the candidate, it takes the site off the server for the exit
+// test, exported scrubbed by its owner's own command, which costs no server and no certificate more;
+// the import on this machine comes once the server is gone (server/lib/leaving.js,
+// server/exit.test.js).
+//
 //   npm run server                                  with server/site.test.js, the demo content
 //   KONZILO_TEST_ARTICLES=1000 npm run server       at a release (docs/agents/release.md)
 //   npm run server -- --focus budgets               its measures alone, a focused check, which
 //                                                   certifies no release
 //   npm run server -- --focus live                  the live run alone, on a server of any type
+//   npm run server -- --focus exit                  the exit test alone, on a server of any type
 //
 // with the environment server/site.test.js says, KONZILO_TEST_CA=production among it at a release.
 // It writes the content on this machine while its server is made, named and reached, and installs
@@ -66,6 +72,7 @@ import { fileURLToPath } from 'node:url';
 
 import { standInMail } from '../acceptance/lib/own-server.js';
 import { freePort } from '../acceptance/lib/taken-port.js';
+import { fetchBy } from '../raise/lib/fetch-by.js';
 import { brokenBudget, budgetReport, readBudgets, serverBudgets } from '../scripts/budgets.js';
 import { givenRun } from '../scripts/gate-report.js';
 import { majorOf } from '../src/launcher/pick.js';
@@ -74,8 +81,10 @@ import { serverBrowsers } from './lib/browsers.js';
 import { handedReleases, inputOf, THIS, VERSIONS } from './lib/candidate.js';
 import { siteNames } from './lib/certificates.js';
 import { budgetContent } from './lib/content.js';
+import { archiveFolder } from './lib/exit-run.js';
 import { askInstalled, installedLine, unaskedWhy } from './lib/installed-browsers.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
+import { leave } from './lib/leaving.js';
 import { cameThrough, copyFor, leftOutLine, markThrowaway, outsideLines, PARTS, runPart } from './lib/live-part.js';
 import { heldBy, lookupsLine, lookupsOf } from './lib/lookups.js';
 import { asOwner, compose, COMPOSE, install, PLACES, reached, upload } from './lib/prepare.js';
@@ -92,10 +101,10 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
 const focus = focusFrom(process.env);
-// The budgets of the content measured, and the server type they were set on. The live run by itself
-// measures none of them, so its site has the demo content alone, on a server of whichever type the
-// lab gives.
-const wanted = serverBudgets(readBudgets(), { ...process.env, ...(focus === 'live' ? { KONZILO_TEST_ARTICLES: '' } : {}) });
+// The budgets of the content measured, and the server type they were set on. The live run and the
+// exit test by themselves measure none of them, so their site has the demo content alone, on a server
+// of whichever type the lab gives.
+const wanted = serverBudgets(readBudgets(), { ...process.env, ...(outside(focus, 'budgets', 'measures') ? { KONZILO_TEST_ARTICLES: '' } : {}) });
 const unmeasured = outside(focus, 'budgets', 'measures') || wanted.unmeasured || false;
 const TYPE = unmeasured ? null : wanted.type;
 
@@ -416,6 +425,18 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     taken('firstByteMilliseconds', measured.firstByteMilliseconds, times.length, 21);
     holds('firstByteMilliseconds');
   }, { timeout: 2_400_000 });
+
+  // The exit test's first half (server/lib/leaving.js), once the site is measured and while it runs
+  // the candidate, which imports the archive.
+  test('gives whoever leaves the whole site, scrubbed, by its owner\'s own command', { skip: outside(focus, 'budgets', 'exit') }, () => timer.time('export', 'for leaving', () => leave({
+    site: { origin: Object.fromEntries(['site', 'admin', 'git'].map((host) => [host, `https://${names[host]}`])), get: fetchBy(ask), repository: `${SITE}/source` },
+    remote,
+    credential: `token ${token}`,
+    person: ADMIN.login,
+    version: THIS,
+    into: archiveFolder(releases),
+    say,
+  })), { timeout: 2_400_000 });
 
   // The site is as it was at the last build, so the first build after the switch takes the trial's
   // pages over.

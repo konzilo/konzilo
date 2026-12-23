@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { exitLine } from '../server/lib/exit-run.js';
+
 const module = new URL('../server/lib/exit-run.js', import.meta.url).href;
 const BEFORE = { counts: { passed: 3, failed: 0, skipped: 1 }, success: true, first: null, held: null };
 
@@ -107,4 +109,17 @@ test('stops waiting for the turn when the run is stopped, and starts nothing', a
   assert.ok(Date.now() - began < 10_000);
   assert.deepEqual(happened, ['asked for the turn']);
   assert.deepEqual([given.success, given.exit], [false, null]);
+});
+
+test('says at the end of the run what the exit test came to, the wait for the turn apart from its own time', () => {
+  const marks = [
+    { mark: 'step', file: 'budgets', part: 'export', step: 'for leaving', begun: 0, ms: 60_000, ok: true },
+    { mark: 'step', file: 'exit', part: 'wait', step: 'the turn', begun: 0, ms: 3_600_000, ok: true },
+    { mark: 'step', file: 'exit', part: 'import', step: 'the import', begun: 0, ms: 90_000, ok: true },
+    { mark: 'step', file: 'exit', part: 'import', step: 'the start', begun: 90_000, ms: 90_000, ok: true },
+    { mark: 'step', file: 'exit', part: 'cleanup', step: 'removal', begun: 180_000, ms: 6000, ok: true },
+  ];
+  assert.equal(exitLine(true, marks), 'the exit test: passed, the export 1.0 min and the import on this machine 3.0 min, after a wait of 60.0 min for the machine\'s turn');
+  assert.equal(exitLine(false, marks.slice(0, 1)), 'the exit test: failed, the export 1.0 min');
+  assert.equal(exitLine(null, []), 'the exit test: never come to, so nothing says that a site can leave its server');
 });
