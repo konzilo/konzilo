@@ -28,7 +28,8 @@ const HOSTS = ['example.org'];
 // A server's site that runs IN_USE, NEWER out, whose containers do not come up while `site.full`
 // says so, the backup not taken in again either; `moves`: whether NEWER moves the site's data.
 // `site.up`: the release its containers are of, or null, and `site.lacks` what of it is not up, each
-// a phrase, or { said, again } where Docker does not start it again by itself.
+// a phrase, or { said, again } where Docker does not start it again by itself; `site.down`: the services
+// that are down before an update.
 // `steps`: each time it was stopped, started or restored. at() runs a tick `minute` minutes into
 // 2026-12-23, and gives the mails it sent, by their subjects.
 function given(t, { moves = false } = {}) {
@@ -61,7 +62,7 @@ function given(t, { moves = false } = {}) {
       await onCopied();
       return { worse: [], made: null, proven: null, times: {} };
     }, handOver: async () => {}, lost: async () => [], holdSaves: async () => ({ broken: async () => false, end: async () => {} }) },
-    backup: async () => ({ destination: 1, snapshot: 'f'.repeat(64), said: [] }), forget() {},
+    backup: async () => ({ destination: 1, snapshot: 'f'.repeat(64), said: [] }), forget() {}, removeLeftArchive() {},
     startBuilder: () => {
       steps.push('builder');
       site.onBuilder?.();
@@ -82,7 +83,7 @@ function given(t, { moves = false } = {}) {
       if (site.full) throw new Error('restic: no space left on device');
       return {};
     }),
-    failing: () => [], notUp: async (core) => (site.up === core ? site.lacks : ['editors has not started']).map((one) => (one.said ? one : { said: one, again: false })), runs: () => site.up !== null,
+    down: () => site.down ?? [], failing: () => [], notUp: async (core) => (site.up === core ? site.lacks : ['editors has not started']).map((one) => (one.said ? one : { service: one.split(' ')[0], said: one, again: false })), runs: () => site.up !== null,
     webStopped: () => [], openedSince: () => null, restoreUnfinished: () => restoreUnfinished(live),
     unfinishedUpdate: () => mark, markUpdate: (state) => { mark = state; }, unmarkUpdate: () => { mark = null; },
   };
@@ -184,6 +185,20 @@ test('takes a site that is whole again by itself, a slow container up at last, a
     assert.deepEqual([marked(), site.up, site.inUse, count('stop')], [null, NEWEST, NEWEST, 1]);
     assert.deepEqual(failures.map(({ version }) => version), [NEWER], 'the release that failed is not tried again');
   }
+});
+
+test('takes the release that mends a site which never had a build, though the one before it did not', async (t) => {
+  const { site, failures, over, marked } = given(t);
+  const lacks = ['builder stopped with status 1'];
+  Object.assign(site, { lacks, down: ['builder'] });
+  site.onUp = (core) => {
+    Object.assign(site, { up: core, lacks: core === NEWEST ? [] : lacks });
+    if (core !== NEWEST) throw new Error('docker compose up failed (1): container acme-builder-1 exited (1)');
+  };
+  assert.deepEqual(await over(0, 60), [{ minute: 0, mail: UNDONE }]);
+  assert.deepEqual([marked(), site.inUse, failures.map(({ version }) => version)], [null, IN_USE, [NEWER]]);
+  site.releases = [NEWEST, NEWER, IN_USE];
+  assert.deepEqual((await over(60, 120)).map(({ mail }) => mail), ['example.org now runs Konzilo 1.4.4']);
 });
 
 test('takes a site Docker brought up whole after a restart of the server in the middle of bringing the version before back as it is, and tells that the update was undone', async (t) => {

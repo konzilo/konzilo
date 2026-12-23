@@ -99,7 +99,8 @@ const USAGES = {
          /srv/konzilo/updates on a server the install line prepared, which only the account
          reads, and which goes once the update has passed; takes the files, starts the new
          version, and waits until each host that answered before answers again. Where the new
-         version moves the site's data, what people save meanwhile waits, about a minute.
+         version moves the site's data, what people save meanwhile waits, half a minute on a small
+         site and some minutes on a large one.
          Where the new version does not come up, it brings the previous files and release back
          together, with the backup where Forgejo's or the service's data had moved forward, and
          says what failed; and where an update was stopped before it had passed, or bringing the
@@ -109,9 +110,9 @@ const USAGES = {
          restore passes over it. It exits 0 where it updated the site or found it up to date,
          which its standard output tells apart, updated or up to date, 1 where it refused, having
          changed nothing, 2 where it was asked wrongly, 3 where the new version did not come up
-         and the previous one runs again, 4 where bringing the previous one back failed too, or the
-         server's disk filled as the site was switched, and 5 where the new version failed its
-         trial, the site as it was.`,
+         and the previous one runs again, 4 where bringing the previous one back failed too, or a
+         fault of the server's own, such as a full disk, ended it as the site was switched, and 5
+         where the new version failed its trial, the site as it was.`,
   },
   'auto-update': {
     lines: ['konzilo auto-update [take|tell|off]', 'konzilo auto-update run'],

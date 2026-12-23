@@ -41,7 +41,8 @@ describe('the browsers a computer has', () => {
   });
 });
 
-describe('Safari\'s driver', () => {
+// What tells the person's own Safari from a driven one is what macOS says of it.
+describe('Safari\'s driver', { skip: process.platform === 'darwin' ? false : 'Safari is on a Mac alone' }, () => {
   let folder;
   // The stand-in for Safari's own program, which no other process has.
   let safari;

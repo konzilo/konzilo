@@ -47,7 +47,7 @@
 // ended, as its help says.
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { constants } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -78,7 +78,8 @@ import { bySsh, gitOf, holdsCredentials, NAMED } from './site-git.js';
 import { askedFirst, bringBack, hasMoved, letGoOf, lostOf, noteDown, noteFailed, partsSaid, restoreLeft, resumeUpdate, shownBackup, untilAnswered } from './stopped-update.js';
 import { isFull } from '../trial/room.js';
 import { stepTimes, trialOn } from './trial.js';
-import { containersIn, stateSaid, untilUp } from './up.js';
+import { containersIn, hasFailed, stateSaid, untilUp } from './up.js';
+import { ownArchive, removeLeftArchive, strikeOwnArchive } from './update-archive.js';
 import { forgetUnfinishedUpdate, markUpdate, unfinishedUpdate } from './update-mark.js';
 import { endOf } from './whole-again.js';
 import { cosignImage, onLoopback, pinsFrom, verifyImages } from '../core-signatures.js';
@@ -133,21 +134,28 @@ export function backupTaken(done) {
   }
   const took = state.destinations.filter(({ failing, last }) => !failing && last?.snapshot);
   const said = state.destinations.filter((one) => !took.includes(one)).map(({ number, destination, failing }) => `destination ${number}, ${destination}, ${failing?.message ?? 'took no snapshot'}`);
-  if (took.length === 0) throw new UpdateRefusal(`no backup destination took the backup, so nothing is updated: ${said.join('; ')}`, { what: 'backup' });
+  // The server's own disk ends the archive before any destination is asked for it, by Node's words or
+  // SQLite's alone, and a destination's or restic's own disk by restic's.
+  const isOwn = state.destinations.every(({ failing }) => /^(?:ENOSPC\b|database or disk is full)/.test(failing?.message ?? ''));
+  if (took.length === 0) throw new UpdateRefusal(`no backup destination took the backup, so nothing is updated: ${said.join('; ')}`, { what: isOwn ? 'room' : 'backup' });
   const withoutRelease = lines.findLast((line) => line.startsWith(`${BACKUP_SAYS}${ARCHIVE_WITHOUT_RELEASE}`))?.slice(`${BACKUP_SAYS}${ARCHIVE_WITHOUT_RELEASE}`.length) ?? null;
   return { destination: took[0].number, snapshot: took[0].last.snapshot, said, withoutRelease };
 }
 
-// The services of the project that did not come up, as `docker compose ps` lists them, each with
-// the last line its log says: [{ service, said }].
-function failingOf(docker) {
-  let listed = [];
+// The containers of the project that failed, as `docker compose ps` lists them, none where it says
+// nothing.
+function failedOf(docker) {
   try {
-    listed = containersIn(docker.compose('ps', '--all', '--format', 'json'));
+    return containersIn(docker.compose('ps', '--all', '--format', 'json')).filter(hasFailed);
   } catch {
     return [];
   }
-  return listed.filter(({ State, ExitCode, Health }) => (State === 'exited' && ExitCode !== 0) || State === 'restarting' || Health === 'unhealthy' || State === 'dead').map((container) => {
+}
+
+// The services of the project that did not come up, each with the last line its log says:
+// [{ service, said }].
+function failingOf(docker) {
+  return failedOf(docker).map((container) => {
     const { Service } = container;
     let last = '';
     try {
@@ -208,7 +216,7 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     git,
     docker: current,
     // The trial of an update beside the live site (trial.js).
-    trial: trialOn({ folder, current, projectAt, git, archive: archives }),
+    trial: trialOn({ folder, current, projectAt, git }),
     server: settings !== null,
     address,
     // The file of the key the release's files and images are checked against, where it is another
@@ -305,6 +313,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     // no other container is touched, whatever has changed in the settings since.
     startBuilder: (at) => projectAt(at).compose('up', '--detach', '--no-deps', '--no-recreate', 'builder'),
     failing: (at = core) => failingOf(projectAt(at)),
+    // The services of the site that are down as it runs, by their names.
+    down: () => failedOf(current).map(({ Service }) => Service),
     // What of the release in `at` is not up, as up.js gives it, nothing where the site runs on it:
     // where `since` is given, the moment the site's files moved, with the programs that read them.
     async notUp(at, { since = null, within } = {}) {
@@ -327,17 +337,17 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     // A backup to each of the site's backup destinations, or to `to` alone, by the backup's own
     // program in its container, as `now` takes it, which lets go of no snapshot there, since one of
     // the same day may be what the site is to be brought back from: { destination, snapshot, said,
-    // withoutRelease }, as backupTaken() gives it. Where the site names no destination, a whole archive of the site,
-    // unlocked, in `updates` beside the site's folder, a folder only the account reads, mode 700
-    // whatever it was, as a file only the account reads: { file, withoutRelease }, the last, where
-    // the export left out the release in use, why, else null.
+    // withoutRelease }, as backupTaken() gives it. Where the site names no destination, a whole
+    // archive of the site, unlocked, in `updates` beside the site's folder, which only the account
+    // reads, as a file only the account reads, noted as the update's own (update-archive.js):
+    // { file, withoutRelease }, the last, where the export left out the release in use, why, else
+    // null.
     async backup(log, { to = null } = {}) {
       if (archives) {
-        const updates = join(dirname(folder), 'updates');
-        mkdirSync(updates, { recursive: true, mode: 0o700 });
-        chmodSync(updates, 0o700);
-        log(`the site names no backup destination, so the backup is a whole archive of it, unlocked, in ${updates}, which only the account reads, and which goes once the update has passed`);
-        const { file, withoutRelease = null } = await exportArchive({ folder, file: `${updates}/`, holds: ['site', 'release'], kind: 'whole', lock: null, docker: current, log });
+        const made = new Date();
+        const own = ownArchive(folder, { site: current.project().site, made });
+        log(`the site names no backup destination, so the backup is a whole archive of it, unlocked, in ${dirname(own)}, which only the account reads, and which goes once the update has passed`);
+        const { file, withoutRelease = null } = await exportArchive({ folder, file: own, made, holds: ['site', 'release'], kind: 'whole', lock: null, docker: current, log });
         chmodSync(file, 0o600);
         return { file, withoutRelease };
       }
@@ -356,7 +366,11 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     updateMark: updateMarkOf(folder),
     // Marks an update begun, `state` what bringing the previous version back needs, beside the
     // site's folder, in a file only the account reads, written whole.
-    markUpdate: (state) => markUpdate(folder, state),
+    markUpdate: (state) => {
+      markUpdate(folder, state);
+      // From here on the mark names the archive.
+      strikeOwnArchive(folder);
+    },
     unmarkUpdate: () => forgetUnfinishedUpdate(folder),
     // Lets go of the images of releases that no site here needs any more (old-images.js).
     removeOldImages: (log) => removeOldImages({ store, docker: current, log }),
@@ -376,12 +390,23 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     // Lets go of `backup` where the update kept it: an archive goes, and a snapshot stays at its
     // destination, which its level lets go of in time.
     forget: (backup) => {
-      if (backup.file) rmSync(backup.file, { force: true });
+      if (!backup.file) return;
+      rmSync(backup.file, { force: true });
+      strikeOwnArchive(folder);
+    },
+    // Lets go of the archive an update left that was stopped before its mark named it, and says so.
+    removeLeftArchive(log) {
+      const file = removeLeftArchive(folder, { named: unfinishedUpdate(folder)?.backup?.file });
+      if (file) log(`removed ${file}, the archive of the site an update that was stopped had left, which held every secret of it`);
     },
   };
 }
 
 const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+
+// Lets go of the archive an update left that was stopped before its mark named it, on the server of
+// `server`, which goes on where that fails.
+const letGoOfLeft = (server, log) => noteDown(() => server.removeLeftArchive(log), 'the archive of the site an update that was stopped left could not be removed, and holds every secret of the site', log);
 
 // The major the site's files at `commit` name, as engines.konzilo in their package.json, by
 // `server`'s Git, or a refusal that says why none is.
@@ -408,10 +433,11 @@ export async function startSite(server, { log = () => {}, replace = false } = {}
   if (unfinished) throw new UpdateRefusal(unfinishedSaid('the site is not started', unfinished));
   // Nothing of a trial's stands in the way of a start.
   noteDown(() => server.trial.clear(), 'what the trial of an update that was stopped left could not be removed, which the next konzilo update does', log);
+  letGoOfLeft(server, log);
   const resumed = await resumeUpdate(server, { log, command: 'konzilo start', replace });
   if (resumed?.finished) return { release: resumed.state.version };
   if (resumed) {
-    await bringBack(server, resumed.state, { log, loses: true, resetsFiles: resumed.resetsFiles, opening: resumed.opening, closing: (text) => log(text) });
+    await bringBack(server, resumed.state, { log, command: 'konzilo start', resetsFiles: resumed.resetsFiles, opening: resumed.opening, closing: (text) => log(text) });
     return { release: resumed.state.inUse };
   }
   const files = await checkImages(server, { log });
@@ -507,7 +533,9 @@ export async function updateSite(server, { tidy = true, ...options } = {}) {
     return done;
   } catch (error) {
     ended = error instanceof TrialFailure || (error instanceof UpdateFailure && error.broughtBack);
-    throw await endOf(server, error);
+    const end = await endOf(server, error);
+    if (end.cause && end !== error) options.log?.(end.cause.stack);
+    throw end;
   } finally {
     if (ended && tidy) server.removeOldImages(options.log ?? (() => {}));
   }
@@ -523,6 +551,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
   } catch (error) {
     throw new UpdateRefusal(`what the trial of an update that was stopped left could not be removed, so nothing is updated: ${lastWords(error)}`, { what: 'trial' });
   }
+  letGoOfLeft(server, log);
   const resumed = await resumeUpdate(server, { log, command: 'konzilo update', replace }).catch((error) => {
     if (error instanceof UpdateRefusal) error.what ??= 'unfinished';
     throw error;
@@ -534,7 +563,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
   }
   if (resumed) {
     const { version, failed } = resumed.state;
-    await bringBack(server, resumed.state, { log, loses: true, resetsFiles: resumed.resetsFiles, opening: resumed.opening, closing: (text) => {
+    await bringBack(server, resumed.state, { log, command: 'konzilo update', resetsFiles: resumed.resetsFiles, opening: resumed.opening, closing: (text) => {
       throw new UpdateFailure(`${resumed.opening}. ${text}. ${failed ? `konzilo update tries Konzilo ${version} again, unless a newer release of its major is out by then` : `Run konzilo update again to take Konzilo ${version}`}`, { broughtBack: true });
     } });
   }
@@ -638,7 +667,9 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
     throw error;
   }
 
-  const before = { data: server.dataVersions(), hosts: await server.answering() };
+  // What is down already, such as the builder of a site no design of which has built yet, is not the
+  // update's doing, wherever it ends.
+  const before = { data: server.dataVersions(), hosts: await server.answering(), down: server.down() };
   // The hosts that did not answer before the update, such as where a name does not lead here yet,
   // which no check after it could tell from a failed start.
   const silent = server.hosts().filter((name) => !before.hosts.includes(name));
@@ -757,8 +788,13 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
   // brought back at the next start or update.
   async function switchOver() {
     const asked = [...(releaseOnly ? ['--release-only'] : []), ...(major ? ['--major', major] : []), ...(repository ? ['--repository', repository] : [])];
-    const state = { at, from, to, inUse, version, data: before.data, hosts: before.hosts, backup, moved, repository: Boolean(repository), asked, proven };
-    server.markUpdate(state);
+    const state = { at, from, to, inUse, version, data: before.data, hosts: before.hosts, down: before.down, backup, moved, repository: Boolean(repository), asked, proven };
+    try {
+      server.markUpdate(state);
+    } catch (error) {
+      letGo();
+      throw error;
+    }
     try {
       if (moved) {
         log(writing ? `the site's package.json names ${major} in a commit of its own, ${to.slice(0, 8)}` : `taking the site's files at ${to.slice(0, 8)}`);
@@ -801,24 +837,20 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
     // What people saved since the last backup is lost where the previous version cannot read the data
     // it lies in, so where they may have saved, that waits for a person's word, on what runs of the
     // new version, which the next command finishes the update on where it is up by then.
-    const asking = { opening, command: 'konzilo update', down: failed };
-    const heldTo = await heldAll();
-    if (!replace && !heldTo && (hold !== null || hasMoved(server, state))) askedFirst(server, { ...state, unheld: true }, { ...asking, left: 'The site is left as it stands' });
+    const command = 'konzilo update';
+    if (!replace && !(await heldAll()) && (hold !== null || hasMoved(server, state))) askedFirst(server, { ...state, unheld: true }, { opening, command, down: failed, left: 'The site is left as it stands' });
     log(`bringing Konzilo ${inUse}, at ${from.slice(0, 8)}, back`);
     noteFailed(server, version, log, { files: to, why: failed.join('; ') });
     state.failed = true;
     noteDown(() => server.markUpdate(state), `that Konzilo ${version} did not come up could not be marked, so where this is stopped, a later start asks whether it is up`, log);
     // Once the new version is stopped nobody can save, and the hold lies in a volume the backup's
     // taking in again makes anew.
-    const down = async (stopped) => {
-      const unheld = hold !== null && !(await heldAll());
+    const held = async () => {
+      const stood = await heldAll();
       await letSave();
-      if (!unheld || replace) return;
-      const marked = { ...state, ...stopped, unheld };
-      server.markUpdate(marked);
-      askedFirst(server, marked, { ...asking, down: null, left: 'The new version is stopped, and nothing else is changed' });
+      return stood;
     };
-    return bringBack(server, state, { log, opening, next, down, loses: !heldTo, closing: (text) => {
+    return bringBack(server, { ...state, unheld: !replace }, { log, opening, command, next, held, closing: (text) => {
       throw new UpdateFailure(`${opening}. ${text}`, { broughtBack: true });
     } });
   }

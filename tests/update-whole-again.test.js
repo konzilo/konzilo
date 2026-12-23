@@ -49,6 +49,20 @@ test('ends an update by a person whose version before runs again, its files back
   assert.equal(await given({ stopped: true, failed: true, backIn: { moved: ['forgejo'], done: true } }, { up: '1.4.2' }).end(), '1.4.2');
 });
 
+test('takes the version before for whole where all that is down was down before the update, and says so, but never the new one', async () => {
+  const LACKING = async () => [{ service: 'builder', said: 'builder stopped with status 1', again: true }];
+  const back = given({ stopped: true, unmoved: true, down: ['builder'] }, { up: '1.4.2', notUp: LACKING });
+  const said = [];
+  assert.equal(await back.looks(), true);
+  assert.equal(await back.end({ start: true, log: (line) => said.push(line) }), '1.4.2');
+  assert.deepEqual([back.did, back.marked()], [['failed 1.4.3 true'], false]);
+  assert.match(said.at(-1), /runs again: every container of it is up but for what was down before the update and still is \(builder stopped with status 1\), each host/);
+  const other = given({ stopped: true, unmoved: true, down: ['preview'] }, { up: '1.4.2', notUp: LACKING });
+  assert.deepEqual([await other.end(), other.marked()], [null, true]);
+  const finished = given({ down: ['builder'] }, { up: '1.4.3', head: TO, notUp: LACKING });
+  assert.deepEqual([await finished.end(), finished.marked()], [null, true]);
+});
+
 test('finishes one whose new version is up, the programs that read the site\'s files made since, unless it lost a post', async () => {
   const up = given({ repository: true, proven: ['news/12'] }, { up: '1.4.3', head: TO });
   assert.equal(await up.end(), '1.4.3');

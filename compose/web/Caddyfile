@@ -81,9 +81,10 @@ import hosts_{$KONZILO_WEB_HTTPS:off}
 # as a save, waits while the backup holds the saves, as the web server's own check below tells it
 # each second, for the seconds the backup takes a consistent point of the site, which it bounds
 # well under the minute and a half a request waits here, and then goes through, so that no save
-# fails for a backup (ADR 0099), and while an update that moves the site's data holds them, about a
-# minute (ADR 0013); every other request goes at once. A host's block names what
-# writes, `@konzilo_write`, since a snippet's matcher would be named again in each place it is put.
+# fails for a backup (ADR 0099), and while an update that moves the site's data holds them, which on
+# a large site may take longer, so that a save fails and is made again, as the editor says (ADR
+# 0013); every other request goes at once. A host's block names what writes, `@konzilo_write`, since
+# a snippet's matcher would be named again in each place it is put.
 (forgejo_proxy) {
 	reverse_proxy @konzilo_write {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
 		header_up -X-Real-IP

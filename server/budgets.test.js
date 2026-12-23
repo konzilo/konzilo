@@ -23,9 +23,10 @@
 //
 // and reports each beside its limit. Last, it updates the site to the newer major after the candidate
 // by `konzilo update --major`, whose trial builds all of that content beside the live site, and which
-// holds what people save while it moves the site's data (ADR 0013), and records how long each step
-// took, that hold among them, and the most disk and memory the trial did, which no budget holds
-// (server/lib/update-steps.js). Around each sample of each measure, outside its time, it reads
+// holds what people save while it moves the site's data (ADR 0013), a post saved while the trial builds,
+// as on a site people work on, so that the new version makes its first build anew within that hold; and
+// it records how long each step took, that hold among them, and the most disk and memory the trial
+// did, which no budget holds (server/lib/update-steps.js). Around each sample of each measure, outside its time, it reads
 // what each container's cgroup says of it, the processor it took, in how many periods its ceiling
 // held it back and for how long, its memory peak and any memory killed, and the server's swap
 // (server/lib/readings.js), into the run's record, so that a ceiling can be judged by how much it
@@ -86,7 +87,7 @@ import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, forgejoApi, removedOnce, together, until, wait } from './lib/run.js';
 import { focusFrom, outside, wantedReleases } from './lib/scenarios.js';
 import { buildOf, pushContent, sendContent } from './lib/source.js';
-import { noteUpdate, watchTrial } from './lib/update-steps.js';
+import { noteUpdate, trialCopied, watchTrial } from './lib/update-steps.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
@@ -315,16 +316,23 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     }
   }, { timeout: 600_000 });
 
+  // The article the saves change, with the line `marker` more: what saves it, by `message`, once it is
+  // called.
+  const adding = async (marker, message) => {
+    const { sha, content } = await api('GET', `/repos/${SITE}/source/contents/${saved.path}?ref=main`);
+    const text = `${Buffer.from(content, 'base64').toString('utf8').trimEnd()}\n\n${marker}\n`;
+    return () => api('POST', `/repos/${SITE}/source/contents`, { branch: 'main', message, files: [{ operation: 'update', path: saved.path, sha, content: Buffer.from(text).toString('base64') }] });
+  };
+
   test('holds the save to the public page to its budget', { skip: unmeasured }, async () => {
     const times = [];
     for (let n = 1; n <= 3; n += 1) {
       const marker = `Saved by the measure ${n} of ${lab.label}.`;
-      const { sha, content } = await api('GET', `/repos/${SITE}/source/contents/${saved.path}?ref=main`);
-      const text = `${Buffer.from(content, 'base64').toString('utf8').trimEnd()}\n\n${marker}\n`;
+      const save = await adding(marker, `Save ${n} of the budgets' measure`);
       const before = await reading();
       const lookedUpBefore = lookups.marks.length;
       const begun = performance.now();
-      const { commit } = await api('POST', `/repos/${SITE}/source/contents`, { branch: 'main', message: `Save ${n} of the budgets' measure`, files: [{ operation: 'update', path: saved.path, sha, content: Buffer.from(text).toString('base64') }] });
+      const { commit } = await save();
       await until(`save ${n} on the public site`, async () => (await ask({ name: names.site, path: saved.address })).body.includes(marker), 900_000, 500);
       times.push((performance.now() - begun) / 1000);
       say(`save ${n} was on the public page after ${times.at(-1).toFixed(1)} s`);
@@ -417,22 +425,32 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     holds('firstByteMilliseconds');
   }, { timeout: 2_400_000 });
 
-  // The site is as it was at the last build, so the first build after the switch takes the trial's
-  // pages over.
+  // The site is saved on once the trial has copied it, so that the first build after the switch is of
+  // more than the trial's, and makes the whole site, as it does wherever people work while it is
+  // updated; one that takes the trial's pages over is server/site.test.js's.
   test('updates the site, after a trial build of all its content beside it, and records the time of each step', { skip: unmeasured }, async () => {
     const { major } = VERSIONS;
     address.publish(`v${major}`);
     say(`updating the site from ${THIS} to ${major}`);
     const done = `${PLACES.test}/updated`;
     const watching = remote.run(watchTrial({ project: SITE, until: done }), { quiet: true });
-    const { status, said } = await asOwner(remote, `konzilo update --major ${majorOf(major)}`).finally(() => remote.run(`touch ${done}`, { quiet: true }));
+    const marker = `Saved while the trial of ${major} was built for ${lab.label}.`;
+    const save = await adding(marker, 'A save made while the trial builds');
+    const shown = async () => (await ask({ name: names.site, path: saved.address })).body.includes(marker);
+    const updating = asOwner(remote, `konzilo update --major ${majorOf(major)}`).finally(() => remote.run(`touch ${done}`, { quiet: true }));
+    await Promise.race([
+      until('trial\'s copy of the site', async () => (await remote.run(trialCopied({ project: SITE }), { quiet: true })).trim(), 900_000, 500),
+      updating.then((ended) => assert.fail(`the update ended with no trial build:\n${ended.said}`)),
+    ]);
+    await save();
+    say('a post is saved while the trial builds');
+    const { status, said } = await updating;
     const most = JSON.parse((await watching).trim().split('\n').at(-1));
     assert.equal(status, 0, said);
     assert.match(said, /passed its trial/);
     assert.match(said, /what people save waits until the update is done/);
-    say(noteUpdate(run, { file: 'budgets', version: major, content: wanted.content, said, most }));
-    assert.equal((await ask({ name: names.site, path: saved.address })).status, 200);
-    assert.ok((await compose(remote, site, 'exec -T builder cat /control/build-log.jsonl', { quiet: true })).trim().split('\n').some((line) => JSON.parse(line).trial === true), 'the first build took the trial\'s pages over');
+    say(noteUpdate(run, { file: 'budgets', version: major, content: `${wanted.content}, and a post saved while the trial was built`, said, most }));
+    await until('save made while the trial built on the public site', shown, 300_000, 3000);
   }, { timeout: 7_200_000 });
 
   // The live run (server/lib/live-part.js), after the measures, which are of a site nobody asks.

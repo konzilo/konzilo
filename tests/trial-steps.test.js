@@ -36,7 +36,7 @@ after(() => rmSync(folder, { recursive: true, force: true }));
 // The trial of a site whose containers do as `script` says, by service and first argument: a program
 // for Node, `now` before them for the release in use's alone. `asked` holds each one started, and
 // `swept` what was removed.
-function trialWith(script = {}, { forgejo = 'forgejo:1', next = 'forgejo:1', archive = false, sweeps = () => {}, git = {} } = {}) {
+function trialWith(script = {}, { forgejo = 'forgejo:1', next = 'forgejo:1', sweeps = () => {}, git = {} } = {}) {
   const asked = [];
   const swept = [];
   const own = gitOf(join(folder, 'site'));
@@ -60,7 +60,7 @@ function trialWith(script = {}, { forgejo = 'forgejo:1', next = 'forgejo:1', arc
     },
   });
   const current = projectOn('now', forgejo);
-  const trial = trialOn({ folder: join(folder, 'site'), current, projectAt: () => projectOn('next', next), git: { ...own, ...git }, archive });
+  const trial = trialOn({ folder: join(folder, 'site'), current, projectAt: () => projectOn('next', next), git: { ...own, ...git } });
   return { trial, asked, swept };
 }
 const FILES = () => join(folder, 'update-trial-files');
@@ -216,11 +216,11 @@ test('keeps what failed where what it left cannot be removed, which the next com
   assert.deepEqual(await trial.lost('next', {}, () => {}), ['articles/one.md is no longer there']);
 });
 
-test('builds within the time and the memory the site gives its builder, and looks at the room for an archive beside it', async () => {
-  const { trial, asked } = trialWith({ 'trial room': line({ refused: null, archive: 5000 }), 'trial build': built(), web: '' }, { archive: true });
+test('builds within the time and the memory the site gives its builder, and looks at the room for the backup beside it', async () => {
+  const { trial, asked } = trialWith({ 'trial room': line({ refused: null, beside: 5000 }), 'trial build': built(), web: '' });
   assert.equal(await trial.room(), null);
   assert.deepEqual(await trialWith({ 'trial room': line({ refused: 'too little memory', what: 'memory' }) }).trial.room(), { refused: 'too little memory', what: 'memory' });
-  assert.deepEqual([asked[0].release, asked[0].words, asked[0].options.volumes], ['now', ['trial', 'room', 'first', 'archive', '4096'], ['site_forgejo-data:/live/forgejo:ro']]);
+  assert.deepEqual([asked[0].release, asked[0].words, asked[0].options.volumes], ['now', ['trial', 'room', 'first', '4096'], ['site_forgejo-data:/live/forgejo:ro']]);
   await trial.build('next', { to: null });
   assert.deepEqual(asked[1].words, ['trial', 'build', '5000'], 'the copy of Forgejo\'s data stays out of reach of the site\'s own code');
   assert.equal(asked[1].options.volumes, undefined);
@@ -228,7 +228,7 @@ test('builds within the time and the memory the site gives its builder, and look
   const without = trialWith({ 'trial room': line({ refused: null }) });
   await without.trial.room();
   await without.trial.room({ held: true });
-  assert.deepEqual(without.asked.map(({ words, options }) => [words, options.volumes]), [[['trial', 'room', 'first', '4096'], []], [['trial', 'room', '4096'], []]], 'and the images counted only where they are yet to be fetched');
+  assert.deepEqual(without.asked.map(({ words }) => words), [['trial', 'room', 'first', '4096'], ['trial', 'room', '4096']], 'and the images counted only where they are yet to be fetched');
 });
 
 // A large file someone left in the folder, such as an export, is taken as the live builder takes it.
@@ -279,21 +279,51 @@ test('holds no address against a new version that the version in use no longer m
   });
 });
 
-test('holds the addresses against the new version where the version in use cannot say, and asks it only where nothing else is worse', async () => {
-  const addresses = ['/news/feed.xml'];
+// A template that fails once the month has turned makes pages by the clock too, and the new version may
+// be what mends it: no build of the version in use says which addresses are still the site's.
+test('lets the addresses go where the version in use makes no site to compare them with', async () => {
+  const addresses = ['/calendar/december/'];
+  const entry = { addresses, ofContent: [] };
   const unbuilt = { reason: { name: 'failure.not-built', reason: 'the site could not be built' } };
-  for (const now of [built({ worse: [unbuilt], made: null }), `${line({ copied: true })}console.error('konzilo-trial: Error: no lantern'); process.exit(1)`]) {
-    const mute = trialWith({ 'trial build': built({ worse: [{ addresses }] }), web: '', 'now trial build': now });
-    await assert.rejects(mute.trial.build('next', { to: null }), (error) => {
+  // As it fails now though the live site's last build went well, as that build failed too, and as its own
+  // program breaks.
+  for (const now of [built({ worse: [unbuilt], made: null }), built({ made: null }), `${line({ copied: true })}console.error('konzilo-trial: Error: no lantern'); process.exit(1)`]) {
+    const mending = trialWith({ 'trial build': built({ worse: [entry] }), web: '', 'now trial build': now });
+    const said = [];
+    const result = await mending.trial.build('next', { to: null, log: (words) => said.push(words) });
+    assert.deepEqual([result.worse, result.proven, result.made], [[], RESULT.proven, null]);
+    assert.match(said.at(-1), /^the version in use makes no site, so there is nothing to compare the address with, and it is not held against the new version: \/calendar\/december\/$/);
+    // A post's own page, and what else the content gives, are never let go.
+    const losing = trialWith({ 'trial build': built({ worse: [{ addresses: ['/articles/one/', ...addresses], ofContent: ['/articles/one/'] }] }), web: '', 'now trial build': now });
+    await assert.rejects(losing.trial.build('next', { to: null }), (error) => {
       assert.ok(error instanceof TrialFailure, error.stack);
-      assert.deepEqual(error.worse, [{ addresses }]);
+      assert.deepEqual(error.worse, [{ addresses: ['/articles/one/'] }]);
       return true;
     });
+    // An entry that does not say which they are, as another release may give it, falls on the careful
+    // side: every address counts, and the new version is not let through.
+    const unsaid = trialWith({ 'trial build': built({ worse: [{ addresses }] }), web: '', 'now trial build': now });
+    await assert.rejects(unsaid.trial.build('next', { to: null }), (error) => error instanceof TrialFailure && error.worse[0].addresses.length === 1);
   }
-  const more = trialWith({ 'trial build': built({ worse: [{ addresses }, unbuilt], made: null }) });
-  await assert.rejects(more.trial.build('next', { to: null }), TrialFailure);
-  assert.equal(more.asked.length, 1);
-  // One the server ended says nothing of either, so the new version is tried again.
+});
+
+test('asks the version in use of the addresses only where nothing else is worse, and holds all else against the new version whatever that one makes', async () => {
+  const addresses = ['/news/feed.xml'];
+  const post = { file: 'articles/one.md', title: 'One', address: '/articles/one/' };
+  for (const [more, made] of [
+    [{ reason: { name: 'failure.not-built', reason: 'the site could not be built' } }, null],
+    [{ post, missing: true, refusals: [] }, RESULT.made],
+    [{ file: 'settings.json', refusals: [{ file: 'settings.json', reason: 'the setting is not one the site has' }] }, RESULT.made],
+  ]) {
+    const { trial, asked } = trialWith({ 'trial build': built({ worse: [{ addresses }, more], made }), web: '' });
+    await assert.rejects(trial.build('next', { to: null }), (error) => {
+      assert.ok(error instanceof TrialFailure, error.stack);
+      assert.deepEqual(error.worse, [{ addresses }, more]);
+      return true;
+    });
+    assert.deepEqual(asked.filter(({ release }) => release === 'now'), []);
+  }
+  // A build of the version in use that the server ended says nothing, so the new version is tried again.
   const ended = trialWith({ 'trial build': built({ worse: [{ addresses }] }), web: '', 'now trial build': 'process.exit(137)' });
   await assert.rejects(ended.trial.build('next', { to: null }), (error) => error instanceof UpdateRefusal && error.what === 'trial');
 });
@@ -352,7 +382,7 @@ test('holds the saves until it is told to end, asking whether they were held all
   assert.equal(await silent.broken(), true, 'nor one that does not answer');
   await silent.end();
   const { trial: broken } = trialWith({ hold: 'console.error("no space left on device"); process.exit(1)' });
-  await assert.rejects(broken.holdSaves(), (error) => error instanceof UpdateRefusal && error.what === 'trial' && error.message === 'what people save could not be held while the site\'s data moves, so nothing is updated: no space left on device');
+  await assert.rejects(broken.holdSaves(), (error) => error instanceof UpdateRefusal && error.what === 'room' && error.message === 'what people save could not be held while the site\'s data moves, so nothing is updated: no space left on device', 'a full disk by its own name');
 });
 
 test('adds up the seconds of each step', async () => {

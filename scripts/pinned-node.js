@@ -2,8 +2,8 @@
 // started the command, since the Node on a computer's PATH may be an updater's, such as
 // Homebrew's, which replaces it while a run goes on, and then everything the run starts fails
 // (ADR 0012). Each command calls onPinnedNode() in one line, before anything else: `npm test`,
-// `npm run gate`, `npm run acceptance`, `npm run repeat`, `npm run server`, `npm run browsers` and
-// scripts/images.js.
+// `npm run gate`, `npm run acceptance`, `npm run repeat`, `npm run raise`, `npm run server`,
+// `npm run browsers` and scripts/images.js.
 //
 // It takes the first of these: the Node on the PATH, where it is the pin's version and no
 // updater's; one a version manager has installed; and the one in Konzilo's own folder, outside

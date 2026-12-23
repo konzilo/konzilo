@@ -18,8 +18,9 @@ export const version = (key) => execFileSync('sh', [join(core, 'scripts/versions
 
 // An answer of the web server for `name` at `path`, over HTTPS with its certificate checked against
 // `ca`, where given, else the system's roots, for `servername`, `name` unless given, or over HTTP:
-// { status, headers, body, certificate }. It is asked at `address`, `name` unless given, at `port`,
-// the protocol's own unless given, for the host `host`, `name` unless given, within 30 seconds.
+// { status, headers, body, bytes, certificate }, `body` the text of `bytes`. It is asked at `address`,
+// `name` unless given, at `port`, the protocol's own unless given, for the host `host`, `name`
+// unless given, within 30 seconds.
 export const ask = ({ name, address = name, port, path = '/', host = name, servername = name, ca, secure = true, method = 'GET', headers = {}, body }) => new Promise((resolve, reject) => {
   // No agent, so that no TLS session is resumed: a resumed one shows no certificate.
   const options = { host: address, ...(port ? { port } : {}), path, method, headers: { host, ...headers }, timeout: 30_000, agent: false, ...(secure ? { servername, ...(ca ? { ca } : {}) } : {}) };
@@ -27,7 +28,7 @@ export const ask = ({ name, address = name, port, path = '/', host = name, serve
     const chunks = [];
     const certificate = secure ? answer.socket.getPeerCertificate(true) : null;
     answer.on('data', (chunk) => chunks.push(chunk));
-    answer.on('end', () => resolve({ status: answer.statusCode, headers: answer.headers, body: Buffer.concat(chunks).toString('utf8'), certificate }));
+    answer.on('end', () => resolve({ status: answer.statusCode, headers: answer.headers, body: Buffer.concat(chunks).toString('utf8'), bytes: Buffer.concat(chunks), certificate }));
   });
   asked.on('timeout', () => asked.destroy(new Error(`no answer from ${address} within 30 s`)));
   asked.on('error', reject);
