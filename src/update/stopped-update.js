@@ -94,9 +94,6 @@ export function finishUpdate(server, state, log) {
   letGoOf(server, state.backup, log);
 }
 
-// That `version` is started again since `down`, as notUp() gives it (up.js), is all that is not up of it.
-export const startedAgain = (down, version) => `${down.map(({ said }) => said).join('; ')}, which Docker starts no more by itself once the server has restarted: starting ${version}, again, which waits until every container is up`;
-
 // What whatIsDown() gives of a new version whose files are nowhere to be had, which nothing finishes.
 const NO_FILES = ['neither the release store nor the release address holds its files any longer'];
 
@@ -123,7 +120,7 @@ async function whatIsDown(server, state, { log, opening, command, replace }) {
   const look = () => server.notUp(at, { since: state.moved ? state.at : null });
   let down = await look();
   if (down.length > 0 && down.every(({ again }) => again)) {
-    log(startedAgain(down, `Konzilo ${state.version}, at ${state.to.slice(0, 8)}`));
+    log(`${down.map(({ said }) => said).join('; ')}, which Docker starts no more by itself once the server has restarted: starting Konzilo ${state.version}, at ${state.to.slice(0, 8)}, again, which waits until every container is up`);
     try {
       server.up(at);
       down = await look();
@@ -307,7 +304,9 @@ export const noteFailed = (server, version, log, { files = null, by = 'start', w
 // (opened-since.js); waits for `down(stopped)`, given what that mark says of it, whose error ends it
 // there; puts the previous commit back where `resetsFiles` says so, as where the update had moved the
 // site's files, and the folder's repository; reads how far forward Forgejo's and the
-// service's data moved since `state.data`; takes the backup in again where they had, marked in
+// service's data moved since `state.data`, and marks where they had not, `state.unmoved`, since a
+// release that opens moved data may write down its own count, so that only a reading made while the
+// site is stopped tells; takes the backup in again where they had, marked in
 // `state.backIn`, { moved, done }, the parts that moved and whether it is all in, since a project
 // it is half taken into says nothing of its data; starts the previous version, and takes the mark
 // away; then gives `closing` what is said of the version that runs again. A step that fails leaves
@@ -357,6 +356,7 @@ export async function bringBack(server, state, { log, opening, closing, next = s
     const after = await stepBack('read how far forward Forgejo\'s and the service\'s data had moved', () => server.dataVersions(previous), ['restore', 'up']);
     const choice = restoreChoice({ before: data, after });
     if (choice.restore) backIn = { moved: choice.moved, done: false };
+    else noteDown(() => server.markUpdate({ ...state, ...stopped, unmoved: true }), 'that the data had not moved could not be marked, so where this is stopped, or fails, the update timer does not take the site as it is, though it comes up by itself', log);
   }
   const parts = backIn && partsSaid(backIn.moved);
   // What a site that ran on meanwhile loses, as where this is a later start or update.
@@ -364,9 +364,11 @@ export async function bringBack(server, state, { log, opening, closing, next = s
   if (backIn && !backIn.done) {
     log(`taking the backup in again, ${shownBackup(backup)}, since ${parts} data had moved forward, which Konzilo ${inUse} cannot read${lost ? `: ${lost} is lost` : ''}`);
     await stepBack('took the backup in again', async () => {
-      server.markUpdate({ ...state, ...stopped, backIn });
+      const { unmoved, ...before } = state;
+      const taken = { ...before, ...stopped };
+      server.markUpdate({ ...taken, backIn });
       await server.restore(backup, log);
-      server.markUpdate({ ...state, ...stopped, backIn: { ...backIn, done: true } });
+      server.markUpdate({ ...taken, backIn: { ...backIn, done: true } });
     }, ['restore', 'up']);
   }
   log(`starting ${was}, again, which waits until every container is up`);

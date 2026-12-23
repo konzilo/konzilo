@@ -3,11 +3,12 @@
 // and nothing else that Docker holds.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { dockerOf } from '../src/archive/compose-project.js';
 import { holdRelease, recordFailed, recordUse } from '../src/launcher/store.js';
 import { removeOldImages } from '../src/update/old-images.js';
 
@@ -93,4 +94,27 @@ test('fails nothing where Docker or the store cannot be read', (t) => {
   const { store, said } = given(t, { releases: THREE, ran: ['1.0.0', '1.0.1', '1.0.2'], held: [] });
   assert.doesNotThrow(() => removeOldImages({ store, docker: { images() { throw new Error('docker image ls failed (1): no daemon'); } }, log: (line) => said.push(line) }));
   assert.match(said.at(-1), /no daemon/);
+});
+
+test('removes on a server, whose Docker lists what it pulled by digests alone only among all its images, also what the updates before this one left', (t) => {
+  // Two releases in the store, and the images of one more, whose files went before any image did.
+  const { store, site } = given(t, { releases: { '1.0.1': THREE['1.0.1'], '1.0.2': THREE['1.0.2'] }, ran: ['1.0.1', '1.0.2'], held: [] });
+  const bin = join(store, '..', 'bin');
+  mkdirSync(bin);
+  // Docker 29 where it keeps its images by overlay2, which a server's user namespaces bring: an image
+  // pulled as <name>:<tag>@<digest> has no tag, and is left out of the list as one of no use. The first
+  // of all is the layer of a build, which has neither a name nor a digest.
+  const [untagged, tagged] = [[image('web', '1'), image('builder', '2'), image('web', '3'), image('builder', '4'), image('web', '5'), image('builder', '6'), ...FOREIGN], [`data.example/tool@${digest('e')}`]];
+  const lines = (list) => list.map((one) => `'${one}'`).join(' ');
+  writeFileSync(join(bin, 'docker'), `#!/bin/sh
+echo "$*" >>'${join(bin, 'calls')}'
+case "$1 $2 $3" in
+'image ls --all') printf '%s\\n' '<none>@<none>' ${lines([...untagged, ...tagged])} ;;
+'image ls '*) printf '%s\\n' ${lines(tagged)} ;;
+esac
+`, { mode: 0o755 });
+  const said = [];
+  removeOldImages({ store, docker: dockerOf({ folder: site, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }), log: (line) => said.push(line) });
+  assert.deepEqual(readFileSync(join(bin, 'calls'), 'utf8').split('\n').filter((line) => line.startsWith('image rm')), [`image rm ${image('web', '1')}`, `image rm ${image('builder', '2')}`]);
+  assert.deepEqual(said, ['removed 2 images of Konzilo\'s that no release in use here needs any more']);
 });

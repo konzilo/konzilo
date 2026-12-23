@@ -7,8 +7,12 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
+import { openStore, STEPS, STORE_FILE } from '../src/service/store.js';
+import { serviceVersion } from '../src/update/data-versions.js';
+import { UpdateFailure, UpdateRefusal } from '../src/update/refusals.js';
 import { markedWhile, restoreUnfinished } from '../src/update/restore-mark.js';
 import { restoreLeft } from '../src/update/stopped-update.js';
 import { updateSite } from '../src/update/update.js';
@@ -58,6 +62,10 @@ function given(t, { moves = false } = {}) {
       return { worse: [], made: null, proven: null, times: {} };
     }, handOver: async () => {}, lost: async () => [], holdSaves: async () => ({ broken: async () => false, end: async () => {} }) },
     backup: async () => ({ destination: 1, snapshot: 'f'.repeat(64), said: [] }), forget() {},
+    startBuilder: () => {
+      steps.push('builder');
+      site.onBuilder?.();
+    },
     up: (core) => {
       steps.push('up');
       if (site.onUp) return site.onUp(core);
@@ -79,6 +87,7 @@ function given(t, { moves = false } = {}) {
     unfinishedUpdate: () => mark, markUpdate: (state) => { mark = state; }, unmarkUpdate: () => { mark = null; },
   };
   const told = [];
+  const texts = [];
   const stand = {
     notes: join(folder, 'update-timer.json'), spare: null, settings: () => ({}), releases: async () => site.releases,
     inUse: () => site.inUse, named: () => '1', failures: () => failures, files: () => FILES, runs: server.runs, answers: server.answering,
@@ -87,7 +96,10 @@ function given(t, { moves = false } = {}) {
     update: (options) => updateSite(server, { tidy: false, ...options }), whole: () => looksWhole(server), settle: (options) => settleWhole(server, options),
     tell: async ({ mail }) => {
       if (mail && site.post) throw site.post;
-      if (mail) told.push(mail.subject);
+      if (mail) {
+        told.push(mail.subject);
+        texts.push(mail.text);
+      }
       return { addresses: ['anna@example.org'], asked: true, refused: [], later: [] };
     },
   };
@@ -107,7 +119,7 @@ function given(t, { moves = false } = {}) {
     for (let minute = from; minute < to; minute += 5) for (const mail of await at(minute)) mails.push({ minute, mail });
     return mails;
   };
-  return { site, server, failures, at, over, started, mark: (state) => { mark = state; }, marked: () => mark, count: (step) => steps.filter((one) => one === step).length };
+  return { site, server, failures, texts, at, over, started, mark: (state) => { mark = state; }, marked: () => mark, count: (step) => steps.filter((one) => one === step).length };
 }
 const MARK = { at: '2026-12-23T11:50:00Z', from: FILES, to: FILES, inUse: IN_USE, version: NEWER, data: { forgejo: { version: 1 }, service: 1 }, hosts: HOSTS, backup: { destination: 1, snapshot: 'f'.repeat(64) }, moved: false };
 
@@ -115,6 +127,9 @@ const DOWN = 'example.org may be down: an update failed';
 const LEFT = 'example.org may be down, and the server has stopped trying';
 const AGAIN = 'example.org runs again';
 const UNDONE = 'example.org: the update to Konzilo 1.4.3 was undone';
+const INTERRUPTED = 'example.org: an update was interrupted';
+const KEPT = 'example.org now runs Konzilo 1.4.3';
+const full = () => { throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }); };
 
 test('stops a site whose version before does not come up again three times at the most, ever longer apart, and tells its Admins once that it may be down, once that it is left to a person, and once that it runs again', async (t) => {
   const { at, started, count } = given(t);
@@ -175,7 +190,7 @@ test('takes a site Docker brought up whole after a restart of the server in the 
   const { site, failures, mark, over, count } = given(t);
   // It has not been told of, so what became of the update is news.
   Object.assign(site, { full: false, lacks: ['builder is starting'] });
-  mark({ ...MARK, stopped: true });
+  mark({ ...MARK, stopped: true, unmoved: true });
   // It is starting at the first tick.
   assert.deepEqual(await over(0, 5), []);
   site.lacks = [];
@@ -187,22 +202,22 @@ test('takes a site Docker brought up whole after a restart of the server in the 
 test('starts the builder, which Docker starts no more after a restart of the server, where that is all a site lacks, also once it is left to a person', async (t) => {
   const BUILDER = [{ said: 'builder stopped with status 255', again: true }];
   const { site, mark, over, count } = given(t);
-  Object.assign(site, { full: false, lacks: BUILDER, onUp: () => { site.lacks = []; } });
-  mark({ ...MARK, stopped: true });
-  assert.deepEqual(await over(0, 60), [{ minute: 0, mail: UNDONE }]);
-  assert.deepEqual([count('stop'), count('up')], [0, 1]);
+  Object.assign(site, { full: false, lacks: BUILDER, onBuilder: () => { site.lacks = []; } });
+  mark({ ...MARK, stopped: true, unmoved: true });
+  assert.deepEqual(await over(0, 60), [{ minute: 5, mail: UNDONE }]);
+  assert.deepEqual([count('stop'), count('up'), count('builder')], [0, 0, 1]);
 
   const left = given(t);
   left.site.onUp = slow(left.site);
   assert.deepEqual((await left.over(0, 120)).map(({ mail }) => mail), [DOWN, LEFT]);
   const tried = left.count('up');
   // Whoever runs the server restarts it, and the builder fails at first, tried as seldom as an update.
-  Object.assign(left.site, { lacks: BUILDER, onUp: () => { throw new Error('docker compose up failed (1): container acme-builder-1 exited (1)'); } });
+  Object.assign(left.site, { lacks: BUILDER });
   assert.deepEqual(await left.over(120, 300), []);
-  assert.ok(left.count('up') - tried <= 3, `${left.count('up') - tried} times in three hours`);
-  left.site.onUp = () => { left.site.lacks = []; };
-  assert.deepEqual((await left.over(300, 365)).map(({ mail }) => mail), [AGAIN]);
-  assert.equal(left.count('stop'), 1);
+  assert.ok(left.count('builder') >= 2 && left.count('builder') <= 4, `${left.count('builder')} times in three hours`);
+  left.site.onBuilder = () => { left.site.lacks = []; };
+  assert.deepEqual((await left.over(300, 370)).map(({ mail }) => mail), [AGAIN]);
+  assert.deepEqual([left.count('stop'), left.count('up')], [1, tried]);
 });
 
 test('finishes an update that waits for a person\'s word once its new version is up after all, and stops nothing meanwhile', async (t) => {
@@ -222,25 +237,98 @@ test('finishes an update that waits for a person\'s word once its new version is
 });
 
 test('leaves a site that answers in part to a person once it has not been whole for three ticks, and neither stops it nor takes it for whole while a host is silent or its data is a later version\'s', async (t) => {
-  for (const lack of [{ lacks: ['editors is unhealthy'] }, { hosts: ['example.org', 'admin.example.org'] }, { data: { forgejo: { version: 0 }, service: 1 } }, { backIn: { moved: ['forgejo'], done: false } }]) {
+  for (const lack of [{ lacks: ['editors is unhealthy'] }, { hosts: ['example.org', 'admin.example.org'] }, { unmoved: false }, { unmoved: false, backIn: { moved: ['forgejo'], done: false } }]) {
     const { site, mark, marked, over, count } = given(t);
     Object.assign(site, { full: false, lacks: lack.lacks ?? [] });
-    mark({ ...MARK, ...lack, stopped: true });
+    mark({ ...MARK, unmoved: true, ...lack, stopped: true });
     assert.deepEqual(await over(0, 240), [{ minute: 15, mail: LEFT }], JSON.stringify(lack));
     assert.deepEqual([count('stop'), marked().version], [0, NEWER]);
   }
 });
 
-test('says at once that there is no room, where the disk does not take the release of a site that is whole on it, and ends the update once it does', async (t) => {
-  const { site, server, mark, marked, over } = given(t);
-  Object.assign(site, { up: NEWER, full: false });
-  mark({ ...MARK });
+test('never says that a site runs as before once an update has begun to switch it, but what is true of it where the disk fills', async (t) => {
+  // The new version runs, and cannot be recorded.
+  const { site, server, texts, marked, at, over } = given(t);
+  site.onUp = (core) => { site.up = core; };
   const { record } = server;
-  server.record = () => { throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }); };
-  assert.deepEqual(await over(0, 60), [{ minute: 0, mail: 'example.org: Konzilo 1.4.3 cannot be installed yet' }]);
+  server.record = full;
+  assert.deepEqual([await at(0), await over(5, 60)], [[INTERRUPTED], []]);
+  assert.match(texts[0], /the server.s disk is full.*Konzilo 1\.4\.3 runs/s);
+  assert.doesNotMatch(texts[0], /as before/);
+  await assert.rejects(updateSite(server, {}), (error) => error instanceof UpdateFailure && error.what === 'unfinished' && !error.broughtBack);
   server.record = record;
-  assert.deepEqual((await over(60, 120)).map(({ mail }) => mail), ['example.org now runs Konzilo 1.4.3']);
+  assert.deepEqual((await over(60, 120)).map(({ mail }) => mail), [KEPT]);
   assert.equal(marked(), null);
+
+  // The new version is stopped, and what brings the version before back cannot be marked.
+  const stopped = given(t, { moves: true });
+  let asked = 0;
+  stopped.server.trial.holdSaves = async () => ({ broken: async () => (asked += 1) > 2, end: async () => {} });
+  const { markUpdate } = stopped.server;
+  let marks = 0;
+  stopped.server.markUpdate = (state) => ((marks += 1) > 1 ? full() : markUpdate(state));
+  assert.deepEqual(await stopped.at(0), [DOWN]);
+  assert.equal(stopped.site.up, null);
+  assert.deepEqual((await stopped.over(5, 60)).map(({ mail }) => mail), [INTERRUPTED]);
+  assert.ok(stopped.texts.every((text) => !text.includes('as before')));
+
+  // The images of the version before cannot be checked as it is brought back.
+  const unchecked = given(t);
+  Object.assign(unchecked.site, { up: null });
+  unchecked.mark({ ...MARK, stopped: true, failed: true });
+  unchecked.server.verify = async () => { throw Object.assign(new UpdateRefusal('the images’ signatures do not check'), { what: 'release' }); };
+  assert.deepEqual((await unchecked.over(0, 60)).map(({ mail }) => mail), [INTERRUPTED]);
+});
+
+test('says that a repository it was to follow could not be, where the disk is full by then, though the new version runs', async (t) => {
+  const { site, server, marked } = given(t);
+  site.onUp = (core) => { site.up = core; };
+  Object.assign(server.git, { name() {}, hostKeys: () => [], fetch() {}, remoteHead: () => FILES, follow: full });
+  await assert.rejects(updateSite(server, { repository: 'https://git.example/site.git' }), (error) => error instanceof UpdateFailure && error.what === 'unfinished' && /Konzilo 1\.4\.3 runs/.test(error.message));
+  assert.deepEqual([site.inUse, marked().version], [NEWER, NEWER]);
+});
+
+// The service's data as two releases open it: NEWER's code has a step more.
+const byNewer = (file) => {
+  STEPS.push('ALTER TABLE submission ADD COLUMN later TEXT;');
+  try {
+    openStore(file).close();
+  } finally {
+    STEPS.pop();
+  }
+};
+// As a release opens it that writes down its own count, whatever stood there.
+const byOlder = (file) => {
+  openStore(file).close();
+  const database = new DatabaseSync(file);
+  database.exec(`PRAGMA user_version = ${STEPS.length}`);
+  database.close();
+};
+
+test('never takes the version before for whole over data the new one has moved on, though a person has started it, and keeps the way back', async (t) => {
+  for (const how of ['unread', 'unheld']) {
+    const { site, server, at, over, marked, count } = given(t);
+    const file = join(server.folder, STORE_FILE);
+    byOlder(file);
+    server.trial.moves = async () => ['service'];
+    server.dataVersions = () => {
+      if (how === 'unread' && site.up === null) throw new Error('docker compose run failed (1): no space left on device');
+      return { forgejo: { version: 1 }, service: serviceVersion(file) };
+    };
+    let asked = 0;
+    if (how === 'unheld') server.trial.holdSaves = async () => ({ broken: async () => (asked += 1) > 2, end: async () => {} });
+    site.onUp = () => {
+      byNewer(file);
+      throw new Error('docker compose up failed (1): container acme-editors-1 is unhealthy');
+    };
+    assert.deepEqual(await at(0), [DOWN]);
+    // By konzilo compose up -d, which reads no mark.
+    site.up = IN_USE;
+    byOlder(file);
+    site.releases = [IN_USE];
+    assert.deepEqual((await over(5, 120)).map(({ mail }) => mail), [LEFT], how);
+    assert.deepEqual([marked().backup.snapshot.length, marked().version, count('restore')], [64, NEWER, 0]);
+  }
 });
 
 test('says at once that there is no room, where the disk takes no file as the release is fetched', async (t) => {
