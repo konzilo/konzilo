@@ -159,7 +159,7 @@ test('builds within the time and the memory the site gives its builder, and look
   await trial.build('next', { to: null });
   assert.deepEqual(asked[1].words, ['trial', 'build', '5000'], 'the copy of Forgejo\'s data stays out of reach of the site\'s own code');
   assert.equal(asked[1].options.volumes, undefined);
-  for (const { options } of asked.slice(0, 2)) assert.deepEqual(options.settings, { KONZILO_TRIAL_TIME_LIMIT: '20m', KONZILO_TRIAL_MEMORY: '6442450944' });
+  for (const { options } of asked.slice(0, 2)) assert.deepEqual([options.settings, options.environment], [{ KONZILO_TRIAL_MEMORY: '6442450944' }, { KONZILO_COMMAND_TIME_LIMIT: '20m' }]);
   const without = trialWith({ 'trial room': line({ refused: null }) });
   await without.trial.room();
   await without.trial.room({ held: true });

@@ -122,9 +122,9 @@ export function trialOn({ folder, current, projectAt, git, archive = false }) {
   const program = (...args) => ['node', TRIAL, ...args];
   // The time and the memory the site gives its builder, which the trial's build has too
   // (compose.yaml).
-  const settings = () => {
+  const asBuilder = () => {
     const { limit, memory } = current.project().builder;
-    return { ...(limit ? { KONZILO_TRIAL_TIME_LIMIT: limit } : {}), ...(memory ? { KONZILO_TRIAL_MEMORY: memory } : {}) };
+    return { settings: memory ? { KONZILO_TRIAL_MEMORY: memory } : {}, environment: limit ? { KONZILO_COMMAND_TIME_LIMIT: limit } : {} };
   };
   const clear = () => {
     current.sweep(LEFT);
@@ -168,7 +168,7 @@ export function trialOn({ folder, current, projectAt, git, archive = false }) {
     // { refused, what }, `what` the name of what is short, `room`, the disk, or `memory`. `held`:
     // whether the server holds the new version's images already.
     async room({ held = false } = {}) {
-      const { refused, what = 'room', archive: taken = 0 } = await answered('the look at the server\'s room', current, 'trial', program('room', ...(held ? [] : ['first']), ...(archive ? ['archive'] : [])), { settings: settings(), volumes: archive ? [`${current.project().volumes['forgejo-data']}:/live/forgejo:ro`] : [] });
+      const { refused, what = 'room', archive: taken = 0 } = await answered('the look at the server\'s room', current, 'trial', program('room', ...(held ? [] : ['first']), ...(archive ? ['archive'] : [])), { ...asBuilder(), volumes: archive ? [`${current.project().volumes['forgejo-data']}:/live/forgejo:ro`] : [] });
       beside = taken;
       return refused === null ? null : { refused, what };
     },
@@ -219,7 +219,7 @@ export function trialOn({ folder, current, projectAt, git, archive = false }) {
         for (const child of children) child.kill('SIGTERM');
       };
       const building = async () => {
-        const child = project.startService('trial', program('build', ...(beside > 0 ? [String(beside)] : [])), { settings: settings(), ...(to === null ? {} : { site: files }) });
+        const child = project.startService('trial', program('build', ...(beside > 0 ? [String(beside)] : [])), { ...asBuilder(), ...(to === null ? {} : { site: files }) });
         let result = null;
         let copied = false;
         const done = await toEnd(child, (line) => {

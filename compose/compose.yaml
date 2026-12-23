@@ -770,9 +770,9 @@ services:
   # An update's trial build beside the live site (ADR 0013), which `konzilo update` runs on a server
   # by `docker compose run --rm trial`, by the images of the release to be tried: it builds a copy of
   # the live site, whose builds it holds while it copies, in a work volume of its own, and says
-  # whether the site is any the worse for the new version (src/trial/). It has the memory and the time
-  # for a command that the site gives its builder, whatever file sets them, which `konzilo update`
-  # hands it as KONZILO_TRIAL_MEMORY and KONZILO_TRIAL_TIME_LIMIT. It reads the live site's work
+  # whether the site is any the worse for the new version (src/trial/). It has the memory the site
+  # gives its builder, whatever file sets it, which `konzilo update` hands on as KONZILO_TRIAL_MEMORY,
+  # as it hands on the time the builder gives a command. It reads the live site's work
   # and pages read-only, holds no credential, and is in a network of its own with a way out, for the
   # site's own packages alone. It asks no video's service anything. The site's files are those the
   # update is to take, which it lays in a folder of their own where they move, and names as
@@ -791,7 +791,6 @@ services:
     command: ["node", "/konzilo/bin/konzilo-trial.js", "build"]
     environment:
       <<: *builder-environment
-      KONZILO_COMMAND_TIME_LIMIT: ${KONZILO_TRIAL_TIME_LIMIT:-}
       KONZILO_VIDEO_SERVICES: "off"
     volumes:
       - trial-work:/work

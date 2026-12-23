@@ -561,7 +561,6 @@ test('holds no container to a ceiling on the processor, weighs the background be
   assert.equal(all.builder.mem_limit, '3g');
   assert.equal(all.trial.mem_limit, '${KONZILO_TRIAL_MEMORY:-3g}');
   assert.equal(MOST_MEMORY, 3 * 1024 ** 3);
-  assert.equal(all.trial.environment.KONZILO_COMMAND_TIME_LIMIT, '${KONZILO_TRIAL_TIME_LIMIT:-}');
   for (const [name, service] of Object.entries(all)) if (!BACKGROUND.includes(name) && !name.startsWith('trial')) assert.equal(service.cpu_shares, 1024, `${name} weighs Docker's default`);
 });
 
