@@ -17,9 +17,9 @@ const posts = (given = {}) => ({ 'articles/one.md': post(), 'articles/two.md': p
 const record = (given = {}, more = {}) => ({ reason: null, posts: posts(given), refusals: [], ...more });
 const ADDRESSES = ['/', '/articles/', '/articles/one/', '/articles/two/'];
 
-const entries = ({ live = record(), trial = record(), had = ADDRESSES, has = ADDRESSES, answered = [], ...more } = {}) => verdictOn({
-  live: { record: live, addresses: had },
-  trial: { record: trial, addresses: has, answers: (address) => answered.includes(address), ...more },
+const entries = ({ live = record(), trial = record(), had = ADDRESSES, has = ADDRESSES, led = [], leads = [], answered = [], ...more } = {}) => verdictOn({
+  live: { record: live, addresses: had, rules: led },
+  trial: { record: trial, addresses: has, rules: leads, answers: (address, query = null) => answered.includes(query === null ? address : `${address}?${query}`), ...more },
 });
 // As the update's log says it.
 const judged = (given) => entries(given).map(worseSaid);
@@ -112,7 +112,39 @@ test('tells the first few of many addresses, and how many more there are', () =>
 test('passes a list that has become shorter, while its first page is there', () => {
   const had = [...ADDRESSES, '/articles/page/2/', '/articles/page/3/'];
   assert.deepEqual(judged({ had, has: [...ADDRESSES, '/articles/page/2/'] }), []);
-  assert.equal(judged({ had, has: ['/', '/articles/one/', '/articles/two/'] }).length, 1);
+  assert.deepEqual(judged({ had, has: ['/', '/articles/one/', '/articles/two/'] }), ['/articles/, which the live site answers, has no page, and nothing leads on from it'], 'and its later pages are not told beside it');
+});
+
+// A reader's program asks for a page's Markdown, and a page that is gone is told of by itself.
+test('fails one that lacks a page\'s Markdown, but where the page is gone too', () => {
+  const had = [...ADDRESSES, '/articles/one.md', '/articles.md', '/files/notes.md', '/index.md'];
+  assert.deepEqual(judged({ had, has: [...ADDRESSES, '/articles.md', '/files/notes.md'] }), ['2 addresses the live site answers have no page, and nothing leads on from them: /articles/one.md and /index.md']);
+  assert.deepEqual(judged({ had, has: ['/', '/articles/one/', '/articles/two/', '/articles/one.md', '/files/notes.md', '/index.md'] }), ['/articles/, which the live site answers, has no page, and nothing leads on from it']);
+  assert.deepEqual(judged({ had, has: had.filter((one) => one !== '/files/notes.md') }), ['/files/notes.md, which the live site answers, has no page, and nothing leads on from it'], 'a download of no page\'s');
+});
+
+const leading = (from, to = '/articles/two/', status = '301') => ({ from, to, status });
+
+test('fails one that no longer leads on from an address the live site does', () => {
+  const led = [leading('/old/'), leading('/p?id=12'), leading('/caf%C3%A9/'), { from: '/gone/', status: '410' }, { from: '/never/', status: '404' }];
+  assert.deepEqual(judged({ led, answered: ['/old/', '/p?id=12', '/caf%C3%A9/'] }), []);
+  assert.deepEqual(judged({ led }), ['3 addresses the live site answers have no page, and nothing leads on from them: /old/, /p?id=12 and /caf%C3%A9/'], 'one that is gone for good is no address to lose');
+  // A page there instead is an answer, with the last slash or without.
+  assert.deepEqual(judged({ led: [leading('/old/'), leading('/caf%C3%A9/'), leading('/campaign')], has: [...ADDRESSES, '/old/', '/café/', '/campaign/'] }), []);
+  // One whose own post is told of already, or is a list's own first page.
+  assert.deepEqual(judged({ led: [leading('/old/', '/articles/one/')], trial: record({ 'articles/one.md': refused() }) }), ['articles/one.md, which the live site shows, is refused: the headline is too long']);
+  assert.deepEqual(judged({ led: [leading('/articles/page/1/', '/articles/')] }), []);
+  // One an Admin may have taken away since.
+  const live = record({}, { reason: BROKEN, source: S2, release: inUse() });
+  assert.deepEqual(judged({ live, trial: record({}, { source: S2 }), led }), []);
+});
+
+// Another form of the same pattern cannot be told from another pattern, but one fewer can.
+test('fails one with fewer patterns that lead on than the live site has, and passes one that writes them another way', () => {
+  const led = [leading('^/news/([0-9]+)$', '/articles/$1/'), leading('^/blog/(.*)$', '/articles/$1')];
+  assert.deepEqual(judged({ led, leads: led }), []);
+  assert.deepEqual(judged({ led, leads: [leading('^/news/(\\d+)$', '/articles/$1/'), led[1]] }), []);
+  assert.deepEqual(judged({ led, leads: [led[1]] }), ['^/news/([0-9]+)$, which the live site answers, has no page, and nothing leads on from it']);
 });
 
 test('fails one that made no site, with its reason, but where the live site\'s last build failed for the same', () => {

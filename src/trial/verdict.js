@@ -31,6 +31,8 @@
 
 import { isDeepStrictEqual } from 'node:util';
 
+import { markdownAddress } from '../markdown-negotiation.js';
+
 // How many addresses, or refusals, the words name of many.
 const NAMED = 10;
 
@@ -137,11 +139,48 @@ function stillThere(live, { record, notFound = null }) {
   return (address) => there.has(address);
 }
 
+// A rule's source or target as the address of a file, or as it is where it cannot be read as one.
+const plain = (path) => {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+};
+const LEADS_ON = new Set(['301', '302', '307', '308']);
+const isPattern = ({ from }) => from.startsWith('^');
+
+// The addresses of the live site that the trial neither has nor leads on from, nor says are gone for
+// good, each once. `told`: the addresses of the posts told of already.
+function lostAddresses(live, trial, told) {
+  const had = new Set(live.addresses);
+  const has = new Set(trial.addresses);
+  const isThere = stillThere(live, trial);
+  // A later page of a list says nothing beside the list's first, there or lost.
+  const isTold = (address) => told.has(address) || [had, has].some((one) => one.has(firstPageOf(address)));
+  // A page's Markdown goes with the page, which is told of by itself.
+  const pageOf = new Map(live.addresses.map((address) => [markdownAddress(address), address]));
+  const goesWithPage = (address) => pageOf.has(address) && pageOf.get(address) !== address && !has.has(pageOf.get(address));
+  const files = live.addresses.filter((address) => !has.has(address) && isThere(address) && !isTold(address) && !goesWithPage(address) && !trial.answers(address));
+  const leading = (rules = []) => rules.filter(({ status }) => LEADS_ON.has(String(status)));
+  const exact = leading(live.rules).filter((rule) => !isPattern(rule) && isThere(plain(rule.to))).map(({ from, to }) => {
+    const [path, query = null] = from.split('?');
+    return { from, path, query, at: plain(path), to: plain(to) };
+  }).filter(({ path, query, at, to }) => isThere(at) && !has.has(at) && !has.has(`${at}/`) && !isTold(at) && !told.has(to) && !trial.answers(path, query));
+  // What a pattern leads on from cannot be read from it, nor whether another form of it is the same;
+  // but where there are fewer, one is gone.
+  const before = leading(live.rules).filter((rule) => isPattern(rule) && isThere(rule.from));
+  const now = leading(trial.rules).filter(isPattern);
+  const patterns = now.length < before.length ? before.filter(({ from }) => !now.some((one) => one.from === from)) : [];
+  return [...new Set([...files, ...exact.map(({ from }) => from), ...patterns.map(({ from }) => from)])];
+}
+
 // What is worse in the trial, an entry each, none where it passes. `live`: the live site's last
-// build, { record, addresses }, `record` null where it has had none, and `addresses` the pages of
-// the release in use. `trial`: the trial's, the same, `addresses` null where it made no site, with
-// `answers(address)`, whether its redirects lead on from an address or say that it is gone for good;
-// `versions`, the version of each file of the source it read, by its path; and `notFound`, the ID
+// build, { record, addresses, rules }, `record` null where it has had none, `addresses` what the
+// release in use answers by a stable address, and `rules` its redirects, each { from, to, status }
+// (addresses.js). `trial`: the trial's, the same, `addresses` null where it made no site, with
+// `answers(path, query)`, whether its redirects lead on from an address or say that it is gone for
+// good; `versions`, the version of each file of the source it read, by its path; and `notFound`, the ID
 // of the post its page for addresses not found is made of, or null.
 export function verdictOn({ live, trial }) {
   const worse = [];
@@ -173,9 +212,7 @@ export function verdictOn({ live, trial }) {
   for (const [file, refusals] of checked ? refusedFiles(trial.record) : []) if (!before.has(file) && !unconfirmed.has(file)) worse.push({ file, refusals });
   if (unbuilt) return [...worse, { reason }];
   if (trial.addresses === null) return worse;
-  const has = new Set(trial.addresses);
-  const isThere = stillThere(live, trial);
-  const lost = live.addresses.filter((address) => !has.has(address) && isThere(address) && !told.has(address) && !has.has(firstPageOf(address)) && !trial.answers(address));
+  const lost = lostAddresses(live, trial, told);
   return lost.length > 0 ? [...worse, { addresses: lost }] : worse;
 }
 
