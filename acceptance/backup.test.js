@@ -206,8 +206,9 @@ describe('a backup taken from within the project, and a restore that makes every
   // update says that it has ended.
   test('stores almost nothing new in a second backup with nothing changed, and lets go of no snapshot from the one an update took until the update has ended', async () => {
     const now = (...args) => {
-      const said = inBackup('sh', '-c', `node /konzilo/bin/konzilo-backup.js now ${args.join(' ')} 2>&1`).trim().split('\n');
-      return { said: said.slice(0, -1).join('\n'), ...JSON.parse(said.at(-1)).destinations[0].last };
+      const done = spawnSync('docker', siteCompose(site.directory, ['exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now', ...args]), { cwd: site.directory, env: site.env, encoding: 'utf8' });
+      assert.equal(done.status, 0, done.stderr);
+      return { said: done.stderr, ...JSON.parse(done.stdout.trim().split('\n').at(-1)).destinations[0].last };
     };
     const first = now('--keep');
     const second = now();
