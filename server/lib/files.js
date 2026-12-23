@@ -4,10 +4,32 @@
 
 import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import { run } from 'node:test';
 import { spec } from 'node:test/reporters';
+
+// The numbers of this process's own children whose command names `file`: from Linux's /proc where it
+// is there, since a small system may have no pgrep, and by pgrep on a Mac.
+function childrenNaming(file) {
+  if (!existsSync('/proc/self/stat')) {
+    const { error, stdout } = spawnSync('pgrep', ['-P', String(process.pid), '-f', file.replace(/[.[\]()*+?{}|^$\\]/g, '\\$&')], { encoding: 'utf8' });
+    if (error) throw error;
+    return stdout.split('\n').filter(Boolean);
+  }
+  return readdirSync('/proc').filter((pid) => {
+    if (!/^\d+$/.test(pid)) return false;
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+      // The parent's number is the second field after the command's name, which may hold anything.
+      const parent = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
+      return parent === process.pid && readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(file);
+    } catch {
+      return false;
+    }
+  });
+}
 
 // How one file ended: { counts, success, first }, `counts` its tests { passed, failed, skipped },
 // one that never ran, since its setup failed, counted as failed, and `first` the first that failed
@@ -22,8 +44,7 @@ async function runFile(file, { signal, out }) {
   const told = new Set();
   const stopping = setInterval(() => {
     if (!signal?.aborted) return;
-    const { stdout } = spawnSync('pgrep', ['-P', String(process.pid), '-f', file.replace(/[.[\]()*+?{}|^$\\]/g, '\\$&')], { encoding: 'utf8' });
-    for (const pid of stdout.split('\n').filter((one) => one && !told.has(one))) {
+    for (const pid of childrenNaming(file).filter((one) => !told.has(one))) {
       told.add(pid);
       process.kill(Number(pid), 'SIGTERM');
     }
