@@ -61,6 +61,25 @@ test("what the core's images hold is what their Dockerfiles copy of the tree, an
   for (const source of ['bin', 'src', 'site-template/files', 'site-template/demo-content', 'compose/seed', 'scripts/build-editor.js', 'package.json']) assert.ok(sources.includes(source), source);
   assert.ok(!sources.some((source) => source === '.' || source.endsWith('.md') || source.startsWith('docs') || source.startsWith('/')), sources.join(', '));
   assert.equal(imageSources(join(core, 'docs')), null);
+  // What it does not read it says nothing of, so that a run it is asked for has no reach.
+  const folder = temporary('sources');
+  try {
+    mkdirSync(join(folder, 'compose/web'), { recursive: true });
+    const of = (text) => {
+      writeFileSync(join(folder, 'compose/web/Dockerfile'), `FROM node AS editor\n${text}\n`);
+      return [imageSources(folder), editorSources(text === '' ? '' : `FROM node AS editor\n${text}\n`)];
+    };
+    assert.deepEqual(of('COPY --chown=1:1 --chmod=0755 bin src/ /a/\nRUN a \\\n\tb; \\\n\tcp c d\nCOPY --chown=1:1 --from=editor /x /y'), [['bin', 'src'], ['bin', 'src']]);
+    for (const text of ['COPY bin \\\n  src /a/', 'ADD bin /a/', 'COPY ["bin", "/a/"]', 'COPY src/*.js /a/', 'COPY $A /a/', 'COPY <<E /a\nb\nE', 'COPY --from=other /x /y', 'COPY --parents bin /a/', 'RUN --mount=type=bind,source=bin,target=/b ls /b', 'RUN a \\\n  --mount=type=bind,target=/b ls', 'ONBUILD COPY bin /a/', '# escape=`\nCOPY bin /a/', 'INCLUDE x']) {
+      assert.deepEqual(of(text), [null, null], text);
+    }
+    // Its caches and its secrets are none of the tree's.
+    assert.deepEqual(of('RUN --mount=type=cache,target=/root/.cache ls\nCOPY bin /a/'), [['bin'], ['bin']]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+  assert.match(reachFrom(['b'], { editor: null, containers: 1 }).unmeasured[0], /editor's sources/);
+  assert.deepEqual(reachFrom(['f src/a.js'], { editor: null, containers: 1 }).unmeasured, []);
 });
 
 test('a run that started what its records cannot follow, or wrote no record, has no reach', () => {
