@@ -11,17 +11,23 @@ import { spec } from 'node:test/reporters';
 
 // How one file ended: { counts, success, first }, `counts` its tests { passed, failed, skipped },
 // one that never ran, since its setup failed, counted as failed, and `first` the first that failed
-// by a fault of its own, by its name, or null. Where `signal` stops it, its process is told so by a
-// SIGTERM, by which it removes what it made, and waited for: the runner's own answer to a signal
-// would leave it to that alone, and the releases its servers take would go meanwhile.
+// by a fault of its own, by its name, or null. Where `signal` stops it, its process gets a SIGTERM,
+// by which it removes what it made, and is waited for. The runner's own `signal` sends the same and
+// waits for nothing, so that what its cleanup needs would be gone under it.
 async function runFile(file, { signal, out }) {
   let summary = null;
   let first = null;
   const stream = run({ files: [file], concurrency: 1, timeout: 7_200_000 });
-  const stopped = () => {
-    for (const pid of spawnSync('pgrep', ['-P', String(process.pid), '-f', file], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean)) process.kill(Number(pid), 'SIGTERM');
-  };
-  signal?.addEventListener('abort', stopped, { once: true });
+  // Looked for again, since a run may be stopped before the runner has started the file's process.
+  const told = new Set();
+  const stopping = setInterval(() => {
+    if (!signal?.aborted) return;
+    const { stdout } = spawnSync('pgrep', ['-P', String(process.pid), '-f', file.replace(/[.[\]()*+?{}|^$\\]/g, '\\$&')], { encoding: 'utf8' });
+    for (const pid of stdout.split('\n').filter((one) => one && !told.has(one))) {
+      told.add(pid);
+      process.kill(Number(pid), 'SIGTERM');
+    }
+  }, 250);
   stream.on('test:summary', (data) => {
     if (!data.file) summary = data;
   });
@@ -32,8 +38,7 @@ async function runFile(file, { signal, out }) {
   });
   const printed = stream.compose(new spec());
   printed.pipe(out, { end: false });
-  await once(printed, 'end');
-  signal?.removeEventListener('abort', stopped);
+  await once(printed, 'end').finally(() => clearInterval(stopping));
   const { passed = 0, failed = 0, cancelled = 0, skipped = 0 } = summary?.counts ?? {};
   return { counts: { passed, failed: failed + cancelled, skipped }, success: Boolean(summary?.success), first };
 }
@@ -68,8 +73,9 @@ export async function runFiles({ files, beside = [], room = async () => {}, prod
 
   const besideThem = async (first) => {
     const waited = new AbortController();
-    first.then(() => waited.abort());
-    signal?.addEventListener('abort', () => waited.abort(), { once: true });
+    const over = () => waited.abort();
+    first.then(over, over);
+    signal?.addEventListener('abort', over, { once: true });
     await room(waited.signal);
     if (signal?.aborted || heldBy()) return;
     await Promise.all(beside.map(async (file) => {
