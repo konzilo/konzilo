@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { historyOf, lineOf, outcomeOf, selectFiles, settlementOf, summaryOf, wordsOf } from '../scripts/gate-passes.js';
+import { historyOf, lineOf, outcomeOf, ranNothing, selectFiles, settlementOf, summaryOf } from '../scripts/gate-passes.js';
 
 const A = 'acceptance/archive.test.js';
 const B = 'acceptance/backup.test.js';
@@ -528,11 +528,15 @@ test("a comment alone in an acceptance file, or in one it imports, keeps the fil
 });
 
 test('a gate names each file where comments or prose alone changed, and prose a run read as neither', () => {
-  const words = (changes, reaches = REACHES) => wordsOf({ files: FILES, history: historyOf(gate('g1', { results: allPassed, outcome: 'passed', reach: measured })), changes: { 'commit-g1': changes }, reaches });
+  const words = (changes, reaches = REACHES) => ranNothing({ files: FILES, history: historyOf(gate('g1', { results: allPassed, outcome: 'passed', reach: measured })), changes: { 'commit-g1': changes }, reaches });
   const read = { ...REACHES, 'r-b': { ...REACHES['r-b'], trees: ['site-template/demo-content'] } };
   assert.deepEqual(words([...reworded('src/z.js', 'src/archive/version.js'), ...changed('compose/README.md', 'docs/a.md', 'src/b.js', 'site-template/demo-content/articles/a.md')], read), { comments: ['src/archive/version.js', 'src/z.js'], prose: ['compose/README.md', 'docs/a.md'] });
   assert.deepEqual(words([]), { comments: [], prose: [] });
   assert.deepEqual(words(null), { comments: [], prose: [] });
+  // A file with no reach, or one that cannot be read, runs for a change to prose.
+  const without = (reach, reaches) => ranNothing({ files: FILES, history: historyOf(gate('g1', { results: allPassed, outcome: 'passed', reach })), changes: { 'commit-g1': [...changed('docs/a.md'), ...reworded('src/z.js')] }, reaches });
+  assert.deepEqual(without({ ...measured, [B]: null }, REACHES), { comments: ['src/z.js'], prose: [] });
+  assert.deepEqual(without(measured, { ...REACHES, 'r-b': null }), { comments: ['src/z.js'], prose: [] });
 });
 
 test('the summary names a file that ran with the change it reached, and says what recording the reach cost', () => {

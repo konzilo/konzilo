@@ -14,6 +14,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
+import { errorsMet, reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 const KEY = 'right-key-4711';
@@ -122,6 +123,8 @@ describe('the Sources page', () => {
     await new Promise((go) => setTimeout(go, 3000));
     assert.equal(await ebba.page.getByRole('button', { name: 'Run now' }).count(), 0);
     assert.equal((await service('/_konzilo/sources', 'ebba')).status, 403);
+    // Which the editor asks for as it loads, to know whether its reader has the page.
+    assert.deepEqual(errorsMet(ebba.seen), [`403 ${site.origin.admin}/_konzilo/sources`]);
   }, { timeout: 420_000 });
 
   test('an Admin sets a secret setting, which is never shown back, runs the source at once and sees its success', async () => {
@@ -203,10 +206,9 @@ describe('the Sources page', () => {
     assert.equal((await shownOf('exchange')).settings.find(({ name }) => name === 'apiKey').set, false);
   }, { timeout: 240_000 });
 
-  test('asks nothing outside this copy of the site, and breaks no policy', () => {
+  test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
     for (const session of [anna, ebba]) {
-      assert.deepEqual(session.seen.outside, []);
-      assert.deepEqual(session.seen.refused, []);
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     }
   });
 });

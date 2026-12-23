@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { DRAFT_PATH } from '../src/cms/preview/paths.js';
-import { ENGINES, openNew } from './lib/editor.js';
+import { ENGINES, errorsMet, openNew, reported } from './lib/editor.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
 
 const WITHIN = 30_000;
@@ -24,6 +24,7 @@ const STARTS_WITHIN = 240_000;
 // core's alone, knows nothing of.
 const SITES_OWN = 'A section needs a heading of its own.';
 const LOUD = 'the site cannot publish the setting ‘surface’ with the value ‘loud’; choose another';
+const ODD = 'the site cannot publish the setting ‘surface’ with the value ‘odd’; choose another';
 const stopped = (n) => (n === 1
   ? 'The page has 1 problem, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problem right, or choose the status Draft to save it as a draft. What to change:'
   : `The page has ${n} problems, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problems right, or choose the status Draft to save it as a draft. What to change:`);
@@ -161,14 +162,16 @@ describe('a page\'s refusals beside Save', () => {
         await page.locator('section.field[data-left]').first().waitFor({ state: 'detached', timeout: WITHIN });
       };
       // A published Save that is stopped: what the dialog says, and that nothing was committed.
-      const isStopped = async (path, n, line) => {
+      const isStopped = async (path, ...lines) => {
         const before = await lastCommit(path);
         await save();
-        await dialog.getByText(stopped(n)).waitFor({ timeout: WITHIN });
-        await dialog.getByText(line).first().waitFor();
+        await dialog.getByText(stopped(lines.length)).waitFor({ timeout: WITHIN });
+        await dialog.getByText(lines[0]).first().waitFor();
         assert.equal(await dialog.getByText('Please try again later').count(), 0);
         await dialog.getByRole('button', { name: 'OK' }).click();
         assert.equal(await lastCommit(path), before, 'nothing is committed');
+        // Sveltia logs the refusal it showed, which Firefox tells without its words.
+        assert.deepEqual(errorsMet(seen), [engine === 'firefox' ? 'Error' : `Error: ${lines.join('\n')}`]);
       };
 
       try {
@@ -227,7 +230,7 @@ describe('a page\'s refusals beside Save', () => {
         // Published, it is stopped, with how many refusals and how to go on.
         await page.getByRole('radio', { name: 'Published' }).click();
         await counts('2 problems on the page');
-        await isStopped(canvas.path, 2, `Block 2: ${LOUD}`);
+        await isStopped(canvas.path, `Block 2: ${LOUD}`, `Block 4: ${ODD}`);
         assert.equal(await page.getByRole('radio', { name: 'Published' }).isChecked(), true, 'the form keeps what was chosen');
         assert.equal(await tree.locator('.konzilo-tree-tree > li[data-name="section"]').count(), 2, 'and what was written');
 
@@ -247,7 +250,7 @@ describe('a page\'s refusals beside Save', () => {
         // stops a published Save.
         await inMarkdown(SITE_REFUSED);
         await counts('1 problem on the page');
-        await isStopped(canvas.path, 1, `Block 3: ${SITES_OWN}`);
+        await isStopped(canvas.path, `Block 3: ${SITES_OWN}`);
 
         // With the preview off, the early check's refusals alone count, and stop a published Save.
         await viewIn('Preview: off');
@@ -256,7 +259,7 @@ describe('a page\'s refusals beside Save', () => {
           // The form is drawn anew without its preview, its field as it opens.
           await inMarkdown(TWO_REFUSED.replace('surface="odd"', 'surface="raised"'));
           await counts('1 problem on the page');
-          await isStopped(canvas.path, 1, `Block 2: ${LOUD}`);
+          await isStopped(canvas.path, `Block 2: ${LOUD}`);
           // Put right, the published page saves.
           await source.fill(TWO_REFUSED.replace('surface="odd"', 'surface="raised"').replace('surface="loud"', 'surface="page"'));
           await noCount();
@@ -303,10 +306,9 @@ describe('a page\'s refusals beside Save', () => {
         assert.ok(article, 'the draft is saved');
         assert.match(article.text, /^:::section\{surface="loud"\}$/m);
         await page.getByRole('radio', { name: 'Published' }).click();
-        await isStopped(article.path, 2, `Block 2: ${LOUD}`);
+        await isStopped(article.path, `Block 2: ${LOUD}`, `Block 4: ${ODD}`);
 
-        assert.deepEqual(seen.outside, []);
-        assert.deepEqual(seen.refused, []);
+        assert.deepEqual(reported(seen), { outside: [], refused: [], errors: [] });
       } finally {
         await session.browser.close();
       }

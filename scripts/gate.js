@@ -49,7 +49,7 @@ import { runChild, runFiles } from './gate-files.js';
 import { dockerOf, identityOf, nodeEntry, treeOf } from './gate-identity.js';
 import { linuxSaid, optionsOf } from './gate-options.js';
 import { driftOf, linesOf as machineLines, readMachine, readinessOf, toolchainOf } from './machine-check.js';
-import { lineOf, outcomeOf, selectFiles, summaryOf, took, wordsOf } from './gate-passes.js';
+import { lineOf, outcomeOf, ranNothing, selectFiles, summaryOf, took } from './gate-passes.js';
 import { collectReach, reachEnv, reachInputs, reachStore, storePath } from './gate-reach.js';
 import { lineIn, readOnly, recordAt, recordPath } from './gate-record.js';
 import { startSampler } from './gate-sampler.js';
@@ -269,7 +269,7 @@ console.log(`gate: runs ${toRun.length} of ${selection.length} acceptance files$
 for (const { file, run: runs, why, from } of selection) console.log(`  ${file}: ${runs ? `runs, ${why}` : `kept from ${from.gate}, ${why}`}`);
 // Each file whose change runs nothing, so that a kept pass can be followed to its reason.
 if (toRun.length < selection.length) {
-  const { comments, prose } = wordsOf({ files: identity.files, history, changes, reaches });
+  const { comments, prose } = ranNothing({ files: identity.files, history, changes, reaches });
   if (comments.length > 0) console.log(`gate: comments or layout alone changed, which runs nothing, in ${comments.join(', ')}`);
   if (prose.length > 0) console.log(`gate: prose that no file's run read changed, which runs nothing, in ${prose.join(', ')}`);
 }
