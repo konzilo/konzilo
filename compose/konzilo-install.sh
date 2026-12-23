@@ -41,6 +41,9 @@ readonly COMMAND=$root/usr/local/bin/konzilo
 readonly LIBRARY=$root/usr/local/lib/konzilo
 readonly LAUNCHER=$LIBRARY/launcher
 readonly FIREWALL=$root/usr/local/sbin/konzilo-firewall
+# What starts and stops the update timer after the mode in server.env (update_timer).
+readonly TIMER_MODE=$root/usr/local/sbin/konzilo-auto-update-mode
+readonly UNITS=$root/etc/systemd/system
 # What the line made and has not yet shown, a file each, which the run that reaches its end shows.
 readonly UNSHOWN=$root/var/lib/konzilo-install/unshown
 # The mark `konzilo restore` leaves beside the site's folder while a restore has not finished
@@ -1641,6 +1644,7 @@ KONZILO_SECRETS=$SECRETS
 KONZILO_PUBLIC_HOST=$public_host
 KONZILO_ADMIN_HOST=$admin_host
 KONZILO_CERTIFICATE_EMAIL=$certificate_email
+KONZILO_AUTO_UPDATE=take
 SETTINGS
 	[ -z "$certificate_ca" ] || printf 'KONZILO_CERTIFICATE_CA=%s\n' "$certificate_ca"
 	[ -z "$roots" ] || printf 'KONZILO_CERTIFICATE_ROOTS_FILE=%s\n' "$roots"
@@ -2423,6 +2427,97 @@ start_site() {
 	changed=1
 }
 
+# The update timer (docs/adr/0013), which runs `konzilo auto-update run` as the account that owns the
+# site, every five minutes, at a second that this server has for its own, so that no two servers ask
+# the release address at once, and no run begins while the one before it goes on; and what starts and
+# stops it after the mode in server.env, KONZILO_AUTO_UPDATE, which a person writes there or
+# `konzilo auto-update` does: a unit that runs as root as that file changes, since the account may
+# start and stop none. It asks the release the site runs what the mode is, so that a site whose
+# release has no such command gets no timer, and leaves the timer as it is where it gets no answer.
+# The journal has what a run says, and not that one began and ended with nothing to say.
+update_timer() {
+	local help
+	help=$(cd "$SITE_FOLDER" && as_owner "$COMMAND" auto-update --help 2>/dev/null) || true
+	if [[ $help != *'konzilo auto-update run'* ]]; then
+		say "Konzilo $in_use, which the site runs, has no update timer, so it takes no update by itself: update the site with $(as_typed update), and then run the line again, which sets the timer up"
+		return 0
+	fi
+	local before=$changed
+	changed=0
+	write_file "$UNITS/konzilo-auto-update.timer" 0644 root:root <<UNIT || true
+[Unit]
+Description=Konzilo's update timer: every five minutes, at a second of this server's own
+
+[Timer]
+OnCalendar=*:0/5
+RandomizedDelaySec=5min
+FixedRandomDelay=yes
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+UNIT
+	write_file "$UNITS/konzilo-auto-update.service" 0644 root:root <<UNIT || true
+[Unit]
+Description=Konzilo's update timer: ask what is out, and take or tell of it
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=$OWNER
+WorkingDirectory=$SITE_FOLDER
+ExecStart=$COMMAND auto-update run
+TimeoutStartSec=infinity
+SyslogLevel=notice
+LogLevelMax=notice
+UNIT
+	write_file "$TIMER_MODE" 0755 root:root <<PROGRAM || true
+#!/bin/bash
+# Starts or stops Konzilo's update timer after KONZILO_AUTO_UPDATE in the site's server.env, as
+# konzilo-install.sh wrote it: run by konzilo-auto-update-mode.path as that file changes, and again
+# where it changed meanwhile.
+cd '$SITE_FOLDER' || exit 1
+state() { stat -c '%i %y' server.env 2>/dev/null || ls -il server.env; }
+while :; do
+	before=\$(state)
+	if ! mode=\$(runuser -u '$OWNER' -- env HOME='$HOME_FOLDER' '$COMMAND' auto-update); then
+		[ "\$before" = "\$(state)" ] || continue
+		exit 1
+	fi
+	if [ "\$mode" = off ]; then set -- disable; else set -- enable; fi
+	systemctl "\$1" --quiet --now konzilo-auto-update.timer || exit 1
+	[ "\$before" != "\$(state)" ] || exit 0
+done
+PROGRAM
+	write_file "$UNITS/konzilo-auto-update-mode.service" 0644 root:root <<UNIT || true
+[Unit]
+Description=Start or stop Konzilo's update timer after the site's server.env
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=$TIMER_MODE
+UNIT
+	write_file "$UNITS/konzilo-auto-update-mode.path" 0644 root:root <<UNIT || true
+[Unit]
+Description=Whether the site's server.env changes, which says what Konzilo's update timer does
+
+[Path]
+PathChanged=$SETTINGS
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+	[ "$changed" = 0 ] || systemctl daemon-reload
+	if ! systemctl is-enabled --quiet konzilo-auto-update-mode.path; then
+		systemctl enable --quiet --now konzilo-auto-update-mode.path
+		changed=1
+	fi
+	systemctl start konzilo-auto-update-mode.service || say "the update timer could not be started, as says: sudo systemctl status konzilo-auto-update-mode"
+	[ "$before" = 0 ] || changed=1
+}
+
 # This server's public addresses, each `A <address>` or `AAAA <address>`.
 addresses() {
 	local four six
@@ -2440,6 +2535,14 @@ show_ssh_key() {
 	account=${account%%:*}
 	printf '\nLet the backup in at the SFTP server %s, as %s, by adding this key to that account'"'"'s ~/.ssh/authorized_keys:\n\n  %s\n' "${account#*@}" "${account%%@*}" "$(cat "$SECRETS/backup-ssh-key.pub")"
 	rm -f "$UNSHOWN/backup-ssh-key"
+}
+
+# What the update timer does here, `take`, `tell` or `off`, or nothing where the server has none.
+timer_mode() {
+	[ -f "$UNITS/konzilo-auto-update.timer" ] || return 0
+	local mode
+	mode=$(setting KONZILO_AUTO_UPDATE)
+	printf '%s' "${mode:-take}"
 }
 
 # What the person does now: the DNS records; what the line made and has not shown yet, the backup's
@@ -2461,7 +2564,10 @@ tell() {
 	fi
 	if [ -f "$UNSHOWN/backup-ssh-key" ]; then show_ssh_key; fi
 	printf '\nThe first Admin gets a link by mail to choose a password. If none comes, run:\n  %s\n' "$(as_typed "first-password $(setting KONZILO_FIRST_ADMIN_USERNAME)")"
-	printf 'Update the site with: %s\n' "$(as_typed update)"
+	case $(timer_mode) in
+	take) printf 'The server takes new versions of Konzilo by itself, and tells the Admins by mail. To be told alone, or neither:\n  %s\n  %s\n' "$(as_typed 'auto-update tell')" "$(as_typed 'auto-update off')" ;;
+	*) printf 'Update the site with: %s\n' "$(as_typed update)" ;;
+	esac
 }
 
 main() {
@@ -2489,6 +2595,7 @@ main() {
 	secrets
 	restore_site
 	start_site
+	update_timer
 	if [ "$changed" = 0 ]; then
 		say "this server was prepared already, and nothing changed"
 	else
