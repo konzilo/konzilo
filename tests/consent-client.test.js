@@ -884,6 +884,29 @@ describe('the consent client\'s records', () => {
     assert.equal(later.signal.service('youtube'), true);
   });
 
+  // As while an update that moves the site's data holds what would be written (ADR 0013): the server
+  // says that it took nothing, and to come back.
+  test('a record the server asks to come back with, by 503, is given up at no page view, but sent at the next until it is stored', async () => {
+    const held = standIn(() => 503);
+    const page = visit(site, 'videos', { endpoint: held });
+    click(page, 'accept');
+    await settled();
+    const [{ record }] = held.sent;
+    let { unsent } = page.kept();
+    let last = page;
+    for (let views = 0; views < 3; views += 1) {
+      assert.deepEqual(unsent, [record], `after ${views} more`);
+      last = visit(site, 'text', { stored: last.kept(), endpoint: held });
+      await settled();
+      ({ unsent } = last.kept());
+    }
+    const again = standIn(() => 204);
+    const next = visit(site, 'text', { stored: last.kept(), endpoint: again });
+    await settled();
+    assert.deepEqual(again.sent.map((one) => one.record), [record]);
+    assert.equal(next.kept().unsent, undefined);
+  });
+
   test('every record the endpoint did not store waits until it is sent, each with its own choice, and a later page view sends each once more', async () => {
     const down = standIn(unanswered);
     const page = visit(site, 'videos', { endpoint: down });

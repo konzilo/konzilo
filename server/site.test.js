@@ -19,19 +19,23 @@
 // adds nobody; sign-in, save and publish in Chromium, on which the later stages stand, as the live
 // run does them in all three engines (server/lib/live-part.js); the tag manager loaded once the
 // site is launched, and not before; updates by `konzilo update` (ADR 0013), from
-// stand-ins the test makes after this release: within the major, after a backup, which keeps the
-// content, the people and their second factors, and the site's files byte for byte; a repository
-// named later whose developer's files take a newer major, whose version does not come up, which
-// brings the files, the folder's repository, none, and the release before it back together, its
-// images service by service, and takes the backup in again, since that version had moved the
-// service's data forward; a backup by SFTP to a destination on a second throwaway server,
-// restored onto that server by the line with the same answers and the backup's key and no
+// stand-ins the test makes after this release, each after a trial build beside the live site: within
+// the major, after a backup, which keeps the content, the people and their second factors, and the
+// site's files byte for byte, on a site with a post its builds refuse already, and whose first
+// build takes the trial's pages over; a repository named later whose developer's files take a newer
+// major, which goes no further than the trial, the live site untouched, where its design does not
+// build and where the release refuses a post the site shows, and whose version else does not come up,
+// which brings the files, the folder's repository, none, and the release before it back together,
+// its images service by service, and takes the backup in again, since that version had moved the
+// service's data forward, with no save taken meanwhile that it loses; a backup by SFTP to a
+// destination on a second throwaway server, restored onto that server by the line with the same answers and the backup's key and no
 // repository, which takes the site's names, and the site's files from the backup, at the newest
 // release of the major they name, older than the newest, which the restore hands itself to,
 // making again the purge of a passage made after the backup, where the first Admin signs in with
 // the same second factor (ADR 0099); there, root refused each command that changes the site, with
 // nothing written in its home, and given the list of its backups by the release the site runs; a
-// newer major said to be out, taken by the owner's --major, and an older one refused, and the
+// newer major said to be out, taken by the owner's --major, with a save made while its trial builds
+// and one held while it moves the site's data there after it, and an older one refused, and the
 // site's files from a repository named later, and a commit of it that names an older major refused;
 // and a data source held to public addresses, by fetch and by node:http, but a private host the
 // settings name, and to its own settings. It removes the servers and their names whatever happened.
@@ -68,6 +72,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -96,7 +101,9 @@ import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, forgejoApi, refused, removedOnce, until } from './lib/run.js';
 import { focusFrom, outside, SITE_TESTS, wantedReleases } from './lib/scenarios.js';
+import { REFUSED } from './lib/changed-core.js';
 import { siteRepository } from './lib/site-repository.js';
+import { noteUpdate } from './lib/update-steps.js';
 import { standing } from './lib/standing.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -408,6 +415,35 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     return { status, said, lines, at: (pattern) => lines.findIndex((line) => pattern.test(line)) };
   };
   const dots = (text) => text.replaceAll('.', '\\.');
+  // The post at `path` saved with `text`, a new one where the source has none, and its deletion.
+  const contents = `/repos/${SITE}/source/contents`;
+  const shaOf = async (path) => (await api('GET', `${contents}/${path}?ref=main`).catch(() => null))?.sha;
+  const savePost = async (path, text, message) => {
+    const sha = await shaOf(path);
+    return api('POST', contents, { branch: 'main', message, files: [{ operation: sha ? 'update' : 'create', path, ...(sha ? { sha } : {}), content: Buffer.from(text).toString('base64') }] });
+  };
+  const deletePost = async (path, message) => api('POST', contents, { branch: 'main', message, files: [{ operation: 'delete', path, sha: await shaOf(path) }] });
+  // A copy of the post published in Chromium, titled `title`, at an address of its own: { path, slug, text }.
+  const copyOf = async (title) => {
+    const { text } = await savedPost('Published in chromium');
+    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    return { path: `articles/${createHash('sha256').update(title).digest('hex').slice(0, 12)}.md`, slug, text: text.replace(/^title: .*$/m, `title: ${title}`).replace(/^slug: .*$/m, `slug: ${slug}`) };
+  };
+  // The last build's record once it has read `head()`, the source as it stands now.
+  const builtNow = async () => {
+    const { commit } = await api('GET', `/repos/${SITE}/source/branches/main`);
+    return until(`a build of ${commit.id.slice(0, 8)}`, async () => {
+      const record = await published();
+      return record.source === commit.id && record;
+    }, 600_000, 3000);
+  };
+  // Whether an update holds what people save, as the web server tells the editor.
+  const isHeld = async () => {
+    const answer = await ask({ name: names.admin, path: '/_konzilo/updating' });
+    return answer.status === 200 && JSON.parse(answer.body).updating === true;
+  };
+  // What a visitor's browser sends of a consent while the saves are held: its status.
+  const consentSent = async () => (await ask({ name: names.site, path: '/_konzilo/consent', method: 'POST', headers: { 'content-type': 'application/json', origin: origins.site, 'sec-fetch-site': 'same-origin' }, body: '{}' })).status;
 
   test('runs the core\'s containers from the candidate\'s images, by their digests, on the built-in templates, with none of Konzilo in the site\'s folder and no checkout of the core on the server', at('the images by digest'), async () => {
     const took = await reached(remote, THIS);
@@ -735,6 +771,11 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   // answers, and only then records it as the release in use.
   test('updates the site within its major to the newest release of it, its files as they are, after a backup, keeping its content, its people and their second factors', at('the update within the major'), async () => {
     assert.ok(admin, 'the first Admin has signed in');
+    // A post the site's builds refuse already, for want of a headline, which the patch refuses alike.
+    const alike = await copyOf('Refused already');
+    await savePost(alike.path, alike.text.replace(/^headline: .*\n/m, ''), 'A post with no headline');
+    const { posts } = await builtNow();
+    assert.ok(posts[alike.path]?.refusals?.length > 0, JSON.stringify(posts));
     const kept = { post: await savedPost('Published in chromium'), members: await teamMembers() };
     const from = await headOn();
     const files = await filesOf();
@@ -743,10 +784,13 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     const { status, said, at } = await update();
     assert.equal(status, 0, said);
     assert.ok(at(new RegExp(`^konzilo: checking the signatures of the \\d+ images of Konzilo ${dots(PATCH)}, the newest release of ${dots(MAJOR)}, which the site's files at ${from.slice(0, 8)} name$`)) >= 0, said);
-    // The backup to the site's destination, before anything is pulled.
-    const took = at(/^konzilo: took the snapshot [0-9a-f]{8} of backup destination 1$/);
-    assert.ok(at(/^konzilo: taking a backup first$/) >= 0 && at(/^konzilo: taking a backup first$/) < took, said);
-    assert.ok(took < at(/^konzilo: pulling /), 'the backup is taken before anything is pulled');
+    // Tried beside the live site, with the backup to the site's destination taken meanwhile, since the
+    // patch moves no data, and both before anything of the live site is touched.
+    const tried = `Konzilo ${dots(PATCH)}, at ${from.slice(0, 8)}`;
+    const order = [/^konzilo: pulling /, new RegExp(`^konzilo: trying ${tried}, beside the live site`), /^konzilo: taking a backup$/, /^konzilo: took the snapshot [0-9a-f]{8} of backup destination 1$/, new RegExp(`^konzilo: ${tried}, passed its trial: `), new RegExp(`^konzilo: starting ${tried}, `)].map(at);
+    assert.ok(order.every((line, place) => line >= 0 && (place === 0 || line > order[place - 1])), `${order.join(', ')} in\n${said}`);
+    assert.doesNotMatch(said, /what people save waits/, 'and no save is held');
+    say(noteUpdate(run, { file: 'site', version: PATCH, content: 'the posts of the install alone', said }));
     assert.ok(at(new RegExp(`^konzilo: updated the site from Konzilo ${dots(THIS)}, at ${from.slice(0, 8)}, to Konzilo ${dots(PATCH)}, at ${from.slice(0, 8)}$`)) >= 0, said);
     // The patch's images run, the files as they were, and the patch is the release in use.
     const got = await reached(remote, PATCH);
@@ -758,6 +802,11 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.equal(await filesOf(), files, 'the site\'s files byte for byte as they were');
     assert.equal(await inUse(), PATCH);
     assert.ok(at(/^updated$/) >= 0, 'said on its standard output');
+    // The first build took the trial's pages over, without Astro.
+    const builds = (await compose(live, site, 'logs --no-log-prefix builder', { quiet: true })).split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line));
+    assert.deepEqual([builds[0].outcome, builds[0].trial], ['live', true], JSON.stringify(builds));
+    assert.equal((await live.run(`docker volume ls --quiet --filter name=${SITE}_trial; docker ps --all --quiet --filter label=com.docker.compose.service=trial`, { quiet: true })).trim(), '', 'nothing of the trial is left');
+    await deletePost(alike.path, 'The post with no headline goes');
     // The content and the people as they were, and the first Admin signs in with the same second
     // factor.
     assert.deepEqual({ post: await savedPost('Published in chromium'), members: await teamMembers() }, kept);
@@ -771,7 +820,8 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.equal(status, 0, said);
     assert.ok(at(new RegExp(`^konzilo: the site is up to date, at ${from.slice(0, 8)}, with Konzilo ${dots(PATCH)}, the newest release of ${dots(MAJOR)}$`)) >= 0, said);
     assert.ok(at(/^up to date$/) >= 0, 'said on its standard output');
-    assert.equal(at(/^konzilo: taking a backup first$/), -1, said);
+    assert.equal(at(/^konzilo: taking a backup$/), -1, said);
+    assert.equal(at(/^konzilo: trying /), -1, said);
   });
 
   // A repository named later whose developer's files take a newer major (ADR 0011, ADR 0013): the
@@ -788,10 +838,45 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     const after = imagesOf(AFTER).map((reference) => reference.replace(/^.*@/, ''));
     assert.ok(after.every((digest) => !released.some((reference) => reference.endsWith(`@${digest}`))), 'the version after has images of its own');
     address.publish(`v${AFTER}`);
+    // What a trial that failed leaves: the site as it was, its containers, their images, the release,
+    // the files and the repository they follow, none, with the last build's record.
+    const standing = async () => ({ containers: (await compose(live, site, 'ps --quiet', { quiet: true })).trim().split('\n').sort(), images: await imagesByService(), release: await inUse(), files: await filesOf(), head: await headOn(), followed: await followed(), source: (await published()).source });
+    const failsItsTrial = async (why) => {
+      await builtNow();
+      const before = await standing();
+      const { status, said } = await update(`--repository ${repository.address}`);
+      assert.equal(status, 5, said);
+      const tried = `Konzilo ${dots(AFTER)}, at ${repository.head().slice(0, 8)}`;
+      assert.match(said, new RegExp(`konzilo: ${tried}, failed its trial beside the live site, which is as it was, Konzilo ${dots(PATCH)} at ${from.slice(0, 8)}: .*${why}`));
+      assert.deepEqual(await standing(), before);
+    };
+    say('naming the site repository, whose design does not build');
+    repository.commit('Break the layout', (work) => appendFileSync(join(work, 'src/layouts/Site.astro'), '\n{nothingOfThisName.at(0)}\n'));
+    await failsItsTrial('nothingOfThisName is not defined');
+    repository.revert();
+    say('and one whose release refuses a post the site shows');
+    const refusedThen = await copyOf(REFUSED);
+    await savePost(refusedThen.path, refusedThen.text, 'A post the release after refuses');
+    assert.equal((await builtNow()).posts[refusedThen.path]?.state, 'live');
+    await failsItsTrial(`${dots(refusedThen.path)}, which the live site shows, is refused: `);
+    await deletePost(refusedThen.path, 'The post goes');
+    await builtNow();
+
     const to = repository.head();
     say(`naming the site repository, whose files name ${NEXT_MAJOR}, of which only a version that does not come up is out`);
-    const { status, said, at } = await update(`--repository ${repository.address}`);
+    const updating = update(`--repository ${repository.address}`);
+    // Its trial finds that it moves the service's data, so the saves are held: one made then, which
+    // the server answers that it took, is there afterwards, though the backup is taken in again.
+    await Promise.race([until('hold of the saves', isHeld, 900_000, 500), updating.then(({ said }) => assert.fail(`the update ended with no save held:\n${said}`))]);
+    const heldPost = await copyOf('Saved while the data moves');
+    const saving = savePost(heldPost.path, heldPost.text, 'A save made while the saves are held').then(() => true, () => false);
+    assert.equal(await consentSent(), 503, 'and nothing a visitor sends is taken');
+    const { status, said, at } = await updating;
     assert.equal(status, 3, said);
+    const took = await saving;
+    say(`the save made while the saves were held was ${took ? 'taken' : 'refused in its form'}`);
+    if (took) assert.ok(await shaOf(heldPost.path), 'a save that was taken is there');
+    assert.equal(await isHeld(), false);
     const tried = `Konzilo ${dots(AFTER)}, at ${to.slice(0, 8)}`;
     assert.ok(at(new RegExp(`^konzilo: fetched the site's files, at ${to.slice(0, 8)}, from ${dots(repository.address)}$`)) >= 0, said);
     assert.ok(at(new RegExp(`^konzilo: checking the signatures of the \\d+ images of Konzilo ${dots(AFTER)}, the newest release of ${dots(NEXT_MAJOR)}, which the site's files at ${to.slice(0, 8)} name$`)) >= 0, said);
@@ -986,8 +1071,30 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.equal(await inUse(), PATCH);
 
     say(`updating the site to ${NEXT} by --major ${NEXT_MAJOR}`);
-    const taken = await update(`--major ${NEXT_MAJOR}`);
+    const moving = update(`--major ${NEXT_MAJOR}`);
+    const unless = (what) => moving.then(({ said }) => assert.fail(`the update ended with no ${what}:\n${said}`));
+    // A save made while the trial builds goes on being published, by the version in use where its
+    // build is done before the switch; and one made once the site's data moves waits, and goes
+    // through after it.
+    await Promise.race([until('trial build', async () => (await live.run('docker ps --quiet --filter label=com.docker.compose.service=trial --filter volume=/live/work', { quiet: true })).trim(), 900_000, 500), unless('trial build')]);
+    const during = await copyOf('Saved while the trial builds');
+    await savePost(during.path, during.text, 'A save made while the trial builds');
+    await Promise.race([until('hold of the saves', isHeld, 900_000, 500), unless('save held')]);
+    const early = (await ask({ name: names.site, path: `/${during.slug}/` })).status === 200;
+    say(`the save made while the trial built was ${early ? 'public before the switch' : 'not built yet at the switch'}`);
+    const waiting = await copyOf('Saved while the data moves');
+    const asked = Date.now();
+    const saving = savePost(waiting.path, waiting.text, 'A save made while the saves are held').then(() => (Date.now() - asked) / 1000, (error) => error);
+    assert.equal(await consentSent(), 503, 'and nothing a visitor sends is taken');
+    const taken = await moving;
     assert.equal(taken.status, 0, taken.said);
+    say(noteUpdate(run, { file: 'site', version: NEXT, content: 'the posts of the install alone', said: taken.said }));
+    assert.ok(taken.at(/^konzilo: the new version moves the service's data forward, so what people save waits until the update is done$/) >= 0, taken.said);
+    assert.equal(await isHeld(), false);
+    const waited = await saving;
+    say(`the save made while the saves were held ${typeof waited === 'number' ? `went through after ${waited.toFixed(0)} s` : `was refused in its form, ${waited.message.split('\n')[0]}, and is made again`}`);
+    if (typeof waited !== 'number') await savePost(waiting.path, waiting.text, 'The save made again');
+    for (const { slug } of [during, waiting]) await until(`/${slug}/ on the public site`, async () => (await ask({ name: names.site, path: `/${slug}/` })).status === 200, 300_000, 3000);
     const to = await headOn();
     assert.notEqual(to, from);
     assert.ok(taken.at(new RegExp(`^konzilo: checking the signatures of the \\d+ images of Konzilo ${dots(NEXT)}, the newest release of ${dots(NEXT_MAJOR)}, which the site takes by --major ${dots(NEXT_MAJOR)}$`)) >= 0, taken.said);

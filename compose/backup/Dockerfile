@@ -70,8 +70,8 @@ RUN set -eu; \
 	apt-get purge -qq -y --allow-remove-essential --auto-remove apt >/dev/null; \
 	rm -rf /var/lib/apt /var/cache/apt /var/log/apt; \
 	rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/docker-entrypoint.sh; \
-	mkdir -p /forgejo-data /service-data /state /public /control /purge-control /backup-control /backup-work /purges-made; \
-	chown 1000:1000 /forgejo-data /service-data /state /public /control /purge-control /backup-control /backup-work /purges-made; \
+	mkdir -p /forgejo-data /service-data /state /public /control /purge-control /backup-control /backup-work /purges-made /trial-data; \
+	chown 1000:1000 /forgejo-data /service-data /state /public /control /purge-control /backup-control /backup-work /purges-made /trial-data; \
 	dpkg --purge --force-remove-essential --force-depends adduser debconf bash perl perl-base perl-modules-5.36 libperl5.36 liberror-perl >/dev/null 2>&1; \
 	dpkg --purge --force-remove-essential --force-depends dpkg >/dev/null 2>&1; \
 	while read -r path; do [ -d "$path" ] || rm -f "$path"; done </var/lib/dpkg/info/dash.list; \

@@ -21,7 +21,10 @@
 //                          live preview has made its first run over the site since the last start,
 //                          with nothing else asked of it; the median of 21
 //
-// and reports each beside its limit. Around each sample of each measure, outside its time, it reads
+// and reports each beside its limit. Last, it updates the site to the patch after the candidate by
+// `konzilo update`, whose trial builds all of that content beside the live site (ADR 0013), and
+// records how long each step took and the most disk and memory the trial did, which no budget holds
+// (server/lib/update-steps.js). Around each sample of each measure, outside its time, it reads
 // what each container's cgroup says of it, the processor it took, in how many periods its ceiling
 // held it back and for how long, its memory peak and any memory killed, and the server's swap
 // (server/lib/readings.js), into the run's record, so that a ceiling can be judged by how much it
@@ -69,7 +72,7 @@ import { budgetContent } from './lib/content.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
 import { copyFor, leftOutLine, PARTS, runPart, WITHIN } from './lib/live-part.js';
 import { heldBy, lookupsLine, lookupsOf } from './lib/lookups.js';
-import { compose, COMPOSE, install, PLACES, reached } from './lib/prepare.js';
+import { asOwner, compose, COMPOSE, install, PLACES, reached, upload } from './lib/prepare.js';
 import { changeOf, heldBack, READ, readingsOf } from './lib/readings.js';
 import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/record.js';
 import { makeReleases } from './lib/release.js';
@@ -77,6 +80,7 @@ import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, forgejoApi, removedOnce, together, until, wait } from './lib/run.js';
 import { focusFrom, outside, wantedReleases } from './lib/scenarios.js';
 import { buildOf, pushContent, sendContent } from './lib/source.js';
+import { noteUpdate, watchTrial } from './lib/update-steps.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
@@ -403,6 +407,23 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     taken('firstByteMilliseconds', measured.firstByteMilliseconds, times.length, 21);
     holds('firstByteMilliseconds');
   }, { timeout: 2_400_000 });
+
+  // The site is as it was at the last build, so the first build after the switch takes the trial's
+  // pages over.
+  test('updates the site, after a trial build of all its content beside it, and records the time of each step', { skip: unmeasured }, async () => {
+    const { patch } = VERSIONS;
+    address.publish(`v${patch}`);
+    say(`updating the site from ${THIS} to ${patch}`);
+    const done = `${PLACES.test}/updated`;
+    const watching = remote.run(watchTrial({ project: SITE, until: done }), { quiet: true });
+    const { status, said } = await asOwner(remote, 'konzilo update').finally(() => remote.run(`touch ${done}`, { quiet: true }));
+    const most = JSON.parse((await watching).trim().split('\n').at(-1));
+    assert.equal(status, 0, said);
+    assert.match(said, /passed its trial/);
+    say(noteUpdate(run, { file: 'budgets', version: patch, content: wanted.content, said, most }));
+    assert.equal((await ask({ name: names.site, path: saved.address })).status, 200);
+    assert.ok((await compose(remote, site, 'logs --no-log-prefix builder', { quiet: true })).split('\n').some((line) => line.startsWith('{') && JSON.parse(line).trial === true), 'the first build took the trial\'s pages over');
+  }, { timeout: 7_200_000 });
 
   // The live run (server/lib/live-part.js), after the measures, which are of a site nobody asks.
   describe('the acceptance suite against the site, over HTTPS', { skip: outside(focus, 'budgets', 'live') }, () => {
