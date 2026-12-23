@@ -427,7 +427,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     assert.match(said, /what people save waits until the update is done/);
     say(noteUpdate(run, { file: 'budgets', version: major, content: wanted.content, said, most }));
     assert.equal((await ask({ name: names.site, path: saved.address })).status, 200);
-    assert.ok((await compose(remote, site, 'logs --no-log-prefix builder', { quiet: true })).split('\n').some((line) => line.startsWith('{') && JSON.parse(line).trial === true), 'the first build took the trial\'s pages over');
+    assert.ok((await compose(remote, site, 'exec -T builder cat /control/build-log.jsonl', { quiet: true })).trim().split('\n').some((line) => JSON.parse(line).trial === true), 'the first build took the trial\'s pages over');
   }, { timeout: 7_200_000 });
 
   // The live run (server/lib/live-part.js), after the measures, which are of a site nobody asks.
