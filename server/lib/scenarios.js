@@ -33,7 +33,8 @@
 //              measured on, with the demo content alone (server/lib/live-part.js)
 //   timer      the update timer (server/timer.test.js), which no other scenario runs, a release's
 //              run neither, since it waits for the timer's own ticks: a patch taken at once and a
-//              minor in its window, a newer major told of, and the modes
+//              minor in its window, what stands in the way of one told of once, a patch that fails
+//              its trial, a newer major told of, and the modes
 
 const STAGES = ['install', 'update', 'rollback', 'restore', 'majors', 'rest'];
 
@@ -77,15 +78,17 @@ export const SITE_TESTS = Object.freeze({
 
 // The releases the timer's file makes of this checkout, from 1.0.0 on whatever the candidate is,
 // since below 1.0.0 the minor is the major, so that no minor would wait for the timer's window.
-export const TIMER_VERSIONS = Object.freeze({ this: '1.0.0', patch: '1.0.1', minor: '1.1.0' });
+export const TIMER_VERSIONS = Object.freeze({ this: '1.0.0', patch: '1.0.1', minor: '1.1.0', worse: '1.1.1' });
 
 // Each test of the timer's file, as SITE_TESTS has the site test's: each goes on from the release
 // and the mode that the one before it left.
 export const TIMER_TESTS = Object.freeze({
   'the timer set up': { on: [] },
   'a patch at once': { on: ['the timer set up'] },
-  'a minor in the window': { on: ['a patch at once'] },
-  'a newer major': { on: ['a minor in the window'] },
+  'a refusal told once': { on: ['a patch at once'] },
+  'a minor in the window': { on: ['a refusal told once'] },
+  'a failed trial': { on: ['a minor in the window'] },
+  'a newer major': { on: ['a failed trial'] },
   'the mode tell': { on: ['a newer major'] },
   'the mode off': { on: ['the mode tell'] },
 });

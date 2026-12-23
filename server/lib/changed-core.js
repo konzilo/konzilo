@@ -1,4 +1,5 @@
-// What the server test's stand-ins of the newer major change of this checkout's code, so that an
+// What the server test's stand-ins of the newer major, and the timer's of a patch that fails its
+// trial, change of this checkout's code, so that an
 // update to one is seen to do what a release with that change would (ADR 0013), with no images of
 // its own to build: the changed file lies in the release's own files, signed with them, and its
 // Compose file mounts it in place of the image's in each service that runs it.
@@ -32,7 +33,7 @@ const REFUSED_POST = {
 };
 
 // What the stand-in of each role changes.
-export const CHANGES = Object.freeze({ major: [DATA_STEP], after: [DATA_STEP, REFUSED_POST] });
+export const CHANGES = Object.freeze({ major: [DATA_STEP], after: [DATA_STEP, REFUSED_POST], worse: [REFUSED_POST] });
 
 // The files `changes` give a release made of the checkout `core`, each { path, body }, by its path
 // in the release's files; and its Compose file `text` with each mounted where its code runs.

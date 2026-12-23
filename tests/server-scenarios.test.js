@@ -96,6 +96,7 @@ test('builds for the timer\'s check stand-ins from 1.0.0 on, whatever the candid
     { version: '1.0.0', role: 'candidate', scan: false },
     { version: '1.0.1', role: 'patch', scan: false },
     { version: '1.1.0', role: 'minor', scan: false },
+    { version: '1.1.1', role: 'worse', scan: false },
   ]);
-  assert.deepEqual(wantedReleases({ focus: 'timer', versions, file: 'timer' }).map(({ version }) => version), [TIMER_VERSIONS.this, TIMER_VERSIONS.patch, TIMER_VERSIONS.minor]);
+  assert.deepEqual(wantedReleases({ focus: 'timer', versions, file: 'timer' }).map(({ version }) => version), Object.values(TIMER_VERSIONS));
 });
