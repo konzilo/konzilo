@@ -12,7 +12,9 @@ import { readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { setDefaultCACertificates } from 'node:tls';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
+import { THROWAWAY } from './live-copy.js';
 import { shellWords } from './own-server.js';
 
 // What a site with no templates and no site description of its own is built from.
@@ -79,12 +81,27 @@ function reach(copy) {
   };
 }
 
+// Refuses the live copy `copy` unless its server, which `onServer` runs a line of shell on, says that
+// it is a throwaway one made for this very site at these very hosts (THROWAWAY, live-copy.js).
+function isThrowaway(copy, onServer) {
+  const refuse = (why) => {
+    throw new Error(`the suite runs against a throwaway server alone, since it makes and removes people, posts and settings there, and nothing was changed on this one: ${why}`);
+  };
+  let made;
+  try {
+    made = JSON.parse(onServer(`cat ${THROWAWAY}`));
+  } catch (error) {
+    refuse(`it has no mark that says so, ${THROWAWAY}, which whoever makes a server for a run writes: ${error.message}`);
+  }
+  if (!isDeepStrictEqual(made, { name: copy.name, origins: copy.origins })) refuse(`its mark, ${THROWAWAY}, names ${JSON.stringify(made)}, and KONZILO_LIVE_COPY's file ${JSON.stringify({ name: copy.name, origins: copy.origins })}`);
+}
+
 // The live copy `copy` as makeSite() gives a site, with the people `people` lists, as makeSite()
 // takes them, else the one Admin: no other person is changed.
 export function liveSite(copy, { people = `${ACCOUNT}:admin` } = {}) {
   reach(copy);
   const onServer = (line, input = '') => {
-    const [program, ...args] = copy.operator;
+    const [program, ...args] = copy.asOperator;
     const run = spawnSync(program, [...args, line], { encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024 });
     if (run.status !== 0) throw new Error(`on the live copy, ${line.slice(0, 300)}: ${run.status ?? run.signal ?? run.error?.message}\n${run.stdout}\n${run.stderr}`);
     return run.stdout;
@@ -93,6 +110,8 @@ export function liveSite(copy, { people = `${ACCOUNT}:admin` } = {}) {
   const here = (what) => {
     throw new Error(`a live copy has no ${what} on this machine: a test that needs it says so by skip: machineNeeded('<why>') (acceptance/lib/live-copy.js)`);
   };
+  // Before anything else is asked or changed there.
+  isThrowaway(copy, onServer);
   onServer(`${copy.compose} run --rm --no-deps -T --entrypoint node seed --input-type=module -`, peopleOnTheServer(people, copy.password));
   return {
     name: copy.name,

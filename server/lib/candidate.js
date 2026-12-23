@@ -36,7 +36,7 @@ export function versionsAfter(version) {
 export const VERSIONS = Object.freeze(versionsAfter(THIS));
 
 // What each role's release is, said, which the run's progress and its refusals name it by.
-export const ROLES = Object.freeze({ candidate: 'the candidate', patch: 'the patch after it', minor: 'the minor after it', major: 'the newer major', after: 'the release after, which does not come up' });
+export const ROLES = Object.freeze({ candidate: 'the candidate', patch: 'the patch after it', minor: 'the minor after it', worse: 'the patch after that, which fails its trial', major: 'the newer major', after: 'the release after, which does not come up' });
 
 const sha256 = (...parts) => {
   const hash = createHash('sha256');

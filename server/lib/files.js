@@ -1,7 +1,10 @@
-// Runs the server test's files for its invocation (scripts/server.js), one after the other, each in
-// a process of its own, by Node's runner, and gives what they came to together.
+// Runs the server test's files for its invocation (scripts/server.js), one after the other, and any
+// that shares nothing with them beside them, each in a process of its own, by Node's runner, and
+// gives what they came to together.
 
 import { once } from 'node:events';
+import { PassThrough } from 'node:stream';
+import { buffer } from 'node:stream/consumers';
 import { run } from 'node:test';
 import { spec } from 'node:test/reporters';
 
@@ -35,22 +38,41 @@ async function runFile(file, { signal, out }) {
 // it finds. With the staging CA each file gives evidence of its own and costs no name. `signal`
 // stops the file that runs, after which none is run; `say` is told what is held, and `out` takes
 // what the tests did.
-export async function runFiles({ files, production, signal, say = () => {}, out = process.stdout }) {
+//
+// `beside`: files that begin with the first of `files` and go on beside them, on servers of their
+// own, so that they add no time but what they take longer than the others. What each did is printed
+// once it has ended, in one piece, and it counts with the rest from then on.
+export async function runFiles({ files, beside = [], production, signal, say = () => {}, out = process.stdout }) {
   const all = { counts: { passed: 0, failed: 0, skipped: 0 }, success: true, first: null, held: null };
+  const count = ({ counts, success, first }) => {
+    for (const key of Object.keys(all.counts)) all.counts[key] += counts[key];
+    all.success &&= success;
+    all.first ??= first;
+  };
+  const others = Promise.all(beside.map(async (file) => {
+    const kept = new PassThrough();
+    const printed = buffer(kept);
+    const ran = await runFile(file, { signal, out: kept });
+    kept.end();
+    out.write(await printed);
+    count(ran);
+  }));
+  // Whether each of `files` so far passed whole.
+  let passed = true;
   for (const file of files) {
     if (signal?.aborted) {
       all.success = false;
       break;
     }
     if (production && !(all.success && all.counts.skipped === 0)) {
-      all.held = 'the site test did not pass whole, so this run can certify no release, and the budgets are not measured: no server is made for them, and no certificate taken for their names';
+      all.held = `${passed ? 'the raise' : 'the site test'} did not pass whole, so this run can certify no release, and the budgets are not measured: no server is made for them, and no certificate taken for their names`;
       say(all.held);
       break;
     }
-    const { counts, success, first } = await runFile(file, { signal, out });
-    for (const key of Object.keys(all.counts)) all.counts[key] += counts[key];
-    all.success &&= success;
-    all.first ??= first;
+    const ran = await runFile(file, { signal, out });
+    passed &&= ran.success && ran.counts.skipped === 0;
+    count(ran);
   }
+  await others;
   return all;
 }

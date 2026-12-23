@@ -3,10 +3,49 @@
 // its name; and a foreign host's refusal told from any other failure.
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import { createServer } from 'node:tls';
 
 import { asking, refused, together, wait } from '../server/lib/run.js';
+
+// A run that has made a server says `up`, and removes it in some time; `signals` reach it, one after
+// the other, and with `hungUp` the terminal it writes to is gone first: whether it was removed.
+const removedOn = (signals, { hungUp = false } = {}) => new Promise((resolve) => {
+  const child = spawn(process.execPath, ['--input-type=module', '--eval', `
+    import { writeSync } from 'node:fs';
+    import { removedOnce } from ${JSON.stringify(new URL('../server/lib/run.js', import.meta.url).href)};
+    removedOnce(async () => {
+      for (let at = 0; at < 5; at += 1) {
+        process.stdout.write('removing\\n');
+        await new Promise((go) => setTimeout(go, 50));
+      }
+      writeSync(3, 'removed');
+    });
+    process.stdout.write('up');
+    setInterval(() => {}, 1000);
+  `], { stdio: ['ignore', 'pipe', 'ignore', 'pipe'] });
+  let removed = '';
+  child.stdio[3].on('data', (chunk) => { removed += chunk; });
+  child.stdout.once('data', async () => {
+    if (hungUp) child.stdout.destroy();
+    for (const signal of signals) {
+      child.kill(signal);
+      await wait(20);
+    }
+  });
+  child.on('close', () => resolve(removed));
+});
+
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  test(`removes what a run made on ${signal}`, async () => {
+    assert.equal(await removedOn([signal]), 'removed');
+  });
+}
+
+test('removes what a run made where its terminal is closed, which says so more than once and takes no more words', async () => {
+  assert.equal(await removedOn(['SIGHUP', 'SIGHUP'], { hungUp: true }), 'removed');
+});
 
 test('runs works beside each other, giving what each gave once all have ended', async () => {
   const order = [];

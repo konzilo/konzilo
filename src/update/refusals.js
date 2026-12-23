@@ -31,11 +31,13 @@ export class UpdateRefusal extends Refusal {
 }
 
 // An update whose new version did not come up, or that was stopped before it had passed, after the
-// previous one was brought back, `broughtBack`, or not.
+// previous one was brought back, `broughtBack`, or not. `why` is what stopped bringing it back, alone,
+// by which one that fails again is known (timer-standing.js), or null.
 export class UpdateFailure extends Refusal {
-  constructor(message, { broughtBack }) {
+  constructor(message, { broughtBack, why = null }) {
     super(message);
     this.broughtBack = broughtBack;
+    this.why = why;
   }
 }
 

@@ -322,7 +322,7 @@ export async function bringBack(server, state, { log, opening, closing, next = s
     try {
       return await run();
     } catch (error) {
-      throw new UpdateFailure(`${opening}; and bringing ${was}, back failed as it ${doing}: ${lastWords(error).replace(/\.$/, '')}. Once that is put right, konzilo start ${again}. Or finish it by hand, as ${account} in the site's folder: ${left.map((step) => byHand[step]).join(', then ')}`, { broughtBack: false });
+      throw new UpdateFailure(`${opening}; and bringing ${was}, back failed as it ${doing}: ${lastWords(error).replace(/\.$/, '')}. Once that is put right, konzilo start ${again}. Or finish it by hand, as ${account} in the site's folder: ${left.map((step) => byHand[step]).join(', then ')}`, { broughtBack: false, why: lastWords(error) });
     }
   };
   // How the web server stands, each time anew, since what was saved before that was let go of.
@@ -361,7 +361,8 @@ export async function bringBack(server, state, { log, opening, closing, next = s
     server.up(previous, { recreate: moved });
   } catch (error) {
     const still = server.failing(previous).map(({ said }) => said);
-    throw new UpdateFailure(`${opening}, and Konzilo ${inUse} did not come up again either: ${(still.length > 0 ? still : [lastWords(error)]).join('; ').replace(/\.$/, '')}. The backup taken before the update is ${shownBackup(backup)}. Once that is put right, run ${byHand.up}, as ${account} in the site's folder, which ${again}`, { broughtBack: false });
+    const why = (still.length > 0 ? still : [lastWords(error)]).join('; ').replace(/\.$/, '');
+    throw new UpdateFailure(`${opening}, and Konzilo ${inUse} did not come up again either: ${why}. The backup taken before the update is ${shownBackup(backup)}. Once that is put right, run ${byHand.up}, as ${account} in the site's folder, which ${again}`, { broughtBack: false, why });
   }
   server.unmarkUpdate();
   return closing(`${was}, runs again${backIn ? `, with the site as the backup taken before the update held it, since ${parts} data had moved forward${lost ? `, so that ${lost} is gone` : ''}${backup.withoutRelease ? ', but with no release in use, which the backup left out, so that the site answers only once a build has made one' : ''}` : ', with its data as it was, which had not moved forward'}; the backup taken before the update is ${shownBackup(backup)}`);

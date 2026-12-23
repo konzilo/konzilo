@@ -1,7 +1,8 @@
 // The server test's focused checks: a scenario a developer chooses, `npm run server -- --focus
 // <scenario>`, run on fresh servers with the setup it needs and nothing after it, which certifies
 // no release, and takes no production certificate. A release's run has no focus: every scenario of
-// both files, every sample of every measure, on servers made for it (docs/agents/release.md).
+// the site test and the budgets, every sample of every measure, on servers made for it, with the
+// focused check `timer`, which it leaves out, run beside it (docs/agents/release.md).
 //
 // The site test's stages run in order, each needing those before it, since a later one stands on
 // what they leave: the first Admin, the release in use, the backup, the site on the second server.
@@ -32,8 +33,15 @@
 //   live       the live run, the acceptance suite's live part, against the site the budgets are
 //              measured on, with the demo content alone (server/lib/live-part.js)
 //   timer      the update timer (server/timer.test.js), which no other scenario runs, a release's
-//              run neither, since it waits for the timer's own ticks: a patch taken at once and a
-//              minor in its window, a newer major told of, and the modes
+//              run neither, since it waits for the timer's own ticks, so that a release runs it
+//              beside that run (docs/agents/release.md): a patch taken at once and a
+//              minor in its window, what stands in the way of one told of once, a patch that fails
+//              its trial, a newer major told of, and the modes
+//   raise      two sites raised from the release before (server/raise.test.js), which a run with no
+//              focus has beside the site test: one on the built-in design, brought back first from
+//              a release that does not come up, and one on a design of its own
+//   raise-within   the same from this checkout's release to the patch after it, the path within a
+//              major, which the release before may not allow
 
 const STAGES = ['install', 'update', 'rollback', 'restore', 'majors', 'rest'];
 
@@ -77,17 +85,26 @@ export const SITE_TESTS = Object.freeze({
 
 // The releases the timer's file makes of this checkout, from 1.0.0 on whatever the candidate is,
 // since below 1.0.0 the minor is the major, so that no minor would wait for the timer's window.
-export const TIMER_VERSIONS = Object.freeze({ this: '1.0.0', patch: '1.0.1', minor: '1.1.0' });
+export const TIMER_VERSIONS = Object.freeze({ this: '1.0.0', patch: '1.0.1', minor: '1.1.0', worse: '1.1.1' });
 
 // Each test of the timer's file, as SITE_TESTS has the site test's: each goes on from the release
 // and the mode that the one before it left.
 export const TIMER_TESTS = Object.freeze({
   'the timer set up': { on: [] },
   'a patch at once': { on: ['the timer set up'] },
-  'a minor in the window': { on: ['a patch at once'] },
-  'a newer major': { on: ['a minor in the window'] },
+  'a refusal told once': { on: ['a patch at once'] },
+  'a minor in the window': { on: ['a refusal told once'] },
+  'a failed trial': { on: ['a minor in the window'] },
+  'a newer major': { on: ['a failed trial'] },
   'the mode tell': { on: ['a newer major'] },
   'the mode off': { on: ['the mode tell'] },
+});
+
+// Each test of the raise's file, by the design of the site it is of, as SITE_TESTS has the site
+// test's: each goes on from the release that the one before it left.
+export const RAISE_TESTS = Object.freeze({
+  'built-in': { 'brought back': { on: [] }, raised: { on: ['brought back'] }, kept: { on: ['raised'] }, saves: { on: ['raised'] } },
+  own: { raised: { on: [] }, kept: { on: ['raised'] }, saves: { on: ['raised'] } },
 });
 
 // Each scenario names the files it runs, the stage of the site test it runs through, and
@@ -97,7 +114,8 @@ export const TIMER_TESTS = Object.freeze({
 // server's data, whatever it takes, and so does a refused one, which changes nothing, and a start
 // of the whole project again; a scenario that starts one anew says so here, or the certificates'
 // count, and release.md's, would not follow it. The live run asks the budgets' site, so it has none
-// of its own. Of the budgets' file, `part` is what a scenario runs, `measures` or `live`.
+// of its own; and the raise's take theirs from the staging CA whatever the run's is, which counts
+// against no limit a release has to keep to. Of the budgets' file, `part` is what a scenario runs, `measures` or `live`.
 export const SCENARIOS = Object.freeze({
   install: { files: ['site'], through: 'install', freshWebServers: [{ site: 'site', server: 'first', what: 'the install of the site, by the line' }] },
   update: { files: ['site'], through: 'update', freshWebServers: [] },
@@ -108,6 +126,8 @@ export const SCENARIOS = Object.freeze({
   budgets: { files: ['budgets'], through: null, part: 'measures', freshWebServers: [{ site: 'budgets', server: 'budgets', what: 'the install of the budgets\' site, by the line' }] },
   live: { files: ['budgets'], through: null, part: 'live', freshWebServers: [] },
   timer: { files: ['timer'], through: null, freshWebServers: [{ site: 'timer', server: 'timer', what: 'the install of the timer\'s site, by the line' }] },
+  raise: { files: ['raise'], through: null, freshWebServers: [] },
+  'raise-within': { files: ['raise'], through: null, freshWebServers: [] },
 });
 
 // The focus `environment` names, KONZILO_SERVER_FOCUS, or null for every scenario.
@@ -119,7 +139,7 @@ export function focusFrom(environment) {
   return focus;
 }
 
-// Whether the focus `focus` leaves out the file `file`, `site`, `budgets` or `timer`, or of it
+// Whether the focus `focus` leaves out the file `file`, `site`, `budgets`, `timer` or `raise`, or of it
 // `part`, a stage of the site test, or the budgets' `measures` or their site's `live` run: false
 // where it runs, else why it is skipped.
 export function outside(focus, file, part) {
@@ -133,15 +153,19 @@ export function outside(focus, file, part) {
 
 // The releases of this checkout a run builds, in order, by its focus: the candidate, which both
 // files install from, scanned in a run with no focus; and the stand-ins after it the site test's
-// stages reach, never scanned, being no release: the patch, for the update, the newer major, out as
+// stages reach, never scanned, being no release: the patch, for the update; the newer major, out as
 // the restore's line makes the site, for the restore and the majors, and for the update the budgets'
-// file times, since it moves the site's data, and the release after that, which does not come up, for the rollback. The live run updates nothing,
-// and the timer's file has its own. `versions` gives each role's version (server/lib/candidate.js),
+// file times, since it moves the site's data; and the release after that, which does not come up, for
+// the rollback. The live run updates nothing, and the timer's file has its own. A raise goes to the
+// candidate, or, where that is out already, to the newer major, and first to the release that does
+// not come up, all of which a run with no focus makes; within the major, from the candidate to the
+// patch. `versions` gives each role's version (server/lib/candidate.js),
 // and `file`, where given, the one file, `site`, `budgets` or `timer`, that needs them.
 export function wantedReleases({ focus, versions, file = null }) {
   const reaches = (stage) => focus === null || (SCENARIOS[focus].through !== null && STAGES.indexOf(SCENARIOS[focus].through) >= STAGES.indexOf(stage));
   const files = (focus === null ? ['site', 'budgets'] : SCENARIOS[focus].files).filter((one) => file === null || one === file);
   if (files.includes('timer')) return Object.entries(TIMER_VERSIONS).map(([role, version]) => ({ version, role: role === 'this' ? 'candidate' : role, scan: false }));
+  if (files.includes('raise')) return ['candidate', focus === 'raise-within' ? 'patch' : 'major', 'after'].map((role) => ({ version: role === 'candidate' ? versions.this : versions[role], role, scan: false }));
   const site = files.includes('site');
   const measures = files.includes('budgets') && (focus === null || SCENARIOS[focus].part === 'measures');
   return [

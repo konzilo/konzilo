@@ -22,6 +22,7 @@ test('reads the mode and the window', () => {
 test('refuses a value it does not know, naming the setting and what it takes, rather than guess', () => {
   assert.throws(() => timerSettings({ KONZILO_AUTO_UPDATE: 'no' }), /KONZILO_AUTO_UPDATE in server\.env is "no", which is none of take, tell and off/);
   assert.throws(() => timerSettings({ KONZILO_AUTO_UPDATE_WINDOW: '3-5' }), /KONZILO_AUTO_UPDATE_WINDOW in server\.env is "3-5", which is no window of the day.*03:00-05:00/);
+  assert.throws(() => timerSettings({ KONZILO_AUTO_UPDATE_WINDOW: '03:00-03:05' }), /ten minutes/);
 });
 
 // A site's folder whose server.env is `text`, only its owner's to read.

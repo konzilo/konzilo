@@ -5,6 +5,10 @@
 // it, after which the public site no longer does. The Admin imports rules from CSV, sees what each
 // row would do first, the public site answers them after the build, and exports them back to a
 // file that imports unchanged. An Editor, and anyone signed out, is told nothing.
+//
+// The live run runs this file on a server too (PARTS in server/lib/live-part.js): a deadline
+// counted here goes through waits() (lib/waits.js), and a test that needs this machine says why by
+// machineNeeded() (lib/live-copy.js).
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';

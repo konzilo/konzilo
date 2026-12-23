@@ -374,7 +374,7 @@ A site's status address, `/_konzilo/health` on its admin host, which anyone may 
 | `build-late` | A build takes too long to run or to begin, or the site has no release | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0031](adr/0031-show-a-publish-within-a-minute-with-its-status-and-any-refusal.md) |
 | `schedule-late` | A scheduled moment passed without a build | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0031](adr/0031-show-a-publish-within-a-minute-with-its-status-and-any-refusal.md) |
 | `backup-late` | A backup is overdue for its destination's times | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0099](adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md) |
-| `backup-failed` | The last backup to a destination failed | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0099](adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md) |
+| `backup-failed` | The last backup to a destination failed, or none can be made | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0099](adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md) |
 
 ## The built-in templates
 

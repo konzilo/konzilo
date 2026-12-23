@@ -8,8 +8,6 @@
 // itself, so that a start, an update or a restore, while which programs start one after another and
 // the site is built anew, looks like no fault unless it takes longer than one should.
 
-import { WAITED_FOR } from '../backup/reasons.js';
-
 export const STATUS_ADDRESS = '/_konzilo/health';
 
 const MINUTE = 60_000;
@@ -20,8 +18,9 @@ const DOWN_AFTER = MINUTE;
 // build at the start of each minute.
 const MOMENT_LATE_AFTER = 5 * MINUTE;
 // How long the time of a destination's backup has passed without one when it is overdue: one held
-// back by a build, a purge or an export is tried again every few minutes; and how long one that runs
-// may take, as a first one of a large site to a slow destination does.
+// back by a build, a purge or an export is tried again every few minutes; and how long one that began
+// before then may run, as a first one of a large site to a slow destination does. One that began
+// later does not make it less overdue, so that the check fails until a backup has been made.
 const BACKUP_LATE_AFTER = HOUR;
 const BACKUP_RUNS_AT_MOST = 24 * HOUR;
 
@@ -48,9 +47,10 @@ const CHECKS = Object.freeze({
   // Not while a build runs or is held back, or the builder has just started: the moment then goes out
   // with the next, and one that takes too long is `build-late`.
   'schedule-late': ({ builds, now }) => longer(builds.last?.next, MOMENT_LATE_AFTER, now) && [builds.building, builds.held, yetToBuild(builds)].every((since) => since === null),
-  'backup-late': ({ backup, now }) => backup.some(({ due, trying }) => longer(due, BACKUP_LATE_AFTER, now) && (!trying || longer(trying, BACKUP_RUNS_AT_MOST, now))),
-  // A backup that waits for a build, a purge or another collection to end has not been tried yet.
-  'backup-failed': ({ backup }) => backup.some(({ failing }) => failing && !WAITED_FOR.has(failing.reason)),
+  'backup-late': ({ backup, now }) => backup.destinations.some(({ due, trying }) => longer(due, BACKUP_LATE_AFTER, now) && (!trying || longer(due, BACKUP_LATE_AFTER, Date.parse(trying)) || longer(trying, BACKUP_RUNS_AT_MOST, now))),
+  // Until a backup there succeeds, and so where a setting of a destination is not accepted, so that
+  // nothing is backed up there. One that only waits for a build, a purge or an export has not failed.
+  'backup-failed': ({ backup }) => backup.destinations.some(({ failing }) => failing) || backup.refused.length > 0,
 });
 
 // The name of each check, what a monitor rests on (docs/public-api.md).
@@ -63,8 +63,9 @@ export const CHECK_NAMES = Object.freeze(Object.keys(CHECKS));
 // what the backup's program last said of the destinations (backup-shown.js), or null; one with no
 // destination has nothing overdue (ADR 0099).
 export function failingChecks({ now, builds, programs, backup }) {
-  const destinations = Array.isArray(backup?.destinations) ? backup.destinations : [];
-  return CHECK_NAMES.filter((name) => CHECKS[name]({ now, builds, programs, backup: destinations }));
+  const list = (value) => (Array.isArray(value) ? value : []);
+  const told = { destinations: list(backup?.destinations), refused: list(backup?.refused) };
+  return CHECK_NAMES.filter((name) => CHECKS[name]({ now, builds, programs, backup: told }));
 }
 
 // What the address answers where the checks `failing` fail.

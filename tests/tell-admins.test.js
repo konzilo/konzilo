@@ -1,6 +1,6 @@
 // How an update's mail reaches the site's Admins (ADR 0013): through the SMTP server Forgejo sends
 // its own mail by, as the server's settings name it, to the addresses Forgejo has for them, else to
-// those they had when the update began, else to the first Admin's, which the settings name.
+// those it named last, else, where that is allowed, to the first Admin's, which the settings name.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -38,17 +38,19 @@ test('sends one mail to every Admin, and says who they are', async (t) => {
   t.after(() => server.close());
   const smtp = { host: '127.0.0.1', port: server.port, security: 'none', username: '' };
   const given = { mail: MAIL, from: 'konzilo@example.org', smtp, date: new Date('2026-12-23T03:10:00Z') };
-  assert.deepEqual(await tellAdmins({ ...given, accounts: people('anna@example.org', 'adam@example.org') }), { addresses: ['anna@example.org', 'adam@example.org'], refused: [] });
+  assert.deepEqual(await tellAdmins({ ...given, accounts: people('anna@example.org', 'adam@example.org') }), { addresses: ['anna@example.org', 'adam@example.org'], asked: true, refused: [], later: [] });
   const [{ from, to, data }] = server.received;
   assert.equal(server.received.length, 1);
   assert.deepEqual([from, to], ['konzilo@example.org', ['anna@example.org', 'adam@example.org']]);
   assert.match(data, /^Content-Language: sv$/m);
   assert.equal(Buffer.from(data.split('\r\n\r\n')[1], 'base64').toString(), 'Servern har uppdaterat example.org.\r\n');
 
-  // Where Forgejo does not answer, to those known before, else to the first Admin.
-  await tellAdmins({ ...given, accounts: silent, known: ['anna@example.org'], first: 'first@example.org' });
+  // Where Forgejo does not answer, to those known before, else to the first Admin, where one is given.
+  assert.equal((await tellAdmins({ ...given, accounts: silent, known: ['anna@example.org'], first: 'first@example.org' })).asked, false);
   await tellAdmins({ ...given, accounts: silent, first: 'first@example.org' });
-  assert.deepEqual(server.received.slice(1).map((one) => one.to), [['anna@example.org'], ['first@example.org']]);
+  // And to some alone, whoever the Admins are.
+  await tellAdmins({ ...given, accounts: people('anna@example.org', 'adam@example.org'), only: ['adam@example.org'] });
+  assert.deepEqual(server.received.slice(1).map((one) => one.to), [['anna@example.org'], ['first@example.org'], ['adam@example.org']]);
 });
 
 test('says why where there is nobody to tell, or the server takes none of them, and sends nothing where it is only asked who they are', async (t) => {
@@ -57,6 +59,14 @@ test('says why where there is nobody to tell, or the server takes none of them, 
   const given = { from: 'konzilo@example.org', smtp: { host: '127.0.0.1', port: server.port, security: 'none', username: '' } };
   await assert.rejects(tellAdmins({ ...given, mail: MAIL, accounts: silent }), /no Admin of the site is known to mail, since Forgejo did not say who they are: fetch failed/);
   await assert.rejects(tellAdmins({ ...given, mail: MAIL, accounts: people('anna@example.org') }), /anna@example\.org|recipient/);
-  assert.deepEqual(await tellAdmins({ accounts: people('anna@example.org') }), { addresses: ['anna@example.org'], refused: [] });
+  assert.deepEqual(await tellAdmins({ accounts: people('anna@example.org') }), { addresses: ['anna@example.org'], asked: true, refused: [], later: [] });
   assert.equal(server.received.length, 0);
+});
+
+test('says whom the mail server put off for the moment, apart from whom it refused', async (t) => {
+  const server = await smtpServer({ refuse: ['adam@example.org'], answer: (line) => (/^RCPT TO:<berit/.test(line) ? '451 4.7.1 Greylisted, try again later' : null) });
+  t.after(() => server.close());
+  const told = await tellAdmins({ mail: MAIL, from: 'konzilo@example.org', smtp: { host: '127.0.0.1', port: server.port, security: 'none', username: '' }, accounts: people('adam@example.org', 'anna@example.org', 'berit@example.org') });
+  assert.deepEqual([told.refused, told.later], [['adam@example.org', 'berit@example.org'], ['berit@example.org']]);
+  assert.deepEqual(server.received.map(({ to }) => to), [['anna@example.org']]);
 });

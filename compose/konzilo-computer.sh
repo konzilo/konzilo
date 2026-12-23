@@ -48,7 +48,10 @@ KONZILO_FILE
 // with the next page, where there is one, in a `Link` header's `rel="next"`, as GitHub pages it.
 //
 // GitHub answers 60 requests an hour from one IP address signed out, so the launcher on a computer
-// keeps the last answer in the store and asks again only once it is older than a while.
+// keeps the last answer in the store and asks again only once it is older than a while, and a server's
+// update timer, which asks every five minutes, reads no more pages than it needs, and stays away for
+// as long as an answer asks it to. That nothing has changed since the last answer, which GitHub says
+// for free to those who sign in, it counts for those who do not.
 
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -72,13 +75,24 @@ const WAIT = 20_000;
 // its cause, else its own message.
 export const whyUnfetched = (error) => error.cause?.code ?? error.cause?.message ?? error.message;
 
-// The address did not answer, or answered with nothing it could read: `why` says how.
+// The address did not answer, or answered with nothing it could read: `why` says how, and `until`
+// when it asked not to be asked before, in ms, or null.
 export class AddressSilence extends Error {
-  constructor(address, why) {
+  constructor(address, why, { until = null } = {}) {
     super(`the release address ${address} did not answer: ${why}`);
     this.address = address;
     this.why = why;
+    this.until = until;
   }
+}
+
+// When the answer whose headers are `headers`, which turned a request away at the moment `now`, asks
+// not to be asked before, in ms, or null: `Retry-After`, in seconds or as a date, else the moment
+// GitHub counts anew from, where it has counted all it answers.
+function leftAloneUntil(headers, now) {
+  const after = headers.get('retry-after');
+  const until = after === null ? (headers.get('x-ratelimit-remaining') === '0' ? Number(headers.get('x-ratelimit-reset') ?? NaN) * 1000 : NaN) : /^\d+$/.test(after) ? now + Number(after) * 1000 : Date.parse(after);
+  return Number.isFinite(until) ? until : null;
 }
 
 // The releases `listed`, one page of the address's answer, that the launcher may take: each one
@@ -108,9 +122,10 @@ const keptFile = (store) => join(store, 'listed.json');
 // The releases the address `address` lists, as releasesIn() gives them, read by `fetch`: the answer
 // the store `store` kept where it was of this address and is younger than `maxAge` milliseconds,
 // else the address's own, which the store then keeps. { releases, asked }, `asked` whether the
-// address was asked. An AddressSilence where the address does not answer, or answers with what is
-// no list of releases.
-export async function listedReleases({ address, store, maxAge = 0, fetch: get = globalThis.fetch, now = Date.now() }) {
+// address was asked. `enough(releases)` says of those read so far whether no further page is needed;
+// with none given, every page is read. Without `store`, nothing is kept. An AddressSilence where the
+// address does not answer, or answers with what is no list of releases.
+export async function listedReleases({ address, store, maxAge = 0, enough = () => false, fetch: get = globalThis.fetch, now = Date.now() }) {
   if (store && maxAge > 0 && existsSync(keptFile(store))) {
     try {
       const kept = JSON.parse(readFileSync(keptFile(store), 'utf8'));
@@ -130,13 +145,13 @@ export async function listedReleases({ address, store, maxAge = 0, fetch: get = 
     } catch (error) {
       throw new AddressSilence(address, whyUnfetched(error));
     }
-    if (!answer.ok) throw new AddressSilence(address, `it answered ${answer.status}${answer.statusText ? ` ${answer.statusText}` : ''}`);
+    if (!answer.ok) throw new AddressSilence(address, `it answered ${answer.status}${answer.statusText ? ` ${answer.statusText}` : ''}`, { until: leftAloneUntil(answer.headers, now) });
     try {
       releases.push(...releasesIn(await answer.json()));
     } catch (error) {
       throw new AddressSilence(address, error instanceof SyntaxError ? 'its answer is not JSON' : error.message);
     }
-    page = nextPage(answer.headers.get('link'));
+    page = enough(releases) ? null : nextPage(answer.headers.get('link'));
   }
   if (store) {
     mkdirSync(store, { recursive: true });
@@ -193,10 +208,11 @@ KONZILO_FILE
 //
 // It hands the release's command, beside what it was given, KONZILO_RELEASE, the release it runs;
 // KONZILO_CORE, the folder of its Compose files, or the checkout; KONZILO_STORE;
-// KONZILO_RELEASE_ADDRESS, the address it asked; and, in a site's folder, KONZILO_SITE_DIR, that
-// folder. Every line it writes itself is on standard error, as
-// `konzilo: ` and a diagnostic, and what it will not do exits 1; else it exits as the release's
-// command did.
+// KONZILO_RELEASE_ADDRESS, the address it asked; in a site's folder, KONZILO_SITE_DIR, that folder;
+// and, on a server, KONZILO_LAUNCHER_NODE, the Node this runs on, which the install line put there and
+// no update renews, for the release to say where it is behind (src/update/timer-units.js). Every line
+// it writes itself is on standard error, as `konzilo: ` and a diagnostic, and what it will not do
+// exits 1; else it exits as the release's command did.
 
 import { spawn } from 'node:child_process';
 import { existsSync, fstatSync, readFileSync, realpathSync } from 'node:fs';
@@ -402,11 +418,19 @@ export async function launch({ args, cwd, env, say }) {
   }
   const key = readFileSync(keyFileOf(env), 'utf8');
   const version = await releaseToRun({ site, asked: site ? null : majorAsked(args), store, address, key, say, server });
-  recordUse(store, site?.folder ?? null, version, { untried: Boolean(site?.server) });
-  removeUnused(store);
+  try {
+    recordUse(store, site?.folder ?? null, version, { untried: Boolean(site?.server) });
+    removeUnused(store);
+  } catch (error) {
+    // A full disk, which the update timer is there to tell of, so it runs by the release in use, whose
+    // place in the store nothing takes.
+    if (does !== 'timer' || !error.code || siteRecord(store, site.folder)?.release !== version) throw error;
+    say(`the store ${store} takes no file, ${error.message}: running Konzilo ${version}, the release in use, all the same`);
+  }
   const core = coreOf(store, version);
   let node = process.execPath;
   if (server) {
+    given.KONZILO_LAUNCHER_NODE = process.versions.node;
     node = nodeFromImage(store, core);
   } else {
     const needed = Number(pinOf(core, 'NODE_RELEASE').split('.')[0]);
@@ -454,8 +478,8 @@ import { shownArgument } from './shown-address.js';
 export const CHANGING = Object.freeze(['start', 'update', 'import', 'restore', 'eject']);
 
 // The command of the update timer, which the site's account alone runs too: its tick takes the hold
-// itself, only once there is something to take, and setting its mode takes none, so that the timer can
-// be stopped while an update runs.
+// itself, only once there is something to take or to tell, and setting its mode takes none, so that
+// the timer can be stopped while an update runs.
 const TIMER = 'auto-update';
 
 // The account that owns the site's folder `folder`: { uid, name }, `name` null where it has none.

@@ -225,7 +225,7 @@ The seed on a server makes no person, keeps no person's key and seeds no demo co
 
 `KONZILO_LAUNCHED=1` has the builder hand each build the launch beside its origin, which has the release load the tag manager the site settings choose ([ADR 0050](../docs/adr/0050-load-a-tag-manager-by-its-container-after-consent-to-statistics.md)); a build without it loads none.
 
-The files editors upload are private, and become public only through a build ([ADR 0022](../docs/adr/0022-make-each-images-master-from-its-original-and-write-images-and-galleries-in-markdown.md)). To see that a site gives no original to anyone without a login, ask Forgejo for one as a stranger, on any computer: `<site>` is the site's name, `KONZILO_SITE`, and `<SHA-256>` what `shasum -a 256` prints of a PDF an editor has uploaded, which is kept byte for byte. It prints `401` or `404`, and never `200`:
+The files editors upload are private, and become public only through a build ([ADR 0022](../docs/adr/0022-make-each-images-master-from-its-original-and-write-images-and-galleries-in-markdown.md)). To see that a site gives no original to anyone without a login, ask Forgejo for one as a stranger, on any computer: `<site>` is the site's name, `KONZILO_SITE`, and `<SHA-256>` what `shasum -a 256` prints of a document an editor has uploaded to the document library, which is kept byte for byte. The command prints `401` or `404`, and never `200`:
 
 ```sh
 curl -s -o /dev/null -w '%{http_code}\n' https://git.cms.example.org/<site>/source.git/info/lfs/objects/<SHA-256>
@@ -321,40 +321,51 @@ A server the line prepared takes Konzilo's new versions by itself ([ADR 0013](..
 
 | Mode | What it takes | Whom it tells |
 | --- | --- | --- |
-| `take`, which the line sets | Each later version of the major the site's files name: a patch, such as 1.4.3 after 1.4.2, at once, and a minor, such as 1.5.0, at night | The site's Admins, by mail, of each update made, and of each that failed |
+| `take`, which the line sets | Each later version of the major the site's files name: a patch, such as 1.4.3 after 1.4.2, at once, and a minor, such as 1.5.0, at night | The site's Admins, by mail, of each update made, of each that failed, and of what keeps one from being made |
 | `tell` | Nothing | The site's Admins, by mail, once of each version that waits |
 | `off` | Nothing. The timer does not run, and nothing asks for a new version | Nobody |
 
-To see or change the mode:
+On the server, the first command says the mode, and the second sets it, to `take`, `tell` or `off`:
 
-1. Sign in to the server.
-2. Run `sudo -u konzilo -i sh -c 'cd site && konzilo auto-update'`, which says the mode, or with `take`, `tell` or `off` after `auto-update`, which sets it.
+```bash
+sudo -u konzilo -i sh -c 'cd site && konzilo auto-update'
+sudo -u konzilo -i sh -c 'cd site && konzilo auto-update tell'
+```
 
 The command writes `KONZILO_AUTO_UPDATE` in the site's `server.env`, and the server starts or stops the timer as that file changes, so writing the setting there by hand does the same. The line, run again, leaves the mode as it is.
 
 **When.** A minor is taken between 03:00 and 05:00 in the server's time, or within the hours `KONZILO_AUTO_UPDATE_WINDOW` names ([The update timer's settings](#the-update-timers-settings)). `timedatectl` says the server's time zone, and `sudo timedatectl set-timezone Europe/Stockholm` sets it. A minor that waits for the night holds no patch back. A new major is never taken by itself: the Admins are told of it once, and it waits for the site's developer to name it in the site's files, or, on a site of the server's own on the built-in templates, for `konzilo update --major <major>`. Below 1.0.0 the minor is the major, so there only a patch is taken.
 
-**How.** As `konzilo update --release-only` does it, the site's files left as they are, and so with a backup first, a trial beside the site, and the version before brought back where the new one does not come up ([Updating a site on a server](#updating-a-site-on-a-server)). A version that failed on the site is not tried again until a newer one is out or the site's files change; `konzilo update` tries it whenever you ask. A site that is stopped is left alone until it runs. While a command such as `konzilo update` runs on the site, the timer goes away until the next time, and while the timer's own update runs, such a command says so and changes nothing.
+**How.** As `konzilo update --release-only` does it, the site's files left as they are, and so with a trial beside the site and a backup first, and the version before brought back where the new one does not come up ([Updating a site on a server](#updating-a-site-on-a-server)). A version that failed on the site is not tried again until a newer one is out or the site's files change; `konzilo update` tries it whenever you ask. While a command such as `konzilo update` runs on the site, the timer leaves the site alone until its next run, and while the timer's own update runs, such a command says so and changes nothing. An update that is refused, as where no backup destination answers, is tried again after five minutes, then after ever longer, an hour at the most; a later version is not held up by it.
 
-**The mails** go to every Admin who can sign in, in the language of the site's editor, through the mail server that `server.env` names for Forgejo:
+**A site that is stopped** is left alone until it runs, but for one an update left half way, as where the server was restarted in the middle: the timer finishes that update, or brings the version before it back, though nothing of the site runs. So before you work by hand on a site whose update went wrong, run `konzilo auto-update off`, and `konzilo auto-update take` after. Where the version before cannot be brought back, the timer waits between its tries in the same way. After three tries that end alike, or at once where some of the site still answers, it stops trying, touches none of the site's containers, and says at each run in its journal that a person has to see to it.
+
+**The mails** go to every Admin who can sign in, in the language of the site's editor, through the mail server that `server.env` names for Forgejo. Each begins with what the reader has to do, if anything:
 
 | When | What it says |
 | --- | --- |
 | An update was made | From which version to which, and where to read what is new |
 | A new version failed its trial, or was brought back | Why, that the site runs as before, and that the version is not tried again by itself |
-| The version before could not be brought back | That the site may be down, and what to do now. The timer goes on trying |
-| Something keeps the update from being made | What it is, and who can put it right: at once where only a person can, such as too little room on the disk, else once it has lasted for a day, and again only where the reason is another |
+| The version before could not be brought back | That the site may be down, and what to do now. Once more where the timer stops trying, and once the site runs again |
+| A restore or an import has not been finished for an hour | That the site may be down, and the command that says how to finish it |
+| Something keeps the update from being made | What it is, and who can put it right: at once where only a person can, such as too little room on the disk; where a trial ends with no clear cause, the third time running; else once updates have been refused for a day, whatever the reasons. Again after a month, or when a newer patch waits |
 | An update was interrupted, and the timer cannot finish it | The command that does |
 | In the mode `tell`, a version waits | How to take it |
 | A new major is out | Who takes it, and how |
+| The release address has not answered for a week | That the site may miss a new version |
+| What the line set up is older than the version in use wants | That the line is to be run again |
 
-A mail that cannot be sent is tried again every five minutes for a week. A server that sends no mail, `KONZILO_FORGEJO_MAIL=false`, takes updates all the same, and tells its journal alone, which has everything the mails say: `sudo journalctl -u konzilo-auto-update`.
+A mail that cannot be sent is tried again every five minutes for a week, and so is one to an Admin whom the mail server puts off for the moment. Where Forgejo does not say who the Admins are, the mail goes to those it named last. Where it has named none yet, the mail waits: only one that says that the site may be down goes at once to the first Admin in `server.env`, who may have left since, and any other goes there after a day. A server that sends no mail, `KONZILO_FORGEJO_MAIL=false`, takes updates all the same, and tells its journal alone, which has everything the mails say: `sudo journalctl -u konzilo-auto-update`.
 
-**What the timer sends** to the release address is a request for its list, with nothing of the site in it: neither its name nor its version. Where the address does not answer, the timer asks again the next time.
+**What the timer sends** to the release address is a request for its list, with nothing of the site in it: neither its name nor its version. Where the address does not answer, the timer asks again the next time, or when the address asks it to.
 
-**Room on the disk.** The images of one version of Konzilo take about 3.4 GB. After each update, whether the timer or a person makes it, the server removes the images of every version but the one in use and the one before it, those of a version that failed among them. It removes only images that Konzilo's own releases name, and none that a container uses.
+GitHub, which is the address unless `KONZILO_RELEASE_ADDRESS` names another, answers 60 such requests an hour from one IP address, and a server makes 12. So no more than five servers should share one, as behind a NAT gateway. Where more do, have one of them keep a copy of the list, as JSON at an address of your own, and name that by `KONZILO_RELEASE_ADDRESS` in each site's `server.env`: the files it names are still fetched from GitHub, and still checked by their signatures.
 
-**A server installed before this version** has no update timer. Update the site, and then run the line again, as [Installing a site by one line](#installing-a-site-by-one-line) gives it. It sets the timer up in the mode `take`, unless `server.env` names another, and changes nothing else of the site.
+**What an update does not renew.** An update renews Konzilo, with Forgejo, Caddy and the Node its programs run on. It does not renew what the line put on the server itself: Docker, the `konzilo` command with a Node of its own, which picks the version to run and starts it, and the timer's units in systemd. Run the line again to renew them, as [Installing a site by one line](#installing-a-site-by-one-line) of the version in use gives it. The Admins get a mail when a version needs the units renewed. Where only the command's own Node is older than the one the version in use runs on, the journal and `konzilo auto-update` say so. Ubuntu's own packages are renewed by its unattended upgrades.
+
+**Room on the disk.** The images of one version of Konzilo take about 3.4 GB. After each update, whether the timer or a person makes it, the server removes the images of every version but the one in use and the one before it, those of a version that failed among them, and those of versions it ran before it began to do so. It removes only images that have the names of Konzilo's own, and none that a container uses.
+
+**A server installed before this version** has no update timer. Update the site, and then run the line again, as [Installing a site by one line](#installing-a-site-by-one-line) gives it. It sets the timer up in the mode `take`, unless `server.env` names another, and leaves the site's files, its data and its settings as they are. It writes `/etc/docker/daemon.json` as its own, and where you have changed that file, or the line brings another version of Docker, it restarts Docker, and the site is away for a minute.
 
 ### A jail against guessing passwords
 
@@ -382,21 +393,25 @@ action = iptables-allports[name=konzilo-forgejo, chain=INPUT]
 
 ### Monitoring a site
 
-A site has one address for a monitor to ask, its status address: `/_konzilo/health` on the admin host, such as `https://admin.example.com/_konzilo/health`. Have any uptime service ask it every minute or so, and alert you when it answers anything but `200`. There is nothing to set on the site, no key and no login: anyone may read the address, and it says nothing of what the site holds, neither a title, an address nor a word of a refusal. Konzilo sends no alert of its own ([ADR 0003](../docs/adr/0003-keep-every-service-and-name-of-kntnts-replaceable.md)).
+A site has one address for a monitor to ask, its status address: `/_konzilo/health` on the admin host, such as `https://admin.example.com/_konzilo/health`. Have any uptime service ask it by `GET` every minute or so, look for the word `ok` in the answer, and alert you when it is not there. Most call that a keyword check. The status `200` alone is not enough, since a site on a release from before the address answers `200` there too, with the editor's page. Let it wait at least 15 seconds for the answer, since a service that is just starting again is given ten. There is nothing to set on the site, no key and no login: anyone may read the address, and it says nothing of what the site holds, neither a title, an address nor a word of a refusal. Konzilo sends no alert of its own ([ADR 0003](../docs/adr/0003-keep-every-service-and-name-of-kntnts-replaceable.md)).
+
+The address does not see what visitors meet: the public site's name, its certificate and its pages. Have the monitor ask the public site's front page too.
 
 It answers `200` and `ok` where all is well, and else `503` with the name of each check that fails, one a line, as plain text:
 
 | Name | What has happened | Where to look |
 |---|---|---|
 | `build-refused` | The last build refused something, such as a post pushed outside the editor, or made no release. It stands until a build refuses nothing | The *Publishing* page in the editor |
-| `program-down` | Forgejo, Typesense, the live preview or the service has not answered for a minute | `konzilo compose ps` in the site's folder |
+| `program-down` | Forgejo, Typesense, the live preview or the service has not answered for a minute, or the part of the service that answers at this very address for ten seconds | `konzilo compose ps` in the site's folder |
 | `build-late` | A build has run, or waited to begin, for more than twice `KONZILO_COMMAND_TIME_LIMIT`, 20 minutes unless it is set, or the site has no release yet, so that visitors see nothing | `konzilo compose logs builder` |
-| `schedule-late` | A scheduled moment passed more than five minutes ago, and no build has run since | `konzilo compose logs builder editors` |
+| `schedule-late` | A scheduled moment passed more than five minutes ago, and no build has published it yet | `konzilo compose logs builder editors` |
 | `backup-late` | A backup destination's backup is more than an hour overdue, as where the server was off at its time, or one has run for more than a day | `konzilo compose logs backup`; one asked for by hand puts it right at once ([Backing a site up](#backing-a-site-up)) |
-| `backup-failed` | The last backup to a destination failed. It stands until one succeeds | The *Publishing* page, as an Admin |
+| `backup-failed` | The last backup to a destination failed, the backup cannot start, or it does not accept a destination's setting. It stands until a backup there succeeds | The *Publishing* page, as an Admin, and `konzilo compose logs backup` |
 
 - A site with no backup destination has no backup to be late or to fail, and answers `ok` as far as backups go ([Backing a site up](#backing-a-site-up)).
-- The builder, the backup and the programs that carry out what an Admin asks for have no address to ask, so one that is gone is told by what it has not done: `build-late`, `schedule-late` or `backup-late`.
+- The builder and the backup have no address to ask, so one that is gone is told by what it has not done: `build-late`, `schedule-late` or `backup-late`.
+- Nothing tells of the programs that purge, manage accounts and run data sources, unless a purge ends halfway and holds the builds, which is `build-late`. What an Admin asked of one that is gone waits, and `konzilo compose ps` shows it.
+- The live preview answers as soon as it can take a request, also where it could not install the site's packages and so shows no page. `konzilo compose logs preview` says so.
 - A certificate about to expire is not among the checks. Have the monitor check it, as most can, on each of the site's hosts.
 - An Admin's change that waits for Forgejo to say who made it is no failure. It is told as `build-refused` only if it is refused.
 
@@ -404,6 +419,7 @@ What a monitor sees while the site is worked on:
 
 - **A first start** answers nothing until the web server is up, then `program-down` until the service is, and `build-late` until the first build has made the site.
 - **An update** starts each program again, so the address may be gone for some seconds while the web server does. Have the monitor ask once or twice more before it alerts, which every common one can. Nothing else of an update that goes well is told: the site is built anew while visitors have the release before it.
+- **A restart of the server** leaves the builder down, which Docker does not start again by itself. The address says `ok` until a build has been asked for and has waited 20 minutes, or a scheduled moment has passed by five. Run `konzilo start` after each restart.
 - **A restore, or a site that is stopped**, answers nothing at all until the site runs again, since visitors get nothing either. Pause the monitor for as long as the work takes.
 
 ## What a server sets
@@ -454,7 +470,7 @@ What [the update timer](#the-update-timer) does, which a server's `server.env` s
 | Variable | Default | What it sets |
 |---|---|---|
 | `KONZILO_AUTO_UPDATE` | `take` | The timer's mode: `take`, `tell` or `off`, as `konzilo auto-update` sets it |
-| `KONZILO_AUTO_UPDATE_WINDOW` | `03:00-05:00` | The hours a minor is taken in, two times of the day in the server's time, which may pass midnight, such as `23:00-04:00`; `00:00-24:00` is any hour |
+| `KONZILO_AUTO_UPDATE_WINDOW` | `03:00-05:00` | The hours a minor is taken in, two times of the day in the server's time, at least ten minutes apart, which may pass midnight, such as `23:00-04:00`; `00:00-24:00` is any hour |
 
 ### The backup's settings
 
@@ -517,7 +533,7 @@ The core's code names each folder below by its path, which no setting moves, and
 | `/accounts-secret` | `seed` | `accounts`, at its `KONZILO_FOLDER_SECRET` | The accounts' credential | `accounts-secret` |
 | `/typesense-secret` | `seed` | `typesense`, at the folder Typesense's own `--config` names, `/secret` in Compose | Typesense's configuration, which holds its admin key | `typesense-secret` |
 | `/run/secrets` | None | `seed` and `forgejo-init` | The passwords the seed reads, as the paragraph above says, and the instance's administrator's, which Forgejo's first start reads too | Its secrets |
-| `/control` | `builder`, `editors`, `purge`, `backup`, `collect`, and `trial`, as `/live/control` | None | The build request, the record of the last build and its log, and the marks by which a purge, a build and a collection of the backup's never run together | `build-control` |
+| `/control` | `builder`, `editors`, `purge`, `backup`, `collect`, and `trial`, as `/live/control` | None | The build request, the record of the last build and its log, when the builder last started and how long it waits for a command, and the marks by which a purge, a build and a collection of the backup's never run together | `build-control` |
 | `/purge-control` | `editors` and `purge` | `backup` and `collect` | The purge an Admin asked for and how it stands, and a search for a passage, which the backup reads to know whether a purge is unfinished | `purge-control` |
 | `/accounts-control` | `editors` and `accounts` | None | What an Admin asks of the people on the *Users* page, and the answers | `accounts-control` |
 | `/sources-control` | `editors` and `sources` | None | A data source's run and its answer, in memory alone | `sources-control` |
@@ -591,7 +607,7 @@ Each volume's data is one of: *authoritative*, the one record of something; *der
 | `accounts-control` | Transient | What `editors` and `accounts` alone share, so that nothing the builder runs, the site's code and its dependencies among them, can make an account or change a team: a colleague an Admin adds, a new link to send, to one or to several, a role to change, a colleague to remove or to give a role again, and the answer, each for as long as it waits to be read ([ADR 0008](../docs/adr/0008-give-customers-three-roles-admin-editor-and-reviewer.md)) | A request that waited is asked for again by an Admin | Nothing |
 | `sources-work` | Derived | The data sources' copy of the site's code, with its dependencies and the record of what they were installed from, which `sources` runs each source's module from ([ADR 0044](../docs/adr/0044-take-visitors-requests-at-one-service-below-konzilo-and-keep-nothing-of-the-visitor.md)) | Made again at the next start, its dependencies installed from the network | Nothing: made again at the next start |
 | `sources-control` | Transient | What `editors` and `sources` alone share, in memory and never on disk: a data source's run, with its state and its settings, secret ones among them, until `sources` takes it, or `editors` takes it back where no answer came in time, and the run's answer, until `editors` takes it ([ADR 0044](../docs/adr/0044-take-visitors-requests-at-one-service-below-konzilo-and-keep-nothing-of-the-visitor.md)) | Nothing: it holds nothing between runs, and nothing at all once both containers have stopped; a run under way gets no answer, and fails as `timeout` | Nothing |
-| `backup-control` | Transient | What `backup` shares with the web server and `editors`, read-only to both: the hold of every save while the backup takes a consistent point of the site, or an update moves its data, a file for each second, which the web server and `editors` look for, the mark of the collection that runs, renewed every ten seconds, and how each backup destination stands, its level, its next backup and its last, or why it failed, which `editors` shows Admins and the backup reads again as it starts ([ADR 0099](../docs/adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md)) | A collection under way stops; the next backup at its time writes it again | Nothing: the export collects its parts by the marks in it |
+| `backup-control` | Transient | What `backup` shares with the web server and `editors`, read-only to both: the hold of every save while the backup takes a consistent point of the site, or an update moves its data, a file for each second, which the web server and `editors` look for, the mark of the collection that runs, renewed every ten seconds, and how each backup destination stands, its level with its times, its next backup, when one is due, the last, why it failed, and whether one runs or waits, which `editors` shows Admins, tells a monitor by the names of the checks that fail alone ([Monitoring a site](#monitoring-a-site)), and the backup reads again as it starts ([ADR 0099](../docs/adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md)) | A collection under way stops; the next backup at its time writes it again | Nothing: the export collects its parts by the marks in it |
 | `backup-work` | Derived | The backup's own work: the parts it collects and the archive it sends while it sends it, each run of its program's in a folder of its own, renewed while the run lives and taken away by the backup two minutes after a run that was killed stopped renewing it, and restic's cache of each destination | restic reads its cache again from each destination | Nothing |
 | `develop-work` | Derived | A developer's copy of the site's code, which `konzilo dev`, `konzilo build` and `konzilo run` make again at each start from the site's folder, and the site's own packages installed in it, kept so that the next start installs nothing where nothing changed, one for each user ID they run by on Linux ([ADR 0011](../docs/adr/0011-pin-a-versioned-core-in-each-site-repository.md)) | The next start installs the site's own packages again | Nothing |
 | `trial-work` | Derived | While `konzilo update` tries a new version beside the live site: the copy of the builder's work the trial builds from, the site's code with its packages, the content and Astro's cache, and the pages it makes. The update removes it once the trial has ended, and the next `konzilo start` or `konzilo update` one that a stopped update left ([Updating a site on a server](#updating-a-site-on-a-server)) | The update that runs stops, the site as it was | Nothing |

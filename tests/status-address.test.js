@@ -26,7 +26,7 @@ const builds = (given = {}) => ({ released: true, last: { at: iso(ago(HOUR)), ou
 const NO_DESTINATION = { at: iso(ago(HOUR)), destinations: [], refused: [] };
 const programs = (given = {}) => ({ forgejo: null, typesense: null, visitors: null, preview: null, ...given });
 const failing = (given = {}) => failingChecks({ now: NOW, builds: builds(), programs: programs(), backup: NO_DESTINATION, ...given });
-const destination = (given = {}) => ({ number: 1, destination: 's3:s3.example.com/a', level: 'basic', next: '2026-12-24T03:00:00.000Z', due: '2026-12-24T03:00:00.000Z', trying: null, last: { at: '2026-12-23T03:00:00.000Z', snapshot: 's1', added: 9 }, failing: null, ...given });
+const destination = (given = {}) => ({ number: 1, destination: 's3:s3.example.com/a', level: 'basic', next: '2026-12-24T03:00:00.000Z', due: '2026-12-24T03:00:00.000Z', trying: null, last: { at: '2026-12-23T03:00:00.000Z', snapshot: 's1', added: 9 }, failing: null, waiting: null, ...given });
 const backup = (...destinations) => ({ at: iso(ago(HOUR)), destinations, refused: [] });
 
 describe('what fails, from what is recorded of the site', () => {
@@ -77,20 +77,22 @@ describe('what fails, from what is recorded of the site', () => {
     assert.deepEqual(failing({ builds: builds({ ...late, started: ago(MINUTE) }) }), [], 'a site started again after its moment');
   });
 
-  test('is a backup late once one is overdue by an hour, but while it runs, for a day at most', () => {
+  test('is a backup late once one is overdue by an hour, but while one begun in time runs, for a day at most', () => {
     const due = (ms) => iso(ago(ms));
     assert.deepEqual(failing({ backup: backup(destination()) }), []);
     assert.deepEqual(failing({ backup: backup(destination({ due: due(HOUR) })) }), []);
     assert.deepEqual(failing({ backup: backup(destination(), destination({ number: 2, due: due(HOUR + 1000) })) }), ['backup-late']);
     assert.deepEqual(failing({ backup: backup(destination({ due: due(5 * HOUR), trying: due(5 * HOUR) })) }), []);
     assert.deepEqual(failing({ backup: backup(destination({ due: due(25 * HOUR), trying: due(25 * HOUR) })) }), ['backup-late']);
+    assert.deepEqual(failing({ backup: backup(destination({ due: due(5 * HOUR), trying: due(3 * HOUR) })) }), ['backup-late'], 'one begun when it was late already');
     assert.deepEqual(failing({ backup: backup(destination({ due: undefined, trying: undefined })) }), [], 'a state an earlier release wrote says nothing of it');
   });
 
-  test('is a backup failed while the last attempt at a destination did, but not where it only waits for a build, a purge or an export to end', () => {
+  test('is a backup failed while the last attempt at a destination did, or a setting of one is not accepted, but not where it only waits for a build, a purge or an export to end', () => {
     const failed = (reason) => destination({ failing: { at: iso(ago(HOUR)), reason, message: 'dial tcp: i/o timeout' } });
     for (const reason of ['unreachable', 'key', 'cut', 'restic', 'held', 'lapsed', 'broke']) assert.deepEqual(failing({ backup: backup(destination(), failed(reason)) }), ['backup-failed'], reason);
-    for (const reason of ['building', 'purge', 'busy']) assert.deepEqual(failing({ backup: backup(failed(reason)) }), [], reason);
+    assert.deepEqual(failing({ backup: backup(destination({ waiting: { at: iso(ago(HOUR)), reason: 'building', message: 'a build runs' } })) }), []);
+    assert.deepEqual(failing({ backup: { ...NO_DESTINATION, refused: [{ setting: 'KONZILO_BACKUP_1_ACCESS_FILE', says: 'the access file cannot be read' }] } }), ['backup-failed']);
   });
 });
 

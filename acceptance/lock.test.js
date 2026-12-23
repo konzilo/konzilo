@@ -243,6 +243,13 @@ describe('a form locked to the tab that has it open', () => {
           for (const { page } of [anna, ebba]) await errorDialog(page).or(page.getByRole('button', { name: 'Save', exact: true, disabled: true })).first().waitFor({ timeout: 30_000 });
           assert.equal(await errorDialog(anna.page).count(), 0);
           assert.equal(await errorDialog(ebba.page).count(), 0);
+          // Forgejo may turn away the save that comes second, which the editor then sends again:
+          // each such answer is told with its words, and nothing else is told.
+          for (const { seen } of [anna, ebba]) {
+            const met = errorsMet(seen);
+            const turnedAway = met.filter((one) => one.startsWith('{status: 403, message: PushRejected '));
+            assert.deepEqual(met.filter((one) => !turnedAway.includes(one)), turnedAway.map(() => `403 ${site.origin.git}/api/v1${repository()}/contents`));
+          }
           await toList(anna.page);
           await toList(ebba.page);
         }

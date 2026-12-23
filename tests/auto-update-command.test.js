@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 import { recordUse } from '../src/launcher/store.js';
 import { autoUpdate } from '../src/update/timer-mode.js';
+import { UNITS } from '../src/update/timer-units.js';
 import { flockIn } from './lib/flock.js';
 
 const CHECKOUT = fileURLToPath(new URL('../', import.meta.url));
@@ -46,7 +47,8 @@ after(async () => {
 // A server's site that runs IN_USE, `settings` the lines of its server.env, and in `bin` a stand-in
 // for Docker, which reads the settings, says that the site runs and who its Admins are, and waits,
 // once asked for them, while the file `wait` is there; and one for systemctl, whose timer is as the
-// file `timer` says, `enabled` or `disabled`, and which knows none where that file is not there.
+// file `timer` says, `enabled` or `disabled`, and which knows none where that file is not there; its
+// service's environment is the file `units`'.
 let made = 0;
 function serverSite(settings = '') {
   made += 1;
@@ -68,16 +70,18 @@ function serverSite(settings = '') {
 case " $* " in
   *" config --environment "*) cat '${site}/server.env' ;;
   *" ps "*) echo '{"Service":"web","State":"running"}' ;;
-  *" run "*konzilo-tell-admins.js*) cat >>'${bin}/told'; touch '${bin}/asked'; while [ -e '${bin}/wait' ]; do sleep 0.05; done; echo '{"addresses":["anna@acme.example"],"refused":[]}' ;;
+  *" run "*konzilo-tell-admins.js*) cat >>'${bin}/told'; touch '${bin}/asked'; while [ -e '${bin}/wait' ]; do sleep 0.05; done; echo '{"addresses":["anna@acme.example"],"asked":true,"refused":[],"later":[]}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
   writeFileSync(join(bin, 'systemctl'), `#!/bin/sh
+[ "$1" = show ] && exec cat '${bin}/units'
 [ "$1" = is-enabled ] && [ -e '${bin}/timer' ] || { echo not-found; exit 4; }
 cat '${bin}/timer'
 grep -q enabled '${bin}/timer'
 `, { mode: 0o755 });
   writeFileSync(join(bin, 'timer'), 'enabled\n');
+  writeFileSync(join(bin, 'units'), `KONZILO_TIMER_UNITS=${UNITS}\n`);
   const run = (...args) => new Promise((done, fail) => {
     const child = spawn(process.execPath, [join(CHECKOUT, 'bin/konzilo.js'), ...args], { cwd: site, env: {
       PATH: `${bin}:${process.env.PATH}`, HOME: bin, GIT_CONFIG_NOSYSTEM: '1', KONZILO_ON_SERVER: '1', KONZILO_STORE: store, KONZILO_RELEASE: IN_USE, KONZILO_CORE: CHECKOUT, KONZILO_RELEASE_ADDRESS: `http://127.0.0.1:${listing.address().port}/releases`, ...run.env,
@@ -133,11 +137,24 @@ test('says what to do where the server has no timer, or it does not follow', asy
   const { PATH } = process.env;
   process.env.PATH = `${stuck.bin}:${PATH}`;
   try {
-    await assert.rejects(autoUpdate({ mode: 'off' }, { folder: stuck.site, log: (line) => said.push(line), say: () => {}, within: 300 }), /server\.env now has KONZILO_AUTO_UPDATE=off, but the server's timer does not follow it.*systemctl status konzilo-auto-update-mode/s);
+    await assert.rejects(autoUpdate({ mode: 'off' }, { folder: stuck.site, log: (line) => said.push(line), say: () => {}, within: 300 }), /server\.env now has KONZILO_AUTO_UPDATE=off, but the server's timer does not follow it yet.*systemctl status konzilo-auto-update-mode/s);
   } finally {
     process.env.PATH = PATH;
   }
   assert.match(stuck.env(), /^KONZILO_AUTO_UPDATE=off$/m);
+});
+
+// No update renews what the install line left on the server.
+test('says that the install line is to be run again where the timer\'s units, or the Node Konzilo\'s command starts on, are older than the release wants', async () => {
+  const { bin, run } = serverSite();
+  run.env = { KONZILO_LAUNCHER_NODE: process.versions.node };
+  assert.doesNotMatch((await run('auto-update')).stderr, /install line/);
+  run.env = { KONZILO_LAUNCHER_NODE: '22.1.0' };
+  const node = (await run('auto-update')).stderr;
+  assert.ok(node.includes(`konzilo: Konzilo's command starts on Node 22.1.0, and Konzilo ${IN_USE} runs on ${process.versions.node}: run the install line again on the server`), node);
+  run.env = {};
+  writeFileSync(join(bin, 'units'), 'KONZILO_TIMER_UNITS=0\n');
+  assert.match((await run('auto-update')).stderr, /^konzilo: the update timer's units are older than Konzilo 7\.4\.2 wants them: run the install line again on the server/m);
 });
 
 test('refuses what it does not know, outside a server too, and another account than the site\'s', async () => {

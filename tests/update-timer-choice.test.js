@@ -111,5 +111,7 @@ test('reads a window as two times of the day, and refuses anything else', () => 
   assert.deepEqual(windowOf(' 3:00 – 05:30 '), { from: 180, to: 330 });
   assert.deepEqual(windowOf('22:00-24:00'), { from: 1320, to: 1440 });
   assert.deepEqual(windowOf('00:00-24:00'), { from: 0, to: 1440 });
-  for (const wrong of ['', '03:00', '03:00-03:00', '3-5', '25:00-26:00', '03:60-05:00', '24:00-05:00', 'night']) assert.equal(windowOf(wrong), null, wrong);
+  assert.deepEqual(windowOf('23:55-00:05'), { from: 1435, to: 5 });
+  // One too short to hold a tick wherever the server's own second falls.
+  for (const wrong of ['', '03:00', '03:00-03:00', '03:00-03:09', '23:58-00:07', '3-5', '25:00-26:00', '03:60-05:00', '24:00-05:00', 'night']) assert.equal(windowOf(wrong), null, wrong);
 });

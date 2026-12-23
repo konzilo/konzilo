@@ -434,6 +434,36 @@ esac
     assert.equal(address.asked.length, asking);
   });
 
+  // No update renews the Node that the launcher runs on, so that the release says where it is old
+  // (src/update/timer-units.js).
+  test('says to the release which Node it runs on itself, on a server alone', async () => {
+    const live = site('live-node', { konzilo: '0.43' });
+    const env = { PATH: `${docker}:${process.env.PATH}`, KONZILO_RELEASE_ADDRESS: address.address, KONZILO_STORE: join(folder, 'store-server') };
+    assert.equal((await launch(['build'], { cwd: live, env })).said.launcherNode, undefined);
+    writeFileSync(join(live, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+    assert.equal((await launch(['build'], { cwd: live, env })).said.launcherNode, process.versions.node);
+  });
+
+  // A disk with no room takes no file, and the update timer is what tells of it.
+  test('runs the update timer by the release in use where the store takes no write, saying so, and no other command', { skip: process.getuid?.() === 0 && 'root writes everywhere' }, async () => {
+    const live = site('live-full', { konzilo: '0.43' });
+    writeFileSync(join(live, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
+    const store = join(folder, 'store-server-full');
+    const env = { PATH: `${docker}:${process.env.PATH}`, KONZILO_RELEASE_ADDRESS: address.address, KONZILO_STORE: store };
+    assert.equal((await launch(['build'], { cwd: live, env })).status, 0);
+    const inUse = (await launch(['build'], { cwd: live, env })).said.version;
+    chmodSync(join(store, 'holds'), 0o500);
+    try {
+      const timer = await launch(['auto-update', 'run'], { cwd: live, env });
+      assert.equal(timer.status, 0, timer.stderr);
+      assert.equal(timer.said.version, inUse);
+      assert.match(timer.stderr, /^konzilo: .*store-server-full takes no file, .*: running Konzilo .*, the release in use, all the same\n$/);
+      assert.equal((await launch(['build'], { cwd: live, env })).status, 1);
+    } finally {
+      chmodSync(join(store, 'holds'), 0o700);
+    }
+  });
+
   // The server's own Konzilo's command, as the install line installs it, says that it runs on a
   // server, where there is no Node or npm of the machine's own, so that what it takes outside a
   // site's folder, such as for `konzilo new-site`, installs and runs as in a server's site.

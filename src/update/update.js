@@ -43,7 +43,8 @@
 // same (up.js), and else brings the previous version back, but refuses where that would put
 // the backup taken before it in place of what people have saved since, unless told that it may go,
 // or lose files changed by hand; the mark stays where bringing it back fails, so that the next
-// tries again. A person runs it; its exit status says how it ended, as its help says.
+// tries again. A person runs it, or the update timer (update-timer.js); its exit status says how it
+// ended, as its help says.
 
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -476,6 +477,10 @@ function releaseFor({ named, listed, inUse, older, none, bound }) {
   throw new UpdateRefusal(none, { what: 'files' });
 }
 
+// Whether a newer major waits for the owner's command alone, on a site that runs the built-in
+// templates and follows no repository, and so has no developer to name it in its files.
+export const waitsForOwner = (server) => !server.ownTemplates() && server.git.remote() === null;
+
 // Updates the site of `server`, as serverOf() gives it, as the header says, with `releaseOnly`,
 // `major` or `repository` where the command was given one: { from, to, release, updated } where it
 // is updated or already up to date; throws an UpdateRefusal, having changed nothing, or an
@@ -485,8 +490,10 @@ function releaseFor({ named, listed, inUse, older, none, bound }) {
 // the minor in use, as the update timer asks outside its night window (pick.js), or null.
 //
 // Once a release has been taken, or has failed and the site runs as before, the images of the
-// releases no longer needed go; not where it refused, since the release is then taken again.
-export async function updateSite(server, options = {}) {
+// releases no longer needed go; not where it refused, since the release is then taken again, nor
+// where `tidy` says that whoever asked lets go of them itself, as the update timer does once it has
+// written its mail.
+export async function updateSite(server, { tidy = true, ...options } = {}) {
   let ended = false;
   try {
     const done = await update(server, options);
@@ -496,7 +503,7 @@ export async function updateSite(server, options = {}) {
     ended = error instanceof TrialFailure || (error instanceof UpdateFailure && error.broughtBack);
     throw error;
   } finally {
-    if (ended) server.removeOldImages(options.log ?? (() => {}));
+    if (ended && tidy) server.removeOldImages(options.log ?? (() => {}));
   }
 }
 
@@ -571,7 +578,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
   // runs the built-in templates and has no repository, for its owner's command.
   const newest = releaseToTake({ releases: listed.map((one) => one.version), major: null, inUse: null });
   if (newest && compareMajors(majorOf(newest), named) > 0) {
-    const builtIn = !server.ownTemplates() && git.remote() === null && !repository;
+    const builtIn = waitsForOwner(server) && !repository;
     log(`Konzilo ${newest}, of a newer major, ${majorOf(newest)}, is out: the site's files name ${named}, so it waits${builtIn ? `; take it, with its built-in templates, by: konzilo update --major ${majorOf(newest)}` : ' for the site\'s developer, who names it in them, as engines.konzilo in package.json'}`);
   }
   if (to === from && version === inUse && !writing) {

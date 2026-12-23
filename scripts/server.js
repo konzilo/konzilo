@@ -1,15 +1,16 @@
 #!/usr/bin/env node
-// The server test, `npm run server` (ADR 0014, ADR 0107): its two files, server/site.test.js and
-// then server/budgets.test.js, one after the other, each on fresh servers of its own, with the
-// releases of this checkout made once, on this machine, for both: this one, the candidate, which
-// both install from, and the stand-ins after it the site test updates to, a patch, a newer major
-// and a release after that, which does not come up, each as server/lib/release.js makes it, in
-// the machine's one turn, which it gives back before any server is made. The update timer's file,
+// The server test, `npm run server` (ADR 0014, ADR 0107): its files, server/site.test.js and then
+// server/budgets.test.js, one after the other, and server/raise.test.js beside them, each on fresh
+// servers of its own, with the releases of this checkout made once, on this machine, for all: this
+// one, the candidate, which the first two install from and the last raises sites to, and the
+// stand-ins after it the site test updates to, a patch, a newer major and a release after that,
+// which does not come up, each as server/lib/release.js makes it, in the machine's one turn, which
+// it gives back before any server is made. The update timer's file,
 // server/timer.test.js, runs by its own focused check alone, `--focus timer`, with stand-ins of its own. Each file refuses
 // releases made of other files than the checkout holds (server/lib/candidate.js). The releases go
-// once both files are done, whatever happened.
+// once every file is done, whatever happened.
 //
-//   npm run server                              every scenario of both files, as a release runs it
+//   npm run server                              every scenario but the timer's, as a release runs it
 //   npm run server -- --focus <scenario>        a focused check, which certifies no release
 //                                               (server/lib/scenarios.js)
 //
@@ -38,20 +39,26 @@ import { handOver, inputOf, ROLES, THIS, unlikeMade, VERSIONS } from '../server/
 import { certificatesOf, countedLine } from '../server/lib/certificates.js';
 import { runFiles } from '../server/lib/files.js';
 import { labFrom, leftOf, namesTaken } from '../server/lib/lab.js';
-import { leftOutLine } from '../server/lib/live-part.js';
+import { cameThrough, leftOutLine, outsideLines } from '../server/lib/live-part.js';
 import { lookupsLine } from '../server/lib/lookups.js';
 import { certificatesLine, summaryOf, timerOf, verdictOf } from '../server/lib/record.js';
 import { makeReleases } from '../server/lib/release.js';
+import { STOPS, writesOn } from '../server/lib/run.js';
 import { focusFrom, SCENARIOS, wantedReleases } from '../server/lib/scenarios.js';
 import { recordAt, recordPath } from './gate-record.js';
 import { openRun } from './gate-report.js';
-import { ranLive } from './live-run.js';
+import { liveCopyRefusal, ranLive } from './live-run.js';
 import { onPinnedNode } from './pinned-node.js';
 
 await onPinnedNode();
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 
+const refused = liveCopyRefusal(process.env);
+if (refused) {
+  console.error(`server test: ${refused}`);
+  process.exit(2);
+}
 const given = process.argv.slice(2);
 if (!(given.length === 0 || (given.length === 2 && given[0] === '--focus'))) {
   console.error(`usage: npm run server [-- --focus <scenario>], a scenario one of ${Object.keys(SCENARIOS).join(', ')}`);
@@ -74,7 +81,7 @@ const say = (line) => {
   if (process.env.KONZILO_TEST_LOG) appendFileSync(process.env.KONZILO_TEST_LOG, `\n# ${new Date().toISOString()} ${line}\n`);
   console.log(`server test: ${line}`);
 };
-say(`${focus ? `a focused check of ${focus}, which certifies no release` : 'every scenario of both files'}; its record is in ${record.path}`);
+say(`${focus ? `a focused check of ${focus}, which certifies no release` : 'every scenario of the site, the budgets and the raise'}; its record is in ${record.path}`);
 
 const timer = timerOf({ file: 'images', run: record });
 let releases = null;
@@ -85,8 +92,9 @@ const name = `konzilo-server-test-${process.pid}`;
 // (scripts/turn.js), which leaves this answer alone as long as it is there.
 const stop = new AbortController();
 let begun = false;
-for (const signal of ['SIGINT', 'SIGTERM']) {
+for (const signal of STOPS) {
   process.on(signal, () => {
+    writesOn();
     if (begun) {
       say(`${signal}: stopping the files, each of which removes what it made first`);
       stop.abort();
@@ -111,21 +119,21 @@ try {
     say(`taking the names of an ended run again, below ${again.join(' and ')}`);
   }
   const wanted = wantedReleases({ focus, versions: VERSIONS });
-  say(`making ${wanted.map(({ version, role, scan }) => `${version}, ${ROLES[role]}${scan ? ', scanned' : ''}`).join('; ')}${focus ? '' : ', once for both files'}`);
+  say(`making ${wanted.map(({ version, role, scan }) => `${version}, ${ROLES[role]}${scan ? ', scanned' : ''}`).join('; ')}${focus ? '' : ', once for every file'}`);
   releases = await makeReleases({ core, name, versions: wanted, say, timer });
   process.env.KONZILO_SERVER_RELEASES = handOver(releases, { folder: dirname(releases.releases), input });
   Object.assign(process.env, record.env);
 
   const files = (focus ? SCENARIOS[focus].files : ['site', 'budgets']).map((file) => join(core, 'server', `${file}.test.js`));
   begun = true;
-  ran = await runFiles({ files, production, signal: stop.signal, say });
+  ran = await runFiles({ files, beside: focus ? [] : [join(core, 'server/raise.test.js')], production, signal: stop.signal, say });
 } catch (error) {
   say(`stopped before the files: ${error.message}`);
 } finally {
   await timer.time('cleanup', 'removal', () => releases?.remove()).catch((error) => say(`the releases could not all be removed: ${error.message}`));
 }
 
-// What the run's record says, once both files are done.
+// What the run's record says, once every file is done.
 const marked = (() => {
   try {
     return readFileSync(join(record.path, 'marks.jsonl'), 'utf8');
@@ -144,7 +152,7 @@ const candidate = releases?.made?.[THIS];
 if (candidate) lines.push(`the candidate, ${THIS}${candidate.scanned ? ', scanned' : ', not scanned'}: its package's SHA-256 ${candidate.package.sha256}, ${Object.keys(candidate.images).length} images by digest`);
 const unlike = releases ? unlikeMade({ made: releases.made }, of('reached')) : [];
 if (of('reached').length > 0) lines.push(unlike.length === 0 ? `each file's server took what was made: ${[...new Set(of('reached').map(({ file }) => file))].join(' and ')}` : `not what was made: ${unlike.join('; ')}`);
-if (of('live').length > 0) lines.push(`the live run: ${of('live').reduce((sum, part) => sum + part.passed, 0)} tests passed, ${of('live').reduce((sum, part) => sum + part.failed.length, 0)} failed; ${leftOutLine(of('live'))}`);
+if (of('live').length > 0) lines.push(`the live run: ${of('live').reduce((sum, part) => sum + part.passed, 0)} tests passed, ${of('live').reduce((sum, part) => sum + part.failed.length, 0)} failed; ${leftOutLine(of('live'))}`, ...outsideLines(of('live')));
 const unfound = lookupsLine(marks);
 if (unfound) lines.push(unfound);
 let left = [];
@@ -162,7 +170,7 @@ const passed = Boolean(ran?.success) && unlike.length === 0 && left.length === 0
 const verdict = verdictOf({ focus, production, articles, clean: input.clean, version: THIS, commit: input.commit?.slice(0, 12), passed, skipped: ran?.counts.skipped ?? 0, measures, first: ran?.first ?? null });
 lines.push(`${ran ? `${ran.counts.passed} passed, ${ran.counts.failed} failed, ${ran.counts.skipped} skipped${ran.held ? ', and the budgets not run' : ''}` : 'no test ran'}: ${verdict.text}`);
 record.write('server.json', { focus, verdict, counts: ran?.counts ?? null, first: ran?.first ?? null, held: ran?.held ?? null, steps: summaryOf(marks), lookups: of('lookup'), certificates, candidate: candidate ? { version: THIS, scanned: candidate.scanned, package: candidate.package.sha256, images: Object.values(candidate.images).map(({ reference }) => reference) } : null, unlike, left });
-const ranIt = ran && ranLive({ focus, input, passed });
+const ranIt = ran && ranLive({ focus, input, now: inputOf(core), passed, live: cameThrough(of('live')) });
 if (ranIt) recordAt(recordPath()).append(ranIt);
 record.write('run.json', { ...record.read('run.json'), ended: new Date().toISOString(), outcome: passed ? 'passed' : 'red', certifies: verdict.certifies });
 for (const line of lines) say(line);

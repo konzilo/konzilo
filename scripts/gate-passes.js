@@ -73,7 +73,8 @@ export const partsOf = (identity, own, file) => ({ ...identity, own: own?.[file]
 //           its red, { gate, at, commit, again, settled, repeat }, or null, `repeat` where runs
 //           alone opened it, `gate` then their report's name; and its last result
 //   looks   what was found of each red, by gate and file
-//   checks  the runs of the gate's checks alone, repeats the runs of a file alone, settlements
+//   checks  the runs of the gate's checks alone, repeats the runs of a file alone, settlements, and
+//           lives the live runs, a gate's or by hand (scripts/live-run.js)
 export function historyOf(events) {
   const gates = new Map();
   const files = {};
@@ -81,6 +82,7 @@ export function historyOf(events) {
   const checks = [];
   const repeats = [];
   const settlements = [];
+  const lives = [];
   const fileOf = (file) => (files[file] ??= { pass: null, red: null, last: null });
   for (const event of events) {
     if (event.kind === 'gate') {
@@ -122,6 +124,7 @@ export function historyOf(events) {
       state.red = null;
       state.pass = null;
     } else if (event.kind === 'checks') checks.push(event);
+    else if (event.kind === 'live') lives.push(event);
     else if (event.kind === 'repeat') {
       repeats.push(event);
       // A red in the runs alone ends the file's pass: with an open red, it is that red come again,
@@ -137,7 +140,7 @@ export function historyOf(events) {
       for (const file of event.files ?? []) if (files[file]?.red) files[file].red.settled = true;
     }
   }
-  return { gates, files, looks, checks, repeats, settlements };
+  return { gates, files, looks, checks, repeats, settlements, lives };
 }
 
 // The paths of `changes` where comments or layout alone changed, and, where the file's `reach` is
@@ -222,6 +225,9 @@ export function ranNothing({ files, history, changes = {}, reaches = {} }) {
   return { comments: SORTED(comments), prose: SORTED(prose).filter((path) => !read.has(path)) };
 }
 
+// The gate's phase that is the live run.
+export const LIVE_PHASE = 'live run';
+
 // The causes of a red that is fixed in the repository, whose fix a gate then runs.
 const FIXED = new Set(['test', 'product']);
 
@@ -231,11 +237,15 @@ const FIXED = new Set(['test', 'product']);
 // holds the fix, and each of them was looked into as its test's, a budget raised or a test made
 // faster among it, or the product's (ADR 0106). A red not looked into, found in the machine or
 // unexplained is cleared only by its gate's settlement, after its ten runs alone: passing once
-// again says nothing of a red that comes and goes, nor of two overruns in a row.
-function clears(history, one, later, contains) {
+// again says nothing of a red that comes and goes, nor of two overruns in a row. A live run that
+// failed in it is cleared by a run on a server and no other file of a gate, so the latest one after
+// it, whoever ran it, on a commit of the line, by `onLine`, that holds `one`'s, decides that.
+function clears(history, one, later, { onLine, contains }) {
   if (!contains(one.commit, later.commit)) return false;
   const failedChecks = one.phases.filter(({ ok }) => !ok).map(({ name }) => name);
-  if (!failedChecks.every((name) => later.phases.some((phase) => phase.name === name && phase.ok))) return false;
+  const live = history.lives.findLast(({ at, commit }) => at > one.ended && onLine(commit) && contains(one.commit, commit));
+  const passedSince = (name) => (name === LIVE_PHASE && live ? live.passed : later.phases.some((phase) => phase.name === name && phase.ok));
+  if (!failedChecks.every(passedSince)) return false;
   const { failed: reds, overBudget } = outcomeOf(history, one.id);
   const files = [...new Set([...reds, ...overBudget])];
   if (files.length === 0) return true;
@@ -256,7 +266,7 @@ export function lineOf(history, { onLine, contains }) {
   const green = (one) => one.outcome === 'passed' || settled.has(one.id);
   for (const [at, one] of ended.entries()) {
     if (green(one)) continue;
-    if (!ended.slice(at + 1).some((later) => green(later) && clears(history, one, later, contains))) return 'red';
+    if (!ended.slice(at + 1).some((later) => green(later) && clears(history, one, later, { onLine, contains }))) return 'red';
   }
   const latest = ended.filter(green).at(-1);
   return latest ? (latest.outcome === 'red' ? 'settled' : 'passed') : null;
