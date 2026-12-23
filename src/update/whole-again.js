@@ -41,16 +41,12 @@ async function standing(server, state) {
   return seen;
 }
 
-// Whether all that `seen`, as standing() gives it, lacks is what Docker does not start again by itself.
-const startable = (seen) => seen !== null && seen.lacking.length > 0 && seen.lacking.every(({ again }) => again);
-
 // Whether settleWhole() may end the update that has not finished on the server of `server`, by what may
 // be asked while another command changes the site.
-export async function looksWhole(server, { start = false } = {}) {
-  const state = server.unfinishedUpdate();
+export async function looksWhole(server) {
   try {
-    const seen = state && await standing(server, state);
-    return Boolean(seen) && (seen.lacking.length === 0 || (start && startable(seen)));
+    const state = server.unfinishedUpdate();
+    return Boolean(state) && (await standing(server, state))?.lacking.length === 0;
   } catch {
     // Docker does not say, and the update says why as it is tried.
     return false;
@@ -72,7 +68,7 @@ export async function settleWhole(server, { log = () => {}, start = false } = {}
   let seen;
   try {
     seen = await standing(server, state);
-    if (start && startable(seen)) {
+    if (start && seen?.lacking.length > 0 && seen.lacking.every(({ again }) => again)) {
       log(startedAgain(seen.lacking, `Konzilo ${seen.release}`));
       server.up(seen.at);
       seen = await standing(server, state);
