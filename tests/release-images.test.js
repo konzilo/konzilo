@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parse } from 'yaml';
 
-import { contentsOf, imagesOf, pins, release, releaseCompose, releaseFiles, run, serviceImageOf, verdict } from '../scripts/images.js';
+import { contentsOf, imagesOf, pins, release, releaseCompose, releaseFiles, run, scanAlone, serviceImageOf, verdict } from '../scripts/images.js';
 import { coreImagesIn } from '../src/core-signatures.js';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
@@ -304,6 +304,22 @@ describe('a release\'s steps', () => {
     const { ran, steps } = stepsOf(false);
     await assert.rejects(release({ registry: 'ghcr.io/konzilo', version: '1.2.3', out, key: '/k/cosign.key', say: () => {} }, steps), /the scan stops the release:\nA known vulnerability/);
     assert.deepEqual(ran, ['stage', 'build', 'list', 'scan', 'stage gone']);
+  });
+
+  test('scans alone, before a gate, as the release does, publishes and signs nothing, and says what would stop the release', async () => {
+    const passing = stepsOf(true);
+    assert.deepEqual(await scanAlone({ version: '1.2.3', out, say: () => {} }, passing.steps), { passed: true, text: '' });
+    assert.deepEqual(passing.ran, ['stage', 'build', 'list', 'scan', 'stage gone']);
+    const stopped = stepsOf(false);
+    const said = await scanAlone({ version: '1.2.3', out, say: () => {} }, stopped.steps);
+    assert.deepEqual([said.passed, said.text], [false, 'A known vulnerability … stops the release:']);
+    assert.deepEqual(stopped.ran, ['stage', 'build', 'list', 'scan', 'stage gone']);
+    // A step that fails is no verdict, and the stage goes all the same.
+    const broken = stepsOf(true);
+    await assert.rejects(scanAlone({ version: '1.2.3', out, say: () => {} }, { ...broken.steps, list: () => {
+      throw new Error('syft, listing konzilo-web: exit status 1');
+    } }), /syft, listing/);
+    assert.deepEqual(broken.ran, ['stage', 'build', 'stage gone']);
   });
 
   test('tags nothing where signing fails', async () => {
