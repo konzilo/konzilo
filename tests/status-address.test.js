@@ -52,6 +52,10 @@ describe('what fails, from what is recorded of the site', () => {
       assert.deepEqual(failing({ builds: builds({ limit, [mark]: ago(2 * limit + 1000) }) }), ['build-late'], mark);
     }
     assert.deepEqual(failing({ builds: builds({ limit, asked: ago(HOUR), held: ago(HOUR) }) }), ['build-late'], 'whatever holds the builds back');
+    // What a site that was stopped left behind counts from when it started again.
+    const left = { limit, asked: ago(HOUR), building: ago(HOUR) };
+    assert.deepEqual(failing({ builds: builds({ ...left, started: ago(MINUTE) }) }), []);
+    assert.deepEqual(failing({ builds: builds({ ...left, started: ago(2 * limit + 1000) }) }), ['build-late']);
   });
 
   test('is a build late while no build has made the site yet, and not while the release in use stands as the site is built anew', () => {

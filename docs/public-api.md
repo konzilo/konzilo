@@ -1,6 +1,6 @@
 # Konzilo's public API
 
-This is what a release of Konzilo is numbered against: what a site's own files and data rely on, and what editors and Admins use in the editor ([ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md), [ADR 0112](adr/0112-declare-konzilos-public-api-in-one-list-that-a-test-holds-to-the-code.md)). Each entry says where its detail is. A test, `tests/public-api.test.js`, holds every part the code can list to this document, from the code itself: an option of the Astro integration, a key or a kind of field of the site description, an entry point, a component or a command of the package, a `konzilo` subcommand or one of its options, a setting Compose reads, and a group or a page of the editor. One without an entry here fails it, naming it, and so does an entry for one that is gone.
+This is what a release of Konzilo is numbered against: what a site's own files and data rely on, what editors and Admins use in the editor, and what a monitor asks a site ([ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md), [ADR 0112](adr/0112-declare-konzilos-public-api-in-one-list-that-a-test-holds-to-the-code.md)). Each entry says where its detail is. A test, `tests/public-api.test.js`, holds every part the code can list to this document, from the code itself: an option of the Astro integration, a key or a kind of field of the site description, an entry point, a component or a command of the package, a `konzilo` subcommand or one of its options, a setting Compose reads, and a group or a page of the editor. One without an entry here fails it, naming it, and so does an entry for one that is gone.
 
 ## How a release is numbered
 
@@ -351,6 +351,19 @@ The editor's pages of its own, each in its group of the page switcher, and what 
 | *Policy violations*, *Policyöverträdelser* (`violations`) | Reads what the pages' security policy stopped | [ADR 0051](adr/0051-write-security-headers-and-an-enforced-policy-into-each-release.md) |
 | *Purge a passage*, *Rensa textavsnitt* (`purge-passage`) | Finds a passage in every old revision, and purges it for good | [ADR 0078](adr/0078-purge-a-deleted-entry-from-both-repositories-histories-and-carry-over-each-rewritten-saves-identity.md) |
 | *Users*, *Användare* (`users`) | Adds a colleague with a role, sends a new link, removes an account, gives it a role again or deletes it | [ADR 0008](adr/0008-give-customers-three-roles-admin-editor-and-reviewer.md) |
+
+## What a monitor asks
+
+A site's status address, `/_konzilo/health` on its admin host, which anyone may read by `GET` or `HEAD`: `200` and `ok` where every check holds, and else `503` with the name of each that fails, a line each, as plain text. A monitor may rest on the address, on the two statuses and on the names below. A new check is a minor, and one taken away or given another name a major.
+
+| Check | What has happened where it fails | Detail |
+|---|---|---|
+| `build-refused` | The last build refused something, or made no release | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0031](adr/0031-show-a-publish-within-a-minute-with-its-status-and-any-refusal.md) |
+| `program-down` | A program of the site does not answer | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0003](adr/0003-keep-every-service-and-name-of-kntnts-replaceable.md) |
+| `build-late` | A build takes too long to run or to begin, or the site has no release | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0031](adr/0031-show-a-publish-within-a-minute-with-its-status-and-any-refusal.md) |
+| `schedule-late` | A scheduled moment passed without a build | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0031](adr/0031-show-a-publish-within-a-minute-with-its-status-and-any-refusal.md) |
+| `backup-late` | A backup is overdue for its destination's times | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0099](adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md) |
+| `backup-failed` | The last backup to a destination failed | [Monitoring a site](../compose/README.md#monitoring-a-site), [ADR 0099](adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md) |
 
 ## The built-in templates
 

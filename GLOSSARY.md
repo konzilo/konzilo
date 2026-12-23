@@ -218,6 +218,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Build log**: The file where each build adds one line of JSON as it ends. _Avoid_: build history.
 
+**Status address**: The one address on a site's admin host that anyone may read, which answers whether the site builds, publishes on time, is backed up and answers, and names nothing of its content. _Avoid_: health page, status page.
+
 **Migration step**: A step, in Swedish *migreringssteg*, that brings a site's content from the shape the code before it read to the shape the code with it reads, and goes forward only. A site's own is a module, numbered, in `migrations/` of its repository: every copy runs each one it has not run yet at its first build with the new code, over every current source file, saved as one save by `migrator`, and records the step reached in its source's `migrations.json`. The core's own bring forward what a release of the core changes the shape of, such as the publisher's country: unnumbered and recorded nowhere, each tells by the file itself whether there is anything to do, and runs at every build before the site's, in the same save, and wherever the site's bring forward what comes in. _Avoid_: migration (alone, which also names Forgejo's and the service's own), upgrade, schema change.
 
 **Mass-deletion guard**: The stop of a build that would take more than half of a site's posts off it, or of a dataset's rows, and more than one, until confirmed by its code; a data source's run that would withdraw more than half of its posts, or remove more than half of a dataset's rows, is held in the same way until an Admin confirms it, which is also the build's yes for what it removes. _Avoid_: deletion limit.

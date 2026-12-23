@@ -32,6 +32,10 @@ const longer = (since, ms, now) => since !== null && since !== undefined && now 
 // code, and then makes its first build.
 const yetToBuild = ({ started, last }) => (started !== null && !(Date.parse(last?.at) >= started) ? started : null);
 
+// Since when a build runs or is asked for, by its mark, but from the builder's last start where that
+// is later: what a site that was stopped left behind is taken up as it starts again.
+const taken = ({ started }, mark) => (mark === null ? null : Math.max(mark, started ?? 0));
+
 // Each check, in the order an answer names them, with whether it fails.
 const CHECKS = Object.freeze({
   // The last build's line holds a refusal, or why it made no release.
@@ -40,7 +44,7 @@ const CHECKS = Object.freeze({
   // A build that runs, one asked for that has not begun, whatever holds it, or a builder's first, for
   // twice as long as a command of it may take, since a build whose command took too long runs once
   // more; or no build has made a release yet, so that visitors have no site.
-  'build-late': ({ builds, now }) => !builds.released || [builds.building, builds.asked, yetToBuild(builds)].some((since) => longer(since, 2 * builds.limit, now)),
+  'build-late': ({ builds, now }) => !builds.released || [taken(builds, builds.building), taken(builds, builds.asked), yetToBuild(builds)].some((since) => longer(since, 2 * builds.limit, now)),
   // Not while a build runs or is held back, or the builder has just started: the moment then goes out
   // with the next, and one that takes too long is `build-late`.
   'schedule-late': ({ builds, now }) => longer(builds.last?.next, MOMENT_LATE_AFTER, now) && [builds.building, builds.held, yetToBuild(builds)].every((since) => since === null),
@@ -48,6 +52,9 @@ const CHECKS = Object.freeze({
   // A backup that waits for a build, a purge or another collection to end has not been tried yet.
   'backup-failed': ({ backup }) => backup.some(({ failing }) => failing && !WAITED_FOR.has(failing.reason)),
 });
+
+// The name of each check, what a monitor rests on (docs/public-api.md).
+export const CHECK_NAMES = Object.freeze(Object.keys(CHECKS));
 
 // The names of the checks that fail at `now`, in ms, none where all is well. `builds`: how they
 // stand, as record.js gives it, { last: { at, outcome, next } or null, asked, building, held,
@@ -57,7 +64,7 @@ const CHECKS = Object.freeze({
 // destination has nothing overdue (ADR 0099).
 export function failingChecks({ now, builds, programs, backup }) {
   const destinations = Array.isArray(backup?.destinations) ? backup.destinations : [];
-  return Object.keys(CHECKS).filter((name) => CHECKS[name]({ now, builds, programs, backup: destinations }));
+  return CHECK_NAMES.filter((name) => CHECKS[name]({ now, builds, programs, backup: destinations }));
 }
 
 // What the address answers where the checks `failing` fail.

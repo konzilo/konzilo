@@ -331,6 +331,32 @@ action = iptables-allports[name=konzilo-forgejo, chain=INPUT]
 
 `apt-get install fail2ban`, the two files, and `systemctl restart fail2ban` put it in place; `fail2ban-client status konzilo-forgejo` lists whom it bans.
 
+### Monitoring a site
+
+A site has one address for a monitor to ask, its status address: `/_konzilo/health` on the admin host, such as `https://admin.example.com/_konzilo/health`. Have any uptime service ask it every minute or so, and alert you when it answers anything but `200`. There is nothing to set on the site, no key and no login: anyone may read the address, and it says nothing of what the site holds, neither a title, an address nor a word of a refusal. Konzilo sends no alert of its own ([ADR 0003](../docs/adr/0003-keep-every-service-and-name-of-kntnts-replaceable.md)).
+
+It answers `200` and `ok` where all is well, and else `503` with the name of each check that fails, one a line, as plain text:
+
+| Name | What has happened | Where to look |
+|---|---|---|
+| `build-refused` | The last build refused something, such as a post pushed outside the editor, or made no release. It stands until a build refuses nothing | The *Publishing* page in the editor |
+| `program-down` | Forgejo, Typesense, the live preview or the service has not answered for a minute | `konzilo compose ps` in the site's folder |
+| `build-late` | A build has run, or waited to begin, for more than twice `KONZILO_COMMAND_TIME_LIMIT`, 20 minutes unless it is set, or the site has no release yet, so that visitors see nothing | `konzilo compose logs builder` |
+| `schedule-late` | A scheduled moment passed more than five minutes ago, and no build has run since | `konzilo compose logs builder editors` |
+| `backup-late` | A backup destination's backup is more than an hour overdue, as where the server was off at its time, or one has run for more than a day | `konzilo compose logs backup`; one asked for by hand puts it right at once ([Backing a site up](#backing-a-site-up)) |
+| `backup-failed` | The last backup to a destination failed. It stands until one succeeds | The *Publishing* page, as an Admin |
+
+- A site with no backup destination has no backup to be late or to fail, and answers `ok` as far as backups go ([Backing a site up](#backing-a-site-up)).
+- The builder, the backup and the programs that carry out what an Admin asks for have no address to ask, so one that is gone is told by what it has not done: `build-late`, `schedule-late` or `backup-late`.
+- A certificate about to expire is not among the checks. Have the monitor check it, as most can, on each of the site's hosts.
+- An Admin's change that waits for Forgejo to say who made it is no failure. It is told as `build-refused` only if it is refused.
+
+What a monitor sees while the site is worked on:
+
+- **A first start** answers nothing until the web server is up, then `program-down` until the service is, and `build-late` until the first build has made the site.
+- **An update** starts each program again, so the address may be gone for some seconds while the web server does. Have the monitor ask once or twice more before it alerts, which every common one can. Nothing else of an update that goes well is told: the site is built anew while visitors have the release before it.
+- **A restore, or a site that is stopped**, answers nothing at all until the site runs again, since visitors get nothing either. Pause the monitor for as long as the work takes.
+
 ## What a server sets
 
 A local copy runs with the defaults below, and a server sets each in its `server.env`, or its environment, where its value differs ([A site on a server of its own](#a-site-on-a-server-of-its-own)); the settings the server overlay alone reads, from `KONZILO_PUBLIC_HOST` down, have no meaning on a local copy, and those a server must set have none to stand on. The ports and the site's name are in `.env` beside them, which `new-site` writes, and the pinned versions in `versions.env`. A test fails on a default missing here, the server overlay's among them.
