@@ -45,7 +45,7 @@ import { commandIn } from '../raise/lib/command.js';
 import { fetchBy } from '../raise/lib/fetch-by.js';
 import { DATASET_FILES, fill, linkTo, publishes } from '../raise/lib/filled.js';
 import { countOf, heldBy, UNREAD } from '../raise/lib/held.js';
-import { lostIn, servicesOff } from '../raise/lib/kept.js';
+import { lostIn, notWhole, servicesOff } from '../raise/lib/kept.js';
 import { comeIn, signIn } from '../raise/lib/person.js';
 import { pathOf } from '../raise/lib/plan.js';
 import { handedBefore, releasesOf, takenBefore } from '../raise/lib/releases.js';
@@ -182,6 +182,7 @@ describe('sites on servers of their own, raised from the release before', { skip
     assert.deepEqual(await off(one, releases.images.before), [], `${called(design)} runs Konzilo ${raise.from}`);
     one.ran = await running(one);
     one.held = await everything(one);
+    assert.deepEqual(notWhole(one.held), [], `what the raise is to keep of ${called(design)}`);
     one.brought = await broughtForward(one.site, await signIn(one.site, one.known.people[0]), one.held.source);
     say(`${called(design)} holds ${countOf(one.held)}`);
   };

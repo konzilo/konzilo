@@ -55,6 +55,22 @@ function misnamed(was, is, names) {
   return isDeepStrictEqual(is, { ...was, engines: { ...was.engines, konzilo: names } }) ? [] : [`the site's file ${MANIFEST} changed in more than the major it names`];
 }
 
+// What of `held`, as a raise filled the site and reads it before it raises it, is not there to lose, a
+// line each, none where all is: a raise keeps what never worked as it was, and would be green.
+export function notWhole({ people, posts, met, originals }) {
+  const { people: person, posts: post, met: thing, originals: original } = KINDS;
+  return [
+    ...people.filter(({ signsIn }) => signsIn !== true).map((one) => `${person.called(one)} does not sign in: ${one.signsIn}`),
+    ...posts.filter(({ shown }) => shown === false).map((one) => `${post.called(one)} does not show its words`),
+    ...met.flatMap((one) => {
+      if (one.status === 404 || one.status >= 500) return [`${thing.called(one)} answers ${one.status}`];
+      if (one.shown === false) return [`${thing.called(one)} does not show its words`];
+      return one.picture === null ? [`${thing.called(one)} shows no picture`] : [];
+    }),
+    ...originals.filter(({ sha256 }) => sha256 === null).map((one) => `${original.called(one)} is not there`),
+  ];
+}
+
 const provesNothing = (kind) => new Error(`the site held no ${kind} before the raise, which so proves nothing of them`);
 
 // What of `before`, what the site held, `after` no longer holds as it was, a line each, none where the

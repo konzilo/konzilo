@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { lostIn, servicesOff } from '../raise/lib/kept.js';
+import { lostIn, notWhole, servicesOff } from '../raise/lib/kept.js';
 
 const held = () => ({
   people: [
@@ -35,6 +35,28 @@ const after = (change, options) => {
   change(now);
   return lostIn(held(), now, options);
 };
+
+describe('a site to raise', () => {
+  const before = (change) => {
+    const now = held();
+    change(now);
+    return notWhole(now);
+  };
+
+  test('is whole where each thing it was filled with is there to lose', () => {
+    assert.deepEqual(before(() => {}), []);
+    assert.deepEqual(before((now) => now.met.push({ what: 'the closed address', address: '/closed/', status: 410 })), []);
+  });
+
+  test('is not where something was never there, which a raise would keep so', () => {
+    assert.deepEqual(before((now) => { now.people[1].signsIn = 'the password is refused'; }), ['the person rut does not sign in: the password is refused']);
+    assert.deepEqual(before((now) => { now.posts[0].shown = false; }), ['the post articles/a1.md does not show its words']);
+    assert.deepEqual(before((now) => now.met.push({ what: 'the draft behind the share link', shown: false })), ['the draft behind the share link does not show its words']);
+    assert.deepEqual(before((now) => now.met.push({ what: 'the picture', address: '/one/', status: 200, picture: null })), ['the picture, at /one/, shows no picture']);
+    assert.deepEqual(before((now) => { now.met[0].status = 404; }), ['the redirect, at /old/, answers 404']);
+    assert.deepEqual(before((now) => { now.originals[0].sha256 = null; }), ['the original media/hill.webp is not there']);
+  });
+});
 
 describe('what a raise keeps', () => {
   test('is everything the site held, where nothing changed, or something came to it', () => {

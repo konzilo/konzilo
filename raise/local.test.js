@@ -42,7 +42,7 @@ import { broughtForward } from './lib/brought.js';
 import { commandIn } from './lib/command.js';
 import { DATASET_FILES, fill, publishes } from './lib/filled.js';
 import { countOf, heldBy } from './lib/held.js';
-import { lostIn, servicesOff } from './lib/kept.js';
+import { lostIn, notWhole, servicesOff } from './lib/kept.js';
 import { signIn } from './lib/person.js';
 import { pathOf } from './lib/plan.js';
 import { releasesOf, takenBefore } from './lib/releases.js';
@@ -169,6 +169,7 @@ describe('a site on a computer, raised from the release before', () => {
     assert.deepEqual(await off(releases.images.before, await servicesNow()), [], `the site runs Konzilo ${raise.from}`);
     ran = await running();
     held = await everything();
+    assert.deepEqual(notWhole(held), [], 'what the raise is to keep');
     brought = await broughtForward(site, await signIn(site, known.people[0]), held.source);
     say(`it holds ${countOf(held)}`);
   }, { timeout: 2_400_000 });

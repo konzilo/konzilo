@@ -87,7 +87,7 @@ async function originalAt({ origin, get, repository }, credential, path) {
 }
 
 // Whether whoever follows the share link `link`, with no session, reads the draft with `words`.
-async function opens({ get }, { link, words }) {
+export async function opens({ get }, { link, words }) {
   const { send, form } = visitBy(get);
   const { origin, pathname, hash } = new URL(link);
   let answer = await form(`${origin}${pathname}`, { secret: hash.slice(1) });

@@ -11,6 +11,7 @@ import { mailsTo } from '../../acceptance/lib/mailbox.js';
 import { sourcePost } from '../../tests/lib/intake.js';
 import { pdfOf } from '../../tests/lib/pdf.js';
 import { forgejo, json, service, shownAt, until } from './answers.js';
+import { opens } from './held.js';
 import { comeIn, signIn, unescaped } from './person.js';
 
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
@@ -159,10 +160,13 @@ async function purges(site, credential) {
   });
 }
 
-// Makes an open share link to the draft, and waits until its build is there: { link, words }.
+// Makes an open share link to the draft, and waits until whoever follows it reads the draft: { link,
+// words }.
 async function shares(site, credential) {
   const { link } = await service(site, '/shares', { credential, method: 'POST', body: { path: `articles/${DRAFT}.md` } });
-  return { link, words: DRAFTED };
+  const share = { link, words: DRAFTED };
+  await until('draft behind the share link', () => opens(site, share));
+  return share;
 }
 
 // Asks the Admin's *Users* page for a colleague, who is mailed a link: `colleague` as { login, name,
