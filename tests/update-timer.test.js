@@ -395,6 +395,10 @@ test('tells once of a site it cannot bring back, waits ever longer between its t
     assert.match(said, /a person has to see to it.*konzilo start/);
     assert.equal(status, 4);
   }
+  // Some of it runs while the update is still unfinished, in the mode `tell` too, which finishes none.
+  Object.assign(site, { runs: true, settings: { KONZILO_AUTO_UPDATE: 'tell' } });
+  assert.deepEqual((await at('05:00')).told, ['example.org: Konzilo 1.4.3 is ready to install']);
+  site.settings = {};
   // A person brings it back, which it tells of once, and goes on taking updates.
   Object.assign(site, { unfinished: null, runs: true, releases: ['1.4.2'] });
   assert.deepEqual((await at('05:05')).told, ['example.org runs again']);

@@ -121,9 +121,7 @@ export async function tick(at, { now: moment = new Date(), log }) {
   if (node && notes.node !== process.versions.node) log(nodeBehind(at.inUse(), node));
   notes.node = node && process.versions.node;
 
-  // An update that was stopped is finished, or brought back from, before anything newer is taken.
   const unfinished = () => {
-    if (mode !== 'take') return null;
     try {
       return at.unfinishedUpdate();
     } catch (error) {
@@ -148,8 +146,9 @@ export async function tick(at, { now: moment = new Date(), log }) {
       return { restoring: !notes.restoring.told && now - notes.restoring.since >= AT_IT, said: `restoring ${news}`, words: 'an import or a restore of the site has not finished, so the update timer leaves it alone until it has' };
     }
     if (!notes.restoring?.told) notes.restoring = null;
+    // An update that was stopped is finished, or brought back from, before anything newer is taken.
     const mark = unfinished();
-    if (mark) {
+    if (mark && mode === 'take') {
       const down = notes.down?.mark === markOf(mark) ? notes.down : null;
       if (down?.left) return { left: true, each: true, words: `bringing Konzilo ${mark.inUse} back has failed, and the update timer tries no more, so a person has to see to it: put right what stopped it, as the journal has it, and run konzilo start` };
       if (now < (down?.next ?? 0)) return { down: true };
@@ -157,7 +156,7 @@ export async function tick(at, { now: moment = new Date(), log }) {
       return { update: { mark } };
     }
 
-    const back = Boolean(notes.down?.told || notes.restoring?.told);
+    const back = !mark && Boolean(notes.down?.told || notes.restoring?.told);
     const silent = Boolean(notes.silent && !notes.silent.told && aWeek(notes.silent, now));
     const units = !at.units() && notes.told.units !== UNITS;
     if (!news && !back && !silent && !units) {
