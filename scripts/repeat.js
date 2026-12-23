@@ -31,6 +31,7 @@ import { TIMES, took } from './gate-passes.js';
 import { reachEnv } from './gate-reach.js';
 import { recordAt, recordPath } from './gate-record.js';
 import { openRun } from './gate-report.js';
+import { liveCopyRefusal } from './live-run.js';
 import { onPinnedNode } from './pinned-node.js';
 import { removeByName } from './teardown.js';
 import { takeTurn } from './turn.js';
@@ -168,6 +169,8 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
     console.error(`repeat: ${message}`);
     process.exit(2);
   };
+  const refused = liveCopyRefusal(process.env);
+  if (refused) fail(refused);
   let given;
   try {
     given = parseArgs({ options: { times: { type: 'string' }, 'test-name-pattern': { type: 'string' }, 'no-reach': { type: 'boolean' } }, allowPositionals: true });

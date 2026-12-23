@@ -57,6 +57,31 @@ test('a change to one acceptance file runs that file, and keeps the passes of th
   assert.match(selection.find((one) => one.file === B).why, /changed: the file itself/);
 });
 
+test('a gate whose live run failed is cleared by a live run passed later, by hand or by a gate, on a commit that holds it', () => {
+  const contains = (earlier, later) => earlier <= later;
+  const upTo = (head) => ({ onLine: (commit) => commit <= head, contains });
+  const at = () => new Date((clock += 60_000)).toISOString();
+  const live = (commit, passed) => ({ kind: 'live', at: at(), commit, passed });
+  const failed = [
+    ...gate('g1', { commit: 'c1', results: allPassed }),
+    live('c1', false),
+    { kind: 'phase', gate: 'g1', at: at(), name: 'live run', ms: 1000, ok: false },
+    { kind: 'end', gate: 'g1', at: at(), outcome: 'red' },
+  ];
+  const line = (...more) => lineOf(historyOf([...failed, ...more.flat()]), upTo('c2'));
+  const green = () => gate('g2', { commit: 'c2', results: allPassed, outcome: 'passed' });
+  assert.equal(line(green()), 'red', 'nothing passed it since');
+  assert.equal(line(live('c1', true), green()), 'passed', 'by hand, on the same commit');
+  assert.equal(line(green(), live('c2', true)), 'passed', 'or on a later one, after the gate too');
+  assert.equal(line(live('c1', true), live('c2', false), green()), 'red', 'the latest decides');
+  assert.equal(line(live('c0', true), green()), 'red', 'on a commit that does not hold it');
+  assert.equal(line(live('c3', true), green()), 'red', 'on another line');
+  // It clears that phase alone.
+  const both = failed.map((event) => (event.kind === 'phase' && event.name === 'mac' ? { ...event, ok: false } : event));
+  const without = green().filter(({ name }) => name !== 'mac');
+  assert.equal(lineOf(historyOf([...both, live('c2', true), ...without]), upTo('c2')), 'red');
+});
+
 test('a pass days old is kept while nothing it runs on has changed, with no limit of time', () => {
   clock = Date.parse('2026-09-01T08:00:00Z');
   const history = historyOf(gate('g-old', { results: allPassed, outcome: 'passed' }));

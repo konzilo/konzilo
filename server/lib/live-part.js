@@ -93,6 +93,10 @@ export async function runPart({ file, suite, only, tests = [''] }, { core, copy,
   return came;
 }
 
+// Whether every part of the live run passed, by its marks `came` in a server test's record, each as
+// server/budgets.test.js leaves one, or null where the run never came to its first part.
+export const cameThrough = (came) => (came.length === 0 ? null : came.length === PARTS.length && came.every(({ failed, seconds, within }) => failed.length === 0 && seconds <= within));
+
 // A line of what the parts `came`, each as runPart() gives it, left out, by why, most first.
 export function leftOutLine(came) {
   const by = new Map();
