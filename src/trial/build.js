@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { isLaunched } from '../astro/tag-manager.js';
 import { settleAstroCache, siteBuild } from '../build/build.js';
 import { buildControl } from '../build/record.js';
-import { RELEASE_REDIRECTS, releases } from '../build/release.js';
+import { releases } from '../build/release.js';
 import { contentRepository, sourceRepository } from '../build/repositories.js';
 import { forgejoRoles } from '../build/roles.js';
 import { rolesFolderOf } from '../build/roles-folder.js';
@@ -21,8 +21,8 @@ import { adminPaths } from '../format/admin-path.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { INSTANCE_ACCOUNT } from '../forgejo.js';
 import { stepRunner } from '../migrations/steps.js';
-import { redirectsRules, rulesHolding } from '../service/not-found.js';
-import { addressesIn, copyLive, pagesInUse } from './copy.js';
+import { addressesIn, answersIn, rulesIn } from './addresses.js';
+import { copyLive, pagesInUse } from './copy.js';
 import { provenIn, verdictOn } from './verdict.js';
 
 // Nothing a trial runs may reach Forgejo, so its Git is given no address and no credential.
@@ -95,17 +95,6 @@ export class NotTried extends Error {}
 // verdict.
 const ownFailure = (what, error) => ({ reason: { name: null, reason: what }, detail: String(error.stderr || error.message) });
 
-// Whether the release in the folder `release` leads on from an address, or says that it is gone for
-// good, by its redirects.
-export function answersIn(release) {
-  const file = join(release, RELEASE_REDIRECTS);
-  const holding = rulesHolding(redirectsRules(existsSync(file) ? readFileSync(file, 'utf8') : ''));
-  return (address) => {
-    const rule = holding(address);
-    return Boolean(rule) && rule.status !== '404' && rule.status !== 404;
-  };
-}
-
 // Runs the trial in the work folder `work` over the copy of the live site in `live`, as copyLive()
 // takes them, by the site's files in `site`: gives { worse, proven, made, times }, `worse` the
 // verdict's entries, none where it passed; `proven` what the trial proved, as provenIn() of
@@ -150,7 +139,8 @@ export async function trialBuild({ work, site, live, env, limit, commands, prepa
   };
   const { record, versions } = await timed('build', () => builtFrom({ work, env, limit, commands, described, code, gitCommand, now, warn }));
   const pages = pagesInUse(join(work, 'public'));
-  const trial = { record, addresses: pages === null ? null : addressesIn(pages), answers: pages === null ? () => false : answersIn(dirname(pages)), versions, notFound: notFoundPostIn(work) };
+  const rules = pages === null ? [] : rulesIn(dirname(pages));
+  const trial = { record, addresses: pages === null ? null : addressesIn(pages), rules, answers: answersIn(rules), versions, notFound: notFoundPostIn(work) };
   const unloaded = await timed('sources', () => sources(described));
   return {
     worse: [...verdictOn({ live: was, trial }).map((entry) => (entry.reason && warned.length > 0 ? { ...entry, detail: warned.at(-1) } : entry)), ...unloaded],

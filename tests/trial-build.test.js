@@ -47,8 +47,8 @@ after(() => rmSync(folder, { recursive: true, force: true }));
 
 // Astro standing in, over the site's code in `site`: a page for each published article, at its
 // address, and a start page, with the image versions its cache keeps; `without` leaves pages out,
-// and `fails` breaks it.
-const astroIn = (site, seen, { without = [], redirects = '', fails = null } = {}) => async () => {
+// `files` adds others, by their paths, and `fails` breaks it.
+const astroIn = (site, seen, { without = [], redirects = '', files = {}, fails = null } = {}) => async () => {
   seen.astro += 1;
   if (fails) throw new Error(fails);
   const built = join(site, 'dist');
@@ -61,14 +61,19 @@ const astroIn = (site, seen, { without = [], redirects = '', fails = null } = {}
     mkdirSync(join(built, name));
     writeFileSync(join(built, name, 'index.html'), readFileSync(join(site, 'content/articles', `${name}.md`)));
   }
+  for (const [path, contents] of Object.entries(files)) {
+    mkdirSync(dirname(join(built, path)), { recursive: true });
+    writeFileSync(join(built, path), contents);
+  }
   mkdirSync(join(site, ASTRO_CACHE), { recursive: true });
   writeFileSync(join(site, ASTRO_CACHE, `made-${seen.astro}`), 'an image version');
   return built;
 };
 
 // A live site with `files` in its source, built once: its folders as the live builder has them, the
-// site's folder beside them, and `build(more)`, one more build of it by the builder.
-async function liveSite(files, { described = description() } = {}) {
+// site's folder beside them, and `build(more)`, one more build of it by the builder. `astro`: what
+// Astro standing in makes of it.
+async function liveSite(files, { described = description(), astro = {} } = {}) {
   const at = join(folder, `site-${(count += 1)}`);
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: ENV });
   for (const name of ['source', 'content']) {
@@ -120,7 +125,7 @@ async function liveSite(files, { described = description() } = {}) {
       control,
       live: releases(live.public),
       intake: siteCommands({ work: live.work, limit: ENDS_WITHIN, env, program: join(root, 'bin/konzilo-intake.js') }).intake,
-      astro: astroIn(join(live.work, 'site'), seen),
+      astro: astroIn(join(live.work, 'site'), seen, astro),
       proven,
       warn: (words) => seen.warned.push(words),
       ...more,
@@ -199,6 +204,15 @@ test('fails a version that loses an address, but where its redirects lead on fro
   assert.deepEqual((await trialOf(it, { astro: { without: ['second'] } })).said, ['/second/, which the live site answers, has no page, and nothing leads on from it']);
   assert.deepEqual((await trialOf(it, { astro: { without: ['second'], redirects: '/second/ /first/ 301\n' } })).said, []);
   assert.deepEqual((await trialOf(it, { astro: { without: ['second'], redirects: '/second/ 410\n' } })).said, []);
+});
+
+test('fails a version that loses a feed, a page\'s Markdown or a redirect, and passes one that names the build\'s own files otherwise', async () => {
+  const made = { redirects: '/old/ /first/ 301\n/p?id=12 /first/ 301\n', files: { 'feed/index.rss': 'a feed', 'first.md': 'Text.', '_astro/card.aaaaaaaa.css': 'a' } };
+  const it = await liveSite(LIVE, { astro: made });
+  const files = { ...made.files, '_astro/card.bbbbbbbb.css': 'b' };
+  delete files['_astro/card.aaaaaaaa.css'];
+  assert.deepEqual((await trialOf(it, { astro: { ...made, files } })).said, []);
+  assert.deepEqual((await trialOf(it)).said, ['4 addresses the live site answers have no page, and nothing leads on from them: /feed/, /first.md, /old/ and /p?id=12']);
 });
 
 // The live site's builds fail, and the new version is what mends them.
