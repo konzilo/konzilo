@@ -3,13 +3,13 @@
 // cookie, nothing any other method may do, and `404` at an address mistyped, where the editor's page
 // would have a monitor take it for well; within a minute of a post pushed outside the editor
 // that the site refuses, `503` and `build-refused`, with nothing of the post, and `ok` once it is put
-// right; `backup-failed` while the backup's program cannot start, as where it may not read the SSH key
-// a destination names; `program-down` once the service for visitors has been gone for a minute; and, from the web
+// right; `backup-failed` while the backup's program cannot start, as where it cannot read the SSH key a
+// destination names; `program-down` once the service for visitors has been gone for a minute; and, from the web
 // server itself, while the service that answers there is gone, when the editor's other addresses
 // answer as they did.
 
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -96,16 +96,16 @@ describe('the site\'s status address, in Compose', () => {
 
   test('says that the backup failed while its program cannot start, and ok once it can', { timeout: 600_000 }, async () => {
     const files = mkdtempSync(join(tmpdir(), 'konzilo-status-address-'));
-    const file = (name, mode) => {
-      writeFileSync(join(files, name), `${name}\n`);
-      chmodSync(join(files, name), mode);
-      return join(files, name);
-    };
+    const at = (name) => join(files, name);
+    for (const name of ['key', 'known-hosts']) writeFileSync(at(name), `${name}\n`);
+    // A folder where the key should be, which no program reads as a file: Docker on a Mac mounts no
+    // file that its user may not read.
+    mkdirSync(at('ssh-key'));
     const destination = {
       KONZILO_BACKUP_1: 'sftp:backup@backup.invalid:/site',
-      KONZILO_BACKUP_KEY_FILE: file('key', 0o644),
-      KONZILO_BACKUP_SSH_KEY_FILE: file('ssh-key', 0o000),
-      KONZILO_BACKUP_KNOWN_HOSTS_FILE: file('known-hosts', 0o644),
+      KONZILO_BACKUP_KEY_FILE: at('key'),
+      KONZILO_BACKUP_SSH_KEY_FILE: at('ssh-key'),
+      KONZILO_BACKUP_KNOWN_HOSTS_FILE: at('known-hosts'),
     };
     const start = () => site.compose('up', '--detach', '--no-deps', 'backup');
     try {
