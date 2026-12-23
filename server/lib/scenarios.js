@@ -93,14 +93,14 @@ export const TIMER_TESTS = Object.freeze({
   'the timer set up': { on: [] },
   'a patch at once': { on: ['the timer set up'] },
   'a refusal told once': { on: ['a patch at once'] },
-  'a minor in the window': { on: ['a refusal told once'] },
+  'a minor in the window': { on: ['a patch at once'] },
   // Nothing stands on what goes of the images, so that a fault of it holds no other test back.
   'the images before it': { on: ['a minor in the window'] },
   'a failed trial': { on: ['a minor in the window'] },
   'the images of what failed': { on: ['a failed trial'] },
-  'a newer major': { on: ['a failed trial'] },
-  'the mode tell': { on: ['a newer major'] },
-  'the mode off': { on: ['the mode tell'] },
+  'a newer major': { on: ['a minor in the window'] },
+  'the mode tell': { on: ['a minor in the window'] },
+  'the mode off': { on: ['a minor in the window'] },
 });
 
 // Each test of the raise's file, by whose templates the site it is of runs on, as SITE_TESTS has the site

@@ -106,8 +106,9 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
   const filesOf = async () => `${await quiet(`git -c safe.directory=${site} -C ${site} rev-parse HEAD`)}\n${await quiet(`cd ${site} && find . -path ./.git -prune -o -type f ! -name server.env -print0 | sort -z | xargs -0 sha256sum`)}`;
   const enabled = () => quiet(`systemctl is-enabled ${UNITS.timer} || true`);
   const journal = () => quiet(`journalctl --no-pager -o cat -u ${UNITS.service}`);
-  // The mails the Admins got from the timer, but Forgejo's own, by their subjects.
-  const told = async () => (await mailsTo(mailbox, ADMIN.email)).filter(({ subject }) => /Konzilo \d/.test(subject));
+  // The mails the Admins got from the timer, but Forgejo's own, by their subjects. A mail's lines
+  // end with CRLF.
+  const told = async () => (await mailsTo(mailbox, ADMIN.email)).filter(({ subject }) => /Konzilo \d/.test(subject)).map((mail) => ({ ...mail, text: mail.text.replaceAll('\r\n', '\n') }));
   const countOf = async (words) => (await told()).filter(({ subject }) => subject.includes(words)).length;
   // How often the timer has set out to take `version`, by its journal.
   const triedOf = async (version) => (await journal()).split('\n').filter((line) => line.includes(`Konzilo ${version} is out: updating the site`)).length;
@@ -305,11 +306,12 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
     assert.ok((await journal()).split('\n').filter((line) => line.includes('has changes Git tracks')).length >= 2, 'each try says why in the journal');
     assert.equal(await countOf(`Konzilo ${MINOR}`), 1);
     assert.equal(await inUse(), PATCH);
-    const back = await asOwner(remote, 'git checkout -- package.json');
-    assert.equal(back.status, 0, back.said);
   });
 
   test('takes the minor once nothing stands in its way, the window open', { key: 'a minor in the window' }, async () => {
+    const back = await asOwner(remote, 'git checkout -- package.json');
+    assert.equal(back.status, 0, back.said);
+    await setByHand('KONZILO_AUTO_UPDATE_WINDOW', await windowFrom(-1, 12));
     await until(`${MINOR} in use`, async () => (await inUse()) === MINOR, UPDATE, 10_000);
     await mailOf(`now runs Konzilo ${MINOR}`, 2 * TICK);
     run?.mark({ mark: 'reached', file: 'timer', ...(await reached(remote, MINOR)) });
