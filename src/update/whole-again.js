@@ -10,7 +10,7 @@
 import { Refusal } from '../archive/refusal.js';
 import { isFull } from '../trial/room.js';
 import { lastWords, UpdateFailure, UpdateRefusal } from './refusals.js';
-import { finishUpdate, lostOf, noteFailed, onlyBack, shownBackup } from './stopped-update.js';
+import { finishUpdate, lostOf, newlyDown, noteFailed, onlyBack, shownBackup, stillDownSaid } from './stopped-update.js';
 
 // The versions the site of `server` may stand whole on over the update `state`: { release, at, since,
 // finished }, the folder of its Compose files, the moment since which the programs that read the site's
@@ -29,17 +29,20 @@ function candidates(server, state) {
 }
 
 // How the site of `server` stands over the update `state`, as far as its containers and hosts tell: the
-// one of candidates() that it is whole on, with `lacking` empty; else the last of them, with what it
-// lacks in `lacking`, { said, again } each, as notUp() gives them (up.js); or null where there is none.
+// one of candidates() that it is whole on, with `lacking` empty, and what of it was down before the
+// update already in `still`, which only the version before may lack; else the last of them, with what
+// it lacks in `lacking`, as notUp() gives it (up.js); or null where there is none.
 async function standing(server, state) {
   let seen = null;
   for (const one of candidates(server, state)) {
-    let lacking = await server.notUp(one.at, { since: one.since, within: 0 });
+    const down = await server.notUp(one.at, { since: one.since, within: 0 });
+    let lacking = one.finished ? down : newlyDown(state, down);
+    const still = lacking.length === 0 ? down : [];
     if (lacking.length === 0) {
       const answers = await server.answering();
       lacking = (state.hosts ?? server.hosts()).filter((name) => !answers.includes(name)).map((name) => ({ said: `${name} does not answer`, again: false }));
     }
-    seen = { ...one, lacking };
+    seen = { ...one, lacking, still };
     if (lacking.length === 0) return seen;
   }
   return seen;
@@ -93,7 +96,7 @@ export async function settleWhole(server, { log = () => {}, start = false } = {}
   if (state.version !== release && !server.failedReleases().includes(state.version)) noteFailed(server, state.version, log, { files: state.to, why: tried });
   if (state.repository) server.git.unname();
   server.unmarkUpdate();
-  log(`${tried}, and Konzilo ${release}, the version before it, runs again: every container of it is up, each host that answered before the update answers again, and the data is such as it reads; the backup taken before the update is ${shownBackup(state.backup)}`);
+  log(`${tried}, and Konzilo ${release}, the version before it, runs again: every container of it is up${stillDownSaid(seen.still)}, each host that answered before the update answers again, and the data is such as it reads; the backup taken before the update is ${shownBackup(state.backup)}`);
   return release;
 }
 
@@ -101,7 +104,7 @@ export async function settleWhole(server, { log = () => {}, start = false } = {}
 async function standsSaid(server, state) {
   try {
     const seen = await standing(server, state);
-    if (seen?.lacking.length === 0) return `Konzilo ${seen.release} runs on the site`;
+    if (seen?.lacking.length === 0) return `Konzilo ${seen.release} runs on the site${stillDownSaid(seen.still)}`;
     return server.runs() ? 'Some of the site runs, and not all of it' : 'Nothing of the site runs';
   } catch (error) {
     return `How the site stands could not be read: ${lastWords(error).replace(/\.$/, '')}`;

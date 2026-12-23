@@ -147,6 +147,27 @@ export async function lostOf(server, at, proven, log) {
   }
 }
 
+// What of `lacking`, as notUp() gives it of the version before the update `state` (up.js), was not
+// down before the update already.
+export const newlyDown = ({ down = [] }, lacking) => lacking.filter(({ service }) => !down.includes(service));
+
+// That `lacking`, all of it down before the update, still is, said after that the site runs, or
+// nothing where none of it is.
+export const stillDownSaid = (lacking) => (lacking.length > 0 ? ` but for what was down before the update and still is (${lacking.map(({ said }) => said).join('; ')})` : '');
+
+// What of the version before the update `state`, by its Compose files at `previous`, is down as it was
+// before the update, as notUp() gives it, where it did not come up as `docker compose up` has it, but
+// nothing more is down than was; or null where more is, or where nothing says what is.
+async function downAsBefore(server, state, previous) {
+  if (!state.down?.length) return null;
+  try {
+    const lacking = await server.notUp(previous);
+    return newlyDown(state, lacking).length === 0 ? lacking : null;
+  } catch {
+    return null;
+  }
+}
+
 // Lets go of the backup `backup` of an update that has passed, on the server of `server`, which
 // stays updated where that fails.
 export const letGoOf = (server, backup, log) => noteDown(() => server.forget(backup), `the backup taken before the update, ${shownBackup(backup)}, could not be let go of${backup.file ? ', and holds every secret of the site, so remove it by hand' : ''}`, log);
@@ -312,10 +333,11 @@ export const noteFailed = (server, version, log, { files = null, by = 'start', w
 // `resetsFiles` says so, as where the update had moved the site's files, and the folder's
 // repository; takes the backup in again where the data had moved, marked in
 // `state.backIn`, { moved, done }, the parts that moved and whether it is all in, since a project
-// it is half taken into says nothing of its data; starts the previous version, and takes the mark
-// away; then gives `closing` what is said of the version that runs again. A step that fails leaves
-// the mark, so that the next start or update tries again, and throws an UpdateFailure that says
-// which, and the commands that finish it by hand.
+// it is half taken into says nothing of its data; starts the previous version, which is back where
+// nothing is down but what was before the update, `state.down`, and takes the mark away; then gives
+// `closing` what is said of the version that runs again. A step that fails leaves the mark, so that
+// the next start or update tries again, and throws an UpdateFailure that says which, and the commands
+// that finish it by hand.
 export async function bringBack(server, state, { log, opening, closing, command, next = server.core, resetsFiles = state.moved, held = async () => false }) {
   const { git } = server;
   const { from, inUse, backup, moved, data } = state;
@@ -382,13 +404,18 @@ export async function bringBack(server, state, { log, opening, closing, command,
     }, ['restore', 'up']);
   }
   log(`starting ${was}, again, which waits until every container is up`);
+  // What is still down as it was before the update, which starting it cannot put right.
+  let lacking = [];
   try {
     server.up(previous, { recreate: moved });
   } catch (error) {
-    const still = server.failing(previous).map(({ said }) => said);
-    const why = (still.length > 0 ? still : [lastWords(error)]).join('; ').replace(/\.$/, '');
-    throw new UpdateFailure(`${opening}, and Konzilo ${inUse} did not come up again either: ${why}. The backup taken before the update is ${shownBackup(backup)}. Once that is put right, run ${byHand.up}, as ${account} in the site's folder, which ${again}`, { broughtBack: false, why });
+    lacking = await downAsBefore(server, state, previous);
+    if (lacking === null) {
+      const still = server.failing(previous).map(({ said }) => said);
+      const why = (still.length > 0 ? still : [lastWords(error)]).join('; ').replace(/\.$/, '');
+      throw new UpdateFailure(`${opening}, and Konzilo ${inUse} did not come up again either: ${why}. The backup taken before the update is ${shownBackup(backup)}. Once that is put right, run ${byHand.up}, as ${account} in the site's folder, which ${again}`, { broughtBack: false, why });
+    }
   }
   server.unmarkUpdate();
-  return closing(`${was}, runs again${backIn ? `, with the site as the backup taken before the update held it, since ${parts} data had moved forward${lost ? `, so that ${lost} is gone` : ''}${backup.withoutRelease ? ', but with no release in use, which the backup left out, so that the site answers only once a build has made one' : ''}` : ', with its data as it was, which had not moved forward'}; the backup taken before the update is ${shownBackup(backup)}`);
+  return closing(`${was}, runs again${stillDownSaid(lacking)}${backIn ? `, with the site as the backup taken before the update held it, since ${parts} data had moved forward${lost ? `, so that ${lost} is gone` : ''}${backup.withoutRelease ? ', but with no release in use, which the backup left out, so that the site answers only once a build has made one' : ''}` : ', with its data as it was, which had not moved forward'}; the backup taken before the update is ${shownBackup(backup)}`);
 }

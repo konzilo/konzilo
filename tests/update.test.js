@@ -414,6 +414,8 @@ function standIn(script = {}) {
         if (tries === 1 && script.upAgain instanceof Error) throw script.upAgain;
       },
       failing: () => step('failing', script.failing ?? []),
+      // What was down before anything was done, the services' names.
+      down: () => script.wasDown ?? [],
       // Whether the store holds an update's release, taken again where it does not.
       holds: async (version) => {
         if (script.gone) steps.push(`take ${version} again`);
@@ -422,10 +424,10 @@ function standIn(script = {}) {
       },
       // What of an update's new version is not up, asked of its containers: nothing where it is.
       // `script.resting` is what is down at the first look and may be started again.
-      notUp: (core, { since }) => {
+      notUp: (core, { since } = {}) => {
         steps.push(`look at ${versionAt(core)}${since ? ` since ${since}` : ''}`);
         if (script.resting && !steps.includes('up')) return script.resting.map((said) => ({ said, again: true }));
-        return (script.down ?? ['editors has not started']).map((said) => ({ said, again: false }));
+        return (script.down ?? ['editors has not started']).map((said) => ({ service: said.split(' ')[0], said, again: false }));
       },
       runs: () => script.runs ?? true,
       // How the web server stands once the site is stopped, and why people may have saved since it
@@ -1107,6 +1109,37 @@ test('marks a new version as stopped only with whether what people saved until t
   }
 });
 
+// As a site whose design has never built stands: its builder ends, and everything else runs.
+test('takes the version before for back where nothing is down but what was before the update, says so, and takes the next release', async () => {
+  const skipped = { skipped: true, worse: [], proven: null, made: null, times: {} };
+  const gone = { service: 'builder', said: 'builder stopped with status 1: The first build made no site' };
+  const never = { wasDown: ['builder'], build: skipped, up: new Error('failed'), upAgain: new Error('failed'), failing: [gone], down: ['builder stopped with status 1'] };
+  const first = standIn(never);
+  const { error } = await updated(first.server);
+  assert.ok(error instanceof UpdateFailure && error.broughtBack, error?.stack);
+  assert.match(error.message, /\. Konzilo 0\.43\.0, at aaaaaaaa, runs again but for what was down before the update and still is \(builder stopped with status 1\), with its data as it was, which had not moved forward; the backup taken before the update is /);
+  assert.deepEqual([first.marked, first.failures.map(({ version }) => version)], [null, ['0.43.1']]);
+  const mended = standIn({ wasDown: ['builder'], build: skipped, listed: ['0.43.0', '0.43.1', '0.43.2'], failed: ['0.43.1'] });
+  assert.equal((await updated(mended.server)).done.release, '0.43.2');
+  // The start or the update that comes upon the mark of one that was stopped knows it too.
+  for (const [run, options] of [[started], [updated], [started, { replace: true }]]) {
+    const later = standIn({ ...never, updating: { ...UPDATING, failed: true, down: ['builder'] }, runs: false });
+    const { error: ended } = await run(later.server, options);
+    assert.ok(ended === undefined || ended.broughtBack, ended?.stack);
+    assert.equal(later.marked, null);
+  }
+  // Anything more that is down is no site that is back, and neither is one where nothing says what is.
+  for (const more of [{ down: ['builder stopped with status 1', 'editors is unhealthy'] }, { wasDown: [] }, { wasDown: ['editors'] }]) {
+    const worse = standIn({ ...never, ...more });
+    const { error: down } = await updated(worse.server);
+    assert.ok(down instanceof UpdateFailure && !down.broughtBack && /did not come up again either/.test(down.message), down?.stack);
+    assert.ok(worse.marked);
+  }
+  const unseen = standIn(never);
+  unseen.server.notUp = async () => { throw new Error('docker compose config failed (1): x'); };
+  assert.equal((await updated(unseen.server)).error.broughtBack, false);
+});
+
 // By the exit status a person, or a program, tells an update that changed nothing from one that did.
 test('says what runs where a fault that is no full disk ends an update past its switch, and calls it no refusal', async () => {
   const fault = (words) => Object.assign(new Error(words), { code: words.split(':')[0] });
@@ -1465,10 +1498,18 @@ test('asks the containers of a release whether it is up, by its own Compose file
     const docker = { compose: (...args) => (answers[args.join(' ')] ?? (() => assert.fail(args.join(' '))))(), startedAt: (id) => (id === web.ID ? startedAt : assert.fail(id)), project: () => ({ volumes: { state: 'acme_state', 'caddy-data': 'acme_caddy-data' } }), existing: (names) => names.filter((name) => volumes.includes(name)) };
     const server = serverOf({ folder: site, env: { KONZILO_STORE: join(folder, 'store'), KONZILO_CORE: core, KONZILO_RELEASE: '0.43.1' }, docker, git: {} });
     assert.deepEqual(await server.notUp(core, { since: TAKEN }), []);
-    assert.deepEqual(await server.notUp(core, { since: '2026-12-17T12:00:02Z' }), [{ said: 'web has not read the site\'s files since they moved', again: false }]);
+    // What failed is down before an update; what was stopped, or is starting, is not.
+    const running = web;
+    const downs = [{}, { Health: 'starting' }, { State: 'exited', ExitCode: 0, Health: '' }, { Health: 'unhealthy' }, { State: 'exited', ExitCode: 1, Health: '' }, { State: 'restarting', Health: '' }].map((change) => {
+      web = { ...running, ...change };
+      return server.down();
+    });
+    assert.deepEqual(downs, [[], [], [], ['web'], ['web'], ['web']]);
+    web = running;
+    assert.deepEqual(await server.notUp(core, { since: '2026-12-17T12:00:02Z' }), [{ service: 'web', said: 'web has not read the site\'s files since they moved', again: false }]);
     assert.equal(server.runs(), true);
     web = { ...web, State: 'exited', Health: '' };
-    assert.deepEqual(await server.notUp(core), [{ said: 'web stopped with status 0', again: false }]);
+    assert.deepEqual(await server.notUp(core), [{ service: 'web', said: 'web stopped with status 0', again: false }]);
     assert.equal(server.runs(), false);
     // It has not been up since it stood so, and has where it was started again, or cannot be told
     // where it was made anew.

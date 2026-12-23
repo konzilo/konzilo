@@ -78,7 +78,7 @@ import { bySsh, gitOf, holdsCredentials, NAMED } from './site-git.js';
 import { askedFirst, bringBack, hasMoved, letGoOf, lostOf, noteDown, noteFailed, partsSaid, restoreLeft, resumeUpdate, shownBackup, untilAnswered } from './stopped-update.js';
 import { isFull } from '../trial/room.js';
 import { stepTimes, trialOn } from './trial.js';
-import { containersIn, stateSaid, untilUp } from './up.js';
+import { containersIn, hasFailed, stateSaid, untilUp } from './up.js';
 import { forgetUnfinishedUpdate, markUpdate, unfinishedUpdate } from './update-mark.js';
 import { endOf } from './whole-again.js';
 import { cosignImage, onLoopback, pinsFrom, verifyImages } from '../core-signatures.js';
@@ -138,16 +138,20 @@ export function backupTaken(done) {
   return { destination: took[0].number, snapshot: took[0].last.snapshot, said, withoutRelease };
 }
 
-// The services of the project that did not come up, as `docker compose ps` lists them, each with
-// the last line its log says: [{ service, said }].
-function failingOf(docker) {
-  let listed = [];
+// The containers of the project that failed, as `docker compose ps` lists them, none where it says
+// nothing.
+function failedOf(docker) {
   try {
-    listed = containersIn(docker.compose('ps', '--all', '--format', 'json'));
+    return containersIn(docker.compose('ps', '--all', '--format', 'json')).filter(hasFailed);
   } catch {
     return [];
   }
-  return listed.filter(({ State, ExitCode, Health }) => (State === 'exited' && ExitCode !== 0) || State === 'restarting' || Health === 'unhealthy' || State === 'dead').map((container) => {
+}
+
+// The services of the project that did not come up, each with the last line its log says:
+// [{ service, said }].
+function failingOf(docker) {
+  return failedOf(docker).map((container) => {
     const { Service } = container;
     let last = '';
     try {
@@ -305,6 +309,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     // no other container is touched, whatever has changed in the settings since.
     startBuilder: (at) => projectAt(at).compose('up', '--detach', '--no-deps', '--no-recreate', 'builder'),
     failing: (at = core) => failingOf(projectAt(at)),
+    // The services of the site that are down as it runs, by their names.
+    down: () => failedOf(current).map(({ Service }) => Service),
     // What of the release in `at` is not up, as up.js gives it, nothing where the site runs on it:
     // where `since` is given, the moment the site's files moved, with the programs that read them.
     async notUp(at, { since = null, within } = {}) {
@@ -640,7 +646,9 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
     throw error;
   }
 
-  const before = { data: server.dataVersions(), hosts: await server.answering() };
+  // What is down already, such as the builder of a site no design of which has built yet, is not the
+  // update's doing, wherever it ends.
+  const before = { data: server.dataVersions(), hosts: await server.answering(), down: server.down() };
   // The hosts that did not answer before the update, such as where a name does not lead here yet,
   // which no check after it could tell from a failed start.
   const silent = server.hosts().filter((name) => !before.hosts.includes(name));
@@ -759,7 +767,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
   // brought back at the next start or update.
   async function switchOver() {
     const asked = [...(releaseOnly ? ['--release-only'] : []), ...(major ? ['--major', major] : []), ...(repository ? ['--repository', repository] : [])];
-    const state = { at, from, to, inUse, version, data: before.data, hosts: before.hosts, backup, moved, repository: Boolean(repository), asked, proven };
+    const state = { at, from, to, inUse, version, data: before.data, hosts: before.hosts, down: before.down, backup, moved, repository: Boolean(repository), asked, proven };
     try {
       server.markUpdate(state);
     } catch (error) {
