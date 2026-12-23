@@ -142,7 +142,7 @@ export async function makeReleases({ core, name, versions, say = () => {}, timer
         ...(scan ? {} : { scan: () => ({ passed: true, text: '' }) }),
         ...(CHANGES[role] ? { compose: (given) => {
           const asset = STEPS.compose(given);
-          rewriteCompose(asset, (text) => mountChanged(role === 'after' ? breakEditors(text) : text, CHANGES[role]), changedFiles(core, CHANGES[role]));
+          rewriteCompose(asset, (text) => mountChanged(role === 'after' ? breakEditors(text) : text, CHANGES[role]), changedFiles(core, CHANGES[role], version));
           return asset;
         } } : {}),
       });

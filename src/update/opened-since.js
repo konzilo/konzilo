@@ -17,6 +17,10 @@ import { lastWords } from './refusals.js';
 const isUp = ({ State }) => !['exited', 'created', 'dead'].includes(State);
 const isWeb = ({ Service }) => Service === 'web';
 
+// Whether the site runs, by the project's containers, `containers`: whether its web server is up, since
+// a restore leaves Forgejo up alone, for the person to start the rest.
+export const siteRuns = (containers) => containers.some((one) => isWeb(one) && isUp(one));
+
 // What a restore starts by itself, Forgejo and the purge's program, with no web server beside it.
 const OF_A_RESTORE = ['forgejo', 'forgejo-init', 'purge'];
 

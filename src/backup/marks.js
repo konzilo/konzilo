@@ -16,13 +16,17 @@
 //                        so that a save waits a few seconds and then goes through. A hold whose
 //                        holder is gone, however it went, ends by itself within seconds, whoever is
 //                        left to take its files away
+//   keeps-each           that an update has taken a backup and not ended, so that the site may yet be
+//                        brought back from it, and no backup lets go of any snapshot meanwhile;
+//                        there from before that backup is taken until the update, or the command that
+//                        finishes it or brings the site back, says that it has ended
 //
 // The builds are held by the mark a purge holds them by (ADR 0078), in `build-control`, which says
 // whose it is in the same way, so that the mark of a collection that was stopped is taken away too,
 // and so that a purge waits for a collection that holds it.
 
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { removeMarkIf } from '../mark-file.js';
@@ -31,6 +35,7 @@ import { updateHeldIn } from './update-hold.js';
 
 export const COLLECTING = 'collecting';
 const SAVES_HELD = 'saves-held';
+const KEEPS_EACH = 'keeps-each';
 // How long a collection's mark stands without being renewed before it counts as left behind.
 export const STALE = 120_000;
 // How many seconds ahead the saves' hold is written, so that one whose holder is gone ends within
@@ -158,6 +163,14 @@ export function backupMarks(folder, { now = Date.now } = {}) {
     releaseSaves: () => saves.release(),
     // Whether the saves are held now.
     savesHeld: () => savesHeldIn(folder, now()),
+
+    // That each snapshot is kept, from now on, whether it is, and that it is no longer.
+    keepEach() {
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(place(KEEPS_EACH), '');
+    },
+    keepsEach: () => existsSync(place(KEEPS_EACH)),
+    keepNoLonger: () => rmSync(place(KEEPS_EACH), { force: true }),
 
     // Takes away what a collection that was stopped left: its mark, where it has not been renewed
     // for STALE and still says what was read, and the seconds of the saves' hold that are past, or

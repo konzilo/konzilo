@@ -54,7 +54,7 @@ function standIn({ fails = null, sending = () => {} } = {}) {
 
 // The program over `environment`'s destinations, its time `clock.now`, `at` as it is made, which each
 // sleep moves on.
-function programOver(environment, { restic, archive, made = join(folder, `made-${Math.random()}`), rounds = 10, recall = () => null, updating = () => false, at = '2026-12-17T02:58:00Z' } = {}) {
+function programOver(environment, { restic, archive, made = join(folder, `made-${Math.random()}`), rounds = 10, recall = () => null, updating = () => false, keepsEach = () => false, at = '2026-12-17T02:58:00Z' } = {}) {
   const { destinations, refusals } = backupDestinations({ KONZILO_BACKUP_KEY_FILE: '/run/secrets/backup-key', ...environment });
   const clock = { now: Date.parse(at) };
   const said = [];
@@ -70,6 +70,7 @@ function programOver(environment, { restic, archive, made = join(folder, `made-$
     writeState: (state) => states.push(state),
     recall,
     updating,
+    keepsEach,
     now: () => new Date(clock.now),
     async sleep(ms) {
       clock.now += ms;
@@ -102,6 +103,21 @@ test('wakes at a destination\'s time, sends the archive, lets go of what its lev
   assert.equal(last[0].failing, null);
   assert.equal(last[0].next, '2026-12-18T03:00:00.000Z');
   assert.equal(last[1].next, '2026-12-17T04:00:00.000Z');
+});
+
+// The one an update took is what the site is brought back from, and a backup at its time the same day
+// would let it go.
+test('lets go of no snapshot while an update that took one has not ended, and says so, and of those the level no longer keeps once it has', async () => {
+  const restic = { 1: standIn() };
+  let unended = true;
+  const { program, said } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic, rounds: 4, keepsEach: () => unended });
+  await program.run();
+  assert.deepEqual(restic[1].held.snapshots.map(({ id }) => id), ['s1']);
+  assert.deepEqual(restic[1].held.forgot, []);
+  assert.equal(said.filter((line) => line.includes('every snapshot stays, since an update of the site has not ended')).length, 1, said.join('\n'));
+  unended = false;
+  await program.now();
+  assert.deepEqual(restic[1].held.forgot, [{ daily: 7 }]);
 });
 
 // An update's, taken just before the restore of an earlier snapshot of the same day, would let that go.

@@ -134,6 +134,25 @@ test('takes away a mark found left behind only where it still says what was read
   assert.deepEqual(readdirSync(place), [], 'nothing left aside');
 });
 
+test('keeps the word that an update took a backup until the update has ended, whatever collects and sweeps meanwhile', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-marks-'));
+  try {
+    const marks = backupMarks(folder);
+    assert.equal(marks.keepsEach(), false);
+    marks.keepEach();
+    const collection = collectionFor('backup');
+    marks.take(collection);
+    marks.release(collection);
+    marks.sweep();
+    assert.equal(backupMarks(folder).keepsEach(), true);
+    marks.keepNoLonger();
+    marks.keepNoLonger();
+    assert.deepEqual([marks.keepsEach(), readdirSync(folder)], [false, []]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test('lets go of the builds\' mark only where it still says what was read', () => {
   const control = buildControl(join(folder, 'builds'));
   const left = collectionMark(collectionFor('backup'), Date.parse('2026-12-17T03:00:00Z'));

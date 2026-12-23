@@ -158,6 +158,8 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   let tunnelBack;
   // The core's images the Compose file of the release in use names, each by its digest.
   let released;
+  // The patch's first build, as the build log says it.
+  let patchBuild;
   const site = PLACES.site;
   let names;
   let origins;
@@ -807,12 +809,12 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.equal(await filesOf(), files, 'the site\'s files byte for byte as they were');
     assert.equal(await inUse(), PATCH);
     assert.ok(at(/^updated$/) >= 0, 'said on its standard output');
-    // The first build took the trial's pages over, without Astro.
-    const [first] = await until('the patch\'s first build in the build log', async () => {
+    // The first build refuses the post alike. What became of the trial's pages is a test of its own.
+    [patchBuild] = await until('the patch\'s first build in the build log', async () => {
       const since = (await buildsLogged()).slice(builds);
       return since.length > 0 && since;
     }, 30_000, 1000);
-    assert.deepEqual([first.trial, [...new Set(first.failures.map(({ file }) => file))]], [true, [alike.path]], JSON.stringify(first));
+    assert.deepEqual([...new Set(patchBuild.failures.map(({ file }) => file))], [alike.path], JSON.stringify(patchBuild));
     assert.equal((await live.run(`docker volume ls --quiet --filter name=${SITE}_trial; docker ps --all --quiet --filter label=com.docker.compose.service=trial`, { quiet: true })).trim(), '', 'nothing of the trial is left');
     await deletePost(alike.path, 'The post with no headline goes');
     // The content and the people as they were, and the first Admin signs in with the same second
@@ -820,6 +822,10 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     assert.deepEqual({ post: await savedPost('Published in chromium'), members: await teamMembers() }, kept);
     await until(`${kept.post.address} on the public site`, async () => (await ask({ name: names.site, path: kept.post.address })).status === 200, 300_000, 3000);
     await adminSignsIn();
+  });
+
+  test('takes the trial\'s pages over in the first build of the version it updated to, which runs Astro for none', at('the pages of the trial'), () => {
+    assert.equal(patchBuild.trial, 'taken', JSON.stringify(patchBuild));
   });
 
   test('changes nothing where nothing newer of its major is out, saying the site is up to date', at('nothing newer to update to'), async () => {

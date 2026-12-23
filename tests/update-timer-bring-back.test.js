@@ -62,7 +62,7 @@ function given(t, { moves = false } = {}) {
       await onCopied();
       return { worse: [], made: null, proven: null, times: {} };
     }, handOver: async () => {}, lost: async () => [], holdSaves: async () => ({ broken: async () => false, end: async () => {} }) },
-    backup: async () => ({ destination: 1, snapshot: 'f'.repeat(64), said: [] }), forget() {}, removeLeftArchive() {},
+    backup: async () => ({ destination: 1, snapshot: 'f'.repeat(64), said: [] }), forget() {}, keepNoLonger() {}, removeLeftArchive() {},
     startBuilder: () => {
       steps.push('builder');
       site.onBuilder?.();
