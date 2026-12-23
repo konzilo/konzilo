@@ -1018,6 +1018,7 @@
   "updateMail.stuckBackup": "Be den som driver servern att snart se över webbplatsens säkerhetskopiering. Servern säkerhetskopierar webbplatsen före varje uppdatering och har inte kunnat göra det, så de vanliga säkerhetskopiorna kan också misslyckas.",
   "updateMail.stuckRelease": "Be den som driver servern att ta reda på varför den inte kan hämta den nya versionen, eller inte kan försäkra sig om att den kommer från Konzilo.",
   "updateMail.stuckFiles": "Be webbplatsens utvecklare att se över webbplatsens filer på servern. De står i vägen för uppdateringen, till exempel för att någon har ändrat dem för hand där.",
+  "updateMail.stuckTrial": "Be den som driver servern att ta reda på varför den nya versionen inte går att prova där. Servern provar alltid en ny version på en kopia av webbplatsen först, och tre gånger i rad har den inte kunnat slutföra det.",
   "updateMail.stuckOther": "Be den som driver servern att ta reda på vad som hindrar uppdateringen där.",
   "updateMail.stuckNext": "Servern fortsätter att försöka av sig själv, och du får ett mejl när den nya versionen är installerad.",
   "updateMail.interruptedSubject": "{site}: en uppdatering avbröts",

@@ -260,6 +260,24 @@ test('tries again ever more seldom, an hour apart at the most, where an update i
   assert.ok(told[0] >= 23 * 60 && told[0] <= 24 * 60 + 5, `told after ${told[0]} minutes`);
 });
 
+test('tells once of a trial that has ended three times running with no clear cause, however its words change, and goes on trying', async (t) => {
+  const { site, at } = given(t, PATCH);
+  const ends = async (what, words, time) => {
+    site.update = refusal(what, words);
+    const { did, told } = await at(time);
+    assert.ok(did.includes(TOOK), `tried at ${time}`);
+    return told;
+  };
+  assert.deepEqual(await ends('trial', 'the trial build ended with 1: Error response from daemon', '08:00'), []);
+  assert.deepEqual(await ends('trial', 'the trial build ended with 143', '08:05'), []);
+  // Another reason between them, so that the three are not running.
+  assert.deepEqual(await ends('packages', 'npm could not reach its registry', '08:15'), []);
+  assert.deepEqual(await ends('trial', 'the trial build ended with 1', '09:15'), []);
+  assert.deepEqual(await ends('trial', 'the trial build ended with 1', '10:15'), []);
+  assert.deepEqual(await ends('trial', 'the trial build ended with 2: no answer', '11:15'), ['example.org: Konzilo 1.4.3 cannot be installed yet']);
+  for (const time of ['12:15', '13:15', '14:15', '15:15']) assert.deepEqual(await ends('trial', 'the trial build ended with 1', time), []);
+});
+
 test('tries at each night\'s window a minor that was refused in the one before, and counts the days of it', async (t) => {
   const { at } = given(t, { releases: ['1.5.0', '1.4.2'], update: refusal('backup', 'no backup destination took the backup') });
   assert.deepEqual((await at('03:00', 23)).told, []);

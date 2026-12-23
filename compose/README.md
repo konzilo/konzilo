@@ -345,7 +345,7 @@ The command writes `KONZILO_AUTO_UPDATE` in the site's `server.env`, and the ser
 | An update was made | From which version to which, and where to read what is new |
 | A new version failed its trial, or was brought back | Why, that the site runs as before, and that the version is not tried again by itself |
 | The version before could not be brought back | That the site may be down, and what to do now. The timer goes on trying |
-| Something keeps the update from being made | What it is, and who can put it right: at once where only a person can, such as too little room on the disk, else once it has lasted for a day, and again only where the reason is another |
+| Something keeps the update from being made | What it is, and who can put it right: at once where only a person can, such as too little room on the disk; where a trial ends with no clear cause, the third time running; else once it has lasted for a day; and again only where the reason is another |
 | An update was interrupted, and the timer cannot finish it | The command that does |
 | In the mode `tell`, a version waits | How to take it |
 | A new major is out | Who takes it, and how |

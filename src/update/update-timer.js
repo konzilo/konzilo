@@ -6,7 +6,7 @@
 // command holds it; it leaves a site that is stopped alone, but for one its own update left half way.
 //
 // What it must remember between two ticks is in a file beside the site's folder: whom it has told of
-// what, how an update has been refused, and the mails not sent yet, each written out whole, since the
+// what, how an update has been refused and how many times running, and the mails not sent yet, each written out whole, since the
 // release that wrote it may not be the one that sends it. A mail that an update passed is sent at the
 // next tick, by the release then in use: this one's Compose files are no longer the site's.
 
@@ -43,6 +43,11 @@ const WEEK = 7 * 24 * HOUR;
 // What refuses an update until a person puts it right, by the refusal's name (refusals.js), which the
 // Admins are told of at once.
 const FOR_A_PERSON = ['room', 'files', 'unfinished'];
+
+// How many trials running may end with no clear cause, each a refusal by the name `trial`, whatever
+// its words, before the Admins are told: the release may be at fault as well as the server, and
+// nothing else tells of it, since such an end is not recorded as the release's.
+const UNCLEAR = 3;
 
 // The command that shows the timer's journal, as whoever runs the server types it.
 const JOURNAL = 'sudo journalctl -u konzilo-auto-update --since -1d';
@@ -208,10 +213,13 @@ export async function tick(at, { now = new Date(), log }) {
       } else {
         const reason = reasonOf(error);
         const before = notes.refused ?? { from: inUse, tries: 0, told: [] };
-        const since = before.reason === reason ? before.since : now.getTime();
+        const same = before.reason === reason;
+        const since = same ? before.since : now.getTime();
+        const running = same ? before.running + 1 : 1;
         const tries = before.tries + 1;
-        const tell = !before.told.includes(reason) && (FOR_A_PERSON.includes(error.what) || now.getTime() - since >= DAY);
-        notes.refused = { from: inUse, reason, since, tries, next: now.getTime() + waitAfter(tries), told: tell ? [...before.told, reason] : before.told };
+        const stands = error.what === 'trial' ? running >= UNCLEAR : FOR_A_PERSON.includes(error.what) || now.getTime() - since >= DAY;
+        const tell = stands && !before.told.includes(reason);
+        notes.refused = { from: inUse, reason, since, running, tries, next: now.getTime() + waitAfter(tries), told: tell ? [...before.told, reason] : before.told };
         if (tell) queue(error.what === 'unfinished' ? 'interrupted' : 'stuck', { ...about, what: error.what, said: error.message }, known);
         if (!(error instanceof UpdateRefusal)) status = 1;
       }

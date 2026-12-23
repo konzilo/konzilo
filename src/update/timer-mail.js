@@ -20,6 +20,7 @@ const STUCK = {
   backup: 'updateMail.stuckBackup',
   release: 'updateMail.stuckRelease',
   files: 'updateMail.stuckFiles',
+  trial: 'updateMail.stuckTrial',
 };
 
 // How many reasons a mail gives, and how long one of the server's own may be.

@@ -128,9 +128,10 @@ test('says of an update that cannot be made yet what stops it, in the site\'s la
   assert.equal(room.subject, 'example.org: Konzilo 1.4.3 cannot be installed yet');
   assert.match(room.text, /^Ask whoever runs the server to make room on it\. .*\n\n.*cannot install it yet.*\n\nFor whoever runs the server, why, in the server’s own words:\n- the trial needs 2\.1 GB on the disk, which has 0\.8 GB left\n\n/);
   assert.match(room.text, /goes on trying by itself, and you get a mail once the new version is installed/);
-  const said = ['room', 'packages', 'backup', 'release', 'files', null].map((what) => mail('stuck', { what, language: 'sv' }).text.split('\n\n')[0]);
-  assert.equal(new Set(said).size, 6);
+  const said = ['room', 'packages', 'backup', 'release', 'files', 'trial', null].map((what) => mail('stuck', { what, language: 'sv' }).text.split('\n\n')[0]);
+  assert.equal(new Set(said).size, 7);
   assert.match(said[2], /säkerhetskopierar webbplatsen före varje uppdatering/);
+  assert.match(mail('stuck', { what: 'trial' }).text, /^Ask whoever runs the server to see why the new version cannot be tried there\. .* three times running/);
   assert.equal(mail('stuck', { what: 'of-another-release' }).text.split('\n\n')[0], mail('stuck', {}).text.split('\n\n')[0]);
 });
 

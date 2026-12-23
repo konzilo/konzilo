@@ -1018,6 +1018,7 @@
   "updateMail.stuckBackup": "Ask whoever runs the server to see to the site’s backups soon. The server backs the site up before each update, and has not been able to, so the ordinary backups may be failing too.",
   "updateMail.stuckRelease": "Ask whoever runs the server to see why it cannot fetch the new version, or cannot make sure that it comes from Konzilo.",
   "updateMail.stuckFiles": "Ask the site’s developer to look at the site’s files on the server. They stand in the way of the update, such as where somebody has changed them by hand there.",
+  "updateMail.stuckTrial": "Ask whoever runs the server to see why the new version cannot be tried there. The server always tries a new version on a copy of the site first, and three times running it has not been able to finish that.",
   "updateMail.stuckOther": "Ask whoever runs the server to see what stops the update there.",
   "updateMail.stuckNext": "The server goes on trying by itself, and you get a mail once the new version is installed.",
   "updateMail.interruptedSubject": "{site}: an update was interrupted",
