@@ -55,7 +55,7 @@ import { asOwner, compose, install, PLACES, reached } from './lib/prepare.js';
 import { summaryOf, timerOf } from './lib/record.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
-import { asking, certificateAuthority, removedOnce, together, until } from './lib/run.js';
+import { asking, certificateAuthority, removedOnce, until } from './lib/run.js';
 import { focusFrom, outside, RAISE_TESTS } from './lib/scenarios.js';
 import { siteRepository } from './lib/site-repository.js';
 import { standing } from './lib/standing.js';
@@ -229,7 +229,6 @@ describe('sites on servers of their own, raised from the release before', { skip
     } finally {
       await address.close();
     }
-    await together(...DESIGNS.map((design) => () => siteOn(design)));
   }, { timeout: 3_600_000 });
 
   after(async () => {
@@ -254,6 +253,8 @@ describe('sites on servers of their own, raised from the release before', { skip
   for (const design of DESIGNS) {
     describe(design === 'own' ? 'a site on a design of its own' : 'a site on the built-in design', { concurrency: false }, () => {
       const test = standing(nodeTest, RAISE_TESTS[design]);
+
+      before(() => siteOn(design), { timeout: 5_400_000 });
 
       if (design === 'built-in') {
         test('is brought back from a release that does not come up, every service on the image it ran before, with all it held', { key: 'brought back' }, async () => {
