@@ -1,12 +1,17 @@
 // The site's status address (ADR 0003, ADR 0031), in a site in Compose, by plain HTTP as a monitor
 // asks it: `200` and `ok` for a site with no backup destination, with the admin host's headers, no
-// cookie, and nothing any other method may do; within a minute of a post pushed outside the editor
+// cookie, nothing any other method may do, and `404` at an address mistyped, where the editor's page
+// would have a monitor take it for well; within a minute of a post pushed outside the editor
 // that the site refuses, `503` and `build-refused`, with nothing of the post, and `ok` once it is put
-// right; `program-down` once the service for visitors has been gone for a minute; and, from the web
+// right; `backup-failed` while the backup's program cannot start, as where it may not read the SSH key
+// a destination names; `program-down` once the service for visitors has been gone for a minute; and, from the web
 // server itself, while the service that answers there is gone, when the editor's other addresses
 // answer as they did.
 
 import assert from 'node:assert/strict';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { fileIn, makeSite } from './lib/site.js';
@@ -70,6 +75,10 @@ describe('the site\'s status address, in Compose', () => {
       assert.deepEqual([answer.status, answer.headers.get('allow'), await answer.text()], [405, 'GET, HEAD', ''], method);
     }
     assert.equal((await fetch(`${site.origin.site}${STATUS}`)).status, 404, 'on the admin host alone');
+    for (const path of [`${STATUS}/`, `${STATUS}x`, '/_konzilo/heath', '/_konzilo/', '/_konzilo']) {
+      const answer = await fetch(`${site.origin.admin}${path}`, { redirect: 'manual' });
+      assert.deepEqual([answer.status, await answer.text()], [404, ''], path);
+    }
   });
 
   test('says that the build refused something within a minute of a refused post pushed outside the editor, with nothing of it, and ok once it is put right', { timeout: 600_000 }, async () => {
@@ -83,6 +92,32 @@ describe('the site\'s status address, in Compose', () => {
     await save(post(body), sha);
     await says('200 ok\n', BUILT_WITHIN);
     assert.equal((await fetch(`${site.origin.site}/the-merger/`, { redirect: 'manual' })).status, 200, 'the post is out');
+  });
+
+  test('says that the backup failed while its program cannot start, and ok once it can', { timeout: 600_000 }, async () => {
+    const files = mkdtempSync(join(tmpdir(), 'konzilo-status-address-'));
+    const file = (name, mode) => {
+      writeFileSync(join(files, name), `${name}\n`);
+      chmodSync(join(files, name), mode);
+      return join(files, name);
+    };
+    const destination = {
+      KONZILO_BACKUP_1: 'sftp:backup@backup.invalid:/site',
+      KONZILO_BACKUP_KEY_FILE: file('key', 0o644),
+      KONZILO_BACKUP_SSH_KEY_FILE: file('ssh-key', 0o000),
+      KONZILO_BACKUP_KNOWN_HOSTS_FILE: file('known-hosts', 0o644),
+    };
+    const start = () => site.compose('up', '--detach', '--no-deps', 'backup');
+    try {
+      Object.assign(site.env, destination);
+      start();
+      await says('503 backup-failed\n', 60_000);
+    } finally {
+      for (const name of Object.keys(destination)) delete site.env[name];
+      start();
+      rmSync(files, { recursive: true, force: true });
+    }
+    await says('200 ok\n', 60_000);
   });
 
   test('says that a program is down once the service for visitors has been gone for a minute, and ok once it is back', { timeout: 600_000 }, async () => {

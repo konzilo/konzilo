@@ -8,11 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- A site has a status address, `/_konzilo/health` on its admin host, which any uptime service can ask with nothing to set on the site. It answers `200` and `ok` where all is well, and else `503` with the name of what fails: a build that refused something or is late, a program that is down, a scheduled moment that passed without a build, or a backup that is late or failed. Anyone may read it, and it says nothing of what the site holds. *Monitoring a site* in the Compose guide says what each name means. (ADR 0003)
+- A site has a status address, `/_konzilo/health` on its admin host, which any uptime service can ask with nothing to set on the site. It answers `200` and `ok` where all is well, and else `503` with the name of what fails: a build that refused something or is late, a program that is down, a scheduled moment that passed without a build, or a backup that is late or failed. Anyone may read it, and it says nothing of what the site holds. Have the service look for the word `ok`. *Monitoring a site* in the Compose guide says what each name means. (ADR 0003)
 
 ### Changed
 
 - The Compose guide no longer asks a developer on Linux to use Docker Engine. Docker Desktop for Linux has now been tried, with its version 4.103.0: `konzilo new-site`, `dev`, `build`, `run`, `eject` and `up` work there, for user 1000 and for others, also under `umask 077`, and each file is the person's own. Nothing in the commands is changed. (ADR 0011)
+
+### Fixed
+
+- A backup that cannot start, such as where it may not read the SSH key a destination names, is told on the *Publishing* page as a failure at each destination. Only its log said so, and the page went on as if all were well. (ADR 0099)
+- A backup that failed is told on the *Publishing* page until a backup there succeeds, also while the next one waits for a build, a purge or an export. The page said the wait instead, and forgot the failure. (ADR 0099)
+- An address below `/_konzilo/` on the admin host that leads nowhere answers `404`. It answered with the editor's page, as if it were there. (ADR 0003)
 
 ## [0.43.1] – 2026-12-23
 
