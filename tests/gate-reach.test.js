@@ -5,12 +5,13 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { parsersAt } from '../scripts/gate-effect.js';
 import { changesBetween, collectReach, editorSources, gateCode, importsOf, reachedBy, reachEnv, reachFrom, reachStore, recordsIn, unmeasured, versionOnly } from '../scripts/gate-reach.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -111,13 +112,61 @@ test("what changed between two commits, a release's version among it", () => {
     git('add', '--all');
     git('commit', '--quiet', '-m', 'two');
     assert.deepEqual(changesBetween(folder, one, 'HEAD'), [
-      { status: 'M', path: 'package-lock.json', version: true, gate: false },
-      { status: 'M', path: 'package.json', version: true, gate: false },
-      { status: 'M', path: 'src/a.js', version: false, gate: false },
-      { status: 'D', path: 'src/b.js', version: false, gate: false },
-      { status: 'A', path: 'src/c.js', version: false, gate: false },
+      { status: 'M', path: 'package-lock.json', version: true, gate: false, effect: true },
+      { status: 'M', path: 'package.json', version: true, gate: false, effect: true },
+      { status: 'M', path: 'src/a.js', version: false, gate: false, effect: true },
+      { status: 'D', path: 'src/b.js', version: false, gate: false, effect: true },
+      { status: 'A', path: 'src/c.js', version: false, gate: false, effect: true },
     ]);
     assert.equal(changesBetween(folder, 'f'.repeat(40), 'HEAD'), null);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('a change to comments alone, in a program or in settings, is said to have no effect, and one to a file\'s mode or bytes has', () => {
+  const folder = temporary('words');
+  const git = (...args) => execFileSync('git', args, { cwd: folder, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' } }).trim();
+  const write = (path, text) => {
+    mkdirSync(join(folder, path, '..'), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  };
+  const commit = () => {
+    git('add', '--all');
+    git('commit', '--quiet', '-m', 'one');
+    return git('rev-parse', 'HEAD');
+  };
+  try {
+    git('init', '--quiet', '--initial-branch=main');
+    git('config', 'core.fileMode', 'true');
+    // The gate's own code among them, by what scripts/gate.js imports.
+    write('scripts/gate.js', "// The gate.\nimport './own.js';\n");
+    write('scripts/own.js', 'export const own = 1; // one\n');
+    write('src/å.js', '// one\nexport const a = 1;\n');
+    write('src/b.js', '// one\nexport const b = 1;\n');
+    write('src/mode.js', '// one\nexport const c = 1;\n');
+    write('src/bytes.js', Buffer.from([0x2f, 0x2f, 0xff, 0x0a]));
+    write('compose/compose.yaml', '# one\nservices: {}\n');
+    write('docs/a.md', 'One.\n');
+    write('src/page.astro', '<!-- one -->\n');
+    const one = commit();
+    write('scripts/own.js', 'export const own = 1; // two\n');
+    write('src/å.js', '// two\n// three\nexport const a = 1;\n');
+    write('src/b.js', '// two\nexport const b = 2;\n');
+    write('src/mode.js', '// two\nexport const c = 1;\n');
+    chmodSync(join(folder, 'src/mode.js'), 0o755);
+    write('src/bytes.js', Buffer.from([0x2f, 0x2f, 0xfe, 0x0a]));
+    write('compose/compose.yaml', '# two\nservices: {}\n');
+    write('docs/a.md', 'Two.\n');
+    write('src/page.astro', '<!-- two -->\n');
+    const two = commit();
+    const effects = Object.fromEntries(changesBetween(folder, one, two).map(({ path, effect }) => [path, effect]));
+    assert.deepEqual(effects, { 'compose/compose.yaml': false, 'docs/a.md': true, 'scripts/own.js': false, 'src/b.js': true, 'src/bytes.js': true, 'src/mode.js': true, 'src/page.astro': true, 'src/å.js': false });
+    // With no parser at hand, each has effect.
+    assert.ok(changesBetween(folder, one, two, { parsers: parsersAt(folder) }).every(({ effect }) => effect));
+    // What reaches a path is not asked of a change with no effect.
+    const reach = { files: ['src/å.js', 'src/b.js'], lists: [], trees: [] };
+    assert.deepEqual(reachedBy(reach, changesBetween(folder, one, two)), { always: [], reached: ['src/b.js'] });
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

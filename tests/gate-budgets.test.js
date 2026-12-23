@@ -168,7 +168,7 @@ test("the summary gives each file's time against its budget, with its times befo
   assert.ok(lines.includes(`  ${A}: ran, passed in 2 min 10 s, within its 5 min (1 min 40 s and 1 min 50 s in the 2 gates before, the latest first); it has no pass`), lines.join('\n'));
   assert.ok(lines.includes(`  ${B}: ran, passed in 4 min 10 s, over its 4 min, and within it in 3 min 50 s when run once more (3 min 20 s before); it has no pass`));
   assert.ok(lines.includes(`  ${C}: ran, passed in 5 min, over its 4 min, and over it again in 4 min 50 s when run once more: over its budget; it has no pass`));
-  assert.ok(lines.includes(`  ${D}: kept from g1 on commit-g, 2026-12-20 08:06 UTC (1 min when it ran, of its 2 min)`));
+  assert.ok(lines.includes(`  ${D}: kept from g1 on commit-g, 2026-12-20 08:06 UTC (1 min when it ran, of its 2 min); nothing it runs on has changed`));
   // The phases but the acceptance files' own, 760 s, and each file's first run or kept time, 740 s.
   assert.ok(lines.includes("  a whole gate: about 25 min by this gate's phases and each file's time, a kept file's when it ran, against the target of two hours; the files' budgets come to 15 min"));
   assert.ok(lines.includes('  over budget 1: compose'));

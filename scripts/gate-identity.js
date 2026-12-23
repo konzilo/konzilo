@@ -38,8 +38,8 @@ const onThisMachine = (args, { cwd, env, encoding = 'utf8' } = {}) => spawnSync(
 export const ACCEPTANCE_FILE = /^acceptance\/[^/]+\.test\.[cm]?js$/;
 
 // The acceptance files of the commit checked out in `clone`, each by its own text and the texts of
-// the acceptance files it imports, and the rest of the tree as one: { files, own, shared }, or
-// null where git cannot list it.
+// the acceptance files it imports, which `texts` names, and the rest of the tree as one: { files,
+// own, texts, shared }, or null where git cannot list it.
 export function treeOf(clone) {
   const listing = read('git', ['ls-tree', '-r', '--full-tree', 'HEAD'], { cwd: clone, maxBuffer: 64 * 1024 * 1024 });
   if (listing === null) return null;
@@ -62,12 +62,14 @@ export function treeOf(clone) {
     return [...text.matchAll(/(?:from\s*|import\s*\(\s*)['"]\.\/([^'"/]+\.test\.[cm]?js)['"]/g)].map(([, name]) => `acceptance/${name}`).filter((path) => blobs.has(path));
   };
   const own = {};
+  const texts = {};
   for (const file of blobs.keys()) {
     const seen = new Set([file]);
     for (const path of seen) for (const next of imports(path)) seen.add(next);
-    own[file] = hash([...seen].sort().map((path) => `${path} ${blobs.get(path)}`));
+    texts[file] = [...seen].sort();
+    own[file] = hash(texts[file].map((path) => `${path} ${blobs.get(path)}`));
   }
-  return { files: [...blobs.keys()].sort(), own, shared: hash(rest) };
+  return { files: [...blobs.keys()].sort(), own, texts, shared: hash(rest) };
 }
 
 // The versions a lock names, each package by its place, version and integrity, as one value; a
@@ -233,7 +235,7 @@ export function probeOf(clone, { say = (line) => process.stderr.write(`${line}\n
   }
 }
 
-// What the files of `clone` run on now: { files, own, parts }, `parts` the gate's, the same for
+// What the files of `clone` run on now: { files, own, texts, parts }, `parts` the gate's, the same for
 // every file; with `probe`, the versions a site resolves and the images' digests too, which need
 // the turn, else neither, which runs every file.
 export function identityOf(clone, { probe = true, say, keep } = {}) {
@@ -242,6 +244,7 @@ export function identityOf(clone, { probe = true, say, keep } = {}) {
   return {
     files: tree?.files ?? [],
     own: tree?.own ?? {},
+    texts: tree?.texts ?? {},
     probeMs: probed.ms,
     parts: {
       shared: tree?.shared ?? null,
