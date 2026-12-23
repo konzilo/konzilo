@@ -22,10 +22,11 @@
 // and so that a purge waits for a collection that holds it.
 
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { removeMarkIf } from '../mark-file.js';
+import { heldIn, heldSeconds, secondOf } from './held-seconds.js';
 import { updateHeldIn } from './update-hold.js';
 
 export const COLLECTING = 'collecting';
@@ -44,14 +45,9 @@ const json = (text) => {
   }
 };
 
-const secondOf = (ms) => Math.floor(ms / 1000);
-// The file of the saves' hold for the second `second`, as the web server looks for it.
-const savesHeldFile = (second) => `${SAVES_HELD}-${second}`;
-const HELD_FILE = new RegExp(`^${SAVES_HELD}-(\\d+)$`);
-
 // Whether the saves are held in `folder` at the moment `at`, in ms, by a backup or by an update
 // that moves the site's data (update-hold.js), as the service asks before it saves anything itself.
-export const savesHeldIn = (folder, at = Date.now()) => existsSync(join(folder, savesHeldFile(secondOf(at)))) || updateHeldIn(folder, at);
+export const savesHeldIn = (folder, at = Date.now()) => heldIn(folder, SAVES_HELD, at) || updateHeldIn(folder, at);
 
 // A collection, { by, id }: whom it collects for, `backup` or `export`, and an identity of its own.
 export const collectionFor = (by) => Object.freeze({ by, id: randomBytes(8).toString('hex') });
@@ -104,28 +100,8 @@ export function backupMarks(folder, { now = Date.now } = {}) {
   };
   const isStale = (mark) => now() - Date.parse(mark.at) > STALE;
   const own = (mark, collection) => mark?.id === collection.id;
-  // The seconds of the saves' hold written, each by its file's second.
-  const heldSeconds = () => {
-    try {
-      return readdirSync(folder).map((name) => HELD_FILE.exec(name)?.[1]).filter(Boolean).map(Number);
-    } catch (error) {
-      if (error.code === 'ENOENT') return [];
-      throw error;
-    }
-  };
-  // Takes away the saves' hold for each second before `from`, every one where none is given.
-  const letGo = (from = Infinity) => {
-    for (const second of heldSeconds()) if (second < from) rmSync(place(savesHeldFile(second)), { force: true });
-  };
-  // The last second the saves' hold was written through by this holder, or null.
-  let through = null;
-  // Writes the saves' hold of `collection` from this second to HELD_AHEAD seconds ahead.
-  const holdThrough = (collection) => {
-    const second = secondOf(now());
-    for (let ahead = Math.max(second, (through ?? -1) + 1); ahead <= second + HELD_AHEAD; ahead += 1) write(savesHeldFile(ahead), JSON.stringify(markOf(collection, now())));
-    through = second + HELD_AHEAD;
-    letGo(second);
-  };
+  // The saves' hold, whose files each say the collection it is of.
+  const saves = heldSeconds(folder, { name: SAVES_HELD, ahead: HELD_AHEAD, now });
   return {
     // Which collection runs, { by, id, at }, or null.
     collecting,
@@ -160,33 +136,26 @@ export function backupMarks(folder, { now = Date.now } = {}) {
     release(collection) {
       const text = read(COLLECTING);
       if (text === null || !own(collectionOf(text), collection)) return;
-      through = null;
-      letGo();
+      saves.release();
       removeMarkIf(place(COLLECTING), text);
     },
 
     // Holds the saves for `collection`, HELD_AHEAD seconds ahead, which renewSaves() moves on.
     holdSaves(collection) {
-      through = null;
-      holdThrough(collection);
+      saves.begin(JSON.stringify(markOf(collection, now())));
     },
     // Whether the saves' hold of `collection` has held unbroken since it was last written: false
     // where its holder was kept from it for longer than the seconds written ahead, or where the
     // file of this second is gone or another's, so that a save may have gone through meanwhile.
-    heldUnbroken(collection) {
-      return through !== null && through >= secondOf(now()) && own(json(read(savesHeldFile(secondOf(now())))), collection);
-    },
+    heldUnbroken: (collection) => saves.unbroken((text) => own(json(text), collection)),
     // Moves the saves' hold of `collection` on, and gives whether it held unbroken until then, as
     // heldUnbroken() says.
     renewSaves(collection) {
       const unbroken = this.heldUnbroken(collection);
-      holdThrough(collection);
+      saves.moveOn(JSON.stringify(markOf(collection, now())));
       return unbroken;
     },
-    releaseSaves() {
-      through = null;
-      letGo();
-    },
+    releaseSaves: () => saves.release(),
     // Whether the saves are held now.
     savesHeld: () => savesHeldIn(folder, now()),
 
@@ -197,10 +166,10 @@ export function backupMarks(folder, { now = Date.now } = {}) {
       const text = read(COLLECTING);
       const other = text === null ? null : collectionOf(text);
       if (other !== null && isStale(other) && removeMarkIf(place(COLLECTING), text)) {
-        letGo();
+        saves.release();
         return other;
       }
-      letGo(other === null ? Infinity : secondOf(now()));
+      saves.release(other === null ? undefined : secondOf(now()));
       return null;
     },
   };
