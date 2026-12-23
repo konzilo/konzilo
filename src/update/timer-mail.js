@@ -12,6 +12,15 @@ import { placeIn, reasonIn, wordsIn } from '../refusals.js';
 // Where a release's news is read: its notes, which are its section of the changelog.
 const NEWS = 'https://github.com/konzilo/konzilo/releases/tag/v';
 
+// What stands in an update's way, and who can put it right, by the refusal's name.
+const STUCK = {
+  room: 'updateMail.stuckRoom',
+  packages: 'updateMail.stuckPackages',
+  backup: 'updateMail.stuckBackup',
+  release: 'updateMail.stuckRelease',
+  files: 'updateMail.stuckFiles',
+};
+
 // How many reasons a mail gives, and how long one of the server's own may be.
 const REASONS = 10;
 const LONGEST = 400;
@@ -74,17 +83,18 @@ function worseIn(language, worse) {
 //   down         bringing that back failed too
 //   waits        in the mode `tell`, a release waits
 //   major        a newer major is out, which the timer never takes
-//   stuck        the update has been refused for a day
+//   stuck        the update cannot be made yet, for the reason `what`
 //   interrupted  an update that was stopped cannot be finished without a person
 //
 // `site`: the public site's name. `from`: the release the site runs, or ran. `version`: the other.
 // `worse`: what would be worse, as a TrialFailure has it, or `said`, the server's own words, where
 // there is a reason. `builtIn`: whether the site runs the built-in templates and has no repository,
-// so that its owner takes a major. `commands`: { update, major, start, log }, each whole, as whoever
+// so that its owner takes a major. `what`: the name of what refuses the update, as an UpdateRefusal
+// has it (refusals.js), or null. `commands`: { update, major, start, log }, each whole, as whoever
 // runs the server types it.
-export function updateMail(kind, { language: given, site, from, version, worse = null, said = null, builtIn = false, commands }) {
+export function updateMail(kind, { language: given, site, from, version, worse = null, said = null, builtIn = false, what = null, commands }) {
   const language = catalogueFor(given);
-  const values = { site, from, version, major: majorOf(version) };
+  const values = { site, from, version, major: version ? majorOf(version) : null };
   const say = (name, more) => text(language, name, { ...values, ...more });
   const reasons = worse?.length > 0 ? worseIn(language, worse) : [];
   const own = reasons.length === 0 ? ownWords(said) : null;
@@ -99,7 +109,7 @@ export function updateMail(kind, { language: given, site, from, version, worse =
     down: () => [say('updateMail.downSubject'), say('updateMail.down'), say('updateMail.downDo'), command('log'), say('updateMail.downNext'), ...why],
     waits: () => [say('updateMail.waitsSubject'), say('updateMail.waits'), say('updateMail.waitsDo'), command('update'), news],
     major: () => [say('updateMail.majorSubject'), say('updateMail.major'), ...(builtIn ? [say('updateMail.majorBuiltIn'), command('major')] : [say('updateMail.majorDeveloper')]), news],
-    stuck: () => [say('updateMail.stuckSubject'), say('updateMail.stuck'), ...why, say('updateMail.stuckDo')],
+    stuck: () => [say('updateMail.stuckSubject'), say('updateMail.stuck'), say(STUCK[what] ?? 'updateMail.stuckOther'), ...why, say('updateMail.stuckNext')],
     interrupted: () => [say('updateMail.interruptedSubject'), say('updateMail.interrupted'), ...why, say('updateMail.interruptedDo'), command('start')],
   };
   const [subject, ...paragraphs] = mails[kind]();

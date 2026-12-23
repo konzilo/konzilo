@@ -66,7 +66,7 @@ test('says each way a trial may be worse than the site, and no more than ten of 
     '- the build took too long and was stopped, so visitors still see the last version',
     '- The data source ‘prices’ could not be loaded, in the server’s own words: Cannot find module \'left-pad\'',
     '- The web server did not take the new version’s rules for the site, in its own words: adapting config: unrecognized directive',
-    '- What the editor has saved, in Forgejo, could not be brought forward to the new version, in the server’s own words: migration 306 failed',
+    '- The site’s content and accounts, which Forgejo keeps, could not be brought forward to the new version, in the server’s own words: migration 306 failed',
     '- The site’s settings and submissions could not be brought forward to the new version, in the server’s own words: no such column: kept',
   ]);
   assert.match(lines[1], /^- ‘Hours’ would no longer be on the site: block 2 \(image\): \S/);
@@ -120,14 +120,21 @@ test('says of a new major who takes it: the owner on the built-in design, else t
   assert.equal(mail('major', { version: '0.45.0', from: '0.44.1' }).subject, 'example.org: Konzilo 0.45 is out, a new major version');
 });
 
-test('says of an update that cannot be made, or finished, what a person is to do', () => {
-  const stuck = mail('stuck', { said: 'no backup destination took the backup, so nothing is updated' });
-  assert.equal(stuck.subject, 'example.org: Konzilo 1.4.3 could not be installed');
-  assert.match(stuck.text, /for a day/);
-  assert.match(stuck.text, /- no backup destination took the backup/);
-  const interrupted = mail('interrupted', { said: 'the backup would take the place of what was saved since' });
-  assert.equal(interrupted.subject, 'example.org: an update was interrupted');
-  assert.match(interrupted.text, /\n\n {2}konzilo start\n\n/);
+test('says of an update that cannot be made yet what stops it, in the site\'s language, and who can put it right', () => {
+  const room = mail('stuck', { what: 'room', said: 'the trial needs 2.1 GB on the disk, which has 0.8 GB left' });
+  assert.equal(room.subject, 'example.org: Konzilo 1.4.3 cannot be installed yet');
+  assert.match(room.text, /too little room on the server.* Ask whoever runs the server to make room\.\n\nWhy, in the server’s own words:\n- the trial needs 2\.1 GB on the disk, which has 0\.8 GB left\n\n/);
+  assert.match(room.text, /goes on trying by itself, and you get a mail once the new version is installed/);
+  const said = ['room', 'packages', 'backup', 'release', 'files', null].map((what) => mail('stuck', { what, language: 'sv' }).text.split('\n\n')[1]);
+  assert.equal(new Set(said).size, 6);
+  assert.match(said[2], /säkerhetskopierar webbplatsen före varje uppdatering/);
+  assert.equal(mail('stuck', { what: 'of-another-release' }).text.split('\n\n')[1], mail('stuck', {}).text.split('\n\n')[1]);
+});
+
+test('says of an update that was interrupted, and only a person can finish, the command that does', () => {
+  const { subject, text } = mail('interrupted', { version: null, said: 'the backup would take the place of what was saved since' });
+  assert.equal(subject, 'example.org: an update was interrupted');
+  assert.match(text, /\n\n {2}konzilo start\n\n/);
 });
 
 test('writes every kind of mail in both languages, each placeholder filled', () => {
