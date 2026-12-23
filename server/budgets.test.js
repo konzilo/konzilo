@@ -69,21 +69,22 @@ import { budgetContent } from './lib/content.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
 import { copyFor, leftOutLine, PARTS, runPart, WITHIN } from './lib/live-part.js';
 import { heldBy, lookupsLine, lookupsOf } from './lib/lookups.js';
-import { compose, COMPOSE, install, PLACES, reached, upload } from './lib/prepare.js';
+import { compose, COMPOSE, install, PLACES, reached } from './lib/prepare.js';
 import { changeOf, heldBack, READ, readingsOf } from './lib/readings.js';
 import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/record.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, forgejoApi, removedOnce, together, until, wait } from './lib/run.js';
 import { focusFrom, outside, wantedReleases } from './lib/scenarios.js';
+import { buildOf, pushContent, sendContent } from './lib/source.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
-// The budgets of the content measured, and the server type they were set on.
 const focus = focusFrom(process.env);
-// The live run by itself measures none of them, so its site has the demo content alone, on a server
-// of whichever type the lab gives.
+// The budgets of the content measured, and the server type they were set on. The live run by itself
+// measures none of them, so its site has the demo content alone, on a server of whichever type the
+// lab gives.
 const wanted = serverBudgets(readBudgets(), { ...process.env, ...(focus === 'live' ? { KONZILO_TEST_ARTICLES: '' } : {}) });
 const unmeasured = outside(focus, 'budgets', 'measures') || wanted.unmeasured || false;
 const TYPE = unmeasured ? null : wanted.type;
@@ -101,43 +102,9 @@ const run = givenRun();
 const SITE = 'site';
 const STAND_IN = 'stand-in-mail';
 const ADMIN = { login: 'adam', name: 'Adam Admin', email: 'adam@example.org' };
-// Where the server keeps the content the test pushes, outside the site's folder, readable by the
-// containers' user; and where the push clones the source repository, on the server's disk, since
-// the container's temporary folder, in memory, holds less than the photographs twice over, as a
-// clone with them holds them.
 // The public key the line checks the images' signatures against, where another key than the core's
 // maintainers' signs them, as server/site.test.js has it.
 const PUBLIC_KEY = process.env.KONZILO_SIGNING_PUBLIC_KEY ? readFileSync(process.env.KONZILO_SIGNING_PUBLIC_KEY, 'utf8') : undefined;
-const CONTENT = '/var/tmp/konzilo-budget-content';
-const CLONE = '/var/tmp/konzilo-budget-clone';
-
-// Pushes the content in CONTENT to the site's source repository, in one commit, as the seed pushes a
-// local copy's demo content: from a container of the seed's own, in the web server's network, with
-// the instance's credential, each original by Git LFS, at the address an LFS answer names, which
-// the CA's roots the server's settings name are checked against, from a clone in CLONE. It says the
-// commit.
-const PUSH = [
-  'set -e',
-  'export HOME=/tmp/home GIT_TERMINAL_PROMPT=0',
-  'mkdir -p "$HOME"',
-  'if [ -n "${KONZILO_CERTIFICATE_ROOTS:-}" ]; then export GIT_SSL_CAINFO="$KONZILO_CERTIFICATE_ROOTS" GIT_SSL_CAPATH=/etc/ssl/certs; fi',
-  'export GIT_CONFIG_COUNT=4 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_KEY_1=user.name GIT_CONFIG_VALUE_1=Konzilo GIT_CONFIG_KEY_2=user.email GIT_CONFIG_VALUE_2=konzilo@localhost.invalid GIT_CONFIG_KEY_3=advice.ignoredHook GIT_CONFIG_VALUE_3=false',
-  'GIT_CONFIG_VALUE_0="Authorization: Basic $(printf \'konzilo:%s\' "$(cat /state/instance-token)" | base64 -w0)"',
-  'export GIT_CONFIG_VALUE_0',
-  `git clone --quiet http://forgejo:3000/${SITE}/source.git /clone/source`,
-  'cd /clone/source',
-  'git lfs install --local --skip-repo >/dev/null',
-  // What the push before this one brought goes, where it is taken back, but the lines that keep
-  // every original in Git LFS.
-  'if [ "${ALONE:-}" = yes ]; then git rm -r --quiet -- . \':!.gitattributes\'; fi',
-  'cp -R /content/. .',
-  'git add --all',
-  'git commit --quiet --message="Add the content the site is asked with"',
-  // LFS's hooks are not installed, so LFS is pushed by name.
-  'git lfs push --all origin main >/dev/null',
-  'git push --quiet origin main',
-  'git rev-parse HEAD',
-].join('\n');
 
 describe(`the budgets of a site on a server of its own, with ${wanted.content}`, { skip: outside(focus, 'budgets') }, () => {
   // The run's own folder here: the server's key, and the content pushed to it.
@@ -186,16 +153,6 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
   } });
   const ask = asking(TRUSTED, { find: lookups.find });
   const api = (method, path, body) => forgejoApi(ask, { name: names.git, token }, method, path, body);
-  // The record of the last build, as the builder keeps it, and a build of `commit`, once recorded.
-  const published = async () => JSON.parse(await compose(remote, site, 'exec -T builder cat /control/published.json', { quiet: true }));
-  const built = async (commit, within = 900_000) => {
-    const record = await until(`a build of ${commit}`, async () => {
-      const last = await published();
-      return last.source === commit && last;
-    }, within, 5000);
-    assert.equal(record.outcome, 'live', JSON.stringify(record));
-    return record;
-  };
   // The command that asks the public host for `path` on the server itself, as curl on its loopback,
   // over a new HTTPS connection, and writes `format`, curl's --write-out.
   const curl = (path, format) => `curl -s -o /dev/null --compressed ${CURL_ROOTS} --resolve ${names.site}:443:127.0.0.1 -w '${format}' https://${names.site}${path}`;
@@ -219,18 +176,6 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       return [name, Number(value) * (UNITS[unit] ?? assert.fail(`docker stats said ${line}`))];
     }));
     return { total: Object.values(each).reduce((sum, value) => sum + value, 0), each };
-  };
-  // The content written to the run's folder `folder` here brought to CONTENT there, and pushed from
-  // it, beside what the source holds or in its place, `alone`: the commit.
-  const sent = async (folder) => {
-    await upload(remote, join(work, folder), ['.'], CONTENT);
-    await remote.run(`chmod -R a+rX ${CONTENT} && mkdir -p -m 1777 ${CLONE}`, { quiet: true });
-  };
-  const push = async ({ alone = false } = {}) => {
-    const commit = (await compose(remote, site, `run --rm --no-deps -T ${alone ? '--env ALONE=yes ' : ''}--volume ${CONTENT}:/content:ro --volume ${CLONE}:/clone --entrypoint sh seed -s`, { input: PUSH })).trim().split('\n').at(-1);
-    await remote.run(`rm -rf ${CONTENT} ${CLONE}`, { quiet: true });
-    assert.match(commit, /^[0-9a-f]{40}$/);
-    return commit;
   };
   const holds = (key) => {
     const broken = brokenBudget(key, measured[key], wanted.limits);
@@ -318,12 +263,12 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     });
 
     say(`pushing ${wanted.content}, ${articles.length.toLocaleString('en-GB')} articles in all`);
-    await setup('upload', () => sent('content'));
+    await setup('upload', () => sendContent(remote, join(work, 'content')));
     const first = await reading();
     const pushed = Date.now();
-    const commit = await setup('push', () => push());
+    const commit = await setup('push', () => pushContent(remote, SITE));
     say(`waiting for the first build of ${commit.slice(0, 8)}`);
-    await setup('first build', () => built(commit, 10_800_000));
+    await setup('first build', () => buildOf(remote, commit, { within: 10_800_000 }));
     await sampled('the first build', 1, (Date.now() - pushed) / 1000, first);
     say(`the first build with ${wanted.content} was public ${((Date.now() - pushed) / 60_000).toFixed(1)} min after the push`);
     // What a release holds on the disk, in megabytes of a million bytes, which ADR 0005 records
@@ -372,7 +317,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       say(`save ${n} was on the public page after ${times.at(-1).toFixed(1)} s`);
       await sampled('the save to the public page', n, times.at(-1), before, lookups.marks.slice(lookedUpBefore));
       // Its build recorded, before the next save.
-      await built(commit.sha);
+      await buildOf(remote, commit.sha);
     }
     measured.saveToPublicPageSeconds = median(times);
     taken('saveToPublicPageSeconds', measured.saveToPublicPageSeconds, times.length, 3);
@@ -470,8 +415,8 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
         await setup('the demo content alone', async () => {
           mkdirSync(join(work, 'demo'));
           await budgetContent({ site: join(core, 'site-template/files'), articles: 0, into: join(work, 'demo') });
-          await sent('demo');
-          await built(await push({ alone: true }), 3_600_000);
+          await sendContent(remote, join(work, 'demo'));
+          await buildOf(remote, await pushContent(remote, SITE, { alone: true }), { within: 3_600_000, removes: true });
         });
       }
       say('starting the browsers');
