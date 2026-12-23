@@ -26,8 +26,9 @@ const imagesOf = (store, version) => imagesIn(RELEASE_COMPOSE_FILES.map((path) =
 // again after the next.
 export function removeOldImages({ store, docker, log }) {
   try {
-    // This process holds the release it took, which it is done with.
-    const { staying } = standingReleases(store, { but: process.pid });
+    // This process holds the release it took, which it is done with. What runs outside a site's
+    // folder, as the install line's first command does, needs a release's files and none of its images.
+    const { staying } = standingReleases(store, { but: process.pid, outside: false });
     const needed = new Set([...staying].flatMap((version) => imagesOf(store, version)));
     const names = new Set(storedReleases(store).flatMap((version) => imagesOf(store, version)).map(nameOf));
     let removed = 0;

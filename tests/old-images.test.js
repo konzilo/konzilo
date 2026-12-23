@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { dockerOf } from '../src/archive/compose-project.js';
-import { holdRelease, recordFailed, recordUse } from '../src/launcher/store.js';
+import { holdRelease, recordFailed, recordUse, storedReleases } from '../src/launcher/store.js';
 import { removeOldImages } from '../src/update/old-images.js';
 
 const digest = (one) => `sha256:${one.repeat(64)}`;
@@ -61,6 +61,15 @@ test('removes the images of the releases that a server ran before it began to, w
   const { images, tidy } = given(t, { releases: { '1.0.1': THREE['1.0.1'], '1.0.2': THREE['1.0.2'] }, ran: ['1.0.1', '1.0.2'], held: [image('web', '8'), image('builder', '9'), image('web', '3'), image('builder', '4'), image('web', '5'), image('builder', '6'), ...FOREIGN] });
   tidy();
   assert.deepEqual([...images], [image('web', '3'), image('builder', '4'), image('web', '5'), image('builder', '6'), ...FOREIGN]);
+});
+
+// The line's own run of the command, before there is a site, is recorded as one outside a site's folder.
+test('removes the images of the release last run outside a site\'s folder, which need none, and keeps its files', (t) => {
+  const { store, images, tidy } = given(t, { releases: THREE, ran: ['1.0.0', '1.0.1', '1.0.2'], held: [image('web', '1'), image('builder', '2'), image('web', '3'), image('web', '5')] });
+  recordUse(store, null, '1.0.0');
+  tidy();
+  assert.deepEqual([...images], [image('web', '3'), image('web', '5')]);
+  assert.ok(storedReleases(store).includes('1.0.0'));
 });
 
 test('removes those of a release that failed, and keeps an image a release that stays shares with it', (t) => {

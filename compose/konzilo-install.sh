@@ -1113,8 +1113,9 @@ function heldReleases(store, { but = null } = {}) {
 // The releases that stay, { staying, inUse }: `staying`, a set of each one a site's folder runs or ran
 // before, or an update of it that has not finished took, and of those that launchers and updates
 // still running hold, without the process `but`'s, where it is given; `inUse` those a folder runs. The
-// record of a site's folder that is gone goes.
-export function standingReleases(store, { but } = {}) {
+// one last run outside a site's folder counts among them unless `outside` is false. The record of a
+// site's folder that is gone goes.
+export function standingReleases(store, { but, outside = true } = {}) {
   const staying = heldReleases(store, { but });
   const sites = join(store, 'sites');
   const inUse = [];
@@ -1125,6 +1126,7 @@ export function standingReleases(store, { but } = {}) {
     } catch {
       continue;
     }
+    if (!outside && record?.folder === null) continue;
     if (typeof record?.folder === 'string' && !existsSync(record.folder)) {
       rmSync(join(sites, name), { force: true });
       continue;
