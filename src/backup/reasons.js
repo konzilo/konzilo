@@ -30,7 +30,8 @@ export const REASON = Object.freeze({
 
 // The reasons of a backup that was not tried, since it waits for something else of the site's to end,
 // and is tried again a few minutes later: no failure of the destination's nor of the backup's, which
-// the site's status address tells only once the backup is overdue (service/status-address.js).
+// the backup's state says apart from one, and the site's status address tells only once the backup is
+// overdue (service/status-address.js).
 export const WAITED_FOR = Object.freeze(new Set([REASON.purge, REASON.busy, REASON.building]));
 
 // The key of each reason's words, `backup.reasonOther` for those with none of their own.

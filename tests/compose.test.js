@@ -1105,6 +1105,20 @@ test('passes the status address on with nothing of the request, and answers it i
   assert.match(told ?? '', /^\t\t\trespond "program-down\n" 503$/m);
 });
 
+// Else a mistyped address below the prefix, the status address' among them, would answer 200 with the
+// editor's page, and a monitor that asks it would never tell of anything.
+test('answers 404 on the admin host for every path below the prefix that nothing there takes, never the editor\'s page', () => {
+  const admin = /^\{\$KONZILO_HOST_ADMIN\}:\{\$KONZILO_PORT_ADMIN\} \{\n([\s\S]*?)\n\}$/m.exec(read('compose/web/Caddyfile'))[1];
+  assert.match(admin, /^\t\t@unknown path \/_konzilo \/_konzilo\/\*\n\t\thandle @unknown \{\n\t\t\theader Cache-Control "no-store"\n\t\t\trespond 404\n\t\t\}$/m);
+  // Caddy takes handles by matchers of several paths in the order they stand.
+  const at = (text) => {
+    assert.ok(admin.includes(text), text);
+    return admin.indexOf(text);
+  };
+  assert.ok(at('handle @service {') < at('handle @unknown {'));
+  assert.ok(at('handle @unknown {') < at('try_files {path} /index.html'));
+});
+
 // The one way the service for editors has to tell whether `visitors` and the preview answer, whose
 // networks it is not in (ADR 0002): whether each does, and nothing more of either.
 test('tells inside the site alone whether the service for visitors and the preview answer, and passes nothing else on to them', () => {

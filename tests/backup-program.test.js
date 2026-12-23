@@ -17,6 +17,8 @@ import { backupDestinations } from '../src/backup/destinations.js';
 import { diagnostic } from '../src/backup/diagnostics.js';
 import { backupProgram, NO_DESTINATION } from '../src/backup/program.js';
 import { ResticFailure } from '../src/backup/restic.js';
+import { backupShown } from '../src/service/backup-shown.js';
+import { failingChecks } from '../src/service/status-address.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-program-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -144,7 +146,7 @@ test('writes every line of a diagnostic after the program\'s name, as GNU writes
   assert.equal(diagnostic('held'), 'konzilo-backup: held\n');
 });
 
-test('tries again in a few minutes a backup a purge held back, saying meanwhile that it failed', async () => {
+test('tries again in a few minutes a backup a purge held back, saying meanwhile that it waits, and telling an Admin', async () => {
   let refused = true;
   const restic = { 1: standIn() };
   const archive = async () => {
@@ -156,11 +158,13 @@ test('tries again in a few minutes a backup a purge held back, saying meanwhile 
   };
   const { program, states } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic, archive, rounds: 12 });
   await program.run();
-  const failed = states.find((state) => state.destinations[0].failing);
-  assert.equal(failed.destinations[0].failing.reason, 'purge');
-  assert.equal(failed.destinations[0].next, '2026-12-17T03:05:00.000Z');
+  const waits = states.find((state) => state.destinations[0].waiting);
+  assert.deepEqual(waits.destinations[0].waiting, { at: '2026-12-17T03:00:00.000Z', reason: 'purge', message: 'the purge of a passage runs' });
+  assert.equal(waits.destinations[0].failing, null);
+  assert.deepEqual(backupShown(waits).failing.map(({ setting, reason }) => [setting, reason]), [['KONZILO_BACKUP_1', 'purge']]);
+  assert.equal(waits.destinations[0].next, '2026-12-17T03:05:00.000Z');
   assert.equal(restic[1].held.snapshots.length, 1, 'made at the next try');
-  assert.equal(states.at(-1).destinations[0].failing, null);
+  assert.deepEqual([states.at(-1).destinations[0].failing, states.at(-1).destinations[0].waiting], [null, null]);
 });
 
 test('sends each purge made to every destination\'s record of purges, and takes it away once each has it', async () => {
@@ -246,17 +250,96 @@ test('counts a destination\'s times anew where its level\'s times have changed, 
   await hourly.program.run();
   assert.equal(hourly.states.at(-1).destinations[0].due, '2026-12-17T15:00:00.000Z');
 
-  const states = async (reason) => {
+  const states = async (reason, field) => {
     const archive = async () => {
       throw new CollectRefusal(reason, 'not now');
     };
     const { program, states: said } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic: { 1: standIn() }, archive, rounds: 8 });
     await program.run();
-    assert.equal(said.at(-1).destinations[0].failing.reason, reason);
+    assert.equal(said.at(-1).destinations[0][field].reason, reason);
     return said.at(-1).destinations[0].due;
   };
-  assert.equal(await states('building'), '2026-12-17T03:00:00.000Z');
-  assert.equal(await states('held'), '2026-12-18T03:00:00.000Z', 'one that was tried and failed');
+  assert.equal(await states('building', 'waiting'), '2026-12-17T03:00:00.000Z');
+  assert.equal(await states('held', 'failing'), '2026-12-18T03:00:00.000Z', 'one that was tried and failed');
+});
+
+// What the status address says of the backup in each state the program writes (ADR 0003), each at
+// the moment it was written, from the first in which it says anything.
+const saidOf = (states) => {
+  const builds = { released: true, last: null, asked: null, building: null, held: null, started: null, limit: 600_000 };
+  const each = states.map((state) => ({ at: state.at, says: failingChecks({ now: Date.parse(state.at), builds, programs: {}, backup: state }) }));
+  return each.slice(each.findIndex(({ says }) => says.length > 0));
+};
+// A collection that a build that runs keeps waiting until `clock.now` is past `until`.
+const waitsUntil = (until, clock) => async () => {
+  if (clock().now < Date.parse(until)) throw new CollectRefusal('building', 'a build runs');
+  return { file: '/backup-work/acme.konzilo', at: new Date(clock().now), done: async () => {} };
+};
+
+test('keeps a failure until a backup there succeeds, though the next night\'s has to wait for a build first', async () => {
+  let clock = null;
+  const destination = standIn();
+  const ready = destination.ready;
+  // It cannot be reached for two nights, and each try takes ten minutes to find so.
+  destination.ready = async () => {
+    clock.now += 10 * 60_000;
+    if (clock.now < Date.parse('2026-12-18T12:00:00Z')) throw new ResticFailure('unreachable', 'dial tcp: i/o timeout');
+    return ready();
+  };
+  const waits = waitsUntil('2026-12-18T04:10:00Z', () => clock);
+  const archive = async () => (clock.now < Date.parse('2026-12-18T00:00:00Z') ? { file: '/backup-work/acme.konzilo', at: new Date(clock.now), done: async () => {} } : waits());
+  const over = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic: { 1: destination }, archive, rounds: 3200 });
+  clock = over.clock;
+  await over.program.run();
+
+  const said = saidOf(over.states);
+  assert.ok(over.states.some((state) => state.destinations[0].waiting && state.destinations[0].failing), 'the wait beside the failure');
+  const success = over.states.findIndex((state) => state.destinations[0].last !== null);
+  assert.equal(over.states[success].at, '2026-12-19T03:10:00.000Z');
+  const before = said.filter(({ at }) => at < over.states[success].at);
+  assert.equal(before[0].at, '2026-12-17T03:10:00.000Z');
+  assert.deepEqual(before.filter(({ says }) => !says.includes('backup-failed')), [], 'never in between');
+  assert.deepEqual(said.find(({ at }) => at === over.states[success].at).says, []);
+});
+
+test('says without a break that a backup is late from an hour after its time, however often it is tried, until it is made', async () => {
+  let clock = null;
+  const over = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic: { 1: standIn() }, archive: async () => waitsUntil('2026-12-17T05:00:00Z', () => clock)(), rounds: 200 });
+  clock = over.clock;
+  await over.program.run();
+  const said = saidOf(over.states);
+  const late = said.filter(({ at }) => at < '2026-12-17T05:00:00.000Z');
+  assert.ok(late.length > 10);
+  assert.ok(late[0].at <= '2026-12-17T04:06:00.000Z', late[0].at);
+  assert.deepEqual(late.filter(({ says }) => String(says) !== 'backup-late'), []);
+  assert.deepEqual(said.at(-1).says, []);
+});
+
+test('tells whoever asked for a backup now that it only waited, as one that did not go through', async () => {
+  const archive = async () => {
+    throw new CollectRefusal('busy', 'an export runs');
+  };
+  const { program, states } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic: { 1: standIn() }, archive });
+  const { destinations: [asked] } = await program.now();
+  assert.equal(asked.failing.message, 'an export runs');
+  assert.deepEqual([states.at(-1).destinations[0].failing, states.at(-1).destinations[0].waiting.reason], [null, 'busy'], 'and no failure in the state');
+});
+
+test('takes a wait an earlier release wrote down as a failure for the wait it was', async () => {
+  const waiting = { at: '2026-12-17T03:00:00.000Z', reason: 'purge', message: 'a purge runs' };
+  const { program, states } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic: { 1: standIn() }, rounds: 0, at: '2026-12-17T03:02:00Z', recall: () => ({ destinations: [{ number: 1, destination: 's3:s3.example.com/a', level: 'basic', next: null, last: null, failing: waiting }] }) });
+  await program.run();
+  assert.deepEqual([states[0].destinations[0].failing, states[0].destinations[0].waiting], [null, waiting]);
+});
+
+test('says a program that cannot start as a failure at each destination, its last backup kept', async () => {
+  const last = { at: '2026-12-16T03:00:00.000Z', snapshot: 's0', added: 9 };
+  const { program, states } = programOver({ KONZILO_BACKUP_1: 'sftp:b@example.org:/a', KONZILO_BACKUP_2: 's3:s3.example.com/b', KONZILO_BACKUP_SSH_KEY_FILE: '/run/secrets/backup-ssh-key', KONZILO_BACKUP_KNOWN_HOSTS_FILE: '/run/secrets/backup-known-hosts' }, { restic: {}, recall: () => ({ destinations: [{ number: 1, destination: 'sftp:b@example.org:/a', level: 'basic', last, failing: null }] }) });
+  program.cannotStart(new Error('/run/secrets/backup-ssh-key: Permission denied'));
+  assert.equal(states.length, 1);
+  const failing = { at: '2026-12-17T02:58:00.000Z', reason: 'broke', message: '/run/secrets/backup-ssh-key: Permission denied' };
+  assert.deepEqual(states[0].destinations.map((one) => [one.last, one.failing]), [[last, failing], [null, failing]]);
+  assert.deepEqual(saidOf(states)[0].says, ['backup-failed']);
 });
 
 // Runs of the backup's program beside one another, the backup at its time and one asked for by
