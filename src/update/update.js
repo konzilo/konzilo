@@ -602,7 +602,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
   let next = previous;
   try {
     if (version !== inUse) next = await times.of('release', () => server.take(listed.find((one) => one.version === version)));
-    const cramped = await times.of('room', () => trial.room({ held: server.makeRoomFor(next, log) }));
+    const cramped = await times.of('room', () => trial.room({ held: server.makeRoomFor(next, log), laid: writing || to !== from }));
     if (cramped) throw new UpdateRefusal(`${cramped.refused}, so nothing is updated`, { what: cramped.what });
     await times.of('release', async () => {
       await checkedImages(server, next, { log, what: `Konzilo ${version}, the newest release of ${named}, which ${writing ? `the site takes by --major ${major}` : `the site's files at ${to.slice(0, 8)} name`}` });

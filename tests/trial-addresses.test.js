@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { addressesIn, answersIn, rulesIn } from '../src/trial/addresses.js';
+import { addressesIn, answersIn, lackingIn, rulesIn } from '../src/trial/addresses.js';
 
 let folder;
 let count = 0;
@@ -56,4 +56,11 @@ test('reads the redirects of a release, and says whether they answer an address,
   for (const path of ['/old/', '/old', '/gone/', '/news/12', '/café/', '/caf%C3%A9/']) assert.equal(answers(path), true, path);
   for (const path of ['/never/', '/p', '/other/', '/news/one']) assert.equal(answers(path), false, path);
   assert.deepEqual([answers('/p', 'id=12'), answers('/p', 'id=13'), answers('/old/', 'id=13')], [true, false, true]);
+});
+
+test('says which of some addresses a release neither has nor answers, a redirect\'s and a pattern\'s among them', () => {
+  const pages = pagesWith('index.html', 'news/index.html', 'files/café.zip');
+  writeFileSync(join(dirname(pages), '_redirects'), '/old/ /news/ 301\n/p?id=12 /news/ 301\n^/a/([0-9]+)$ /news/$1/ 301\n');
+  assert.deepEqual(lackingIn(pages, ['/news/', '/files/café.zip', '/old/', '/p?id=12', '/a/7', '^/a/([0-9]+)$']), []);
+  assert.deepEqual(lackingIn(pages, ['/calendar/january/', '/news/', '/p?id=13', '^/b/(.*)$']), ['/calendar/january/', '/p?id=13', '^/b/(.*)$']);
 });

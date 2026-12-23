@@ -236,6 +236,7 @@ const PROVEN = { source: 'e'.repeat(40), reason: null, posts: { 'articles/one.md
 const coreFor = (version) => `/store/releases/${version}/core`;
 const versionAt = (core) => /releases\/([^/]+)\/core$/.exec(core)?.[1];
 function standIn(script = {}) {
+  let counted = false;
   const steps = [];
   const ups = [];
   const step = (name, value) => {
@@ -371,12 +372,14 @@ function standIn(script = {}) {
             steps.push('clear');
           }
         },
-        room: async ({ held }) => {
+        room: async ({ held, laid }) => {
           assert.equal(held, script.holds ?? false);
+          counted = laid;
           return step('room', script.cramped ?? null);
         },
         moves: async () => step('moves', script.moves ?? []),
         build: async (core, { to, onCopied }) => {
+          assert.equal(to !== null, counted, 'the files laid beside the site\'s folder are counted into the room');
           steps.push(`try ${versionAt(core)}${to === null ? '' : ` with ${to.slice(0, 8)}`}`);
           // It ends with what is done beside it, where that fails.
           await onCopied();

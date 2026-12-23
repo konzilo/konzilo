@@ -34,10 +34,12 @@ before(() => {
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 // The trial of a site whose containers do as `script` says, by service and first argument: a program
-// for Node. `asked` holds each one started, and `swept` what was removed.
-function trialWith(script = {}, { forgejo = 'forgejo:1', next = 'forgejo:1', archive = false, sweeps = () => {} } = {}) {
+// for Node, `now` before them for the release in use's alone. `asked` holds each one started, and
+// `swept` what was removed.
+function trialWith(script = {}, { forgejo = 'forgejo:1', next = 'forgejo:1', archive = false, sweeps = () => {}, git = {} } = {}) {
   const asked = [];
   const swept = [];
+  const own = gitOf(join(folder, 'site'));
   const projectOn = (release, image) => ({
     // The volumes as Compose gives them, without those no service that runs uses, the trial's own.
     project: () => ({ name: 'site', volumes: { 'site-work': 'site_site-work', 'backup-control': 'site_backup-control', 'build-control': 'site_build-control', 'forgejo-data': 'site_forgejo-data' }, images: { core: 'builder:1', forgejo: image }, builder: { limit: '20m', memory: '6442450944' } }),
@@ -46,7 +48,7 @@ function trialWith(script = {}, { forgejo = 'forgejo:1', next = 'forgejo:1', arc
       asked.push({ release, words, options });
       const key = words.slice(0, 2).join(' ');
       assert.ok(key in script || service in script, `${key} is not asked for here`);
-      return spawn(process.execPath, ['-e', script[key] ?? script[service]]);
+      return spawn(process.execPath, ['-e', script[`${release} ${key}`] ?? script[key] ?? script[service]]);
     },
     start(options) {
       asked.push({ release, words: ['hold'], options });
@@ -58,7 +60,7 @@ function trialWith(script = {}, { forgejo = 'forgejo:1', next = 'forgejo:1', arc
     },
   });
   const current = projectOn('now', forgejo);
-  const trial = trialOn({ folder: join(folder, 'site'), current, projectAt: () => projectOn('next', next), git: gitOf(join(folder, 'site')), archive });
+  const trial = trialOn({ folder: join(folder, 'site'), current, projectAt: () => projectOn('next', next), git: { ...own, ...git }, archive });
   return { trial, asked, swept };
 }
 const FILES = () => join(folder, 'update-trial-files');
@@ -227,6 +229,71 @@ test('builds within the time and the memory the site gives its builder, and look
   await without.trial.room();
   await without.trial.room({ held: true });
   assert.deepEqual(without.asked.map(({ words, options }) => [words, options.volumes]), [[['trial', 'room', 'first'], []], [['trial', 'room'], []]], 'and the images counted only where they are yet to be fetched');
+});
+
+test('counts the files it is to lay beside the site\'s folder into the room, and refuses where they cannot be laid', async () => {
+  const { trial, asked } = trialWith({ 'trial room': line({ refused: null }) });
+  await trial.room({ laid: true });
+  assert.deepEqual(asked[0].words, ['trial', 'room', 'first', '4096'], 'the one file, by the disk\'s blocks');
+  const refused = async (git, what, words) => {
+    const { trial: one, asked: none } = trialWith({}, { git });
+    await assert.rejects(one.whole(() => one.build('next', { to: commit }), assert.fail), (error) => {
+      assert.ok(error instanceof UpdateRefusal, error.stack);
+      assert.equal(error.what, what);
+      assert.match(error.message, words);
+      return true;
+    });
+    assert.deepEqual(none, []);
+    assert.equal(existsSync(FILES()), false);
+  };
+  const failing = (message) => ({ filesAt: () => {
+    mkdirSync(FILES());
+    throw new Error(message);
+  } });
+  await refused(failing('ENOSPC: no space left on device, copyfile'), 'room', /^the server's disk filled as the new version was tried: ENOSPC/);
+  await refused(failing('git read-tree failed (128): fatal: unable to read tree'), 'trial', /^the site's files to be tried could not be laid beside its folder: fatal: unable to read tree, so nothing is updated$/);
+});
+
+// A template may make a page by the clock, such as one a month, which the live site shows until it is
+// next built anew. No version has lost such a page, and one passed over for it would stay so.
+test('holds no address against a new version that the version in use no longer makes either, asked by a build of its own', async () => {
+  const lacking = (...addresses) => built({ worse: [{ addresses }] });
+  const asWords = ({ release, words }) => [release, words[0], words[0] === 'trial' ? words[1] : ''].join(' ').trim();
+  const byClock = trialWith({ 'trial build': lacking('/calendar/january/'), web: '', 'now trial build': built(), 'trial lacking': line(['/calendar/january/']) });
+  const said = [];
+  let copied = 0;
+  const result = await byClock.trial.build('next', { to: commit, onCopied: () => { copied += 1; }, log: (words) => said.push(words) });
+  assert.deepEqual([result.worse, result.proven, result.made, copied], [[], RESULT.proven, null, 1], 'with that build in its place, it has no pages to hand over');
+  assert.deepEqual(byClock.asked.map(asWords), ['next trial build', 'next web', 'now trial build', 'now trial lacking']);
+  assert.equal(byClock.asked[2].options.site, undefined, 'the site\'s files as they are');
+  assert.deepEqual(byClock.swept, ['trial-work'], 'the room the new version\'s build took is given back first');
+  assert.match(said.join('\n'), /the version in use builds a copy of the site too/);
+
+  const lost = trialWith({ 'trial build': lacking('/calendar/january/', '/news/feed.xml'), web: '', 'now trial build': built(), 'trial lacking': line(['/calendar/january/']) });
+  await assert.rejects(lost.trial.build('next', { to: null }), (error) => {
+    assert.ok(error instanceof TrialFailure, error.stack);
+    assert.deepEqual(error.worse, [{ addresses: ['/news/feed.xml'] }]);
+    return true;
+  });
+});
+
+test('holds the addresses against the new version where the version in use cannot say, and asks it only where nothing else is worse', async () => {
+  const addresses = ['/news/feed.xml'];
+  const unbuilt = { reason: { name: 'failure.not-built', reason: 'the site could not be built' } };
+  for (const now of [built({ worse: [unbuilt], made: null }), `${line({ copied: true })}console.error('konzilo-trial: Error: no lantern'); process.exit(1)`]) {
+    const mute = trialWith({ 'trial build': built({ worse: [{ addresses }] }), web: '', 'now trial build': now });
+    await assert.rejects(mute.trial.build('next', { to: null }), (error) => {
+      assert.ok(error instanceof TrialFailure, error.stack);
+      assert.deepEqual(error.worse, [{ addresses }]);
+      return true;
+    });
+  }
+  const more = trialWith({ 'trial build': built({ worse: [{ addresses }, unbuilt], made: null }) });
+  await assert.rejects(more.trial.build('next', { to: null }), TrialFailure);
+  assert.equal(more.asked.length, 1);
+  // One the server ended says nothing of either, so the new version is tried again.
+  const ended = trialWith({ 'trial build': built({ worse: [{ addresses }] }), web: '', 'now trial build': 'process.exit(137)' });
+  await assert.rejects(ended.trial.build('next', { to: null }), (error) => error instanceof UpdateRefusal && error.what === 'trial');
 });
 
 test('ends at once, by its error, where what is done beside it fails, as the backup', async () => {

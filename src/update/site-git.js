@@ -28,6 +28,9 @@ export const NAMED = UPDATE_REMOTE;
 // (compose/builder/prepare-site.sh, src/site-code.js), the server's settings and secrets among it.
 const LEFT_OUT = ['node_modules', 'dist', '.astro', '.git', 'local-secrets', '.env', 'server.env', 'content', 'demo-content'];
 
+// What a disk gives a file its room by, in bytes.
+const BLOCK = 4096;
+
 // Whether `path` can be laid in the folder `to` beside what is there: nothing is at it, and each folder
 // it is in, where it is there, is a folder of its own and no link, which may lead out of `to`.
 function isFree(to, path) {
@@ -62,6 +65,8 @@ export function gitOf(folder, { home = homedir() } = {}) {
   const run = (...args) => runWith({}, ...args);
   const quiet = (...args) => spawnSync('git', args, { cwd: folder, encoding: 'utf8' });
   const branch = () => run('symbolic-ref', '--short', 'HEAD').trim();
+  // The files of the site's folder that the builder takes, by what `which` has `git ls-files` list.
+  const laid = (which) => runWith({ maxBuffer: 1 << 28 }, 'ls-files', ...which, '-z', '--', '.', ...LEFT_OUT.map((name) => `:(top,exclude,literal)${name}`)).split('\0').filter(Boolean).map((path) => path.replace(/\/$/, ''));
   return {
     changes: () => run('status', '--porcelain', '--untracked-files=no').split('\n').filter(Boolean),
     // The address of the repository the site's files come from, `origin`, or null.
@@ -110,6 +115,8 @@ export function gitOf(folder, { home = homedir() } = {}) {
     },
     contains: (ancestor, commit) => quiet('merge-base', '--is-ancestor', ancestor, commit).status === 0,
     show: (commit, path) => run('show', `${commit}:${path}`),
+    // How much of the disk the files that filesAt() lays take, by those the folder has now, in bytes.
+    laidSize: () => laid(['--cached', '--others']).map((path) => lstatSync(join(folder, path), { throwIfNoEntry: false })).reduce((sum, stat) => sum + (stat?.isFile() ? Math.ceil(stat.size / BLOCK) * BLOCK : 0), 0),
     // Lays the files of `commit` in the folder `to`, made anew, as a checkout would, by an index of its
     // own, with those the site's folder holds beside its repository, which the builder takes too, the
     // ones Git ignores among them; the site's folder stays as it is.
@@ -124,8 +131,7 @@ export function gitOf(folder, { home = homedir() } = {}) {
       } finally {
         rmSync(work, { recursive: true, force: true });
       }
-      const beside = runWith({ maxBuffer: 1 << 28 }, 'ls-files', '--others', '-z', '--', '.', ...LEFT_OUT.map((name) => `:(top,exclude,literal)${name}`));
-      layBeside(folder, to, beside.split('\0').filter(Boolean).map((path) => path.replace(/\/$/, '')));
+      layBeside(folder, to, laid(['--others']));
     },
     forward: (commit) => run('merge', '--ff-only', '--quiet', commit),
     // Brings the folder, its branch and its files, to `commit`, whatever history it is of.

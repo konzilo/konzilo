@@ -6,7 +6,7 @@
 // core's own below `/_konzilo/`, which its own pages alone name (ADR 0034).
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { basename, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 
 import { RELEASE_REDIRECTS } from '../build/release.js';
 import { isSource, matcher } from '../format/redirects.js';
@@ -56,4 +56,13 @@ export function answersIn(rules) {
     const rule = (query === null ? undefined : exactly.answer(sent, query)) ?? holding(sent);
     return rule !== undefined && String(rule.status) !== '404';
   };
+}
+
+// Those of `addresses`, as a verdict names them (verdict.js), a redirect's with its query and a
+// pattern's `from` among them, that the release whose pages are in `pages` neither has nor answers.
+export function lackingIn(pages, addresses) {
+  const rules = rulesIn(dirname(pages));
+  const has = new Set([...addressesIn(pages), ...rules.map(({ from }) => from)]);
+  const answers = answersIn(rules);
+  return addresses.filter((address) => !has.has(address) && (address.startsWith('^') || !answers(...address.split('?'))));
 }
