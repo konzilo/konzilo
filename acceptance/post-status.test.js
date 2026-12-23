@@ -23,8 +23,8 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { frontMatterOf } from '../src/cms/groups/source.js';
-import { ENGINES } from './lib/editor.js';
-import { keptSignIn, makeSite, openEditor, restoreSignIn } from './lib/site.js';
+import { ENGINES, errorsMet, reported } from './lib/editor.js';
+import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
 const WITHIN = 30_000;
 // A build, and the minute the service may take to start it.
@@ -148,7 +148,7 @@ describe('how a post stands in its form, in Compose', () => {
     test(`a published post's form holds what is out, begins its coming versions, lists them and unpublishes the post, in ${engine}`, { timeout: 1_200_000 }, async () => {
       const { pub, out, draft, waiting, title, moment } = OF[engine];
       const pubPath = `articles/${pub}.md`;
-      const session = await openEditor(engine, site, { timeZone: 'UTC' });
+      const session = await sessionAs(engine, site, 'ebba', { timeZone: 'UTC' });
       const { page, seen } = session;
       // A form left with changes unsaved asks first, and the test leaves it.
       page.on('dialog', (dialog) => dialog.accept());
@@ -188,7 +188,6 @@ describe('how a post stands in its form, in Compose', () => {
       const headlineIs = (words) => page.waitForFunction((held) => [...document.querySelectorAll('input')].some((one) => one.value === held), words, { timeout: WITHIN });
 
       try {
-        await restoreSignIn(page, site, 'ebba');
         const live = await statusOnce(pubPath, (one) => one.status === 'live');
         const published = await siteOnce(live.address, (answered) => answered === 200);
         assert.match(published.text, new RegExp(title));
@@ -296,6 +295,8 @@ describe('how a post stands in its form, in Compose', () => {
         await stopped.getByText(STOPPED).waitFor({ timeout: WITHIN });
         await stopped.getByRole('button', { name: 'OK' }).click();
         assert.equal((await lastCommit(pubPath)).sha, before.sha, 'nothing is committed');
+        // Sveltia logs the refusal it showed.
+        assert.deepEqual(errorsMet(seen), ['Error: Block 1: this kind of post cannot hold a form; take it out, or ask the site’s developer to allow it']);
         await status().scrollIntoViewIfNeeded();
         await newVersion().click();
         await arrivedAt(/\/collections\/articles-coming\/new$/, () => question().getByRole('button', { name: 'Begin', exact: true }).click());
@@ -335,6 +336,7 @@ describe('how a post stands in its form, in Compose', () => {
         // find its request handled already, and throw where nothing catches it.
         await page.unrouteAll({ behavior: 'wait' });
         assert.equal((await lastCommit(pubPath)).sha, before.sha, 'nothing is saved');
+        assert.deepEqual(errorsMet(seen), [`403 ${site.origin.git}/api/v1${repository()}/contents`], 'the refusal the test made');
 
         // On yes, with a change in the form that is not saved, the post is a draft, saved by the
         // Editor: while it saves, both acts are held and the focus stays on the act pressed; then
@@ -412,8 +414,9 @@ describe('how a post stands in its form, in Compose', () => {
         assert.equal(await status().getByRole('button').count(), 0);
         await status().getByText('Published', { exact: true }).waitFor();
 
-        assert.deepEqual(seen.refused, []);
-        assert.deepEqual(seen.outside, []);
+        // The service refuses the Editor the page's share links too, since they are an Admin's.
+        await page.getByText('Only an Admin can share a legal page.').first().waitFor({ state: 'attached', timeout: WITHIN });
+        assert.deepEqual(reported(seen), { outside: [], refused: [], errors: [`403 ${site.origin.admin}/_konzilo/shares?post=${legalPage}`] });
       } finally {
         await session.browser.close();
       }

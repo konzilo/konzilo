@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
-import { bytesOf } from './lib/editor.js';
+import { bytesOf, reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 import { waits } from './lib/waits.js';
 
@@ -77,6 +77,8 @@ describe('the Redirects page', () => {
     try {
       await ebba.page.getByText('Only an Admin may see and change the site’s redirect rules.').waitFor({ timeout: 30_000 });
       assert.equal(await ebba.page.locator('.konzilo-redirects table').count(), 0);
+      // The page asks the service, whose refusal it tells the Editor.
+      assert.deepEqual(reported(ebba.seen), { outside: [], refused: [], errors: [`403 ${site.origin.admin}/_konzilo/redirects`] });
     } finally {
       await ebba.browser.close();
     }
@@ -120,8 +122,7 @@ describe('the Redirects page', () => {
       await row.waitFor({ state: 'detached' });
       assert.equal((await answeredWith(source, 404)).status, 404);
 
-      assert.deepEqual(anna.seen.outside, []);
-      assert.deepEqual(anna.seen.refused, []);
+      assert.deepEqual(reported(anna.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await anna.browser.close();
     }
@@ -168,8 +169,7 @@ describe('the Redirects page', () => {
       assert.equal(await again.getByRole('button', { name: 'Import', exact: true }).isDisabled(), true);
       await again.getByRole('button', { name: 'Cancel' }).click();
 
-      assert.deepEqual(anna.seen.outside, []);
-      assert.deepEqual(anna.seen.refused, []);
+      assert.deepEqual(reported(anna.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await anna.browser.close();
     }
