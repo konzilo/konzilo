@@ -1458,7 +1458,7 @@ test('the page\'s context: designPage keeps it on Astro.locals, a component with
   assert.equal(ctx.words.taxonomies.solutions, 'Solution');
   assert.deepEqual([ctx.id('tabs'), ctx.id('tabs'), ctx.id('toc')], ['tabs-1', 'tabs-2', 'toc-1']);
   assert.throws(() => contextOf({ locals: {} }), /did not call designPage\(Astro, /);
-  assert.throws(() => designPage(Astro, { title: 'T' }), /design file as `design`/);
+  assert.throws(() => designPage(Astro, { title: 'T' }), /needs the site's design as `design`/);
 });
 
 test('the components draw what the renderer draws, with the page\'s context from Astro.locals and the mark on their root', async () => {

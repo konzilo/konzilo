@@ -76,7 +76,7 @@ test('cards and featured write one root, the mark on it, the pager after the car
   assert.match(featured, /^<div class="kz-post-list" data-konzilo-presentation="featured"><div class="kz-featured"><article class="kz-card" data-konzilo-surface="raised"><img class="kz-card-picture" src="\/_astro\/soil\.webp" srcset="[^"]+" sizes="[^"]+"[^>]*><p class="kz-card-eyebrow" data-konzilo-type="label">Guides<\/p><h3 class="kz-card-heading" data-konzilo-type="heading-3">/);
   // The latest post's picture in the widths and sizes of its place in the list, of 3:2, up to 2036 px, its master's
   // 1200 px in place of those wider.
-  const [latest] = teaserPictures(ctx.design.resolved, 'featured', POSTS.length, [1.5]);
+  const [latest] = teaserPictures(ctx.design, 'featured', POSTS.length, [1.5]);
   assert.deepEqual(latest.widths, [360, 509, 720, 1018, 1440, 2036]);
   assert.ok(featured.includes(`srcset="${[360, 509, 720, 1018, 1200].map((width) => `/_astro/soil-${width}.webp ${width}w`).join(', ')}" sizes="${latest.sizes}"`));
   assert.equal((featured.match(/data-konzilo-type="heading-5"/g) ?? []).length, 2);
@@ -87,7 +87,7 @@ test('cards and featured write one root, the mark on it, the pager after the car
 test('a presentation given the place its list stands in makes its teasers\' pictures in that place\'s widths and sizes, and given none or one it does not know, in the widest place\'s (issue #47)', async () => {
   const lost = [];
   const ctx = context({ warn: (message) => lost.push(message) });
-  const r = ctx.design.resolved;
+  const r = ctx.design;
   // The latest post of `featured` beside a section's photo: drawn at most 36rem wide, so made up to 1440 px, where the
   // widest place a list stands in asks for 2036 px; the master's 1200 px stands in place of the widths above it.
   const pictureOf = (html) => /<img class="kz-card-picture" src="[^"]+" srcset="([^"]+)" sizes="([^"]+)"/.exec(html).slice(1);
@@ -157,7 +157,7 @@ test('a filtered list with the core\'s list: rows of its terms over every page, 
   assert.match(settled, /<input type="hidden" name="type" value="article"><input type="hidden" name="category" value="guides"><div class="kz-visitor-filter-panel"><fieldset class="kz-visitor-filter-group"><legend>Topic<\/legend>/);
   assert.doesNotMatch(settled, /<legend>Category/);
   // Pills alone: no search, no hidden field, a form to the page itself, an empty action, and "Show".
-  const pills = await presentationHtml('filtered', { posts: POSTS, options: {}, list }, context({ words: { show: 'Visa', taxonomies: { topics: 'Ämnen' } } }), { getEntry, getImage });
+  const pills = await presentationHtml('filtered', { posts: POSTS, options: {}, list }, context({ texts: { components: { show: 'Visa', topics: 'Ämnen' } } }), { getEntry, getImage });
   assert.match(pills, /<form class="kz-visitor-filters" role="search" method="get" action><div class="kz-visitor-filter-panel"><fieldset class="kz-visitor-filter-group"><legend>Ämnen<\/legend>.*<button[^>]*>Visa<\/button>/);
 });
 
@@ -175,7 +175,7 @@ test('a filtered list without the core\'s list does the best its page\'s posts a
   assert.match(warned[0], /at most 3 rows of pills/);
   // No search page known: the search row is left out, saying so, and the plural is the site's word.
   const lost = [];
-  const plain = await presentationHtml('filtered', { posts: POSTS, options: { filters: 'topics search' } }, context({ warn: (message) => lost.push(message), words: { posts: 'inlägg' } }), { getEntry });
+  const plain = await presentationHtml('filtered', { posts: POSTS, options: { filters: 'topics search' } }, context({ warn: (message) => lost.push(message), texts: { components: { posts: 'inlägg' } } }), { getEntry });
   assert.doesNotMatch(plain, /kz-visitor-filter-search|type="hidden"/);
   assert.match(plain, /Showing 3 inlägg/);
   assert.match(lost[0], /neither the core nor designPage\(Astro, \{ search \}\)/);
@@ -187,7 +187,7 @@ test('a filtered list without the core\'s list does the best its page\'s posts a
 
 test('a list that asked for one post, or found one, draws its teaser across its row in cards and featured, and every other lone teaser keeps its column (issues #17 and #59)', async () => {
   const ctx = context();
-  const r = ctx.design.resolved;
+  const r = ctx.design;
   const [soil] = POSTS;
   // The number asked for, from the core's total over every page: one post shown of more it matches was asked for alone.
   for (const name of ['cards', 'featured']) {
@@ -258,7 +258,7 @@ test('rows draws each post as Content Row draws it: its label over its headline,
     + '</ul><nav/></div>');
   assert.match(html, /<\/ul><nav class="kz-pager" aria-label="Pages">.*<\/nav><\/div>$/);
   // The date in the site's words, which a site gives in its language; and a list that matches nothing, its text.
-  const swedish = await presentationHtml('rows', { posts: POSTS.slice(0, 1), options: {} }, context({ words: { date: (day) => new Intl.DateTimeFormat('sv-SE', { dateStyle: 'long', timeZone: 'UTC' }).format(day) } }), { getEntry });
+  const swedish = await presentationHtml('rows', { posts: POSTS.slice(0, 1), options: {} }, context({ language: 'sv-SE' }), { getEntry });
   assert.match(swedish, /<time datetime="2026-10-01T08:00:00.000Z">1 oktober 2026<\/time>/);
   assert.equal(await presentationHtml('rows', { posts: [], options: {}, empty: 'Nothing yet.' }, context()), '<div class="kz-post-list" data-konzilo-presentation="rows"><p>Nothing yet.</p></div>');
 });
@@ -274,7 +274,7 @@ test('a post with no address is a row without a link, and a list that asked for 
 
 test('rows with the option pictures start each row with its teaser picture, small, made in the widths and sizes a row draws it at, and a post without one with Content Row\'s plate', async () => {
   const ctx = context();
-  const r = ctx.design.resolved;
+  const r = ctx.design;
   for (const place of [undefined, 'beside']) {
     const html = await presentationHtml('rows', { posts: POSTS, options: { pictures: true }, place }, ctx, { getEntry, getImage });
     const [drawn] = teaserPictures(r, 'rows', POSTS.length, [1.5], { place });
@@ -291,27 +291,27 @@ test('rows with the option pictures start each row with its teaser picture, smal
   assert.match(await presentationHtml('rows', { posts: POSTS, options: { pictures: 'true' } }, ctx, { getEntry, getImage }), /kz-content-picture/);
 });
 
-test('a row of rows is Content Row\'s markup, as ContentRow.astro writes it from the same parts', async () => {
-  // Astro writes the white space of its template between tags, and an empty alternative as alt="".
-  const same = (html) => html.replace(/>\s+</g, '><').replace(/>\s+/g, '>').replace(/\s+</g, '<').replace(/ alt=""/g, ' alt');
-  const words = context().words;
-  const date = new Date('2026-10-01T08:00:00Z');
-  const picture = { src: '/_astro/soil.webp', srcset: '/_astro/soil-360.webp 360w, /_astro/soil-720.webp 720w', sizes: '14rem', width: 1200, height: 800, alt: 'A spade', loading: 'lazy', decoding: 'async' };
+test('a row shows its picture linked as its heading is but hidden from a screen reader, a cover whole, a plate where it has none, and its documents', () => {
+  const dateText = context().date;
+  const picture = { src: '/_astro/soil.webp', srcset: '/_astro/soil-360.webp 360w', sizes: '14rem', width: 1200, height: 800, alt: 'A spade', loading: 'lazy', decoding: 'async' };
   const teaser = { href: '/soil/', headline: 'Know <your> soil', text: 'What lies below.', label: 'Guides', picture, terms: {} };
-  const parts = { title: 'Know <your> soil', href: '/soil/', meta1: [{ text: 'Guides' }], meta2: [{ text: '1 October 2026', datetime: date.toISOString(), kind: 'date' }], text: 'What lies below.' };
-  // A document's cover, drawn whole (issue #45), linked and not.
-  for (const [pictures, given, href] of [[false, picture], [true, picture], [true, null], [true, { ...picture, cover: true }], [true, { ...picture, cover: true }, null]]) {
-    const row = teaserRow({ ...teaser, picture: given, ...(href === null ? { href: null } : {}) }, { date, pictures, words });
-    if (href === null) {
-      assert.match(row, /<div class="kz-content-picture" aria-hidden="true" data-konzilo-cover><img/);
-      continue;
-    }
-    assert.equal(same(row), same(await render('ContentRow', { ...parts, images: pictures, picture: given ?? undefined })), `${pictures} ${!!given}`);
-  }  // A post's documents, each a link to its file with its type and size, as Content Summary writes them (issue #45).
+  const image = '<img src="/_astro/soil.webp" srcset="/_astro/soil-360.webp 360w" sizes="14rem" width="1200" height="800" alt loading="lazy" decoding="async">';
+  const row = teaserRow(teaser, { date: new Date('2026-10-01T08:00:00Z'), pictures: true, dateText });
+  assert.equal(row, [
+    `<article class="kz-content-row" data-konzilo-image-ratio="3:2"><a class="kz-content-picture" href="/soil/" aria-hidden="true" tabindex="-1">${image}</a><div class="kz-content-body">`,
+    '<p class="kz-content-meta" data-konzilo-type="label" data-konzilo-meta="1" data-konzilo-separator="dot"><span class="kz-content-meta-item">Guides</span></p>',
+    '<h3 class="kz-content-heading" data-konzilo-type="heading-5"><a class="kz-content-link" href="/soil/">Know &lt;your&gt; soil</a></h3>',
+    '<p class="kz-content-meta" data-konzilo-type="label" data-konzilo-meta="2" data-konzilo-separator="dot"><span class="kz-content-meta-item" data-konzilo-meta-kind="date"><time datetime="2026-10-01T08:00:00.000Z">1 October 2026</time></span></p>',
+    '<p class="kz-content-text" data-konzilo-type="small">What lies below.</p></div></article>',
+  ].join(''));
+  assert.match(teaserRow({ ...teaser, picture: { ...picture, cover: true } }, { pictures: true, dateText }), /<a class="kz-content-picture"[^>]* data-konzilo-cover><img/);
+  assert.match(teaserRow({ ...teaser, href: null, picture: { ...picture, cover: true } }, { pictures: true, dateText }), /<div class="kz-content-picture" aria-hidden="true" data-konzilo-cover><img/);
+  assert.match(teaserRow({ ...teaser, picture: null }, { pictures: true, dateText }), /<div class="kz-content-picture" data-konzilo-placeholder aria-hidden="true"><\/div>/);
+  assert.doesNotMatch(teaserRow(teaser, { dateText }), /kz-content-picture|<time/);
   const documents = [{ href: '/documents/a.pdf', title: 'Prospectus <a>', type: 'PDF', size: '2.4\u00a0MB' }, { href: '/documents/b.pdf', title: 'Supplement', type: 'PDF', size: '0.8\u00a0MB' }];
-  const row = teaserRow({ ...teaser, documents }, { date, pictures: false, words });
-  assert.match(row, /kz-content-documents/);
-  assert.equal(same(row), same(await render('ContentRow', { ...parts, images: false, picture, documents })));
+  const drawn = teaserRow({ ...teaser, documents }, { dateText });
+  assert.deepEqual([...drawn.matchAll(/href="(\/documents\/[^"]+)"/g)].map(([, href]) => href), ['/documents/a.pdf', '/documents/b.pdf']);
+  assert.match(drawn, /Prospectus &lt;a>|Prospectus &lt;a&gt;/);
 });
 
 test('rows without pictures read no post\'s image, whose original Astro\'s build would keep wherever its address is read', async () => {
@@ -348,7 +348,7 @@ test('a post naming two documents is one row, with a link to each file under its
 
 test('with pictures, a post without a teaser picture takes its first document\'s cover, whole at its own proportions, and a post with neither the plate', async () => {
   const ctx = context();
-  const r = ctx.design.resolved;
+  const r = ctx.design;
   const pictured = report('annual-report', { headline: 'Annual report', date: new Date('2026-03-01T08:00:00Z'), image: { src: { name: 'harbour', width: 1200, height: 800 }, alt: 'A harbour' } }, [documentOf('annual-2025', 'Annual report 2025', '4.1 MB', cover('annual'))]);
   const bare = report('notice', { headline: 'A notice', date: new Date('2026-02-01T08:00:00Z') }, [documentOf('notice', 'Notice', '0.1 MB')]);
   const open = report('closed-issue', { headline: 'A closed issue', date: new Date('2025-11-01T08:00:00Z') }, [documentOf('closed', 'Prospectus', '1.0 MB', cover('closed'))], null);
@@ -433,16 +433,15 @@ test('group="year" groups only a list whose years each stand together, as a list
   assert.match(warned[0], /group="year".*ordered by date/);
 });
 
-test('a row\'s date is in the page\'s language, which a template gives designPage(), and words.date still overrides it', async () => {
+test('a row\'s date is in the page\'s language, which a template gives designPage()', async () => {
   const post = [report('a', { headline: 'a', date: new Date('2026-10-05T08:00:00Z') }, [])];
   const time = (html) => /<time [^>]*>([^<]+)<\/time>/.exec(html)[1];
   assert.equal(time(await presentationHtml('rows', { posts: post, options: {} }, context({ language: 'sv-SE' }), { getEntry })), '5 oktober 2026');
   assert.equal(time(await presentationHtml('rows', { posts: post, options: {} }, context({ language: 'de' }), { getEntry })), '5. Oktober 2026');
   // British English where it gives none, as before.
   assert.equal(time(await presentationHtml('rows', { posts: post, options: {} }, context(), { getEntry })), '5 October 2026');
-  assert.equal(time(await presentationHtml('rows', { posts: post, options: {} }, context({ language: 'sv-SE', words: { date: () => 'i höstas' } }), { getEntry })), 'i höstas');
   // A language no Intl knows stops the build, naming it.
-  assert.throws(() => context({ language: 'not a tag' }), /designPage\(\) takes the page's language as a language tag/);
+  assert.throws(() => context({ language: 'not a tag' }), /takes the page's language as a language tag, such as sv-SE, not "not a tag"/);
 });
 
 test('a row\'s date is the day in the site\'s time zone, which a template gives designPage(), and in UTC where it gives none', async () => {
@@ -454,8 +453,6 @@ test('a row\'s date is the day in the site\'s time zone, which a template gives 
   // In UTC where it gives none, as before.
   assert.deepEqual(time(await presentationHtml('rows', { posts: post, options: {} }, context(), { getEntry })), ['2026-11-04T23:30:00.000Z', '4 November 2026']);
   assert.deepEqual(time(await presentationHtml('rows', { posts: post, options: {} }, context({ language: 'sv-SE' }), { getEntry })), ['2026-11-04T23:30:00.000Z', '4 november 2026']);
-  // A site's own words.date still writes it.
-  assert.equal(time(await presentationHtml('rows', { posts: post, options: {} }, context({ timeZone: 'Europe/Stockholm', words: { date: () => 'i höstas' } }), { getEntry }))[1], 'i höstas');
   // A zone no Intl knows stops the build, naming it.
-  assert.throws(() => context({ timeZone: 'Europe/Nowhere' }), /designPage\(\) takes the site's time zone by its IANA name, such as Europe\/Stockholm, .*not "Europe\/Nowhere"/);
+  assert.throws(() => context({ timeZone: 'Europe/Nowhere' }), /takes the site's time zone by its IANA name, such as Europe\/Stockholm, .*not "Europe\/Nowhere"/);
 });

@@ -18,7 +18,7 @@ const TRAIL = [{ name: 'Home', href: '/' }, { name: 'Guides', href: '/guides/' }
 const context = ({ design, ...options } = {}) => pageContext({ title: 'Planning a garden', breadcrumbs: TRAIL, warn: () => {}, ...options, design: testDesign(design) });
 const tight = (html) => html.replace(/>\s+</g, '><').trim();
 const house = iconHtml('house', 'kz-breadcrumbs-house').replace(/>\s+</g, '><');
-const TRAIL_HTML = `<nav class="kz-breadcrumbs" aria-label="Breadcrumb" data-konzilo-type="small" data-konzilo-separator="slash" data-konzilo-home="word" data-konzilo-current="true" data-konzilo-narrow="trail"><ol role="list"><li><a href="/">${house}<span class="kz-breadcrumbs-label">Home</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><a href="/guides/"><span class="kz-breadcrumbs-label">Guides</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><span aria-current="page">Planning a garden</span></li></ol></nav>`;
+const TRAIL_HTML = `<nav class="kz-breadcrumbs" aria-label="Breadcrumbs" data-konzilo-type="small" data-konzilo-separator="slash" data-konzilo-home="word" data-konzilo-current="true" data-konzilo-narrow="trail"><ol role="list"><li><a href="/">${house}<span class="kz-breadcrumbs-label">Home</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><a href="/guides/"><span class="kz-breadcrumbs-label">Guides</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><span aria-current="page">Planning a garden</span></li></ol></nav>`;
 // A body as the core's Body draws it, with the package's components.
 const drawn = (markdown, ctx = context()) => renderBody(bodyHtml(markdown), ctx);
 
@@ -33,7 +33,7 @@ test('the title band is a section\'s head of its own: the trail, an eyebrow, the
 test('a term\'s opening names its taxonomy over its name and takes its description as the deck', () => {
   const term = { id: 'guides', collection: 'categories', data: { name: 'Guides', description: 'How to plan, plant and keep a garden.' } };
   assert.match(termOpening(context(), { term, surface: 'tint' }), /^<section class="kz-band kz-section" data-konzilo-surface="tint">.*<p class="kz-heading-group-eyebrow" data-konzilo-type="label">Category<\/p><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">Guides<\/h1><p class="kz-heading-group-deck" data-konzilo-type="lead">How to plan, plant and keep a garden\.<\/p>/s);
-  assert.match(termOpening(context({ words: { taxonomies: { topics: 'Ämne' } } }), { term: { ...term, collection: 'topics' } }), /data-konzilo-type="label">Ämne</);
+  assert.match(termOpening(context({ language: 'sv-SE' }), { term: { ...term, collection: 'topics' } }), /data-konzilo-type="label">Ämne</);
   assert.match(termOpening(context(), { term: { ...term, collection: 'regions' } }), /data-konzilo-type="label">Regions</);
   assert.match(termOpening(context(), { term, taxonomy: 'authors', eyebrow: 'Writer' }), /data-konzilo-type="label">Writer</);
 });
@@ -242,7 +242,7 @@ test('an article\'s opening is a Hero of its main image, its headline in three p
   const picture = { src: '/_astro/soil.webp', srcset: '/_astro/soil-800.webp 800w', sizes: '100vw', width: 1600, height: 1000, alt: 'A spade in soil' };
   const beside = tight(articleOpening(context({ design: { hero: { picture: 'end', surface: 'none' } } }), { data, eyebrow: 'Guides', picture, metaLine: [{ text: 'Guides', variable: 'category', url: '/category/guides/', datetime: null }], topics: [], after: '<p class="kz-fine-print" data-konzilo-type="small">A note.</p>' }));
   assert.equal(beside, [
-    '<section class="kz-band kz-hero kz-article-opening" data-konzilo-picture="end" data-konzilo-height="half" data-konzilo-place="bottom"><div class="kz-band-content kz-hero-content"><div class="kz-hero-text">',
+    '<section class="kz-band kz-hero kz-article-opening" data-konzilo-picture="end" data-konzilo-height="two-thirds" data-konzilo-place="bottom"><div class="kz-band-content kz-hero-content"><div class="kz-hero-text">',
     TRAIL_HTML,
     '<hgroup class="kz-heading-group"><p class="kz-heading-group-eyebrow" data-konzilo-type="label">Guides</p><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">Know your soil</h1><p class="kz-heading-group-subheadline">What lies below</p><p class="kz-heading-group-deck" data-konzilo-type="lead">Dig first, plant later.</p></hgroup>',
     '<p class="kz-article-meta" data-konzilo-type="small"><span class="kz-article-line"><a class="kz-article-category" href="/category/guides/">Guides</a></span></p>',
@@ -289,18 +289,18 @@ That the **soil** was dry.
   // Fewer than two stops make no menu; a type's own Aside stands in its place; the menu's label is the site's word.
   assert.doesNotMatch(articleBody(drawn('## One\n\nWords.', ctx), ctx), /kz-reading-area-aside/);
   assert.match(articleBody(body, ctx, { aside: '<aside class="kz-aside-block">Facts</aside>' }), /<div class="kz-reading-area-aside"><aside class="kz-aside-block">Facts<\/aside><\/div>/);
-  assert.match(articleBody(body, context({ words: { articleMenu: 'I artikeln' } })), />I artikeln</);
+  assert.match(articleBody(body, context({ language: 'sv-SE' })), />I den här artikeln</);
   assert.doesNotMatch(articleBody(body, ctx, { menu: false }), /kz-toc/);
 });
 
-test('"Read more" is a section of teasers under a heading and a lone main action, on its Surface, and nothing without teasers', () => {
+test('the recommended reading is a section of teasers under a heading and a lone main action, on its Surface, and nothing without teasers', () => {
   const teasers = [{ href: '/a/', headline: 'One', text: 'Its text.', label: 'Guides', picture: null, terms: {} }];
   assert.equal(tight(readMore(context(), { teasers, more: { label: 'More articles', href: '/articles/' }, surface: 'raised' })), [
-    '<section class="kz-band kz-section" data-konzilo-surface="raised"><div class="kz-band-content"><header class="kz-section-head"><hgroup class="kz-heading-group"><h2 class="kz-heading-group-heading" data-konzilo-type="heading-2">Read more</h2></hgroup></header>',
+    '<section class="kz-band kz-section" data-konzilo-surface="raised"><div class="kz-band-content"><header class="kz-section-head"><hgroup class="kz-heading-group"><h2 class="kz-heading-group-heading" data-konzilo-type="heading-2">Recommended reading</h2></hgroup></header>',
     '<div class="kz-section-body kz-body-text"><div class="kz-card-grid kz-cards"><article class="kz-card" data-konzilo-surface="page"><p class="kz-card-eyebrow" data-konzilo-type="label">Guides</p><h3 class="kz-card-heading" data-konzilo-type="heading-5"><a class="kz-card-link" href="/a/">One</a></h3><p class="kz-card-text" data-konzilo-type="small">Its text.</p></article></div>',
     '<ul class="kz-actions" role="list"><li><a class="kz-action" href="/articles/" data-konzilo-main-action>More articles</a></li></ul></div></div></section>',
   ].join(''));
-  assert.match(readMore(context({ words: { readMore: 'Läs mer' } }), { teasers }), /<h2[^>]*>Läs mer<\/h2>.*<article class="kz-card" data-konzilo-surface="raised">/s);
+  assert.match(readMore(context({ texts: { recommendedReading: 'Läs mer' } }), { teasers }), /<h2[^>]*>Läs mer<\/h2>.*<article class="kz-card" data-konzilo-surface="raised">/s);
   assert.equal(readMore(context(), { teasers: [] }), '');
 });
 
@@ -318,8 +318,8 @@ test('the parts\' components draw what the parts draw, from the page\'s context 
   await assert.rejects(render('page-parts/TitleBand', {}, undefined, { locals: {} }), /designPage/);
 });
 
-test('every part is a component of its own, as the package exports them', () => {
-  const files = readdirSync(new URL('../src/page-parts/', import.meta.url)).filter((name) => name.endsWith('.astro')).map((name) => name.replace(/\.astro$/, ''));
+test('every part is a component of its own', () => {
+  const files = readdirSync(new URL('../src/astro/page-parts/', import.meta.url)).filter((name) => name.endsWith('.astro')).map((name) => name.replace(/\.astro$/, ''));
   assert.deepEqual(files.sort(), [...PARTS].sort());
 });
 
@@ -474,21 +474,14 @@ test('a body with two or more tables with a head row writes the script that line
   assert.equal(scripts(pageBody(`${box(true)}${box(false)}`, context(), { title: false })).length, 0, 'nor one with a head row and one without');
 });
 
-test('a body whose part, or a Table, holds the script already still gets it after its last table where a later run follows (issue #71)', () => {
-  const box = () => '<div class="kz-table"><table><thead><tr><th>Item</th><th>Price</th></tr></thead><tbody><tr><td>Stool</td><td>90</td></tr></tbody></table></div>';
-  const component = `<div class="kz-table-scroll" tabindex="0" role="region" aria-label="Prices"><table class="kz-library-table"><thead><tr><th>Item</th><th>Price</th></tr></thead><tbody><tr><td>Chair</td><td>80</td></tr></tbody></table><script data-konzilo-table-runs>${tableRunsScript}</script></div>`;
+test('a body whose part holds the script already still gets it after its last table where a later run follows', () => {
+  const box = '<div class="kz-table"><table><thead><tr><th>Item</th><th>Price</th></tr></thead><tbody><tr><td>Stool</td><td>90</td></tr></tbody></table></div>';
   const ends = (html) => /<\/table><\/div><script data-konzilo-table-runs>[^]*?<\/script>(?:\s*<\/div>)*\s*(?:<\/section>\s*)*$/.test(html.trim());
-  // A Table before a run of the core's tables: the Table's own script runs before them.
-  const afterTable = pageBody(`${component}<h2>More</h2>${box()}${box()}`, context(), { title: false });
-  assert.ok(ends(afterTable), 'after the core\'s run that follows a Table');
-  // A section that wrote it for its own run, and a run of the core's tables after that section.
-  const afterSection = pageBody(`${section({ heading: 'One', body: `${box()}${box()}` })}<h2>Two</h2>${box()}${box()}`, context(), { title: false });
+  // A section that wrote it for its own run, and a run of tables after that section.
+  const afterSection = pageBody(`${section({ heading: 'One', body: `${box}${box}` })}<h2>Two</h2>${box}${box}`, context(), { title: false });
   assert.equal([...afterSection.matchAll(/data-konzilo-table-runs/g)].length, 2, 'the section\'s, and one after the later run');
   assert.ok(ends(afterSection), 'after the later run');
   // Written again, the same body takes no second script.
-  const once = withTableRuns(`${box()}${box()}`);
+  const once = withTableRuns(`${box}${box}`);
   assert.equal(withTableRuns(once), once);
-  // A Table and one of the core's tables make a run of two: the core's, last, gets the script after it.
-  assert.ok(ends(withTableRuns(`${component}${box()}`)), 'a Table, then a core table');
-  assert.equal(withTableRuns(`${box()}${component}`), `${box()}${component}`, 'a core table, then a Table, whose own script comes last');
 });
