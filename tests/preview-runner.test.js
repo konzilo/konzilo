@@ -2,9 +2,10 @@
 // content folder, and what comes back to the pane.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
 import { parse } from 'yaml';
@@ -1055,6 +1056,63 @@ describe('a run stopped before every master is made', () => {
     assert.deepEqual(readdirSync(join(content, 'media')).sort(), STEMS.map(nameOf).sort());
     assert.deepEqual(readdirSync(join(content, 'pages')).sort(), STEMS.map((stem) => `${stem}.md`).sort());
     assert.equal((await sharp(readFileSync(join(content, 'media', nameOf('three')))).stats()).isOpaque, true, 'and whole');
+  });
+
+  // A server that lost its power as a master was written may have left it under its own name, empty
+  // or cut, where nothing had put it on the disk first. The logo's master is one the run writes with
+  // the content files, and not as it is made.
+  const withLogo = { ...Object.fromEntries(STEMS.map(page)), 'settings.json': JSON.stringify({ title: 'A site', logo: { src: '/media/one.png', alt: 'A logo' } }) };
+  const logo = () => `logo-${shortHash(pictures.get('one'))}.webp`;
+
+  test('makes a master again that stands there empty or cut, puts it in its place whole, and goes on', async () => {
+    const content = makeFolder();
+    await previewOver(content, { files: withLogo }).show(null);
+    const names = [...STEMS.map(nameOf), logo()].sort();
+    assert.deepEqual(inMedia(content), names);
+    const whole = new Map(names.map((name) => [name, readFileSync(join(content, 'media', name))]));
+    for (const cut of [(bytes) => bytes.subarray(0, 0), (bytes) => bytes.subarray(0, bytes.length >> 1), (bytes) => bytes.subarray(0, -1)]) {
+      for (const [name, bytes] of whole) writeFileSync(join(content, 'media', name), cut(bytes));
+      // Whoever opened a file goes on with it as it was, since another is put in its place, whole.
+      const open = names.map((name) => [name, openSync(join(content, 'media', name), 'r')]);
+      const making = [];
+      await previewOver(content, { files: withLogo, making }).show(null);
+      assert.deepEqual(making, STEMS.map((stem) => `media/${stem}.png`), 'each is made again, once');
+      for (const [name, file] of open) {
+        assert.ok(readFileSync(join(content, 'media', name)).equals(whole.get(name)), `${name} is whole`);
+        assert.ok(readFileSync(file).equals(cut(whole.get(name))), `${name} was never written over`);
+        closeSync(file);
+      }
+    }
+    const making = [];
+    await previewOver(content, { files: withLogo, making }).show(null);
+    assert.deepEqual(making, [], 'and stays');
+  });
+
+  test('has the disk hold each master whole before it has its name, whichever run writes it', async (t) => {
+    const flushed = new Map();
+    const { writeFileSync: write, renameSync: rename } = fs;
+    t.after(() => {
+      Object.assign(fs, { writeFileSync: write, renameSync: rename });
+      syncBuiltinESMExports();
+    });
+    fs.writeFileSync = (path, bytes, options) => {
+      flushed.set(path, options?.flush === true);
+      return write(path, bytes, options);
+    };
+    const named = new Map();
+    fs.renameSync = (from, to) => {
+      named.set(basename(to), flushed.get(from));
+      return rename(from, to);
+    };
+    syncBuiltinESMExports();
+    const content = makeFolder();
+    const ahead = sourcePost({ title: 'four', status: 'scheduled', date: '2099-03-01T09:00:00Z', image: { src: '/media/four.png', alt: 'A picture' } }, 'Words.');
+    const preview = previewOver(content, { files: { ...withLogo, 'pages/four.md': ahead } });
+    await preview.show(null);
+    await preview.show('2099-03-01T09:00:00Z');
+    const names = [...STEMS.map(nameOf), logo()].sort();
+    assert.deepEqual(inMedia(content), names);
+    assert.deepEqual(Object.fromEntries(names.map((name) => [name, named.get(name)])), Object.fromEntries(names.map((name) => [name, true])));
   });
 
   test('keeps no master that no post names once the next run is over', async () => {

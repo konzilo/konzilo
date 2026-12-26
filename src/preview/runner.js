@@ -531,7 +531,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
         return { changed: false };
       }
       for (const { path } of result.files) if (path.startsWith('media/')) shownImages.add(path);
-      const { written, removed } = writeContent(content, site, { ...result, keep: [...new Set([...result.keep, ...shownImages])] });
+      const { written, removed } = writeContent(content, site, { ...result, keep: [...new Set([...result.keep, ...shownImages])] }, { mastersOnDisk: true });
       held = { key, version };
       return { changed: [...written, ...removed].some((path) => path !== POST_IDS_FILE) };
     }),

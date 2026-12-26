@@ -3,7 +3,7 @@
 // through this, so that a file that has not changed keeps its bytes and its time.
 
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { DATASETS_FOLDER } from '../format/datasets.js';
 import { documentOfAddress, DOCUMENTS_FOLDER, factsFile, ORIGINAL_FOLDERS, readFacts } from '../format/documents.js';
@@ -96,8 +96,11 @@ export function keepMaster(content, { path, contents, ...facts }) {
 // has, which is never read to see; and a file that has not changed is not touched, so that a
 // content repository's history, and a dev server's reloads, change only where the content does.
 // A file's contents may be a function that reads them, as a document's is, which is called only
-// to write it. Each file is written whole and then put in place (replaceFile()).
-export function writeContent(content, site, result) {
+// to write it. Each file is written whole and then put in place (replaceFile()). `mastersOnDisk`:
+// that the disk has each master before it has its name, as keepMaster() writes one, and that a
+// master already there with another size than its own, empty or cut as the server lost its power, is
+// put in place again.
+export function writeContent(content, site, result, { mastersOnDisk = false } = {}) {
   const media = join(content, MEDIA_FOLDER);
   const terms = Object.values(site.taxonomies).flatMap((taxonomy) => owned(content, taxonomy.collection, '.json'));
   const pictures = walk(media).map((path) => relative(content, path)).filter((path) => /\.(?:webp|svg)$/.test(path));
@@ -112,11 +115,12 @@ export function writeContent(content, site, result) {
   for (const { path, contents } of result.files) {
     const target = join(content, path);
     if (same.has(path)) continue;
-    if (existsSync(target) && path.startsWith(`${MEDIA_FOLDER}/`)) continue;
+    const master = path.startsWith(`${MEDIA_FOLDER}/`);
+    if (master && existsSync(target) && !(mastersOnDisk && statSync(target).size !== contents.length)) continue;
     const bytes = Buffer.from(typeof contents === 'function' ? contents() : contents);
     if (existsSync(target) && readFileSync(target).equals(bytes)) continue;
     mkdirSync(dirname(target), { recursive: true });
-    replaceFile(target, bytes);
+    replaceFile(target, bytes, { onDisk: master && mastersOnDisk });
     written.push(path);
   }
   for (const path of removed) {

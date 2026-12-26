@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { describe, test } from 'node:test';
-import { imagesFrom, mastersAtOnce, namedOriginals, originalFacts, svgMaster } from '../src/intake/images.js';
+import { imagesFrom, isWholeMaster, mastersAtOnce, namedOriginals, originalFacts, svgMaster } from '../src/intake/images.js';
 import { svgProblem } from '../src/intake/svg.js';
 import { isLosslessWebp } from '../src/format/originals.js';
 import { CATALOGUES } from '../src/catalogues.js';
@@ -136,6 +136,7 @@ describe('a raster original', () => {
       original('media/drawing.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="4" height="4"/></svg>')),
       original('media/second.png', given.second),
     ], new Map([[`there-${digits}.webp`, there]]), { made: async (one) => {
+      // Longer than reading the next original takes, were it not waited for.
       await new Promise((go) => setTimeout(go, 5));
       told.push(one);
       met.push(`made ${one.path}`);
@@ -144,6 +145,36 @@ describe('a raster original', () => {
     for (const { path, ...one } of told) {
       const { hash, extension, contents } = images(path);
       assert.deepEqual(one, { hash, extension, contents }, path);
+    }
+  });
+
+  test('a master already there that is not whole is made again and told of, once, and one that is whole is not', async () => {
+    const originals = {
+      'media/raster.png': await picture({ width: 310, format: 'png' }).toBuffer(),
+      'media/drawing.svg': Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><g><rect width="4" height="4"/><path d="M1 1h4"/></g></svg>'),
+      'media/empty.svg': Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="12"/>'),
+    };
+    const given = Object.entries(originals).map(([path, contents]) => ({ path, contents }));
+    const run = async (masters) => {
+      const told = [];
+      const images = await imagesFrom(given, masters, { made: async ({ path }) => told.push(path) });
+      return { told, images };
+    };
+    const first = await run(new Map());
+    const whole = new Map(given.map(({ path }) => {
+      const { hash, extension, contents } = first.images(path);
+      return [path, [`a-${hash.slice(0, 10)}.${extension}`, contents]];
+    }));
+    assert.deepEqual((await run(new Map(whole.values()))).told, []);
+    for (const [path, [name, contents]] of whole) {
+      assert.equal(isWholeMaster(contents), true, path);
+      for (const length of [0, 7, contents.length >> 1, contents.length - 1]) {
+        const cut = contents.subarray(0, length);
+        assert.equal(isWholeMaster(cut), false, `${path}, ${length} bytes`);
+        const { told, images } = await run(new Map([...whole.values(), [name, cut]]));
+        assert.deepEqual(told, [path], `${length} bytes`);
+        assert.ok(images(path).contents.equals(contents), `${path}, ${length} bytes`);
+      }
     }
   });
 
