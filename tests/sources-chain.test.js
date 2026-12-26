@@ -4,7 +4,8 @@
 // what that run removes (ADR 0028, ADR 0079). A run is counted by what the site shows, so that one
 // made while an earlier removal waits for Forgejo to name its push, or is refused, is held where the
 // two together take most, and the guard then stops no build on them; and by what a build under way
-// brings to the site, also where that build takes longer than the run waits for it.
+// brings to the site, also where that build takes longer than the run waits for it. A post the source
+// dates ahead leaves the site until then, and is counted with those it withdraws.
 
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
@@ -763,6 +764,7 @@ describe('a removal made while an earlier one has not reached the site', () => {
     await confirmedOnly(site);
     await site.buildDuring(async () => {}, { longer: true, fails: true });
     assert.deepEqual(await site.run(giving(release('r7'))), { held: null, wrote: true, failure: null });
+    await small(site, dating('2099-02-01T07:00:00Z', 'r1', 'r2', 'r3', 'r4'));
     const { stopped } = await site.build();
     assert.deepEqual([stopped, site.published().length], [null, 3]);
   }));

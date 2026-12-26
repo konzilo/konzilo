@@ -1222,7 +1222,7 @@
   "sources.runNotAsked": "Gick inte att köra den just nu.",
   "sources.runBroke": "Körningen avbröts innan den var klar. Tjänstens logg säger varför.",
   "sources.held": "Tillbakahållen",
-  "sources.heldAt": "En körning {at} hålls tillbaka, eftersom det mesta av det som datakällan skrev skulle försvinna från webbplatsen. Inget av den skrivs förrän en Admin bekräftar den.",
+  "sources.heldAt": "En körning {at} hålls tillbaka, eftersom det mesta av det som datakällan skrev skulle försvinna från webbplatsen. Inget av körningen skrivs förrän en Admin bekräftar den.",
   "sources.heldPosts.one": "Den skulle ta bort {count} av datakällans {number} inlägg från webbplatsen:",
   "sources.heldPosts.other": "Den skulle ta bort {count} av datakällans {number} inlägg från webbplatsen:",
   "sources.heldWithdrawnPost": "”{title}” har dragits tillbaka.",

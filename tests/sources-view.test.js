@@ -1,6 +1,6 @@
 // The editor's *Sources* page as it is drawn, on a React of a few lines: a run held back says what
-// it would take off the site, and how much of that went before the run while the site still shows it
-// (ADR 0028). What the page asks of the service is proved in sources-client.test.js.
+// it would take off the site, of each post whether it has been withdrawn or dated ahead, and how
+// much of that went before the run while the site still shows it (ADR 0028). What the page asks of the service is proved in sources-client.test.js.
 
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
