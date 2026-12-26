@@ -15,6 +15,7 @@ import { previewGate } from '../src/preview/gate.js';
 import { ENGINES } from './lib/editor.js';
 import { framesWhile, isBlank } from './lib/frames.js';
 import { runnerStandIn } from './lib/runner.js';
+import { until } from './lib/waits.js';
 
 const listen = (server) => new Promise((resolve) => {
   server.listen(0, '127.0.0.1', () => resolve(server.address().port));
@@ -471,10 +472,7 @@ describe('a page in the preview\'s pane', () => {
           });
           await settled();
           await settled();
-          for (const deadline = Date.now() + 10_000; await inFrame(() => location.search).catch(() => null) !== '?at=new';) {
-            assert.ok(Date.now() < deadline, 'the page at the new address never showed');
-            await page.waitForTimeout(50);
-          }
+          await until('the page at the new address', async () => await inFrame(() => location.search).catch(() => null) === '?at=new', { within: 10_000, every: 50 });
           await frame().locator('h1', { hasText: 'Held' }).waitFor();
           went = await page.evaluate(() => window.went);
           if (engine !== 'chromium') break;

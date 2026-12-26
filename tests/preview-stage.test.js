@@ -16,13 +16,13 @@ const tick = (ms = 5) => new Promise((resolve) => {
 function made({ hold = 50, fails = () => false } = {}) {
   const log = [];
   let held = null;
-  const named = (moment, coming = null) => `${moment ?? 'now'}${coming === null ? '' : ` with ${coming}`}`;
+  const named = (moment, coming = null, staying = null) => `${moment ?? 'now'}${coming === null ? '' : ` with ${coming}`}${staying === null ? '' : ` where ${staying} stays`}`;
   const runner = {
-    shows: (moment, coming) => held === named(moment, coming),
-    show: async (moment, coming) => {
-      if (fails(moment)) throw new Error('it broke');
-      log.push(`show ${named(moment, coming)}`);
-      held = named(moment, coming);
+    shows: (...scene) => held === named(...scene),
+    show: async (...scene) => {
+      if (fails(scene[0])) throw new Error('it broke');
+      log.push(`show ${named(...scene)}`);
+      held = named(...scene);
       return { changed: true };
     },
   };
@@ -81,6 +81,15 @@ describe('the stage', () => {
     later.end();
     assert.deepEqual(await Promise.all(all), ['one', 'two', 'later']);
     assert.deepEqual(log, ['one begins', 'two begins', 'one ends', 'two ends', 'show 2099-01-01T00:00:00Z', 'reloaded', 'later begins', 'later ends']);
+  });
+
+  test('shows a moment with a page that stays apart from the moment without it', async () => {
+    const { stage, log } = made();
+    await stage.at(null, async () => log.push('a tab'));
+    assert.equal(stage.ready(null, null, 'pages/a.md'), false);
+    await stage.at(null, async () => log.push('the pane'), null, 'pages/a.md');
+    assert.deepEqual([stage.ready(null, null, 'pages/a.md'), stage.ready(null)], [true, false]);
+    assert.deepEqual(log, ['show now', 'reloaded', 'a tab', 'show now where pages/a.md stays', 'reloaded', 'the pane']);
   });
 
   test('takes what is asked in turn, so that a moment asked for later waits for the one asked for first', async () => {

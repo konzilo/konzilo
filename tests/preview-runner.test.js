@@ -538,7 +538,14 @@ describe('the runs', () => {
     const CHRISTMAS = '2026-12-24T09:00:00Z';
     const LATER = '2027-02-01T10:00:00Z';
     const ahead = (more = {}) => ({ path: 'pages/ahead.md', fields: { title: 'Ahead', status: 'scheduled', date: CHRISTMAS, ...more } });
-    const at = (moment) => ({ moment, coming: null });
+    const at = (moment, staying = null) => ({ moment, coming: null, staying });
+    // The content folder made to show what the frame of the pane whose address names `moment` is
+    // shown.
+    const showInFrame = async (preview, address, moment) => {
+      const scene = await preview.pane(address, moment);
+      return preview.show(scene.moment, scene.coming, scene.staying);
+    };
+    const REFUSED = { title: 'A <b>bold</b> title', slug: 'ahead' };
 
     test('is known by the address and the moment it was given, with the moment its post goes out as its draft now stands', async () => {
       const preview = runner();
@@ -622,10 +629,10 @@ describe('the runs', () => {
         const answered = await preview.take(draft);
         assert.ok(answered.refusals.length > 0, what);
         assert.deepEqual([answered.address, answered.moment, answered.due], ['/pages/ahead/', CHRISTMAS, due], what);
-        assert.deepEqual(await preview.pane('/pages/ahead/', CHRISTMAS), at(CHRISTMAS), what);
+        assert.deepEqual(await preview.pane('/pages/ahead/', CHRISTMAS), at(CHRISTMAS, 'pages/ahead.md'), what);
         // Another form's draft has every moment run again.
         await preview.take({ path: 'pages/beside.md', fields: { title: `Beside, ${what}`, status: 'draft' } });
-        await preview.show(CHRISTMAS);
+        await showInFrame(preview, '/pages/ahead/', CHRISTMAS);
         assert.match(read('pages/ahead.md'), /Good words\./, what);
         await preview.show(null);
         assert.equal(existsSync(join(content, 'pages/ahead.md')), false, `${what}, and nowhere else`);
@@ -644,8 +651,50 @@ describe('the runs', () => {
       await preview.show(null);
       const { address, moment, refusals } = await preview.take({ path: 'pages/live.md', fields: { title: 'A <b>bold</b> title', slug: 'live', status: 'scheduled', date: LATER } });
       assert.deepEqual([address, refusals.length > 0], ['/pages/live/', true]);
-      await preview.show(moment);
+      await showInFrame(preview, address, moment);
       assert.match(read('pages/live.md'), /Good words\./);
+    });
+
+    // A tab says why a refused draft has no page (ADR 0032): the page that stays is the pane's alone.
+    test('stays in its pane alone: a tab is told that the draft is refused, and the timeline has the moment it names', async () => {
+      const refusedAt = (preview, moment) => preview.at('/pages/ahead/', moment)?.refusals.length > 0;
+      const preview = runner();
+      await preview.take(ahead({ status: 'draft', date: undefined, body: 'Good words.' }));
+      const { address, moment, due } = await preview.take(ahead({ ...REFUSED, date: LATER }));
+      assert.deepEqual([address, moment, due], ['/pages/ahead/', null, LATER]);
+      assert.deepEqual(preview.timeline().map(({ at: one }) => one), [null, LATER]);
+      await preview.prepare(LATER);
+      assert.equal(refusedAt(preview, LATER), true, 'at the moment the link leads to');
+      await preview.show(null);
+      assert.equal(existsSync(join(content, 'pages/ahead.md')), false, 'and now has no page of it');
+      await showInFrame(preview, address, moment);
+      assert.match(read('pages/ahead.md'), /Good words\./, 'but in the pane');
+    });
+
+    test('stays in its pane alone where another post goes out at the moment it had', async () => {
+      files['pages/beside.md'] = sourcePost({ title: 'Beside', status: 'scheduled', date: CHRISTMAS }, 'Words.');
+      const preview = runner();
+      await preview.take(ahead({ body: 'Good words.' }));
+      const { address, moment } = await preview.take(ahead({ date: undefined }));
+      assert.deepEqual([address, moment], ['/pages/ahead/', CHRISTMAS]);
+      await preview.prepare(CHRISTMAS);
+      assert.ok(preview.at('/pages/ahead/', CHRISTMAS)?.refusals.length > 0, 'a tab at that moment');
+      await showInFrame(preview, address, moment);
+      assert.match(read('pages/ahead.md'), /Good words\./);
+    });
+
+    test('takes its address from no other post, which goes out there by itself', async () => {
+      const preview = runner();
+      const other = (more = {}) => ({ path: 'pages/other.md', fields: { title: 'Ahead', status: 'scheduled', date: CHRISTMAS, body: 'Other words.', ...more } });
+      await preview.take(ahead({ body: 'Good words.' }));
+      await preview.take(ahead({ date: undefined }));
+      assert.deepEqual(await preview.take(other()), { address: '/pages/ahead/', refusals: [], moment: CHRISTMAS });
+      await showInFrame(preview, '/pages/ahead/', CHRISTMAS);
+      assert.match(read('pages/ahead.md'), /Other words\./);
+      const again = await preview.take(ahead({ date: undefined, body: 'Later words.' }));
+      assert.deepEqual([again.address, again.moment], ['/pages/ahead/', CHRISTMAS]);
+      await showInFrame(preview, '/pages/ahead/', CHRISTMAS);
+      assert.match(read('pages/ahead.md'), /Good words\./);
     });
 
     test('stays while its draft is refused at the same moment, whatever moment is shown in between', async () => {
@@ -657,6 +706,50 @@ describe('the runs', () => {
       await preview.show(null);
       await preview.show(CHRISTMAS);
       assert.match(read('pages/ahead.md'), /Good words\./);
+    });
+
+    // The gate keeps a page it has drawn by its run's version, so two that differ have one each.
+    test('is the last good one, not one before it, where its draft is refused, right, and refused again', async () => {
+      for (const [when, given, shownAt] of [['scheduled', {}, CHRISTMAS], ['now', { status: 'draft', date: undefined }, null]]) {
+        const preview = runner();
+        const versions = [];
+        for (const words of ['First words.', 'Second words.']) {
+          await preview.take(ahead({ ...given, body: words }));
+          await showInFrame(preview, '/pages/ahead/', shownAt);
+          await preview.take(ahead({ ...given, ...REFUSED, body: words }));
+          versions.push(await preview.prepare(shownAt));
+          await preview.show(shownAt === null ? CHRISTMAS : null);
+          await showInFrame(preview, '/pages/ahead/', shownAt);
+          assert.match(read('pages/ahead.md'), new RegExp(words), when);
+        }
+        assert.notEqual(versions[0], versions[1], when);
+      }
+    });
+
+    // What a form holds of an image not saved yet comes with each draft, and with no other.
+    test('keeps the unsaved images it shows once its form has them no more, the latest forms\' up to a bound', async () => {
+      const image = (name, bytes = 1) => ({ name, data: Buffer.alloc(bytes, name).toString('base64') });
+      const showing = (name) => ({ image: { src: `/media/${name}`, alt: 'A picture' } });
+      const preview = runner();
+      await preview.take({ ...ahead(showing('one.png')), images: [image('one.png')] });
+      await preview.take({ ...ahead({ ...showing('one.png'), date: undefined }), images: [image('one.png')] });
+      await preview.take({ ...ahead({ ...showing('two.png'), date: undefined }), images: [image('two.png')] });
+      assert.deepEqual(imageRuns.at(-1).toSorted(), ['media/one.png', 'media/two.png']);
+      await preview.take({ ...ahead({ ...showing('two.png'), date: LATER }), images: [image('two.png')] });
+      await preview.take(ahead({ date: LATER }));
+      assert.equal(imageRuns.at(-1).includes('media/one.png'), false, 'let go once the draft has gone through');
+
+      // Three forms, each with a photograph of 30 MB taken out while its date is cleared.
+      const forms = ['first', 'second', 'third'].map((name) => (fields) => ({ path: `pages/${name}.md`, fields: { title: name, status: 'scheduled', date: CHRISTMAS, ...fields } }));
+      for (const [at, form] of forms.entries()) {
+        moment = `2026-11-03T12:0${at + 1}:00Z`;
+        const { name } = image(`${at}.png`);
+        const images = [image(name, 30 * 1024 * 1024)];
+        await preview.take({ ...form(showing(name)), images });
+        await preview.take({ ...form({ ...showing(name), date: undefined }), images });
+        await preview.take(form({ date: undefined }));
+      }
+      assert.deepEqual(imageRuns.at(-1).toSorted(), ['media/1.png', 'media/2.png']);
     });
 
     test('is none where its draft has been refused from the first', async () => {
@@ -1077,6 +1170,28 @@ describe('an unsaved image, through the real seam', () => {
     assert.deepEqual(await preview.show(null), { changed: true });
     assert.doesNotMatch(readFileSync(join(content, 'pages/one.md'), 'utf8'), /media\//);
     assert.ok(existsSync(join(content, 'media', master)), 'the picture stays');
+  });
+
+  // A form that is refused, such as one whose date is cleared, keeps its last good page, whatever
+  // is done to its image meanwhile.
+  test('stays on the last good page of a refused draft that has it no more', async () => {
+    const DATE = '2099-03-01T09:00:00Z';
+    const other = (await sharp({ create: { width: 60, height: 40, channels: 3, background: '#a33' } }).png().toBuffer()).toString('base64');
+    for (const [what, more, images] of [['taken out', {}, []], ['changed', { image: { src: '/media/other.png', alt: 'Another' } }, [{ name: 'other.png', data: other }]]]) {
+      const content = makeFolder();
+      const preview = previewRunner({ site, content, source: sourceOf() });
+      const path = 'pages/one.md';
+      const first = { ...fields('/media/new.png'), status: 'scheduled' };
+      const given = [{ name: 'new.png', data: PNG.toString('base64') }];
+      await preview.take({ path, fields: { ...first, date: DATE }, images: given });
+      await preview.take({ path, fields: first, images: given });
+      const { image: _image, ...without } = first;
+      const { address, moment, due } = await preview.take({ path, fields: { ...without, ...more }, images });
+      assert.deepEqual([address, moment, due], ['/pages/one/', DATE, null], what);
+      const scene = await preview.pane(address, moment);
+      await preview.show(scene.moment, scene.coming, scene.staying);
+      assert.match(readFileSync(join(content, 'pages/one.md'), 'utf8'), /media\/new-[0-9a-f]{10}\.webp/, what);
+    }
   });
 
   test('an SVG with a script is refused here as at a save', async () => {

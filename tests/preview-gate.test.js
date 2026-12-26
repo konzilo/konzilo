@@ -99,16 +99,19 @@ describe('the preview\'s gate', () => {
   let versions;
   let shownAt;
   let draftAt;
+  // What an answer to a draft whose last good page stays says too, `due` (ADR 0032).
+  let draftStays;
   // The address a draft's page is answered with, and the source files the runner holds, one of
   // which an address may ask for as its post (ADR 0098).
   let draftAddress;
   let sourceFiles;
-  // What the runner knows each page in a pane by, by its address and the moment it names, null where it breaks; the one moment
-  // each page is there at, by its path; and what happens before a moment is next shown, or null.
+  // What the runner knows each page in a pane by, by its address and the moment it names, null where
+  // it breaks; the one moment each page is there at, by its path; and what happens before a moment
+  // is next shown, or null.
   let panes;
   let onlyAt;
   let beforeShown;
-  const sceneOf = (moment, coming) => `${moment ?? 'now'}${coming === null ? '' : ` with ${coming}`}`;
+  const sceneOf = (moment, coming, staying = null) => `${moment ?? 'now'}${coming === null ? '' : ` with ${coming}`}${staying === null ? '' : ` where ${staying} stays`}`;
   // What every moment's version is where `versions` names none: one of each test's own, since a
   // page drawn at a version is kept across tests.
   let base;
@@ -169,13 +172,13 @@ describe('the preview\'s gate', () => {
         outgoing.writeHead(incoming.url === '/gone/' ? 410 : 404);
         return outgoing.end('no such page');
       }
-      // A page that says which moment the content folder shows as it is drawn.
-      // One that is there at one moment alone is not found at any other.
+      // A page that is there at one moment alone is not found at any other.
       const there = onlyAt[incoming.url];
       if (there !== undefined && !held.startsWith(`${there ?? 'now'}@`)) {
         outgoing.writeHead(404, { 'Content-Type': 'text/html' });
         return outgoing.end(A_PAGE);
       }
+      // A page that says which moment the content folder shows as it is drawn.
       if (incoming.url.startsWith('/moment/') || there !== undefined) {
         outgoing.writeHead(200, { 'Content-Type': 'text/html' });
         return outgoing.end(`<!doctype html><html><head><title>A moment</title></head><body><p>at ${held}</p></body></html>`);
@@ -240,7 +243,7 @@ describe('the preview\'s gate', () => {
         take: async (draft) => {
           if (takeFails) throw new Error('broke');
           taken.push(draft);
-          return { address: draftAddress, refusals: [], moment: draftAt };
+          return { address: draftAddress, refusals: [], moment: draftAt, ...draftStays };
         },
         timeline: () => [{ at: null, posts: [] }, ...timeline],
         waiting: () => waiting,
@@ -248,23 +251,24 @@ describe('the preview\'s gate', () => {
         coming: (file) => (sourceFiles.includes(`${file}.md`) ? `${file}.md` : null),
         prepare: async (moment) => versions[moment ?? 'now'] ?? base,
         version: (moment) => versions[moment ?? 'now'] ?? base,
-        shows: (moment, coming = null) => held === `${sceneOf(moment, coming)}@${versions[moment ?? 'now'] ?? base}`,
+        shows: (moment, coming = null, staying = null) => held === `${sceneOf(moment, coming, staying)}@${versions[moment ?? 'now'] ?? base}`,
         pane: async (path, moment, file = null) => {
           if (panes === null) throw new Error('the runner broke');
           return panes[`${path} at ${sceneOf(moment, file)}`] ?? null;
         },
-        show: async (moment, coming = null) => {
+        show: async (moment, coming = null, staying = null) => {
           beforeShown?.();
-          shownAt.push(coming === null ? moment : [moment, coming]);
-          held = `${sceneOf(moment, coming)}@${versions[moment ?? 'now'] ?? base}`;
+          shownAt.push(staying !== null ? [moment, coming, staying] : coming === null ? moment : [moment, coming]);
+          held = `${sceneOf(moment, coming, staying)}@${versions[moment ?? 'now'] ?? base}`;
           return { changed: true };
         },
         refresh: async () => {
           refreshes += 1;
           if (refreshFails) throw new Error('the run broke');
         },
-        at: (path, moment, coming = null) => {
+        at: (path, moment, coming = null, staying = null) => {
           if (readFails) throw new Error('the runner broke');
+          if (staying !== null && Object.hasOwn(built, `${path} where ${staying} stays`)) return built[`${path} where ${staying} stays`];
           if (coming !== null && Object.hasOwn(built, `${path} with ${coming}`)) return built[`${path} with ${coming}`];
           return Object.hasOwn(built, path) ? built[path] : path === '/a-page/' ? A_POST : null;
         },
@@ -328,6 +332,7 @@ describe('the preview\'s gate', () => {
     versions = {};
     shownAt = [];
     draftAt = null;
+    draftStays = {};
     draftAddress = '/a-page/';
     sourceFiles = [];
     panes = {};
@@ -1327,6 +1332,15 @@ describe('the preview\'s gate', () => {
     assert.deepEqual(shownAt, ['2099-01-01T00:00:00Z']);
   });
 
+  test('answers a refused draft whose last good page stays once the dev server shows that page', async () => {
+    await signedIn();
+    draftAt = '2099-01-01T00:00:00Z';
+    draftStays = { due: null };
+    const answer = await draft({ path: 'pages/a.md', fields: { title: 'A' } });
+    assert.deepEqual(await answer.json(), { address: '/a-page/', refusals: [], moment: '2099-01-01T00:00:00Z', due: null });
+    assert.deepEqual(shownAt, [['2099-01-01T00:00:00Z', null, 'pages/a.md']]);
+  });
+
   test('takes no draft from anywhere else, or that it cannot read', async () => {
     await signedIn();
     assert.equal((await draft({ path: 'pages/a.md', fields: {} }, { origin: 'http://x.example' })).status, 403);
@@ -1431,6 +1445,27 @@ describe('the preview\'s gate', () => {
         panes = { [`/moment/ at ${MARCH}`]: { moment: AUGUST, coming: null }, '/moment/ at now': { moment: null, coming: null } };
         assert.match(await (await inFrame(`/moment/?${AT_MARCH}`)).text(), new RegExp(`at ${AUGUST}@`));
         assert.match(await (await inFrame('/moment/')).text(), /at now@/);
+      });
+
+      // A refused draft's last good page is its pane's alone (ADR 0032): a page drawn of it is
+      // shown nowhere else, though the address and the moment are the same.
+      test('is the last good page of a refused draft where that stays, with its marks, and a tab\'s is not', async () => {
+        const session = pairOf((await signInAs('/', 'code-writer')).back, 'a_preview=');
+        timeline = [{ at: MARCH, posts: [] }];
+        panes = { [`/moment/ at ${MARCH}`]: { moment: MARCH, coming: null, staying: 'pages/a.md' } };
+        built['/moment/ where pages/a.md stays'] = { ...A_POST, marked: [{ path: '2', count: 1, before: true }] };
+        const framed = () => visit(`/moment/?${AT_MARCH}`, session, { 'sec-fetch-dest': 'iframe' });
+        const stays = await (await framed()).text();
+        assert.match(stays, new RegExp(`at ${MARCH} where pages/a.md stays@`));
+        assert.ok(stays.includes('"marks":[["1",1,true]]'), stays);
+        // The tab's moment is prepared, and the tab looks again.
+        let tab = await (await visit(`/moment/?${AT_MARCH}`, session)).text();
+        for (let looks = 0; looks < 50 && !/<p>at /.test(tab); looks += 1) {
+          await new Promise((go) => setTimeout(go, 10));
+          tab = await (await visit(`/moment/?${AT_MARCH}`, session)).text();
+        }
+        assert.match(tab, new RegExp(`at ${MARCH}@`));
+        assert.match(await (await framed()).text(), new RegExp(`at ${MARCH} where pages/a.md stays@`));
       });
 
       test('is asked for again where its post is moved while the page waits to be drawn', async () => {
