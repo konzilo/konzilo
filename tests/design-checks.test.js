@@ -1,15 +1,20 @@
-// The checks a site names under `componentChecks` (src/directives/checks.js): check() on the Konzilo core's
-// body model of a directive's blocks, each reason by its name, with the setting or the block it is about and the acts
-// that would put it right, and each pass. A reason's texts are components.json's, held to the check here. The model's
-// shapes and the shape of a reason are the core's (its src/format/body.js and src/intake/component-checks.js), the
-// model's written out in helpers/body-model.js and a reason's here; test/konzilo-build.test.js runs every reason through the core where it is at hand.
+// The check of Konzilo's own components (src/format/konzilo-components/checks.js): check() on the body model of a
+// component's blocks, each reason by its name, with the setting or the block it is about and the acts that would put it
+// right, and each pass. A reason's texts are konzilo-components.json's, held to the check here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { check } from '../src/format/konzilo-components/checks.js';
 import { a, cell, directive, footnote, h, image, inline, item, leaf, list, p, quote, strong, table } from './lib/body-model.js';
 import { BLOCK_TYPES, cardBlocks, cardsOf } from './lib/card-blocks.js';
 import { renderMarkdown } from './lib/design.js';
+import { label } from '../src/checks.js';
+import { readBody } from '../src/format/body.js';
+import { withComponents, readComponents } from '../src/format/components.js';
+import { embedOf } from '../src/format/embeds.js';
+import { KONZILO_COMPONENTS } from '../src/format/konzilo-components.js';
 import components from '../src/format/konzilo-components.json' with { type: 'json' };
+import rules from '../src/format/rules.json' with { type: 'json' };
+import { reader } from '../src/intake/reader.js';
 
 const gallery = () => ({ type: 'gallery', images: [image('One'), image('Two')], caption: null });
 const actions = (...items) => directive('list', { type: 'actions' }, [list(...(items.length ? items : [item(strong(a('/contact/', 'Book a visit')))]))]);
@@ -69,7 +74,7 @@ function done(act, { attributes, blocks }) {
 }
 
 // Every reason the check gives in a test, each with the component it was given for: what the tests at the end of this
-// file hold to components.json and to what an act does.
+// file hold to konzilo-components.json and to what an act does.
 const seen = [];
 // The reasons a component is given, each as the check gives it, in order.
 const refused = (name, attributes, blocks, reasons) => {
@@ -139,8 +144,8 @@ test('a centred section stacks its parts: the alignment is refused where the lay
   none('section', {}, [h(2, 'Our story'), p('One.'), p('Two.')]);
 });
 
-// A call to action (directives.md, A call to action): CTA Band draws its words in the order written, an eyebrow and the
-// first heading as a heading group, and its actions at the end side, after them. So what stands after the actions would
+// A call to action has its words in the order written, an eyebrow and the first
+// heading as a heading group, and its actions at the end side, after them. So what stands after the actions would
 // be drawn before them, and columns and centring would be dropped; everything else it draws as written.
 test('a call to action draws its words as written: only a block after its actions, columns and centring are refused', () => {
   const cta = { type: 'cta' };
@@ -173,7 +178,7 @@ test('a call to action draws its words as written: only a block after its action
   refused('section', { ...cta, body: 'columns', align: 'center' }, [h(2, 'Ready?'), actions()], [columns, centered()]);
 });
 
-test('an item holds a post list, a form, a site\'s own component, a picture and the package\'s own parts, at any depth', () => {
+test('an item holds a post list, a form, a site\'s own component, a picture and Konzilo\'s own parts, at any depth', () => {
   for (const name of ['cards', 'accordion', 'tabs', 'toc', 'choice', 'aside']) {
     none(name, {}, [h(3, 'One'), directive('form', { name: 'contact' }), h(3, 'Two'), directive('post-list', { type: 'article' }), directive('timeline-of-our-own'), image('A picture')]);
   }
@@ -219,7 +224,7 @@ test('a styled list of values or of descriptions has no reason for an item witho
 });
 
 // A list under a value or under a description is drawn there, under its own words, with every level under it, so
-// nothing is left out (issue #77). Under a figure's note it would be, which `note-list` tells below.
+// nothing is left out. Under a figure's note it would be, which `note-list` tells below.
 test('a styled list of values or of descriptions has no reason for a list under a value or a description', () => {
   for (const type of ['values', 'description']) {
     none('list', { type }, [list(item('Label', list(item('Value', list(item('Deeper'))))))]);
@@ -338,7 +343,7 @@ test('cards that lead on: markers are refused at the setting, and a heading with
   refused('cards', type, [h(3, a('/a/', 'A page')), list(item('Plain'), item(['See ', a('/b/', 'also')]), item('Words', list(item(a('/c/', 'Below')))))], [further('2.2'), further('2.3')]);
   refused('cards', type, [h(3, a('/a/', 'A page')), directive('aside', {}, [p('Plain.'), p('See ', a('/b/', 'also')), list(item(a('/c/', 'One')))])], [further('2.2'), further('2.3.1')]);
   refused('cards', type, [h(3, a('/a/', 'A page')), { type: 'quote', children: [p('Plain.'), p('See ', a('/b/', 'also'))] }], [further('2.2', null)]);
-  // A leaf of a site's own, whose body the package does not know, is told with nothing to do.
+  // A leaf of a site's own, whose body Konzilo does not know, is told with nothing to do.
   refused('cards', type, [h(3, a('/a/', 'A page')), leaf('note', 'See ', a('/b/', 'also'))], [further('2', null)]);
   // Any markers are refused once, and not as steps', which cards that lead on are never drawn as.
   const markers = (...acts) => [{ name: 'navigation-markers', attribute: 'markers', acts: [unset('markers'), ...acts] }];
@@ -354,7 +359,7 @@ test('cards that lead on: markers are refused at the setting, and a heading with
 test('cards that lead on: a table that holds a link is refused on the table, once, with no act', () => {
   const type = { type: 'navigation' };
   const further = { name: 'navigation-further-link', block: '2' };
-  // The issue's own body (konzilo/konzilo-design#79): a link in a cell.
+  // A link in a cell.
   refused('cards', type, [h(2, a('/one/', 'One')), table([cell('A'), cell('B')], [cell(a('/x/', 'x')), cell('y')])], [further]);
   // However many of its cells hold one, in its header, its rows and its footer.
   refused('cards', type, [h(3, a('/a/', 'A page')), { ...table([cell(a('/x/', 'A')), cell('B')], [cell(a('/y/', 'x')), cell(strong(a('/z/', 'y')))]), foot: [[cell('Sum'), cell(a('/s/', 'z'))]] }], [further]);
@@ -396,9 +401,8 @@ test('cards that lead on: a footnote\'s mark and an embed are links too, refused
   refused('cards', type, [h(3, a('/a/', 'A page')), directive('aside', {}, [embed])], [further('2.1')]);
 });
 
-// The reason's texts are those of 0.33.0 on every place it stands on, as issue #79 settled it for a table and for
-// whatever else holds a link.
-test('cards that lead on: a further link keeps the texts it had in 0.33.0', () => {
+// The reason's texts are the same on every place it stands on, a table and whatever else holds a link.
+test('cards that lead on: a further link has the same texts wherever it stands', () => {
   assert.deepEqual(components.cards.reasons['navigation-further-link'], {
     short: { en: 'Further link in a link card', sv: 'Ytterligare en länk i ett länkkort' },
     what: { en: 'A card of the type ‘navigation’ is a link as a whole, by the link in its heading, and a link cannot hold another. There is a link here too, so the card would not be drawn as a link: only the words of its heading would lead on.', sv: 'Ett kort av typen ”navigation” är en länk i sin helhet, genom länken i rubriken, och en länk kan inte innehålla en annan. Här finns också en länk, så kortet skulle inte ritas som en länk: bara rubrikens ord skulle leda vidare.' },
@@ -420,6 +424,22 @@ test('cards that lead on: for every kind of block, the check gives a further lin
     const [, whole] = /<h3 class="kz-card-heading"[^>]*><a( class="kz-card-link")? href="\/a\/">/.exec(html) ?? assert.fail(`${one.kind}: a card`);
     assert.equal(whole !== undefined, reasons.length === 0, `${one.kind}: drawn as ${whole ? 'a' : 'no'} link as a whole`);
     assert.equal(/<article class="kz-card" data-konzilo-variant="link" data-konzilo-surface="[^"]*">/.test(html), reasons.length === 0, `${one.kind}: the look of a link card`);
+  }
+});
+
+test('the reader of a body hands the check each kind of block a card can hold in the shape the check is tried on', () => {
+  const note = { label: 'Note', form: 'leaf', body: 'text' };
+  const known = withComponents(rules, readComponents({ ...KONZILO_COMPONENTS, note }, rules, 'components', [], label));
+  for (const one of cardBlocks()) {
+    const handed = [];
+    const { problems } = readBody(cardsOf([one]), {
+      reader, rules: known, embedOf, elements: Object.keys(known.elements), declared: { forms: ['contact'], datasets: [], editable: { forms: {} } }, link: () => ({ href: '/' }), image: () => ({ src: 'example.webp' }), formula: () => null,
+      directive: (_, values) => ({ reasons: [], warnings: [], values }),
+      components: (name, _, blocks) => { handed.push([name, blocks]); return []; },
+    });
+    assert.deepEqual(problems, [], one.kind);
+    const [, blocks] = handed.find(([name]) => name === 'cards');
+    assert.deepEqual(JSON.parse(JSON.stringify(blocks)), [h(3, a('/a/', one.kind)), ...one.blocks], one.kind);
   }
 });
 
@@ -479,11 +499,11 @@ test('cards that lead on within a card that leads on: no act of either\'s reason
   assert.ok(acts >= 6, `${acts} acts`);
 });
 
-// Where one part's drawing meets another's check. A list under a value or a description is drawn (issue #77), so a link
+// Where one part's drawing meets another's check. A list under a value or a description is drawn, so a link
 // in it is on the page, within the card: the check tells of it on the item that holds it, and the card is no link as a
-// whole. What stands where the cards' label is written is drawn above the cards (issue #78) and is no card's, so a
+// whole. What stands where the cards' label is written is drawn above the cards and is no card's, so a
 // link there, in a table, a quotation's source or a second paragraph, has no reason, and every card stays a link as a
-// whole (issue #79).
+// whole.
 test('cards that lead on: a link in a list under a value is drawn and refused, and a link in what stands above the cards is neither a card\'s nor refused', () => {
   const type = { type: 'navigation' };
   for (const kind of ['a value with a list under it', 'a description with a list under it']) {
@@ -541,7 +561,7 @@ test('people\'s cards take no markers, picture behind or symbol: each is refused
 
 // ---------- every reason, held to its texts and to what its acts do ----------
 
-test('no reason is a string: each has a name, and components.json gives its three texts in British English and Swedish', () => {
+test('no reason is a string: each has a name, and konzilo-components.json gives its three texts in British English and Swedish', () => {
   assert.ok(seen.length > 0);
   for (const { component, reason } of seen) {
     assert.equal(typeof reason, 'object', component);
@@ -597,7 +617,7 @@ test('a reason\'s short name begins with no article, and no two of a component\'
 });
 
 // The sentence the build log prints has no form around it, so a text names the setting it speaks of: by its label, in
-// the language's quotation marks, as the core's own texts quote a setting's name. The label is components.json's own,
+// the language's quotation marks, as the core's own texts quote a setting's name. The label is the declaration's own,
 // so one that is renamed fails here until the texts follow.
 test('a text names each setting it speaks of by its label, quoted, and a reason about a setting names that one in what to do', () => {
   const SETTING = { en: [/\bsettings?\b/g, 'setting ‘', '’'], sv: [/inställning\p{L}*/gu, 'inställningen ”', '”'] };

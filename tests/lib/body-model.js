@@ -1,6 +1,6 @@
-// The Konzilo core's body model of a block, as its intake hands the component check a container's blocks (the core's
-// src/format/body.js), written out by hand: one builder for each shape, which every test of the check takes from here,
-// so that a shape is declared once. test/konzilo-build.test.js holds the shapes to the core's own where it is at hand.
+// The body model of a block, as src/format/body.js reads one and the check of a component is handed a container's blocks,
+// written out by hand: one builder for each shape, which every test of the check takes from here, so that a shape is
+// declared once.
 
 /** A text's words. */
 export const text = (value) => ({ type: 'text', value });
