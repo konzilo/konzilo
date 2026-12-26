@@ -71,10 +71,11 @@ export function designOf({ folder, docker = dockerOf({ folder }), by, cwd = proc
       const name = plain(basename(at));
       const unreadable = (error) => new DesignRefusal(`${plain(file)} cannot be read: ${error.code === 'ENOENT' ? 'there is no such file' : error.message.replace(/\.$/, '')}`);
       const head = `${name} is not imported, and nothing is changed`;
-      const { size } = await stat(at).catch((error) => {
+      const there = await stat(at).catch((error) => {
         throw unreadable(error);
       });
-      if (size > MOST_READ) throw refused(head, [{ name: 'refusal.design-zip-large', values: { most: MOST_UNPACKED / (1024 * 1024) } }]);
+      if (there.isDirectory()) throw new DesignRefusal(`${plain(file)} is a folder: name the design's zip, or its design.json`);
+      if (there.size > MOST_READ) throw refused(head, [{ name: 'refusal.design-zip-large', values: { most: MOST_UNPACKED / (1024 * 1024) } }]);
       const bytes = await readFile(at).catch((error) => {
         throw unreadable(error);
       });

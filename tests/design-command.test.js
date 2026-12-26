@@ -79,7 +79,7 @@ test('a refused import says every fault in plain words, with nothing of the desi
 test('refuses, before anything is asked of the site, a file that is not there, one too large, and a Forgejo that does not run', async () => {
   const site = docker({});
   await refused(asking(site).import('none.zip'), /none\.zip cannot be read: there is no such file$/);
-  await refused(asking(site).import('.'), /cannot be read/);
+  await refused(asking(site).import('.'), '. is a folder: name the design\'s zip, or its design.json');
   writeFileSync(join(folder, 'large.zip'), Buffer.alloc(52 * 1024 * 1024));
   await refused(asking(site).import('large.zip'), /^large\.zip is not imported, and nothing is changed:\n.*50 MB/);
   await refused(asking(docker({}, { running: false })).import('harbour.zip'), 'Forgejo does not run, and it keeps the site\'s design: start the site with konzilo up, and ask again');
