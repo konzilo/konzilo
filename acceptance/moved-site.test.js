@@ -16,7 +16,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -89,8 +89,7 @@ describe('a site taken from a computer to a server under another name', () => {
     // The secrets are the server's own, outside the site's folder, the same on both, as a restore's
     // are to be.
     const secrets = join(work, 'server-secrets');
-    if (existsSync(secrets)) rmSync(join(directory, 'local-secrets'), { recursive: true });
-    else renameSync(join(directory, 'local-secrets'), secrets);
+    if (!existsSync(secrets)) cpSync(join(directory, 'local-secrets'), secrets, { recursive: true });
     writeFileSync(join(directory, 'server.env'), `${Object.entries({
       COMPOSE_FILE: `${join(core, 'compose/compose.yaml')}:${join(core, 'compose/server.yaml')}:own-server.yaml`,
       COMPOSE_PROFILES: '',

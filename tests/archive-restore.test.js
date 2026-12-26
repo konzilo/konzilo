@@ -255,7 +255,8 @@ test('takes what it read a destination by away where a signal stops it, the unlo
   const ended = [];
   const docker = dockerOf({ answers: answering({ purges: [] }), beforeEach: ({ args }) => args?.[0] === 'dump' && signals.emit('SIGINT', 'SIGINT') });
   let removed = 0;
-  await restoreSite({ folder: '/srv/acme', docker: { ...docker, aside: (name) => ({ ...docker.aside(name), remove: () => (removed += 1) }) }, signals, exit: (status) => ended.push([status, removed]), importArchive: imported });
+  // It goes on past the exit here, which ends a process, and finds the folder of the archive gone.
+  await assert.rejects(restoreSite({ folder: '/srv/acme', docker: { ...docker, aside: (name) => ({ ...docker.aside(name), remove: () => (removed += 1) }) }, signals, exit: (status) => ended.push([status, removed]), importArchive: imported }), { code: 'ENOENT' });
   assert.deepEqual(ended, [[130, 1]]);
 });
 

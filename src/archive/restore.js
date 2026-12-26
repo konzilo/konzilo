@@ -58,18 +58,23 @@ async function backupSays(child, { output = null, input = '' } = {}) {
   const said = [];
   const out = [];
   child.stderr.on('data', (chunk) => said.push(chunk));
-  const written = output ? pipeline(child.stdout, output) : (async () => {
+  // Why what it wrote could not be kept, as on a full disk, heard at once, since an unheard failure
+  // would end this process with the restore's cleanups undone.
+  let unwritten = null;
+  const written = (output ? pipeline(child.stdout, output) : (async () => {
     for await (const chunk of child.stdout) out.push(chunk);
-  })();
+  })()).catch((error) => (unwritten = error));
   const status = await new Promise((resolve, reject) => {
     child.on('error', reject);
     child.on('close', resolve);
   });
-  await written.catch(() => {});
+  await written;
   const lines = Buffer.concat(said).toString().split('\n');
   const refused = lines.findLast((line) => line.startsWith(BACKUP_REFUSED));
   if (status === 3 && refused) throw new RestoreRefusal(refused.slice(BACKUP_REFUSED.length));
+  if (unwritten?.syscall) throw unwritten;
   if (status !== 0) throw new Error(`The backup's program failed (${status}): ${lines.join('\n').trim()}`);
+  if (unwritten) throw unwritten;
   return Buffer.concat(out).toString('utf8');
 }
 
