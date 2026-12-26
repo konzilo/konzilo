@@ -425,12 +425,13 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // DELETE, each with the tab's name; a DELETE of them all ends the tab, as its page is closed.
   const table = lockTable({ now, ...(alive ? { alive } : {}) });
   // An Admin's purge (ADR 0078), which shuts the forms while it waits and runs, and is told to
-  // every tab with the locks. Once it is done, the entry's addresses go from the counts of
+  // every tab with the locks, and which an update that has a claim on the builds keeps waiting (ADR
+  // 0013). Once it is done, the entry's addresses go from the counts of
   // addresses not found, and answer as any unknown address does (ADR 0040), each save it gave a new
   // identity keeps who pushed it (ADR 0074) and an Admin's yes to the data source's run it is (ADR
   // 0028), and a purged post's share links go, and a purged coming version's, and their builds with
   // them (ADR 0032).
-  const purge = purgeKeeper({ table, control: shared, now, warn, ...purgeOptions, onDone: (addresses, renamed, entry) => {
+  const purge = purgeKeeper({ table, control: shared, updating: () => control.isUpdating?.() === true, now, warn, ...purgeOptions, onDone: (addresses, renamed, entry) => {
     history.purgesChanged(renamed);
     control.grantsRenamed(renamed);
     if (entry?.path && (isPost(entry.path) || isVersionFile(entry.path))) shareLinksOf?.forgetPost(postOf(entry.path).post);

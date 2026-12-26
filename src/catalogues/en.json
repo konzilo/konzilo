@@ -3055,6 +3055,7 @@
   "deleted.purgeWaiting": "Waiting for the forms that are open to close. Nobody may open a form meanwhile.",
   "deleted.purgeWarning": "The tabs with a form open are told to load again. The purge runs once they have.",
   "deleted.purgeRunning": "Purging. Forms open again once it is done, and every tab in the editor loads again.",
+  "deleted.purgeWaitsForUpdate": "Konzilo is being updated. The purge runs once the update is done. Nobody may open a form meanwhile.",
   "deleted.purgeDone": "Purged for good. This page loads again.",
   "deleted.purgeStopped": "The purge was stopped before it ran. Nothing was purged.",
   "deleted.purgeStop": "Stop waiting",

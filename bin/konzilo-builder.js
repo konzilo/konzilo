@@ -34,6 +34,7 @@ import { SHARE_REQUESTS, shareBuilds } from '../src/build/shares.js';
 import { codeOf, homeIn, siteCommands, siteFolderIn } from '../src/build/site-commands.js';
 import { searchDocumentsCommand, siteSearch } from '../src/build/search-index.js';
 import { contentSteps, forgejoStepSave, intakeCheck } from '../src/build/steps.js';
+import { endOnSignal } from '../src/build/stopped.js';
 import { forgejoVersionSave, versionSave } from '../src/build/version-save.js';
 import { waitingCheck } from '../src/build/waiting.js';
 import { INSTANCE_ACCOUNT } from '../src/forgejo.js';
@@ -181,11 +182,7 @@ const build = siteBuild({
   }),
 });
 
-let stopping = false;
-process.on('SIGTERM', () => {
-  stopping = true;
-  process.exit(0);
-});
+endOnSignal(control);
 
 control.request();
 let first = true;
@@ -195,7 +192,6 @@ await buildOnRequest({
   shares,
   check,
   recheck: roles.recheck({ source, request: () => control.request() }),
-  going: () => !stopping,
   built: () => {
     if (!first) return;
     first = false;

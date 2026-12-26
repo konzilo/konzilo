@@ -137,7 +137,7 @@ try {
     // restore is marked until it has finished, so that nothing starts a site it left half made.
     if (onServer) await checkImages(serverOf({ folder, key: request.key }), { log });
     if (request.list) {
-      const { destination, snapshots } = await snapshotsOf({ folder, destination: request.destination });
+      const { destination, snapshots } = await snapshotsOf({ folder, destination: request.destination, log });
       log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? ', oldest first, each by its ID and when it was taken' : ''}`);
       for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${momentOf(time)}\n`);
     } else {
