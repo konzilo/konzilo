@@ -6,7 +6,7 @@
 // Every coloured band: the tint, the brand band and the accent band of every brand colour. The raised grey is as light as
 // a tint, so only its hue would tell it from one, and it is duller than a dark band's own white; the page's plate stands
 // off both.
-export const COLOURED_GROUNDS = Object.freeze(['tint', 'brand', 'accent'].flatMap((kind) => [kind, `${kind}-secondary`, `${kind}-tertiary`]));
+const COLOURED_GROUNDS = Object.freeze(['tint', 'brand', 'accent'].flatMap((kind) => [kind, `${kind}-secondary`, `${kind}-tertiary`]));
 
 // Each part's plate, the other plate, and the grounds besides its plate's own kind on which it takes the other.
 const PART_SURFACES = Object.freeze({

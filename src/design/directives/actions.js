@@ -1,7 +1,7 @@
 // Actions: the services the design knows, whose links it draws as their icons (docs/spec/directives.md, Actions).
 
 // Each service by its name, `data-konzilo-service`, with the hosts whose links are its, and its icon in icons.js.
-export const SERVICES = Object.freeze({
+const SERVICES = Object.freeze({
   linkedin: Object.freeze({ hosts: Object.freeze(['linkedin.com']), icon: 'linkedin' }),
   facebook: Object.freeze({ hosts: Object.freeze(['facebook.com']), icon: 'facebook' }),
   instagram: Object.freeze({ hosts: Object.freeze(['instagram.com']), icon: 'instagram' }),

@@ -35,13 +35,6 @@ export function sectionParts(blocks) {
   return { media, head, deck, body, deckLong };
 }
 
-// The layouts sectionLayout() names, which the pictures' sizes (src/konzilo/images.js), the presentation's Details page
-// and its words read.
-export const SECTION_LAYOUTS = Object.freeze({
-  photo: Object.freeze(['cropped', 'badges', 'offered']),
-  body: Object.freeze(['across', 'beside', 'corners', 'narrow', 'form']),
-});
-
 /**
  * Where the stylesheet draws a section's photo and its body, by the rules of section.css, for the sizes of the pictures
  * in them (konzilo.md, Images): its photo `offered` beside a form in its body and shown whole, standing with `badges`,
