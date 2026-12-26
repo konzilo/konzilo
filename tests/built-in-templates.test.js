@@ -23,8 +23,13 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 const template = join(core, 'site-template/files');
 const NOW = new Date('2026-11-03T12:00:00Z');
 
-// Every file below `folder`, by its path from there.
-const filesIn = (folder) => readdirSync(folder, { recursive: true }).filter((path) => statSync(join(folder, path)).isFile()).sort();
+// Every file below `folder`, by its path from there, but for a repository's own at its top, which Git's
+// maintenance changes in the background after a commit.
+const filesIn = (folder) => readdirSync(folder, { withFileTypes: true })
+  .filter((entry) => entry.name !== '.git')
+  .flatMap((entry) => (entry.isDirectory() ? readdirSync(join(folder, entry.name), { recursive: true }).map((path) => join(entry.name, path)) : [entry.name]))
+  .filter((path) => statSync(join(folder, path)).isFile())
+  .sort();
 
 // A site's folder as `konzilo new-site` leaves it: its own files, and no templates.
 function siteFolder() {
@@ -175,9 +180,9 @@ describe('konzilo eject', () => {
       git('add', '--all');
       git('commit', '--quiet', '--message=Create the site');
       writeFileSync(join(repository, '.git/hooks/pre-commit'), '#!/bin/sh\necho "the site\'s hook refuses" >&2\nexit 1\n', { mode: 0o755 });
-      const before = filesIn(repository).filter((file) => !file.startsWith('.git/'));
+      const before = filesIn(repository);
       assert.throws(() => ejectTemplates(repository, { git: { name: 'Site', email: 'site@example.com' } }), { name: 'TemplatesRefusal', message: "Git could not commit the built-in templates in the site's repository, so eject wrote nothing: the site's hook refuses" });
-      assert.deepEqual(filesIn(repository).filter((file) => !file.startsWith('.git/')), before);
+      assert.deepEqual(filesIn(repository), before);
       assert.equal(git('status', '--porcelain').stdout, '');
       assert.deepEqual(git('log', '--format=%s').stdout.trim().split('\n'), ['Create the site']);
     } finally {
