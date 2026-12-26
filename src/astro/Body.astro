@@ -61,6 +61,10 @@
 // list shows its first slice, and one with `firstPage` nothing from page 2.
 //
 //   <Body post={entry} page={page}><Content /></Body>
+//
+// Konzilo's components and presentations read the page's context, which a template gives by
+// designPage() of `@konzilo/core/astro/design` (design-page.js), with its title and its trail. A
+// page whose template gave none is given one here, of the post.
 import components from 'virtual:konzilo/directives';
 import contexts from 'virtual:konzilo/images';
 import './modal.css';
@@ -69,6 +73,7 @@ import ConsentControls from './ConsentControls.astro';
 import { BLOCK_ATTRIBUTE } from './block-marks.js';
 import { bareSlots } from './bare-slots.js';
 import { partsWithDatasets } from './datasets.js';
+import { designedPage } from './design-page.js';
 import { bodyParts, siteRegistry } from './directives.js';
 import { treeWithDocumentLabels, withDocumentLabels } from './document-links.js';
 import { withLightboxes } from './lightbox.js';
@@ -80,6 +85,7 @@ const OBJECTION = 'consent-objection';
 // `parts`: a component's body, as the Body around it read it, its lists evaluated there; `place`:
 // the place the component said it renders that body in, if it said any.
 const { parts: within, post, page = 1, place } = Astro.props;
+await designedPage(Astro, post);
 // A container whose body raw HTML makes read otherwise than its tree is given no block's slot,
 // which the build log says, in British English as its other warnings, naming the post.
 const where = post ? `the post ${post.collection}/${post.id}, at ${Astro.url.pathname}` : `the page at ${Astro.url.pathname}`;

@@ -103,3 +103,37 @@ describe('a site with no design of its own, built', () => {
     }
   });
 });
+
+// The CSS of a stylesheet a page links, below the base the page is built at.
+const cssAt = (dist, href, base = '/') => readFileSync(join(dist, href.slice(base.length - 1)), 'utf8');
+
+describe('a site whose own configuration adds to its design', () => {
+  const options = { bodyStyles: ['./src/styles/own.css'], tokens: { colors: { primary: '--own-ink' } } };
+  let repository;
+  let dist;
+  let sheets;
+
+  before(() => {
+    repository = siteRepository(options, { 'src/styles/own.css': ':root { --own-ink: #123456; }\n.kz-body-text { --own: yes; }\n' });
+    build(repository, ['--base', '/preview/']);
+    dist = join(repository, 'dist');
+    sheets = linkedIn(dist, 'first/index.html');
+  });
+
+  after(() => rmSync(repository, { recursive: true, force: true }));
+
+  test('has its own styles last, after the design\'s values and what draws the components of them, below its base', () => {
+    const at = (text) => {
+      const found = sheets.findIndex((href) => cssAt(dist, href, '/preview/').includes(text));
+      return [found, found === -1 ? -1 : cssAt(dist, sheets[found], '/preview/').indexOf(text)];
+    };
+    const places = [at('--kz-theme-primary: #0F5C4D;'), at('kz-core.surfaces{'), at('.kz-footer-social'), at('--own:')];
+    for (const [sheet] of places) assert.notEqual(sheet, -1, JSON.stringify({ sheets, places }));
+    assert.deepEqual([...places].sort(([a, b], [c, d]) => a - c || b - d), places);
+  });
+
+  test('takes the theme colour its tokens name from its own property, and the one they leave out from the design', () => {
+    const page = readFileSync(join(dist, 'first/index.html'), 'utf8');
+    assert.match(page, /<meta name="theme-color" content="#123456"/);
+  });
+});
