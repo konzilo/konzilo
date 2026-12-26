@@ -7,6 +7,7 @@
 import { quoted } from '../refusals.js';
 import { readValue } from './css-value.js';
 import { DESIGN_SCHEMA, ruleOf, SETTINGS, VALUE_NAMES } from './format.js';
+import { dividesByLength } from './lengths.js';
 import { wholeDesign } from './whole.js';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -71,6 +72,13 @@ const ringRefusals = (values) => ringsIn(values).map((ring) => (ring.length === 
   ? refusal('refusal.design-value-itself', { value: ring[0] })
   : refusal('refusal.design-value-ring', { values: { and: ring.map(quoted) } })));
 
+// The values that divide a length by a length, which Firefox reads as no value: each that does so
+// itself, and none for naming one that does.
+function ratioRefusals(values, own) {
+  const divide = new Set(Object.keys(own).filter((name) => dividesByLength(values, name)));
+  return [...divide].filter((name) => !readValue(own[name]).properties.some((one) => divide.has(one))).map((value) => refusal('refusal.design-value-ratio', { value }));
+}
+
 // The faults of a group of settings, its rule the schema's, at its path from the settings.
 function settingRefusals(given, rule, at) {
   if (!isObject(given)) return [refusal('refusal.design-object', { part: ['settings', ...at].join('.') })];
@@ -134,8 +142,13 @@ export function checkDesign(design, files = []) {
     ...Object.keys(design).filter((key) => !Object.hasOwn(parts, key)).map((key) => refusal('refusal.design-part', { part: key })),
   ];
   const readable = isObject(values) ? Object.entries(values).flatMap(([name, value]) => valueRefusals(name, value, came)) : [refusal('refusal.design-object', { part: 'values' })];
-  // A ring can be told only once every value is read.
-  found.push(...readable, ...(readable.length === 0 ? ringRefusals(wholeDesign({ values }).values) : []));
+  found.push(...readable);
+  // What the values make together can be told only once each is read.
+  if (readable.length === 0) {
+    const whole = wholeDesign({ values }).values;
+    const rings = ringRefusals(whole);
+    found.push(...(rings.length === 0 ? ratioRefusals(whole, values) : rings));
+  }
   found.push(...settingRefusals(settings, parts.settings, []));
   found.push(...(isObject(assets) ? assetRefusals(assets, came) : [refusal('refusal.design-object', { part: 'assets' })]));
   if (design.tool !== undefined && !isObject(design.tool)) found.push(refusal('refusal.design-object', { part: 'tool' }));

@@ -12,8 +12,11 @@ import defaultDesign from './default/design.json' with { type: 'json' };
 
 // ---------- A value read ----------
 
-// Why a value cannot be read, in words that follow its name.
-export class UnreadableLength extends Error {}
+// Why a value cannot be read, in words that follow its name. `ratio`: that it divides by a length,
+// which leaves the value without one in a browser that does not.
+export class UnreadableLength extends Error {
+  ratio = false;
+}
 const unreadable = (why) => {
   throw new UnreadableLength(why);
 };
@@ -122,7 +125,7 @@ function multiplied(one, other) {
   return term(one.kind === 'number' ? other.kind : one.kind, (window) => one.at(window) * other.at(window));
 }
 function divided(one, other) {
-  if (other.kind !== 'number') unreadable(`divides by ${KINDS[other.kind]}, which not every browser does`);
+  if (other.kind !== 'number') throw Object.assign(new UnreadableLength(`divides by ${KINDS[other.kind]}, which not every browser does`), { ratio: true });
   return term(one.kind, (window) => one.at(window) / other.at(window));
 }
 
@@ -325,6 +328,17 @@ export const greatest = (...parts) => parts.reduce((one, other) => measure((wind
 export function switched(test, limit, then, otherwise, { strict = false } = {}) {
   const holds = (window) => (strict ? test.at(window) > limit.at(window) : test.at(window) >= limit.at(window));
   return measure((window) => (holds(window) ? then : otherwise).at(window), [...test.bends, ...limit.bends, ...then.bends, ...otherwise.bends, ...crossings(test, limit)]);
+}
+
+// Whether the value `name` divides a length by a length, itself or by a value it names.
+export function dividesByLength(values, name) {
+  try {
+    lengthOf(values, name);
+    return false;
+  } catch (error) {
+    if (!(error instanceof UnreadableLength)) throw error;
+    return error.ratio;
+  }
 }
 
 // ---------- A design's measures ----------
