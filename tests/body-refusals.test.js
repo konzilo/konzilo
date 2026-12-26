@@ -317,7 +317,7 @@ describe('a refusal carries what would put it right, as acts', () => {
       { act: 'unset', path: '1', attribute: 'size' },
     ]);
     assert.deepEqual(actsOf('::post-list{type="nothing" presentation="list"}'), [{ act: 'set', path: '1', attribute: 'type', value: 'page' }]);
-    assert.deepEqual(actsOf('::post-list{type="page" presentation="slides"}'), [{ act: 'set', path: '1', attribute: 'presentation', value: 'list' }, { act: 'set', path: '1', attribute: 'presentation', value: 'cards' }]);
+    assert.deepEqual(actsOf('::post-list{type="page" presentation="slides"}'), ['featured', 'filtered', 'rows', 'list', 'cards'].map((value) => ({ act: 'set', path: '1', attribute: 'presentation', value })));
     assert.deepEqual(actsOf('First.\n\n::post-list{type="page" pages="true" presentation="list"}\n\n::post-list{type="page" pages="true" presentation="list"}'), [{ act: 'unset', path: '3', attribute: 'pages' }]);
   });
 

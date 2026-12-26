@@ -395,13 +395,13 @@ function describedSiteAt(root) {
   }
 }
 
-// The site's presentations against its site description's: each declared
-// presentation must have a component, the site's own or Konzilo's of that name,
-// and each component of the site's own a declared presentation.
+// The site's presentations against its site description's: each the site
+// declares must have a component, and each component a declared presentation.
+// Konzilo's own, which every site has, need none of the site's.
 function checkPresentations(described, components) {
   const declared = Object.keys(described.presentations ?? {});
   for (const name of declared) {
-    if (!Object.hasOwn(components, name) && !Object.hasOwn(OWN_PRESENTATIONS, name)) throw new Error(`Konzilo: the site description declares the presentation ${name}, which the site's design does not register in konzilo({ presentations })`);
+    if (!Object.hasOwn(components, name) && !described.presentations[name].builtIn) throw new Error(`Konzilo: the site description declares the presentation ${name}, which the site's design does not register in konzilo({ presentations })`);
   }
   for (const name of Object.keys(components)) {
     if (!declared.includes(name)) throw new Error(`Konzilo: the site registers a component for the presentation ${name}, which the site description does not declare`);
