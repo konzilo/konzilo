@@ -8,6 +8,8 @@
 // as a media query in rem does. A pixel is a sixteenth of a rem, which it is at the default text
 // size.
 
+import defaultDesign from './default/design.json' with { type: 'json' };
+
 // ---------- A value read ----------
 
 // Why a value cannot be read, in words that follow its name.
@@ -27,6 +29,7 @@ const MOST_PIECES = 1000;
 const PIECE = /\/\*[^]*?\*\/|(?<space>\s+)|(?<number>[+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?)(?<unit>%|-?[a-z_][\w-]*|--[\w-]*)?|(?<name>-?[a-z_][\w-]*|--[\w-]+)(?<call>\()?|(?<sign>[-+*/(),])/iy;
 
 function piecesOf(value) {
+  if (value === undefined) unreadable('is missing');
   if (typeof value !== 'string') unreadable('is no text');
   const pieces = [];
   PIECE.lastIndex = 0;
@@ -329,27 +332,24 @@ const MEASURED = Object.freeze({
   logo: '--kz-header-logo-height',
 });
 
-const defaultDesign = { values: {} };
 const READ = new WeakMap();
 
-// The measures of `design`, { values, settings, assets }, by the names of MEASURED, and `contentArea`,
-// the window less a side margin on each side, at most Wide. A value the design has not is the
-// default design's, as in the stylesheet. So is one Konzilo cannot read, for the images and
-// the breakpoint alone, and `warn` is told of it once: a guess costs a page some bytes, where a
-// fault would stop the site's build. A design is not changed once it is read, so its measures are
-// worked out once.
-export function measuresOf(design, { standard = defaultDesign, warn = (message) => console.warn(message) } = {}) {
+// The measures of `design`, a whole one, { values, settings }, by the names of MEASURED, and
+// `contentArea`, the window less a side margin on each side, at most Wide. A value Konzilo cannot
+// read is the default design's here, though the stylesheet has it as it is, and `warn` is told of
+// it once: a wrong guess costs a page some bytes, where a fault would stop the site's build. A
+// design is not changed once it is made, so its measures are worked out once.
+export function measuresOf(design, { warn = (message) => console.warn(message) } = {}) {
   const known = READ.get(design);
   if (known) return known;
-  const values = { ...standard.values, ...design.values };
   const measures = {};
   for (const [name, value] of Object.entries(MEASURED)) {
     try {
-      measures[name] = measureOf(lengthOf(values, value));
+      measures[name] = measureOf(lengthOf(design.values, value));
     } catch (error) {
       if (!(error instanceof UnreadableLength)) throw error;
-      warn(`The design's ${value} ${error.message}, so Konzilo works out how wide images are drawn from its default design's.`);
-      measures[name] = measureOf(lengthOf(standard.values, value));
+      warn(`The design's ${value} ${error.message}, so Konzilo works out the widths of images with its default design's in its place.`);
+      measures[name] = measureOf(lengthOf(defaultDesign.values, value));
     }
   }
   measures.contentArea = least(sum(WINDOW, times(measures.sideMargin, -2)), measures.wide);
