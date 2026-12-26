@@ -24,7 +24,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Instance administrator**: The account `konzilo` on a site's Forgejo, listed to nobody else, which belongs to whoever runs the machine the site runs on: Kntnt holds it on a hosted site, and on an imported site whoever runs that site does. _Avoid_: Admin.
 
-**Operator**: The person at Kntnt who runs the hosting layer's servers and may run every job on them. _Avoid_: admin, sysadmin.
+**Operator**: Whoever runs the machine a site runs on, and may run every command there: a server's owner, or, in its own hosting, a person at Kntnt. _Avoid_: admin, sysadmin.
 
 **Machine account**: A Forgejo account that a program uses, enrolled with a second factor like any other: one read-only per site for the builder and the service, the feed reader's, which writes the posts made from a feed, one per data source, `source-<name>`, which writes what its source gives and alone may change it, the migrator's, `migrator`, which saves what a site's migration steps bring forward, and the version writer's, `version-writer`, which brings a coming version that has gone out into its post's own source file.
 
