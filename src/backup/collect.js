@@ -28,9 +28,11 @@
 // leaves out, collecting the rest.
 
 import { execFile } from 'node:child_process';
-import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { cp, mkdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { createReadStream, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cp, mkdir, rm, stat } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 
 import { releaseMade } from '../build/release.js';
@@ -125,11 +127,14 @@ function purgeWords({ standing, what }) {
 const ORDER = ['site.bundle', 'forgejo/forgejo.db', 'forgejo/', 'service/', 'state/', 'release/'];
 const rank = (path) => ORDER.findIndex((start) => (start.endsWith('/') ? path.startsWith(start) : path === start));
 
+// `parts`, each by its `path`, in the order an archive holds them.
+export const inOrder = (parts) => [...parts].sort((a, b) => rank(a.path) - rank(b.path) || (a.path < b.path ? -1 : 1));
+
 // The parts in the folder `parts`, each { path, file }, in the order an archive holds them.
 export async function partsIn(parts) {
   const listed = [];
   for await (const entry of walk(parts)) if (!entry.folder) listed.push({ path: entry.path, file: join(parts, entry.path) });
-  return listed.sort((a, b) => rank(a.path) - rank(b.path) || (a.path < b.path ? -1 : 1));
+  return inOrder(listed);
 }
 
 // The parts an archive that holds `holds`, whole where `whole`, cannot be without, which a
@@ -172,6 +177,39 @@ export function sweepLeft({ folders = FOLDERS, now = Date.now, log = () => {} } 
 // Git, in the site's folder, which the backup's user does not own.
 const siteGit = (folder, args) => run('git', ['-c', 'safe.directory=*', ...args], { cwd: folder, maxBuffer: 1 << 26, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1' } });
 
+// What Git says of a repository's refs, a line each, as one short text that is another where any of
+// them is.
+const digestOf = (text) => createHash('sha256').update(text).digest('hex');
+const refsDigest = (lines) => digestOf(lines.split('\n').filter(Boolean).sort().join('\n'));
+
+async function fileDigest(file) {
+  const hash = createHash('sha256');
+  await pipeline(createReadStream(file), hash);
+  return hash.digest('hex');
+}
+
+// What the archive before this one holds, `earlier`, { madeOf, parts }, to be held against the site
+// as it stands, or null, where there is none: `sameRepository(path, made, now)` and `sameObject(path)`,
+// whether the part at `path`, a repository's bundle or an LFS object, is in it as the site has it, and
+// `sameFile(path, file)`, whether `file` is; each that is, is kept, by its path.
+function heldBefore(earlier) {
+  const parts = new Map((earlier?.parts ?? []).map((part) => [part.path, part]));
+  const kept = [];
+  const keep = (path) => {
+    kept.push(path);
+    return true;
+  };
+  return {
+    kept,
+    sameRepository: (path, made, now) => parts.has(path) && made === now && keep(path),
+    sameObject: (path) => parts.has(path) && keep(path),
+    async sameFile(path, file) {
+      const part = parts.get(path);
+      return part !== undefined && (await stat(file)).size === part.size && await fileDigest(file) === part.sha256 && keep(path);
+    },
+  };
+}
+
 // Holds the saves for `collection` by `marks`, renewed, while `take(signal)` takes a consistent
 // point, and gives the point it took, once it has checked that the hold held unbroken until then;
 // lets them go as soon as it is taken, or at `atMost` ms, when it is given up. A hold its holder
@@ -204,16 +242,19 @@ async function holdingSaves(marks, collection, { atMost, take }) {
 }
 
 // Collects the site's parts into the folder `into`, with `work` a folder of its own for what is
-// passed through, and gives { parts, at, holds, withoutRelease }: the parts as partsIn() does; when
-// the consistent point was taken, which dates the archive; what of `holds` they hold; and, where
-// they leave out the release in use, why, else null. `collection`: which it is, as collectionFor() gives
+// passed through, and gives { parts, kept, madeOf, at, holds, withoutRelease }: the parts as partsIn()
+// does; the paths of those left out of them since `earlier` holds them as the site does; what they
+// are all made of, by which the next collection tells what has changed; when the consistent point
+// was taken, which dates the archive; what of `holds` they hold; and, where they leave out the
+// release in use, why, else null. `earlier`: what the archive before this one holds, { madeOf,
+// parts: [{ path, size, sha256 }] }, or null (beyond.js). `collection`: which it is, as collectionFor() gives
 // it, by which the marks say whose they are. `holds`: ['site'], ['release'] or both. `whole`:
 // whether Forgejo's keys and `state` are taken, as of a whole archive. `settle`: how long the saves
 // are held before the copy begins, so that the web server has seen the mark and a save under way
 // has ended. `holdAtMost`: how long the saves are held at most. `onHeld()`: what runs while the
 // saves are held, before anything is copied. `log`: a line for whoever runs it. Throws a
 // CollectRefusal where it is not made.
-export async function collectParts({ into, work, collection, holds = ['site', 'release'], whole = true, folders = FOLDERS, settle = 3000, holdAtMost = HOLD_AT_MOST, onHeld = async () => {}, renewEvery = RENEW, now = Date.now, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), log = () => {} }) {
+export async function collectParts({ into, work, collection, holds = ['site', 'release'], whole = true, earlier = null, folders = FOLDERS, settle = 3000, holdAtMost = HOLD_AT_MOST, onHeld = async () => {}, renewEvery = RENEW, now = Date.now, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), log = () => {} }) {
   const marks = backupMarks(folders.backupControl, { now });
   for (const until = now() + WAIT_FOR_OTHER; ;) {
     const { taken, left } = marks.take(collection);
@@ -251,10 +292,23 @@ export async function collectParts({ into, work, collection, holds = ['site', 'r
     if (holds.includes('release') && release === null) withoutRelease = 'the site has none yet; its first build makes one';
     else if (release !== null && Date.parse(purged ?? '') >= (releaseMade(release) ?? -Infinity)) withoutRelease = `it was built before the purge done at ${momentOf(purged)}, and may hold what the purge took; the site's next build makes it anew`;
     const taken = withoutRelease === null ? holds : holds.filter((part) => part !== 'release');
+    // A purge takes words out of a repository's history, the databases and what was uploaded: once
+    // one has been done, or has begun, nothing an archive from before it holds is kept.
+    const madeOf = { purges: digestOf(JSON.stringify([before.ran, purged])), site: null, repositories: {} };
+    const purgedSince = earlier !== null && earlier.madeOf.purges !== madeOf.purges;
+    if (purgedSince) log('a purge was done since the archive before this one, so all of the site is collected anew');
+    const made = purgedSince ? null : earlier?.madeOf;
+    const keeps = heldBefore(purgedSince ? null : earlier);
     let at = new Date(now());
     if (holds.includes('site')) {
-      log('bundling the site repository');
-      await siteGit(folders.site, ['-c', 'pack.threads=1', 'bundle', 'create', '--quiet', join(into, 'site.bundle'), '--all']);
+      const bundle = join(into, 'site.bundle');
+      madeOf.site = refsDigest((await siteGit(folders.site, ['show-ref', '--head'])).stdout);
+      if (!keeps.sameRepository('site.bundle', made?.site, madeOf.site)) {
+        log('bundling the site repository');
+        await siteGit(folders.site, ['-c', 'pack.threads=1', 'bundle', 'create', '--quiet', bundle, '--all']);
+        // Of what it holds, whatever has been committed since its refs were read.
+        madeOf.site = refsDigest((await siteGit(folders.site, ['bundle', 'list-heads', bundle])).stdout);
+      }
 
       log('holding the saves while a consistent point of Forgejo\'s data and the service\'s is taken');
       const database = join(work, 'forgejo.db');
@@ -281,10 +335,15 @@ export async function collectParts({ into, work, collection, holds = ['site', 'r
       if (after.ran !== before.ran) throw new CollectRefusal(REASON.purge, after.standing ? purgeWords(after) : 'a purge ran while the site\'s parts were copied, so they may hold what it took. Try again');
 
       log('bundling Forgejo\'s repositories as they stood, and copying its LFS objects and pictures');
-      await forgejoBundles(folders.forgejo, into, point.refs, { work });
+      const changed = point.refs.filter(({ owner, name, head, refs }) => {
+        const repository = `${owner}/${name}`;
+        madeOf.repositories[repository] = digestOf(JSON.stringify([head, refs]));
+        return !keeps.sameRepository(`forgejo/repositories/${repository}.bundle`, made?.repositories[repository], madeOf.repositories[repository]);
+      });
+      await forgejoBundles(folders.forgejo, into, changed, { work });
       await forgejoDatabase(database, into);
       await rm(database, { force: true });
-      await forgejoObjects(folders.forgejo, into, { verify: true, listed: point.lfs });
+      await forgejoObjects(folders.forgejo, into, { verify: true, listed: point.lfs.filter((path) => !keeps.sameObject(`forgejo/lfs/${path.replaceAll('/', '')}`)) });
       if (whole) {
         await forgejoKeys(folders.forgejo, into);
         await cp(folders.state, join(into, 'state'), { recursive: true });
@@ -292,9 +351,10 @@ export async function collectParts({ into, work, collection, holds = ['site', 'r
     }
     if (taken.includes('release')) {
       log('copying the release in use');
-      await cp(join(folders.public, 'releases', release), join(into, 'release'), { recursive: true });
+      const from = join(folders.public, 'releases', release);
+      await cp(from, join(into, 'release'), { recursive: true, filter: async (file) => !await keeps.sameFile(`release/${relative(from, file)}`, file) });
     }
-    return { parts: await partsIn(into), at, holds: taken, withoutRelease };
+    return { parts: await partsIn(into), kept: keeps.kept, madeOf, at, holds: taken, withoutRelease };
   } finally {
     clearInterval(renewing);
     // Its own mark alone, which no other run writes: one a purge or another collection took over
