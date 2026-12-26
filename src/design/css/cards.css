@@ -155,6 +155,12 @@
       color-scheme: inherit;
       --kz-surface-kind: inherit;
       --kz-polarity: inherit;
+      --kz-follows-mode: inherit;
+      --kz-always-light: inherit;
+      --kz-always-dark: inherit;
+      --kz-on-light: inherit;
+      --kz-on-dark: inherit;
+      --kz-background-translucent: inherit;
       --kz-background: inherit;
       --kz-background-alt: inherit;
       --kz-background-hover: inherit;

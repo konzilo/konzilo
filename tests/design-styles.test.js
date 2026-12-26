@@ -106,3 +106,36 @@ test('two bands on one Surface stand one band\'s space apart, whichever Surface 
 test('a heading with a visual type of its own is left alone by the text round it', () => {
   for (const level of [1, 2, 3, 4, 5, 6]) assert.ok(read('body-text.css').includes(`.kz-body-text h${level}:not([data-konzilo-type])`), `h${level}`);
 });
+
+// What each rule of a stylesheet that `wanted(selector, atrule)` picks declares, by property, each with its values.
+function declarations(css, wanted) {
+  const found = new Map();
+  walk(parse(css), { visit: 'Rule', enter(rule) {
+    const within = this.atrule && this.atrule.name !== 'layer' ? `@${this.atrule.name} ${generate(this.atrule.prelude)}` : '';
+    if (!rule.prelude.children.toArray().some((one) => wanted(generate(one), within))) return;
+    rule.block.children.forEach((one) => { if (one.type === 'Declaration') found.set(one.property, [...(found.get(one.property) ?? []), generate(one.value).trim()]); });
+  } });
+  return found;
+}
+
+test('in print, what stood on a picture behind its text takes back all that its Surface gives it', () => {
+  // There the picture stands above the text, on the page, so a band, a card and a header over a band's picture have the
+  // colours of what they stand on.
+  const given = declarations(`${designCss(quiet)}\n${read('surfaces.css')}`, (selector, within) => !within && ['[data-konzilo-surface]', '[data-konzilo-surface=picture-dark]', '[data-konzilo-surface="picture-dark"]'].includes(selector));
+  assert.ok(given.has('--kz-scrim') && given.has('--kz-text') && given.has('--kz-shadow-box'));
+  // A mask shapes a scrim the rule clears.
+  const masks = [...given.keys()].filter((name) => name.startsWith('--kz-scrim-'));
+  for (const [file, selector] of [
+    ['band.css', '.kz-band:has(>.kz-band-picture)'],
+    ['cards.css', '.kz-cards[data-konzilo-picture="behind"] .kz-card:has(>.kz-card-picture)'],
+    ['header.css', '.kz-page:has(>.kz-page-main>.kz-band:first-child>.kz-band-picture)>.kz-header[data-konzilo-start="under"]'],
+  ]) {
+    const taken = declarations(read(file), (one, within) => one === selector && (!within || within === '@media print'));
+    for (const [property, values] of given) {
+      if (masks.includes(property) || (file === 'header.css' && ['--kz-scrim', 'background-image'].includes(property))) continue;
+      // One that only reads what the rule takes back follows it.
+      if (values.every((value) => /^var\(--kz-[\w-]+\)$/.test(value) && taken.has(value.slice(4, -1)))) continue;
+      assert.deepEqual(taken.get(property), [property === '--kz-scrim' ? 'transparent' : property === 'background-image' ? 'none' : 'inherit'], `${file}: ${property}`);
+    }
+  }
+});
