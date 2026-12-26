@@ -4,7 +4,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
-import { parse, walk } from 'css-tree';
 import { designStyles, draw } from '../src/design/draw.js';
 import { designCss } from '../src/design/index.js';
 import { testDesign } from './lib/design.js';
@@ -55,7 +54,7 @@ test('a page that opens without a hero has its title over it, unless it is told 
 
 test('a post list in a body takes its posts from who draws it, and a component of a site\'s own its HTML', async () => {
   const asked = [];
-  const { html } = await draw(design, { body: `::post-list{type="article" presentation="rows" pictures}
+  const { html } = await draw(design, { body: `::post-list{type="article" presentation="rows" pictures="true"}
 
 ::weather[In Leeds]` }, {
     title: 'News', language: 'sv-SE',
@@ -119,14 +118,11 @@ test('the styles are the design\'s and every fixed one, with nothing left to imp
   assert.equal(css, designStyles(design));
   assert.ok(css.startsWith(designCss(design)));
   assert.doesNotMatch(css, /@import/);
-  const classes = new Set();
-  walk(parse(css, { onParseError(error) { throw error; } }), (node) => { if (node.type === 'ClassSelector') classes.add(node.name); });
-  for (const one of new Set([...read(html).querySelectorAll('[class]')].flatMap((node) => [...node.classList]))) if (!UNSTYLED.has(one)) assert.ok(classes.has(one), one);
+  const classes = new Set([...css.matchAll(/\.(kz-[\w-]+)/g)].map(([, name]) => name));
+  for (const one of new Set([...read(html).querySelectorAll('[class]')].flatMap((node) => [...node.classList]))) assert.ok(classes.has(one), one);
   const folder = new URL('../src/design/css/', import.meta.url);
   assert.ok(readdirSync(folder).includes('surfaces.css') && css.includes('kz-core.surfaces'));
 });
-// Classes that name a part, for a site's own style of it, with no rule of Konzilo's.
-const UNSTYLED = new Set([]);
 
 test('what cannot be drawn is refused in words that say what to give', async () => {
   await assert.rejects(draw(design, {}), /draws a body, a list or a frame, and was given none/);

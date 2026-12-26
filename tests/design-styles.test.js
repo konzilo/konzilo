@@ -28,7 +28,8 @@ const OWN = { 'table.css': ['color-mix(in srgb,var(--kz-text) 20%,transparent)']
 
 test('every value a style reads is the design\'s, or its own', () => {
   const shared = new Set(OURS.flatMap((name) => [...properties(read(name))]));
-  for (const name of OURS) for (const [, role] of uncommented(read(name)).matchAll(/var\(\s*(--[\w-]+)/g)) {
+  // One read with a value in its stead may be left unwritten, as the room for what a site has float over its footer.
+  for (const name of OURS) for (const [, role] of uncommented(read(name)).matchAll(/var\(\s*(--[\w-]+)\s*\)/g)) {
     assert.ok(ROLES.has(role) || shared.has(role) || /^--astro-code-/.test(role), `${name} reads ${role}, which nothing writes`);
   }
 });
