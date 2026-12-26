@@ -3052,6 +3052,7 @@
   "deleted.purgeWaiting": "Väntar på att formulären som är öppna ska stängas. Ingen får öppna ett formulär under tiden.",
   "deleted.purgeWarning": "Flikarna med ett formulär öppet får veta att de laddas om. Rensningen körs när de har gjort det.",
   "deleted.purgeRunning": "Rensar. Formulären går att öppna igen när det är klart, och varje flik i redigeraren laddas om.",
+  "deleted.purgeWaitsForUpdate": "Konzilo uppdateras. Rensningen körs när uppdateringen är klar. Ingen får öppna ett formulär under tiden.",
   "deleted.purgeDone": "Rensad för gott. Sidan laddas om.",
   "deleted.purgeStopped": "Rensningen stoppades innan den kördes. Ingenting rensades.",
   "deleted.purgeStop": "Sluta vänta",

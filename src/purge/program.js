@@ -13,7 +13,10 @@
 // refs and objects a collection bundles (ADR 0099); one stopped before it ended is taken over. A
 // purge done notes when, before it lets the builds go on, so that a collection tells a release in
 // use built before it, which may hold what it took, and takes none until the build it asks for has
-// made the release anew.
+// made the release anew. A purge does not begin while an update has its turn at the builds, from before
+// the update holds what people save until its new version's first build is made (src/trial/turn.js),
+// since that build waits for a purge, and the version would not be up in time; it begins once the turn
+// has ended. One that holds the builds already goes on, as the update waits for it.
 
 import { HOLDER, holderOf } from '../backup/marks.js';
 import { progressOf } from './control.js';
@@ -35,9 +38,10 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
   // Holds the builds for a purge, at once where nothing holds them, and over its own mark; a
   // collection's that was stopped it takes away, where it still says what was read, and then takes
   // them as where none holds them, so that a collection that took it over in between keeps it;
-  // gives false where a collection that runs holds them, as no purge may meanwhile.
+  // gives false where a collection that runs holds them, as no purge may meanwhile, or where an
+  // update has its turn at them, which is looked for once more when they are taken, as an update
+  // that begins its turn looks whether they are.
   const tookBuilds = () => {
-    if (control.takeBuilds()) return true;
     const read = control.buildsHeldBy();
     const holding = holderOf(read, now().valueOf());
     if (holding === HOLDER.collection) return false;
@@ -45,8 +49,12 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
       control.holdBuilds();
       return true;
     }
+    if (control.isUpdating()) return false;
     if (holding === HOLDER.left) control.releaseBuildsIf(read);
-    return control.takeBuilds();
+    if (!control.takeBuilds()) return false;
+    if (!control.isUpdating()) return true;
+    control.releaseBuilds();
+    return false;
   };
   // A program stopped after its purge, before it let the builds go on, lets them go as it starts,
   // unless the purge is unfinished, or a collection holds them; one stopped while it purged purges

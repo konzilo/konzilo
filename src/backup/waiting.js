@@ -15,8 +15,13 @@ const minutes = (ms) => {
   return `${count} minute${count === 1 ? '' : 's'}`;
 };
 
+const named = (holder) => HOLDERS[holder] ?? 'another collection of the site\'s parts';
+
 // The wait for `holder` to end, or for `what`, said, for `atMost` ms at the most.
-export const waitSaid = ({ holder, what = `${HOLDERS[holder] ?? 'another collection of the site\'s parts'} to end`, atMost }) => `waiting for ${what}, for ${minutes(atMost)} at the most`;
+export const waitSaid = ({ holder, what = `${named(holder)} to end`, atMost }) => `waiting for ${what}, for ${minutes(atMost)} at the most`;
+
+// That `holder` had not ended when it had been waited for as long, said.
+export const heldFor = ({ holder, atMost }) => `${named(holder)} has held the site's builds back for ${minutes(atMost)}`;
 
 // What says each wait it is given by `log`, that for the same holder once.
 export function waitTeller(log) {

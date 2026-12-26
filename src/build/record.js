@@ -6,9 +6,9 @@
 // and one while a build runs, so that neither runs while the other does, and when the last purge was
 // done, by which a backup tells a release built before it (ADR 0099). The builder locks a file beside
 // its mark for as long as it builds, so that the mark of one that was killed is told at once from
-// that of a build that runs, however long. What the service asks of the purge's program is in a
-// folder the builder does not share (purge/control.js). Written whole and then moved into place, so
-// that a reader never meets half a file.
+// that of a build that runs, however long; and so does an update for its turn at the builds. What the
+// service asks of the purge's program is in a folder the builder does not share (purge/control.js).
+// Written whole and then moved into place, so that a reader never meets half a file.
 
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
@@ -32,6 +32,8 @@ const BUILDING = 'building';
 const BUILDING_LOCK = 'building-lock';
 const LOCKS = 'locks its builds';
 const STARTED = 'builder-started';
+// The file an update locks while it has its turn at the builds.
+const UPDATING_LOCK = 'updating-lock';
 const PURGED = 'purged';
 
 export function buildControl(folder) {
@@ -228,6 +230,16 @@ export function buildControl(folder) {
         throw error;
       }
     },
+    // An update has its turn at the builds until `release()` is called on what this gives, or this
+    // process is gone: from before it holds what people save until the new version's first build is
+    // made, no purge begins and no other collection holds the builds (src/trial/turn.js). It says so
+    // first and then looks at the mark, as a purge and a collection take the mark first and then ask
+    // isUpdating(), so that one of them always sees the other.
+    beginUpdate: () => {
+      mkdirSync(folder, { recursive: true });
+      return lockFile(place(UPDATING_LOCK));
+    },
+    isUpdating: () => isLocked(place(UPDATING_LOCK)),
     // The builder says that it builds, or that it does not: locked before the mark is there, and until
     // it is gone, so that a mark with no lock is always one left behind.
     building: (now) => {
