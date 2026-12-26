@@ -2,7 +2,7 @@
 // template in Compose, in each browser engine: the field loads the body.css konzilo-cms built
 // beside the editor's configuration, and the headings, a paragraph and a table's caption and note
 // of the demo content's article have the font, size, weight and colour in the field that they have on the
-// public page, each heading the size the template gives its level, while the field's frame, its
+// public page, each heading the size the site's design gives its level, while the field's frame, its
 // menus and a kept block keep their own look, and the editor loads nothing it should not.
 
 import assert from 'node:assert/strict';
@@ -15,8 +15,9 @@ const ARTICLE = '/every-element/';
 const ARTICLE_TITLE = 'Every element of body text';
 const LOOK = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'color'];
 const HEADINGS = ['h2', 'h3', 'h4', 'h5', 'h6'];
-// The size the site template's body styles give a heading of each level, of the body's.
-const HEADING_SIZES = { h2: 1.75, h3: 1.4, h4: 1.2, h5: 1.05, h6: 0.95 };
+// The size the default design gives a heading of each level, of the body's, in the editor's window of
+// 1,400 px, where each step of its scale is 1.123 times the one below it.
+const HEADING_SIZES = { h2: 1.589, h3: 1.416, h4: 1.261, h5: 1.123, h6: 1 };
 
 // What an element computes of each property in LOOK.
 const lookOf = (locator) => locator.evaluate((element, names) => {
@@ -36,11 +37,11 @@ describe('the site\'s body styles in the body field', () => {
 
   test('are served beside the editor\'s configuration, which names them with the class a body is wrapped in', async () => {
     const config = await (await fetch(`${site.origin.admin}/config.json`)).json();
-    assert.deepEqual(config.konzilo.bodyStyles, { stylesheet: 'body.css', bodyClass: 'body-text' });
+    assert.deepEqual(config.konzilo.bodyStyles, { stylesheet: 'body.css', bodyClass: 'kz-body-text' });
     const answer = await fetch(`${site.origin.admin}/body.css`);
     assert.equal(answer.status, 200);
     assert.match(answer.headers.get('content-type'), /^text\/css/);
-    assert.match(await answer.text(), /\.kz-site-body:not\(#konzilo-lift[^)]*\)\s*\{[^}]*--body-text:/);
+    assert.match(await answer.text(), /\.kz-site-body:not\(#konzilo-lift[^)]*\)\s*\{[^}]*--kz-typeface-main:/);
   });
 
   for (const engine of Object.keys(ENGINES)) {
@@ -54,15 +55,15 @@ describe('the site\'s body styles in the body field', () => {
         const visitor = await session.context.newPage();
         await visitor.goto(`${site.origin.site}${ARTICLE}`);
         const onTheSite = {
-          paragraph: await lookOf(visitor.locator('.body-text > p').first()),
-          caption: await lookOf(visitor.locator('.body-text caption').first()),
-          note: await lookOf(visitor.locator('.body-text .kz-table-figure > figcaption').first()),
+          paragraph: await lookOf(visitor.locator('.kz-body-text > p').first()),
+          caption: await lookOf(visitor.locator('.kz-body-text caption').first()),
+          note: await lookOf(visitor.locator('.kz-body-text .kz-table-figure > figcaption').first()),
         };
-        for (const heading of HEADINGS) onTheSite[heading] = await lookOf(visitor.locator(`.body-text ${heading}`).first());
+        for (const heading of HEADINGS) onTheSite[heading] = await lookOf(visitor.locator(`.kz-body-text > ${heading}`).first());
         await visitor.close();
         for (const heading of HEADINGS) {
           const size = Number.parseFloat(onTheSite[heading].fontSize) / Number.parseFloat(onTheSite.paragraph.fontSize);
-          assert.ok(Math.abs(size - HEADING_SIZES[heading]) < 0.01, `a heading ${heading} at the template's size, not ${size}`);
+          assert.ok(Math.abs(size - HEADING_SIZES[heading]) < 0.01, `a heading ${heading} at the design's size, not ${size}`);
         }
 
         await signIn(session, site);
@@ -73,7 +74,7 @@ describe('the site\'s body styles in the body field', () => {
           window.location.hash = '#/collections/articles';
         });
         await page.getByText(ARTICLE_TITLE).first().click();
-        const text = page.locator('.kz-body-visual .ProseMirror.kz-site-body.body-text');
+        const text = page.locator('.kz-body-visual .ProseMirror.kz-site-body.kz-body-text');
         await text.waitFor({ timeout: 60_000 });
         assert.equal(await page.locator('link[data-konzilo-body-styles]').count(), 1, 'the stylesheet, once');
 

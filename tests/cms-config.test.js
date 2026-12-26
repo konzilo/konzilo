@@ -65,7 +65,7 @@ test('makes a new post a draft, and leaves out what the intake derives', () => {
 test('edits a body in Konzilo\'s own field, which knows what its type takes and which forms the site has', () => {
   for (const type of Object.values(description.types)) {
     const body = field(collection(type.collection).fields, 'body');
-    assert.equal(body.widget, 'konzilo-body');
+    assert.equal(body.widget, type.editor === 'structure' ? 'konzilo-structure' : 'konzilo-body', type.collection);
     assert.deepEqual(body.elements, type.elements);
     assert.deepEqual(body.forms, Object.keys(description.forms ?? {}));
     assert.deepEqual(body.editable, { forms: { contact: [] } });

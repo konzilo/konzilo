@@ -1,7 +1,7 @@
 // A table's aligned columns as a browser draws them, in each browser engine, from the static
 // build of a site made from the site template with its demo content (ADR 0021): a simple and a
 // structured table added to the demo content's article, each with a column of each alignment,
-// reach the page with `data-align` and no style, and the template's rule stands each cell's text
+// reach the page with `data-align` and no style, and the design's rule stands each cell's text
 // at the start of its line, in its centre or at its end, as written: on the left, in the middle
 // and on the right of a page read from left to right, and mirrored on one read from right to left.
 
@@ -107,7 +107,7 @@ describe('a table\'s aligned columns, as a browser draws them from the site temp
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       await page.goto(`${origin}${ARTICLE}`);
-      return await page.evaluate((dir) => [...document.querySelectorAll('article .kz-table')].slice(-2).map((box) => {
+      return await page.evaluate((dir) => [...document.querySelectorAll('.kz-article-body .kz-table')].slice(-2).map((box) => {
         box.dir = dir;
         return [...box.querySelectorAll('tbody td')].map((cell) => {
           const shape = getComputedStyle(cell);
