@@ -29,7 +29,7 @@ import { join } from 'node:path';
 
 import { autoUpdateRequest, exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreArguments, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
-import { startOf } from '../src/archive/compose-project.js';
+import { dockerOf, startOf } from '../src/archive/compose-project.js';
 import { firstPassword } from '../src/archive/first-password.js';
 import { ImportBroke, importSite, LaterRelease, OtherMajor } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
@@ -41,7 +41,7 @@ import { doesToSite } from '../src/launcher/owner.js';
 import { shellWord } from '../src/launcher/shell-word.js';
 import { commandHandOver, handedArgs } from '../src/update/hand-over.js';
 import { markedWhile } from '../src/update/restore-mark.js';
-import { mustOwn, mustRead } from '../src/update/site-account.js';
+import { mustOwn, mustRead, mustRunSites } from '../src/update/site-account.js';
 import { holdSite } from '../src/update/site-hold.js';
 import { TrialFailure, UpdateFailure } from '../src/update/refusals.js';
 import { checkImages } from '../src/update/release-images.js';
@@ -100,6 +100,9 @@ if (command === undefined) {
 try {
   // A command is taken by the table alone (src/konzilo-commands.js), so that none is taken unlisted.
   if (!KONZILO_COMMANDS.includes(command)) throw new UsageError(command.startsWith('-') ? `unknown option '${command}'` : `unknown command '${command}'`);
+  // On a server, every command that does not change the site runs by the release the site runs,
+  // whichever account types it (src/launcher/owners-release.js), but in a checkout, which is none.
+  if (existsSync(join(site, 'server.env')) && process.env.KONZILO_RELEASE && doesToSite(args) === 'reads') mustRunSites(site, args);
   if (command === 'export') {
     const request = exportRequest(rest);
     const warning = lockWarning(request);
@@ -137,16 +140,22 @@ try {
     // restore is marked until it has finished, so that nothing starts a site it left half made.
     if (onServer) await checkImages(serverOf({ folder, key: request.key }), { log });
     if (request.list) {
-      const { destination, snapshots } = await snapshotsOf({ folder, destination: request.destination, log });
-      log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? ', oldest first, each by its ID and when it was taken' : ''}`);
-      for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${momentOf(time)}\n`);
+      const docker = dockerOf({ folder });
+      const { destination, snapshots } = await snapshotsOf({ folder, destination: request.destination, docker, log });
+      // A site whose folder goes by another name, or another's in the same destination, by its name.
+      const own = docker.project().site;
+      const isOther = ({ site: of }) => (of ?? own) !== own;
+      log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? `, oldest first, each by its ID and when it was taken${snapshots.some(isOther) ? `, and its site where that is another than ${own}` : ''}` : ''}`);
+      for (const one of snapshots) process.stdout.write(`${shortOf(one)}  ${momentOf(one.time)}${isOther(one) ? `  ${one.site}` : ''}\n`);
     } else {
-      const restore = async (begins, unchanged) => {
-        const brought = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing: begins, unchanged, files: handing.files, server: onServer });
-        handing.done(brought.manifest, restoreArguments({ ...request, replace: true, snapshot: shortOf(brought.snapshot) }));
+      // Marked by the snapshot chosen, without whose ID a restore over what it left may be refused.
+      let again;
+      const restore = async (begins) => {
+        const brought = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, chosen: (snapshot) => { again = restoreArguments({ ...request, replace: true, snapshot: shortOf(snapshot) }); }, changing: () => begins?.(again), files: handing.files, server: onServer });
+        handing.done(brought.manifest, again);
         return brought;
       };
-      const restored = await (onServer ? markedWhile(folder, restore, handedArgs(args)) : restore());
+      const restored = await (onServer ? markedWhile(folder, restore) : restore());
       for (const line of restoreSaid(restored, request.destination, { server: onServer })) log(line);
       process.stdout.write(`${restored.snapshot.id}\n`);
     }

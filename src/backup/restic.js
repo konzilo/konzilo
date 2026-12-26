@@ -199,10 +199,11 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
     },
     // Lets go of the snapshots the counts `keep` do not keep, and of their data.
     forget: (keep) => must(['forget', '--quiet', '--tag', ARCHIVE_TAG, '--host', site, ...forgetArguments(keep), '--prune']),
-    // The archives' snapshots, oldest first, each { id, time }.
-    async snapshots() {
-      const out = await must(['snapshots', '--json', '--tag', ARCHIVE_TAG, '--host', site]);
-      return JSON.parse(out || '[]').map(({ id, short_id: short, time }) => ({ id, short, time })).sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+    // The archives' snapshots, oldest first, each { id, time }, or those of every site the repository
+    // holds any of, each with the name of its own, `site`.
+    async snapshots({ everySite = false } = {}) {
+      const out = await must(['snapshots', '--json', '--tag', ARCHIVE_TAG, ...(everySite ? [] : ['--host', site])]);
+      return JSON.parse(out || '[]').map(({ id, short_id: short, time, hostname }) => ({ id, short, time, ...(everySite ? { site: hostname } : {}) })).sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
     },
     // Writes the archive the snapshot `id` holds into `output`, a stream.
     dump: (id, output) => must(['dump', '--quiet', id, `/${name}`], { output }),

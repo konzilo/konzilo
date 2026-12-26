@@ -99,7 +99,7 @@ if (command === 'backup') {
     process.stdout.write(JSON.stringify({ message_type: 'summary', snapshot_id: 'a1b2c3d4e5f6', data_added: read.length, total_bytes_processed: processed }) + '\\n');
   });
 } else if (command === 'snapshots') {
-  process.stdout.write(JSON.stringify(fs.existsSync(path.join(repository, 'acme.konzilo')) ? [{ id: 'a1b2c3d4e5f6', short_id: 'a1b2c3d4', time: '2026-12-17T03:00:01Z' }] : []));
+  process.stdout.write(JSON.stringify(fs.existsSync(path.join(repository, 'acme.konzilo')) ? [{ id: 'a1b2c3d4e5f6', short_id: 'a1b2c3d4', time: '2026-12-17T03:00:01Z', hostname: 'acme' }] : []));
 } else if (command === 'dump') {
   process.stdout.write(fs.readFileSync(path.join(repository, args.at(-1).slice(1))));
 }
@@ -131,6 +131,10 @@ test('makes the repository at the first backup, hands it the archive by its stan
   assert.deepEqual(await restic.send(archive, { time: '2026-12-17T03:00:01.250Z' }), { snapshot: 'a1b2c3d4e5f6', added: 11 });
   await restic.forget({ daily: 14, weekly: 4 });
   assert.deepEqual(await restic.snapshots(), [{ id: 'a1b2c3d4e5f6', short: 'a1b2c3d4', time: '2026-12-17T03:00:01Z' }]);
+  assert.deepEqual(calls().at(-1).args, ['snapshots', '--json', '--tag', 'konzilo-archive', '--host', 'acme']);
+  // A restore in a folder of another name, which finds the site's own by it.
+  assert.deepEqual(await restic.snapshots({ everySite: true }), [{ id: 'a1b2c3d4e5f6', short: 'a1b2c3d4', time: '2026-12-17T03:00:01Z', site: 'acme' }]);
+  assert.deepEqual(calls().at(-1).args, ['snapshots', '--json', '--tag', 'konzilo-archive']);
   const out = new PassThrough();
   const read = text(out);
   await restic.dump('a1b2c3d4e5f6', out);

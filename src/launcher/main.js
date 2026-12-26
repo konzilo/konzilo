@@ -15,9 +15,9 @@
 // server, a site's folder that holds server.env, on Node from the release's image, and there the
 // release in use runs until `konzilo update` takes another (ADR 0013), the address asked only where
 // the site runs none yet. There a command that changes the site runs only as the account that owns
-// its folder, and another is refused before any release is taken (owner.js), while one that lists the
-// site's backups runs as any that reads what it needs, by the release the site runs, out of its
-// owner's store (owners-release.js). A server has no Node or npm of its own: the command the install
+// its folder, and another is refused before any release is taken (owner.js), while every other
+// command runs as any that reads what it needs, by the release the site runs, out of its owner's
+// store (owners-release.js). A server has no Node or npm of its own: the command the install
 // line installs there runs this on Node from the image its release pins, and says so by
 // KONZILO_ON_SERVER=1, so that a release taken outside a site's folder, as for `konzilo new-site`,
 // installs and runs on Node and npm from the release's image too (compose/konzilo-install.sh).
@@ -234,10 +234,11 @@ export async function launch({ args, cwd, env, say }) {
   }
   const address = env.KONZILO_RELEASE_ADDRESS || serverAddressOf(site) || RELEASE_ADDRESS;
   given.KONZILO_RELEASE_ADDRESS = address;
-  const owner = does === 'lists' ? ownerOf(site.folder) : null;
+  // One that changes the site is its owner's, which is asked above.
+  const owner = ['lists', 'reads'].includes(does) ? ownerOf(site.folder) : null;
   if (owner && owner.uid !== process.getuid?.()) {
-    const { store: owners, version, core, command, node } = ownersRelease({ folder: site.folder, args, owner, env });
-    return { node, command, args, env: { ...given, KONZILO_STORE: owners, KONZILO_RELEASE: version, KONZILO_CORE: core } };
+    const { store: owners, version, core, command, node, git } = ownersRelease({ folder: site.folder, args, owner, env });
+    return { node, command, args, env: { ...given, ...git, KONZILO_STORE: owners, KONZILO_RELEASE: version, KONZILO_CORE: core } };
   }
   const key = readFileSync(keyFileOf(env), 'utf8');
   const version = await releaseToRun({ site, asked: site ? null : majorAsked(args), store, address, key, say, server });

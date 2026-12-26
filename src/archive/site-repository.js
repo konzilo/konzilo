@@ -4,6 +4,9 @@
 // from another site's by its commit against the bundle's; and on a server, a site's folder that
 // holds nothing but what `konzilo new-site` made given the archive's files in their place.
 
+import { existsSync, lstatSync, readdirSync, statSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { isMajor } from '../launcher/pick.js';
 import { git } from './git.js';
 
@@ -107,6 +110,21 @@ export async function archiveFiles(folder, file) {
     // No package.json, or none that is JSON: no major.
   }
   return { commit, major: isMajor(major) ? major : null };
+}
+
+// Makes, in `into`, which is not there yet, the site's folder `folder` as takeArchiveFiles() leaves it
+// with `commit`, which its Git holds: the commit's files, and beside them a link to each file or folder
+// there that Git does not track, such as a server's settings, but where the commit has one in its place.
+export async function folderAsTaken(folder, commit, into) {
+  await git(folder, ['clone', '--quiet', '--shared', '--no-checkout', '--template=', folder, into]);
+  await git(into, ['checkout', '--quiet', '--detach', commit]);
+  const { stdout } = await git(folder, ['ls-files', '--others', '--directory', '--no-empty-directory', '-z']);
+  const lay = (path) => {
+    const [from, to] = [join(folder, path), join(into, path)];
+    if (!lstatSync(to, { throwIfNoEntry: false })) symlinkSync(from, to);
+    else if (statSync(from, { throwIfNoEntry: false })?.isDirectory() && lstatSync(to).isDirectory()) for (const name of readdirSync(from)) lay(join(path, name));
+  };
+  for (const path of stdout.split('\0').filter(Boolean)) lay(path.replace(/\/$/, ''));
 }
 
 // Moves the branch of the site's folder `folder` to `commit`, its files with it, what Git does not

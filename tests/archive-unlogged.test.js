@@ -58,10 +58,13 @@ async function callsOf(work) {
   return readFileSync(called, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
 }
 const person = { uid: 1000 };
-// The one call `start`, given Docker as the command has it, makes, once its container has ended.
-async function callOf(start) {
+// The one call `start`, given Docker as the command has it for the site in `at`, makes, once its
+// container has ended. `before`: what the command does with Docker first, which calls it not.
+async function callOf(start, { at = site, before = () => {} } = {}) {
   const calls = await callsOf(async (env) => {
-    const child = start(dockerOf({ folder: site, env, person }));
+    const docker = dockerOf({ folder: at, env, person });
+    before(docker);
+    const child = start(docker);
     if (typeof child === 'string') return;
     child.stdin.end();
     await new Promise((go) => child.on('close', go));
@@ -70,6 +73,7 @@ async function callOf(start) {
   return calls[0];
 }
 
+let taken = 0;
 const SENDS = {
   'an export\'s or an update\'s parts': ['collect', (docker) => docker.collect(['parts', '--site', '--release', '--whole', '--go'])],
   'the purges not yet sent': ['collect', (docker) => docker.collect(['unsent'])],
@@ -79,20 +83,39 @@ const SENDS = {
   'the purges a restore made again': ['purge', (docker) => docker.runService('purge', ['node', '/konzilo/bin/konzilo-purge.js', 'again'], { input: '{}', volumes: ['acme_state:/state:ro'] })],
 };
 
+// That the call { args, env } runs `service` of the site in `at` in a container of its own with no
+// log, though the Compose file `own`, among those it is given, gives it one.
+function givesNoLog({ args, env }, service, { at, own }) {
+  assert.equal(args[args.indexOf('node') - 1], service, args.join(' '));
+  assert.ok(args.includes('run'), args.join(' '));
+  const files = env.COMPOSE_FILE.split(':');
+  assert.ok(files.includes(own), `${own} among ${files.join(', ')}`);
+  const last = files.map((file) => parse(readFileSync(file, 'utf8'), { merge: true, logLevel: 'silent' }).services[service]?.logging).findLast(Boolean);
+  assert.deepEqual(last, { driver: 'none' }, files.join('\n'));
+  // As Compose itself reads them.
+  const config = spawnSync('docker', ['compose', '--project-directory', at, '--profile', '*', 'config', '--format', 'json'], { cwd: at, env: { ...env, PATH: process.env.PATH }, encoding: 'utf8' });
+  if (config.error?.code === 'ENOENT') return;
+  assert.equal(config.status, 0, config.stderr);
+  assert.deepEqual(JSON.parse(config.stdout).services[service].logging, { driver: 'none' });
+}
+
 for (const [what, [service, start]] of Object.entries(SENDS)) {
   test(`starts the container that gives ${what} with no log, whatever log the server's own Compose file gives it`, async () => {
-    const { args, env } = await callOf(start);
-    assert.equal(args[args.indexOf('node') - 1], service, args.join(' '));
-    assert.ok(args.includes('run'), args.join(' '));
-    const files = env.COMPOSE_FILE.split(':');
-    assert.ok(files.includes(join(folder, 'own.yaml')), 'the server\'s own file among them');
-    const last = files.map((file) => parse(readFileSync(file, 'utf8'), { merge: true, logLevel: 'silent' }).services[service]?.logging).findLast(Boolean);
-    assert.deepEqual(last, { driver: 'none' }, files.join('\n'));
-    // As Compose itself reads them.
-    const config = spawnSync('docker', ['compose', '--project-directory', site, '--profile', '*', 'config', '--format', 'json'], { cwd: site, env: { ...env, PATH: process.env.PATH }, encoding: 'utf8' });
-    if (config.error?.code === 'ENOENT') return;
-    assert.equal(config.status, 0, config.stderr);
-    assert.deepEqual(JSON.parse(config.stdout).services[service].logging, { driver: 'none' });
+    givesNoLog(await callOf(start), service, { at: site, own: join(folder, 'own.yaml') });
+  });
+
+  // An import or a restore takes an archive's files into the folder, a Compose file of the site's own
+  // among them, and goes on with the same Docker.
+  test(`starts the container that gives ${what} with no log once the folder has taken an archive's files, whatever log they give it`, async () => {
+    const at = join(folder, `taken-${(taken += 1)}`);
+    mkdirSync(at);
+    for (const file of ['.env', 'server.env']) writeFileSync(join(at, file), readFileSync(join(site, file)));
+    const own = join(at, 'compose.override.yaml');
+    const before = (docker) => {
+      writeFileSync(own, readFileSync(join(folder, 'own.yaml')));
+      docker.filesTaken();
+    };
+    givesNoLog(await callOf(start, { at, before }), service, { at, own });
   });
 }
 

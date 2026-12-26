@@ -159,9 +159,10 @@ test('names, as what made its data, the release an update that did not finish ha
   assert.equal(await madeBy({ 'release/pages/index.html': page }, ['release']), coreVersion(), 'the release alone holds no data');
 });
 
-test('writes an archive for the account alone to read, since a whole one left unlocked holds every secret', async () => {
+test('writes an archive for the account that makes it alone to read, whoever\'s the site is, since a whole one left unlocked holds every secret', async () => {
   const { file } = await exportSite({ folder: site, file: mkdtempSync(join(folder, 'target-')), holds: ['site', 'release'], kind: 'whole', docker: dockerHanding(WHOLE) });
-  assert.equal(statSync(file).mode & 0o777, 0o600);
+  const { mode, uid } = statSync(file);
+  assert.deepEqual([mode & 0o777, uid], [0o600, process.getuid()]);
 });
 
 // Docker, its collection the project's own (src/backup/collect.js) of the volumes `volumes`, as the
