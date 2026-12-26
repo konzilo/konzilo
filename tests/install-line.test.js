@@ -739,7 +739,7 @@ const scripted = (lock) => Object.entries(lock.packages ?? {})
   .map(([path]) => path.replace(/^(?:.*\/)?node_modules\//, ''));
 
 test('takes no release whose lock holds a production dependency with an install script, which the konzilo command would install unrun', () => {
-  const standIn = { packages: { '': { name: '@kntnt/konzilo' }, 'node_modules/fsevents': { dev: true, optional: true, hasInstallScript: true }, 'node_modules/sharp': { hasInstallScript: true }, 'node_modules/a/node_modules/esbuild': { optional: true, hasInstallScript: true }, 'node_modules/yaml': {} } };
+  const standIn = { packages: { '': { name: '@konzilo/core' }, 'node_modules/fsevents': { dev: true, optional: true, hasInstallScript: true }, 'node_modules/sharp': { hasInstallScript: true }, 'node_modules/a/node_modules/esbuild': { optional: true, hasInstallScript: true }, 'node_modules/yaml': {} } };
   assert.deepEqual(scripted(standIn), ['sharp', 'esbuild']);
   const lock = JSON.parse(readFileSync(join(core, 'package-lock.json'), 'utf8'));
   assert.deepEqual(scripted(lock), [], 'each of these runs a script as npm installs it, which the konzilo command on a server never runs (compose/konzilo-install.sh, konzilo_command): find a version without one, or a way to do without the script, before a release carries it');

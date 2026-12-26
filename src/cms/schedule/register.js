@@ -68,9 +68,9 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
   };
 
   function Choice({ id, label, value, options, onChange, disabled }) {
-    return h('span', { className: 'konzilo-schedule-choice' },
+    return h('span', { className: 'kz-schedule-choice' },
       h('label', { htmlFor: id }, label),
-      h('select', { id, className: 'konzilo-part-input konzilo-part-select', value, disabled, onChange: (event) => onChange(event.target.value) },
+      h('select', { id, className: 'kz-part-input kz-part-select', value, disabled, onChange: (event) => onChange(event.target.value) },
         options.map(([one, words]) => h('option', { key: one, value: one }, words))));
   }
 
@@ -83,15 +83,15 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
       const shown = input.current;
       if (shown && shown !== document.activeElement && shown.value !== (value ?? '')) shown.value = value ?? '';
     }, [value]);
-    return h('span', { className: 'konzilo-schedule-choice' },
+    return h('span', { className: 'kz-schedule-choice' },
       h('label', { htmlFor: id }, label),
-      h('input', { ref: input, id, type: 'text', className: 'konzilo-part-input', defaultValue: value ?? '', disabled, onChange: (event) => onChange(event.target.value) }));
+      h('input', { ref: input, id, type: 'text', className: 'kz-part-input', defaultValue: value ?? '', disabled, onChange: (event) => onChange(event.target.value) }));
   }
 
   function Moment({ id, label, value, onChange, disabled }) {
-    return h('span', { className: 'konzilo-schedule-choice' },
+    return h('span', { className: 'kz-schedule-choice' },
       h('label', { htmlFor: id }, label),
-      h('input', { id, type: 'datetime-local', className: 'konzilo-part-input', value: shownMoment(value), disabled, onChange: (event) => onChange(takenMoment(event.target.value)) }));
+      h('input', { id, type: 'datetime-local', className: 'kz-part-input', value: shownMoment(value), disabled, onChange: (event) => onChange(takenMoment(event.target.value)) }));
   }
 
   // One condition of a post-published trigger: its kind, what it asks for, and its removal.
@@ -108,9 +108,9 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
     else if (kind === 'words') asked = h(Typed, { id: `${id}-words`, label: say('schedule.words'), value: condition.words, onChange: (words) => change({ words }), disabled });
     else if (kind === 'term') {
       const known = terms.some((one) => one.id === condition.term);
-      asked = h('span', { className: 'konzilo-schedule-choice' },
+      asked = h('span', { className: 'kz-schedule-choice' },
         h('label', { htmlFor: `${id}-term` }, say('schedule.term')),
-        h('select', { id: `${id}-term`, className: 'konzilo-part-input konzilo-part-select', value: condition.term, disabled, onChange: (event) => change({ term: event.target.value }) },
+        h('select', { id: `${id}-term`, className: 'kz-part-input kz-part-select', value: condition.term, disabled, onChange: (event) => change({ term: event.target.value }) },
           // None chosen yet, or one no longer among the terms read, shown as it is.
           condition.term ? null : h('option', { value: '' }, ''),
           known || !condition.term ? null : h('option', { value: condition.term }, condition.term),
@@ -121,26 +121,26 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
         const next = Object.fromEntries(Object.entries({ from: condition.from, to: condition.to, [end]: value }).filter(([, one]) => one));
         change(Object.keys(next).length > 0 ? next : { from: '', to: '' });
       };
-      asked = h('span', { className: 'konzilo-schedule-window' },
+      asked = h('span', { className: 'kz-schedule-window' },
         h(Moment, { id: `${id}-from`, label: say('schedule.from'), value: condition.from, onChange: (value) => window('from', value), disabled }),
         h(Moment, { id: `${id}-to`, label: say('schedule.to'), value: condition.to, onChange: (value) => window('to', value), disabled }));
     }
-    return h('div', { className: 'konzilo-schedule-condition' },
+    return h('div', { className: 'kz-schedule-condition' },
       h(Choice, { id: `${id}-kind`, label: say('schedule.condition'), value: kind, options: CONDITIONS.map(([one, words]) => [one, say(words)]), onChange: (next) => change(made[next]()), disabled }),
       asked,
-      disabled ? null : h('button', { type: 'button', className: 'konzilo-part-button', onClick: remove }, say('schedule.removeCondition')));
+      disabled ? null : h('button', { type: 'button', className: 'kz-part-button', onClick: remove }, say('schedule.removeCondition')));
   }
 
   // A post-published trigger's conditions, in their rows.
   function Conditions({ id, trigger, change, types, terms, disabled }) {
     const fresh = () => ({ type: types[0]?.name ?? '' });
-    return h('div', { className: 'konzilo-schedule-conditions' },
-      h('p', { className: 'konzilo-schedule-note', id: `${id}-about` }, say('schedule.conditions')),
+    return h('div', { className: 'kz-schedule-conditions' },
+      h('p', { className: 'kz-schedule-note', id: `${id}-about` }, say('schedule.conditions')),
       trigger.published.map((row, r) => h(React.Fragment, { key: r },
-        r > 0 ? h('p', { className: 'konzilo-schedule-joint' }, say('schedule.and')) : null,
-        h('div', { role: 'group', className: 'konzilo-schedule-row', 'aria-label': say('schedule.conditionRow', { n: r + 1 }) },
+        r > 0 ? h('p', { className: 'kz-schedule-joint' }, say('schedule.and')) : null,
+        h('div', { role: 'group', className: 'kz-schedule-row', 'aria-label': say('schedule.conditionRow', { n: r + 1 }) },
           row.map((condition, c) => h(React.Fragment, { key: c },
-            c > 0 ? h('p', { className: 'konzilo-schedule-joint' }, say('schedule.or')) : null,
+            c > 0 ? h('p', { className: 'kz-schedule-joint' }, say('schedule.or')) : null,
             h(Condition, {
               id: `${id}-${r}-${c}`,
               condition,
@@ -150,8 +150,8 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
               change: (next) => change(changeCondition(trigger, r, c, next)),
               remove: () => change(removeCondition(trigger, r, c)),
             }))),
-          disabled ? null : h('button', { type: 'button', className: 'konzilo-part-add', onClick: () => change(addCondition(trigger, r, fresh())) }, say('schedule.addCondition'))))),
-      disabled ? null : h('button', { type: 'button', className: 'konzilo-part-add', onClick: () => change(addCondition(trigger, null, fresh())) }, say('schedule.addConditionRow')));
+          disabled ? null : h('button', { type: 'button', className: 'kz-part-add', onClick: () => change(addCondition(trigger, r, fresh())) }, say('schedule.addCondition'))))),
+      disabled ? null : h('button', { type: 'button', className: 'kz-part-add', onClick: () => change(addCondition(trigger, null, fresh())) }, say('schedule.addConditionRow')));
   }
 
   CMS.registerFieldType(TRIGGERS_WIDGET, function KonziloTriggers({ value, onChange, field, forID, group }) {
@@ -201,32 +201,32 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
       return () => globalThis.removeEventListener('click', saving, { capture: true });
     }, []);
     const fresh = () => ({ published: [[{ type: types[0]?.name ?? '' }]] });
-    const adding = (row) => h('button', { type: 'button', className: 'konzilo-part-add', onClick: () => write(addTrigger(rows, row, fresh())) }, say(row === null ? 'schedule.addRow' : 'schedule.addAlternative'));
+    const adding = (row) => h('button', { type: 'button', className: 'kz-part-add', onClick: () => write(addTrigger(rows, row, fresh())) }, say(row === null ? 'schedule.addRow' : 'schedule.addAlternative'));
     const heldInDate = !(Array.isArray(plain(values.triggers)) && plain(values.triggers).length > 0);
     // A moment alone, or none yet: the field above holds it, and two buttons add others.
-    if (heldInDate) return readOnly ? null : h('div', { ref: host, className: 'konzilo-schedule konzilo-schedule-adding' }, adding(0), adding(null));
+    if (heldInDate) return readOnly ? null : h('div', { ref: host, className: 'kz-schedule kz-schedule-adding' }, adding(0), adding(null));
     // A group named by the field's label, which a screen reader meets with the note on it.
-    return h('div', { ref: host, className: 'konzilo-schedule', role: 'group', 'aria-labelledby': `${forID}-label`, 'aria-describedby': `${forID}-about` },
-      h('p', { className: 'konzilo-schedule-note', id: `${forID}-about` }, say('schedule.about'), ' ', zoneNote(timeZone)),
+    return h('div', { ref: host, className: 'kz-schedule', role: 'group', 'aria-labelledby': `${forID}-label`, 'aria-describedby': `${forID}-about` },
+      h('p', { className: 'kz-schedule-note', id: `${forID}-about` }, say('schedule.about'), ' ', zoneNote(timeZone)),
       rows.map((row, r) => h(React.Fragment, { key: r },
-        r > 0 ? h('p', { className: 'konzilo-schedule-joint' }, say('schedule.and')) : null,
-        h('fieldset', { className: 'konzilo-schedule-row' },
+        r > 0 ? h('p', { className: 'kz-schedule-joint' }, say('schedule.and')) : null,
+        h('fieldset', { className: 'kz-schedule-row' },
           h('legend', null, say('schedule.row', { n: r + 1 })),
           row.map((trigger, t) => {
             const id = `${forID}-${r}-${t}`;
             const kind = kindOf(trigger);
             const change = (next) => write(changeTrigger(rows, r, t, next));
             return h(React.Fragment, { key: t },
-              t > 0 ? h('p', { className: 'konzilo-schedule-joint' }, say('schedule.or')) : null,
-              h('div', { role: 'group', className: 'konzilo-schedule-trigger', 'aria-label': say('schedule.trigger', { n: t + 1, row: r + 1 }) },
-                h('div', { className: 'konzilo-schedule-line' },
+              t > 0 ? h('p', { className: 'kz-schedule-joint' }, say('schedule.or')) : null,
+              h('div', { role: 'group', className: 'kz-schedule-trigger', 'aria-label': say('schedule.trigger', { n: t + 1, row: r + 1 }) },
+                h('div', { className: 'kz-schedule-line' },
                   h(Choice, { id: `${id}-kind`, label: say('schedule.kind'), value: kind, options: KINDS.map(([one, words]) => [one, say(words)]), disabled: readOnly, onChange: (next) => change(next === 'moment' ? { moment: '' } : fresh()) }),
                   kind === 'moment' ? h(Moment, { id: `${id}-moment`, label: say('schedule.moment'), value: trigger.moment, disabled: readOnly, onChange: (moment) => change({ moment }) }) : null,
-                  readOnly ? null : h('button', { type: 'button', className: 'konzilo-part-button', onClick: () => write(removeTrigger(rows, r, t)) }, say('schedule.removeTrigger'))),
+                  readOnly ? null : h('button', { type: 'button', className: 'kz-part-button', onClick: () => write(removeTrigger(rows, r, t)) }, say('schedule.removeTrigger'))),
                 kind === 'published' ? h(Conditions, { id, trigger, change, types, terms, disabled: readOnly }) : null));
           }),
           readOnly ? null : adding(r)))),
-      readOnly ? null : h('div', { className: 'konzilo-schedule-adding' }, adding(null)));
+      readOnly ? null : h('div', { className: 'kz-schedule-adding' }, adding(null)));
   });
 
   // At Save, a scheduled post waits for something still to come: each moment among its triggers

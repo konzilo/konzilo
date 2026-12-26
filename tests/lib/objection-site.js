@@ -31,7 +31,7 @@ export const AFTER = 'Ask us anything.';
 
 const layout = [
   '---',
-  "import ConsentBanner from '@kntnt/konzilo/astro/ConsentBanner.astro';",
+  "import ConsentBanner from '@konzilo/core/astro/ConsentBanner.astro';",
   '---',
   '<html lang="en">',
   '  <head><meta charset="utf-8"><title>A page</title></head>',
@@ -46,7 +46,7 @@ const sources = {
   'src/pages/[slug].astro': [
     '---',
     "import { getCollection, render } from 'astro:content';",
-    "import Body from '@kntnt/konzilo/astro/Body.astro';",
+    "import Body from '@konzilo/core/astro/Body.astro';",
     "import Site from '../layouts/Site.astro';",
     'export async function getStaticPaths() {',
     "  return (await getCollection('articles')).map((entry) => ({ params: { slug: entry.id }, props: { entry } }));",
@@ -59,7 +59,7 @@ const sources = {
   ].join('\n'),
   'src/pages/placed.astro': [
     '---',
-    "import ConsentControls from '@kntnt/konzilo/astro/ConsentControls.astro';",
+    "import ConsentControls from '@konzilo/core/astro/ConsentControls.astro';",
     "import Site from '../layouts/Site.astro';",
     '---',
     '<Site><ConsentControls links={false} buttons={false} objection /></Site>',
@@ -74,11 +74,11 @@ export function objectionSite(consent) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-consent-objection-'));
   const remove = () => rmSync(repository, { recursive: true, force: true });
   try {
-    mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+    mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const entry of readdirSync(join(core, 'node_modules'))) {
       if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
     }
-    symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+    symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
     const files = {
       ...sources,
       'astro.config.mjs': astroConfig(integration),

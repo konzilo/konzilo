@@ -1,7 +1,7 @@
-// The helpers, reached as `@kntnt/konzilo/astro/helpers`: the common ways a
+// The helpers, reached as `@konzilo/core/astro/helpers`: the common ways a
 // site's templates work on their data.
 //
-//   import { longDate, longMoment, termPath, postalAddress, countryName, oneLine, legalPages, summary, ordered, countOf, builtInType, authorsOf, metaLine, optionLabel } from '@kntnt/konzilo/astro/helpers';
+//   import { longDate, longMoment, termPath, postalAddress, countryName, oneLine, legalPages, summary, ordered, countOf, builtInType, authorsOf, metaLine, optionLabel } from '@konzilo/core/astro/helpers';
 //   <time datetime={article.data.date.toISOString()}>{longDate(article.data.date, Astro.url)}</time>
 //   <time datetime={event.data.starts.toISOString()}>{longMoment(event.data.starts, Astro.url)}</time>
 //   const authors = await authorsOf(article);

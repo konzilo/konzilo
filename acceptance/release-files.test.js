@@ -66,7 +66,7 @@ describe('a release\'s files, signed by cosign and checked by Konzilo\'s command
     const packed = run('npm', ['pack', '--pack-destination', join(releases, release)]);
     assert.equal(packed.status, 0, packed.stderr);
     const asset = writeComposeAsset({ out: join(releases, release), version, references });
-    signFiles({ files: [join(releases, release, `kntnt-konzilo-${version}.tgz`), asset], key: join(folder, 'keys', 'cosign.key') });
+    signFiles({ files: [join(releases, release, `konzilo-core-${version}.tgz`), asset], key: join(folder, 'keys', 'cosign.key') });
     address = await releaseAddress({ folder: releases, published: [release] });
     elsewhere = join(folder, 'elsewhere');
     store = join(folder, 'store');
@@ -81,7 +81,7 @@ describe('a release\'s files, signed by cosign and checked by Konzilo\'s command
   });
 
   test('writes the bundle of each file\'s signature beside it', () => {
-    assert.deepEqual(readdirSync(join(releases, release)).sort(), [`kntnt-konzilo-${version}.tgz`, `kntnt-konzilo-${version}.tgz.sigstore.json`, `konzilo-compose-${version}.tgz`, `konzilo-compose-${version}.tgz.sigstore.json`]);
+    assert.deepEqual(readdirSync(join(releases, release)).sort(), [`konzilo-core-${version}.tgz`, `konzilo-core-${version}.tgz.sigstore.json`, `konzilo-compose-${version}.tgz`, `konzilo-compose-${version}.tgz.sigstore.json`]);
     const bundle = JSON.parse(readFileSync(join(releases, release, `konzilo-compose-${version}.tgz.sigstore.json`), 'utf8'));
     assert.match(bundle.mediaType, /^application\/vnd\.dev\.sigstore\.bundle\.v0\.3\+json$/);
     assert.equal(bundle.messageSignature.messageDigest.algorithm, 'SHA2_256');
@@ -90,13 +90,13 @@ describe('a release\'s files, signed by cosign and checked by Konzilo\'s command
   test('refuses the files against the core\'s maintainers\' key, which did not sign them, and takes nothing', async () => {
     const refused = await launched();
     assert.equal(refused.status, 1, refused.stderr);
-    assert.match(refused.stderr, new RegExp(`^konzilo: kntnt-konzilo-${escaped(version)}\\.tgz is not signed by the key it is checked against`, 'm'));
+    assert.match(refused.stderr, new RegExp(`^konzilo: konzilo-core-${escaped(version)}\\.tgz is not signed by the key it is checked against`, 'm'));
     assert.deepEqual(taken(), []);
   });
 
   test('checks each file against the public half of the key that signed it, as Konzilo\'s command checks what it takes', () => {
     const key = readFileSync(join(folder, 'keys', 'cosign.pub'), 'utf8');
-    for (const name of [`kntnt-konzilo-${version}.tgz`, `konzilo-compose-${version}.tgz`]) assert.doesNotThrow(() => checkFile({ file: join(releases, release, name), key }), name);
+    for (const name of [`konzilo-core-${version}.tgz`, `konzilo-compose-${version}.tgz`]) assert.doesNotThrow(() => checkFile({ file: join(releases, release, name), key }), name);
   });
 
   test('refuses a Compose file changed after it was signed, and takes nothing', async () => {

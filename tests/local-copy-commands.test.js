@@ -181,7 +181,7 @@ describe('a local copy\'s commands', () => {
       for (const args of [['up'], ['down'], ['code'], ['compose', 'ps']]) {
         const refused = run(args);
         assert.equal(refused.status, 1, args.join(' '));
-        assert.equal(refused.stderr, 'konzilo: package.json:4: "astro" comes from Konzilo\'s images, as "@kntnt/konzilo" does, never from a site\'s own packages: remove "astro": "7.4.13" from "dependencies"\n');
+        assert.equal(refused.stderr, 'konzilo: package.json:4: "astro" comes from Konzilo\'s images, as "@konzilo/core" does, never from a site\'s own packages: remove "astro": "7.4.13" from "dependencies"\n');
       }
       assert.deepEqual(calls(), []);
     } finally {

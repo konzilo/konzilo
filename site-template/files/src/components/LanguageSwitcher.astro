@@ -8,7 +8,7 @@
 // in the page's language, or the site's own (`konzilo({ texts })` in
 // astro.config.mjs). Each link starts at the site's base, so that it stays
 // in the preview.
-import { languageSwitcher } from '@kntnt/konzilo/astro/languages';
+import { languageSwitcher } from '@konzilo/core/astro/languages';
 
 const { entry = null } = Astro.props;
 const switcher = await languageSwitcher(Astro.url, entry);

@@ -112,7 +112,7 @@ describe('on the developer\'s computer', () => {
       for (const args of [['dev'], ['build'], ['run', 'check']]) {
         const refused = run(args);
         assert.equal(refused.status, 1, args.join(' '));
-        assert.match(refused.stderr, /^konzilo: package\.json:3: "astro" comes from Konzilo's images, as "@kntnt\/konzilo" does, never from a site's own packages: remove "astro": "7\.4\.13" from "devDependencies"$/m);
+        assert.match(refused.stderr, /^konzilo: package\.json:3: "astro" comes from Konzilo's images, as "@konzilo\/core" does, never from a site's own packages: remove "astro": "7\.4\.13" from "devDependencies"$/m);
       }
       assert.deepEqual(called(), []);
     } finally {
@@ -122,15 +122,15 @@ describe('on the developer\'s computer', () => {
 });
 
 // A copy of the site's code that takes the core from the image, as Konzilo's image makes it: the
-// core at node_modules/@kntnt/konzilo, and Astro's command at node_modules/.bin/astro.
+// core at node_modules/@konzilo/core, and Astro's command at node_modules/.bin/astro.
 describe('in Konzilo\'s image', () => {
   let copy;
   before(() => {
     copy = join(root, 'work/site');
-    mkdirSync(join(copy, 'node_modules/@kntnt'), { recursive: true });
-    symlinkSync(core, join(copy, 'node_modules/@kntnt/konzilo'));
+    mkdirSync(join(copy, 'node_modules/@konzilo'), { recursive: true });
+    symlinkSync(core, join(copy, 'node_modules/@konzilo/core'));
     standIn(join(copy, 'node_modules/.bin/astro'));
-    symlinkSync('../@kntnt/konzilo/bin/konzilo.js', join(copy, 'node_modules/.bin/konzilo'));
+    symlinkSync('../@konzilo/core/bin/konzilo.js', join(copy, 'node_modules/.bin/konzilo'));
     writeFileSync(join(copy, 'package.json'), '{\n  "name": "lantern",\n  "scripts": { "build": "konzilo build", "check": "node -e \\"process.exit(Number(process.argv[1]))\\" 4" }\n}\n');
   });
   const run = (args, more = {}) => spawnSync(process.execPath, [command, ...args], { cwd: copy, env: { ...process.env, STAND_IN_CALLS: calls, KONZILO_SITE_DIR: '', ...more }, encoding: 'utf8' });

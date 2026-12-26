@@ -1,6 +1,6 @@
 /* The notice that Konzilo is being updated (ADR 0013), over the foot of every page, clear of the
    toolbar's Save; nothing while it is empty. */
-.konzilo-updating {
+.kz-updating {
   position: fixed;
   z-index: 1000;
   inset-block-end: 16px;
@@ -17,6 +17,6 @@
   font: 14px/1.5 system-ui, sans-serif;
 }
 
-.konzilo-updating:empty {
+.kz-updating:empty {
   display: contents;
 }

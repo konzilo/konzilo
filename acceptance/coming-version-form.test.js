@@ -168,10 +168,10 @@ describe('a coming version\'s form, in Compose', () => {
       const moment = status.locator('[data-key-path="group-status.moment"] input[type="datetime-local"]');
       const date = status.locator('[data-key-path="group-status.date"] input[type="datetime-local"]');
       const choice = status.getByRole('checkbox', { name: 'Date the post by the moment this version goes out' });
-      const count = page.locator('.konzilo-refusals-button');
+      const count = page.locator('.kz-refusals-button');
       const save = (of = page) => of.getByRole('button', { name: 'Save', exact: true });
       const dialog = page.getByRole('alertdialog');
-      const lockLine = (of) => of.locator('.konzilo-lock-line');
+      const lockLine = (of) => of.locator('.kz-lock-line');
       // A Save that is stopped: what the dialog says, and that nothing was committed.
       const isStopped = async (...words) => {
         const before = await lastCommit(path);
@@ -222,7 +222,7 @@ describe('a coming version\'s form, in Compose', () => {
         // post's form, is a draft, and holds the date the post has on the site.
         await go(page, `#/collections/articles-coming/entries/${version}`);
         await name(page).waitFor({ timeout: WITHIN });
-        const notice = page.locator('.konzilo-version-of');
+        const notice = page.locator('.kz-version-of');
         await notice.getByText(`This is a coming version of ‘${post.title}’.`).waitFor({ timeout: WITHIN });
         await notice.getByText('Visitors read the post as it is published until this version goes out.').waitFor();
         assert.equal(await notice.getByRole('link', { name: post.title }).getAttribute('href'), `#/collections/articles/entries/${post.id}`);
@@ -259,9 +259,9 @@ describe('a coming version\'s form, in Compose', () => {
         // With the problem put right, Scheduled shows the moment, apart from the date, and is
         // stopped at a moment another coming version of the same post has, naming the other.
         await bringNear('body');
-        const field = page.locator('.konzilo-body').first();
+        const field = page.locator('.kz-body').first();
         await field.getByRole('button', { name: 'Show Markdown' }).click();
-        await field.locator('.konzilo-body-source').fill('Now it is right.');
+        await field.locator('.kz-body-source').fill('Now it is right.');
         await count.waitFor({ state: 'hidden', timeout: WITHIN });
         await status.scrollIntoViewIfNeeded();
         await page.getByRole('radio', { name: 'Scheduled' }).click();
@@ -298,7 +298,7 @@ describe('a coming version\'s form, in Compose', () => {
         try {
           await second.goto(`${site.origin.admin}/#/collections/articles/entries/${post.id}`);
           await name(second).waitFor({ timeout: 60_000 });
-          await second.locator('section.field[data-key-path="group-status"] .konzilo-published-with:not([aria-busy]), section.field[data-key-path="group-status"] [data-free]').first().waitFor({ timeout: WITHIN });
+          await second.locator('section.field[data-key-path="group-status"] .kz-published-with:not([aria-busy]), section.field[data-key-path="group-status"] [data-free]').first().waitFor({ timeout: WITHIN });
           assert.equal(await second.getByRole('dialog', { name: 'This form is open in another tab' }).count(), 0);
           assert.equal(await lockLine(second).count(), 0);
           assert.equal(await lockLine(page).count(), 0);
@@ -345,7 +345,7 @@ describe('a coming version\'s form, in Compose', () => {
         await line.waitFor({ timeout: WITHIN });
         assert.equal(await line.getByRole('button', { name: 'Take over' }).count(), 0);
         assert.equal(await save().count(), 0);
-        assert.equal(await page.locator('.konzilo-version-of').getByRole('link').getAttribute('href'), `#/collections/pages/entries/${legalPage}`);
+        assert.equal(await page.locator('.kz-version-of').getByRole('link').getAttribute('href'), `#/collections/pages/entries/${legalPage}`);
         assert.equal(await page.locator('section.field[data-key-path="group-name"] input').first().isEditable(), false, 'every field inert');
         // The service refuses the Editor its lock, by which the form knows, and its share links.
         await page.getByText('Only an Admin can share a legal page.').first().waitFor({ state: 'attached', timeout: WITHIN });
@@ -417,7 +417,7 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       assert.equal(await momentOf('sv-SE').count(), 0, 'no moment in the language that is a draft');
       assert.deepEqual([await dateOf('en-GB').inputValue(), await dateOf('sv-SE').inputValue()], ['2026-10-01T08:00', '2026-10-02T08:00']);
       // What says it is a coming version stands in each language's pane.
-      for (const locale of ['en-GB', 'sv-SE']) await pane(locale).locator('.konzilo-version-of').waitFor();
+      for (const locale of ['en-GB', 'sv-SE']) await pane(locale).locator('.kz-version-of').waitFor();
 
       // The Swedish is scheduled for a moment of its own, and dated by it; the English stays.
       await status('sv-SE').getByRole('radio', { name: 'Scheduled', exact: true }).click();

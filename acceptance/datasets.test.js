@@ -63,7 +63,7 @@ describe('the Datasets page', () => {
     await page.getByRole('navigation', { name: 'Datasets' }).getByRole('button', { name: label }).click();
     await page.getByRole('heading', { level: 2, name: label }).waitFor({ timeout: 30_000 });
   };
-  const told = (page, words) => page.locator('.konzilo-datasets-told').filter({ hasText: words }).waitFor({ timeout: 30_000 });
+  const told = (page, words) => page.locator('.kz-datasets-told').filter({ hasText: words }).waitFor({ timeout: 30_000 });
 
   before(async () => {
     site = await makeSite({ name: `accept-datasets-${process.pid}`, people: 'anna:admin,ebba:editor,rut:reviewer' });
@@ -312,7 +312,7 @@ describe('the Datasets page', () => {
         window.addEventListener('hashchange', () => requestAnimationFrame(() => requestAnimationFrame(shown)), { once: true });
         window.location.hash = to;
       }), '#/pages/datasets');
-      assert.equal(await session.page.locator('.konzilo-datasets').count(), 0);
+      assert.equal(await session.page.locator('.kz-datasets').count(), 0);
       const held = await session.page.evaluate((key) => {
         try {
           return JSON.parse(localStorage.getItem(key))?.token ?? null;

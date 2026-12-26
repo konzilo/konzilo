@@ -18,8 +18,8 @@ export function editEmbed({ address = null, root = document.body } = {}) {
     field.value = address ?? '';
     field.spellcheck = false;
     const names = Object.values(rules.embeds.services).map(({ name }) => name).join(', ');
-    made('p', 'konzilo-dialog-aside', form).textContent = say('body.embedServices', { names });
-    const note = made('p', 'konzilo-dialog-note', form);
+    made('p', 'kz-dialog-aside', form).textContent = say('body.embedServices', { names });
+    const note = made('p', 'kz-dialog-note', form);
     note.setAttribute('role', 'alert');
     dialogAnswers(form, dialog, address === null ? null : { button: say('body.embedRemove'), words: say('body.embedRemoveAsk'), keepWords: say('body.embedKeep') });
 

@@ -96,7 +96,7 @@ const answeredFormula = (view, getPos, node, answer) => answered(view, getPos, n
 // How an inline formula shows in the field: as the site shows it, opened in the dialog by a click.
 export const inlineFormulaView = $view(inlineFormula.node, () => (initial, view, getPos) => {
   let node = initial;
-  const dom = made('span', 'konzilo-formula');
+  const dom = made('span', 'kz-formula');
   dom.contentEditable = 'false';
   dom.title = say('body.formulaEdit');
   const show = () => {
@@ -126,9 +126,9 @@ export const inlineFormulaView = $view(inlineFormula.node, () => (initial, view,
 // How a block formula shows in the field: as the site shows it, with the pen to its dialog.
 export const blockFormulaView = $view(blockFormula.node, () => (initial, view, getPos) => {
   let node = initial;
-  const dom = made('div', 'konzilo-formula-field');
+  const dom = made('div', 'kz-formula-field');
   dom.contentEditable = 'false';
-  const shown = made('div', 'konzilo-formula-shown', dom);
+  const shown = made('div', 'kz-formula-shown', dom);
   const show = () => {
     shown.innerHTML = mathML(node.attrs.latex, true);
   };

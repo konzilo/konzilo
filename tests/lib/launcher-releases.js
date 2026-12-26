@@ -36,7 +36,7 @@ export function signingKey() {
 }
 
 // The release `version` of a stand-in core, in `folder`/v<version>/, as a release attaches its files,
-// each signed by `key`: its package, `kntnt-konzilo-<version>.tgz`, whose command, bin/konzilo.js,
+// each signed by `key`: its package, `konzilo-core-<version>.tgz`, whose command, bin/konzilo.js,
 // prints what it was given as JSON, { version, args, cwd, node, pid, env }, the launcher's settings of
 // it among them, and `launcherNode`, the launcher's Node where it says one, or its version alone with
 // --version, then runs on until the file after `--wait`,
@@ -60,10 +60,10 @@ export function makeRelease({ folder, version, key, node = '26.15.0', change }) 
     'const exit = process.argv.indexOf("--exit");',
     'process.exitCode = exit < 0 ? 0 : Number(process.argv[exit + 1]);',
   ].join('\n');
-  const manifest = { name: '@kntnt/konzilo', version, type: 'module', bin: { konzilo: './bin/konzilo.js' }, dependencies: {} };
-  const lock = { name: '@kntnt/konzilo', version, lockfileVersion: 3, requires: true, packages: { '': { name: '@kntnt/konzilo', version, dependencies: {} } } };
+  const manifest = { name: '@konzilo/core', version, type: 'module', bin: { konzilo: './bin/konzilo.js' }, dependencies: {} };
+  const lock = { name: '@konzilo/core', version, lockfileVersion: 3, requires: true, packages: { '': { name: '@konzilo/core', version, dependencies: {} } } };
   const files = {
-    [`kntnt-konzilo-${version}.tgz`]: gzipSync(tar([
+    [`konzilo-core-${version}.tgz`]: gzipSync(tar([
       { name: 'package/package.json', body: `${JSON.stringify(manifest, null, 2)}\n` },
       { name: 'package/bin/konzilo.js', body: `${command}\n` },
     ])),

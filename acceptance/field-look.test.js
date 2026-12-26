@@ -40,7 +40,7 @@ describe('the site\'s body styles in the body field', () => {
     const answer = await fetch(`${site.origin.admin}/body.css`);
     assert.equal(answer.status, 200);
     assert.match(answer.headers.get('content-type'), /^text\/css/);
-    assert.match(await answer.text(), /\.konzilo-site-body:not\(#konzilo-lift[^)]*\)\s*\{[^}]*--body-text:/);
+    assert.match(await answer.text(), /\.kz-site-body:not\(#konzilo-lift[^)]*\)\s*\{[^}]*--body-text:/);
   });
 
   for (const engine of Object.keys(ENGINES)) {
@@ -56,7 +56,7 @@ describe('the site\'s body styles in the body field', () => {
         const onTheSite = {
           paragraph: await lookOf(visitor.locator('.body-text > p').first()),
           caption: await lookOf(visitor.locator('.body-text caption').first()),
-          note: await lookOf(visitor.locator('.body-text .konzilo-table-figure > figcaption').first()),
+          note: await lookOf(visitor.locator('.body-text .kz-table-figure > figcaption').first()),
         };
         for (const heading of HEADINGS) onTheSite[heading] = await lookOf(visitor.locator(`.body-text ${heading}`).first());
         await visitor.close();
@@ -73,7 +73,7 @@ describe('the site\'s body styles in the body field', () => {
           window.location.hash = '#/collections/articles';
         });
         await page.getByText(ARTICLE_TITLE).first().click();
-        const text = page.locator('.konzilo-body-visual .ProseMirror.konzilo-site-body.body-text');
+        const text = page.locator('.kz-body-visual .ProseMirror.kz-site-body.body-text');
         await text.waitFor({ timeout: 60_000 });
         assert.equal(await page.locator('link[data-konzilo-body-styles]').count(), 1, 'the stylesheet, once');
 
@@ -84,27 +84,27 @@ describe('the site\'s body styles in the body field', () => {
         await text.locator('td').first().click();
         await page.getByRole('button', { name: 'Add a caption' }).click();
         await page.keyboard.type('What we packed', { delay: 30 });
-        assert.deepEqual(await lookOf(text.locator('.konzilo-table-caption')), onTheSite.caption, 'a table\'s caption');
+        assert.deepEqual(await lookOf(text.locator('.kz-table-caption')), onTheSite.caption, 'a table\'s caption');
         // Undone, so that the form is left as it opened, with nothing to ask about.
-        for (let presses = 0; presses < 40 && await text.locator('.konzilo-table-caption').count() > 0; presses += 1) await page.keyboard.press('ControlOrMeta+z');
-        assert.equal(await text.locator('.konzilo-table-caption').count(), 0, 'the caption undone');
+        for (let presses = 0; presses < 40 && await text.locator('.kz-table-caption').count() > 0; presses += 1) await page.keyboard.press('ControlOrMeta+z');
+        assert.equal(await text.locator('.kz-table-caption').count(), 0, 'the caption undone');
         // A note under it, which the site's rules for a figcaption style.
         await text.locator('td').first().click();
         await page.getByRole('button', { name: 'Add a note' }).click();
         await page.keyboard.type('Source: us', { delay: 30 });
-        assert.deepEqual(await lookOf(text.locator('.konzilo-table-note')), onTheSite.note, 'a table\'s note');
-        for (let presses = 0; presses < 40 && await text.locator('.konzilo-table-note').count() > 0; presses += 1) await page.keyboard.press('ControlOrMeta+z');
-        assert.equal(await text.locator('.konzilo-table-note').count(), 0, 'the note undone');
+        assert.deepEqual(await lookOf(text.locator('.kz-table-note')), onTheSite.note, 'a table\'s note');
+        for (let presses = 0; presses < 40 && await text.locator('.kz-table-note').count() > 0; presses += 1) await page.keyboard.press('ControlOrMeta+z');
+        assert.equal(await text.locator('.kz-table-note').count(), 0, 'the note undone');
 
         // The frame keeps its padding, the same at either side, with the block handle outside it,
         // and a kept block its own look.
         assert.deepEqual(await text.evaluate((element) => [getComputedStyle(element).paddingLeft, getComputedStyle(element).paddingRight]), ['20px', '20px']);
-        const kept = text.locator('.konzilo-kept pre').first();
+        const kept = text.locator('.kz-kept pre').first();
         assert.deepEqual(await kept.evaluate((element) => [getComputedStyle(element).fontSize, getComputedStyle(element).fontFamily.split(',')[0]]), ['13px', 'Menlo']);
 
         // The block menu, which stands beside the text, has Crepe's frame theme.
-        await openNew(page, 'articles', '.konzilo-body-visual .ProseMirror.konzilo-site-body');
-        await page.locator('.konzilo-body-visual .ProseMirror').click();
+        await openNew(page, 'articles', '.kz-body-visual .ProseMirror.kz-site-body');
+        await page.locator('.kz-body-visual .ProseMirror').click();
         await page.keyboard.type('/', { delay: 30 });
         const menu = page.locator('.milkdown-slash-menu[data-show="true"]');
         await menu.waitFor();

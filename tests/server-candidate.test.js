@@ -26,7 +26,7 @@ const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=T', '-c', 'u
 const checkout = (name) => {
   const folder = join(work, name);
   mkdirSync(folder);
-  writeFileSync(join(folder, 'package.json'), `${JSON.stringify({ name: '@kntnt/konzilo', version: '0.42.0', files: ['index.js'] }, null, 2)}\n`);
+  writeFileSync(join(folder, 'package.json'), `${JSON.stringify({ name: '@konzilo/core', version: '0.42.0', files: ['index.js'] }, null, 2)}\n`);
   writeFileSync(join(folder, 'index.js'), 'export default 1;\n');
   git(folder, 'init', '--quiet');
   git(folder, 'add', '.');
@@ -77,7 +77,7 @@ describe('the package of a release', () => {
     mkdirSync(stand);
     assert.equal(sha256(pack(folder, '0.42.0', own)), sha256(join(packed, made)));
     const standIn = pack(folder, '0.42.0-rc.1', stand);
-    assert.match(standIn, /kntnt-konzilo-0\.42\.0-rc\.1\.tgz$/);
+    assert.match(standIn, /konzilo-core-0\.42\.0-rc\.1\.tgz$/);
     assert.match(execFileSync('tar', ['-x', '-z', '-O', '-f', standIn, 'package/package.json'], { encoding: 'utf8' }), /"version": "0\.42\.0-rc\.1"/);
   });
 });

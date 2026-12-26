@@ -17,7 +17,7 @@ import { parse } from 'yaml';
 import { readerVersions } from '../scripts/linux-checks.js';
 
 // An `npm ls satteri --all --json` tree as npm prints it, trimmed to what the check reads.
-const tree = (dependencies) => ({ name: '@kntnt/konzilo', version: '0.41.0', dependencies });
+const tree = (dependencies) => ({ name: '@konzilo/core', version: '0.41.0', dependencies });
 
 test('finds the one version of the Markdown reader, however deep it is installed', () => {
   assert.deepEqual(readerVersions(tree({ satteri: { version: '0.11.7' } })), ['0.11.7']);
@@ -33,7 +33,7 @@ test('finds each version where two copies of the Markdown reader are installed, 
     'a-plugin': { version: '1.0.0', dependencies: { satteri: { version: '0.10.2' } } },
   })), ['0.10.2', '0.11.7']);
   assert.deepEqual(readerVersions(tree({})), []);
-  assert.deepEqual(readerVersions({ name: '@kntnt/konzilo' }), []);
+  assert.deepEqual(readerVersions({ name: '@konzilo/core' }), []);
 });
 
 const core = fileURLToPath(new URL('../', import.meta.url));

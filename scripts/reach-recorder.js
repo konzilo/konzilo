@@ -8,7 +8,7 @@
 //
 // KONZILO_REACH_ROOTS names the folders the core is in, `:` apart, such as the gate's clone and,
 // in a container, /konzilo, where the core's images keep its files; a site's installed copy of the
-// core, under node_modules/@kntnt/konzilo/, is the core too. What lies under node_modules/ there is
+// core, under node_modules/@konzilo/core/, is the core too. What lies under node_modules/ there is
 // no part of the tree: the lock pins it, and a change to the lock runs every file.
 //
 // Each line of the file is a kind and a path of the tree, relative to its root:
@@ -35,7 +35,7 @@ import { hostname } from 'node:os';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const COPY = `${sep}node_modules${sep}@kntnt${sep}konzilo${sep}`;
+const COPY = `${sep}node_modules${sep}@konzilo${sep}core${sep}`;
 
 // The path of the tree that `path`, absolute, names, or null where it is none: under one of
 // `roots`, or under a site's installed copy of the core, and not under node_modules there.

@@ -1,5 +1,5 @@
 import { defineConfig } from 'astro/config';
-import konzilo from '@kntnt/konzilo/astro';
+import konzilo from '@konzilo/core/astro';
 
 // Every page is built for the site's public host, which the build's environment
 // names. A local copy answers at Astro's dev server.

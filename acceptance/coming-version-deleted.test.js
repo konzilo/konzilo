@@ -137,11 +137,11 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
   const deletedPage = async (page, type = null) => {
     await go(page, '#/pages/deleted');
     await page.reload();
-    const deleted = page.locator('.konzilo-deleted');
+    const deleted = page.locator('.kz-deleted');
     await deleted.getByLabel('Type').waitFor({ timeout: WITHIN });
     if (type) await deleted.getByLabel('Type').selectOption({ label: type });
-    await page.waitForFunction(() => !document.querySelector('.konzilo-deleted-state[role="status"]')?.textContent.startsWith('Reading'), null, { timeout: WITHIN });
-    await deleted.locator('table, .konzilo-deleted-state').first().waitFor({ timeout: WITHIN });
+    await page.waitForFunction(() => !document.querySelector('.kz-deleted-state[role="status"]')?.textContent.startsWith('Reading'), null, { timeout: WITHIN });
+    await deleted.locator('table, .kz-deleted-state').first().waitFor({ timeout: WITHIN });
     return deleted;
   };
   const rowOf = (deleted, { path }) => deleted.locator(`tr[data-path="${path}"]`);
@@ -165,9 +165,9 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
     return page.getByRole('table', { name: 'Coming versions' }).locator('tr', { has: page.locator(`a[href="#/collections/articles-coming/entries/${id}"]`) });
   };
   const historyOf = async (page) => {
-    const panel = page.locator('.konzilo-history');
+    const panel = page.locator('.kz-history');
     if (await panel.count() === 0) await page.locator('.sidebar [aria-label="History"]').first().click();
-    await panel.locator('.konzilo-history-list').waitFor({ timeout: WITHIN });
+    await panel.locator('.kz-history-list').waitFor({ timeout: WITHIN });
     return panel;
   };
 
@@ -284,8 +284,8 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         const restored = (await fileOf(thrown.path)).text;
         assert.match(restored, /^status: "?draft"?$/m, 'a draft, where it was published');
         assert.match(restored, new RegExp(`^versionOf: "?${unpublished.id}"?$`, 'm'));
-        await anna.page.locator('.konzilo-version-of').getByText(`This is a coming version of ‘${unpublished.title}’.`).waitFor({ timeout: BUILT_WITHIN });
-        assert.equal(await anna.page.locator('.konzilo-version-of [data-waits-for-post]').textContent(), 'Its post is not published, so this version goes out only once the post is.', 'its form says that it waits for its post');
+        await anna.page.locator('.kz-version-of').getByText(`This is a coming version of ‘${unpublished.title}’.`).waitFor({ timeout: BUILT_WITHIN });
+        assert.equal(await anna.page.locator('.kz-version-of [data-waits-for-post]').textContent(), 'Its post is not published, so this version goes out only once the post is.', 'its form says that it waits for its post');
         assert.equal(await anna.page.getByRole('radio', { name: 'Draft' }).isChecked(), true);
 
         // A person who leaves its form lands in its post's form, which lists it, though the post
@@ -318,7 +318,7 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         for (const one of [first, second]) {
           const row = rowOf(deleted, one);
           assert.equal(await row.getByRole('button', { name: comingName(gone), exact: true }).count(), 1, 'named by its post, as its last revision had it');
-          assert.equal(await row.locator('.konzilo-deleted-also').textContent(), 'Its post is deleted too.');
+          assert.equal(await row.locator('.kz-deleted-also').textContent(), 'Its post is deleted too.');
           const [type, , who] = await row.getByRole('cell').allTextContents();
           assert.equal(type, COMING);
           assert.equal(who, 'The deletion of its post', 'not the machine account that removed it');
@@ -357,7 +357,7 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         // Each says that its post is not there: in the list of how publishing stands, and in its form.
         for (const one of [first, second]) await (await onPublishing(anna.page, one)).getByText('Its post is no longer there, so it never goes out.').waitFor({ timeout: BUILT_WITHIN });
         await openForm(anna.page, 'articles-coming', first.id);
-        await anna.page.locator('.konzilo-version-of [data-no-post]').waitFor({ timeout: BUILT_WITHIN });
+        await anna.page.locator('.kz-version-of [data-no-post]').waitFor({ timeout: BUILT_WITHIN });
         await toList(anna.page);
       });
 
@@ -374,15 +374,15 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         await openForm(anna.page, 'articles', out.id);
         assert.equal(await name(anna.page).inputValue(), wentOut.title, 'the post\'s form holds what went out');
         const panel = await historyOf(anna.page);
-        const revisions = panel.locator('.konzilo-history-list > li');
+        const revisions = panel.locator('.kz-history-list > li');
         const first = revisions.first();
         await first.getByText(/^A coming version went out on \d{1,2} \w+ \d{4} at /).waitFor({ timeout: WITHIN });
         assert.equal(await first.getAttribute('data-commit'), latest.commit);
-        assert.equal(await first.locator('.konzilo-history-who').textContent(), 'saved last by ebba');
+        assert.equal(await first.locator('.kz-history-who').textContent(), 'saved last by ebba');
         assert.doesNotMatch(await first.textContent(), /version-writer|by a coming version that went out/);
         assert.equal(await first.locator('time').getAttribute('datetime'), latest.wentOut.at, 'the moment it went out');
         assert.equal(await revisions.nth(1).getAttribute('data-commit'), earlier.commit);
-        assert.equal(await revisions.nth(1).locator('.konzilo-history-who').textContent(), 'by ebba');
+        assert.equal(await revisions.nth(1).locator('.kz-history-who').textContent(), 'by ebba');
 
         // Compared with the revision before it, by the keyboard: what the coming version changed.
         await first.getByRole('button', { name: /^Compare the coming version that went out on .* with the revision before it$/ }).focus();
@@ -390,11 +390,11 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         const dialog = anna.page.getByRole('dialog', { name: 'Compare revisions' });
         await dialog.waitFor();
         // The dialog's two menus, *From* and *To*.
-        const [from, to] = [0, 1].map((at) => dialog.locator('.konzilo-history-picks select').nth(at));
+        const [from, to] = [0, 1].map((at) => dialog.locator('.kz-history-picks select').nth(at));
         assert.equal(await from.inputValue(), earlier.commit);
         assert.equal(await to.inputValue(), latest.commit);
         assert.match(await to.locator('option:checked').textContent(), /^A coming version that went out on .*, saved last by ebba$/);
-        const title = dialog.locator('.konzilo-history-field[data-change="changed"]').filter({ has: anna.page.getByRole('heading', { name: 'Name and address › Working name' }) });
+        const title = dialog.locator('.kz-history-field[data-change="changed"]').filter({ has: anna.page.getByRole('heading', { name: 'Name and address › Working name' }) });
         assert.match(await title.textContent(), /Added: .*renewed/, 'marked word by word');
         await anna.page.keyboard.press('Escape');
         await dialog.waitFor({ state: 'hidden' });
@@ -431,16 +431,16 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
           await box.waitFor();
           await box.focus();
           await anna.page.keyboard.type(title);
-          await anna.page.waitForFunction(() => [...document.querySelectorAll('.konzilo-purge-dialog button')].some((one) => one.textContent === 'Purge for good' && !one.disabled), null, { timeout: 10_000 });
+          await anna.page.waitForFunction(() => [...document.querySelectorAll('.kz-purge-dialog button')].some((one) => one.textContent === 'Purge for good' && !one.disabled), null, { timeout: 10_000 });
           await anna.page.keyboard.press('Enter');
           const now = dialog.getByRole('button', { name: 'Purge for good now' });
           await now.waitFor({ timeout: WITHIN });
           await now.focus();
           await anna.page.keyboard.press('Enter');
           await anna.page.getByText(`A coming version of ‘${title}’ was purged for good.`).waitFor({ timeout: PURGED_WITHIN });
-          await anna.page.waitForFunction(() => !document.querySelector('.konzilo-deleted-state[role="status"]')?.textContent.startsWith('Reading'), null, { timeout: WITHIN });
-          await anna.page.locator('.konzilo-deleted table, .konzilo-deleted-state').first().waitFor({ timeout: WITHIN });
-          assert.equal(await rowOf(anna.page.locator('.konzilo-deleted'), version).count(), 0, 'the page lists it no more');
+          await anna.page.waitForFunction(() => !document.querySelector('.kz-deleted-state[role="status"]')?.textContent.startsWith('Reading'), null, { timeout: WITHIN });
+          await anna.page.locator('.kz-deleted table, .kz-deleted-state').first().waitFor({ timeout: WITHIN });
+          assert.equal(await rowOf(anna.page.locator('.kz-deleted'), version).count(), 0, 'the page lists it no more');
 
           // Nothing of it in either repository cloned anew, and its post is as it was.
           const source = clonedAnew(site, 'source', marker);

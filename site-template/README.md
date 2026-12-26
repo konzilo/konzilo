@@ -45,7 +45,7 @@ The editor shows it as a search among the pages, by title, and the build writes 
 
 ```astro
 ---
-import { chosenPosts } from '@kntnt/konzilo/astro/chosen-posts';
+import { chosenPosts } from '@konzilo/core/astro/chosen-posts';
 const pages = await chosenPosts(report, 'about');
 ---
 <ul>{pages.map(({ entry, url }) => <li><a href={url}>{entry.data.title}</a></li>)}</ul>
@@ -98,7 +98,7 @@ A change of the site's code that changes its content's shape, a field renamed, r
    ```js
    import assert from 'node:assert/strict';
    import { test } from 'node:test';
-   import { runSteps } from '@kntnt/konzilo/migrations';
+   import { runSteps } from '@konzilo/core/migrations';
 
    test('the steps bring an old article forward, and the intake takes it', async () => {
      const files = [{ path: 'articles/aaaaaaaaaaaa.md', text: '---\ntitle: "Lamps"\nheadline: "Lamps"\nslug: lamps\nstatus: published\ndate: 2026-11-01T08:00:00Z\nsummary: Lit at dusk.\n---\n\nText.\n' }];

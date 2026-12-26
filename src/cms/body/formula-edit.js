@@ -25,17 +25,17 @@ export function editFormula({ latex = null, display = false, adding = latex === 
     const dialog = answeringDialog(say(title), resolve);
 
     const form = dialogForm(dialog.body);
-    const row = made('label', 'konzilo-dialog-row', form);
+    const row = made('label', 'kz-dialog-row', form);
     made('span', '', row).textContent = say('body.formulaLatex');
-    const field = made(display ? 'textarea' : 'input', 'konzilo-formula-latex', row);
+    const field = made(display ? 'textarea' : 'input', 'kz-formula-latex', row);
     if (display) field.rows = 4;
     else field.type = 'text';
     field.value = latex ?? '';
     field.spellcheck = false;
     field.setAttribute('autocapitalize', 'off');
-    const shown = made('div', 'konzilo-formula-preview', form);
+    const shown = made('div', 'kz-formula-preview', form);
     shown.setAttribute('aria-live', 'polite');
-    const note = made('p', 'konzilo-dialog-note', form);
+    const note = made('p', 'kz-dialog-note', form);
     note.setAttribute('role', 'alert');
     dialogAnswers(form, dialog, adding ? null : { button: say('body.formulaRemove'), words: say('body.formulaRemoveAsk'), keepWords: say('body.formulaKeep') });
 

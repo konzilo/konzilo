@@ -2,22 +2,22 @@
    (ADR 0056). This is what makes it work: the strip that snaps is what lets the arrow keys step.
    Its look a site's design can set, by custom properties, on the root:
 
-   --konzilo-lightbox-overlay  the overlay, which lets a little of the page through
-   --konzilo-lightbox-text     the words over it
-   --konzilo-lightbox-control  the background of its buttons
+   --kz-lightbox-overlay  the overlay, which lets a little of the page through
+   --kz-lightbox-text     the words over it
+   --kz-lightbox-control  the background of its buttons
 
    The selectors name the element, to stand above what a site says of a body's figures and lists. */
 
 /* In the live preview, what holds a component's mark, with no box of its own. */
-.konzilo-preview-part {
+.kz-preview-part {
   display: contents;
 }
 
-html:has(dialog.konzilo-modal:modal) {
+html:has(dialog.kz-modal:modal) {
   overflow: hidden;
 }
 
-button.konzilo-lightbox-open {
+button.kz-lightbox-open {
   display: block;
   max-width: 100%;
   padding: 0;
@@ -26,16 +26,16 @@ button.konzilo-lightbox-open {
   cursor: zoom-in;
 }
 
-.konzilo-gallery button.konzilo-lightbox-open {
+.kz-gallery button.kz-lightbox-open {
   width: 100%;
 }
 
-button.konzilo-lightbox-open:focus-visible {
+button.kz-lightbox-open:focus-visible {
   outline: 3px solid currentcolor;
   outline-offset: 2px;
 }
 
-dialog.konzilo-lightbox {
+dialog.kz-lightbox {
   box-sizing: border-box;
   width: 100vw;
   height: 100dvh;
@@ -45,22 +45,22 @@ dialog.konzilo-lightbox {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--konzilo-lightbox-text, #fff);
+  color: var(--kz-lightbox-text, #fff);
   overflow: hidden;
 }
 
-dialog.konzilo-lightbox[open] {
+dialog.kz-lightbox[open] {
   display: grid;
   grid-template-columns: 4rem minmax(0, 1fr) 4rem;
   grid-template-rows: minmax(0, 1fr);
 }
 
-dialog.konzilo-lightbox::backdrop {
-  background: var(--konzilo-lightbox-overlay, rgb(0 0 0 / 90%));
+dialog.kz-lightbox::backdrop {
+  background: var(--kz-lightbox-overlay, rgb(0 0 0 / 90%));
 }
 
-dialog.konzilo-lightbox button.konzilo-modal-close,
-dialog.konzilo-lightbox button.konzilo-lightbox-step {
+dialog.kz-lightbox button.kz-modal-close,
+dialog.kz-lightbox button.kz-lightbox-step {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -70,35 +70,35 @@ dialog.konzilo-lightbox button.konzilo-lightbox-step {
   padding: 0;
   border: 1px solid currentcolor;
   border-radius: 50%;
-  background: var(--konzilo-lightbox-control, rgb(40 40 40));
+  background: var(--kz-lightbox-control, rgb(40 40 40));
   color: inherit;
   cursor: pointer;
 }
 
-dialog.konzilo-lightbox button:focus-visible {
+dialog.kz-lightbox button:focus-visible {
   outline: 3px solid currentcolor;
   outline-offset: 2px;
 }
 
-dialog.konzilo-lightbox button.konzilo-lightbox-step:disabled {
+dialog.kz-lightbox button.kz-lightbox-step:disabled {
   visibility: hidden;
 }
 
-dialog.konzilo-lightbox button.konzilo-modal-close {
+dialog.kz-lightbox button.kz-modal-close {
   position: absolute;
   z-index: 1;
   top: 0.5rem;
   right: 0.5rem;
 }
 
-dialog.konzilo-lightbox button.konzilo-lightbox-previous {
+dialog.kz-lightbox button.kz-lightbox-previous {
   grid-column: 1;
   grid-row: 1;
   align-self: center;
   justify-self: center;
 }
 
-dialog.konzilo-lightbox button.konzilo-lightbox-next {
+dialog.kz-lightbox button.kz-lightbox-next {
   grid-column: 3;
   grid-row: 1;
   align-self: center;
@@ -107,12 +107,12 @@ dialog.konzilo-lightbox button.konzilo-lightbox-next {
 
 /* Without a script, the keys and a finger still step, and these would not. */
 @media (scripting: none) {
-  dialog.konzilo-lightbox button.konzilo-lightbox-step {
+  dialog.kz-lightbox button.kz-lightbox-step {
     visibility: hidden;
   }
 }
 
-dialog.konzilo-lightbox ul.konzilo-lightbox-strip {
+dialog.kz-lightbox ul.kz-lightbox-strip {
   grid-column: 2;
   grid-row: 1;
   display: flex;
@@ -127,16 +127,16 @@ dialog.konzilo-lightbox ul.konzilo-lightbox-strip {
   scrollbar-width: none;
 }
 
-dialog.konzilo-lightbox ul.konzilo-lightbox-strip:focus {
+dialog.kz-lightbox ul.kz-lightbox-strip:focus {
   outline: none;
 }
 
-dialog.konzilo-lightbox ul.konzilo-lightbox-strip:focus-visible {
+dialog.kz-lightbox ul.kz-lightbox-strip:focus-visible {
   outline: 2px solid currentcolor;
   outline-offset: -2px;
 }
 
-dialog.konzilo-lightbox ul.konzilo-lightbox-strip > li {
+dialog.kz-lightbox ul.kz-lightbox-strip > li {
   flex: 0 0 100%;
   min-width: 0;
   height: 100%;
@@ -146,7 +146,7 @@ dialog.konzilo-lightbox ul.konzilo-lightbox-strip > li {
   scroll-snap-stop: always;
 }
 
-dialog.konzilo-lightbox li > figure {
+dialog.kz-lightbox li > figure {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -157,7 +157,7 @@ dialog.konzilo-lightbox li > figure {
   padding-block: 0.5rem;
 }
 
-dialog.konzilo-lightbox li > figure img {
+dialog.kz-lightbox li > figure img {
   flex: 0 1 auto;
   min-height: 0;
   max-width: 100%;
@@ -167,8 +167,8 @@ dialog.konzilo-lightbox li > figure img {
   object-fit: contain;
 }
 
-dialog.konzilo-lightbox li > figure figcaption,
-dialog.konzilo-lightbox p.konzilo-lightbox-place {
+dialog.kz-lightbox li > figure figcaption,
+dialog.kz-lightbox p.kz-lightbox-place {
   flex: none;
   margin: 0.5rem 0 0;
   padding: 0 0.5rem;
@@ -178,24 +178,24 @@ dialog.konzilo-lightbox p.konzilo-lightbox-place {
   text-align: center;
 }
 
-dialog.konzilo-lightbox p.konzilo-lightbox-place {
+dialog.kz-lightbox p.kz-lightbox-place {
   margin-block-start: 0.25rem;
   opacity: 0.8;
 }
 
 /* On a narrow screen the room goes to the picture, and the arrows stand below it. */
 @media (max-width: 40rem) {
-  dialog.konzilo-lightbox[open] {
+  dialog.kz-lightbox[open] {
     grid-template-columns: 4rem minmax(0, 1fr) 4rem;
     grid-template-rows: minmax(0, 1fr) auto;
   }
 
-  dialog.konzilo-lightbox ul.konzilo-lightbox-strip {
+  dialog.kz-lightbox ul.kz-lightbox-strip {
     grid-column: 1 / -1;
   }
 
-  dialog.konzilo-lightbox button.konzilo-lightbox-previous,
-  dialog.konzilo-lightbox button.konzilo-lightbox-next {
+  dialog.kz-lightbox button.kz-lightbox-previous,
+  dialog.kz-lightbox button.kz-lightbox-next {
     grid-row: 2;
     margin-block: 0.5rem;
   }
@@ -204,22 +204,22 @@ dialog.konzilo-lightbox p.konzilo-lightbox-place {
 /* A fade in, where nobody has asked to be spared movement. Browsers that cannot fade an element in
    the top layer out simply close it. */
 @media (prefers-reduced-motion: no-preference) {
-  dialog.konzilo-lightbox {
+  dialog.kz-lightbox {
     opacity: 0;
     transition: opacity 0.15s, display 0.15s allow-discrete, overlay 0.15s allow-discrete;
   }
 
-  dialog.konzilo-lightbox[open] {
+  dialog.kz-lightbox[open] {
     opacity: 1;
   }
 
   @starting-style {
-    dialog.konzilo-lightbox[open] {
+    dialog.kz-lightbox[open] {
       opacity: 0;
     }
   }
 
-  dialog.konzilo-lightbox ul.konzilo-lightbox-strip {
+  dialog.kz-lightbox ul.kz-lightbox-strip {
     scroll-behavior: smooth;
   }
 }

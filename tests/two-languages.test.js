@@ -214,11 +214,11 @@ describe('the site in two languages the suites share', () => {
       const declaration = new JSDOM(cookieDeclarationMarkup(input)).window.document;
       const facts = (list) => Object.fromEntries([...list.querySelectorAll('dt')].map((term) => [say(term), say(term.nextElementSibling)]));
       return {
-        dialog: Object.fromEntries([...dialog.querySelectorAll('.konzilo-consent-service')].map((service) => {
+        dialog: Object.fromEntries([...dialog.querySelectorAll('.kz-consent-service')].map((service) => {
           const { [text(catalogueFor(tag), 'site.consent.purpose')]: purpose, [text(catalogueFor(tag), 'site.consent.necessity')]: necessity } = facts(service.querySelector('dl'));
-          return [say(service.querySelector('.konzilo-consent-service-name')), { purpose, necessity }];
+          return [say(service.querySelector('.kz-consent-service-name')), { purpose, necessity }];
         })),
-        declaration: Object.fromEntries([...declaration.querySelectorAll('.konzilo-declaration-service')].map((service) => {
+        declaration: Object.fromEntries([...declaration.querySelectorAll('.kz-declaration-service')].map((service) => {
           const { [text(catalogueFor(tag), 'site.consent.declaration.purpose')]: purpose, [text(catalogueFor(tag), 'site.consent.declaration.necessity')]: necessity } = facts(service.querySelector('dl'));
           return [say(service.querySelector('[id$="-name"]')), { purpose, necessity }];
         })),
@@ -272,9 +272,9 @@ describe('the site in two languages the suites share', () => {
       const termPage = join(repository, 'src/components/TermPage.astro');
       writeFileSync(termPage, readFileSync(termPage, 'utf8').replace('<h1>{term.data.name}</h1>', '<h1>{term.data.name}</h1>\n    <a class="list-search" href={Astro.props.list.search}>Search</a>'));
       const modules = join(repository, 'node_modules');
-      mkdirSync(join(modules, '@kntnt'), { recursive: true });
+      mkdirSync(join(modules, '@konzilo'), { recursive: true });
       for (const name of readdirSync(join(core, 'node_modules'))) symlinkSync(join(core, 'node_modules', name), join(modules, name));
-      symlinkSync(core, join(modules, '@kntnt/konzilo'));
+      symlinkSync(core, join(modules, '@konzilo/core'));
       // A YouTube video in the Swedish article, for which the banner asks consent.
       const swedish = sourceOf(POSTS.article.sv_SE.title);
       const result = await throughIntake(source.map((file) => (file === swedish ? { ...file, contents: `${file.contents}\nhttps://www.youtube.com/watch?v=Kz3pQ8vXw1A\n` } : file)));
@@ -355,7 +355,7 @@ describe('the site in two languages the suites share', () => {
         const expected = FORM[locale];
         assert.equal(name, expected.label, locale);
         for (const label of expected.fields) assert.ok(words(/<(?:label|legend)[^>]*>([\s\S]*?)<\/(?:label|legend)>/g).some((one) => one.startsWith(label)), `${locale}: ${label}`);
-        assert.deepEqual(words(/<p class="konzilo-form-help"[^>]*>([\s\S]*?)<\/p>/g), [expected.help], locale);
+        assert.deepEqual(words(/<p class="kz-form-help"[^>]*>([\s\S]*?)<\/p>/g), [expected.help], locale);
         assert.deepEqual([...inside.matchAll(/<input type="radio"[^>]*value="([^"]*)"/g)].map(([, one]) => one), expected.options, locale);
         assert.deepEqual([...inside.matchAll(/<a href="([^"]*)"/g)].map(([, one]) => one), [expected.link], locale);
       }
@@ -464,7 +464,7 @@ describe('the site in two languages the suites share', () => {
       assert.match(at(SEARCH.sv_SE), /<html lang="sv-SE"/);
       assert.equal(page('sv/search/index.html'), null);
       assert.match(at(SEARCH.sv_SE), /<form role="search" method="get" action="\/sv\/sok\/">/);
-      assert.match(at(POSTS.article.sv_SE.address), /<form class="konzilo-search-box" role="search" method="get" action="\/sv\/sok\/">/);
+      assert.match(at(POSTS.article.sv_SE.address), /<form class="kz-search-box" role="search" method="get" action="\/sv\/sok\/">/);
       assert.deepEqual(switcher(at(SEARCH.en_GB)), [
         '<span aria-current="page" lang="en-GB">English</span>',
         `<a href="${SEARCH.sv_SE}" hreflang="sv-SE" lang="sv-SE">Svenska</a>`,
@@ -503,7 +503,7 @@ describe('the site in two languages the suites share', () => {
     // The core's own services are named in each page's language (ADR 0066), through the consent
     // collection's schema the banner reads.
     test('names the core\'s services in the banner of each language\'s pages in that language', () => {
-      const names = (html) => [...html.matchAll(/<[^>]*class="konzilo-consent-service-name"[^>]*>([^<]*)</g)].map(([, name]) => name.trim());
+      const names = (html) => [...html.matchAll(/<[^>]*class="kz-consent-service-name"[^>]*>([^<]*)</g)].map(([, name]) => name.trim());
       assert.deepEqual(names(at(POSTS.page.sv_SE.address)), ['Samtycke', 'YouTube']);
       assert.deepEqual(names(at(POSTS.page.en_GB.address)), ['Consent', 'YouTube']);
       assert.match(at(POSTS.page.sv_SE.address), /Spelar upp videor från YouTube på sidan\./);

@@ -46,7 +46,7 @@ test('offers to send new links to everyone who has not signed in yet, labelled b
 test('offers no link and no form where Forgejo sends no mail, and says why', async () => {
   useInterfaceLanguage('en');
   const tree = await drawn(PEOPLE, false);
-  assert.ok(find(tree, (element) => element.props.className === 'konzilo-users').length > 0, 'the page itself');
+  assert.ok(find(tree, (element) => element.props.className === 'kz-users').length > 0, 'the page itself');
   assert.deepEqual(buttons(tree).filter((label) => /new link/i.test(label)), [], 'neither for everyone nor for one');
   assert.equal(find(tree, (element) => element.type === 'form').length, 0, 'no form to add a colleague');
   const alerts = find(tree, (element) => element.props.role === 'alert').map(textOf);

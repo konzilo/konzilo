@@ -64,8 +64,8 @@ const watchHosts = (context) => {
 // each pointer event, the element it arrived at and where the button stood then, and each change
 // to what the dialog shows, at most 30 in all.
 const watchThePress = (dialog) => {
-  const button = dialog.querySelector('.konzilo-chooser-new');
-  const body = dialog.querySelector('.konzilo-dialog-body');
+  const button = dialog.querySelector('.kz-chooser-new');
+  const body = dialog.querySelector('.kz-dialog-body');
   const started = performance.now();
   const heard = [];
   const note = (words) => {
@@ -100,7 +100,7 @@ const savePost = async (page, post, title, colour = null) => {
   await field.fill(title);
   await page.getByRole('textbox', { name: 'Main headline' }).fill(title);
   if (colour) {
-    const editor = page.locator('.konzilo-body-visual .ProseMirror');
+    const editor = page.locator('.kz-body-visual .ProseMirror');
     await editor.waitFor({ timeout: 30_000 });
     // The editor takes a selection the page sets once the browser tells of it by selectionchange,
     // which the editor heard first; Enter before that would split the block it held.
@@ -136,7 +136,7 @@ const savePost = async (page, post, title, colour = null) => {
       // shows, and what became of the press in the dialog it was made in, so that it names its
       // cause.
       const held = await page.evaluate(() => ({
-        dialogs: [...document.querySelectorAll('dialog')].map((one) => `${one.open ? 'open' : 'closed'} "${one.getAttribute('aria-label')}": ${[...(one.querySelector('.konzilo-dialog-body')?.children ?? [])].map((part) => part.className || part.tagName).join(', ')}`),
+        dialogs: [...document.querySelectorAll('dialog')].map((one) => `${one.open ? 'open' : 'closed'} "${one.getAttribute('aria-label')}": ${[...(one.querySelector('.kz-dialog-body')?.children ?? [])].map((part) => part.className || part.tagName).join(', ')}`),
         pressed: globalThis.thePress && {
           inThePage: globalThis.thePress.dialog.isConnected,
           open: globalThis.thePress.dialog.open,
@@ -151,7 +151,7 @@ const savePost = async (page, post, title, colour = null) => {
     await chooser.getByRole('textbox', { name: 'Caption' }).fill(`The caption of ${title}`);
     await chooser.getByRole('button', { name: 'Upload and use' }).click();
     await chooser.waitFor({ state: 'detached', timeout: 30_000 });
-    await page.locator('.konzilo-image-picture[data-state="shown"]').last().waitFor({ timeout: 30_000 });
+    await page.locator('.kz-image-picture[data-state="shown"]').last().waitFor({ timeout: 30_000 });
   }
   await page.getByRole('button', { name: 'Save', exact: true }).click();
 };

@@ -109,7 +109,7 @@ describe('the release before', () => {
     const [release] = await listedAgain({ address: address.address, say: assert.fail });
     const listed = join(folder, 'taken/listed');
     await takeRelease({ release, listed });
-    for (const name of [`kntnt-konzilo-${VERSION}.tgz`, `konzilo-compose-${VERSION}.tgz`, 'konzilo-install.sh']) for (const file of [name, `${name}.sigstore.json`]) assert.ok(existsSync(join(listed, `v${VERSION}`, file)), file);
+    for (const name of [`konzilo-core-${VERSION}.tgz`, `konzilo-compose-${VERSION}.tgz`, 'konzilo-install.sh']) for (const file of [name, `${name}.sigstore.json`]) assert.ok(existsSync(join(listed, `v${VERSION}`, file)), file);
     const taken = unpackRelease({ version: VERSION, listed, into: join(folder, 'taken'), key: key.publicKey });
     assert.equal(taken.version, VERSION);
     assert.equal(readFileSync(join(taken.line, 'compose/konzilo-install.sh'), 'utf8'), '#!/bin/bash\n');

@@ -31,7 +31,7 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
   let seen;
   const pane = (locale) => page.locator(`.pane[data-mode="edit"][data-locale="${TAG[locale]}"]`);
   // A pane's place in its header for how its language stands, the one the pane holds.
-  const state = (locale) => pane(locale).locator('.konzilo-pane-state');
+  const state = (locale) => pane(locale).locator('.kz-pane-state');
   const idShown = async () => /\/entries\/([^/?#]+)/.exec(await page.evaluate(() => window.location.hash))[1];
   const signedIn = () => page.evaluate(() => localStorage.setItem('sveltia-cms.user', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.user') ?? '{}'), token: 'a-token' })));
   // The form of a saved entry opened anew, from the collection's list, which reads how publishing
@@ -97,7 +97,7 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
         probe.remove();
         return colour;
       }, name);
-      const dot = (locale) => state(locale).locator('.konzilo-pane-state-dot').evaluate((element) => getComputedStyle(element).backgroundColor);
+      const dot = (locale) => state(locale).locator('.kz-pane-state-dot').evaluate((element) => getComputedStyle(element).backgroundColor);
       assert.equal(await dot('en_GB'), await themed('--sui-success-foreground-color'));
       assert.equal(await dot('sv_SE'), await themed('--sui-tertiary-foreground-color'));
       // Each named by its language for a screen reader.
@@ -154,7 +154,7 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
     assert.equal(await off.getByRole('status').textContent(), 'Swedish (Sweden): Disabled for this post');
     // One act has one word in the pane: the header's button and Sveltia's own in the pane's body
     // both enable the language.
-    await pane('sv_SE').locator('button:not(.konzilo-pane-state-enable)').filter({ hasText: /^\s*Enable \W?Swedish \(Sweden\)\W?\s*$/ }).first().waitFor();
+    await pane('sv_SE').locator('button:not(.kz-pane-state-enable)').filter({ hasText: /^\s*Enable \W?Swedish \(Sweden\)\W?\s*$/ }).first().waitFor();
     await off.getByRole('button', { name: 'Enable Swedish (Sweden)', exact: true }).click();
     await pane('sv_SE').getByRole('textbox', { name: 'Working name', exact: true }).waitFor();
     await state('sv_SE').getByText('Not saved yet', { exact: true }).waitFor();
@@ -186,7 +186,7 @@ describe('the pane\'s header on a site in one language, in chromium', () => {
   test('keeps its header as it is, with nothing of how the language stands', async () => {
     await openNew(page, 'articles');
     await page.locator('.pane[data-mode="edit"]').first().waitFor();
-    const held = page.locator('.pane[data-mode="edit"] .konzilo-pane-state');
+    const held = page.locator('.pane[data-mode="edit"] .kz-pane-state');
     assert.equal(await held.count(), 1);
     assert.equal(await held.isVisible(), false);
     assert.equal(await held.innerHTML(), '');

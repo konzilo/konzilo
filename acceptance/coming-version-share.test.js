@@ -215,7 +215,7 @@ describe('a share link of a coming version', () => {
     const unpublish = standing.getByRole('button', { name: 'Unpublish', exact: true });
     await unpublish.and(editor.page.locator(':enabled')).waitFor({ timeout: 60_000 });
     await unpublish.click();
-    const question = editor.page.locator('dialog.konzilo-question[open]');
+    const question = editor.page.locator('dialog.kz-question[open]');
     await question.getByRole('heading', { name: 'Unpublish ‘The interim report’?' }).waitFor({ timeout: 30_000 });
     // Its coming version is a draft, which waits for nothing, so the question counts none; but
     // the post has a coming version, so the question says that its share links end.

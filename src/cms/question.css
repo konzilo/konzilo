@@ -1,20 +1,20 @@
 /* The editor's question in a dialog of its own (question.js), in Sveltia's colours, so that it
    follows light and dark mode; an answer that writes over or loses something stands apart from the
    safe ones, in Sveltia's colour of an error. */
-.konzilo-question { box-sizing: border-box; width: min(520px, calc(100vw - 32px)); padding: 16px 20px; border: 1px solid var(--sui-secondary-border-color, #a8a8a8); border-radius: 8px; background: var(--sui-primary-background-color, #fff); color: var(--sui-primary-foreground-color, #222); font: 14px/1.5 system-ui, sans-serif; }
-.konzilo-question::backdrop { background: rgb(0 0 0 / 40%); }
-.konzilo-question h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
-.konzilo-question p { margin: 0; }
-.konzilo-question-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-.konzilo-question-button { padding: 3px 10px; border: 1px solid var(--sui-secondary-border-color, #a8a8a8); border-radius: 4px; background: var(--sui-secondary-background-color, #f5f5f5); color: inherit; font: inherit; cursor: pointer; }
-.konzilo-question-button:focus-visible { outline: 2px solid var(--sui-primary-accent-color, #1a73e8); outline-offset: 1px; }
-.konzilo-question-button-danger { border-color: var(--sui-error-border-color, #cf222e); color: var(--sui-error-foreground-color, #cf222e); }
+.kz-question { box-sizing: border-box; width: min(520px, calc(100vw - 32px)); padding: 16px 20px; border: 1px solid var(--sui-secondary-border-color, #a8a8a8); border-radius: 8px; background: var(--sui-primary-background-color, #fff); color: var(--sui-primary-foreground-color, #222); font: 14px/1.5 system-ui, sans-serif; }
+.kz-question::backdrop { background: rgb(0 0 0 / 40%); }
+.kz-question h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+.kz-question p { margin: 0; }
+.kz-question-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.kz-question-button { padding: 3px 10px; border: 1px solid var(--sui-secondary-border-color, #a8a8a8); border-radius: 4px; background: var(--sui-secondary-background-color, #f5f5f5); color: inherit; font: inherit; cursor: pointer; }
+.kz-question-button:focus-visible { outline: 2px solid var(--sui-primary-accent-color, #1a73e8); outline-offset: 1px; }
+.kz-question-button-danger { border-color: var(--sui-error-border-color, #cf222e); color: var(--sui-error-foreground-color, #cf222e); }
 /* A choice among several (choose()): the choices one under another in their group, each a line that
    takes a click anywhere on it, and the button that goes on with what is chosen set off as the one
    Enter presses. */
-.konzilo-choice p { margin-bottom: 12px; }
-.konzilo-choice-group { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; }
-.konzilo-choice-group legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
-.konzilo-choice-one { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
-.konzilo-choice-one input { flex: none; margin: 0; }
-.konzilo-choice-go { border-color: var(--sui-primary-accent-color, #1a73e8); font-weight: 600; }
+.kz-choice p { margin-bottom: 12px; }
+.kz-choice-group { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; }
+.kz-choice-group legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
+.kz-choice-one { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
+.kz-choice-one input { flex: none; margin: 0; }
+.kz-choice-go { border-color: var(--sui-primary-accent-color, #1a73e8); font-weight: 600; }

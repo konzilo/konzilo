@@ -12,29 +12,29 @@
 @import '@milkdown/crepe/theme/frame.css';
 
 /* No serif asked for and none loaded: the theme's title font would fall back on Times. */
-.konzilo-body .milkdown {
+.kz-body .milkdown {
   --crepe-font-title: var(--crepe-font-default);
 }
 
-.konzilo-body {
+.kz-body {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.konzilo-body-bar {
+.kz-body-bar {
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
   gap: 12px;
 }
 
-.konzilo-body-notes {
+.kz-body-notes {
   flex: 1;
   min-width: 0;
 }
 
-.konzilo-body-note {
+.kz-body-note {
   margin: 0 0 4px;
   padding: 8px 10px;
   border-left: 3px solid #b8860b;
@@ -44,7 +44,7 @@
   line-height: 1.4;
 }
 
-.konzilo-body-toggle {
+.kz-body-toggle {
   flex: none;
   padding: 4px 10px;
   border: 1px solid #a8a8a8;
@@ -56,14 +56,14 @@
   cursor: pointer;
 }
 
-.konzilo-body-loading {
+.kz-body-loading {
   margin: 0;
   padding: 16px;
   font-size: 14px;
   opacity: 0.7;
 }
 
-.konzilo-body-source {
+.kz-body-source {
   box-sizing: border-box;
   width: 100%;
   min-height: 320px;
@@ -79,13 +79,13 @@
 
 /* The field lines up with the form's other fields: Sveltia sets each control in by the width of
    its focus ring, and the field's frame, its bar and its Markdown stand where theirs do. */
-.konzilo-body {
+.kz-body {
   margin-inline: var(--sui-focus-ring-width, 0);
 }
 
 /* The text box holds the text alone. The block handle floats over the room before its text
    (handle.js), and the box keeps no margin of its own for it. */
-.konzilo-body-visual {
+.kz-body-visual {
   border: 1px solid #a8a8a8;
   border-radius: 4px;
 }
@@ -115,7 +115,7 @@
 
 /* The same room on either side of the text, and about three of its lines at the least, from where
    the box grows with what it holds: a paragraph's line in the editor's theme is 1.5em. */
-.konzilo-body-visual .milkdown .ProseMirror {
+.kz-body-visual .milkdown .ProseMirror {
   padding: 16px 20px;
   min-height: calc(4.5em + 32px);
   white-space: pre-wrap;
@@ -124,7 +124,7 @@
 /* The site's body styles reach the text and not its frame: its padding, its least height, and what
    the editor needs of its text, stay the field's own, whatever the site gives the class its templates
    wrap a body in. Its line, `lh`, is the site's. */
-.konzilo-body-visual .milkdown .ProseMirror.konzilo-site-body {
+.kz-body-visual .milkdown .ProseMirror.kz-site-body {
   margin: 0 !important;
   padding: 16px 20px !important;
   min-height: calc(3lh + 32px) !important;
@@ -133,7 +133,7 @@
 
 /* Its colours are the editor's own frame theme, as a component's frame is, on whatever background
    the site's body styles give the text. */
-.konzilo-kept {
+.kz-kept {
   margin: 12px 0;
   padding: 8px 10px;
   border: 1px dashed var(--crepe-color-outline);
@@ -144,7 +144,7 @@
 }
 
 /* As specific as the theme's rule, which takes every chosen node's outline away. */
-.milkdown .ProseMirror .konzilo-kept.ProseMirror-selectednode {
+.milkdown .ProseMirror .kz-kept.ProseMirror-selectednode {
   outline: 2px solid var(--crepe-color-primary);
 }
 
@@ -170,12 +170,12 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
 }
 
 /* An image as the field shows it, small, since the page itself is beside it in the preview. */
-.milkdown .ProseMirror .konzilo-image {
+.milkdown .ProseMirror .kz-image {
   margin: 16px 0;
   padding: 0;
 }
 
-.konzilo-image-picture {
+.kz-image-picture {
   position: relative;
   display: flex;
   justify-content: center;
@@ -184,18 +184,18 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
   background: var(--crepe-color-surface-low);
 }
 
-.konzilo-image-picture img {
+.kz-image-picture img {
   display: block;
   max-width: 100%;
   max-height: 280px;
   object-fit: contain;
 }
 
-.konzilo-image-picture:not([data-state='shown']) img {
+.kz-image-picture:not([data-state='shown']) img {
   display: none;
 }
 
-.milkdown .ProseMirror .konzilo-image-edit {
+.milkdown .ProseMirror .kz-image-edit {
   position: absolute;
   top: 6px;
   right: 6px;
@@ -212,13 +212,13 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
   cursor: pointer;
 }
 
-.milkdown .ProseMirror .konzilo-image-edit:hover,
-.milkdown .ProseMirror .konzilo-image-edit:focus-visible {
+.milkdown .ProseMirror .kz-image-edit:hover,
+.milkdown .ProseMirror .kz-image-edit:focus-visible {
   background: var(--crepe-color-surface-low);
 }
 
 /* What a picture says, where the picture itself cannot. */
-.konzilo-image-words {
+.kz-image-words {
   align-self: center;
   padding: 8px 44px;
   font-size: 13px;
@@ -226,11 +226,11 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
   color: var(--crepe-color-on-surface-variant);
 }
 
-.konzilo-image-words[hidden] {
+.kz-image-words[hidden] {
   display: none;
 }
 
-.konzilo-image-words[data-missing] {
+.kz-image-words[data-missing] {
   position: absolute;
   top: 6px;
   left: 6px;
@@ -241,14 +241,14 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
   font-size: 12px;
 }
 
-.milkdown .ProseMirror .konzilo-image-caption {
+.milkdown .ProseMirror .kz-image-caption {
   margin: 6px 0;
   font-size: 14px;
   line-height: 1.4;
   color: var(--crepe-color-on-surface-variant);
 }
 
-.milkdown .ProseMirror .konzilo-image-caption.is-empty::before {
+.milkdown .ProseMirror .kz-image-caption.is-empty::before {
   content: attr(data-placeholder);
   float: left;
   height: 0;
@@ -258,24 +258,24 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
 
 /* A table's caption, in place above its table, its note, in place under it, and the table's
    controls that add them. */
-.milkdown .ProseMirror .konzilo-table-caption {
+.milkdown .ProseMirror .kz-table-caption {
   margin: 12px 0 -4px;
   font-size: 14px;
   line-height: 1.4;
   color: var(--crepe-color-on-surface-variant);
 }
 
-.milkdown .ProseMirror .konzilo-table-note {
+.milkdown .ProseMirror .kz-table-note {
   margin: -4px 0 12px;
   font-size: 14px;
   line-height: 1.4;
   color: var(--crepe-color-on-surface-variant);
 }
 
-.milkdown .ProseMirror .konzilo-table-caption.is-empty::before,
-.milkdown .ProseMirror .konzilo-table-caption.is-empty.crepe-placeholder::before,
-.milkdown .ProseMirror .konzilo-table-note.is-empty::before,
-.milkdown .ProseMirror .konzilo-table-note.is-empty.crepe-placeholder::before {
+.milkdown .ProseMirror .kz-table-caption.is-empty::before,
+.milkdown .ProseMirror .kz-table-caption.is-empty.crepe-placeholder::before,
+.milkdown .ProseMirror .kz-table-note.is-empty::before,
+.milkdown .ProseMirror .kz-table-note.is-empty.crepe-placeholder::before {
   position: static;
   content: attr(data-hint);
   float: left;
@@ -284,16 +284,16 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
   pointer-events: none;
 }
 
-.milkdown .ProseMirror .konzilo-table-caption-add {
+.milkdown .ProseMirror .kz-table-caption-add {
   margin: 8px 0 -8px;
 }
 
-.milkdown .ProseMirror .konzilo-table-note-add {
+.milkdown .ProseMirror .kz-table-note-add {
   margin: -8px 0 8px;
 }
 
-.milkdown .ProseMirror .konzilo-table-caption-add button,
-.milkdown .ProseMirror .konzilo-table-note-add button {
+.milkdown .ProseMirror .kz-table-caption-add button,
+.milkdown .ProseMirror .kz-table-note-add button {
   padding: 2px 8px;
   border: 1px solid var(--crepe-color-outline);
   border-radius: 4px;
@@ -306,7 +306,7 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
 /* An embed, a post list, a form and the right to object in the field, each on a panel of its own:
    what it is and what it holds, named, and nothing of what the site draws in its place, neither
    the service's content, the posts nor the form. Each but the post list has a pen at its side. */
-.milkdown .ProseMirror :is(.konzilo-embed-field, .konzilo-post-list-field, .konzilo-form-field, .konzilo-objection-field) {
+.milkdown .ProseMirror :is(.kz-embed-field, .kz-post-list-field, .kz-form-field, .kz-objection-field) {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -319,38 +319,38 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
   cursor: default;
 }
 
-.milkdown .ProseMirror :is(.konzilo-embed-field, .konzilo-post-list-field, .konzilo-form-field, .konzilo-objection-field).ProseMirror-selectednode {
+.milkdown .ProseMirror :is(.kz-embed-field, .kz-post-list-field, .kz-form-field, .kz-objection-field).ProseMirror-selectednode {
   outline: 2px solid var(--crepe-color-primary);
 }
 
-.konzilo-embed-address,
-.konzilo-form-button,
-.konzilo-objection-line {
+.kz-embed-address,
+.kz-form-button,
+.kz-objection-line {
   font-size: 13px;
   color: var(--crepe-color-on-surface-variant);
   overflow-wrap: anywhere;
 }
 
-.konzilo-form-kind {
+.kz-form-kind {
   font-size: 13px;
   color: var(--crepe-color-on-surface-variant);
 }
 
 /* A post list: the sentence of what it shows, which opens its dialog, and a warning for each term
    it names that is no longer there. */
-.milkdown .ProseMirror .konzilo-post-list-field {
+.milkdown .ProseMirror .kz-post-list-field {
   align-items: flex-start;
   gap: 4px;
   padding-right: 14px;
 }
 
-.konzilo-post-list-label {
+.kz-post-list-label {
   font-size: 12px;
   font-weight: 600;
   color: var(--crepe-color-on-surface-variant);
 }
 
-.milkdown .ProseMirror .konzilo-post-list-sentence {
+.milkdown .ProseMirror .kz-post-list-sentence {
   padding: 0;
   border: 0;
   background: none;
@@ -360,13 +360,13 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
   cursor: pointer;
 }
 
-.milkdown .ProseMirror .konzilo-post-list-sentence:hover,
-.milkdown .ProseMirror .konzilo-post-list-sentence:focus-visible {
+.milkdown .ProseMirror .kz-post-list-sentence:hover,
+.milkdown .ProseMirror .kz-post-list-sentence:focus-visible {
   text-decoration: underline;
 }
 
-.konzilo-post-list-warnings,
-.konzilo-post-list-gone {
+.kz-post-list-warnings,
+.kz-post-list-gone {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -374,25 +374,25 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
   color: #8c1d18;
 }
 
-.konzilo-post-list-warnings:empty,
-.konzilo-post-list-gone:empty {
+.kz-post-list-warnings:empty,
+.kz-post-list-gone:empty {
   display: none;
 }
 
 /* A formula in the field, drawn as the site draws it, which a click or its pen opens. */
-.milkdown .ProseMirror .konzilo-formula {
+.milkdown .ProseMirror .kz-formula {
   padding: 0 2px;
   border-radius: 3px;
   cursor: pointer;
 }
 
-.milkdown .ProseMirror .konzilo-formula:hover,
-.milkdown .ProseMirror .konzilo-formula.ProseMirror-selectednode {
+.milkdown .ProseMirror .kz-formula:hover,
+.milkdown .ProseMirror .kz-formula.ProseMirror-selectednode {
   background: var(--crepe-color-surface-low);
   outline: 1px solid var(--crepe-color-primary);
 }
 
-.milkdown .ProseMirror .konzilo-formula-field {
+.milkdown .ProseMirror .kz-formula-field {
   position: relative;
   margin: 16px 0;
   padding: 12px 48px 12px 14px;
@@ -403,19 +403,19 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
   cursor: default;
 }
 
-.milkdown .ProseMirror .konzilo-formula-field.ProseMirror-selectednode {
+.milkdown .ProseMirror .kz-formula-field.ProseMirror-selectednode {
   outline: 2px solid var(--crepe-color-primary);
 }
 
-.konzilo-formula-latex {
+.kz-formula-latex {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-textarea.konzilo-formula-latex {
+textarea.kz-formula-latex {
   resize: vertical;
 }
 
-.konzilo-formula-preview {
+.kz-formula-preview {
   min-height: 2em;
   margin: 8px 0;
   overflow-x: auto;
@@ -423,16 +423,16 @@ textarea.konzilo-formula-latex {
 
 /* What an internal link leads to, and the titles words find, under the address field of Crepe's
    link tooltip and in the preview of a link (internal-links.js). */
-.milkdown .milkdown-link-edit > .konzilo-link-target,
-.milkdown .milkdown-link-edit > .konzilo-link-target > .konzilo-link-about,
-.milkdown .milkdown-link-preview > .konzilo-link-about {
+.milkdown .milkdown-link-edit > .kz-link-target,
+.milkdown .milkdown-link-edit > .kz-link-target > .kz-link-about,
+.milkdown .milkdown-link-preview > .kz-link-about {
   max-width: 320px;
   color: var(--crepe-color-on-surface);
   font-size: calc(var(--crepe-base-font-size, 16px) * 0.875);
 }
 
-.milkdown .milkdown-link-edit > .konzilo-link-target:has(> :not([hidden])),
-.milkdown .milkdown-link-preview > .konzilo-link-about:not([hidden]) {
+.milkdown .milkdown-link-edit > .kz-link-target:has(> :not([hidden])),
+.milkdown .milkdown-link-preview > .kz-link-about:not([hidden]) {
   margin-top: 4px;
   padding: 6px 10px;
   border-radius: 8px;
@@ -440,27 +440,27 @@ textarea.konzilo-formula-latex {
   box-shadow: var(--crepe-shadow-1);
 }
 
-.konzilo-link-target [hidden],
-.konzilo-link-about[hidden] {
+.kz-link-target [hidden],
+.kz-link-about[hidden] {
   display: none;
 }
 
-.konzilo-link-about p,
-.konzilo-link-target > .konzilo-link-note {
+.kz-link-about p,
+.kz-link-target > .kz-link-note {
   margin: 0;
 }
 
-.konzilo-link-about .konzilo-link-note {
+.kz-link-about .kz-link-note {
   margin-top: 2px;
   color: var(--crepe-color-outline);
 }
 
-.konzilo-link-kind {
+.kz-link-kind {
   display: block;
   color: var(--crepe-color-outline);
 }
 
-.konzilo-link-matches {
+.kz-link-matches {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -468,56 +468,56 @@ textarea.konzilo-formula-latex {
   overflow-y: auto;
 }
 
-.konzilo-link-match {
+.kz-link-match {
   padding: 4px 6px;
   border-radius: 6px;
   cursor: pointer;
 }
 
-.konzilo-link-match[aria-selected='true'],
-.konzilo-link-match:hover {
+.kz-link-match[aria-selected='true'],
+.kz-link-match:hover {
   background: var(--crepe-color-hover);
 }
 
-.konzilo-link-heading {
+.kz-link-heading {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-top: 6px;
 }
 
-.konzilo-link-heading select {
+.kz-link-heading select {
   flex: 1;
   min-width: 0;
 }
 
 /* A gallery in the field, its images side by side. */
-.milkdown .ProseMirror .konzilo-gallery-field {
+.milkdown .ProseMirror .kz-gallery-field {
   position: relative;
   margin: 16px 0;
   padding: 0;
 }
 
-.milkdown .ProseMirror .konzilo-gallery-edit {
+.milkdown .ProseMirror .kz-gallery-edit {
   z-index: 1;
 }
 
-.konzilo-gallery-images {
+.kz-gallery-images {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 12px;
   align-items: start;
 }
 
-.milkdown .ProseMirror .konzilo-gallery-images .konzilo-image {
+.milkdown .ProseMirror .kz-gallery-images .kz-image {
   margin: 0;
 }
 
-.konzilo-gallery-images .konzilo-image-picture img {
+.kz-gallery-images .kz-image-picture img {
   max-height: 150px;
 }
 
-.milkdown .ProseMirror .konzilo-gallery-caption {
+.milkdown .ProseMirror .kz-gallery-caption {
   grid-column: 1 / -1;
   margin: 0;
   font-size: 14px;
@@ -525,7 +525,7 @@ textarea.konzilo-formula-latex {
   color: var(--crepe-color-on-surface-variant);
 }
 
-.milkdown .ProseMirror .konzilo-gallery-caption.is-empty::before {
+.milkdown .ProseMirror .kz-gallery-caption.is-empty::before {
   content: attr(data-placeholder);
   float: left;
   height: 0;
@@ -533,13 +533,13 @@ textarea.konzilo-formula-latex {
   pointer-events: none;
 }
 
-.konzilo-kept-label {
+.kz-kept-label {
   margin-bottom: 4px;
   font-size: 12px;
   color: var(--crepe-color-on-surface-variant);
 }
 
-.konzilo-kept pre {
+.kz-kept pre {
   margin: 0;
   font: 13px/1.4 Menlo, Monaco, Consolas, 'Courier New', monospace;
   white-space: pre-wrap;
@@ -565,7 +565,7 @@ textarea.konzilo-formula-latex {
   display: none;
 }
 
-.milkdown .ProseMirror .konzilo-nbsp {
+.milkdown .ProseMirror .kz-nbsp {
   background: #e8e8e8;
   border-radius: 2px;
 }
@@ -587,7 +587,7 @@ textarea.konzilo-formula-latex {
   color: #4d4d4d;
 }
 
-.konzilo-anchor {
+.kz-anchor {
   position: relative;
   float: right;
   margin-left: 8px;
@@ -596,7 +596,7 @@ textarea.konzilo-formula-latex {
   line-height: 1.8;
 }
 
-.konzilo-anchor-badge {
+.kz-anchor-badge {
   padding: 0 4px;
   border-radius: 3px;
   background: transparent;
@@ -606,17 +606,17 @@ textarea.konzilo-formula-latex {
   opacity: 0.35;
 }
 
-.konzilo-anchor-badge.has-anchor {
+.kz-anchor-badge.has-anchor {
   background: #ededed;
   opacity: 1;
 }
 
-.konzilo-anchor-badge:hover,
-.konzilo-anchor-badge:focus-visible {
+.kz-anchor-badge:hover,
+.kz-anchor-badge:focus-visible {
   opacity: 1;
 }
 
-.milkdown .konzilo-anchor-input {
+.milkdown .kz-anchor-input {
   width: 16em;
   padding: 2px 4px;
   border: 1px solid #a8a8a8;
@@ -626,19 +626,19 @@ textarea.konzilo-formula-latex {
 }
 
 @media (prefers-color-scheme: dark) {
-  .konzilo-body-note {
+  .kz-body-note {
     background: #332a00;
     color: #ffe9a8;
   }
 
-  .konzilo-body-source {
+  .kz-body-source {
     background: #1c1c1c;
     color: #f0f0f0;
   }
 }
 
 /* The field's dialogs, over the whole page, in Sveltia's light or dark alike. */
-.konzilo-dialog {
+.kz-dialog {
   box-sizing: border-box;
   width: min(760px, calc(100vw - 32px));
   max-height: calc(100vh - 64px);
@@ -650,16 +650,16 @@ textarea.konzilo-formula-latex {
   font: 14px/1.4 system-ui, sans-serif;
 }
 
-.konzilo-dialog[open] {
+.kz-dialog[open] {
   display: flex;
   flex-direction: column;
 }
 
-.konzilo-dialog::backdrop {
+.kz-dialog::backdrop {
   background: rgba(0, 0, 0, 0.4);
 }
 
-.konzilo-dialog-head {
+.kz-dialog-head {
   display: flex;
   flex: none;
   align-items: center;
@@ -669,18 +669,18 @@ textarea.konzilo-formula-latex {
   border-bottom: 1px solid #e0e0e0;
 }
 
-.konzilo-dialog-head h2 {
+.kz-dialog-head h2 {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
 }
 
-.konzilo-dialog-body {
+.kz-dialog-body {
   padding: 12px 16px 16px;
   overflow: auto;
 }
 
-.konzilo-dialog button {
+.kz-dialog button {
   padding: 5px 10px;
   border: 1px solid #a8a8a8;
   border-radius: 4px;
@@ -690,13 +690,13 @@ textarea.konzilo-formula-latex {
   cursor: pointer;
 }
 
-.konzilo-dialog button:disabled {
+.kz-dialog button:disabled {
   cursor: default;
   opacity: 0.6;
 }
 
-.konzilo-dialog input[type='text'],
-.konzilo-dialog input[type='search'] {
+.kz-dialog input[type='text'],
+.kz-dialog input[type='search'] {
   flex: 1;
   min-width: 0;
   padding: 5px 8px;
@@ -711,34 +711,34 @@ textarea.konzilo-formula-latex {
    and a dialog drawn around the page's middle that grew then would move its buttons from under
    the pointer, so that a press begun on one ended on something else. Room is kept for a scroll
    bar, so that one coming as the list grows long moves nothing aside either. */
-.konzilo-dialog.konzilo-chooser {
+.kz-dialog.kz-chooser {
   height: min(720px, calc(100vh - 64px));
 }
 
-.konzilo-chooser .konzilo-dialog-body {
+.kz-chooser .kz-dialog-body {
   flex: 1;
   scrollbar-gutter: stable;
 }
 
-.konzilo-chooser-tools {
+.kz-chooser-tools {
   display: flex;
   gap: 8px;
   margin-bottom: 8px;
 }
 
-.konzilo-chooser-status {
+.kz-chooser-status {
   margin: 4px 0 8px;
 }
 
-.konzilo-chooser-status:empty {
+.kz-chooser-status:empty {
   display: none;
 }
 
-.konzilo-chooser-status button {
+.kz-chooser-status button {
   margin-left: 8px;
 }
 
-.konzilo-chooser-grid {
+.kz-chooser-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 10px;
@@ -747,11 +747,11 @@ textarea.konzilo-formula-latex {
   list-style: none;
 }
 
-.konzilo-chooser-grid li[hidden] {
+.kz-chooser-grid li[hidden] {
   display: none;
 }
 
-.konzilo-dialog .konzilo-chooser-item {
+.kz-dialog .kz-chooser-item {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -762,12 +762,12 @@ textarea.konzilo-formula-latex {
   text-align: left;
 }
 
-.konzilo-chooser-item:hover,
-.konzilo-chooser-item:focus-visible {
+.kz-chooser-item:hover,
+.kz-chooser-item:focus-visible {
   border-color: #1c1c1c;
 }
 
-.konzilo-chooser-item img {
+.kz-chooser-item img {
   display: block;
   width: 100%;
   height: 110px;
@@ -776,85 +776,85 @@ textarea.konzilo-formula-latex {
   object-fit: cover;
 }
 
-.konzilo-chooser-item span {
+.kz-chooser-item span {
   overflow: hidden;
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.konzilo-chooser-upload {
+.kz-chooser-upload {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 10px;
 }
 
-.konzilo-dialog-row {
+.kz-dialog-row {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
 }
 
-.konzilo-dialog-row span {
+.kz-dialog-row span {
   flex: none;
   width: 180px;
 }
 
-.konzilo-chooser-preview {
+.kz-chooser-preview {
   max-width: 100%;
   max-height: 200px;
   border-radius: 4px;
 }
 
-.konzilo-dialog-check label {
+.kz-dialog-check label {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.konzilo-dialog-hint {
+.kz-dialog-hint {
   margin: 4px 0 0;
   font-size: 13px;
   color: #555;
 }
 
-.konzilo-dialog-status:empty {
+.kz-dialog-status:empty {
   display: none;
 }
 
-.konzilo-dialog-status {
+.kz-dialog-status {
   margin: 0;
 }
 
-.konzilo-dialog-note {
+.kz-dialog-note {
   margin: 0;
   color: #8c1d18;
 }
 
-.konzilo-dialog-note:empty {
+.kz-dialog-note:empty {
   display: none;
 }
 
-.konzilo-dialog-actions {
+.kz-dialog-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
 
-.konzilo-dialog .konzilo-dialog-accept {
+.kz-dialog .kz-dialog-accept {
   border-color: #1c1c1c;
   background: #1c1c1c;
   color: #fff;
 }
 
-.konzilo-dialog[open].konzilo-dialog-narrow {
+.kz-dialog[open].kz-dialog-narrow {
   width: min(520px, calc(100vw - 32px));
 }
 
-.konzilo-chooser-foot {
+.kz-chooser-foot {
   display: flex;
   flex: none;
   justify-content: flex-end;
@@ -862,16 +862,16 @@ textarea.konzilo-formula-latex {
   border-top: 1px solid #e0e0e0;
 }
 
-.konzilo-dialog .konzilo-chooser-item {
+.kz-dialog .kz-chooser-item {
   position: relative;
 }
 
-.konzilo-dialog .konzilo-chooser-item[aria-pressed='true'] {
+.kz-dialog .kz-chooser-item[aria-pressed='true'] {
   border-color: #1c1c1c;
   outline: 2px solid #1c1c1c;
 }
 
-.konzilo-chooser-order {
+.kz-chooser-order {
   position: absolute;
   top: 8px;
   left: 8px;
@@ -884,46 +884,46 @@ textarea.konzilo-formula-latex {
   text-align: center;
 }
 
-.konzilo-chooser-order:empty {
+.kz-chooser-order:empty {
   display: none;
 }
 
-.konzilo-dialog-form {
+.kz-dialog-form {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.konzilo-dialog-form p {
+.kz-dialog-form p {
   margin: 0;
 }
 
-.konzilo-dialog-narrow .konzilo-dialog-row {
+.kz-dialog-narrow .kz-dialog-row {
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
 }
 
-.konzilo-dialog-narrow .konzilo-dialog-row span {
+.kz-dialog-narrow .kz-dialog-row span {
   width: auto;
 }
 
-.konzilo-dialog-narrow input[aria-invalid='true'] {
+.kz-dialog-narrow input[aria-invalid='true'] {
   border-color: #8c1d18;
 }
 
-.konzilo-dialog .konzilo-dialog-remove {
+.kz-dialog .kz-dialog-remove {
   margin-right: auto;
   border-color: #8c1d18;
   background: #fff;
   color: #8c1d18;
 }
 
-.konzilo-dialog[open].konzilo-gallery-editing {
+.kz-dialog[open].kz-gallery-editing {
   width: min(680px, calc(100vw - 32px));
 }
 
-.konzilo-gallery-rows {
+.kz-gallery-rows {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -932,7 +932,7 @@ textarea.konzilo-formula-latex {
   list-style: none;
 }
 
-.konzilo-gallery-row {
+.kz-gallery-row {
   position: relative;
   display: flex;
   align-items: center;
@@ -944,7 +944,7 @@ textarea.konzilo-formula-latex {
 }
 
 /* Where a dragged row would land. */
-.konzilo-gallery-row[data-drop]::after {
+.kz-gallery-row[data-drop]::after {
   content: '';
   position: absolute;
   right: 0;
@@ -955,15 +955,15 @@ textarea.konzilo-formula-latex {
   pointer-events: none;
 }
 
-.konzilo-gallery-row[data-drop='before']::after {
+.kz-gallery-row[data-drop='before']::after {
   top: -6px;
 }
 
-.konzilo-gallery-row[data-drop='after']::after {
+.kz-gallery-row[data-drop='after']::after {
   bottom: -6px;
 }
 
-.konzilo-gallery-handle {
+.kz-gallery-handle {
   flex: none;
   padding: 4px;
   color: #5c5c5c;
@@ -972,7 +972,7 @@ textarea.konzilo-formula-latex {
   cursor: grab;
 }
 
-.konzilo-gallery-thumbnail {
+.kz-gallery-thumbnail {
   flex: none;
   width: 72px;
   height: 54px;
@@ -981,7 +981,7 @@ textarea.konzilo-formula-latex {
   object-fit: cover;
 }
 
-.konzilo-gallery-alt {
+.kz-gallery-alt {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -991,56 +991,56 @@ textarea.konzilo-formula-latex {
   font-size: 12px;
 }
 
-.konzilo-gallery-alt input[aria-invalid='true'] {
+.kz-gallery-alt input[aria-invalid='true'] {
   border-color: #8c1d18;
 }
 
-.konzilo-gallery-row:first-child .konzilo-gallery-up,
-.konzilo-gallery-row:last-child .konzilo-gallery-down {
+.kz-gallery-row:first-child .kz-gallery-up,
+.kz-gallery-row:last-child .kz-gallery-down {
   visibility: hidden;
 }
 
-.konzilo-dialog .konzilo-gallery-add {
+.kz-dialog .kz-gallery-add {
   margin-bottom: 12px;
 }
 
-.konzilo-gallery-form .konzilo-dialog-note {
+.kz-gallery-form .kz-dialog-note {
   margin-bottom: 12px;
 }
 
-.konzilo-dialog-asking p {
+.kz-dialog-asking p {
   margin: 0 0 12px;
 }
 
-.konzilo-dialog-aside {
+.kz-dialog-aside {
   color: #5c5c5c;
 }
 
-.konzilo-dialog .konzilo-dialog-remove-now {
+.kz-dialog .kz-dialog-remove-now {
   border-color: #8c1d18;
   background: #8c1d18;
   color: #fff;
 }
 
 /* The block a click in the preview went to, framed for a moment. */
-.konzilo-body-ring { position: absolute; z-index: 2; border: 2px solid var(--sui-primary-accent-color, #2563eb); border-radius: 6px; pointer-events: none; animation: konzilo-body-ring 1.6s ease-out forwards; }
-@keyframes konzilo-body-ring { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+.kz-body-ring { position: absolute; z-index: 2; border: 2px solid var(--sui-primary-accent-color, #2563eb); border-radius: 6px; pointer-events: none; animation: kz-body-ring 1.6s ease-out forwards; }
+@keyframes kz-body-ring { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 
 /* An image's Display width (display-width.js): Fill the column, or At most a number of pixels,
    each on a line of its own, its name for a screen reader alone where a form names it. */
-fieldset.konzilo-display-width {
+fieldset.kz-display-width {
   margin: 0;
   padding: 0;
   border: 0;
   min-width: 0;
 }
 
-.konzilo-display-width legend {
+.kz-display-width legend {
   padding: 0;
   margin-bottom: 4px;
 }
 
-.konzilo-display-width legend.konzilo-hidden {
+.kz-display-width legend.kz-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1049,23 +1049,23 @@ fieldset.konzilo-display-width {
   white-space: nowrap;
 }
 
-label.konzilo-display-width-choice {
+label.kz-display-width-choice {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 32px;
 }
 
-input.konzilo-display-width-pixels {
+input.kz-display-width-pixels {
   width: 7em;
 }
 
-input.konzilo-display-width-pixels:disabled {
+input.kz-display-width-pixels:disabled {
   opacity: 0.6;
 }
 
 /* The boxes Konzilo adds under the address field of Crepe's link tooltip (link-options.js). */
-.milkdown .milkdown-link-edit > .konzilo-link-options {
+.milkdown .milkdown-link-edit > .kz-link-options {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
@@ -1079,18 +1079,18 @@ input.konzilo-display-width-pixels:disabled {
   font-size: calc(var(--crepe-base-font-size, 16px) * 0.875);
 }
 
-.milkdown .milkdown-link-edit > .konzilo-link-options label {
+.milkdown .milkdown-link-edit > .kz-link-options label {
   display: flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
 }
 
-.konzilo-dialog-row[hidden] {
+.kz-dialog-row[hidden] {
   display: none;
 }
 
-.konzilo-dialog select {
+.kz-dialog select {
   flex: 1;
   min-width: 0;
   padding: 5px 8px;
@@ -1102,12 +1102,12 @@ input.konzilo-display-width-pixels:disabled {
 }
 
 /* A post list's dialog, its query builder. */
-.konzilo-dialog[open].konzilo-post-list-editing {
+.kz-dialog[open].kz-post-list-editing {
   width: min(720px, calc(100vw - 32px));
 }
 
-.konzilo-dialog input[type='number'],
-.konzilo-dialog input[type='date'] {
+.kz-dialog input[type='number'],
+.kz-dialog input[type='date'] {
   min-width: 0;
   padding: 4px 6px;
   border: 1px solid #a8a8a8;
@@ -1117,31 +1117,31 @@ input.konzilo-display-width-pixels:disabled {
   font: inherit;
 }
 
-.konzilo-post-list-form fieldset {
+.kz-post-list-form fieldset {
   margin: 0;
   padding: 8px 10px;
   border: 1px solid #e0e0e0;
   border-radius: 4px;
 }
 
-.konzilo-post-list-form fieldset[hidden] {
+.kz-post-list-form fieldset[hidden] {
   display: none;
 }
 
-.konzilo-post-list-form legend {
+.kz-post-list-form legend {
   padding: 0 4px;
   font-weight: 600;
 }
 
-.konzilo-post-list-terms,
-.konzilo-post-list-order,
-.konzilo-post-list-counts {
+.kz-post-list-terms,
+.kz-post-list-order,
+.kz-post-list-counts {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.konzilo-post-list-term-row {
+.kz-post-list-term-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1149,22 +1149,22 @@ input.konzilo-display-width-pixels:disabled {
   margin: 4px 0;
 }
 
-.konzilo-post-list-term-words {
+.kz-post-list-term-words {
   flex: none;
   width: 140px;
 }
 
-.konzilo-post-list-chips {
+.kz-post-list-chips {
   display: contents;
 }
 
-.konzilo-post-list-condition-rows {
+.kz-post-list-condition-rows {
   margin: 0 0 6px;
   padding: 0;
   list-style: none;
 }
 
-.konzilo-post-list-chip {
+.kz-post-list-chip {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -1173,18 +1173,18 @@ input.konzilo-display-width-pixels:disabled {
   background: #ececec;
 }
 
-.konzilo-dialog .konzilo-post-list-chip-remove {
+.kz-dialog .kz-post-list-chip-remove {
   padding: 0 6px;
   border: 0;
   background: none;
 }
 
-.konzilo-post-list-term {
+.kz-post-list-term {
   flex: 1;
   min-width: 160px;
 }
 
-.konzilo-post-list-condition {
+.kz-post-list-condition {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -1193,7 +1193,7 @@ input.konzilo-display-width-pixels:disabled {
 
 /* A component of the site's own in the field (component-node.js): a frame that names it, with its
    attributes' form at its head, and what it holds below, in place. A container's frame is this one. */
-.milkdown .ProseMirror .konzilo-component {
+.milkdown .ProseMirror .kz-component {
   margin: 12px 0;
   padding: 8px 10px;
   border: 1px solid var(--crepe-color-outline);
@@ -1202,11 +1202,11 @@ input.konzilo-display-width-pixels:disabled {
   color: var(--crepe-color-on-surface);
 }
 
-.milkdown .ProseMirror .konzilo-component.ProseMirror-selectednode {
+.milkdown .ProseMirror .kz-component.ProseMirror-selectednode {
   outline: 2px solid var(--crepe-color-primary);
 }
 
-.konzilo-component-head {
+.kz-component-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -1217,31 +1217,31 @@ input.konzilo-display-width-pixels:disabled {
   user-select: none;
 }
 
-.konzilo-component-label {
+.kz-component-label {
   font-weight: 600;
   color: var(--crepe-color-on-surface-variant);
 }
 
-.konzilo-component-attributes {
+.kz-component-attributes {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px 14px;
 }
 
-.konzilo-component-attributes[hidden] {
+.kz-component-attributes[hidden] {
   display: none;
 }
 
-.konzilo-component-attribute {
+.kz-component-attribute {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 6px;
 }
 
-.konzilo-component-attribute input:not([type='checkbox']),
-.konzilo-component-attribute select {
+.kz-component-attribute input:not([type='checkbox']),
+.kz-component-attribute select {
   max-width: 14em;
   padding: 1px 4px;
   border: 1px solid var(--crepe-color-outline);
@@ -1251,44 +1251,44 @@ input.konzilo-display-width-pixels:disabled {
   font: inherit;
 }
 
-.konzilo-component-attribute input[aria-invalid] {
+.kz-component-attribute input[aria-invalid] {
   outline: 2px solid var(--crepe-color-error, #b3261e);
 }
 
-.konzilo-component-default {
+.kz-component-default {
   font-size: 12px;
   color: var(--crepe-color-on-surface-variant);
 }
 
-.konzilo-component-refusal {
+.kz-component-refusal {
   flex-basis: 100%;
   font-size: 12px;
   color: var(--crepe-color-error, #b3261e);
 }
 
-.konzilo-component-refusal[hidden] {
+.kz-component-refusal[hidden] {
   display: none;
 }
 
-.milkdown .ProseMirror .konzilo-component-content {
+.milkdown .ProseMirror .kz-component-content {
   margin-top: 6px;
   min-height: 1.5em;
 }
 
 /* A container's blocks, edited in place, with room on their left for a block's handle. */
-.milkdown .ProseMirror .konzilo-component.is-container > .konzilo-component-content {
+.milkdown .ProseMirror .kz-component.is-container > .kz-component-content {
   padding-left: 24px;
 }
 
-.milkdown .ProseMirror .konzilo-component.is-container > .konzilo-component-content > :first-child {
+.milkdown .ProseMirror .kz-component.is-container > .kz-component-content > :first-child {
   margin-top: 0;
 }
 
-.milkdown .ProseMirror .konzilo-component.is-container > .konzilo-component-content > :last-child {
+.milkdown .ProseMirror .kz-component.is-container > .kz-component-content > :last-child {
   margin-bottom: 0;
 }
 
-.milkdown .ProseMirror .konzilo-component-content.is-empty::before {
+.milkdown .ProseMirror .kz-component-content.is-empty::before {
   content: attr(data-placeholder);
   float: left;
   height: 0;

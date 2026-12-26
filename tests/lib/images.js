@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 
-export const sharp = createRequire(import.meta.resolve('@kntnt/konzilo/astro'))('sharp');
+export const sharp = createRequire(import.meta.resolve('@konzilo/core/astro'))('sharp');
 
 export * from './photos.mjs';
 export * from './drawings.mjs';

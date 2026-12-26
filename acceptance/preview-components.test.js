@@ -230,7 +230,7 @@ describe('a page of the live preview with components within components', () => {
       test('lays the components out by the design\'s child selectors, as on the public site', async () => {
         assert.equal(await kicker().evaluate((element) => getComputedStyle(element).color), 'rgb(200, 0, 0)');
         assert.equal(await inner().evaluate((element) => getComputedStyle(element).borderLeftWidth), '7px');
-        assert.equal(await frame().locator('.site-section .konzilo-preview-part').count(), 0, 'with no wrapper inside a component');
+        assert.equal(await frame().locator('.site-section .kz-preview-part').count(), 0, 'with no wrapper inside a component');
       });
 
       test('tells the editor which block a click on a nested component is', async () => {

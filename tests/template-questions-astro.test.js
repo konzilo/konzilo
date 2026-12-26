@@ -44,8 +44,8 @@ const DRAWN = {
 
 const route = [
   '---',
-  "import Body from '@kntnt/konzilo/astro/Body.astro';",
-  "import Questions from '@kntnt/konzilo/astro/Questions.astro';",
+  "import Body from '@konzilo/core/astro/Body.astro';",
+  "import Questions from '@konzilo/core/astro/Questions.astro';",
   "import Page from '../layouts/Page.astro';",
   "import { getCollection, render } from 'astro:content';",
   'export async function getStaticPaths() {',
@@ -65,7 +65,7 @@ const route = [
 
 const design = {
   'src/components/Faq.astro': '<div class="faq"><slot /></div>\n',
-  'src/layouts/Page.astro': "---\nimport Head from '@kntnt/konzilo/astro/Head.astro';\nconst { entry = null } = Astro.props;\n---\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\" /><Head entry={entry} /></head><body><main><slot /></main></body></html>\n",
+  'src/layouts/Page.astro': "---\nimport Head from '@konzilo/core/astro/Head.astro';\nconst { entry = null } = Astro.props;\n---\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\" /><Head entry={entry} /></head><body><main><slot /></main></body></html>\n",
   'src/pages/[...slug].astro': route,
 };
 
@@ -83,11 +83,11 @@ const files = {
 // A site of `given` files in a folder of its own, removed after the suite.
 function siteRepository(given) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-template-questions-'));
-  mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+  mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const name of readdirSync(join(core, 'node_modules'))) {
-    if (name !== '@kntnt' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
+    if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
   }
-  symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+  symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
   for (const [path, contents] of Object.entries(given)) {
     mkdirSync(dirname(join(repository, path)), { recursive: true });
     writeFileSync(join(repository, path), contents);

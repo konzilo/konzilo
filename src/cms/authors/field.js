@@ -49,7 +49,7 @@ export function mountAuthorsField(host, { value, changed, authors, label, forID 
     emptyWords: (typed) => (known === null ? say(readable ? 'authors.loading' : 'authors.unread') : known.length === 0 ? say('authors.noAuthors') : typed === '' ? say('authors.allChosen') : say('authors.none')),
   });
 
-  const adding = button('konzilo-authors-new', `+ ${say('authors.new')}`, field.pick);
+  const adding = button('kz-authors-new', `+ ${say('authors.new')}`, field.pick);
   adding.hidden = authors === null;
   adding.addEventListener('click', async () => {
     field.closeList();
@@ -89,20 +89,20 @@ function addAuthor({ authors, name, root = document.body }) {
       if (accept.disabled) event.preventDefault();
     });
 
-    const form = made('form', 'konzilo-dialog-form', body);
+    const form = made('form', 'kz-dialog-form', body);
     form.noValidate = true;
     const named = textRow(form, say('authors.name'), { required: true });
     named.value = name;
-    const row = made('label', 'konzilo-dialog-row', form);
+    const row = made('label', 'kz-dialog-row', form);
     made('span', '', row).textContent = say('authors.biography');
-    const biography = made('textarea', 'konzilo-authors-biography', row);
+    const biography = made('textarea', 'kz-authors-biography', row);
     biography.rows = 3;
-    const note = made('p', 'konzilo-dialog-note', form);
+    const note = made('p', 'kz-dialog-note', form);
     note.setAttribute('role', 'alert');
-    const actions = made('div', 'konzilo-dialog-actions', form);
+    const actions = made('div', 'kz-dialog-actions', form);
     const cancel = button('', say('body.cancel'), actions);
     cancel.addEventListener('click', () => finish(null));
-    const accept = made('button', 'konzilo-dialog-accept', actions);
+    const accept = made('button', 'kz-dialog-accept', actions);
     accept.type = 'submit';
     accept.textContent = say('authors.addNow');
 

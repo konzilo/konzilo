@@ -27,11 +27,11 @@
 // pages, and the page goes to Body, which shows the list's slice for it,
 // and through the layout to Head, which makes a later page noindex
 //.
-import Body from '@kntnt/konzilo/astro/Body.astro';
-import CookieDeclaration from '@kntnt/konzilo/astro/CookieDeclaration.astro';
-import { entryPages, pageTexts } from '@kntnt/konzilo/astro/languages';
-import { imageVersions } from '@kntnt/konzilo/astro/images';
-import { relatedPosts } from '@kntnt/konzilo/astro/post-lists';
+import Body from '@konzilo/core/astro/Body.astro';
+import CookieDeclaration from '@konzilo/core/astro/CookieDeclaration.astro';
+import { entryPages, pageTexts } from '@konzilo/core/astro/languages';
+import { imageVersions } from '@konzilo/core/astro/images';
+import { relatedPosts } from '@konzilo/core/astro/post-lists';
 import { Image } from 'astro:assets';
 import { getEntries, render } from 'astro:content';
 import Cards from '../components/Cards.astro';

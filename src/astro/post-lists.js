@@ -7,7 +7,7 @@
 // list can leave out the posts the lists above it showed. A site's template
 // may call listedPosts() too, for the posts a list's settings name, and
 // relatedPosts(), for the recommended reading under an article, from
-// `@kntnt/konzilo/astro/post-lists`. A list ordered as related and
+// `@konzilo/core/astro/post-lists`. A list ordered as related and
 // relatedPosts() rank alike, by the score and the freshness of
 // ../post-lists.js, with the half-life of the settings group `related`.
 //
@@ -182,7 +182,7 @@ export async function relatedPosts(post, { number = RELATED_POSTS } = {}) {
 // `/news/{year}/{slug}/`, for page 1, and `<that>/page/<n>` for page `n`,
 // so that the page is at `<address>page/<n>/`; on a site in several
 // languages, a route by each post's whole address takes entryPages() of
-// `@kntnt/konzilo/astro/languages`, which builds on these:
+// `@konzilo/core/astro/languages`, which builds on these:
 //
 //   // src/pages/news/[...slug].astro, for the address /news/{year}/{slug}/
 //   export async function getStaticPaths() {

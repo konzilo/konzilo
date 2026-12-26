@@ -61,8 +61,8 @@ function figuresIn(html) {
     const figure = { tag, close: endOf(html, tag) };
     at = figure.close.end;
     const classes = (tag.attributes.class ?? '').split(/\s+/);
-    if (classes.includes('konzilo-embed')) continue;
-    const pictures = classes.includes('konzilo-gallery')
+    if (classes.includes('kz-embed')) continue;
+    const pictures = classes.includes('kz-gallery')
       ? childrenOf(html, figure).filter((child) => child.tag.name === 'figure').map((child) => pictureOf(html, child)).filter(Boolean)
       : [pictureOf(html, figure)].filter(Boolean);
     if (pictures.length > 0) found.push({ end: figure.close.end, pictures });
@@ -73,7 +73,7 @@ function slide(html, { image, whole, caption }, at, all, texts, sizes) {
   const shown = { ...image.attributes, ...(whole ? Object.fromEntries(['src', 'srcset', 'width', 'height'].map((name) => [name, whole.tag.attributes[name]])) : {}) };
   const attributes = ['src', 'srcset', 'width', 'height', 'alt'].flatMap((name) => (shown[name] === undefined ? [] : [`${name}="${quoted(shown[name])}"`]));
   const words = caption ? `<figcaption>${html.slice(caption.tag.end, caption.close.start)}</figcaption>` : '';
-  const place = all > 1 ? `<p class="konzilo-lightbox-place">${word(texts.place, { at, all })}</p>` : '';
+  const place = all > 1 ? `<p class="kz-lightbox-place">${word(texts.place, { at, all })}</p>` : '';
   return `<li><figure><img ${attributes.join(' ')} sizes="${quoted(sizes)}" loading="lazy" decoding="async">${words}${place}</figure></li>`;
 }
 
@@ -84,11 +84,11 @@ function dialogFor(html, { pictures }, id, texts, sizes) {
   // The strip first, for a dialog gives the focus to the first thing that takes it, and that is
   // what puts the arrow keys to work. `autofocus` would say the same, and a browser complains of
   // it in a frame from elsewhere, as a preview is.
-  return `<dialog class="konzilo-modal konzilo-lightbox" id="${id}" aria-label="${quoted(several ? texts.images : texts.image)}">`
-    + `<ul class="konzilo-lightbox-strip" tabindex="0">${slides}</ul>`
-    + `<button class="konzilo-modal-close" type="button" commandfor="${id}" command="close" aria-label="${quoted(texts.close)}">${CLOSE}</button>`
-    + steps(`<button class="konzilo-lightbox-step konzilo-lightbox-previous" type="button" data-konzilo-step="-1" aria-label="${quoted(texts.previous)}">${PREVIOUS}</button>`)
-    + steps(`<button class="konzilo-lightbox-step konzilo-lightbox-next" type="button" data-konzilo-step="1" aria-label="${quoted(texts.next)}">${NEXT}</button>`)
+  return `<dialog class="kz-modal kz-lightbox" id="${id}" aria-label="${quoted(several ? texts.images : texts.image)}">`
+    + `<ul class="kz-lightbox-strip" tabindex="0">${slides}</ul>`
+    + `<button class="kz-modal-close" type="button" commandfor="${id}" command="close" aria-label="${quoted(texts.close)}">${CLOSE}</button>`
+    + steps(`<button class="kz-lightbox-step kz-lightbox-previous" type="button" data-konzilo-step="-1" aria-label="${quoted(texts.previous)}">${PREVIOUS}</button>`)
+    + steps(`<button class="kz-lightbox-step kz-lightbox-next" type="button" data-konzilo-step="1" aria-label="${quoted(texts.next)}">${NEXT}</button>`)
     + '</dialog>';
 }
 
@@ -107,7 +107,7 @@ export function withLightboxes(html, { next, locale, sizes = IMAGE_CONTEXTS.ligh
     const id = `konzilo-modal-${next()}`;
     figureFound.pictures.forEach(({ image, whole }, index) => {
       const name = quoted(word(texts.open, { alt: image.attributes.alt ?? '' }));
-      inserts.push([image.start, `<button class="konzilo-lightbox-open" type="button" commandfor="${id}" command="show-modal" data-konzilo-at="${index}" aria-label="${name}">`]);
+      inserts.push([image.start, `<button class="kz-lightbox-open" type="button" commandfor="${id}" command="show-modal" data-konzilo-at="${index}" aria-label="${name}">`]);
       inserts.push([image.end, '</button>']);
       if (whole) inserts.push([whole.tag.start, '', whole.close.end]);
     });
@@ -129,13 +129,13 @@ export function withLightboxes(html, { next, locale, sizes = IMAGE_CONTEXTS.ligh
 // and closes at a click on the bare overlay. It takes the opening from the browser, so that all
 // browsers go the same way, and one too old to know `commandfor` too.
 export function lightboxClient() {
-  const stripOf = (dialog) => dialog.querySelector('.konzilo-lightbox-strip');
+  const stripOf = (dialog) => dialog.querySelector('.kz-lightbox-strip');
   const placeOf = (strip) => Math.round(strip.scrollLeft / strip.clientWidth);
   const showSteps = (dialog) => {
     const strip = stripOf(dialog);
     const at = placeOf(strip);
-    const previous = dialog.querySelector('.konzilo-lightbox-previous');
-    const next = dialog.querySelector('.konzilo-lightbox-next');
+    const previous = dialog.querySelector('.kz-lightbox-previous');
+    const next = dialog.querySelector('.kz-lightbox-next');
     if (!previous || !next) return;
     const leaving = [previous, next].find((step) => step === document.activeElement);
     previous.disabled = at <= 0;
@@ -145,7 +145,7 @@ export function lightboxClient() {
 
   document.addEventListener('click', (event) => {
     const { target } = event;
-    const opener = target.closest?.('.konzilo-lightbox-open');
+    const opener = target.closest?.('.kz-lightbox-open');
     if (opener) {
       const dialog = document.getElementById(opener.getAttribute('commandfor'));
       if (!dialog) return;
@@ -156,9 +156,9 @@ export function lightboxClient() {
       showSteps(dialog);
       return;
     }
-    const dialog = target.closest?.('.konzilo-lightbox');
+    const dialog = target.closest?.('.kz-lightbox');
     if (!dialog) return;
-    const closer = target.closest('.konzilo-modal-close');
+    const closer = target.closest('.kz-modal-close');
     if (closer) {
       event.preventDefault();
       dialog.close();
@@ -170,10 +170,10 @@ export function lightboxClient() {
       strip.scrollBy({ left: strip.clientWidth * Number(step.dataset.konziloStep) });
       return;
     }
-    if (!target.closest('img, figcaption, .konzilo-lightbox-place')) dialog.close();
+    if (!target.closest('img, figcaption, .kz-lightbox-place')) dialog.close();
   });
 
-  for (const dialog of document.querySelectorAll('.konzilo-lightbox')) {
+  for (const dialog of document.querySelectorAll('.kz-lightbox')) {
     stripOf(dialog).addEventListener('scroll', () => showSteps(dialog), { passive: true });
   }
 }

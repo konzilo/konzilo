@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
-import { evaluate, pageCount, wholeList } from '@kntnt/konzilo/post-lists';
+import { evaluate, pageCount, wholeList } from '@konzilo/core/post-lists';
 import { dayOfField } from '../src/format/time-zone.js';
 
 const posts = JSON.parse(readFileSync(new URL('./post-lists/posts.json', import.meta.url), 'utf8'));

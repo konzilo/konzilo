@@ -49,24 +49,24 @@ export function internalLinks(editor, { titles = null, links = {}, language = nu
   // A line saying what an internal link leads to, in `into`: its title, what it is and whether it
   // is published, and why the site shows the link's text alone where it does.
   const describe = (into, href) => {
-    const about = into.querySelector('.konzilo-link-about') ?? made('div', 'konzilo-link-about', into);
+    const about = into.querySelector('.kz-link-about') ?? made('div', 'kz-link-about', into);
     about.replaceChildren();
     about.hidden = !isInternal(href) || titles === null;
     if (about.hidden) return null;
     const list = held();
     if (list === null) {
-      made('p', 'konzilo-link-note', about, say('body.linkSearching'));
+      made('p', 'kz-link-note', about, say('body.linkSearching'));
       return null;
     }
     const target = targetOf(href, list, language);
     if (target.entry === null) {
-      made('p', 'konzilo-link-note', about, say('body.linkGone', { id: target.id }));
+      made('p', 'kz-link-note', about, say('body.linkGone', { id: target.id }));
       return target;
     }
-    const line = made('p', 'konzilo-link-title', about);
+    const line = made('p', 'kz-link-title', about);
     made('strong', '', line, target.entry.title);
-    made('span', 'konzilo-link-kind', line, aboutLine(target.entry));
-    if (!target.entry.published && !isDocument(target.entry)) made('p', 'konzilo-link-note', about, say('body.linkUnpublished'));
+    made('span', 'kz-link-kind', line, aboutLine(target.entry));
+    if (!target.entry.published && !isDocument(target.entry)) made('p', 'kz-link-note', about, say('body.linkUnpublished'));
     return target;
   };
 
@@ -79,13 +79,13 @@ export function internalLinks(editor, { titles = null, links = {}, language = nu
   const inputOf = () => tooltip?.querySelector('input.input-area') ?? null;
 
   const makePanel = () => {
-    const part = made('div', 'konzilo-link-target');
-    const list = made('ul', 'konzilo-link-matches', part);
+    const part = made('div', 'kz-link-target');
+    const list = made('ul', 'kz-link-matches', part);
     list.id = `konzilo-link-matches-${Math.random().toString(36).slice(2)}`;
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-label', say('body.linkMatches'));
-    const note = made('p', 'konzilo-link-note', part);
-    const heading = made('label', 'konzilo-link-heading', part);
+    const note = made('p', 'kz-link-note', part);
+    const heading = made('label', 'kz-link-heading', part);
     made('span', '', heading, say('body.linkHeading'));
     const choice = made('select', '', heading);
     choice.addEventListener('change', () => {
@@ -106,11 +106,11 @@ export function internalLinks(editor, { titles = null, links = {}, language = nu
     panel.matches = matches;
     panel.active = matches.length > 0 ? 0 : -1;
     panel.list.replaceChildren(...matches.map((entry, at) => {
-      const option = made('li', 'konzilo-link-match');
+      const option = made('li', 'kz-link-match');
       option.id = `${panel.list.id}-${at}`;
       option.setAttribute('role', 'option');
-      made('span', 'konzilo-link-match-title', option, entry.title);
-      made('span', 'konzilo-link-kind', option, aboutLine(entry));
+      made('span', 'kz-link-match-title', option, entry.title);
+      made('span', 'kz-link-kind', option, aboutLine(entry));
       // The address field keeps the focus, so that typing goes on.
       option.addEventListener('pointerdown', (event) => event.preventDefault());
       option.addEventListener('click', () => choose(entry));
@@ -295,8 +295,8 @@ export function internalLinks(editor, { titles = null, links = {}, language = nu
           describe(preview, mark.attrs.href);
           if (held() === null && isInternal(mark.attrs.href)) {
             fetchTitles(() => describe(preview, mark.attrs.href), () => {
-              const about = preview.querySelector('.konzilo-link-about');
-              if (about) about.querySelector('.konzilo-link-note').textContent = say('body.linkTitlesOff');
+              const about = preview.querySelector('.kz-link-about');
+              if (about) about.querySelector('.kz-link-note').textContent = say('body.linkTitlesOff');
             });
           }
         };

@@ -26,7 +26,7 @@
 // the public key alone (src/core-signatures.js).
 //
 //   images.js release --registry <registry> --version <X.Y.Z> --out <folder> --key <cosign.key>
-//                     [--package <kntnt-konzilo-X.Y.Z.tgz>] [--network <network>] [--auth <folder>]
+//                     [--package <konzilo-core-X.Y.Z.tgz>] [--network <network>] [--auth <folder>]
 //   images.js check --key <cosign.pub> --out <folder> [--network <network>] [<file>...]
 //   images.js scan [--out <folder>]
 //

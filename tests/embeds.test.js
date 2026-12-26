@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { readContentFile } from '@kntnt/konzilo/astro';
+import { readContentFile } from '@konzilo/core/astro';
 import { parse } from './lib/html.js';
 
 const file = (body) => `---\ntitle: "Hello world"\ndate: 2026-10-01T08:00:00Z\n---\n\n${body}\n`;
@@ -51,11 +51,11 @@ describe('an address of a service the site embeds from', () => {
       const [panel, ...rest] = rendered(address);
       assert.equal(rest.length, 0);
       assert.equal(panel.tag, 'figure');
-      assert.deepEqual(panel.attributes, { class: 'konzilo-embed', 'data-embed': service });
+      assert.deepEqual(panel.attributes, { class: 'kz-embed', 'data-embed': service });
 
       const [notice, link, template, ...more] = panel.children;
       assert.equal(more.length, 0);
-      assert.deepEqual(notice, { tag: 'p', attributes: { class: 'konzilo-embed-no-script' }, children: ['The site’s script has not run, so this content can neither ask for your consent nor load.'] });
+      assert.deepEqual(notice, { tag: 'p', attributes: { class: 'kz-embed-no-script' }, children: ['The site’s script has not run, so this content can neither ask for your consent nor load.'] });
       assert.deepEqual(link, { tag: 'a', attributes: { href: address }, children: [address] });
       assert.equal(template.tag, 'template');
       const [frame] = template.children;

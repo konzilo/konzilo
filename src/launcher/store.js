@@ -4,10 +4,10 @@
 // same store, by the same functions.
 //
 //   <store>/releases/X.Y.Z/          one release, whole once `ready` is there
-//     kntnt-konzilo-X.Y.Z.tgz        its package, and konzilo-compose-X.Y.Z.tgz, its Compose files,
+//     konzilo-core-X.Y.Z.tgz        its package, and konzilo-compose-X.Y.Z.tgz, its Compose files,
 //                                    each as fetched, beside the bundle of its signature, checked
 //     core/                          the Compose files unpacked, which KONZILO_CORE names
-//     cli/node_modules/@kntnt/konzilo/   the package, its dependencies beside it by the release's lock
+//     cli/node_modules/@konzilo/core/   the package, its dependencies beside it by the release's lock
 //   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before, failed,
 //                                    untried, brought }, as siteRecord() gives it; the id the first
 //                                    16 hex of its path's SHA-256, `outside` outside one
@@ -44,7 +44,7 @@ export const releaseFolder = (store, version) => join(store, 'releases', version
 
 // The folder of the release's Compose files, which KONZILO_CORE names, and its command.
 export const coreOf = (store, version) => join(releaseFolder(store, version), 'core');
-export const commandOf = (store, version) => join(releaseFolder(store, version), 'cli', 'node_modules', '@kntnt', 'konzilo', 'bin', 'konzilo.js');
+export const commandOf = (store, version) => join(releaseFolder(store, version), 'cli', 'node_modules', '@konzilo', 'core', 'bin', 'konzilo.js');
 
 // Whether the store holds the release `version` whole.
 export const stored = (store, version) => existsSync(join(releaseFolder(store, version), 'ready'));
@@ -376,10 +376,10 @@ export async function fetchRelease({ store, release: { version, files }, key, se
     mkdirSync(cli);
     ran('tar', ['-x', '-z', '-f', pack, '-C', cli, '--strip-components=1', 'package/package.json'], `cannot read ${pack}`);
     const manifest = JSON.parse(readFileSync(join(cli, 'package.json'), 'utf8'));
-    if (manifest.name !== '@kntnt/konzilo' || manifest.version !== version) throw new LauncherRefusal(`kntnt-konzilo-${version}.tgz, though signed, is not the package of @kntnt/konzilo ${version}`);
+    if (manifest.name !== '@konzilo/core' || manifest.version !== version) throw new LauncherRefusal(`konzilo-core-${version}.tgz, though signed, is not the package of @konzilo/core ${version}`);
     copyFileSync(join(core, 'package-lock.json'), join(cli, 'package-lock.json'));
     installDependencies({ cli, core, server });
-    const unpacked = join(cli, 'node_modules', '@kntnt', 'konzilo');
+    const unpacked = join(cli, 'node_modules', '@konzilo', 'core');
     mkdirSync(unpacked, { recursive: true });
     ran('tar', ['-x', '-z', '-f', pack, '-C', unpacked, '--strip-components=1'], `cannot unpack ${pack}`);
     writeFileSync(join(work, 'ready'), `${version}\n`);

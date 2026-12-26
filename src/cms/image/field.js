@@ -61,45 +61,45 @@ export function mountImageField(host, { value, changed, addFile, library, exists
     return { src: typeof given?.src === 'string' ? given.src : '', alt: typeof given?.alt === 'string' ? given.alt : '', point: hasPoint ? heldFocalPoint(given?.focalPoint) : null };
   };
 
-  const root = made('div', crop ? 'konzilo-pick konzilo-pick-crop' : 'konzilo-pick', host);
-  const frame = made('div', 'konzilo-pick-picture', root);
+  const root = made('div', crop ? 'kz-pick kz-pick-crop' : 'kz-pick', host);
+  const frame = made('div', 'kz-pick-picture', root);
   if (crop) frame.style.aspectRatio = `${crop.width} / ${crop.height}`;
   const picture = made('img', '', frame);
   picture.alt = '';
   if (crop && safe) {
-    const zone = made('span', 'konzilo-pick-safe', frame);
+    const zone = made('span', 'kz-pick-safe', frame);
     zone.style.width = `${(safe.width / crop.width) * 100}%`;
     zone.style.height = `${(safe.height / crop.height) * 100}%`;
     zone.title = say('image.safe', safe);
   }
-  const empty = made('span', 'konzilo-pick-empty', frame);
-  const side = made('div', 'konzilo-pick-side', root);
-  const name = made('p', 'konzilo-pick-name', side);
-  const buttons = made('div', 'konzilo-pick-buttons', side);
-  const choose = upload ? null : button('konzilo-pick-choose', '', buttons);
-  const move = hasPoint && !upload ? button('konzilo-pick-focal', say('image.focalPointMove'), buttons) : null;
-  const remove = upload ? null : button('konzilo-pick-remove', say('image.remove'), buttons);
-  const pick = upload ? button('konzilo-pick-choose', say('image.pickFile'), buttons) : null;
+  const empty = made('span', 'kz-pick-empty', frame);
+  const side = made('div', 'kz-pick-side', root);
+  const name = made('p', 'kz-pick-name', side);
+  const buttons = made('div', 'kz-pick-buttons', side);
+  const choose = upload ? null : button('kz-pick-choose', '', buttons);
+  const move = hasPoint && !upload ? button('kz-pick-focal', say('image.focalPointMove'), buttons) : null;
+  const remove = upload ? null : button('kz-pick-remove', say('image.remove'), buttons);
+  const pick = upload ? button('kz-pick-choose', say('image.pickFile'), buttons) : null;
   const input = upload ? made('input', '', side) : null;
   if (input) {
     input.type = 'file';
     input.accept = 'image/jpeg,image/png,image/webp,image/svg+xml';
     input.hidden = true;
   }
-  const lossless = upload ? losslessBox(side, 'konzilo-pick-check') : null;
+  const lossless = upload ? losslessBox(side, 'kz-pick-check') : null;
   // Where the image is chosen, while the field follows another language's.
-  const chosenElsewhere = made('p', 'konzilo-pick-followed', side);
+  const chosenElsewhere = made('p', 'kz-pick-followed', side);
   chosenElsewhere.hidden = true;
   let followed = null;
-  const status = made('p', 'konzilo-pick-status', side);
+  const status = made('p', 'kz-pick-status', side);
   status.setAttribute('role', 'status');
-  const note = made('p', 'konzilo-pick-note', side);
+  const note = made('p', 'kz-pick-note', side);
   note.setAttribute('role', 'alert');
   // An uploaded file has a blob: address until the entry is saved. The name it gets is kept
   // here, so that the field shows it and not the address.
   const uploadedNames = new Map();
   const download = upload ? downloadButton(buttons, { src: () => src, names: uploadedNames, source, status, note }) : null;
-  const altRow = hasAlt ? made('label', 'konzilo-pick-alt', root) : null;
+  const altRow = hasAlt ? made('label', 'kz-pick-alt', root) : null;
   const altInput = altRow ? made('input', '', altRow) : null;
   if (altRow) {
     altRow.prepend(Object.assign(document.createElement('span'), { textContent: say('image.alt') }));
@@ -136,7 +136,7 @@ export function mountImageField(host, { value, changed, addFile, library, exists
     const standing = !shown && fallback && standIn !== '';
     name.textContent = shown ? shownFile(src, uploadedNames).name : standing ? say('image.main') : '';
     name.hidden = !shown && !standing;
-    frame.classList.toggle('konzilo-pick-standin', standing);
+    frame.classList.toggle('kz-pick-standin', standing);
     if (choose) choose.textContent = say(shown ? 'image.change' : 'image.choose');
     if (choose) choose.hidden = followed !== null;
     if (remove) remove.hidden = !shown || followed !== null;

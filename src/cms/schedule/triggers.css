@@ -1,15 +1,15 @@
 /* A scheduled post's triggers (register.js), in Sveltia's colours, so that they follow light and
    dark mode: each row a frame of its triggers, each trigger's controls on a line that wraps, and the
    or and the and between them in small letters. */
-.konzilo-schedule { display: flex; flex-direction: column; gap: 8px; }
-.konzilo-schedule-adding { display: flex; flex-flow: row wrap; gap: 8px; }
-.konzilo-schedule-note { margin: 0; font-size: var(--sui-font-size-small); color: var(--sui-secondary-foreground-color); }
-.konzilo-schedule-joint { margin: 0; font-size: var(--sui-font-size-small); font-weight: var(--sui-font-weight-bold); color: var(--sui-secondary-foreground-color); text-transform: uppercase; }
-.konzilo-schedule-row { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 12px 12px; border: 1px solid var(--sui-secondary-border-color, var(--sui-control-border-color)); border-radius: var(--sui-control-medium-border-radius, 6px); }
-.konzilo-schedule-row > legend { padding: 0 4px; font-size: var(--sui-font-size-small); font-weight: var(--sui-font-weight-bold); color: var(--sui-secondary-foreground-color); }
-.konzilo-schedule-trigger { display: flex; flex-direction: column; gap: 8px; width: 100%; }
-.konzilo-schedule-line, .konzilo-schedule-condition, .konzilo-schedule-window { display: flex; flex-flow: row wrap; align-items: flex-end; gap: 8px; }
-.konzilo-schedule-choice { display: flex; flex-direction: column; gap: 4px; font-size: var(--sui-font-size-small); color: var(--sui-secondary-foreground-color); }
-.konzilo-schedule-choice .konzilo-part-input { width: auto; min-width: 12rem; }
-.konzilo-schedule-conditions { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-inline-start: 12px; border-inline-start: 2px solid var(--sui-secondary-border-color, var(--sui-control-border-color)); }
-.konzilo-schedule-conditions > .konzilo-schedule-row { border-style: dashed; }
+.kz-schedule { display: flex; flex-direction: column; gap: 8px; }
+.kz-schedule-adding { display: flex; flex-flow: row wrap; gap: 8px; }
+.kz-schedule-note { margin: 0; font-size: var(--sui-font-size-small); color: var(--sui-secondary-foreground-color); }
+.kz-schedule-joint { margin: 0; font-size: var(--sui-font-size-small); font-weight: var(--sui-font-weight-bold); color: var(--sui-secondary-foreground-color); text-transform: uppercase; }
+.kz-schedule-row { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 12px 12px; border: 1px solid var(--sui-secondary-border-color, var(--sui-control-border-color)); border-radius: var(--sui-control-medium-border-radius, 6px); }
+.kz-schedule-row > legend { padding: 0 4px; font-size: var(--sui-font-size-small); font-weight: var(--sui-font-weight-bold); color: var(--sui-secondary-foreground-color); }
+.kz-schedule-trigger { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.kz-schedule-line, .kz-schedule-condition, .kz-schedule-window { display: flex; flex-flow: row wrap; align-items: flex-end; gap: 8px; }
+.kz-schedule-choice { display: flex; flex-direction: column; gap: 4px; font-size: var(--sui-font-size-small); color: var(--sui-secondary-foreground-color); }
+.kz-schedule-choice .kz-part-input { width: auto; min-width: 12rem; }
+.kz-schedule-conditions { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-inline-start: 12px; border-inline-start: 2px solid var(--sui-secondary-border-color, var(--sui-control-border-color)); }
+.kz-schedule-conditions > .kz-schedule-row { border-style: dashed; }

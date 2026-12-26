@@ -1,72 +1,72 @@
 /* A form's revisions (ADR 0074): the list in the panel beside the form, the dialog that compares
    two, and the question before a restore replaces unsaved changes. */
 
-.konzilo-history {
+.kz-history {
   padding: 8px 12px;
   font-size: var(--sui-font-size-small, 13px);
 }
 
-.konzilo-history p {
+.kz-history p {
   margin: 0;
 }
 
-.konzilo-history-state,
-.konzilo-history-note {
+.kz-history-state,
+.kz-history-note {
   color: var(--sui-secondary-foreground-color, #555);
 }
 
 /* On a site in several languages, the language whose revisions the panel lists. */
-.konzilo-history .konzilo-history-language {
+.kz-history .kz-history-language {
   margin-bottom: 8px;
   font-weight: 600;
 }
 
-.konzilo-history-told:empty,
-.konzilo-history-state:empty {
+.kz-history-told:empty,
+.kz-history-state:empty {
   display: none;
 }
 
-.konzilo-history-told {
+.kz-history-told {
   margin-bottom: 8px;
   padding: 6px 8px;
   border-radius: 4px;
   background: var(--sui-info-background-color, #e8f0fe);
 }
 
-.konzilo-history-list {
+.kz-history-list {
   margin: 8px 0;
   padding: 0;
   list-style: none;
 }
 
-.konzilo-history-revision {
+.kz-history-revision {
   padding: 8px 0;
   border-bottom: 1px solid var(--sui-secondary-border-color, #ddd);
 }
 
-.konzilo-history-replaced {
+.kz-history-replaced {
   font-style: italic;
 }
 
-.konzilo-history-who,
-.konzilo-history-status {
+.kz-history-who,
+.kz-history-status {
   color: var(--sui-secondary-foreground-color, #555);
 }
 
-.konzilo-history-ways,
-.konzilo-history-actions {
+.kz-history-ways,
+.kz-history-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 6px;
 }
 
-.konzilo-history-actions {
+.kz-history-actions {
   justify-content: flex-end;
   margin-top: 16px;
 }
 
-.konzilo-history-button {
+.kz-history-button {
   padding: 3px 10px;
   border: 1px solid #a8a8a8;
   border-radius: 4px;
@@ -76,19 +76,19 @@
   cursor: pointer;
 }
 
-.konzilo-history-button:focus-visible,
-.konzilo-history-dialog select:focus-visible,
-.konzilo-history-dialog summary:focus-visible {
+.kz-history-button:focus-visible,
+.kz-history-dialog select:focus-visible,
+.kz-history-dialog summary:focus-visible {
   outline: 2px solid #1a73e8;
   outline-offset: 1px;
 }
 
-.konzilo-history-refusal {
+.kz-history-refusal {
   display: block;
   margin-top: 12px;
 }
 
-.konzilo-history-dialog {
+.kz-history-dialog {
   box-sizing: border-box;
   width: min(960px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
@@ -100,74 +100,74 @@
   font: 14px/1.5 system-ui, sans-serif;
 }
 
-.konzilo-history-question {
+.kz-history-question {
   width: min(520px, calc(100vw - 32px));
 }
 
-.konzilo-history-dialog::backdrop {
+.kz-history-dialog::backdrop {
   background: rgba(0, 0, 0, 0.4);
 }
 
-.konzilo-history-dialog h2 {
+.kz-history-dialog h2 {
   margin: 0 0 12px;
   font-size: 16px;
   font-weight: 600;
 }
 
-.konzilo-history-dialog h3 {
+.kz-history-dialog h3 {
   margin: 0 0 4px;
   font-size: 14px;
   font-weight: 600;
 }
 
-.konzilo-history-picks {
+.kz-history-picks {
   display: flex;
   flex-wrap: wrap;
   gap: 12px 24px;
   margin-bottom: 12px;
 }
 
-.konzilo-history-picks label {
+.kz-history-picks label {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.konzilo-history-picks select {
+.kz-history-picks select {
   max-width: 420px;
   font: inherit;
 }
 
-.konzilo-history-field {
+.kz-history-field {
   padding: 8px 0;
   border-top: 1px solid #e3e3e3;
 }
 
-.konzilo-history-folded > summary {
+.kz-history-folded > summary {
   padding: 8px 0;
   border-top: 1px solid #e3e3e3;
   color: #555;
   cursor: pointer;
 }
 
-.konzilo-history-words,
-.konzilo-history-value {
+.kz-history-words,
+.kz-history-value {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.konzilo-history-pair {
+.kz-history-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
 
-.konzilo-history-side {
+.kz-history-side {
   color: #555;
   font-size: 12px;
 }
 
-.konzilo-history-source {
+.kz-history-source {
   margin: 4px 0;
   padding: 6px 8px;
   border-radius: 4px;
@@ -177,49 +177,49 @@
   overflow-wrap: anywhere;
 }
 
-.konzilo-history-block {
+.kz-history-block {
   margin: 6px 0;
 }
 
-.konzilo-history-block[data-change="form"] {
+.kz-history-block[data-change="form"] {
   padding-inline-start: 8px;
   border-inline-start: 3px solid #c9a227;
 }
 
-.konzilo-history-items {
+.kz-history-items {
   margin: 4px 0;
   padding-inline-start: 20px;
 }
 
-.konzilo-history-picture img {
+.kz-history-picture img {
   display: block;
   max-width: 100%;
   max-height: 200px;
 }
 
-.konzilo-history-picture {
+.kz-history-picture {
   margin: 0;
 }
 
-del.konzilo-history-removed,
-.konzilo-history-items del {
+del.kz-history-removed,
+.kz-history-items del {
   background: #fde2e1;
   color: #8a1c13;
 }
 
-ins.konzilo-history-added,
-.konzilo-history-items ins {
+ins.kz-history-added,
+.kz-history-items ins {
   background: #dff3e3;
   color: #14532d;
   text-decoration: none;
   border-bottom: 1px solid #14532d;
 }
 
-.konzilo-history-items [data-change="moved"] {
+.kz-history-items [data-change="moved"] {
   background: #fff6d6;
 }
 
-.konzilo-history-unseen {
+.kz-history-unseen {
   position: absolute;
   width: 1px;
   height: 1px;

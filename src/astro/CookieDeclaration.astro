@@ -6,7 +6,7 @@
 // templates place it after a page's body, in every template of a type with
 // an address, since the cookie policy may be a post of any of them:
 //
-//   import CookieDeclaration from '@kntnt/konzilo/astro/CookieDeclaration.astro';
+//   import CookieDeclaration from '@konzilo/core/astro/CookieDeclaration.astro';
 //   <Body post={page}><Content /></Body>
 //   <CookieDeclaration />
 //
@@ -23,7 +23,7 @@
 // where it is, the hosts it reaches, its transfers outside the EU and EEA
 // and a table of what it stores, after the day the registry last changed;
 // and each departure with its reason. The elements carry classes of their
-// own, `konzilo-declaration-*`, which the site styles, keeping an element
+// own, `kz-declaration-*`, which the site styles, keeping an element
 // with `hidden` hidden; the component has no style of its own, as
 // ConsentBanner.astro says.
 import { getEntry } from 'astro:content';

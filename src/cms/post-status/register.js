@@ -99,7 +99,7 @@ let region = null;
 function announce(words) {
   if (!globalThis.document) return;
   if (!region) {
-    region = made('div', 'konzilo-status-said', document.body);
+    region = made('div', 'kz-status-said', document.body);
     region.setAttribute('role', 'status');
   }
   region.textContent = '';
@@ -463,7 +463,7 @@ export function registerPostStatus(CMS, config, { lock }) {
     const act = (words, onClick, name) => h('button', {
       key: name,
       type: 'button',
-      className: 'konzilo-part-button',
+      className: 'kz-part-button',
       'data-act': name,
       disabled: lockAsked || reading,
       'aria-disabled': busy || working !== null ? 'true' : undefined,
@@ -472,25 +472,25 @@ export function registerPostStatus(CMS, config, { lock }) {
     }, words);
     const mayBegin = !adminsPage && (!readOnly || lockAsked || ONLY_READ.has(why));
     const mayUnpublish = !adminsPage && (!readOnly || lockAsked);
-    const refused = refusal ? h('p', { role: 'alert', className: 'konzilo-status-refusal' }, refusal) : null;
+    const refused = refusal ? h('p', { role: 'alert', className: 'kz-status-refusal' }, refusal) : null;
 
-    if (!drawn) return h('div', { ref: host, className: 'konzilo-status' });
+    if (!drawn) return h('div', { ref: host, className: 'kz-status' });
     if (published || reading) {
       const label = (plain(field.get('options')) ?? []).find((one) => one?.value === PUBLISHED)?.label ?? PUBLISHED;
       const acts = [mayBegin ? act(say('postStatus.newVersion'), begin, 'new-version') : null, mayUnpublish ? act(say('postStatus.unpublish'), unpublish, 'unpublish') : null].filter(Boolean);
       // The group is named by the status's label and described by the line, which a screen reader
       // then says as the keyboard reaches an act in it.
       const line = `${forID}-line`;
-      return h('div', { ref: host, className: 'konzilo-status', role: 'group', 'aria-labelledby': `${forID}-label`, ...(reading ? busyWhile(reading) : { 'aria-describedby': line }) },
-        reading ? readingLine(say('publishing.reading'), { style: LINE, room: label }) : h('p', { id: line, style: LINE, className: 'konzilo-status-line', 'data-status': PUBLISHED }, label),
-        acts.length > 0 ? h('div', { className: 'konzilo-status-acts' }, acts) : null,
+      return h('div', { ref: host, className: 'kz-status', role: 'group', 'aria-labelledby': `${forID}-label`, ...(reading ? busyWhile(reading) : { 'aria-describedby': line }) },
+        reading ? readingLine(say('publishing.reading'), { style: LINE, room: label }) : h('p', { id: line, style: LINE, className: 'kz-status-line', 'data-status': PUBLISHED }, label),
+        acts.length > 0 ? h('div', { className: 'kz-status-acts' }, acts) : null,
         refused);
     }
     const Select = CMS.getFieldType('select')?.control;
-    return h('div', { ref: host, className: 'konzilo-status' },
+    return h('div', { ref: host, className: 'kz-status' },
       Select ? h(Select, props) : null,
-      isVersion && id !== '' && mayBegin ? h('div', { className: 'konzilo-status-acts' }, act(say('postStatus.newVersion'), beginFromThis, 'new-version')) : null,
-      told?.place === place && saved === DRAFT ? h('p', { className: 'konzilo-group-hint', 'data-unpublished': '' }, told.words) : null,
+      isVersion && id !== '' && mayBegin ? h('div', { className: 'kz-status-acts' }, act(say('postStatus.newVersion'), beginFromThis, 'new-version')) : null,
+      told?.place === place && saved === DRAFT ? h('p', { className: 'kz-group-hint', 'data-unpublished': '' }, told.words) : null,
       refused);
   });
 
@@ -529,7 +529,7 @@ export function registerPostStatus(CMS, config, { lock }) {
     const { published, reading } = standingOf(form, status, { collection: posts, id });
     const nothing = h('div', { ref: host, hidden: true });
     if (!drawn || id === '') return nothing;
-    const shown = (children, busy = false) => h('div', { ref: host, className: 'konzilo-coming-versions', ...busyWhile(busy) }, children);
+    const shown = (children, busy = false) => h('div', { ref: host, className: 'kz-coming-versions', ...busyWhile(busy) }, children);
     // A post that is not published has the list only where it has a coming version.
     const stands = published || reading;
     if (versions === undefined) return stands ? shown(readingLine(say('postStatus.versionsReading'), { style: LINE, room: say('postStatus.versionsNone') }), true) : nothing;
@@ -547,13 +547,13 @@ export function registerPostStatus(CMS, config, { lock }) {
     // A list for a screen reader too, which a list whose marks its style takes away is not in every
     // browser; each row the link, and who saved it last parted from it by a full stop, as the
     // choice of what to begin from parts them.
-    return shown(h('ul', { className: 'konzilo-coming-versions-list', role: 'list', 'aria-label': plain(field.get('label')) },
+    return shown(h('ul', { className: 'kz-coming-versions-list', role: 'list', 'aria-label': plain(field.get('label')) },
       rowsOf(versions, form.language).map((row) => {
         const { link, saved } = rowWords(row, form.language);
         return h('li', { key: row.id, 'data-version': row.id },
           h('a', { href: row.href, onClick: open(row) }, link),
           saved === '' ? null : '. ',
-          saved === '' ? null : h('span', { className: 'konzilo-coming-versions-saved' }, saved));
+          saved === '' ? null : h('span', { className: 'kz-coming-versions-saved' }, saved));
       })));
   });
 }

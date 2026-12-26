@@ -68,7 +68,7 @@ export function sharesPage({ credential = signedInCredential } = {}) {
     const [state, setState] = useState('');
     const [busy, setBusy] = useState(false);
     const [told, setTold] = useState(null);
-    const held = heldBack(answer, { unknown: 'shares.pageUnknown', adminOnly: 'shares.pageAdminOnly', className: 'konzilo-share-links' });
+    const held = heldBack(answer, { unknown: 'shares.pageUnknown', adminOnly: 'shares.pageAdminOnly', className: 'kz-share-links' });
     if (held !== undefined) return held;
 
     const revoke = async (share) => {
@@ -94,6 +94,6 @@ export function sharesPage({ credential = signedInCredential } = {}) {
       shares.length === 0 ? null : shown.length === 0
         ? h('p', { key: 'none', role: 'status', style: LINE }, say('shares.pageNoneFiltered'))
         : h(Links, { key: 'links', shares: shown, busy, onRevoke: revoke }),
-    ], 'konzilo-share-links');
+    ], 'kz-share-links');
   };
 }

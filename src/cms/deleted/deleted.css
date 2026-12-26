@@ -1,7 +1,7 @@
 /* The *Deleted* page (ADR 0077): the list of deleted entries, and one read-only beside its
    revisions. What a revision holds is drawn as the History draws it (history.css). */
 
-.konzilo-deleted {
+.kz-deleted {
   box-sizing: border-box;
   height: 100%;
   overflow: auto;
@@ -10,46 +10,46 @@
   overflow-wrap: anywhere;
 }
 
-.konzilo-deleted p {
+.kz-deleted p {
   margin: 4px 0;
 }
 
-.konzilo-deleted-note,
-.konzilo-deleted-state {
+.kz-deleted-note,
+.kz-deleted-state {
   color: var(--sui-secondary-foreground-color, #555);
 }
 
-.konzilo-deleted-filter {
+.kz-deleted-filter {
   display: inline-grid;
   gap: 4px;
   margin: 8px 0 16px;
 }
 
-.konzilo-deleted-table {
+.kz-deleted-table {
   width: 100%;
   border-collapse: collapse;
   margin-bottom: 12px;
 }
 
-.konzilo-deleted-table caption {
+.kz-deleted-table caption {
   margin-bottom: 8px;
   font-weight: 600;
   text-align: start;
 }
 
-.konzilo-deleted-table th,
-.konzilo-deleted-table td {
+.kz-deleted-table th,
+.kz-deleted-table td {
   padding: 8px 12px 8px 0;
   border-bottom: 1px solid rgba(128, 128, 128, 0.3);
   text-align: start;
   vertical-align: top;
 }
 
-.konzilo-deleted-table tbody th {
+.kz-deleted-table tbody th {
   font-weight: normal;
 }
 
-.konzilo-deleted-open {
+.kz-deleted-open {
   padding: 0;
   border: 0;
   background: none;
@@ -60,7 +60,7 @@
   cursor: pointer;
 }
 
-.konzilo-deleted-button {
+.kz-deleted-button {
   padding: 4px 12px;
   border: 1px solid #a8a8a8;
   border-radius: 4px;
@@ -70,57 +70,57 @@
   cursor: pointer;
 }
 
-.konzilo-deleted-button:disabled {
+.kz-deleted-button:disabled {
   cursor: default;
   opacity: 0.6;
 }
 
 /* What a coming version's row says of its post, under its name. */
-.konzilo-deleted-also {
+.kz-deleted-also {
   display: block;
   color: var(--sui-secondary-foreground-color, #555);
   font-weight: normal;
 }
 
-.konzilo-deleted-open:focus-visible,
-.konzilo-deleted-button:focus-visible,
-.konzilo-deleted-filter select:focus-visible,
-.konzilo-deleted h2:focus-visible {
+.kz-deleted-open:focus-visible,
+.kz-deleted-button:focus-visible,
+.kz-deleted-filter select:focus-visible,
+.kz-deleted h2:focus-visible {
   outline: 2px solid #1a73e8;
   outline-offset: 2px;
 }
 
-.konzilo-deleted-ways {
+.kz-deleted-ways {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin: 8px 0;
 }
 
-.konzilo-deleted h2 {
+.kz-deleted h2 {
   margin: 12px 0 4px;
   font-size: 18px;
   font-weight: 600;
 }
 
-.konzilo-deleted h3 {
+.kz-deleted h3 {
   margin: 0 0 4px;
   font-size: 14px;
   font-weight: 600;
 }
 
-.konzilo-deleted-told:empty {
+.kz-deleted-told:empty {
   display: none;
 }
 
-.konzilo-deleted-told {
+.kz-deleted-told {
   padding: 6px 8px;
   border-radius: 4px;
   background: var(--sui-info-background-color, #e8f0fe);
   color: #222;
 }
 
-.konzilo-deleted-columns {
+.kz-deleted-columns {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
   gap: 24px;
@@ -128,30 +128,30 @@
 }
 
 @media (max-width: 720px) {
-  .konzilo-deleted-columns {
+  .kz-deleted-columns {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-.konzilo-deleted-fields .konzilo-history-value,
-.konzilo-deleted-fields .konzilo-history-source {
+.kz-deleted-fields .kz-history-value,
+.kz-deleted-fields .kz-history-source {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.konzilo-deleted-fields .konzilo-history-picture {
+.kz-deleted-fields .kz-history-picture {
   margin: 0;
 }
 
-.konzilo-deleted-fields .konzilo-history-picture img {
+.kz-deleted-fields .kz-history-picture img {
   max-width: 240px;
   max-height: 160px;
 }
 
 /* An Admin's purge (ADR 0078): its steps, in the browser's own dialog over the page. */
 
-.konzilo-purge-dialog {
+.kz-purge-dialog {
   box-sizing: border-box;
   max-width: min(36rem, calc(100vw - 32px));
   padding: 20px 24px;
@@ -163,44 +163,44 @@
   overflow-wrap: anywhere;
 }
 
-.konzilo-purge-dialog::backdrop {
+.kz-purge-dialog::backdrop {
   background: rgba(0, 0, 0, 0.4);
 }
 
-.konzilo-purge-dialog h2 {
+.kz-purge-dialog h2 {
   margin: 0 0 12px;
   font-size: 1.2em;
 }
 
-.konzilo-purge-dialog h2:focus {
+.kz-purge-dialog h2:focus {
   outline: none;
 }
 
-.konzilo-purge-dialog p {
+.kz-purge-dialog p {
   margin: 8px 0;
 }
 
-.konzilo-purge-warning {
+.kz-purge-warning {
   font-weight: 600;
 }
 
-.konzilo-purge-name {
+.kz-purge-name {
   display: grid;
   gap: 4px;
   margin: 12px 0;
 }
 
-.konzilo-purge-name input {
+.kz-purge-name input {
   padding: 6px 8px;
   font: inherit;
 }
 
-.konzilo-purge-forms {
+.kz-purge-forms {
   margin: 8px 0;
   padding-inline-start: 20px;
 }
 
-.konzilo-purge-dialog .konzilo-purge-go:not(:disabled) {
+.kz-purge-dialog .kz-purge-go:not(:disabled) {
   border-color: #b3261e;
   color: #b3261e;
 }

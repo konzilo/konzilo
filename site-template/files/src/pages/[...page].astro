@@ -17,10 +17,10 @@
 // <address>page/2/ and on: Konzilo's entryPages() gives each page's pages,
 // and the page goes to Body, which shows the list's slice for it, and
 // through the layout to Head, which makes a later page noindex.
-import Body from '@kntnt/konzilo/astro/Body.astro';
-import Breadcrumbs from '@kntnt/konzilo/astro/Breadcrumbs.astro';
-import CookieDeclaration from '@kntnt/konzilo/astro/CookieDeclaration.astro';
-import { entryPages } from '@kntnt/konzilo/astro/languages';
+import Body from '@konzilo/core/astro/Body.astro';
+import Breadcrumbs from '@konzilo/core/astro/Breadcrumbs.astro';
+import CookieDeclaration from '@konzilo/core/astro/CookieDeclaration.astro';
+import { entryPages } from '@konzilo/core/astro/languages';
 import { render } from 'astro:content';
 import MetaLine from '../components/MetaLine.astro';
 import Site from '../layouts/Site.astro';

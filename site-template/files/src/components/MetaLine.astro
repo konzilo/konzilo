@@ -4,7 +4,7 @@
 // Konzilo's metaLine(): each author and the category linked to its page where
 // its taxonomy has pages, and each date a <time>. Nothing where the type has no
 // format, or the post no value for any of its variables.
-import { metaLine } from '@kntnt/konzilo/astro/helpers';
+import { metaLine } from '@konzilo/core/astro/helpers';
 
 const { entry } = Astro.props;
 const line = await metaLine(entry, Astro.url);

@@ -26,7 +26,7 @@ function RedirectForm({ address, busy, onSave, onCancel }) {
   const [to, setTo] = useState('');
   const id = `konzilo-not-found-target-${address}`;
   return h('form', {
-    className: 'konzilo-not-found-redirect',
+    className: 'kz-not-found-redirect',
     onSubmit: (event) => {
       event.preventDefault();
       onSave(to.trim());
@@ -34,10 +34,10 @@ function RedirectForm({ address, busy, onSave, onCancel }) {
   },
   h('label', { htmlFor: id }, say('notFound.target', { address })),
   h('input', { id, type: 'text', value: to, autoFocus: true, spellCheck: false, autoComplete: 'off', 'aria-describedby': `${id}-hint`, onChange: (event) => setTo(event.target.value) }),
-  h('p', { id: `${id}-hint`, className: 'konzilo-not-found-note' }, say('notFound.targetHint')),
-  h('div', { className: 'konzilo-not-found-ways' },
-    h('button', { type: 'submit', className: 'konzilo-not-found-button', disabled: busy }, say('notFound.save')),
-    h('button', { type: 'button', className: 'konzilo-not-found-button', onClick: onCancel }, say('notFound.cancel'))));
+  h('p', { id: `${id}-hint`, className: 'kz-not-found-note' }, say('notFound.targetHint')),
+  h('div', { className: 'kz-not-found-ways' },
+    h('button', { type: 'submit', className: 'kz-not-found-button', disabled: busy }, say('notFound.save')),
+    h('button', { type: 'button', className: 'kz-not-found-button', onClick: onCancel }, say('notFound.cancel'))));
 }
 
 // `config`: Sveltia's configuration, which names the source the rules are saved to. `lock`: what
@@ -93,21 +93,21 @@ export function notFoundPage({ config, credential = signedInCredential, lock = n
       }
     };
 
-    const page = (...children) => h('div', { className: 'konzilo-not-found' }, ...children);
-    if (shown === undefined) return page(h('p', { className: 'konzilo-not-found-note', role: 'status' }, say('notFound.loading')));
+    const page = (...children) => h('div', { className: 'kz-not-found' }, ...children);
+    if (shown === undefined) return page(h('p', { className: 'kz-not-found-note', role: 'status' }, say('notFound.loading')));
     if (shown === null) {
       return page(
-        h('p', { className: 'konzilo-not-found-note', role: 'alert' }, say('notFound.unknown')),
-        h('button', { type: 'button', className: 'konzilo-not-found-button', onClick: () => setTried(tried + 1) }, say('notFound.retry')));
+        h('p', { className: 'kz-not-found-note', role: 'alert' }, say('notFound.unknown')),
+        h('button', { type: 'button', className: 'kz-not-found-button', onClick: () => setTried(tried + 1) }, say('notFound.retry')));
     }
-    if (shown.adminOnly) return page(h('p', { className: 'konzilo-not-found-note' }, say('notFound.adminOnly')));
+    if (shown.adminOnly) return page(h('p', { className: 'kz-not-found-note' }, say('notFound.adminOnly')));
     return page(
-      h('p', { className: 'konzilo-not-found-note' }, say('notFound.intro')),
-      h('p', { className: 'konzilo-not-found-told', role: 'status' }, told && !told.alert ? told.words : ''),
-      h('p', { className: 'konzilo-not-found-told', role: 'alert' }, told?.alert ? told.words : ''),
+      h('p', { className: 'kz-not-found-note' }, say('notFound.intro')),
+      h('p', { className: 'kz-not-found-told', role: 'status' }, told && !told.alert ? told.words : ''),
+      h('p', { className: 'kz-not-found-told', role: 'alert' }, told?.alert ? told.words : ''),
       shown.addresses.length === 0
-        ? h('p', { className: 'konzilo-not-found-note', role: 'status' }, say('notFound.none'))
-        : h('table', { className: 'konzilo-not-found-table' },
+        ? h('p', { className: 'kz-not-found-note', role: 'status' }, say('notFound.none'))
+        : h('table', { className: 'kz-not-found-table' },
           h('caption', null, say('notFound.list')),
           h('thead', null, h('tr', null,
             h('th', { scope: 'col' }, say('notFound.address')),
@@ -120,13 +120,13 @@ export function notFoundPage({ config, credential = signedInCredential, lock = n
             h('td', null, h('time', { dateTime: last }, momentShown(last))),
             h('td', null, redirecting === address
               ? h(RedirectForm, { address, busy, onSave: (to) => makeRule(address, to), onCancel: () => setRedirecting(null) })
-              : h('div', { className: 'konzilo-not-found-ways' },
+              : h('div', { className: 'kz-not-found-ways' },
                 ...(ruleMayBeMade(address, adminPaths)
                   ? [
-                      h('button', { type: 'button', className: 'konzilo-not-found-button', disabled: busy, 'aria-label': say('notFound.redirectOne', { address }), onClick: () => setRedirecting(address) }, say('notFound.redirect')),
-                      h('button', { type: 'button', className: 'konzilo-not-found-button', disabled: busy, 'aria-label': say('notFound.answer410One', { address }), onClick: () => makeRule(address) }, say('notFound.answer410')),
+                      h('button', { type: 'button', className: 'kz-not-found-button', disabled: busy, 'aria-label': say('notFound.redirectOne', { address }), onClick: () => setRedirecting(address) }, say('notFound.redirect')),
+                      h('button', { type: 'button', className: 'kz-not-found-button', disabled: busy, 'aria-label': say('notFound.answer410One', { address }), onClick: () => makeRule(address) }, say('notFound.answer410')),
                     ]
-                  : [h('span', { className: 'konzilo-not-found-note' }, say('notFound.noRule'))]),
-                h('button', { type: 'button', className: 'konzilo-not-found-button', disabled: busy, 'aria-label': say('notFound.hideOne', { address }), onClick: () => hide(address) }, say('notFound.hide')))))))));
+                  : [h('span', { className: 'kz-not-found-note' }, say('notFound.noRule'))]),
+                h('button', { type: 'button', className: 'kz-not-found-button', disabled: busy, 'aria-label': say('notFound.hideOne', { address }), onClick: () => hide(address) }, say('notFound.hide')))))))));
   };
 }

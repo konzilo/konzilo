@@ -55,8 +55,8 @@ export function parse(html) {
 // test of something else on the page.
 export function unprinted(html) {
   return html
-    .replace(/<span class="konzilo-link-note" data-konzilo-print>\[\d+\]<\/span>/g, '')
-    .replace(/<div class="konzilo-link-notes" data-konzilo-print>.*?<\/p><\/div>/gs, '')
-    .replace(/<p class="konzilo-printed-page" data-konzilo-print>.*?<\/p>/gs, '')
-    .replace(/<style>@media not print\{\.konzilo-link-note,.*?<\/style>/gs, '');
+    .replace(/<span class="kz-link-note" data-konzilo-print>\[\d+\]<\/span>/g, '')
+    .replace(/<div class="kz-link-notes" data-konzilo-print>.*?<\/p><\/div>/gs, '')
+    .replace(/<p class="kz-printed-page" data-konzilo-print>.*?<\/p>/gs, '')
+    .replace(/<style>@media not print\{\.kz-link-note,.*?<\/style>/gs, '');
 }

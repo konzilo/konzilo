@@ -59,6 +59,6 @@ export function registerPostsField(CMS, config) {
     React.useEffect(() => {
       live.current?.setValue(plain(value));
     }, [value]);
-    return React.createElement('div', { ref: host, className: 'konzilo-posts-host' });
+    return React.createElement('div', { ref: host, className: 'kz-posts-host' });
   });
 }

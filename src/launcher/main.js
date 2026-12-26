@@ -228,7 +228,7 @@ export async function launch({ args, cwd, env, say }) {
     } catch {
       // No package at all.
     }
-    if (name !== '@kntnt/konzilo' || !existsSync(command)) throw new LauncherRefusal(`KONZILO_CHECKOUT names ${checkout}, which is no checkout of Konzilo's core`);
+    if (name !== '@konzilo/core' || !existsSync(command)) throw new LauncherRefusal(`KONZILO_CHECKOUT names ${checkout}, which is no checkout of Konzilo's core`);
     delete given.KONZILO_RELEASE;
     return { node: process.execPath, command, args, env: { ...given, KONZILO_CORE: checkout } };
   }

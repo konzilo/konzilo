@@ -168,7 +168,7 @@ const item = (html, title) => new RegExp(`<details class="item"><summary>${title
 // Each image of a page that opens in a dialog, in the page's order, [alt, number], where the button
 // around it opens the dialog after its figure, and no two dialogs have the same number.
 function lightboxes(html) {
-  const opened = [...html.matchAll(/<button class="konzilo-lightbox-open" [^>]*commandfor="konzilo-modal-(\d+)"[^>]*><img [^>]*alt="([^"]*)"[^>]*><\/button><\/figure><dialog [^>]*id="konzilo-modal-(\d+)"/g)];
+  const opened = [...html.matchAll(/<button class="kz-lightbox-open" [^>]*commandfor="konzilo-modal-(\d+)"[^>]*><img [^>]*alt="([^"]*)"[^>]*><\/button><\/figure><dialog [^>]*id="konzilo-modal-(\d+)"/g)];
   assert.equal(opened.length, (html.match(/<dialog /g) ?? []).length, 'each dialog after an image that opens it');
   for (const [, button, , dialog] of opened) assert.equal(button, dialog);
   const numbers = opened.map(([, number]) => Number(number));
@@ -192,7 +192,7 @@ describe('a component that draws the blocks of its body through their slots', ()
   test('draws an image that opens in the lightbox, its dialog with a number of its own on the page, in the build', () => {
     assert.equal(published.status, 0, published.output);
     const main = published.main('sheets/items');
-    assert.match(item(main, 'Picture'), /^<figure><button class="konzilo-lightbox-open" type="button" commandfor="(konzilo-modal-\d+)" command="show-modal" [^>]*><img [^>]*alt="A barn"[^>]*><\/button><\/figure><dialog class="konzilo-modal konzilo-lightbox" id="\1" aria-label="Image">.*<\/dialog>$/);
+    assert.match(item(main, 'Picture'), /^<figure><button class="kz-lightbox-open" type="button" commandfor="(konzilo-modal-\d+)" command="show-modal" [^>]*><img [^>]*alt="A barn"[^>]*><\/button><\/figure><dialog class="kz-modal kz-lightbox" id="\1" aria-label="Image">.*<\/dialog>$/);
     assert.deepEqual(lightboxes(main).map(([alt]) => alt), ['A barn', 'A lake']);
   });
 
@@ -222,7 +222,7 @@ describe('a component that draws the blocks of its body through their slots', ()
     const main = previewed.main('sheets/items');
     assert.match(main, /^<p data-konzilo-block="0">Before<\/p><div data-konzilo-block="1" class="items">/);
     assert.equal(item(main, 'Note'), '<aside data-konzilo-block="1.1" class="note"><p data-konzilo-block="1.1.0">Inside the note</p></aside>');
-    assert.match(item(main, 'Picture'), /^<figure data-konzilo-block="1.3"><button class="konzilo-lightbox-open" [^>]*><img [^>]*alt="A barn"[^>]*><\/button><\/figure><dialog /);
+    assert.match(item(main, 'Picture'), /^<figure data-konzilo-block="1.3"><button class="kz-lightbox-open" [^>]*><img [^>]*alt="A barn"[^>]*><\/button><\/figure><dialog /);
     assert.equal(item(main, 'Posts'), '<ul data-konzilo-block="1.5" class="list"><li>Alpha</li><li>Bravo</li></ul>');
     assert.match(main, /<\/div><ul data-konzilo-block="2" class="list"><li>Charlie<\/li><\/ul><figure data-konzilo-block="3">/);
   });
@@ -244,7 +244,7 @@ describe('a component whose body\'s HTML reads otherwise at the top than its tre
 });
 
 describe('a component that renders no slot of a block', () => {
-  const barn = (number, mark = '') => `<figure${mark}><button class="konzilo-lightbox-open" type="button" commandfor="konzilo-modal-${number}" command="show-modal" data-konzilo-at="0" aria-label="Show larger: A barn"><img alt="A barn"></button></figure><dialog class="konzilo-modal konzilo-lightbox" id="konzilo-modal-${number}" aria-label="Image">…</dialog>`;
+  const barn = (number, mark = '') => `<figure${mark}><button class="kz-lightbox-open" type="button" commandfor="konzilo-modal-${number}" command="show-modal" data-konzilo-at="0" aria-label="Show larger: A barn"><img alt="A barn"></button></figure><dialog class="kz-modal kz-lightbox" id="konzilo-modal-${number}" aria-label="Image">…</dialog>`;
   const lake = (number, mark = '') => barn(number, mark).replaceAll('A barn', 'A lake');
 
   test('renders a page as it did before a component had a slot for each block, in the build', () => {

@@ -96,7 +96,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     blockLabel: (element) => Object.values(own).find((component) => component.element === element)?.label ?? element,
   };
 
-  const frame = el('div', { class: 'konzilo-tree' });
+  const frame = el('div', { class: 'kz-tree' });
   host.append(frame);
   holdPieces(frame);
   const memory = remembered.get(key) ?? { open: new Set(), selected: null };
@@ -228,7 +228,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   const focusFrom = (place) => {
     const { form, row } = drawn.get(selected) ?? {};
     const next = form && place ? actAgain(form, place) ?? controlAfter(form, place) : null;
-    (next ?? row?.querySelector('.konzilo-tree-name'))?.focus({ preventScroll: true });
+    (next ?? row?.querySelector('.kz-tree-name'))?.focus({ preventScroll: true });
   };
 
   // An act of a refusal's, done by its button: through the tree's own changes, written at once,
@@ -271,7 +271,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     if (!form) return;
     // A button of a refusal that has the focus keeps it, where its refusal is told again.
     const focused = actPlace(document.activeElement, form);
-    for (const old of form.querySelectorAll(':scope > .konzilo-tree-refusals')) old.remove();
+    for (const old of form.querySelectorAll(':scope > .kz-tree-refusals')) old.remove();
     for (const field of form.querySelectorAll(':scope > [data-refused]')) {
       delete field.dataset.refused;
       for (const control of field.querySelectorAll('[aria-invalid]')) {
@@ -285,7 +285,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       places.set(place, [...(places.get(place) ?? []), refusal]);
     }
     for (const [place, refusals] of places) {
-      const box = el('div', { class: 'konzilo-tree-refusals', id: freshId('konzilo-tree-refusals') }, refusals.map((refusal) => refusalTold(refusal, { tree: { root, tools, about }, acts: refused.acts.get(refusal), press, waits })));
+      const box = el('div', { class: 'kz-tree-refusals', id: freshId('konzilo-tree-refusals') }, refusals.map((refusal) => refusalTold(refusal, { tree: { root, tools, about }, acts: refused.acts.get(refusal), press, waits })));
       if (place === null) form.prepend(box);
       else {
         place.after(box);
@@ -313,13 +313,13 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       const line = refused.lines.get(node);
       if (line === undefined) delete item.dataset.refused;
       else item.dataset.refused = line;
-      const name = row.querySelector('.konzilo-tree-name');
-      row.querySelector(':scope > .konzilo-tree-mark')?.remove();
+      const name = row.querySelector('.kz-tree-name');
+      row.querySelector(':scope > .kz-tree-mark')?.remove();
       name.removeAttribute('aria-describedby');
       const held = refused.marks.get(node);
       if (held === undefined) continue;
       const mark = rowMark(held, { id: freshId('konzilo-tree-mark') });
-      row.querySelector('.konzilo-tree-actions').before(mark);
+      row.querySelector('.kz-tree-actions').before(mark);
       name.setAttribute('aria-describedby', mark.id);
     }
     tellRefusals(refused);
@@ -358,7 +358,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
         else node.attrs[name] = String(input.checked);
         edited();
       });
-      return el('label', { class: 'konzilo-tree-check', 'data-setting': name }, input, label);
+      return el('label', { class: 'kz-tree-check', 'data-setting': name }, input, label);
     }
     if (setting.values) {
       const listed = setting.values.map(String);
@@ -425,7 +425,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   // A paragraph is written in the body field itself, alone, which answers no click in the
   // preview of its own: the tree does, and places no directive of its own: the tree does that too.
   const bodyField = (node) => {
-    const holder = el('div', { class: 'konzilo-tree-body' });
+    const holder = el('div', { class: 'kz-tree-body' });
     void import('../body/field.js').then(({ mountBodyField }) => {
       if (!holder.isConnected) return;
       const mounted = mountBodyField(holder, {
@@ -454,7 +454,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
 
   const formOf = (node) => {
     const fields = [];
-    const note = (words) => fields.push(el('p', { class: 'konzilo-tree-note' }, words));
+    const note = (words) => fields.push(el('p', { class: 'kz-tree-note' }, words));
     switch (node.kind) {
       case 'heading': {
         fields.push(textField(say('structure.heading'), () => node.text, (next) => {
@@ -545,7 +545,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       }
       default:
     }
-    return el('div', { class: 'konzilo-tree-form' }, fields);
+    return el('div', { class: 'kz-tree-form' }, fields);
   };
 
   // What may be added where: a list takes items, and anything else the blocks and components the
@@ -592,25 +592,25 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     const hasKids = box && node.children.length > 0;
     const isOpen = open.has(node);
     const isSelected = selected === node;
-    const text = el('span', { class: 'konzilo-tree-text' }, summary(node));
+    const text = el('span', { class: 'kz-tree-text' }, summary(node));
     summaries.set(node, text);
     const toggle = () => {
       if (isOpen) open.delete(node);
       else open.add(node);
     };
-    const row = el('div', { class: 'konzilo-tree-row', 'data-selected': String(isSelected) },
-      box ? el('button', { class: 'konzilo-tree-caret', type: 'button', disabled: !hasKids, 'aria-label': say(isOpen ? 'structure.close' : 'structure.open'), 'aria-expanded': hasKids ? String(isOpen) : undefined, onclick: () => {
+    const row = el('div', { class: 'kz-tree-row', 'data-selected': String(isSelected) },
+      box ? el('button', { class: 'kz-tree-caret', type: 'button', disabled: !hasKids, 'aria-label': say(isOpen ? 'structure.close' : 'structure.open'), 'aria-expanded': hasKids ? String(isOpen) : undefined, onclick: () => {
         toggle();
         remember();
         render();
         // The focus stays on the block's caret, drawn anew, so that the key that folded it opens it.
-        summaries.get(node)?.closest('.konzilo-tree-row').querySelector('.konzilo-tree-caret').focus();
+        summaries.get(node)?.closest('.kz-tree-row').querySelector('.kz-tree-caret').focus();
       } }, '›') : null,
-      el('button', { class: 'konzilo-tree-name', type: 'button', onclick: () => {
+      el('button', { class: 'kz-tree-name', type: 'button', onclick: () => {
         if (isSelected && hasKids) toggle();
         select(node);
-      } }, el('span', { class: 'konzilo-tree-type' }, labelOf(node)), text),
-      el('span', { class: 'konzilo-tree-actions' },
+      } }, el('span', { class: 'kz-tree-type' }, labelOf(node)), text),
+      el('span', { class: 'kz-tree-actions' },
         el('button', { type: 'button', title: say('structure.up'), 'aria-label': say('structure.up'), onclick: () => move(node, -1) }, '↑'),
         el('button', { type: 'button', title: say('structure.down'), 'aria-label': say('structure.down'), onclick: () => move(node, 1) }, '↓'),
         el('button', { type: 'button', title: say('structure.remove'), 'aria-label': say('structure.remove'), onclick: () => {
@@ -618,7 +618,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
           if (globalThis.confirm(say('structure.removeAsk', { what: labelInPhrase(labelOf(node), interfaceLanguage()) }))) remove(node);
         } }, '✕')));
     const item = el('li', {
-      class: box ? 'konzilo-tree-box' : 'konzilo-tree-leaf',
+      class: box ? 'kz-tree-box' : 'kz-tree-leaf',
       'data-kind': node.kind,
       'data-name': node.name,
       'data-selected': String(isSelected),
@@ -632,7 +632,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     const form = isSelected && !folded ? formOf(node) : null;
     drawn.set(node, { item, row, form });
     if (form) item.append(form);
-    if (hasKids && isOpen) item.append(el('ul', { class: 'konzilo-tree-kids' }, node.children.map((child, at) => rowOf(child, depth + 1, at))));
+    if (hasKids && isOpen) item.append(el('ul', { class: 'kz-tree-kids' }, node.children.map((child, at) => rowOf(child, depth + 1, at))));
     if (isSelected && box && !folded) item.append(addRow(node));
     return item;
   }
@@ -645,12 +645,12 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     } },
     el('option', { value: '' }, say('structure.addHere')),
     choices.map(([one, words]) => el('option', { value: one }, words)));
-    return el('div', { class: 'konzilo-tree-add' }, choice);
+    return el('div', { class: 'kz-tree-add' }, choice);
   }
 
   // The page's way down to what is selected.
   function crumbs() {
-    if (!selected) return el('p', { class: 'konzilo-tree-crumbs' }, say('structure.start'));
+    if (!selected) return el('p', { class: 'kz-tree-crumbs' }, say('structure.start'));
     const chain = [...ancestors(selected), selected];
     const out = [el('button', { type: 'button', onclick: () => {
       selected = null;
@@ -662,7 +662,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       if (node === selected) out.push(el('span', { 'aria-current': 'true' }, labelOf(node)));
       else out.push(el('button', { type: 'button', title: summary(node), onclick: () => select(node) }, labelOf(node)));
     }
-    return el('nav', { class: 'konzilo-tree-crumbs', 'aria-label': say('structure.where') }, out);
+    return el('nav', { class: 'kz-tree-crumbs', 'aria-label': say('structure.where') }, out);
   }
 
   function hits() {
@@ -675,8 +675,8 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       if (text.toLocaleLowerCase().includes(wanted)) found.push(node);
       if (found.length === 12) break;
     }
-    if (found.length === 0) return el('p', { class: 'konzilo-tree-hint' }, say('structure.noHits'));
-    return el('ul', { class: 'konzilo-tree-hits' }, found.map((node) => el('li', {}, el('button', { type: 'button', onclick: () => {
+    if (found.length === 0) return el('p', { class: 'kz-tree-hint' }, say('structure.noHits'));
+    return el('ul', { class: 'kz-tree-hits' }, found.map((node) => el('li', {}, el('button', { type: 'button', onclick: () => {
       query = '';
       select(node);
     } }, summary(node), el('small', {}, [...ancestors(node), node].map(labelOf).join(' › '))))));
@@ -789,10 +789,10 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       ownValue = next;
       changed(next);
     } });
-    const told = el('div', { class: 'konzilo-tree-told' });
+    const told = el('div', { class: 'kz-tree-told' });
     // A status message stands apart from what can be pressed: it is words, and is not seen.
-    const said = el('div', { class: 'konzilo-tree-said', role: 'status' });
-    view.under.append(told, said, el('p', { class: 'konzilo-tree-hint' }, say('structure.markdownHint')));
+    const said = el('div', { class: 'kz-tree-said', role: 'status' });
+    view.under.append(told, said, el('p', { class: 'kz-tree-hint' }, say('structure.markdownHint')));
     frame.replaceChildren(view.element, view.under);
     markdown = { view, told, said, does: null, text: null, unfollow: followPane(frame) };
   };
@@ -815,12 +815,12 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     settle(root);
     summaries.clear();
     drawn.clear();
-    const search = el('input', { class: 'konzilo-tree-search', type: 'search', placeholder: say('structure.find'), 'aria-label': say('structure.find'), value: query, oninput: (event) => {
+    const search = el('input', { class: 'kz-tree-search', type: 'search', placeholder: say('structure.find'), 'aria-label': say('structure.find'), value: query, oninput: (event) => {
       query = event.target.value;
       searchFocus = true;
       render();
     } });
-    const modes = el('div', { class: 'konzilo-tree-modes', role: 'group', 'aria-label': say('structure.showAs') },
+    const modes = el('div', { class: 'kz-tree-modes', role: 'group', 'aria-label': say('structure.showAs') },
       el('button', { type: 'button', 'aria-pressed': String(mode === 'tree'), onclick: () => {
         if (mode === 'tree') return;
         if (toTree() && selected) select(selected);
@@ -840,14 +840,14 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
         markdown.view.putCaret(path);
       } }, 'Markdown'));
     // Whether long lines wrap, beside the choice of view, while the Markdown is shown.
-    const wrap = mode === 'markdown' ? el('button', { class: 'konzilo-tree-wrap', type: 'button', role: 'switch', 'aria-checked': String(wrapsLines()), onclick: ({ currentTarget }) => {
+    const wrap = mode === 'markdown' ? el('button', { class: 'kz-tree-wrap', type: 'button', role: 'switch', 'aria-checked': String(wrapsLines()), onclick: ({ currentTarget }) => {
       const on = !wrapsLines();
       keepWrapping(on);
       currentTarget.setAttribute('aria-checked', String(on));
       markdown?.view.setWrap(on);
-    } }, say('structure.wrap'), el('span', { class: 'konzilo-tree-wrap-track', 'aria-hidden': 'true' })) : null;
-    const top = el('div', { class: 'konzilo-tree-top' }, el('div', { class: 'konzilo-tree-tools' }, search, modes, wrap), mode === 'tree' ? crumbs() : null, mode === 'tree' ? hits() : null);
-    const note = problem ? el('p', { class: 'konzilo-tree-problem' }, problem) : '';
+    } }, say('structure.wrap'), el('span', { class: 'kz-tree-wrap-track', 'aria-hidden': 'true' })) : null;
+    const top = el('div', { class: 'kz-tree-top' }, el('div', { class: 'kz-tree-tools' }, search, modes, wrap), mode === 'tree' ? crumbs() : null, mode === 'tree' ? hits() : null);
+    const note = problem ? el('p', { class: 'kz-tree-problem' }, problem) : '';
     frame.dataset.mode = mode;
     if (mode === 'markdown') {
       if (!markdown) showMarkdown();
@@ -855,7 +855,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       markdown.view.element.before(top, note);
     } else {
       leaveMarkdown();
-      frame.replaceChildren(top, note, el('ul', { class: 'konzilo-tree-tree' }, root.children.map((node, at) => rowOf(node, 0, at))), el('div', {}, addRow(root)));
+      frame.replaceChildren(top, note, el('ul', { class: 'kz-tree-tree' }, root.children.map((node, at) => rowOf(node, 0, at))), el('div', {}, addRow(root)));
     }
     drawRefused();
     if (searchFocus) {
@@ -865,9 +865,9 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     }
     if (focusAfter && selected) {
       focusAfter = false;
-      const row = frame.querySelector('.konzilo-tree-row[data-selected="true"]');
+      const row = frame.querySelector('.kz-tree-row[data-selected="true"]');
       row?.scrollIntoView({ block: 'center' });
-      row?.parentElement.querySelector('.konzilo-tree-form textarea, .konzilo-tree-form input[type="text"], .konzilo-tree-form select')?.focus();
+      row?.parentElement.querySelector('.kz-tree-form textarea, .kz-tree-form input[type="text"], .kz-tree-form select')?.focus();
     }
     tellOfSelected();
   }
@@ -892,7 +892,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     if (!node) return;
     mode = 'tree';
     select(node, { focus: false, show: false });
-    frame.querySelector('.konzilo-tree-row[data-selected="true"]')?.scrollIntoView({ block: 'center' });
+    frame.querySelector('.kz-tree-row[data-selected="true"]')?.scrollIntoView({ block: 'center' });
   };
   globalThis.addEventListener(PLACE_EVENT, picked);
 

@@ -80,7 +80,7 @@ describe('the Redirects page', () => {
     const ebba = await pageOf('ebba');
     try {
       await ebba.page.getByText('Only an Admin may see and change the site’s redirect rules.').waitFor({ timeout: 30_000 });
-      assert.equal(await ebba.page.locator('.konzilo-redirects table').count(), 0);
+      assert.equal(await ebba.page.locator('.kz-redirects table').count(), 0);
       // The page asks the service, whose refusal it tells the Editor.
       assert.deepEqual(reported(ebba.seen), { outside: [], refused: [], errors: [`403 ${site.origin.admin}/_konzilo/redirects`] });
     } finally {

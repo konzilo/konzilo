@@ -24,7 +24,7 @@ function ring(frame, block) {
   const outer = frame.getBoundingClientRect();
   const inner = block.getBoundingClientRect();
   const shown = document.createElement('div');
-  shown.className = 'konzilo-body-ring';
+  shown.className = 'kz-body-ring';
   Object.assign(shown.style, { left: `${inner.left - outer.left - 6}px`, top: `${inner.top - outer.top - 4}px`, width: `${inner.width + 12}px`, height: `${inner.height + 8}px` });
   frame.append(shown);
   setTimeout(() => shown.remove(), RING_FOR);
@@ -79,20 +79,20 @@ const sameBytes = (one, other) => one.replace(/\r\n?/g, '\n').trimEnd() === othe
 // internal links, as makeEditor() takes it (crepe.js), and `directives` as it takes it.
 export function mountBodyField(host, { value: given, changed, elements, directives = true, site = {}, adminHost, library = null, smallestWidth = null, frames = [], withPreview = true }) {
   const images = library && { choose: () => chooseImage({ library, smallestWidth }), chooseSeveral: () => chooseImage({ library, smallestWidth, several: true }), picture: library.picture };
-  const frame = element('div', 'konzilo-body', host);
-  const bar = element('div', 'konzilo-body-bar', frame);
-  const notes = element('div', 'konzilo-body-notes', bar);
+  const frame = element('div', 'kz-body', host);
+  const bar = element('div', 'kz-body-bar', frame);
+  const notes = element('div', 'kz-body-notes', bar);
   notes.setAttribute('role', 'status');
-  const offNote = element('p', 'konzilo-body-note', notes);
-  const wayOutNote = element('p', 'konzilo-body-note', notes);
+  const offNote = element('p', 'kz-body-note', notes);
+  const wayOutNote = element('p', 'kz-body-note', notes);
   offNote.hidden = true;
   wayOutNote.hidden = true;
-  const toggle = element('button', 'konzilo-body-toggle', bar);
+  const toggle = element('button', 'kz-body-toggle', bar);
   toggle.type = 'button';
-  const loading = element('p', 'konzilo-body-loading', frame);
+  const loading = element('p', 'kz-body-loading', frame);
   loading.textContent = say('body.loading');
-  const visual = element('div', 'konzilo-body-visual', frame);
-  const source = element('textarea', 'konzilo-body-source', frame);
+  const visual = element('div', 'kz-body-visual', frame);
+  const source = element('textarea', 'kz-body-source', frame);
   source.setAttribute('aria-label', say('body.markdownLabel'));
   source.spellcheck = true;
   visual.hidden = true;

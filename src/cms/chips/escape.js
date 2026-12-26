@@ -14,7 +14,7 @@ export function takeEscapeFirst() {
   heard = true;
   globalThis.addEventListener('keydown', (event) => {
     const box = event.target;
-    if (event.key !== 'Escape' || !box?.matches?.('.konzilo-chips-input')) return;
+    if (event.key !== 'Escape' || !box?.matches?.('.kz-chips-input')) return;
     if (box.getAttribute('aria-expanded') !== 'true' && box.value === '') return;
     event.stopImmediatePropagation();
     event.preventDefault();

@@ -143,8 +143,8 @@ describe('the preview\'s pane, on a site in two languages', () => {
   test('chooses a post\'s image from the image library, with no file of the post\'s own to send', async () => {
     await newEntry('articles');
     const field = page.locator('.field[data-key-path="image"]').first();
-    await field.locator('.konzilo-pick-choose').waitFor();
-    assert.equal(await field.locator('.konzilo-pick input[type=file]').count(), 0);
+    await field.locator('.kz-pick-choose').waitFor();
+    assert.equal(await field.locator('.kz-pick input[type=file]').count(), 0);
     assert.equal(await field.getByRole('checkbox').count(), 0, 'and none of Sveltia\'s own image field');
   });
 
@@ -231,18 +231,18 @@ describe('the preview\'s pane, on a site in two languages', () => {
 
   describe('a click on a block of the page', () => {
     const shownPage = () => pane().frameLocator('iframe');
-    const fields = () => page.locator('.konzilo-body');
+    const fields = () => page.locator('.kz-body');
     // Where the cursor stands in the editor's own document, which a click elsewhere leaves.
     const cursor = () => page.evaluate(() => {
       const { anchorNode, anchorOffset, focusOffset } = document.getSelection();
       return { text: anchorNode?.textContent ?? null, anchorOffset, focusOffset };
     });
     // A frame from a click before has gone, as it does after a moment.
-    const unframed = () => page.waitForFunction(() => document.querySelector('.konzilo-body-ring') === null);
+    const unframed = () => page.waitForFunction(() => document.querySelector('.kz-body-ring') === null);
     const previewHasFocus = () => page.evaluate(() => document.activeElement?.matches('iframe.preview') ?? false);
     // The text of the block a field frames: the largest element within the frame.
     const framed = (field) => field.evaluate((frame) => {
-      const ring = frame.querySelector('.konzilo-body-ring');
+      const ring = frame.querySelector('.kz-body-ring');
       if (!ring) return null;
       const around = ring.getBoundingClientRect();
       const inside = [...frame.querySelectorAll('.ProseMirror *')].filter((one) => {
@@ -259,9 +259,9 @@ describe('the preview\'s pane, on a site in two languages', () => {
       await newEntry('articles');
       await page.getByRole('textbox', { name: 'Working name' }).first().fill('Block');
       const field = fields().first();
-      await field.locator('.konzilo-body-toggle').click();
-      await field.locator('.konzilo-body-source').fill(BLOCKS_BODY);
-      await field.locator('.konzilo-body-toggle').click();
+      await field.locator('.kz-body-toggle').click();
+      await field.locator('.kz-body-source').fill(BLOCKS_BODY);
+      await field.locator('.kz-body-toggle').click();
       await field.locator('.ProseMirror p', { hasText: 'Andra stycket' }).click();
       await page.keyboard.press('End');
       return field;
@@ -275,9 +275,9 @@ describe('the preview\'s pane, on a site in two languages', () => {
 
       await unframed();
       await shownPage().getByText('Första stycket').click();
-      await field.locator('.konzilo-body-ring').waitFor();
+      await field.locator('.kz-body-ring').waitFor();
       assert.equal(await framed(field), 'Första stycket');
-      assert.equal(await page.locator('.konzilo-body-ring').count(), 1, 'and no other field frames anything');
+      assert.equal(await page.locator('.kz-body-ring').count(), 1, 'and no other field frames anything');
       assert.equal(await previewHasFocus(), true, 'the focus stays in the preview');
       assert.deepEqual(await cursor(), before, 'the cursor has not moved');
       await page.keyboard.type('§ ', { delay: 30 });
@@ -299,7 +299,7 @@ describe('the preview\'s pane, on a site in two languages', () => {
 
         await unframed();
         await popup.frameLocator('iframe').getByText('Första stycket').click();
-        await field.locator('.konzilo-body-ring').waitFor();
+        await field.locator('.kz-body-ring').waitFor();
         assert.equal(await framed(field), 'Första stycket');
         assert.equal(await popup.evaluate(() => document.activeElement?.tagName), 'IFRAME', 'the focus stays in the window\'s page');
         assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('.ProseMirror'))), false, 'and the field does not take it');
@@ -318,29 +318,29 @@ describe('the preview\'s pane, on a site in two languages', () => {
 
     test('opens the block\'s row in the structure field, and leaves the focus in the preview', async () => {
       answer = { address: '/blocks/', refusals: [] };
-      await openNew(page, 'landings', '.konzilo-tree-host');
-      const tree = page.locator('.konzilo-tree-host').first();
-      await tree.locator('.konzilo-tree-modes button').nth(1).click();
-      await tree.locator('.konzilo-tree-source').fill(BLOCKS_BODY);
-      await tree.locator('.konzilo-tree-modes button').nth(0).click();
+      await openNew(page, 'landings', '.kz-tree-host');
+      const tree = page.locator('.kz-tree-host').first();
+      await tree.locator('.kz-tree-modes button').nth(1).click();
+      await tree.locator('.kz-tree-source').fill(BLOCKS_BODY);
+      await tree.locator('.kz-tree-modes button').nth(0).click();
       // Back in the tree, the block the caret was in is selected: the last one, where the text was
       // written to. Nothing is selected, as in a form just opened.
-      await tree.locator('.konzilo-tree-crumbs button').first().click();
+      await tree.locator('.kz-tree-crumbs button').first().click();
       await page.getByRole('textbox', { name: 'Title' }).first().fill('Block');
       const selected = () => tree.locator('li[data-selected="true"]');
 
       await shownPage().getByText('Två').click();
       await selected().waitFor();
       assert.equal(await selected().getAttribute('data-kind'), 'item');
-      assert.equal(await selected().locator('.konzilo-tree-text').first().textContent(), 'Två');
+      assert.equal(await selected().locator('.kz-tree-text').first().textContent(), 'Två');
       assert.equal(await tree.locator('li[data-kind="list"]').getAttribute('data-open'), 'true', 'with the list it stands in open');
       // A field that took the focus would take it as its row opens, in the frames that draw it.
       await drawn(page);
       assert.equal(await previewHasFocus(), true, 'the focus stays in the preview');
 
       await shownPage().getByText('Andra stycket').click();
-      await selected().locator('.konzilo-tree-body .ProseMirror').waitFor();
-      assert.equal(await selected().locator('.konzilo-tree-text').first().textContent(), 'Andra stycket');
+      await selected().locator('.kz-tree-body .ProseMirror').waitFor();
+      assert.equal(await selected().locator('.kz-tree-text').first().textContent(), 'Andra stycket');
       // As its row's own field opens, in the frames that draw it.
       await drawn(page);
       assert.equal(await previewHasFocus(), true, 'the focus stays in the preview, with the paragraph\'s own field open');
@@ -348,7 +348,7 @@ describe('the preview\'s pane, on a site in two languages', () => {
       // A key is given to the page by the time it is typed, and what the field would make of it is
       // drawn in the frames after.
       await drawn(page);
-      assert.equal(await selected().locator('.konzilo-tree-body .ProseMirror').textContent(), 'Andra stycket', 'a key goes nowhere into the text');
+      assert.equal(await selected().locator('.kz-tree-body .ProseMirror').textContent(), 'Andra stycket', 'a key goes nowhere into the text');
     });
 
     // A language's form, and the preview, by the pane that holds it.
@@ -380,58 +380,58 @@ describe('the preview\'s pane, on a site in two languages', () => {
     };
     // The kind of the largest element a field's frame holds, the image's own where it frames one.
     const framedImage = (field) => field.evaluate((frame) => {
-      const ring = frame.querySelector('.konzilo-body-ring');
+      const ring = frame.querySelector('.kz-body-ring');
       if (!ring) return null;
       const around = ring.getBoundingClientRect();
       const inside = [...frame.querySelectorAll('.ProseMirror *')].filter((one) => {
         const { left, top, right, bottom } = one.getBoundingClientRect();
         return left >= around.left && top >= around.top && right <= around.right && bottom <= around.bottom;
       });
-      return inside.some((one) => one.matches('img, [data-type*="image"], .konzilo-image, figure'));
+      return inside.some((one) => one.matches('img, [data-type*="image"], .kz-image, figure'));
     });
 
     test('frames an image in the body field of the language the preview shows, and in no other', async () => {
       await writeInBoth({
         collection: 'articles',
-        ready: '.konzilo-body-visual .ProseMirror',
-        host: '.konzilo-body',
+        ready: '.kz-body-visual .ProseMirror',
+        host: '.kz-body',
         name: 'Working name',
-        toSource: (field) => field.locator('.konzilo-body-toggle').click(),
-        toVisual: (field) => field.locator('.konzilo-body-toggle').click(),
+        toSource: (field) => field.locator('.kz-body-toggle').click(),
+        toVisual: (field) => field.locator('.kz-body-toggle').click(),
       });
       for (const [locale, other] of [['en-GB', 'sv-SE'], ['sv-SE', 'en-GB']]) {
         if (locale === 'sv-SE') await formOf('en-GB').getByRole('radio', { name: /Swedish/ }).click();
         await unframed();
         await clickImage(locale);
-        const field = formOf(locale).locator('.konzilo-body').first();
-        await field.locator('.konzilo-body-ring').waitFor();
+        const field = formOf(locale).locator('.kz-body').first();
+        await field.locator('.kz-body-ring').waitFor();
         assert.equal(await framedImage(field), true, `the image is framed in the ${locale} field`);
-        assert.equal(await page.locator('.konzilo-body-ring').count(), 1, `and in no other field than the ${locale} one`);
-        assert.equal(await formOf(other).locator('.konzilo-body-ring').count(), 0);
+        assert.equal(await page.locator('.kz-body-ring').count(), 1, `and in no other field than the ${locale} one`);
+        assert.equal(await formOf(other).locator('.kz-body-ring').count(), 0);
       }
     });
 
     test('opens an image\'s row in the structure field of the language the preview shows, and in no other', async () => {
       await writeInBoth({
         collection: 'landings',
-        ready: '.konzilo-tree-host',
-        host: '.konzilo-tree-host',
+        ready: '.kz-tree-host',
+        host: '.kz-tree-host',
         name: 'Title',
-        toSource: (field) => field.locator('.konzilo-tree-modes button').nth(1).click(),
+        toSource: (field) => field.locator('.kz-tree-modes button').nth(1).click(),
         // Back in the tree, the block the caret was in is selected: the image, where the text was
         // written to. Nothing is selected, as in a form just opened.
         toVisual: async (field) => {
-          await field.locator('.konzilo-tree-modes button').nth(0).click();
-          await field.locator('.konzilo-tree-crumbs button').first().click();
+          await field.locator('.kz-tree-modes button').nth(0).click();
+          await field.locator('.kz-tree-crumbs button').first().click();
         },
       });
       for (const locale of ['en-GB', 'sv-SE']) {
         if (locale === 'sv-SE') await formOf('en-GB').getByRole('radio', { name: /Swedish/ }).click();
         await clickImage(locale);
-        const selected = formOf(locale).locator('.konzilo-tree-host li[data-selected="true"]');
+        const selected = formOf(locale).locator('.kz-tree-host li[data-selected="true"]');
         await selected.waitFor();
         assert.equal(await selected.getAttribute('data-kind'), 'image', `the image's row is open in the ${locale} field`);
-        assert.equal(await page.locator('.konzilo-tree-host li[data-selected="true"]').count(), 1, `and in no other field than the ${locale} one`);
+        assert.equal(await page.locator('.kz-tree-host li[data-selected="true"]').count(), 1, `and in no other field than the ${locale} one`);
       }
     });
   });
@@ -616,10 +616,10 @@ for (const [name, engine] of Object.entries(ENGINES)) {
     const openBlocks = async () => {
       await openNew(page, 'articles');
       await page.getByRole('textbox', { name: 'Working name' }).first().fill('Block');
-      const field = page.locator('.konzilo-body').first();
-      await field.locator('.konzilo-body-toggle').click();
-      await field.locator('.konzilo-body-source').fill(BLOCKS_BODY);
-      await field.locator('.konzilo-body-toggle').click();
+      const field = page.locator('.kz-body').first();
+      await field.locator('.kz-body-toggle').click();
+      await field.locator('.kz-body-source').fill(BLOCKS_BODY);
+      await field.locator('.kz-body-toggle').click();
       return field;
     };
 

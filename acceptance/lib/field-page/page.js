@@ -141,7 +141,7 @@ const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FO
 
 const clear = () => {
   // A dialog a test left open goes with the field it was opened from.
-  for (const dialog of document.querySelectorAll('dialog.konzilo-dialog')) dialog.close();
+  for (const dialog of document.querySelectorAll('dialog.kz-dialog')) dialog.close();
   for (const { field, host } of fields) {
     field.destroy();
     host.remove();
@@ -151,7 +151,7 @@ const clear = () => {
 
 const current = () => fields[0];
 const viewOf = (index = 0) => fields[index].field.view;
-const source = (index = 0) => fields[index].field.frame.querySelector('.konzilo-body-source');
+const source = (index = 0) => fields[index].field.frame.querySelector('.kz-body-source');
 
 const textblocks = (view) => {
   const found = [];
@@ -324,9 +324,9 @@ globalThis.fieldPage = {
   // A click on the preview's page, as the pane tells it, and what the field then frames: the text
   // of the block within the frame, and whether the frame is in sight, or null where it frames none.
   place(detail) {
-    for (const ring of document.querySelectorAll('.konzilo-body-ring')) ring.remove();
+    for (const ring of document.querySelectorAll('.kz-body-ring')) ring.remove();
     globalThis.dispatchEvent(new CustomEvent(PLACE_EVENT, { detail }));
-    const ring = current().field.frame.querySelector('.konzilo-body-ring');
+    const ring = current().field.frame.querySelector('.kz-body-ring');
     if (!ring) return null;
     const around = ring.getBoundingClientRect();
     const within = ({ left, top, right, bottom }) => left >= around.left && top >= around.top && right <= around.right && bottom <= around.bottom;
@@ -542,7 +542,7 @@ globalThis.fieldPage = {
     });
     return [count.table, count.table_header + count.table_cell];
   },
-  notes: () => [...current().field.frame.querySelectorAll('.konzilo-body-note')].filter((note) => !note.hidden).map((note) => note.textContent),
+  notes: () => [...current().field.frame.querySelectorAll('.kz-body-note')].filter((note) => !note.hidden).map((note) => note.textContent),
 };
 
 // The structure field alone (ADR 0065), with the site's forms, its own components and its body
@@ -734,7 +734,7 @@ globalThis.imagePage = {
     displayWidth = { host, box, told };
   },
   displayWidthTold: () => displayWidth.told,
-  note: () => imageField.host.querySelector('.konzilo-pick-note').textContent,
+  note: () => imageField.host.querySelector('.kz-pick-note').textContent,
   // A post's image field, which chooses from `entries` and moves the focal point of its copy by
   // `frames`, with each value it wrote and the library's entries as they stand after.
   openChosen({ value = null, entries = [], frames = [] } = {}) {
@@ -757,7 +757,7 @@ globalThis.imagePage = {
   // The main language's image, { value, words }, for the field to follow, as a term's other
   // languages' fields do (image/register.js), or null.
   follow: (next) => imageField.field.setFollowed(next),
-  alt: () => imageField.host.querySelector('.konzilo-pick-alt input').value,
+  alt: () => imageField.host.querySelector('.kz-pick-alt input').value,
 };
 
 // An image's focal point alone, as the image library entry's own field draws it (ADR 0055), on a
@@ -776,7 +776,7 @@ globalThis.focalPage = {
   told: () => focal.told,
   read: () => focal.picker.read(),
   // Each frame, where it stands on the picture, in fractions of its width and height.
-  frames: () => [...focal.picker.root.querySelectorAll('.konzilo-focal-frame')].map((box) => ({
+  frames: () => [...focal.picker.root.querySelectorAll('.kz-focal-frame')].map((box) => ({
     ratio: box.dataset.ratio,
     label: box.textContent,
     left: Number.parseFloat(box.style.left) / 100,

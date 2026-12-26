@@ -121,8 +121,8 @@ describe('an Admin\'s purge of a passage', () => {
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type(passage);
     await page.keyboard.press('Enter');
-    await page.locator('.konzilo-passage-found, .konzilo-passage-state:not([role="status"])').first().waitFor({ timeout: 120_000 });
-    return page.locator('.konzilo-passage');
+    await page.locator('.kz-passage-found, .kz-passage-state:not([role="status"])').first().waitFor({ timeout: 120_000 });
+    return page.locator('.kz-passage');
   };
   // The purge's steps, by the keyboard, from the page's button: that it is meant, and the passage
   // written again; then what is to be chosen.
@@ -239,7 +239,7 @@ describe('an Admin\'s purge of a passage', () => {
           await purged.waitFor({ timeout: 60_000 }).catch(async (error) => {
             throw new Error(`${error.message}\nThe page said: ${await anna.page.locator('body').textContent()}`);
           });
-          assert.doesNotMatch(await anna.page.locator('.konzilo-passage').textContent(), /Märta/i, 'the page says nothing of the passage');
+          assert.doesNotMatch(await anna.page.locator('.kz-passage').textContent(), /Märta/i, 'the page says nothing of the passage');
 
           // Nowhere in either repository cloned anew, in Forgejo, or in what the service answers.
           for (const name of ['source', 'content']) {

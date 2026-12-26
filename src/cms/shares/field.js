@@ -141,7 +141,7 @@ export function sharesField({ credential = signedInCredential } = {}) {
     const paths = sharedPaths(collection, id, languages);
     // Nothing can be made where the server allows personal links alone and the site sends no mail.
     const makes = kindsOffered(kinds, personal).length > 0;
-    return h('div', { className: 'konzilo-shares', id: forID, ...busyWhile(reading) },
+    return h('div', { className: 'kz-shares', id: forID, ...busyWhile(reading) },
       reading ? readingLine(say('shares.reading'), { style: QUIET, room: usualHint({ version }) }) : typeof days === 'number' ? h('p', { style: QUIET }, sharesHint(days, { version })) : null,
       problem ? h('p', { role: 'alert', style: { ...TEXT, color: '#cf222e' } }, say(problem)) : null,
       made?.address ? h('div', { style: MADE, 'data-share-made': '', role: 'status' },

@@ -1,4 +1,4 @@
-// The site's search, reached as `@kntnt/konzilo/search`: the
+// The site's search, reached as `@konzilo/core/search`: the
 // search documents a build makes from the site's content files, the schema
 // of the collection that holds them, the search a visitor's query runs, and
 // the indexing that puts the documents into Typesense.
@@ -190,7 +190,7 @@ function plainText(html) {
   const skipped = ({ tagName, properties }) => {
     const classes = properties.className ?? [];
     return ['template', 'script', 'style'].includes(tagName)
-      || classes.includes('konzilo-embed') || classes.includes('sr-only') || classes.includes('fn')
+      || classes.includes('kz-embed') || classes.includes('sr-only') || classes.includes('fn')
       || properties.dataFootnoteBackref !== undefined;
   };
   const walk = (nodes) => {

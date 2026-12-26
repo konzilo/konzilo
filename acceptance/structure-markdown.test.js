@@ -75,7 +75,7 @@ const RED = 'rgb(197, 48, 48)';
 // the text out in a textarea of the field's own, alike in every way but its height: a textarea
 // that holds the lines above a line scrolls as far as that line's top.
 const linesOf = (page) => page.evaluate(() => {
-  const source = document.querySelector('.konzilo-tree-source');
+  const source = document.querySelector('.kz-tree-source');
   const probe = source.cloneNode();
   probe.removeAttribute('aria-label');
   probe.style.cssText = 'position: absolute; top: 0; left: 0; flex: none; height: 0; min-height: 0; visibility: hidden;';
@@ -100,7 +100,7 @@ const linesOf = (page) => page.evaluate(() => {
 // line by its path, and the bands, once the text lies still, which an engine that brings the caret
 // into sight by itself takes a few frames to.
 const drawnIn = (page) => page.evaluate(async () => {
-  const source = document.querySelector('.konzilo-tree-source');
+  const source = document.querySelector('.kz-tree-source');
   await new Promise((resolve) => {
     let last = source.scrollTop;
     let still = 0;
@@ -119,8 +119,8 @@ const drawnIn = (page) => page.evaluate(async () => {
     return { path: element.dataset.path, now: element.hasAttribute('data-now'), refused: element.hasAttribute('data-refused'), top: top - origin, bottom: bottom - origin, line: styles.borderLeftStyle, colour: styles.borderLeftColor, ground: styles.backgroundColor };
   };
   return {
-    rules: [...document.querySelectorAll('.konzilo-tree-rule')].map(box),
-    bands: [...document.querySelectorAll('.konzilo-tree-band')].map(box),
+    rules: [...document.querySelectorAll('.kz-tree-rule')].map(box),
+    bands: [...document.querySelectorAll('.kz-tree-band')].map(box),
   };
 });
 
@@ -146,7 +146,7 @@ async function linesStand(page, where) {
 async function sightOf(page, pane) {
   const { tops, row, padding } = await linesOf(page);
   return page.evaluate(([lineTops, rowHeight, around, selector]) => {
-    const source = document.querySelector('.konzilo-tree-source');
+    const source = document.querySelector('.kz-tree-source');
     const line = source.value.slice(0, source.selectionStart).split('\n').length - 1;
     const holder = source.closest(selector).getBoundingClientRect();
     const { top, bottom } = source.getBoundingClientRect();
@@ -154,13 +154,13 @@ async function sightOf(page, pane) {
   }, [tops, row, padding, pane]);
 }
 
-const toMarkdown = (page) => page.locator('.konzilo-tree-modes button').nth(1).click();
-const toTree = (page) => page.locator('.konzilo-tree-modes button').nth(0).click();
+const toMarkdown = (page) => page.locator('.kz-tree-modes button').nth(1).click();
+const toTree = (page) => page.locator('.kz-tree-modes button').nth(0).click();
 const wrapSwitch = (page) => page.getByRole('switch');
 
 // The caret at the start of a line of the text, moved there as an editor's keys move it.
 async function caretOn(page, line) {
-  await page.locator('.konzilo-tree-source').evaluate((source, at) => {
+  await page.locator('.kz-tree-source').evaluate((source, at) => {
     const offset = source.value.split('\n').slice(0, at).reduce((sum, one) => sum + one.length + 1, 0);
     source.focus();
     source.setSelectionRange(offset + 1, offset + 1);
@@ -168,7 +168,7 @@ async function caretOn(page, line) {
   await page.keyboard.press('ArrowLeft');
 }
 
-const caretLine = (page) => page.locator('.konzilo-tree-source').evaluate((source) => source.value.slice(0, source.selectionStart).split('\n').length - 1);
+const caretLine = (page) => page.locator('.kz-tree-source').evaluate((source) => source.value.slice(0, source.selectionStart).split('\n').length - 1);
 
 const open = (page, value, options) => page.evaluate(([body, given]) => globalThis.structurePage.open(body, given), [value, options]);
 
@@ -192,9 +192,9 @@ describe('the structure field\'s Markdown', () => {
           assert.deepEqual([...DIRECTIVES.values()].map(([opens, closes]) => [LINES[opens].replace(/[a-z].*$/, ''), LINES[closes]]), [[':::::', ':::::'], ['::::', '::::'], [':::', ':::'], [':::', ':::'], [':::', ':::']]);
           await open(page, BODY, { pane: { width: 900, height: 600 } });
           await toMarkdown(page);
-          const source = page.locator('.konzilo-tree-source');
+          const source = page.locator('.kz-tree-source');
           assert.equal(await source.inputValue(), BODY);
-          assert.equal(await page.locator('.konzilo-tree-problem').count(), 0, 'the body is of the exact form');
+          assert.equal(await page.locator('.kz-tree-problem').count(), 0, 'the body is of the exact form');
 
           const wide = await linesStand(page, 'wrapped');
           assert.ok(wide.tops[1] - wide.tops[0] >= 2 * wide.row, 'the line the outermost directive opens on is wrapped');
@@ -202,7 +202,7 @@ describe('the structure field\'s Markdown', () => {
           assert.equal(await source.evaluate((element) => element.scrollWidth <= element.clientWidth), true, 'no line goes on past the edge');
 
           // A level's line stands one step in from the one round it.
-          const lefts = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.konzilo-tree-rule')].map((rule) => [rule.dataset.path, rule.getBoundingClientRect().left])));
+          const lefts = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.kz-tree-rule')].map((rule) => [rule.dataset.path, rule.getBoundingClientRect().left])));
           const step = lefts['0.2'] - lefts['0'];
           assert.ok(step >= 6, `a step in: ${step}`);
           assert.equal(lefts['0.2.0'] - lefts['0.2'], step);
@@ -215,8 +215,8 @@ describe('the structure field\'s Markdown', () => {
             const before = await source.evaluate((element) => element.clientWidth);
             await page.evaluate((to) => globalThis.structurePage.resizePane({ width: to, height: 600 }), width);
             await page.waitForFunction((was) => {
-              const now = document.querySelector('.konzilo-tree-source').clientWidth;
-              return now < was && document.querySelector('.konzilo-tree-ruler').style.width === `${now}px`;
+              const now = document.querySelector('.kz-tree-source').clientWidth;
+              return now < was && document.querySelector('.kz-tree-ruler').style.width === `${now}px`;
             }, before);
             await linesStand(page, `wrapped, in a pane ${width} wide`);
           }
@@ -228,7 +228,7 @@ describe('the structure field\'s Markdown', () => {
           await linesStand(page, 'wrapped, scrolled to the end');
 
           await page.evaluate(() => globalThis.structurePage.resizePane({ width: 520, height: 600 }));
-          await page.waitForFunction((width) => document.querySelector('.konzilo-tree-source').clientWidth < width, 520);
+          await page.waitForFunction((width) => document.querySelector('.kz-tree-source').clientWidth < width, 520);
           const narrow = await linesStand(page, 'wrapped, in a narrower pane');
           assert.ok(narrow.tops.at(-1) >= wide.tops.at(-1) + 20 * wide.row, 'the narrower pane wraps to more rows');
 
@@ -236,7 +236,7 @@ describe('the structure field\'s Markdown', () => {
           const straight = await linesStand(page, 'not wrapped, in the narrower pane');
           assert.deepEqual(straight.tops, LINES.map((_, at) => at * straight.row).concat(LINES.length * straight.row), 'each line is one row');
           await page.evaluate(() => globalThis.structurePage.resizePane({ width: 900, height: 600 }));
-          await page.waitForFunction((width) => document.querySelector('.konzilo-tree-source').clientWidth > width, 520);
+          await page.waitForFunction((width) => document.querySelector('.kz-tree-source').clientWidth > width, 520);
           await linesStand(page, 'not wrapped, in the wider pane');
 
           // What is written changes where the lines stand, as it is written.
@@ -286,16 +286,16 @@ describe('the structure field\'s Markdown', () => {
           assert.deepEqual(drawn.bands, []);
 
           // What is drawn says nothing to a screen reader, which reads the text.
-          assert.equal(await page.locator('.konzilo-tree-gutter').getAttribute('aria-hidden'), 'true');
-          assert.equal(await page.locator('.konzilo-tree-bands').getAttribute('aria-hidden'), 'true');
-          assert.equal(await page.locator('.konzilo-tree-ruler').getAttribute('aria-hidden'), 'true');
-          assert.equal(await page.locator('.konzilo-tree-ruler').evaluate((ruler) => ruler.getBoundingClientRect().height === 0 && getComputedStyle(ruler).visibility === 'hidden'), true, 'the copy of the text is never seen');
+          assert.equal(await page.locator('.kz-tree-gutter').getAttribute('aria-hidden'), 'true');
+          assert.equal(await page.locator('.kz-tree-bands').getAttribute('aria-hidden'), 'true');
+          assert.equal(await page.locator('.kz-tree-ruler').getAttribute('aria-hidden'), 'true');
+          assert.equal(await page.locator('.kz-tree-ruler').evaluate((ruler) => ruler.getBoundingClientRect().height === 0 && getComputedStyle(ruler).visibility === 'hidden'), true, 'the copy of the text is never seen');
         });
       });
 
       test('wraps long lines until its switch is turned off, and keeps the choice over a reload', async () => {
         await withPage(async (page) => {
-          const wraps = () => page.locator('.konzilo-tree-source').evaluate((element) => ({ space: getComputedStyle(element).whiteSpace, wider: element.scrollWidth > element.clientWidth }));
+          const wraps = () => page.locator('.kz-tree-source').evaluate((element) => ({ space: getComputedStyle(element).whiteSpace, wider: element.scrollWidth > element.clientWidth }));
           await open(page, BODY, { pane: { width: 900, height: 600 } });
           assert.equal(await wrapSwitch(page).count(), 0, 'the tree has no switch for it');
           await toMarkdown(page);
@@ -303,8 +303,8 @@ describe('the structure field\'s Markdown', () => {
           assert.equal(await control.getAttribute('aria-checked'), 'true', 'on at first');
           assert.deepEqual(await wraps(), { space: 'pre-wrap', wider: false });
           const beside = await page.evaluate(() => {
-            const modes = document.querySelector('.konzilo-tree-modes').getBoundingClientRect();
-            const choice = document.querySelector('.konzilo-tree-tools [role="switch"]').getBoundingClientRect();
+            const modes = document.querySelector('.kz-tree-modes').getBoundingClientRect();
+            const choice = document.querySelector('.kz-tree-tools [role="switch"]').getBoundingClientRect();
             return choice.left >= modes.right && choice.top < modes.bottom && choice.bottom > modes.top;
           });
           assert.ok(beside, 'the switch stands beside the choice of view');
@@ -345,12 +345,12 @@ describe('the structure field\'s Markdown', () => {
             const inner = pane.getBoundingClientRect();
             return {
               pane: { top: inner.top, bottom: inner.top + pane.clientHeight, left: inner.left + 16, right: inner.left + pane.clientWidth - 16 },
-              frame: box('.konzilo-tree'),
-              top: box('.konzilo-tree-top'),
-              view: box('.konzilo-tree-markdown'),
-              source: box('.konzilo-tree-source'),
-              under: box('.konzilo-tree-under'),
-              resize: getComputedStyle(document.querySelector('.konzilo-tree-source')).resize,
+              frame: box('.kz-tree'),
+              top: box('.kz-tree-top'),
+              view: box('.kz-tree-markdown'),
+              source: box('.kz-tree-source'),
+              under: box('.kz-tree-under'),
+              resize: getComputedStyle(document.querySelector('.kz-tree-source')).resize,
             };
           });
           const fills = async (where) => {
@@ -373,8 +373,8 @@ describe('the structure field\'s Markdown', () => {
           await toMarkdown(page);
           await fills('a short text');
           await page.evaluate(() => globalThis.structurePage.resizePane({ width: 640, height: 420 }));
-          await page.waitForFunction(() => document.querySelector('.konzilo-tree').getBoundingClientRect().height < 500);
-          await page.locator('.konzilo-tree').evaluate((frame) => frame.scrollIntoView({ block: 'start' }));
+          await page.waitForFunction(() => document.querySelector('.kz-tree').getBoundingClientRect().height < 500);
+          await page.locator('.kz-tree').evaluate((frame) => frame.scrollIntoView({ block: 'start' }));
           await fills('a short text, in a smaller pane');
 
           await open(page, BODY, { pane: { width: 900, height: 600 } });
@@ -384,26 +384,26 @@ describe('the structure field\'s Markdown', () => {
           await fills('a long text, not wrapped');
           await wrapSwitch(page).click();
           await page.evaluate(() => globalThis.structurePage.resizePane({ width: 1100, height: 760 }));
-          await page.waitForFunction(() => document.querySelector('.konzilo-tree').getBoundingClientRect().height > 700);
-          await page.locator('.konzilo-tree').evaluate((frame) => frame.scrollIntoView({ block: 'start' }));
+          await page.waitForFunction(() => document.querySelector('.kz-tree').getBoundingClientRect().height > 700);
+          await page.locator('.kz-tree').evaluate((frame) => frame.scrollIntoView({ block: 'start' }));
           await fills('a long text, in a larger pane');
 
           // The tree keeps the height of what it holds.
           await open(page, 'One paragraph', { pane: { width: 900, height: 600 } });
           await toMarkdown(page);
           await toTree(page);
-          assert.ok(await page.locator('.konzilo-tree').evaluate((frame) => frame.getBoundingClientRect().height) < 300, 'the tree is as high as its rows');
+          assert.ok(await page.locator('.kz-tree').evaluate((frame) => frame.getBoundingClientRect().height) < 300, 'the tree is as high as its rows');
         });
       });
 
       test('puts the caret on the block selected in the tree, in sight, and selects the caret\'s block back in the tree', async () => {
         await withPage(async (page) => {
           const selected = () => page.evaluate(() => {
-            const row = document.querySelector('.konzilo-tree-row[data-selected="true"]');
+            const row = document.querySelector('.kz-tree-row[data-selected="true"]');
             if (!row) return null;
             const pane = document.querySelector('#structure-pane').getBoundingClientRect();
             const { top, bottom } = row.getBoundingClientRect();
-            return { kind: row.parentElement.dataset.kind, text: row.querySelector('.konzilo-tree-text').textContent.slice(0, 12), inSight: top >= pane.top && bottom <= pane.bottom };
+            return { kind: row.parentElement.dataset.kind, text: row.querySelector('.kz-tree-text').textContent.slice(0, 12), inSight: top >= pane.top && bottom <= pane.bottom };
           });
           await open(page, BODY, { pane: { width: 900, height: 600 } });
           // The second column, as a click on it in the preview selects it.
@@ -457,7 +457,7 @@ describe('the structure field\'s Markdown', () => {
           await caretOn(page, 7);
           await toTree(page);
           assert.equal((await selected()).kind, 'container');
-          await page.locator('.konzilo-tree-crumbs button').first().click();
+          await page.locator('.kz-tree-crumbs button').first().click();
           assert.equal(await selected(), null);
           await toMarkdown(page);
           assert.equal(await caretLine(page), 0);
@@ -470,7 +470,7 @@ describe('the structure field\'s Markdown', () => {
         await withPage(async (page) => {
           await open(page, ':::section\n\nA paragraph\n\n:::', { pane: { width: 900, height: 600 } });
           await toMarkdown(page);
-          const source = page.locator('.konzilo-tree-source');
+          const source = page.locator('.kz-tree-source');
           await source.evaluate((element) => {
             element.focus();
             element.setSelectionRange(element.value.length, element.value.length);
@@ -481,15 +481,15 @@ describe('the structure field\'s Markdown', () => {
           await toTree(page);
           assert.equal(await source.count(), 1, 'still the Markdown');
           assert.equal(await source.inputValue(), ':::section\n\nA paragraph\n\n::');
-          assert.match(await page.locator('.konzilo-tree-problem').textContent(), /cannot be read as a structure/);
-          assert.equal(await page.locator('.konzilo-tree-modes button').nth(1).getAttribute('aria-pressed'), 'true');
+          assert.match(await page.locator('.kz-tree-problem').textContent(), /cannot be read as a structure/);
+          assert.equal(await page.locator('.kz-tree-modes button').nth(1).getAttribute('aria-pressed'), 'true');
           assert.equal(await source.evaluate((element) => element.selectionStart), ':::section\n\nA paragraph\n\n::'.length, 'the caret is where it was');
           await source.focus();
           await page.keyboard.type(':');
           assert.deepEqual((await drawnIn(page)).rules.map(({ path }) => path), ['0']);
           await toTree(page);
-          assert.equal(await page.locator('.konzilo-tree-problem').count(), 0);
-          assert.equal(await page.locator('.konzilo-tree-box[data-kind="container"]').count(), 1);
+          assert.equal(await page.locator('.kz-tree-problem').count(), 0);
+          assert.equal(await page.locator('.kz-tree-box[data-kind="container"]').count(), 1);
 
           // A value from the field's owner, written elsewhere while the Markdown is shown.
           await toMarkdown(page);
@@ -505,7 +505,7 @@ describe('the structure field\'s Markdown', () => {
           await page.keyboard.type('Written ');
           await page.evaluate(() => globalThis.structurePage.pick('0'));
           assert.equal(await source.count(), 0, 'the tree is shown');
-          assert.equal(await page.locator('.konzilo-tree-row[data-selected="true"] .konzilo-tree-text').textContent(), 'Written Before');
+          assert.equal(await page.locator('.kz-tree-row[data-selected="true"] .kz-tree-text').textContent(), 'Written Before');
         });
       });
     });
@@ -539,14 +539,14 @@ describe('the structure field\'s Markdown', () => {
       // What stands under the text: where the told block is, each refusal told with its parts and
       // its buttons, the words that say the caret's line has none, and the ways to those the page
       // has.
-      const under = (page) => page.locator('.konzilo-tree-under').evaluate((place) => ({
-        where: place.querySelector('.konzilo-tree-told-where')?.textContent ?? null,
-        told: [...place.querySelectorAll('.konzilo-tree-refusals > .konzilo-refusal')].map((told) => ({
-          parts: [...told.children].filter((part) => !part.matches('.konzilo-refusal-acts')).map((part) => part.textContent),
-          buttons: [...told.querySelectorAll('.konzilo-refusal-acts button')].map((button) => button.textContent),
+      const under = (page) => page.locator('.kz-tree-under').evaluate((place) => ({
+        where: place.querySelector('.kz-tree-told-where')?.textContent ?? null,
+        told: [...place.querySelectorAll('.kz-tree-refusals > .kz-refusal')].map((told) => ({
+          parts: [...told.children].filter((part) => !part.matches('.kz-refusal-acts')).map((part) => part.textContent),
+          buttons: [...told.querySelectorAll('.kz-refusal-acts button')].map((button) => button.textContent),
         })),
-        none: place.querySelector('.konzilo-tree-told-none')?.textContent ?? null,
-        leads: [...place.querySelectorAll('.konzilo-tree-told-leads button')].map((button) => button.textContent),
+        none: place.querySelector('.kz-tree-told-none')?.textContent ?? null,
+        leads: [...place.querySelectorAll('.kz-tree-told-leads button')].map((button) => button.textContent),
       }));
       const until = async (check) => {
         const deadline = Date.now() + 20_000;
@@ -559,8 +559,8 @@ describe('the structure field\'s Markdown', () => {
           }
         }
       };
-      const act = (page, words) => page.locator('.konzilo-tree-under .konzilo-refusal-acts').getByRole('button', { name: words, exact: true });
-      const focused = (page) => page.locator('.konzilo-tree-source').evaluate((source) => document.activeElement === source && source.selectionStart === source.selectionEnd);
+      const act = (page, words) => page.locator('.kz-tree-under .kz-refusal-acts').getByRole('button', { name: words, exact: true });
+      const focused = (page) => page.locator('.kz-tree-source').evaluate((source) => document.activeElement === source && source.selectionStart === source.selectionEnd);
 
       // A section refused twice, whose opening line is wrapped; a section that holds a section
       // that holds a refused block, a heading on the first level, which the tree reads as a
@@ -598,8 +598,8 @@ describe('the structure field\'s Markdown', () => {
         await withPage(async (page) => {
           await checked(page, MARKED.join('\n'));
           await toMarkdown(page);
-          assert.equal(await page.locator('.konzilo-tree-problem').count(), 0, 'the body is of the exact form');
-          await page.locator('.konzilo-tree-rule[data-refused]').first().waitFor();
+          assert.equal(await page.locator('.kz-tree-problem').count(), 0, 'the body is of the exact form');
+          await page.locator('.kz-tree-rule[data-refused]').first().waitFor();
 
           // Every line and band stands at its lines, whichever way the lines are laid out.
           const stands = async (where, now) => {
@@ -641,10 +641,10 @@ describe('the structure field\'s Markdown', () => {
           await caretOn(page, 6);
           await stands('wrapped, the caret in a directive with no refusal', '1');
           // A refused block's band is told from the caret's by more than its colour: it has an edge.
-          assert.deepEqual(await page.locator('.konzilo-tree-band').evaluateAll((bands) => bands.map((band) => [band.dataset.path, band.hasAttribute('data-block'), getComputedStyle(band).boxShadow !== 'none'])), [['0', false, false], ['0', false, false], ['1', false, false], ['1', false, false], ['1.0', false, false], ['1.0', false, false], ['1.0.0', true, true], ['2', true, true], ['4', true, true]]);
+          assert.deepEqual(await page.locator('.kz-tree-band').evaluateAll((bands) => bands.map((band) => [band.dataset.path, band.hasAttribute('data-block'), getComputedStyle(band).boxShadow !== 'none'])), [['0', false, false], ['0', false, false], ['1', false, false], ['1', false, false], ['1.0', false, false], ['1.0', false, false], ['1.0.0', true, true], ['2', true, true], ['4', true, true]]);
 
           await page.evaluate(() => globalThis.structurePage.resizePane({ width: 560, height: 600 }));
-          await page.waitForFunction((width) => document.querySelector('.konzilo-tree-source').clientWidth < width, 560);
+          await page.waitForFunction((width) => document.querySelector('.kz-tree-source').clientWidth < width, 560);
           const narrow = await stands('wrapped, in a narrower pane', '1');
           assert.ok(narrow.tops.at(-1) > wrapped.tops.at(-1), 'the narrower pane wraps to more rows');
 
@@ -660,7 +660,7 @@ describe('the structure field\'s Markdown', () => {
             refusals: [{ field: null, block: { path: '2.1.2', name: 'paragraph' }, line: 13, reason: 'A section of ours takes fewer words.' }],
             marked: [{ path: '2', count: 1, before: true }],
           }));
-          await page.locator('.konzilo-tree-rule[data-path="1"][data-refused]').waitFor();
+          await page.locator('.kz-tree-rule[data-path="1"][data-refused]').waitFor();
           const answered = await drawnIn(page);
           assert.deepEqual(answered.rules.map(({ path, refused }) => [path, refused]), [['0', false], ['1', true], ['1.0', false]]);
           assert.deepEqual(answered.bands.map(({ path, refused }) => [path, refused]), [['0', false], ['0', false], ['1', true], ['1', true], ['1.0.1', true]]);
@@ -686,13 +686,13 @@ describe('the structure field\'s Markdown', () => {
           // In a block with none: it says so, and leads to each block that has one.
           await caretOn(page, 6);
           assert.deepEqual(await under(page), { where: null, told: [], none: 'The line you are on has no problem. Problems on the page:', leads: ['line 1 (section)', 'line 9 (paragraph)'] });
-          await page.locator('.konzilo-tree-told-leads').getByRole('button', { name: 'line 9 (paragraph)', exact: true }).click();
+          await page.locator('.kz-tree-told-leads').getByRole('button', { name: 'line 9 (paragraph)', exact: true }).click();
           assert.equal(await caretLine(page), 8);
           assert.ok(await focused(page), 'the caret is in the text');
           const level = await under(page);
           assert.deepEqual([level.where, level.told.map((told) => [told.parts[0], told.buttons]), level.none, level.leads], ['Line 9, paragraph', [['Heading on level 1', ['Put the heading on level 2']]], null, []]);
           await caretOn(page, 6);
-          await page.locator('.konzilo-tree-told-leads').getByRole('button', { name: 'line 1 (section)', exact: true }).click();
+          await page.locator('.kz-tree-told-leads').getByRole('button', { name: 'line 1 (section)', exact: true }).click();
           assert.equal(await caretLine(page), 0);
           assert.equal((await under(page)).where, 'Line 1, section');
 
@@ -700,16 +700,16 @@ describe('the structure field\'s Markdown', () => {
           // is as high as its pane still, and what is told has at most half of it.
           // What is read out is its words alone, in a status of their own, and the buttons stand
           // outside it, where the eye has them.
-          const status = page.locator('.konzilo-tree-under [role="status"]');
+          const status = page.locator('.kz-tree-under [role="status"]');
           assert.deepEqual(await status.locator('p').allTextContents(), ['Line 1, section', ...VALUE_REFUSAL.parts, ...SETTING_REFUSAL.parts]);
           assert.equal(await status.locator('button, a, select, textarea, input').count(), 0);
-          assert.equal(await page.locator('.konzilo-tree-under .konzilo-tree-refusals').count(), 1);
-          assert.equal(await page.locator('.konzilo-tree-under [role="status"] .konzilo-tree-refusals, .konzilo-tree-under [aria-live] .konzilo-tree-refusals').count(), 0);
+          assert.equal(await page.locator('.kz-tree-under .kz-tree-refusals').count(), 1);
+          assert.equal(await page.locator('.kz-tree-under [role="status"] .kz-tree-refusals, .kz-tree-under [aria-live] .kz-tree-refusals').count(), 0);
           assert.deepEqual(await status.evaluate((one) => [one.getBoundingClientRect().width <= 1, one.getBoundingClientRect().height <= 1]), [true, true], 'the eye reads what is told, not its status');
           const boxes = await page.evaluate(() => {
             const box = (selector) => document.querySelector(selector).getBoundingClientRect();
             const pane = document.querySelector('#structure-pane');
-            return { pane: pane.clientHeight, frame: box('.konzilo-tree').height, view: box('.konzilo-tree-markdown').bottom, under: [box('.konzilo-tree-under').top, box('.konzilo-tree-under').bottom, box('.konzilo-tree-under').height], bottom: box('.konzilo-tree').bottom };
+            return { pane: pane.clientHeight, frame: box('.kz-tree').height, view: box('.kz-tree-markdown').bottom, under: [box('.kz-tree-under').top, box('.kz-tree-under').bottom, box('.kz-tree-under').height], bottom: box('.kz-tree').bottom };
           });
           near(boxes.frame, boxes.pane, 'the field is as high as its pane');
           assert.ok(boxes.under[0] >= boxes.view && boxes.under[0] - boxes.view <= 12, 'what is told stands right under the text');
@@ -729,7 +729,7 @@ describe('the structure field\'s Markdown', () => {
         await withPage(async (page) => {
           await checked(page, TOLD);
           await toMarkdown(page);
-          const source = page.locator('.konzilo-tree-source');
+          const source = page.locator('.kz-tree-source');
           await until(async () => assert.equal((await under(page)).told.length, 2));
           // From a paragraph within the section, whose refusals are told there.
           await caretOn(page, 2);
@@ -755,17 +755,17 @@ describe('the structure field\'s Markdown', () => {
           assert.deepEqual((await drawnIn(page)).rules.map(({ path, refused, now, line, colour }) => [path, refused, now, line, colour]), [['0', false, true, 'solid', BLUE]]);
 
           // The heading put on a level a heading takes: nothing is left to tell but the field's hint.
-          await page.locator('.konzilo-tree-told-leads button').click();
+          await page.locator('.kz-tree-told-leads button').click();
           await act(page, 'Put the heading on level 2').click();
           assert.equal(await value(page), ':::section{surface="raised"}\n\nFirst words.\n\n:::\n\nBetween.\n\n## A title');
           assert.equal(await caretLine(page), 8);
           await until(async () => assert.deepEqual(await under(page), { where: null, told: [], none: null, leads: [] }));
-          assert.equal(await page.locator('.konzilo-tree-band[data-refused], .konzilo-tree-rule[data-refused]').count(), 0);
-          assert.equal(await page.locator('.konzilo-tree-under .konzilo-tree-hint').count(), 1, 'the hint stays under the text');
+          assert.equal(await page.locator('.kz-tree-band[data-refused], .kz-tree-rule[data-refused]').count(), 0);
+          assert.equal(await page.locator('.kz-tree-under .kz-tree-hint').count(), 1, 'the hint stays under the text');
 
           // Back in the tree, the block the caret was left in is selected.
           await toTree(page);
-          assert.equal(await page.locator('.konzilo-tree-row[data-selected="true"] .konzilo-tree-text').textContent(), 'A title');
+          assert.equal(await page.locator('.kz-tree-row[data-selected="true"] .kz-tree-text').textContent(), 'A title');
         });
       });
 
@@ -778,28 +778,28 @@ describe('the structure field\'s Markdown', () => {
           const mended = COUNTED.replace('"loud"', '"raised"');
           // In the tree: the first section has the mark, and its button changes it.
           await checked(page, COUNTED);
-          const rows = page.locator('.konzilo-tree-tree > li');
-          await page.locator('.konzilo-tree-mark').waitFor();
-          assert.deepEqual(await rows.evaluateAll((items) => items.map((item) => [item.dataset.kind, item.dataset.refused ?? null, item.querySelector(':scope > .konzilo-tree-row > .konzilo-tree-mark')?.textContent ?? null])), [['paragraph', null, null], ['container', 'dashed', 'The setting ‘surface’ cannot be ‘loud’'], ['container', null, null]]);
+          const rows = page.locator('.kz-tree-tree > li');
+          await page.locator('.kz-tree-mark').waitFor();
+          assert.deepEqual(await rows.evaluateAll((items) => items.map((item) => [item.dataset.kind, item.dataset.refused ?? null, item.querySelector(':scope > .kz-tree-row > .kz-tree-mark')?.textContent ?? null])), [['paragraph', null, null], ['container', 'dashed', 'The setting ‘surface’ cannot be ‘loud’'], ['container', null, null]]);
           // A press on the count beside Save leads to that block.
           assert.equal(await page.evaluate(() => globalThis.structurePage.lead()), true);
           assert.deepEqual(await rows.evaluateAll((items) => items.map((item) => item.dataset.selected)), ['false', 'true', 'false']);
-          await rows.nth(1).locator('> .konzilo-tree-form .konzilo-refusal-acts').getByRole('button', { name: 'Change Surface to raised', exact: true }).click();
+          await rows.nth(1).locator('> .kz-tree-form .kz-refusal-acts').getByRole('button', { name: 'Change Surface to raised', exact: true }).click();
           assert.equal(await value(page), mended);
-          await page.locator('.konzilo-tree-mark').waitFor({ state: 'detached' });
+          await page.locator('.kz-tree-mark').waitFor({ state: 'detached' });
 
           // In the Markdown: the first section has the red line, its refusal is told on its line,
           // and its button changes it.
           await checked(page, COUNTED);
           await toMarkdown(page);
-          await page.locator('.konzilo-tree-rule[data-refused]').waitFor();
+          await page.locator('.kz-tree-rule[data-refused]').waitFor();
           assert.deepEqual((await drawnIn(page)).rules.map(({ path, refused }) => [path, refused]), [['1', true], ['2', false]]);
           assert.equal(await page.evaluate(() => globalThis.structurePage.lead()), true);
           assert.equal(await caretLine(page), 3, 'a press on the count beside Save puts the caret on the line the refused block opens on');
           await caretOn(page, 5);
           await until(async () => assert.deepEqual(await under(page), { where: 'Line 4, section', told: [VALUE_REFUSAL], none: null, leads: [] }));
           await act(page, 'Change Surface to raised').click();
-          assert.equal(await page.locator('.konzilo-tree-source').inputValue(), mended);
+          assert.equal(await page.locator('.kz-tree-source').inputValue(), mended);
           assert.equal(await value(page), mended);
           assert.equal(await caretLine(page), 3, 'the caret is on the line the mended block opens on');
           await until(async () => assert.deepEqual(await under(page), { where: null, told: [], none: null, leads: [] }));
@@ -820,15 +820,15 @@ describe('the structure field\'s Markdown', () => {
         await withPage(async (page) => {
           const spelt = (braces) => `:::section${braces}\n\nWords.\n\n:::`;
           await checked(page, spelt('{.wide surface=\'loud\'}'));
-          await page.locator('.konzilo-tree-mark').waitFor();
-          assert.equal(await page.locator('.konzilo-tree-problem').count(), 0, 'the tree writes the line as it is written');
-          await page.locator('.konzilo-tree-name').first().click();
-          const button = (words) => page.locator('.konzilo-tree-form .konzilo-refusal-acts').getByRole('button', { name: words, exact: true });
+          await page.locator('.kz-tree-mark').waitFor();
+          assert.equal(await page.locator('.kz-tree-problem').count(), 0, 'the tree writes the line as it is written');
+          await page.locator('.kz-tree-name').first().click();
+          const button = (words) => page.locator('.kz-tree-form .kz-refusal-acts').getByRole('button', { name: words, exact: true });
           await button('Remove the setting class').click();
           assert.equal(await value(page), spelt('{surface=\'loud\'}'));
           await button('Change Surface to raised').click();
           assert.equal(await value(page), spelt('{surface="raised"}'));
-          await page.locator('.konzilo-tree-mark').waitFor({ state: 'detached' });
+          await page.locator('.kz-tree-mark').waitFor({ state: 'detached' });
         });
       });
 
@@ -857,7 +857,7 @@ describe('the structure field\'s Markdown', () => {
           await page.keyboard.press('Enter');
           await button.click({ force: true });
           assert.equal(await value(page), once, 'the act is done once');
-          assert.equal(await page.locator('.konzilo-tree-source').inputValue(), once);
+          assert.equal(await page.locator('.kz-tree-source').inputValue(), once);
 
           // A change made by hand ends no wait: what is told is still of another body.
           await caretOn(page, 4);
@@ -883,32 +883,32 @@ describe('the structure field\'s Markdown', () => {
           const long = `Long ${words(80)}`;
           await open(page, `:::section\n\n## ${long}\n\n${long}\n\n:::`, { components, elements, pane: { width: 520, height: 600 } });
           // Each row's text is cut where its row ends, with an ellipsis, on one line.
-          const cut = () => page.locator('.konzilo-tree-row .konzilo-tree-text').evaluateAll((texts) => texts.map((text) => {
+          const cut = () => page.locator('.kz-tree-row .kz-tree-text').evaluateAll((texts) => texts.map((text) => {
             const styles = getComputedStyle(text);
-            const row = text.closest('.konzilo-tree-row').getBoundingClientRect();
+            const row = text.closest('.kz-tree-row').getBoundingClientRect();
             const box = text.getBoundingClientRect();
             return { overflow: styles.textOverflow, hidden: styles.overflowX, space: styles.whiteSpace, display: styles.display, longer: text.scrollWidth > text.clientWidth, within: box.right <= row.right + 0.5, oneLine: box.height < 2 * parseFloat(styles.fontSize) };
           }));
           const CUT = { overflow: 'ellipsis', hidden: 'hidden', space: 'nowrap', display: 'block', longer: true, within: true, oneLine: true };
-          await page.locator('.konzilo-tree-caret').first().click();
+          await page.locator('.kz-tree-caret').first().click();
           assert.deepEqual(await cut(), [CUT, CUT, CUT]);
 
           await toMarkdown(page);
-          const source = page.locator('.konzilo-tree-source');
+          const source = page.locator('.kz-tree-source');
           await caretOn(page, 4);
           const before = await source.evaluate((element) => [element.value, element.selectionStart, element.scrollTop]);
           // The page shows a block the body no longer holds: a click on it changes nothing here.
           await page.evaluate(() => globalThis.structurePage.pick('3'));
           await page.evaluate(() => globalThis.structurePage.pick('0.7'));
           assert.equal(await source.count(), 1, 'still the Markdown');
-          assert.equal(await page.locator('.konzilo-tree-modes button').nth(1).getAttribute('aria-pressed'), 'true');
-          assert.equal(await page.locator('.konzilo-tree').getAttribute('data-mode'), 'markdown');
+          assert.equal(await page.locator('.kz-tree-modes button').nth(1).getAttribute('aria-pressed'), 'true');
+          assert.equal(await page.locator('.kz-tree').getAttribute('data-mode'), 'markdown');
           assert.deepEqual(await source.evaluate((element) => [element.value, element.selectionStart, element.scrollTop]), before, 'the text, the caret and what is in sight as they were');
-          assert.equal(await page.locator('.konzilo-tree-problem').count(), 0);
+          assert.equal(await page.locator('.kz-tree-problem').count(), 0);
           // A click on a block it holds leads to the tree, where the rows are cut as before.
           await page.evaluate(() => globalThis.structurePage.pick('0.1'));
           assert.equal(await source.count(), 0, 'the tree is shown');
-          assert.equal(await page.locator('.konzilo-tree-leaf[data-selected="true"]').getAttribute('data-kind'), 'paragraph');
+          assert.equal(await page.locator('.kz-tree-leaf[data-selected="true"]').getAttribute('data-kind'), 'paragraph');
           assert.deepEqual(await cut(), [CUT, CUT, CUT]);
         });
       });
@@ -925,21 +925,21 @@ describe('the structure field\'s Markdown', () => {
         await page.getByRole('button', { name: 'Work with Test Repository' }).click();
         await page.getByText('Landings', { exact: true }).first().click();
         await page.getByRole('button', { name: 'Create New Entry' }).first().click();
-        await page.locator('.konzilo-tree-host').first().waitFor();
+        await page.locator('.kz-tree-host').first().waitFor();
         await toMarkdown(page);
-        const source = page.locator('.konzilo-tree-source');
+        const source = page.locator('.kz-tree-source');
         await source.fill(BODY);
         await linesStand(page, 'in Sveltia, wrapped');
 
         const boxes = () => page.evaluate(() => {
-          const frame = document.querySelector('.konzilo-tree');
+          const frame = document.querySelector('.kz-tree');
           const pane = frame.closest('#first-pane-body > *, #second-pane-body > *');
           const box = (element) => {
             const { top, bottom, left, right } = element.getBoundingClientRect();
             return { top, bottom, left, right };
           };
           const field = frame.closest('section.field');
-          return { pane: { ...box(pane), bottom: pane.getBoundingClientRect().top + pane.clientHeight }, frame: box(frame), source: box(document.querySelector('.konzilo-tree-source')), field: box(field), resize: getComputedStyle(document.querySelector('.konzilo-tree-source')).resize };
+          return { pane: { ...box(pane), bottom: pane.getBoundingClientRect().top + pane.clientHeight }, frame: box(frame), source: box(document.querySelector('.kz-tree-source')), field: box(field), resize: getComputedStyle(document.querySelector('.kz-tree-source')).resize };
         });
         const fills = async (where) => {
           const { pane, frame, source, resize } = await boxes();
@@ -954,8 +954,8 @@ describe('the structure field\'s Markdown', () => {
         // and the caret's line is in the middle of the text at once, where Sveltia would have it
         // scrolled there little by little.
         await toTree(page);
-        assert.equal(await page.locator('.konzilo-tree-row[data-selected="true"] .konzilo-tree-text').first().textContent(), 'The last paragraph', 'the caret\'s block is selected');
-        await page.locator('.konzilo-tree-leaf[data-kind="paragraph"] .konzilo-tree-text', { hasText: /quay24$/ }).click();
+        assert.equal(await page.locator('.kz-tree-row[data-selected="true"] .kz-tree-text').first().textContent(), 'The last paragraph', 'the caret\'s block is selected');
+        await page.locator('.kz-tree-leaf[data-kind="paragraph"] .kz-tree-text', { hasText: /quay24$/ }).click();
         await toMarkdown(page);
         await fills('in Sveltia');
         const at = await sightOf(page, '#first-pane-body > *, #second-pane-body > *');
@@ -963,8 +963,8 @@ describe('the structure field\'s Markdown', () => {
         assert.ok(at.focused && at.within, 'in the text, in sight in its pane');
         near(at.middle, at.height / 2, 'its line is in the middle of what is in sight');
         await page.setViewportSize({ width: 1200, height: 700 });
-        await page.waitForFunction(() => document.querySelector('.konzilo-tree[data-mode="markdown"]')?.getBoundingClientRect().height < 700);
-        await page.locator('.konzilo-tree').evaluate((frame) => frame.scrollIntoView({ block: 'start' }));
+        await page.waitForFunction(() => document.querySelector('.kz-tree[data-mode="markdown"]')?.getBoundingClientRect().height < 700);
+        await page.locator('.kz-tree').evaluate((frame) => frame.scrollIntoView({ block: 'start' }));
         await fills('in Sveltia, in a smaller window');
         await linesStand(page, 'in Sveltia, wrapped, in a narrower pane');
         await wrapSwitch(page).click();

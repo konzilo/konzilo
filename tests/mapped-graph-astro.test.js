@@ -47,7 +47,7 @@ const yaml = (value) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(
 const post = (title, fields = {}, body = 'Text.') => ['---', `title: ${JSON.stringify(title)}`, ...Object.entries(fields).map(([name, value]) => `${name}: ${yaml(value)}`), '---', '', body, ''].join('\n');
 const route = (collection, entry = 'entry') => [
   '---',
-  "import Body from '@kntnt/konzilo/astro/Body.astro';",
+  "import Body from '@konzilo/core/astro/Body.astro';",
   "import Page from '../../layouts/Page.astro';",
   "import { getCollection, render } from 'astro:content';",
   'export async function getStaticPaths() {',
@@ -71,15 +71,15 @@ const files = {
   // A component that draws nothing of its body.
   'src/components/Fold.astro': '<div class="fold"></div>\n',
   'src/components/List.astro': "---\nconst { posts } = Astro.props;\n---\n<ul>{posts.map(({ entry }) => <li>{entry.data.title}</li>)}</ul>\n",
-  'src/layouts/Page.astro': "---\nimport Head from '@kntnt/konzilo/astro/Head.astro';\nconst { entry = null, title } = Astro.props;\n---\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\" /><Head entry={entry} title={title} /></head><body><main><slot /></main></body></html>\n",
+  'src/layouts/Page.astro': "---\nimport Head from '@konzilo/core/astro/Head.astro';\nconst { entry = null, title } = Astro.props;\n---\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\" /><Head entry={entry} title={title} /></head><body><main><slot /></main></body></html>\n",
   'src/pages/jobs/[slug].astro': route('vacancies'),
   'src/pages/branches/[slug].astro': route('branches'),
   'src/pages/notes/[slug].astro': route('notes'),
   // The route of a type whose post's list has pages of its own builds them by postPages().
   'src/pages/[...slug].astro': [
     '---',
-    "import Body from '@kntnt/konzilo/astro/Body.astro';",
-    "import { postPages } from '@kntnt/konzilo/astro/post-lists';",
+    "import Body from '@konzilo/core/astro/Body.astro';",
+    "import { postPages } from '@konzilo/core/astro/post-lists';",
     "import Page from '../layouts/Page.astro';",
     "import { getCollection, render } from 'astro:content';",
     'export async function getStaticPaths() {',
@@ -94,7 +94,7 @@ const files = {
   // A page of the site's own whose template lists the first office by listedPosts().
   'src/pages/offices.astro': [
     '---',
-    "import { listedPosts } from '@kntnt/konzilo/astro/post-lists';",
+    "import { listedPosts } from '@konzilo/core/astro/post-lists';",
     "import Page from '../layouts/Page.astro';",
     "const offices = await listedPosts({ type: 'office', order: 'title', number: 1 });",
     '---',
@@ -132,11 +132,11 @@ function builtSite(given) {
   };
   before(() => {
     repository = mkdtempSync(join(tmpdir(), 'konzilo-mapped-'));
-    mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+    mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const name of readdirSync(join(core, 'node_modules'))) {
-      if (name !== '@kntnt' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
+      if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
     }
-    symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+    symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
     for (const [path, contents] of Object.entries(given)) {
       mkdirSync(dirname(join(repository, path)), { recursive: true });
       writeFileSync(join(repository, path), contents);

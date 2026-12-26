@@ -1,109 +1,109 @@
 /* The structure field: a tree of rows, and under the selected row its small form, in Sveltia's
    colours, so that it follows light and dark mode. */
-.konzilo-tree { font: 14px/1.4 var(--sui-font-family-default, system-ui, sans-serif); color: var(--sui-primary-foreground-color); position: relative; }
-.konzilo-tree * { box-sizing: border-box; }
-.konzilo-tree-top { position: sticky; top: 0; z-index: 3; background: var(--sui-primary-background-color); padding: 6px 0 8px; border-bottom: 1px solid var(--sui-secondary-border-color); }
-.konzilo-tree-tools { display: flex; gap: 8px; align-items: center; }
-.konzilo-tree-search { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--sui-control-border-color); border-radius: 6px; font: inherit; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); }
-.konzilo-tree-modes { display: inline-flex; border: 1px solid var(--sui-control-border-color); border-radius: 6px; overflow: hidden; }
-.konzilo-tree-modes button { border: 0; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); font: inherit; padding: 5px 10px; cursor: pointer; }
-.konzilo-tree-modes button[aria-pressed="true"] { background: #1565c0; color: #fff; }
-.konzilo-tree-crumbs { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 8px 0 0; font-size: 12px; color: var(--sui-secondary-foreground-color); min-height: 18px; }
-.konzilo-tree-crumbs button { border: 0; background: none; padding: 0; font: inherit; color: #1565c0; cursor: pointer; text-align: left; }
-.konzilo-tree-crumbs button:hover { text-decoration: underline; }
-.konzilo-tree-crumbs span[aria-current] { color: var(--sui-primary-foreground-color); font-weight: 600; }
-.konzilo-tree-hint { margin: 8px 0 0; font-size: 12px; color: var(--sui-secondary-foreground-color); }
-.konzilo-tree-hits { list-style: none; margin: 6px 0 0; padding: 0; border: 1px solid var(--sui-secondary-border-color); border-radius: 6px; max-height: 240px; overflow: auto; background: var(--sui-secondary-background-color); }
-.konzilo-tree-hits button { display: block; width: 100%; border: 0; background: none; text-align: left; padding: 6px 10px; font: inherit; cursor: pointer; color: var(--sui-primary-foreground-color); }
-.konzilo-tree-hits button:hover { background: var(--sui-hover-background-color); }
-.konzilo-tree-hits small { display: block; color: var(--sui-secondary-foreground-color); font-size: 11px; }
+.kz-tree { font: 14px/1.4 var(--sui-font-family-default, system-ui, sans-serif); color: var(--sui-primary-foreground-color); position: relative; }
+.kz-tree * { box-sizing: border-box; }
+.kz-tree-top { position: sticky; top: 0; z-index: 3; background: var(--sui-primary-background-color); padding: 6px 0 8px; border-bottom: 1px solid var(--sui-secondary-border-color); }
+.kz-tree-tools { display: flex; gap: 8px; align-items: center; }
+.kz-tree-search { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--sui-control-border-color); border-radius: 6px; font: inherit; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); }
+.kz-tree-modes { display: inline-flex; border: 1px solid var(--sui-control-border-color); border-radius: 6px; overflow: hidden; }
+.kz-tree-modes button { border: 0; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); font: inherit; padding: 5px 10px; cursor: pointer; }
+.kz-tree-modes button[aria-pressed="true"] { background: #1565c0; color: #fff; }
+.kz-tree-crumbs { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 8px 0 0; font-size: 12px; color: var(--sui-secondary-foreground-color); min-height: 18px; }
+.kz-tree-crumbs button { border: 0; background: none; padding: 0; font: inherit; color: #1565c0; cursor: pointer; text-align: left; }
+.kz-tree-crumbs button:hover { text-decoration: underline; }
+.kz-tree-crumbs span[aria-current] { color: var(--sui-primary-foreground-color); font-weight: 600; }
+.kz-tree-hint { margin: 8px 0 0; font-size: 12px; color: var(--sui-secondary-foreground-color); }
+.kz-tree-hits { list-style: none; margin: 6px 0 0; padding: 0; border: 1px solid var(--sui-secondary-border-color); border-radius: 6px; max-height: 240px; overflow: auto; background: var(--sui-secondary-background-color); }
+.kz-tree-hits button { display: block; width: 100%; border: 0; background: none; text-align: left; padding: 6px 10px; font: inherit; cursor: pointer; color: var(--sui-primary-foreground-color); }
+.kz-tree-hits button:hover { background: var(--sui-hover-background-color); }
+.kz-tree-hits small { display: block; color: var(--sui-secondary-foreground-color); font-size: 11px; }
 /* Cards within cards, as the bands of the page: a card is what can hold something, its type a
    small heading above what it is about, and its depth makes it a little lighter, or darker.
    Text, headings and items are rows in their card, with their type to the right. */
-.konzilo-tree-tree, .konzilo-tree-kids { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-.konzilo-tree-tree li { min-width: 0; }
-.konzilo-tree-tree { margin-top: 10px; }
-.konzilo-tree-box {
+.kz-tree-tree, .kz-tree-kids { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.kz-tree-tree li { min-width: 0; }
+.kz-tree-tree { margin-top: 10px; }
+.kz-tree-box {
   --tint: min(calc(var(--depth, 0) * 3.5% + 3%), 20%);
   background: color-mix(in srgb, var(--sui-primary-foreground-color) var(--tint), var(--sui-primary-background-color));
   border: 1px solid color-mix(in srgb, var(--sui-primary-foreground-color) calc(var(--tint) + 9%), var(--sui-primary-background-color));
   border-radius: 8px;
   min-width: 0;
 }
-.konzilo-tree-box[data-name="rad"], .konzilo-tree-box[data-name="kolumn"] { border-style: dashed; }
-.konzilo-tree-box > .konzilo-tree-kids { gap: 4px; padding: 0 6px 6px; }
-.konzilo-tree-box[data-selected="true"] { border-color: #1565c0; box-shadow: 0 0 0 1px #1565c0; }
-.konzilo-tree-row { display: flex; align-items: center; gap: 4px; min-width: 0; border-radius: 7px; }
-.konzilo-tree-row:hover { background: var(--sui-hover-background-color); }
-.konzilo-tree-box > .konzilo-tree-row { padding: 5px 6px 5px 4px; }
-.konzilo-tree-leaf > .konzilo-tree-row { min-height: 30px; padding: 0 6px 0 10px; border-radius: 5px; }
-.konzilo-tree-leaf[data-selected="true"] > .konzilo-tree-row { background: var(--sui-selected-background-color); box-shadow: inset 0 0 0 1px #1565c0; }
-.konzilo-tree-caret { flex: none; width: 22px; height: 26px; border: 0; background: none; cursor: pointer; color: var(--sui-secondary-foreground-color); font-size: 22px; line-height: 1; padding: 0 0 3px; transition: transform 0.12s; }
-.konzilo-tree-caret[aria-expanded="true"] { transform: rotate(90deg); }
-.konzilo-tree-caret:hover { color: var(--sui-primary-foreground-color); }
-.konzilo-tree-caret[disabled] { visibility: hidden; }
-.konzilo-tree-name { flex: 1; min-width: 0; display: flex; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; padding: 2px; }
-.konzilo-tree-box > .konzilo-tree-row .konzilo-tree-name { flex-direction: column; align-items: flex-start; gap: 1px; }
-.konzilo-tree-leaf > .konzilo-tree-row .konzilo-tree-name { align-items: baseline; gap: 10px; }
-.konzilo-tree-type { flex: none; font-size: 10.5px; line-height: 1.3; color: var(--sui-secondary-foreground-color); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
-.konzilo-tree-leaf .konzilo-tree-type { order: 2; margin-left: auto; font-weight: 600; opacity: 0.8; }
-.konzilo-tree-text { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.konzilo-tree-box > .konzilo-tree-row .konzilo-tree-text { font-weight: 500; }
-.konzilo-tree-tree > .konzilo-tree-box > .konzilo-tree-row .konzilo-tree-text { font-size: 15px; font-weight: 600; }
-.konzilo-tree-leaf[data-kind="heading"] .konzilo-tree-text { font-weight: 600; }
-.konzilo-tree-leaf[data-kind="item"] .konzilo-tree-text::before { content: '•'; margin-right: 7px; color: var(--sui-secondary-foreground-color); }
-.konzilo-tree-leaf[data-kind="image"] .konzilo-tree-text, .konzilo-tree-leaf[data-kind="gallery"] .konzilo-tree-text, .konzilo-tree-leaf[data-kind="embed"] .konzilo-tree-text { font-style: italic; color: var(--sui-secondary-foreground-color); }
-.konzilo-tree-actions { flex: none; display: none; gap: 1px; }
-.konzilo-tree-row:hover .konzilo-tree-actions, .konzilo-tree-row[data-selected="true"] .konzilo-tree-actions { display: inline-flex; }
-.konzilo-tree-actions button { width: 22px; height: 22px; border: 0; border-radius: 4px; background: none; cursor: pointer; color: var(--sui-primary-foreground-color); font-size: 13px; padding: 0; }
-.konzilo-tree-actions button:hover { background: var(--sui-active-background-color); }
-.konzilo-tree-box > .konzilo-tree-form { margin: 0 6px 8px; }
-.konzilo-tree-box > .konzilo-tree-add { margin: 2px 6px 8px; }
-.konzilo-tree-form { margin: 2px 0 8px 10px; padding: 10px; background: var(--sui-secondary-background-color); border: 1px solid var(--sui-secondary-border-color); border-radius: 6px; display: grid; gap: 8px; }
-.konzilo-tree-form label { display: grid; gap: 3px; font-size: 12px; color: var(--sui-secondary-foreground-color); font-weight: 600; }
-.konzilo-tree-form label.konzilo-tree-check { display: flex; align-items: center; gap: 6px; font-weight: 400; }
-.konzilo-tree-form textarea, .konzilo-tree-form select { width: 100%; font: 14px/1.4 var(--sui-font-family-default, system-ui, sans-serif); color: var(--sui-control-foreground-color); font-weight: 400; background: var(--sui-control-background-color); border: 1px solid var(--sui-control-border-color); border-radius: 5px; padding: 6px 8px; }
-.konzilo-tree-form textarea { resize: vertical; min-height: 34px; display: block; }
-.konzilo-tree-form textarea:focus, .konzilo-tree-form select:focus, .konzilo-tree-search:focus { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: -1px; }
-.konzilo-tree-form img { max-width: 160px; max-height: 110px; border-radius: 4px; display: block; background: var(--sui-tertiary-background-color); }
-.konzilo-tree-form > button { justify-self: start; border: 1px solid var(--sui-control-border-color); border-radius: 5px; padding: 4px 10px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); font: inherit; font-size: 13px; cursor: pointer; }
+.kz-tree-box[data-name="rad"], .kz-tree-box[data-name="kolumn"] { border-style: dashed; }
+.kz-tree-box > .kz-tree-kids { gap: 4px; padding: 0 6px 6px; }
+.kz-tree-box[data-selected="true"] { border-color: #1565c0; box-shadow: 0 0 0 1px #1565c0; }
+.kz-tree-row { display: flex; align-items: center; gap: 4px; min-width: 0; border-radius: 7px; }
+.kz-tree-row:hover { background: var(--sui-hover-background-color); }
+.kz-tree-box > .kz-tree-row { padding: 5px 6px 5px 4px; }
+.kz-tree-leaf > .kz-tree-row { min-height: 30px; padding: 0 6px 0 10px; border-radius: 5px; }
+.kz-tree-leaf[data-selected="true"] > .kz-tree-row { background: var(--sui-selected-background-color); box-shadow: inset 0 0 0 1px #1565c0; }
+.kz-tree-caret { flex: none; width: 22px; height: 26px; border: 0; background: none; cursor: pointer; color: var(--sui-secondary-foreground-color); font-size: 22px; line-height: 1; padding: 0 0 3px; transition: transform 0.12s; }
+.kz-tree-caret[aria-expanded="true"] { transform: rotate(90deg); }
+.kz-tree-caret:hover { color: var(--sui-primary-foreground-color); }
+.kz-tree-caret[disabled] { visibility: hidden; }
+.kz-tree-name { flex: 1; min-width: 0; display: flex; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; padding: 2px; }
+.kz-tree-box > .kz-tree-row .kz-tree-name { flex-direction: column; align-items: flex-start; gap: 1px; }
+.kz-tree-leaf > .kz-tree-row .kz-tree-name { align-items: baseline; gap: 10px; }
+.kz-tree-type { flex: none; font-size: 10.5px; line-height: 1.3; color: var(--sui-secondary-foreground-color); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.kz-tree-leaf .kz-tree-type { order: 2; margin-left: auto; font-weight: 600; opacity: 0.8; }
+.kz-tree-text { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kz-tree-box > .kz-tree-row .kz-tree-text { font-weight: 500; }
+.kz-tree-tree > .kz-tree-box > .kz-tree-row .kz-tree-text { font-size: 15px; font-weight: 600; }
+.kz-tree-leaf[data-kind="heading"] .kz-tree-text { font-weight: 600; }
+.kz-tree-leaf[data-kind="item"] .kz-tree-text::before { content: '•'; margin-right: 7px; color: var(--sui-secondary-foreground-color); }
+.kz-tree-leaf[data-kind="image"] .kz-tree-text, .kz-tree-leaf[data-kind="gallery"] .kz-tree-text, .kz-tree-leaf[data-kind="embed"] .kz-tree-text { font-style: italic; color: var(--sui-secondary-foreground-color); }
+.kz-tree-actions { flex: none; display: none; gap: 1px; }
+.kz-tree-row:hover .kz-tree-actions, .kz-tree-row[data-selected="true"] .kz-tree-actions { display: inline-flex; }
+.kz-tree-actions button { width: 22px; height: 22px; border: 0; border-radius: 4px; background: none; cursor: pointer; color: var(--sui-primary-foreground-color); font-size: 13px; padding: 0; }
+.kz-tree-actions button:hover { background: var(--sui-active-background-color); }
+.kz-tree-box > .kz-tree-form { margin: 0 6px 8px; }
+.kz-tree-box > .kz-tree-add { margin: 2px 6px 8px; }
+.kz-tree-form { margin: 2px 0 8px 10px; padding: 10px; background: var(--sui-secondary-background-color); border: 1px solid var(--sui-secondary-border-color); border-radius: 6px; display: grid; gap: 8px; }
+.kz-tree-form label { display: grid; gap: 3px; font-size: 12px; color: var(--sui-secondary-foreground-color); font-weight: 600; }
+.kz-tree-form label.kz-tree-check { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+.kz-tree-form textarea, .kz-tree-form select { width: 100%; font: 14px/1.4 var(--sui-font-family-default, system-ui, sans-serif); color: var(--sui-control-foreground-color); font-weight: 400; background: var(--sui-control-background-color); border: 1px solid var(--sui-control-border-color); border-radius: 5px; padding: 6px 8px; }
+.kz-tree-form textarea { resize: vertical; min-height: 34px; display: block; }
+.kz-tree-form textarea:focus, .kz-tree-form select:focus, .kz-tree-search:focus { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: -1px; }
+.kz-tree-form img { max-width: 160px; max-height: 110px; border-radius: 4px; display: block; background: var(--sui-tertiary-background-color); }
+.kz-tree-form > button { justify-self: start; border: 1px solid var(--sui-control-border-color); border-radius: 5px; padding: 4px 10px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); font: inherit; font-size: 13px; cursor: pointer; }
 /* What the site refuses (ADR 0065). A block with a refusal, and the component the page marks for
    it, has a dashed red line round it, the red of the line the page draws round the same
    component, and a whole one where it is the selected block, in place of the blue. The line is
    an outline within the block's own edge, so that no row moves when it comes or goes. */
-.konzilo-tree-tree li[data-refused] { outline: 2px dashed #c53030; outline-offset: -2px; }
-.konzilo-tree-tree li[data-refused="whole"] { outline-style: solid; }
-.konzilo-tree-leaf[data-refused] { border-radius: 6px; }
-.konzilo-tree-box[data-refused] { border-color: transparent; }
-.konzilo-tree-box[data-refused="whole"] { box-shadow: 0 0 0 4px rgb(197 48 48 / 0.22); }
-.konzilo-tree-leaf[data-refused="whole"] > .konzilo-tree-row { box-shadow: none; }
+.kz-tree-tree li[data-refused] { outline: 2px dashed #c53030; outline-offset: -2px; }
+.kz-tree-tree li[data-refused="whole"] { outline-style: solid; }
+.kz-tree-leaf[data-refused] { border-radius: 6px; }
+.kz-tree-box[data-refused] { border-color: transparent; }
+.kz-tree-box[data-refused="whole"] { box-shadow: 0 0 0 4px rgb(197 48 48 / 0.22); }
+.kz-tree-leaf[data-refused="whole"] > .kz-tree-row { box-shadow: none; }
 /* The mark on the row: the sign of a refusal and its short name, cut short where the row has no
    room for it. */
-.konzilo-tree-mark { flex: 0 1 auto; min-width: 0; max-width: 55%; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 5px; border: 1px solid var(--sui-error-border-color, #cf222e); border-radius: 999px; background: var(--sui-error-background-color, #fff5f3); color: var(--sui-error-foreground-color, #a12424); font-size: 12px; font-weight: 600; line-height: 1.5; }
-.konzilo-tree-mark-sign { flex: none; display: inline-flex; }
-.konzilo-tree-mark-sign svg { display: block; width: 14px; height: 14px; }
-.konzilo-tree-mark-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kz-tree-mark { flex: 0 1 auto; min-width: 0; max-width: 55%; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 5px; border: 1px solid var(--sui-error-border-color, #cf222e); border-radius: 999px; background: var(--sui-error-background-color, #fff5f3); color: var(--sui-error-foreground-color, #a12424); font-size: 12px; font-weight: 600; line-height: 1.5; }
+.kz-tree-mark-sign { flex: none; display: inline-flex; }
+.kz-tree-mark-sign svg { display: block; width: 14px; height: 14px; }
+.kz-tree-mark-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A block's refusals in its form: at the top, or under the label of the setting each is about,
    which is drawn in the same red. */
-.konzilo-tree-refusals { display: grid; gap: 12px; padding: 8px 10px; border: 1px solid var(--sui-error-border-color, #cf222e); border-radius: 6px; background: var(--sui-error-background-color, #fff5f3); color: var(--sui-primary-foreground-color); font-size: 13px; font-weight: 400; }
-.konzilo-tree-form [data-refused] + .konzilo-tree-refusals { margin-top: -4px; border-width: 0 0 0 3px; border-radius: 0 6px 6px 0; }
-.konzilo-tree-form label[data-refused] { color: var(--sui-error-foreground-color, #a12424); }
-.konzilo-tree-form label[data-refused] :is(textarea, select) { border-color: var(--sui-error-border-color, #cf222e); }
-.konzilo-refusal { display: grid; gap: 4px; }
-.konzilo-refusal p { margin: 0; }
-.konzilo-refusal-short { color: var(--sui-error-foreground-color, #a12424); font-weight: 600; }
-.konzilo-refusal-how b { font-weight: 600; }
-.konzilo-refusal-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-.konzilo-refusal-acts button { border: 1px solid var(--sui-error-border-color, #cf222e); border-radius: 5px; padding: 3px 10px; background: var(--sui-control-background-color); color: var(--sui-error-foreground-color, #a12424); font: inherit; font-size: 13px; cursor: pointer; }
-.konzilo-refusal-acts button:hover { background: var(--sui-hover-background-color); }
-.konzilo-refusal-acts button:focus-visible { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: 1px; }
+.kz-tree-refusals { display: grid; gap: 12px; padding: 8px 10px; border: 1px solid var(--sui-error-border-color, #cf222e); border-radius: 6px; background: var(--sui-error-background-color, #fff5f3); color: var(--sui-primary-foreground-color); font-size: 13px; font-weight: 400; }
+.kz-tree-form [data-refused] + .kz-tree-refusals { margin-top: -4px; border-width: 0 0 0 3px; border-radius: 0 6px 6px 0; }
+.kz-tree-form label[data-refused] { color: var(--sui-error-foreground-color, #a12424); }
+.kz-tree-form label[data-refused] :is(textarea, select) { border-color: var(--sui-error-border-color, #cf222e); }
+.kz-refusal { display: grid; gap: 4px; }
+.kz-refusal p { margin: 0; }
+.kz-refusal-short { color: var(--sui-error-foreground-color, #a12424); font-weight: 600; }
+.kz-refusal-how b { font-weight: 600; }
+.kz-refusal-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.kz-refusal-acts button { border: 1px solid var(--sui-error-border-color, #cf222e); border-radius: 5px; padding: 3px 10px; background: var(--sui-control-background-color); color: var(--sui-error-foreground-color, #a12424); font: inherit; font-size: 13px; cursor: pointer; }
+.kz-refusal-acts button:hover { background: var(--sui-hover-background-color); }
+.kz-refusal-acts button:focus-visible { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: 1px; }
 /* A button that waits for the refusals to be answered anew does nothing, and looks it, with the
    focus it has. */
-.konzilo-refusal-acts button[aria-disabled="true"] { opacity: 0.55; cursor: default; }
-.konzilo-refusal-acts button[aria-disabled="true"]:hover { background: var(--sui-control-background-color); }
-.konzilo-tree-note { margin: 0; font-size: 12px; color: var(--sui-secondary-foreground-color); font-weight: 400; }
-.konzilo-tree-add { display: flex; gap: 6px; margin: 10px 0 2px; }
-.konzilo-tree-add select { font: 13px var(--sui-font-family-default, system-ui, sans-serif); padding: 4px 6px; border: 1px dashed var(--sui-control-border-color); border-radius: 5px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); cursor: pointer; max-width: 100%; }
+.kz-refusal-acts button[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+.kz-refusal-acts button[aria-disabled="true"]:hover { background: var(--sui-control-background-color); }
+.kz-tree-note { margin: 0; font-size: 12px; color: var(--sui-secondary-foreground-color); font-weight: 400; }
+.kz-tree-add { display: flex; gap: 6px; margin: 10px 0 2px; }
+.kz-tree-add select { font: 13px var(--sui-font-family-default, system-ui, sans-serif); padding: 4px 6px; border: 1px dashed var(--sui-control-border-color); border-radius: 5px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); cursor: pointer; max-width: 100%; }
 /* The Markdown: the field is as high as its pane, which it is told (markdown.js), and the text
    has what the field's top and what is told under the text leave of it. A line down the side for
    each directive, a level a step in, and bands behind the text, which is a textarea all the same;
@@ -112,58 +112,58 @@
    site refuses is in the red of the tree's line: a directive's line dashed, and whole where the
    caret is in it, in place of the blue, with a band behind the lines it opens and closes on; and
    a band with an edge behind a refused block that has no line of its own. */
-.konzilo-tree[data-mode="markdown"] { display: flex; flex-direction: column; height: var(--konzilo-tree-pane, 100vh); min-height: 20em; }
-.konzilo-tree[data-mode="markdown"] > * { flex: none; }
-.konzilo-tree[data-mode="markdown"] > .konzilo-tree-markdown { flex: 1; min-height: 0; }
-.konzilo-tree-markdown { --rule: color-mix(in srgb, var(--sui-primary-foreground-color, #000) 45%, var(--sui-control-background-color, #fff)); display: flex; margin-top: 8px; border: 1px solid var(--sui-control-border-color); border-radius: 6px; overflow: hidden; background: var(--sui-control-background-color); }
-.konzilo-tree-markdown:focus-within { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: -1px; }
-.konzilo-tree-gutter { position: relative; flex: none; width: 23px; overflow: hidden; }
-.konzilo-tree-rules { position: absolute; inset: 0 0 auto; }
-.konzilo-tree-rule { position: absolute; right: 0; border: solid var(--rule); border-width: 1.5px 0 1.5px 1.5px; border-radius: 4px 0 0 4px; }
-.konzilo-tree-rule[data-refused] { border-color: #c53030; border-style: dashed; border-width: 2px 0 2px 2px; }
-.konzilo-tree-rule[data-now] { border-color: #1565c0; border-style: solid; border-width: 2px 0 2px 2px; }
-.konzilo-tree-rule[data-refused][data-now] { border-color: #c53030; }
-.konzilo-tree-written { position: relative; flex: 1; min-width: 0; display: flex; }
-.konzilo-tree-bands { position: absolute; inset: 0; overflow: hidden; }
-.konzilo-tree-bands > div { position: absolute; inset: 0 0 auto; }
-.konzilo-tree-band { position: absolute; left: 0; right: 0; }
-.konzilo-tree-band[data-now] { background: rgb(21 101 192 / 0.12); }
-.konzilo-tree-band[data-refused] { background: rgb(197 48 48 / 0.1); }
-.konzilo-tree-band[data-refused][data-now] { background: rgb(197 48 48 / 0.2); }
-.konzilo-tree-band[data-block] { box-shadow: inset 3px 0 0 #c53030; }
-.konzilo-tree-source, .konzilo-tree-ruler { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0; word-spacing: 0; text-indent: 0; text-transform: none; text-align: start; white-space: pre; word-break: normal; overflow-wrap: normal; tab-size: 2; }
-.konzilo-tree-markdown[data-wrap="true"] :is(.konzilo-tree-source, .konzilo-tree-ruler) { white-space: pre-wrap; overflow-wrap: anywhere; }
-.konzilo-tree-source { position: relative; flex: 1; min-width: 0; width: auto; height: auto; min-height: 0; margin: 0; padding: 10px; border: 0; border-radius: 0; outline: none; box-shadow: none; resize: none; color: var(--sui-control-foreground-color); background: transparent; overflow: auto; scrollbar-gutter: stable; scroll-behavior: auto; }
-.konzilo-tree-markdown[data-wrap="true"] .konzilo-tree-source { overflow-x: hidden; }
-.konzilo-tree-ruler { position: absolute; top: 0; left: 0; height: 0; padding: 0 10px; overflow: hidden; visibility: hidden; pointer-events: none; }
+.kz-tree[data-mode="markdown"] { display: flex; flex-direction: column; height: var(--kz-tree-pane, 100vh); min-height: 20em; }
+.kz-tree[data-mode="markdown"] > * { flex: none; }
+.kz-tree[data-mode="markdown"] > .kz-tree-markdown { flex: 1; min-height: 0; }
+.kz-tree-markdown { --rule: color-mix(in srgb, var(--sui-primary-foreground-color, #000) 45%, var(--sui-control-background-color, #fff)); display: flex; margin-top: 8px; border: 1px solid var(--sui-control-border-color); border-radius: 6px; overflow: hidden; background: var(--sui-control-background-color); }
+.kz-tree-markdown:focus-within { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: -1px; }
+.kz-tree-gutter { position: relative; flex: none; width: 23px; overflow: hidden; }
+.kz-tree-rules { position: absolute; inset: 0 0 auto; }
+.kz-tree-rule { position: absolute; right: 0; border: solid var(--rule); border-width: 1.5px 0 1.5px 1.5px; border-radius: 4px 0 0 4px; }
+.kz-tree-rule[data-refused] { border-color: #c53030; border-style: dashed; border-width: 2px 0 2px 2px; }
+.kz-tree-rule[data-now] { border-color: #1565c0; border-style: solid; border-width: 2px 0 2px 2px; }
+.kz-tree-rule[data-refused][data-now] { border-color: #c53030; }
+.kz-tree-written { position: relative; flex: 1; min-width: 0; display: flex; }
+.kz-tree-bands { position: absolute; inset: 0; overflow: hidden; }
+.kz-tree-bands > div { position: absolute; inset: 0 0 auto; }
+.kz-tree-band { position: absolute; left: 0; right: 0; }
+.kz-tree-band[data-now] { background: rgb(21 101 192 / 0.12); }
+.kz-tree-band[data-refused] { background: rgb(197 48 48 / 0.1); }
+.kz-tree-band[data-refused][data-now] { background: rgb(197 48 48 / 0.2); }
+.kz-tree-band[data-block] { box-shadow: inset 3px 0 0 #c53030; }
+.kz-tree-source, .kz-tree-ruler { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0; word-spacing: 0; text-indent: 0; text-transform: none; text-align: start; white-space: pre; word-break: normal; overflow-wrap: normal; tab-size: 2; }
+.kz-tree-markdown[data-wrap="true"] :is(.kz-tree-source, .kz-tree-ruler) { white-space: pre-wrap; overflow-wrap: anywhere; }
+.kz-tree-source { position: relative; flex: 1; min-width: 0; width: auto; height: auto; min-height: 0; margin: 0; padding: 10px; border: 0; border-radius: 0; outline: none; box-shadow: none; resize: none; color: var(--sui-control-foreground-color); background: transparent; overflow: auto; scrollbar-gutter: stable; scroll-behavior: auto; }
+.kz-tree-markdown[data-wrap="true"] .kz-tree-source { overflow-x: hidden; }
+.kz-tree-ruler { position: absolute; top: 0; left: 0; height: 0; padding: 0 10px; overflow: hidden; visibility: hidden; pointer-events: none; }
 /* Under the text: the refusals of the block the caret is in, as a block's form tells them, or the
    way to those the page has, and the field's hint. It has at most half the field, and scrolls
    within it. */
-.konzilo-tree-under { max-height: 50%; overflow: auto; }
-.konzilo-tree-under:empty { display: none; }
-.konzilo-tree-told > * { margin: 8px 0 0; }
-.konzilo-tree-told-where, .konzilo-tree-told-none { font-size: 12px; color: var(--sui-secondary-foreground-color); }
-.konzilo-tree-told-where + .konzilo-tree-refusals { margin-top: 4px; }
+.kz-tree-under { max-height: 50%; overflow: auto; }
+.kz-tree-under:empty { display: none; }
+.kz-tree-told > * { margin: 8px 0 0; }
+.kz-tree-told-where, .kz-tree-told-none { font-size: 12px; color: var(--sui-secondary-foreground-color); }
+.kz-tree-told-where + .kz-tree-refusals { margin-top: 4px; }
 /* What is read out when what is told changes: its words, which the eye has above it. */
-.konzilo-tree-said { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.konzilo-tree-told-leads { list-style: none; display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; padding: 0; font-size: 12px; }
+.kz-tree-said { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.kz-tree-told-leads { list-style: none; display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; padding: 0; font-size: 12px; }
 /* A way to a block is as high as a pointer needs, and as wide. */
-.konzilo-tree-told-leads button { min-width: 24px; min-height: 24px; border: 0; background: none; padding: 0; font: inherit; color: #1565c0; cursor: pointer; text-align: left; text-decoration: underline; }
-.konzilo-tree-told-leads button:focus-visible { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: 2px; border-radius: 2px; }
+.kz-tree-told-leads button { min-width: 24px; min-height: 24px; border: 0; background: none; padding: 0; font: inherit; color: #1565c0; cursor: pointer; text-align: left; text-decoration: underline; }
+.kz-tree-told-leads button:focus-visible { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: 2px; border-radius: 2px; }
 /* Whether long lines wrap: a switch, on or off, its state in where its knob stands. */
-.konzilo-tree-wrap { flex: none; display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; color: var(--sui-control-foreground-color); font: inherit; padding: 5px 2px; cursor: pointer; }
-.konzilo-tree-wrap-track { position: relative; width: 30px; height: 18px; border-radius: 999px; background: color-mix(in srgb, var(--sui-primary-foreground-color, #000) 55%, var(--sui-primary-background-color, #fff)); transition: background 0.15s; }
-.konzilo-tree-wrap-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.3); transition: transform 0.15s; }
-.konzilo-tree-wrap[aria-checked="true"] .konzilo-tree-wrap-track { background: #1565c0; }
-.konzilo-tree-wrap[aria-checked="true"] .konzilo-tree-wrap-track::after { transform: translateX(12px); }
-.konzilo-tree-wrap:focus-visible { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: 2px; border-radius: 6px; }
+.kz-tree-wrap { flex: none; display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; color: var(--sui-control-foreground-color); font: inherit; padding: 5px 2px; cursor: pointer; }
+.kz-tree-wrap-track { position: relative; width: 30px; height: 18px; border-radius: 999px; background: color-mix(in srgb, var(--sui-primary-foreground-color, #000) 55%, var(--sui-primary-background-color, #fff)); transition: background 0.15s; }
+.kz-tree-wrap-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.3); transition: transform 0.15s; }
+.kz-tree-wrap[aria-checked="true"] .kz-tree-wrap-track { background: #1565c0; }
+.kz-tree-wrap[aria-checked="true"] .kz-tree-wrap-track::after { transform: translateX(12px); }
+.kz-tree-wrap:focus-visible { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: 2px; border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) {
-  .konzilo-tree-wrap-track, .konzilo-tree-wrap-track::after { transition: none; }
+  .kz-tree-wrap-track, .kz-tree-wrap-track::after { transition: none; }
 }
-.konzilo-tree-problem { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--sui-warning-background-color); color: var(--sui-warning-foreground-color); font-size: 13px; }
+.kz-tree-problem { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--sui-warning-background-color); color: var(--sui-warning-foreground-color); font-size: 13px; }
 /* The body field lines up with the item's other fields, its frame its own. */
-.konzilo-tree-body .konzilo-body { margin-inline: 0; }
-.konzilo-tree-form .konzilo-body-source[hidden] { display: none; }
-.konzilo-tree-form label[hidden] { display: none; }
-.konzilo-tree-body .ProseMirror { font-size: 15px !important; }
-.konzilo-tree-body .milkdown { min-height: 0 !important; }
+.kz-tree-body .kz-body { margin-inline: 0; }
+.kz-tree-form .kz-body-source[hidden] { display: none; }
+.kz-tree-form label[hidden] { display: none; }
+.kz-tree-body .ProseMirror { font-size: 15px !important; }
+.kz-tree-body .milkdown { min-height: 0 !important; }

@@ -246,7 +246,7 @@ export const bytesOf = async (download) => Buffer.concat(await (await download.c
 // marked first, and the new form is the one shown once none of them is left. A new post of the
 // collection that is already shown stays, with what it holds: Playwright's goto to the address
 // shown would open it anew a moment later, or in WebKit load the page again.
-export async function openNew(page, collection, ready = '.konzilo-body-visual .ProseMirror') {
+export async function openNew(page, collection, ready = '.kz-body-visual .ProseMirror') {
   const left = await page.evaluate((hash) => {
     if (window.location.hash === hash) return false;
     for (const field of document.querySelectorAll('section.field')) field.dataset.left = '';

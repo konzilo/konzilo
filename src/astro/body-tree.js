@@ -1,7 +1,7 @@
 // A post's body as a tree, for a site's template (ADR 0068), reached as bodyTree() of
-// `@kntnt/konzilo/astro`:
+// `@konzilo/core/astro`:
 //
-//   import { bodyTree } from '@kntnt/konzilo/astro';
+//   import { bodyTree } from '@konzilo/core/astro';
 //   const tree = await bodyTree(article);
 //   const crossheads = tree.children.filter((node) => node.type === 'element' && node.tagName === 'h2');
 //

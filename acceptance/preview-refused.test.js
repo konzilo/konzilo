@@ -133,16 +133,16 @@ describe('a refused block in the live preview', () => {
 
       after(() => session?.browser.close());
 
-      const tree = () => page.locator('.konzilo-tree-host').first();
+      const tree = () => page.locator('.kz-tree-host').first();
       // The body in the structure field's Markdown made what `change` makes of it, and the tree
       // shown again, with nothing selected: back from the Markdown the block the caret was in is,
       // the last one.
       const rewrite = async (change) => {
-        await tree().locator('.konzilo-tree-modes button').nth(1).click();
-        const source = tree().locator('.konzilo-tree-source');
+        await tree().locator('.kz-tree-modes button').nth(1).click();
+        const source = tree().locator('.kz-tree-source');
         await source.fill(change(await source.inputValue()));
-        await tree().locator('.konzilo-tree-modes button').nth(0).click();
-        await tree().locator('.konzilo-tree-crumbs button').first().click();
+        await tree().locator('.kz-tree-modes button').nth(0).click();
+        await tree().locator('.kz-tree-crumbs button').first().click();
         await selectedRow().waitFor({ state: 'detached' });
       };
       const write = (body) => rewrite(() => body);
@@ -180,7 +180,7 @@ describe('a refused block in the live preview', () => {
       const selectedRow = () => tree().locator('li[data-selected="true"]');
 
       test('draws a draft with a refused component, marked where it stands with its count, blurred as it last looked or a stand-in where it never went through, while a change beside it shows, and says nothing above the page', async () => {
-        await openNew(page, 'canvases', '.konzilo-tree-host');
+        await openNew(page, 'canvases', '.kz-tree-host');
         await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
         await write(TAKEN);
         await shows('Second words.', 240_000);
@@ -242,10 +242,10 @@ describe('a refused block in the live preview', () => {
         await until(async () => assert.equal(await read(html(), () => document.readyState), 'complete'));
         // A paragraph of the second section, selected in the tree, which brings it into sight on
         // the page; the page is scrolled from there, and the paragraph written on in its form.
-        const row = tree().locator('.konzilo-tree-tree > li').nth(1);
-        await row.locator('.konzilo-tree-name').first().click();
-        await row.locator('.konzilo-tree-kids .konzilo-tree-name').first().click();
-        const words = selectedRow().locator('.konzilo-tree-body .ProseMirror');
+        const row = tree().locator('.kz-tree-tree > li').nth(1);
+        await row.locator('.kz-tree-name').first().click();
+        await row.locator('.kz-tree-kids .kz-tree-name').first().click();
+        const words = selectedRow().locator('.kz-tree-body .ProseMirror');
         await words.waitFor();
         // The page shows the paragraph as it is told of it, and scrolls it into sight at once.
         await until(async () => assert.equal(await countOf(frameOf(page).locator('[data-konzilo-block="1"] [style*="box-shadow"]')), 1, 'the page shows the paragraph selected in the tree'));
@@ -289,21 +289,21 @@ describe('a refused block in the live preview', () => {
       test('a click on a marked component selects its block in the field, and its line is whole while that block or one within it is selected', async () => {
         const marks = frameOf(page).locator('konzilo-preview-marks .layer');
         await clickOn(marks.first());
-        await until(async () => assert.deepEqual([await selectedRow().getAttribute('data-name'), await tree().locator('.konzilo-tree-tree > li').first().getAttribute('data-selected')], ['section', 'true']));
+        await until(async () => assert.deepEqual([await selectedRow().getAttribute('data-name'), await tree().locator('.kz-tree-tree > li').first().getAttribute('data-selected')], ['section', 'true']));
         await marked(frameOf(page), [mark('0', '1 problem', true, 'solid'), mark('2', '1 problem', false)]);
         assert.equal(await page.evaluate(() => document.activeElement?.matches('iframe.preview') ?? false), true, 'the focus stays in the preview');
         // A block within it.
-        await tree().locator('.konzilo-tree-tree > li').first().locator('.konzilo-tree-kids .konzilo-tree-name').first().click();
+        await tree().locator('.kz-tree-tree > li').first().locator('.kz-tree-kids .kz-tree-name').first().click();
         await until(async () => assert.equal(await selectedRow().getAttribute('data-kind'), 'paragraph'));
         await marked(frameOf(page), [mark('0', '1 problem', true, 'solid'), mark('2', '1 problem', false)]);
         // Another block.
-        await tree().locator('.konzilo-tree-tree > li').nth(1).locator('.konzilo-tree-name').first().click();
+        await tree().locator('.kz-tree-tree > li').nth(1).locator('.kz-tree-name').first().click();
         await marked(frameOf(page), [mark('0', '1 problem', true), mark('2', '1 problem', false)]);
         // The other marked one, from the page.
         await clickOn(marks.nth(1));
         await marked(frameOf(page), [mark('0', '1 problem', true), mark('2', '1 problem', false, 'solid')]);
         // And a block that is not marked again, which leaves both lines dashed.
-        await tree().locator('.konzilo-tree-tree > li').nth(1).locator('.konzilo-tree-name').first().click();
+        await tree().locator('.kz-tree-tree > li').nth(1).locator('.kz-tree-name').first().click();
         await marked(frameOf(page), [mark('0', '1 problem', true), mark('2', '1 problem', false)]);
       }, { timeout: 300_000 });
 
@@ -347,7 +347,7 @@ describe('a refused block in the live preview', () => {
         await page.getByRole('textbox', { name: 'Working name', exact: true }).fill(`An article in ${engine}`);
         await page.getByRole('textbox', { name: 'Main headline', exact: true }).fill(`An article in ${engine}`);
         await page.getByRole('button', { name: 'Show Markdown' }).click();
-        await page.locator('.konzilo-body-source').fill(['Opening words.', section('In the section.', '{surface="dark"}'), 'Closing words.'].join('\n\n'));
+        await page.locator('.kz-body-source').fill(['Opening words.', section('In the section.', '{surface="dark"}'), 'Closing words.'].join('\n\n'));
         await shows('Closing words.');
         await marked(frameOf(page), [mark('1', '1 problem', false)]);
         assert.equal(await countOf(onPage('In the section.')), 0);

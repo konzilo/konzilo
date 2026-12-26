@@ -62,7 +62,7 @@ const stateWords = (state, timeZone) => {
 // zone, which the note under it names with the hint, each tied to the control.
 function StateFields({ prefix, status, date, onStatus, onDate, zone, legend }) {
   const { createElement: h } = react();
-  return h('fieldset', { className: 'konzilo-datasets-state' },
+  return h('fieldset', { className: 'kz-datasets-state' },
     h('legend', null, legend),
     h('label', { htmlFor: `${prefix}-status` }, say('datasets.status')),
     h('select', { id: `${prefix}-status`, value: status, onChange: (event) => onStatus(event.target.value) },
@@ -71,8 +71,8 @@ function StateFields({ prefix, status, date, onStatus, onDate, zone, legend }) {
       h('option', { value: 'scheduled' }, say('datasets.stateScheduledChoice'))),
     h('label', { htmlFor: `${prefix}-date` }, say('datasets.date')),
     h('input', { id: `${prefix}-date`, type: 'datetime-local', step: 1, value: date, 'aria-describedby': `${prefix}-date-zone ${prefix}-date-hint`, onChange: (event) => onDate(event.target.value) }),
-    h('p', { id: `${prefix}-date-zone`, className: 'konzilo-datasets-note' }, zone),
-    h('p', { id: `${prefix}-date-hint`, className: 'konzilo-datasets-note' }, say('datasets.dateHint')));
+    h('p', { id: `${prefix}-date-zone`, className: 'kz-datasets-note' }, zone),
+    h('p', { id: `${prefix}-date-hint`, className: 'kz-datasets-note' }, say('datasets.dateHint')));
 }
 
 // A row's form: a control for each cell of the dataset's header, by its column's type, and the
@@ -99,17 +99,17 @@ function RowForm({ dataset, languages, zone, initial, adding, busy, onSave, onCa
     return h('input', { ...common, type: 'text', autoComplete: 'off' });
   };
   return h('form', {
-    className: 'konzilo-datasets-form',
+    className: 'kz-datasets-form',
     'aria-label': adding ? say('datasets.adding') : say('datasets.changing'),
     onSubmit: (event) => {
       event.preventDefault();
       onSave(form);
     },
   },
-  ...headerOf(dataset, languages).map((header, index) => h('div', { key: header.cell, className: 'konzilo-datasets-cell' },
+  ...headerOf(dataset, languages).map((header, index) => h('div', { key: header.cell, className: 'kz-datasets-cell' },
     h('label', { htmlFor: id(header.cell) }, cellLabel(header, languages), header.column.required ? ` ${say('datasets.required')}` : ''),
     control(header, index === 0),
-    header.column.type === 'moment' ? h('p', { id: `${id(header.cell)}-zone`, className: 'konzilo-datasets-note' }, zone) : null)),
+    header.column.type === 'moment' ? h('p', { id: `${id(header.cell)}-zone`, className: 'kz-datasets-note' }, zone) : null)),
   h(StateFields, {
     prefix: 'konzilo-datasets-row',
     legend: say('datasets.state'),
@@ -119,9 +119,9 @@ function RowForm({ dataset, languages, zone, initial, adding, busy, onSave, onCa
     onStatus: (status) => setForm({ ...form, status }),
     onDate: (date) => setForm({ ...form, date }),
   }),
-  h('div', { className: 'konzilo-datasets-ways' },
-    h('button', { type: 'submit', className: 'konzilo-datasets-button', disabled: busy }, say('datasets.saveRow')),
-    h('button', { type: 'button', className: 'konzilo-datasets-button', onClick: onCancel }, say('datasets.cancel'))));
+  h('div', { className: 'kz-datasets-ways' },
+    h('button', { type: 'submit', className: 'kz-datasets-button', disabled: busy }, say('datasets.saveRow')),
+    h('button', { type: 'button', className: 'kz-datasets-button', onClick: onCancel }, say('datasets.cancel'))));
 }
 
 // Taking in a CSV file: whether it replaces the rows or adds to them by key, the state of the rows
@@ -153,24 +153,24 @@ function CsvTake({ dataset, languages, zone, rows, free, busy, onTake, onTold })
     onTold('', false);
     setTaken({ name: given.name, mode: rows === null ? 'replace' : mode, ...made });
   };
-  const choice = (value, words) => h('label', { className: 'konzilo-datasets-choice' },
+  const choice = (value, words) => h('label', { className: 'kz-datasets-choice' },
     h('input', { type: 'radio', name: 'konzilo-datasets-mode', value, checked: mode === value, disabled: rows === null && value === 'add', onChange: () => setMode(value) }), ` ${words}`);
-  return h('section', { className: 'konzilo-datasets-csv', 'aria-labelledby': 'konzilo-datasets-csv' },
+  return h('section', { className: 'kz-datasets-csv', 'aria-labelledby': 'konzilo-datasets-csv' },
     h('h3', { id: 'konzilo-datasets-csv' }, say('datasets.csv')),
-    h('p', { className: 'konzilo-datasets-note' }, say('datasets.csvHint')),
+    h('p', { className: 'kz-datasets-note' }, say('datasets.csvHint')),
     h('fieldset', null, h('legend', null, say('datasets.csvMode')), choice('replace', say('datasets.csvReplace')), choice('add', say('datasets.csvAdd'))),
     h(StateFields, { prefix: 'konzilo-datasets-csv', legend: say('datasets.csvState'), status, date, zone, onStatus: setStatus, onDate: setDate }),
-    h('div', { className: 'konzilo-datasets-ways' },
+    h('div', { className: 'kz-datasets-ways' },
       h('label', { htmlFor: 'konzilo-datasets-file' }, say('datasets.csvFile')),
       h('input', { id: 'konzilo-datasets-file', type: 'file', accept: '.csv,text/csv', disabled: !free, onChange: chosen })),
-    taken === null ? null : h('div', { className: 'konzilo-datasets-preview', role: 'group', 'aria-label': say('datasets.csvPreview', { name: taken.name }) },
+    taken === null ? null : h('div', { className: 'kz-datasets-preview', role: 'group', 'aria-label': say('datasets.csvPreview', { name: taken.name }) },
       h('p', { role: 'status' }, taken.mode === 'replace'
         ? counted(taken.counts.taken, 'datasets.csvWouldReplace.one', 'datasets.csvWouldReplace.other', { taken: taken.counts.taken, removed: taken.counts.removed })
         : counted(taken.counts.taken, 'datasets.csvWouldAdd.one', 'datasets.csvWouldAdd.other', { taken: taken.counts.taken, added: taken.counts.added, replaced: taken.counts.replaced }),
       taken.counts.restated > 0 ? ` ${counted(taken.counts.restated, 'datasets.csvRestated.one', 'datasets.csvRestated.other', { count: taken.counts.restated })}` : null),
-      h('div', { className: 'konzilo-datasets-ways' },
-        h('button', { type: 'button', className: 'konzilo-datasets-button', disabled: !free || busy, onClick: async () => { if (await onTake(taken)) setTaken(null); } }, say('datasets.csvSave')),
-        h('button', { type: 'button', className: 'konzilo-datasets-button', disabled: busy, onClick: () => setTaken(null) }, say('datasets.cancel')))));
+      h('div', { className: 'kz-datasets-ways' },
+        h('button', { type: 'button', className: 'kz-datasets-button', disabled: !free || busy, onClick: async () => { if (await onTake(taken)) setTaken(null); } }, say('datasets.csvSave')),
+        h('button', { type: 'button', className: 'kz-datasets-button', disabled: busy, onClick: () => setTaken(null) }, say('datasets.cancel')))));
 }
 
 // One dataset, opened.
@@ -277,27 +277,27 @@ function DatasetView({ dataset, languages, siteTimeZone, source, credential, loc
     : counted(taken.counts.added, 'datasets.csvAdded.one', 'datasets.csvAdded.other', { added: taken.counts.added, replaced: taken.counts.replaced }));
 
   const heading = h('h2', null, dataset.label);
-  if (file === undefined) return h('section', { className: 'konzilo-datasets-one' }, heading, h('p', { className: 'konzilo-datasets-note', role: 'status' }, say('datasets.loading')));
+  if (file === undefined) return h('section', { className: 'kz-datasets-one' }, heading, h('p', { className: 'kz-datasets-note', role: 'status' }, say('datasets.loading')));
   if (file === null) {
-    return h('section', { className: 'konzilo-datasets-one' }, heading,
-      h('p', { className: 'konzilo-datasets-note', role: 'alert' }, say('datasets.unknown')),
-      h('button', { type: 'button', className: 'konzilo-datasets-button', onClick: () => setTried(tried + 1) }, say('datasets.retry')));
+    return h('section', { className: 'kz-datasets-one' }, heading,
+      h('p', { className: 'kz-datasets-note', role: 'alert' }, say('datasets.unknown')),
+      h('button', { type: 'button', className: 'kz-datasets-button', onClick: () => setTried(tried + 1) }, say('datasets.retry')));
   }
   const free = !readOnly && !busy && editing === null;
   const first = shown.page * AT_ONCE;
-  const problemsList = (problems) => h('ul', { className: 'konzilo-datasets-problems' },
+  const problemsList = (problems) => h('ul', { className: 'kz-datasets-problems' },
     ...problems.slice(0, MOST_PROBLEMS).map((problem, index) => h('li', { key: index }, problemShown(problem))),
     problems.length > MOST_PROBLEMS ? h('li', { key: 'more' }, counted(problems.length - MOST_PROBLEMS, 'datasets.moreProblems.one', 'datasets.moreProblems.other', { count: problems.length - MOST_PROBLEMS })) : null);
   // Whether the table shows a moment, a `moment` column's or a row's own, whose zone its note names.
   const timed = !readOnly || header.some(({ column }) => column.type === 'moment');
-  return h('section', { ref: section, className: 'konzilo-datasets-one', 'data-dataset': dataset.name },
+  return h('section', { ref: section, className: 'kz-datasets-one', 'data-dataset': dataset.name },
     heading,
-    readOnly ? h('p', { className: 'konzilo-datasets-note' }, say('datasets.readOnly', { source: dataset.source.label })) : null,
-    unreadable ? h('div', { className: 'konzilo-datasets-warning', role: 'alert' }, h('p', null, say('datasets.unreadable')), problemsList(file.problems)) : null,
-    file.past ? h('div', { className: 'konzilo-datasets-warning', role: 'alert' }, h('p', null, `${say('datasets.tooLarge', { reason: wordsShown(file.past) })}${readOnly ? '' : ` ${say('datasets.tooLargeHint')}`}`)) : null,
-    h('div', { className: 'konzilo-datasets-told', role: told?.alert ? 'alert' : 'status' }, told?.words ? h('p', null, told.words) : null, told?.problems ? problemsList(told.problems) : null),
-    readOnly || unreadable ? null : h('div', { className: 'konzilo-datasets-ways' },
-      h('button', { type: 'button', className: 'konzilo-datasets-button', 'data-opens': 'add', disabled: !free, onClick: (event) => { opening(event); setEditing({ was: null, initial: formOf(null, dataset, languages, timeZone) }); } }, say('datasets.add'))),
+    readOnly ? h('p', { className: 'kz-datasets-note' }, say('datasets.readOnly', { source: dataset.source.label })) : null,
+    unreadable ? h('div', { className: 'kz-datasets-warning', role: 'alert' }, h('p', null, say('datasets.unreadable')), problemsList(file.problems)) : null,
+    file.past ? h('div', { className: 'kz-datasets-warning', role: 'alert' }, h('p', null, `${say('datasets.tooLarge', { reason: wordsShown(file.past) })}${readOnly ? '' : ` ${say('datasets.tooLargeHint')}`}`)) : null,
+    h('div', { className: 'kz-datasets-told', role: told?.alert ? 'alert' : 'status' }, told?.words ? h('p', null, told.words) : null, told?.problems ? problemsList(told.problems) : null),
+    readOnly || unreadable ? null : h('div', { className: 'kz-datasets-ways' },
+      h('button', { type: 'button', className: 'kz-datasets-button', 'data-opens': 'add', disabled: !free, onClick: (event) => { opening(event); setEditing({ was: null, initial: formOf(null, dataset, languages, timeZone) }); } }, say('datasets.add'))),
     editing === null ? null : h(RowForm, { key: editing.was ?? 'new', dataset, languages, zone, initial: editing.initial, adding: editing.was === null, busy, onSave: saveForm(editing.was), onCancel: () => setEditing(null) }),
     readOnly ? null : h(CsvTake, {
       dataset,
@@ -309,16 +309,16 @@ function DatasetView({ dataset, languages, siteTimeZone, source, credential, loc
       onTake: take,
       onTold: (words, alert, problems = null) => setTold({ words, alert, problems }),
     }),
-    unreadable ? null : h('div', { className: 'konzilo-datasets-ways' },
+    unreadable ? null : h('div', { className: 'kz-datasets-ways' },
       h('label', { htmlFor: 'konzilo-datasets-search' }, say('datasets.search')),
       h('input', { id: 'konzilo-datasets-search', type: 'search', value: sought, spellCheck: false, autoComplete: 'off', onChange: (event) => { setSought(event.target.value); setPage(0); } })),
     unreadable ? null : found.length === 0
-      ? h('p', { className: 'konzilo-datasets-note', role: 'status' }, sought.trim() === '' ? say('datasets.none') : say('datasets.noneFound', { sought: sought.trim() }))
-      : h('p', { className: 'konzilo-datasets-note' }, counted(found.length, 'datasets.shown.one', 'datasets.shown.other', { from: first + 1, to: first + shown.rows.length, count: found.length })),
-    unreadable || found.length === 0 ? null : h('div', { className: 'konzilo-datasets-scroll' }, h('table', { className: 'konzilo-datasets-table' },
+      ? h('p', { className: 'kz-datasets-note', role: 'status' }, sought.trim() === '' ? say('datasets.none') : say('datasets.noneFound', { sought: sought.trim() }))
+      : h('p', { className: 'kz-datasets-note' }, counted(found.length, 'datasets.shown.one', 'datasets.shown.other', { from: first + 1, to: first + shown.rows.length, count: found.length })),
+    unreadable || found.length === 0 ? null : h('div', { className: 'kz-datasets-scroll' }, h('table', { className: 'kz-datasets-table' },
       h('caption', null, say('datasets.list', { dataset: dataset.label })),
       h('thead', null, h('tr', null,
-        ...header.map((one) => h('th', { key: one.cell, scope: 'col', className: ['number', 'integer'].includes(one.column.type) ? 'konzilo-datasets-figure' : undefined }, cellLabel(one, languages))),
+        ...header.map((one) => h('th', { key: one.cell, scope: 'col', className: ['number', 'integer'].includes(one.column.type) ? 'kz-datasets-figure' : undefined }, cellLabel(one, languages))),
         readOnly ? null : h('th', { key: '_state', scope: 'col' }, say('datasets.state')),
         readOnly ? null : h('th', { key: '_ways', scope: 'col' }, say('datasets.columnActions')))),
       h('tbody', null, shown.rows.map((row) => {
@@ -329,23 +329,23 @@ function DatasetView({ dataset, languages, siteTimeZone, source, credential, loc
           ...header.map((one, index) => {
             const figure = ['number', 'integer'].includes(one.column.type);
             const words = one.column.type === 'boolean' && cells[index] !== '' ? say(cells[index] === 'true' ? 'datasets.yes' : 'datasets.no') : cells[index];
-            return h(dataset.key[0] === one.column.name ? 'th' : 'td', { key: one.cell, ...(dataset.key[0] === one.column.name ? { scope: 'row' } : {}), className: figure ? 'konzilo-datasets-figure' : undefined }, words);
+            return h(dataset.key[0] === one.column.name ? 'th' : 'td', { key: one.cell, ...(dataset.key[0] === one.column.name ? { scope: 'row' } : {}), className: figure ? 'kz-datasets-figure' : undefined }, words);
           }),
           readOnly ? null : h('td', { key: '_state' }, stateWords(row.state, timeZone)),
           readOnly ? null : h('td', { key: '_ways' }, removing === key
-            ? h('div', { className: 'konzilo-datasets-ways', role: 'group', 'aria-labelledby': 'konzilo-datasets-remove-ask' },
+            ? h('div', { className: 'kz-datasets-ways', role: 'group', 'aria-labelledby': 'konzilo-datasets-remove-ask' },
               h('span', { id: 'konzilo-datasets-remove-ask' }, say('datasets.removeAsk', { row: named })),
-              h('button', { type: 'button', className: 'konzilo-datasets-button', disabled: busy, onClick: () => remove(row) }, say('datasets.removeYes')),
-              h('button', { type: 'button', className: 'konzilo-datasets-button', disabled: busy, autoFocus: true, onClick: () => setRemoving(null) }, say('datasets.removeNo')))
-            : h('div', { className: 'konzilo-datasets-ways' },
-              h('button', { type: 'button', className: 'konzilo-datasets-button', 'data-opens': `change ${key}`, disabled: !free, 'aria-label': say('datasets.changeOne', { row: named }), onClick: (event) => { opening(event); setTold(null); setEditing({ was: key, initial: formOf(row, dataset, languages, timeZone) }); } }, say('datasets.change')),
-              h('button', { type: 'button', className: 'konzilo-datasets-button', 'data-opens': `remove ${key}`, disabled: !free, 'aria-label': say('datasets.removeOne', { row: named }), onClick: (event) => { opening(event); setRemoving(key); } }, say('datasets.remove')))));
+              h('button', { type: 'button', className: 'kz-datasets-button', disabled: busy, onClick: () => remove(row) }, say('datasets.removeYes')),
+              h('button', { type: 'button', className: 'kz-datasets-button', disabled: busy, autoFocus: true, onClick: () => setRemoving(null) }, say('datasets.removeNo')))
+            : h('div', { className: 'kz-datasets-ways' },
+              h('button', { type: 'button', className: 'kz-datasets-button', 'data-opens': `change ${key}`, disabled: !free, 'aria-label': say('datasets.changeOne', { row: named }), onClick: (event) => { opening(event); setTold(null); setEditing({ was: key, initial: formOf(row, dataset, languages, timeZone) }); } }, say('datasets.change')),
+              h('button', { type: 'button', className: 'kz-datasets-button', 'data-opens': `remove ${key}`, disabled: !free, 'aria-label': say('datasets.removeOne', { row: named }), onClick: (event) => { opening(event); setRemoving(key); } }, say('datasets.remove')))));
       })))),
-    unreadable || found.length === 0 || !timed ? null : h('p', { className: 'konzilo-datasets-note' }, zoneNote(siteTimeZone, timeZone, { alike: 'datasets.tableZone', other: 'datasets.tableZoneNotSite' })),
+    unreadable || found.length === 0 || !timed ? null : h('p', { className: 'kz-datasets-note' }, zoneNote(siteTimeZone, timeZone, { alike: 'datasets.tableZone', other: 'datasets.tableZoneNotSite' })),
     shown.pages > 1
-      ? h('div', { className: 'konzilo-datasets-ways' },
-        h('button', { type: 'button', className: 'konzilo-datasets-button', disabled: shown.page === 0, onClick: () => setPage(shown.page - 1) }, say('datasets.previous')),
-        h('button', { type: 'button', className: 'konzilo-datasets-button', disabled: shown.page === shown.pages - 1, onClick: () => setPage(shown.page + 1) }, say('datasets.next')))
+      ? h('div', { className: 'kz-datasets-ways' },
+        h('button', { type: 'button', className: 'kz-datasets-button', disabled: shown.page === 0, onClick: () => setPage(shown.page - 1) }, say('datasets.previous')),
+        h('button', { type: 'button', className: 'kz-datasets-button', disabled: shown.page === shown.pages - 1, onClick: () => setPage(shown.page + 1) }, say('datasets.next')))
       : null);
 }
 
@@ -364,12 +364,12 @@ export function datasetsPage({ config, datasets, timeZone = 'UTC', credential = 
     const { createElement: h, useState } = react();
     const [open, setOpen] = useState(null);
     const opened = datasets.declared.find((one) => one.name === open) ?? null;
-    return h('div', { className: 'konzilo-datasets' },
-      h('p', { className: 'konzilo-datasets-note' }, say('datasets.intro')),
+    return h('div', { className: 'kz-datasets' },
+      h('p', { className: 'kz-datasets-note' }, say('datasets.intro')),
       h('nav', { 'aria-label': say('datasets.page') },
-        h('ul', { className: 'konzilo-datasets-list' }, datasets.declared.map((dataset) => h('li', { key: dataset.name },
-          h('button', { type: 'button', className: 'konzilo-datasets-button', 'aria-current': open === dataset.name ? 'true' : undefined, onClick: () => setOpen(dataset.name) }, dataset.label),
-          dataset.source === null ? null : h('span', { className: 'konzilo-datasets-note' }, ` ${say('datasets.bySource', { source: dataset.source.label })}`))))),
+        h('ul', { className: 'kz-datasets-list' }, datasets.declared.map((dataset) => h('li', { key: dataset.name },
+          h('button', { type: 'button', className: 'kz-datasets-button', 'aria-current': open === dataset.name ? 'true' : undefined, onClick: () => setOpen(dataset.name) }, dataset.label),
+          dataset.source === null ? null : h('span', { className: 'kz-datasets-note' }, ` ${say('datasets.bySource', { source: dataset.source.label })}`))))),
       opened === null ? null : h(DatasetView, { key: opened.name, dataset: opened, languages: datasets.languages, siteTimeZone: timeZone, source, credential, lock, steps }));
   };
 }

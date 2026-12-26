@@ -103,7 +103,7 @@ export function registerImageField(CMS, config) {
     React.useEffect(() => {
       live.current?.setLossless(lossless);
     }, [lossless]);
-    return React.createElement('div', { ref: host, id: forID, className: 'konzilo-pick-host' });
+    return React.createElement('div', { ref: host, id: forID, className: 'kz-pick-host' });
   });
 
   // A library entry's *Lossless compression*, as the file field chose it: `true`, or nothing, which
@@ -176,7 +176,7 @@ export function registerImageField(CMS, config) {
       const now = picker?.read() ?? null;
       if (picker && !(now?.x === given?.x && now?.y === given?.y)) picker.set(given);
     }, [value]);
-    return React.createElement('div', { ref: host, className: 'konzilo-pick-host konzilo-focal-host' });
+    return React.createElement('div', { ref: host, className: 'kz-pick-host kz-focal-host' });
   });
 
   CMS.registerFieldType(DISPLAY_WIDTH_WIDGET, function KonziloDisplayWidth({ value, onChange, forID }) {
@@ -190,7 +190,7 @@ export function registerImageField(CMS, config) {
       let gone = false;
       void import('./display-width.js').then(({ displayWidthBox }) => {
         if (gone) return;
-        live.current = displayWidthBox(host.current, { label: false, className: 'konzilo-pick-check', changed: (read) => written(read?.width ?? null) });
+        live.current = displayWidthBox(host.current, { label: false, className: 'kz-pick-check', changed: (read) => written(read?.width ?? null) });
         live.current.first.id = forID;
         live.current.set(plain(latest.current.value));
         choosing.add(live.current);
@@ -213,6 +213,6 @@ export function registerImageField(CMS, config) {
       const given = plain(value);
       if (box && (box.read()?.width ?? null) !== (Number.isInteger(given) ? given : null)) box.set(given);
     }, [value]);
-    return React.createElement('div', { ref: host, className: 'konzilo-pick-host konzilo-display-width-host' });
+    return React.createElement('div', { ref: host, className: 'kz-pick-host kz-display-width-host' });
   });
 }

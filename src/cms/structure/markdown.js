@@ -59,11 +59,11 @@ function scrollerOf(element) {
   return null;
 }
 
-// Tells `frame` how high its pane is, as `--konzilo-tree-pane`, and goes on telling it as the pane
+// Tells `frame` how high its pane is, as `--kz-tree-pane`, and goes on telling it as the pane
 // changes, so that a field with no height of its own can fill it. It gives back what stops it.
 export function followPane(frame) {
   const scroller = scrollerOf(frame);
-  const tell = () => frame.style.setProperty('--konzilo-tree-pane', `${scroller ? scroller.clientHeight : globalThis.innerHeight}px`);
+  const tell = () => frame.style.setProperty('--kz-tree-pane', `${scroller ? scroller.clientHeight : globalThis.innerHeight}px`);
   tell();
   if (!scroller) {
     globalThis.addEventListener('resize', tell);
@@ -88,23 +88,23 @@ export function followPane(frame) {
 // the caret's line is in sight, and `seeCaret()`, which brings it there; `setWrap(on)`;
 // `setValue(text)`, another text, the caret left in its block; and `destroy()`.
 export function mountMarkdownView({ value, wrap, label, changed, refused = () => ({}), drawn = () => {} }) {
-  const rules = div('konzilo-tree-rules');
-  const gutter = div('konzilo-tree-gutter', { 'aria-hidden': 'true' });
+  const rules = div('kz-tree-rules');
+  const gutter = div('kz-tree-gutter', { 'aria-hidden': 'true' });
   gutter.append(rules);
   const bandsInner = div('');
-  const bands = div('konzilo-tree-bands', { 'aria-hidden': 'true' });
+  const bands = div('kz-tree-bands', { 'aria-hidden': 'true' });
   bands.append(bandsInner);
-  const ruler = div('konzilo-tree-ruler', { 'aria-hidden': 'true' });
+  const ruler = div('kz-tree-ruler', { 'aria-hidden': 'true' });
   const textarea = document.createElement('textarea');
-  textarea.className = 'konzilo-tree-source';
+  textarea.className = 'kz-tree-source';
   textarea.spellcheck = false;
   textarea.setAttribute('aria-label', label);
   textarea.value = value;
-  const sheet = div('konzilo-tree-written');
+  const sheet = div('kz-tree-written');
   sheet.append(bands, textarea, ruler);
-  const element = div('konzilo-tree-markdown', { 'data-wrap': String(wrap) });
+  const element = div('kz-tree-markdown', { 'data-wrap': String(wrap) });
   element.append(gutter, sheet);
-  const under = div('konzilo-tree-under');
+  const under = div('kz-tree-under');
 
   let read = null;
   const written = () => {
@@ -154,7 +154,7 @@ export function mountMarkdownView({ value, wrap, label, changed, refused = () =>
 
   // A band behind the lines `from` to `to`, for the block of the key `key`.
   const bandOf = ({ tops, padding }, key, from, to, attrs = {}) => {
-    const band = div('konzilo-tree-band', { 'data-path': key, ...attrs });
+    const band = div('kz-tree-band', { 'data-path': key, ...attrs });
     band.style.top = `${padding + tops[from]}px`;
     band.style.height = `${tops[to + 1] - tops[from]}px`;
     return band;
@@ -162,7 +162,7 @@ export function mountMarkdownView({ value, wrap, label, changed, refused = () =>
   // A directive's line, from the middle of the first row of the line it opens on to the middle of
   // the first row of the line it closes on.
   const ruleOf = ({ tops, padding, row }, directive, attrs = {}) => {
-    const rule = div('konzilo-tree-rule', { 'data-path': directive.key, ...attrs });
+    const rule = div('kz-tree-rule', { 'data-path': directive.key, ...attrs });
     rule.style.left = `${EDGE + directive.depth * STEP}px`;
     rule.style.top = `${padding + tops[directive.line] + row / 2 - 1}px`;
     rule.style.height = `${tops[directive.end] - tops[directive.line] + 2}px`;

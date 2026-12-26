@@ -77,7 +77,7 @@ describe('the live preview', () => {
   };
   const openPost = async (page, title = POST) => {
     await page.getByText(title).first().click();
-    await page.locator('.konzilo-body-visual .ProseMirror').waitFor({ timeout: 30_000 });
+    await page.locator('.kz-body-visual .ProseMirror').waitFor({ timeout: 30_000 });
   };
   // Where the page is shown: in the pane, in the editor's page, or in the preview's window of its
   // own, a page of its own with the page in a frame.
@@ -539,7 +539,7 @@ describe('the live preview', () => {
       const [popup] = await Promise.all([context.waitForEvent('page'), button.click()]);
       await popup.waitForEvent('close', { timeout: 120_000 });
       await editor.getByText(`This account reads the site’s live preview only, and can save nothing here. The preview is at ${site.origin.preview}.`).waitFor({ timeout: 60_000 });
-      assert.equal(await editor.locator('.konzilo-body-visual').count(), 0);
+      assert.equal(await editor.locator('.kz-body-visual').count(), 0);
       const held = await editor.evaluate(() => {
         try {
           return JSON.parse(localStorage.getItem('sveltia-cms.user'))?.token ?? null;
@@ -717,7 +717,7 @@ describe('the live preview', () => {
     });
 
     test('shows a change in the body', async () => {
-      const paragraph = page.locator('.konzilo-body-visual .ProseMirror p').last();
+      const paragraph = page.locator('.kz-body-visual .ProseMirror p').last();
       await paragraph.click();
       await page.keyboard.press('End');
       await page.keyboard.type(' Words only this draft holds.', { delay: 50 });
@@ -725,7 +725,7 @@ describe('the live preview', () => {
     });
 
     test('shows an image the moment it is uploaded, from the file now in the repository', async () => {
-      const editor = page.locator('.konzilo-body-visual .ProseMirror');
+      const editor = page.locator('.kz-body-visual .ProseMirror');
       await editor.locator('> p').last().click();
       // A paragraph runs over several lines, where End goes to the end of one. The editor takes a
       // selection the page sets once the browser tells of it by selectionchange, which the editor
@@ -764,12 +764,12 @@ describe('the live preview', () => {
 
       // Its lightbox opens in the pane, and Escape there closes that, not the form.
       await shown.click();
-      const large = frameOf(page).locator('dialog.konzilo-lightbox[open]');
+      const large = frameOf(page).locator('dialog.kz-lightbox[open]');
       await large.waitFor();
       await page.keyboard.press('Escape');
       await large.waitFor({ state: 'hidden' });
-      assert.equal(await page.locator('.konzilo-body-visual').count(), 1);
-      await page.locator('.konzilo-image').last().getByRole('button', { name: 'Edit the image' }).click();
+      assert.equal(await page.locator('.kz-body-visual').count(), 1);
+      await page.locator('.kz-image').last().getByRole('button', { name: 'Edit the image' }).click();
       const editing = page.getByRole('dialog', { name: 'Edit the image' });
       await editing.getByRole('button', { name: 'Remove the image' }).click();
       await editing.getByRole('button', { name: 'Remove', exact: true }).click();
@@ -779,7 +779,7 @@ describe('the live preview', () => {
     test('frames the block in the field where the page is clicked, and leaves the focus in the preview', async () => {
       const sentence = frameOf(page).getByText('Words only this draft holds.');
       await sentence.waitFor({ timeout: ON_THE_PAGE });
-      const field = page.locator('.konzilo-body-visual .ProseMirror');
+      const field = page.locator('.kz-body-visual .ProseMirror');
       const text = await field.textContent();
       const cursor = () => page.evaluate(() => {
         const { anchorNode, anchorOffset } = document.getSelection();
@@ -787,7 +787,7 @@ describe('the live preview', () => {
       });
       const before = await cursor();
       await sentence.click();
-      const ring = page.locator('.konzilo-body-ring');
+      const ring = page.locator('.kz-body-ring');
       await ring.waitFor();
       const [around, paragraph] = await Promise.all([ring.boundingBox(), field.locator('p', { hasText: 'Words only this draft holds.' }).boundingBox()]);
       assert.ok(around.x <= paragraph.x && around.y <= paragraph.y && around.x + around.width >= paragraph.x + paragraph.width && around.y + around.height >= paragraph.y + paragraph.height, 'around the paragraph clicked');
@@ -987,7 +987,7 @@ describe('the live preview', () => {
           // A second goto to the same address changes no more than its fragment, and loads nothing.
           if (tried === 0) await tab.goto(`${site.origin.admin}/#/collections/pages/entries/${id}`);
           else await tab.reload();
-          await tab.locator('.konzilo-body-visual .ProseMirror').waitFor({ timeout: 60_000 });
+          await tab.locator('.kz-body-visual .ProseMirror').waitFor({ timeout: 60_000 });
           assert.equal(await tab.getByRole('textbox', { name: 'Title', exact: true }).inputValue(), START);
           await tab.waitForTimeout(3000); // for the pane to show the page the form is at
           if (await address() === '/') break;
@@ -1041,7 +1041,7 @@ describe('the live preview', () => {
     test('of a type without an address shows its body alone, drawn by the site\'s design, on a page of the preview\'s own', async () => {
       await newEntry('callouts');
       await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Join us at the harbour');
-      await page.locator('.konzilo-body-visual .ProseMirror').first().click();
+      await page.locator('.kz-body-visual .ProseMirror').first().click();
       await page.keyboard.type('Words of the insert alone.', { delay: 50 });
       await frameOf(page).locator('main.body-text').getByText('Words of the insert alone.').waitFor({ timeout: ON_THE_PAGE });
       assert.ok((await paneOf(page).locator('iframe').getAttribute('src')).startsWith(`${site.origin.preview}/_konzilo/preview/insert/callouts/join-us-at-the-harbour/`));
@@ -1084,10 +1084,10 @@ describe('the live preview', () => {
           const words = (await paragraph.textContent()).trim();
           const box = await paragraph.boundingBox();
           await paragraph.click({ position: { x: Math.min(box.width / 3, 120), y: Math.min(box.height / 2, 8) } });
-          await page.locator('.konzilo-body-ring').waitFor({ timeout: 10_000 });
+          await page.locator('.kz-body-ring').waitFor({ timeout: 10_000 });
           const framed = await page.evaluate(() => {
-            const around = document.querySelector('.konzilo-body-ring').getBoundingClientRect();
-            return [...document.querySelectorAll('.konzilo-body-visual .ProseMirror :is(p, li, h2, h3, h4, h5, h6)')].find((one) => {
+            const around = document.querySelector('.kz-body-ring').getBoundingClientRect();
+            return [...document.querySelectorAll('.kz-body-visual .ProseMirror :is(p, li, h2, h3, h4, h5, h6)')].find((one) => {
               const { left, top, right, bottom } = one.getBoundingClientRect();
               return left >= around.left && top >= around.top && right <= around.right && bottom <= around.bottom;
             })?.textContent ?? '';

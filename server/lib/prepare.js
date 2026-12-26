@@ -71,7 +71,7 @@ export async function reached(remote, version) {
   const at = `${PLACES.store}/releases/${version}`;
   return reachedOf({
     version,
-    sha256sum: await remote.run(`sha256sum ${at}/kntnt-konzilo-${version}.tgz`, { quiet: true }),
+    sha256sum: await remote.run(`sha256sum ${at}/konzilo-core-${version}.tgz`, { quiet: true }),
     compose: await remote.run(`cat ${at}/core/compose/compose.yaml`, { quiet: true }),
   });
 }

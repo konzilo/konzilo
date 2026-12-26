@@ -1,5 +1,5 @@
 // A link in body text to a document of the document library (ADR 0035): the page draws the
-// document's type and size right after it, `<span class="kn-content-file">PDF, 2.4 MB</span>`,
+// document's type and size right after it, `<span class="kz-content-file">PDF, 2.4 MB</span>`,
 // the class the design's document row uses, from the document's facts file in the content folder,
 // `documents/<slug>.json`. The content file keeps a plain link, so a corrected file, whose size
 // changes, rewrites no post: the words are drawn as the page is rendered, as `Body.astro` renders
@@ -56,7 +56,7 @@ export function withDocumentLabels(html, options) {
     const words = labelOf(tag.attributes.href, options);
     if (words === null) continue;
     const close = endOf(html, tag);
-    inserts.push([close.end, ` <span class="kn-content-file">${escaped(words)}</span>`]);
+    inserts.push([close.end, ` <span class="kz-content-file">${escaped(words)}</span>`]);
     at = close.end;
   }
   if (inserts.length === 0) return html;
@@ -89,7 +89,7 @@ export function treeWithDocumentLabels(tree, options, { top = true } = {}) {
       const words = child.type === 'element' && child.tagName === 'a' && !(atTop && !top) ? labelOf(child.properties?.href, options) : null;
       if (words === null) return [drawn];
       changed = true;
-      return [drawn, { type: 'text', value: ' ' }, { type: 'element', tagName: 'span', properties: { className: ['kn-content-file'] }, children: [{ type: 'text', value: words }] }];
+      return [drawn, { type: 'text', value: ' ' }, { type: 'element', tagName: 'span', properties: { className: ['kz-content-file'] }, children: [{ type: 'text', value: words }] }];
     });
     return changed ? { ...node, children } : node;
   };

@@ -244,7 +244,7 @@ export function usersPage({ credential = signedInCredential } = {}) {
     const [showRemoved, setShowRemoved] = useState(false);
     const [answer, setAnswer] = useAnswer(() => readUsers({ credential, removed: showRemoved }), [showRemoved]);
     const [told, setTold] = useState(null);
-    const held = heldBack(answer, { unknown: 'users.unknown', adminOnly: 'users.adminOnly', className: 'konzilo-users' });
+    const held = heldBack(answer, { unknown: 'users.unknown', adminOnly: 'users.adminOnly', className: 'kz-users' });
     if (held !== undefined) return held;
     const { people, mail, mailbox = null, removed = [] } = answer.users;
     const onTold = (words, role, items = []) => setTold({ words, role, items });
@@ -277,6 +277,6 @@ export function usersPage({ credential = signedInCredential } = {}) {
       mail
         ? h(NewColleague, { removed: showRemoved, ask, onShown, onTold })
         : h('p', { role: 'alert', style: LINE }, say('users.refusedNoMail')),
-    ], 'konzilo-users');
+    ], 'kz-users');
   };
 }

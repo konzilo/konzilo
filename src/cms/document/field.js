@@ -68,21 +68,21 @@ export function mountDocumentFile(host, { value, pages = null, changed, addFile,
   // A file added has a blob: address until the entry is saved; the name it was given is kept here.
   const addedNames = new Map();
 
-  const root = made('div', 'konzilo-pick konzilo-document', host);
-  const frame = made('div', 'konzilo-pick-picture konzilo-document-kind', root);
-  const kind = made('span', 'konzilo-document-type', frame);
-  const side = made('div', 'konzilo-pick-side', root);
-  const name = made('p', 'konzilo-pick-name', side);
-  const about = made('p', 'konzilo-document-about', side);
-  const buttons = made('div', 'konzilo-pick-buttons', side);
-  const pick = button('konzilo-pick-choose', '', buttons);
+  const root = made('div', 'kz-pick kz-document', host);
+  const frame = made('div', 'kz-pick-picture kz-document-kind', root);
+  const kind = made('span', 'kz-document-type', frame);
+  const side = made('div', 'kz-pick-side', root);
+  const name = made('p', 'kz-pick-name', side);
+  const about = made('p', 'kz-document-about', side);
+  const buttons = made('div', 'kz-pick-buttons', side);
+  const pick = button('kz-pick-choose', '', buttons);
   const input = made('input', '', side);
   input.type = 'file';
   input.accept = 'application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png,image/webp,.webp';
   input.hidden = true;
-  const status = made('p', 'konzilo-pick-status', side);
+  const status = made('p', 'kz-pick-status', side);
   status.setAttribute('role', 'status');
-  const note = made('p', 'konzilo-pick-note', side);
+  const note = made('p', 'kz-pick-note', side);
   note.setAttribute('role', 'alert');
   const download = downloadButton(buttons, { src: () => src, names: addedNames, source, status, note });
 
@@ -203,30 +203,30 @@ export function mountDocumentCover(host, { value, file = null, changed, addFile,
   const read = (given) => ({ src: typeof given?.src === 'string' ? given.src : '', alt: typeof given?.alt === 'string' ? given.alt : '', own: given?.own === true });
   ({ src, alt, own } = read(value));
 
-  const root = made('div', 'konzilo-pick konzilo-document-cover', host);
-  const frame = made('div', 'konzilo-pick-picture', root);
+  const root = made('div', 'kz-pick kz-document-cover', host);
+  const frame = made('div', 'kz-pick-picture', root);
   const picture = made('img', '', frame);
   picture.alt = '';
-  const empty = made('span', 'konzilo-pick-empty', frame);
-  const side = made('div', 'konzilo-pick-side', root);
-  const whose = made('p', 'konzilo-pick-name', side);
-  const buttons = made('div', 'konzilo-pick-buttons', side);
-  const pick = button('konzilo-pick-choose', say('document.ownCover'), buttons);
+  const empty = made('span', 'kz-pick-empty', frame);
+  const side = made('div', 'kz-pick-side', root);
+  const whose = made('p', 'kz-pick-name', side);
+  const buttons = made('div', 'kz-pick-buttons', side);
+  const pick = button('kz-pick-choose', say('document.ownCover'), buttons);
   const input = made('input', '', side);
   input.type = 'file';
   input.accept = 'image/jpeg,image/png,image/webp,image/svg+xml';
   input.hidden = true;
-  const status = made('p', 'konzilo-pick-status', side);
+  const status = made('p', 'kz-pick-status', side);
   status.setAttribute('role', 'status');
-  const note = made('p', 'konzilo-pick-note', side);
+  const note = made('p', 'kz-pick-note', side);
   note.setAttribute('role', 'alert');
-  const altRow = made('label', 'konzilo-pick-alt', root);
+  const altRow = made('label', 'kz-pick-alt', root);
   altRow.prepend(Object.assign(document.createElement('span'), { textContent: say('image.alt') }));
   const altInput = made('input', '', altRow);
   altInput.type = 'text';
   // What the alt text is for, under it and not in its label, so that a screen reader names the box by
   // its label alone and reads this after.
-  const altHint = made('p', 'konzilo-dialog-hint konzilo-document-hint', root);
+  const altHint = made('p', 'kz-dialog-hint kz-document-hint', root);
   altHint.id = `konzilo-cover-alt-${(hints += 1)}`;
   altHint.textContent = say('document.coverAltHint');
   altInput.setAttribute('aria-describedby', altHint.id);

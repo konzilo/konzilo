@@ -141,8 +141,8 @@ describe('the core images', () => {
 describe('the release\'s files', () => {
   test('checks each file against the bundle of its signature beside it, by the pinned cosign with no network', async () => {
     const { asked, docker } = dockerOf('');
-    await verifyFiles({ files: ['/sites/vendor/kntnt-konzilo-1.2.3.tgz', '/sites/vendor/konzilo-compose-1.2.3.tgz'], key: '/core/compose/image-signing-key.pub', cosign: COSIGN, docker });
-    assert.deepEqual(asked, ['kntnt-konzilo-1.2.3.tgz', 'konzilo-compose-1.2.3.tgz'].map((file) => [
+    await verifyFiles({ files: ['/sites/vendor/konzilo-core-1.2.3.tgz', '/sites/vendor/konzilo-compose-1.2.3.tgz'], key: '/core/compose/image-signing-key.pub', cosign: COSIGN, docker });
+    assert.deepEqual(asked, ['konzilo-core-1.2.3.tgz', 'konzilo-compose-1.2.3.tgz'].map((file) => [
       'run', '--rm', '--network', 'none',
       '--volume', '/core/compose/image-signing-key.pub:/cosign.pub:ro',
       '--volume', `/sites/vendor/${file}:/check/${file}:ro`,

@@ -51,11 +51,11 @@ function siteRepository() {
   for (const file of ['astro.config.mjs', 'site-description.json', 'package.json']) cpSync(join(template, file), join(repository, file));
   cpSync(join(template, 'src'), join(repository, 'src'), { recursive: true });
   const modules = join(repository, 'node_modules');
-  mkdirSync(join(modules, '@kntnt'), { recursive: true });
+  mkdirSync(join(modules, '@konzilo'), { recursive: true });
   for (const name of readdirSync(join(core, 'node_modules'))) {
-    if (name !== '@kntnt' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(modules, name));
+    if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(modules, name));
   }
-  symlinkSync(core, join(modules, '@kntnt/konzilo'));
+  symlinkSync(core, join(modules, '@konzilo/core'));
   const copied = nodeSync([join(core, 'bin/konzilo-demo-content.js')], { cwd: repository, encoding: 'utf8', env: { ...astroEnvironment, KONZILO_ORIGIN: 'http://localhost:4321' } });
   assert.equal(copied.status, 0, copied.stderr + copied.stdout);
   const article = join(repository, 'content/articles/every-element.md');
@@ -107,7 +107,7 @@ describe('a table\'s aligned columns, as a browser draws them from the site temp
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       await page.goto(`${origin}${ARTICLE}`);
-      return await page.evaluate((dir) => [...document.querySelectorAll('article .konzilo-table')].slice(-2).map((box) => {
+      return await page.evaluate((dir) => [...document.querySelectorAll('article .kz-table')].slice(-2).map((box) => {
         box.dir = dir;
         return [...box.querySelectorAll('tbody td')].map((cell) => {
           const shape = getComputedStyle(cell);

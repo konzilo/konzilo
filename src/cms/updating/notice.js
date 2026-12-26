@@ -27,7 +27,7 @@ async function updating(get) {
 
 export function registerUpdating({ get = (...args) => globalThis.fetch(...args), watch = watchStatus } = {}) {
   // There from the start, empty, so that a screen reader reads out what comes into it.
-  const notice = made('div', 'konzilo-updating', document.body);
+  const notice = made('div', 'kz-updating', document.body);
   notice.setAttribute('role', 'status');
   let held = false;
   return watch({

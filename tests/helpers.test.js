@@ -1,8 +1,8 @@
-// The helpers a site's templates call (`@kntnt/konzilo/astro/helpers`).
+// The helpers a site's templates call (`@konzilo/core/astro/helpers`).
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { authorsOf, builtInType, countOf, countryName, legalPages, longDate, longMoment, metaLine, oneLine, ordered, postalAddress, summary, termPath } from '@kntnt/konzilo/astro/helpers';
+import { authorsOf, builtInType, countOf, countryName, legalPages, longDate, longMoment, metaLine, oneLine, ordered, postalAddress, summary, termPath } from '@konzilo/core/astro/helpers';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
