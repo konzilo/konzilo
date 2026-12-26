@@ -292,6 +292,10 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Site component**: A component a site declares in its site description, or takes from a package its description names, such as the design system's, beside the core's own post list and form, with its label, form, body and attributes, and checked for what it holds by the module its description names, whose reasons it may give by name, each with texts by language that the component declares. _Avoid_: custom block, widget.
 
+**Callout**: A component that puts what a reader must not miss in a box of its own, with a status, information, success, a warning or an error, told by its colour, an icon and a word; in Swedish *meddelanderuta*. _Avoid_: alert (which a screen reader is told of at once), notice, admonition.
+
+**Sidenote**: A component of a few lines on what stands right before it, beside the text where the page has room there and else in it, as a fact box does; in Swedish *marginalnot*. It is not a footnote, which a mark in the text leads to and which stands last. _Avoid_: aside (for this), margin note.
+
 **Plain rendering**: The HTML the core gives a directive where the site gives it no component. _Avoid_: fallback.
 
 **Post list**: A list of posts placed in a body, chosen by a query, evaluated at every build and shown by one of the site's presentations. _Avoid_: archive, feed.

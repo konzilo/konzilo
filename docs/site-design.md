@@ -226,6 +226,20 @@ An aligned cell, `th` or `td`, of a simple or a structured table, has `data-alig
 
 A formula is MathML, as Temml writes it, which the browser draws with no script, stylesheet or font of the core's: an inline formula is its `math` element in the text, and a block formula's stands in the core's box ([ADR 0075](adr/0075-write-a-formula-as-latex-and-show-it-as-temmls-static-mathml.md)). Inside a `math` element are Temml's own classes, `tml-*`, and the `style` attributes it writes, such as a colour a formula asks for, which a design may style as Temml's stylesheet does, or leave to the browser; the site's security policy allows each `style` it writes. The box is the core's, written when a body is rendered, and no content file holds it. A design sizes and scrolls the box, as a table's: `.kz-math { overflow-x: auto }` lets a wide formula scroll in its own box at a phone's width while the page does not. A design that wants a font for formulas sets it on `math`, such as a math font of its own, `font-family: "Latin Modern Math", math`. The box is the block: in the live preview its mark stands on the `div`, a component's tree holds the `div` as the page does, and the Markdown alternate writes the formula as its LaTeX. The core gives the box no `tabindex` and no role, as it gives a table's none.
 
+### A callout and a sidenote in a body
+
+| Class | On | State |
+|---|---|---|
+| `.kz-callout` | The `div` of a callout, `[role=note]`, with its status in `data-konzilo-variant`, `info`, `success`, `warning` or `error`, and its style in `data-konzilo-style`, `filled` or `outlined`; a filled one is a Surface of its status, `data-konzilo-surface="status-<status>"` | |
+| `.kz-callout-heading` | What holds its icon and its title, and an eyebrow over the title in a `.kz-heading-group` | |
+| `.kz-callout-icon` | Its icon, named by the status, `[role=img]`, where the callout begins with a heading, and else decoration | |
+| `.kz-callout-title` | Its title: the heading it begins with, at the level it is written on, or else a `p` with the status in the page's language | |
+| `.kz-callout-content` | What holds its other blocks, left out where there are none | |
+| `.kz-sidenote` | The `aside` of a sidenote, `[role=note]`, a plate, `data-konzilo-surface`, where it stands in the text | |
+| `.kz-sidenote-heading` | The heading it begins with, at the level it is written on | |
+
+A sidenote stands beside the text only in the reading area `ArticleBody` draws, `@konzilo/core/astro/page-parts/ArticleBody.astro`, as on the template's articles and reports: there it leaves the text's flow, from the block before it, where the reading column lies to one side and the window has room for two columns, and has no plate. Everywhere else it stands in the text on its plate, so a template with another layout for its articles needs to do nothing for it. In an article that holds a sidenote, the contents list beside the text stands at the top and does not follow the reader, since the two share a column ([ADR 0100](adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md)).
+
 ### The rest of a body
 
 The rest of a body is plain elements with no class of Konzilo's, as `content-format.md` shows each. Three come from the reader, with marks of their own:
